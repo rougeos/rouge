@@ -231,6 +231,16 @@ pub trait Backend: Sync {
     /// Closes the window.
     fn quit(&self);
 
+    /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
+    /// `batch` holds the whole tree's operations, its top-level elements appended to the root.
+    /// Returns at once: pictures render one at a time on a thread of the backend's own, and
+    /// `done` is called there with the result. A picture too large, or one asked while
+    /// [`crate::picture::QUEUE`] already wait, is answered before this returns. Needs no window
+    /// to be open.
+    fn render_picture(&self, _spec: crate::picture::Spec, _batch: Batch, done: crate::picture::Done) {
+        done(Err(crate::picture::Failure::new(crate::picture::FailKind::Failed, "this backend cannot render pictures")))
+    }
+
     /// The app's JavaScript thread has ended while the window is open (a worker that exited,
     /// whatever the reason): nothing will answer events again. The window says so in the log and
     /// is drawn busy from now on, rather than drawing normally and ignoring input

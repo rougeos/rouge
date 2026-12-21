@@ -29,6 +29,7 @@ mod multiline;
 mod overlay;
 mod paint;
 mod paragraph;
+mod picture;
 mod platform;
 mod present;
 mod pointer;
@@ -244,6 +245,7 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
+    let _ = picture::FAMILIES.set(spec.families);
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
@@ -313,6 +315,10 @@ impl Backend for RuneBackend {
     #[cfg(not(target_os = "linux"))]
     fn run_detached(&'static self, _window: WindowSpec) -> Result<(), String> {
         Err("the drawing loop must run on the main thread on this platform".into())
+    }
+
+    fn render_picture(&self, spec: kit_core::picture::Spec, batch: Batch, done: kit_core::picture::Done) {
+        picture::render(spec, batch, done)
     }
 
     fn set_sink(&self, sink: EventSink) {

@@ -254,6 +254,8 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
             }
             "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
             "busy" => ins.busy(),
+            // Off-screen pictures (crate::picture): kept by the core, whichever backend renders.
+            "pictures" => crate::picture::report(s("path").as_deref()),
             "drags" => ins.drags(),
             "scroll" => {
                 let id = s("id").ok_or("scroll needs an id")?;

@@ -38,6 +38,8 @@ export interface NativeHost {
   putBytes?(id: number, data: Uint8Array): void;
   /** No element uses the bytes under `id` any more. */
   dropBytes?(id: number): void;
+  /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
+  renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
 }
 
 export function loadHost(): NativeHost {
