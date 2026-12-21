@@ -5,7 +5,8 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:50Z
+updated: 2026-12-21T10:00Z
+waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -62,6 +63,16 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - For the notch on song change we need something more subtle, maybe the option "title under notch" you have, but with the art and visualizer moved too.
 - 2026-12-21T09:50Z agent, state: seen
 - 2026-12-21T09:50Z agent, state: working on it: A only, the panel on hover with the liquid motion, a tighter panel, the notch's song change
+- 2026-12-21T10:00Z agent, iteration 4: Iteration 4, after your note of 09:50. B and C are gone; the entries are A and the notch.
+  - The panel on hover, in the bar (first entry, live): the pointer over the item brings the panel out of the bar with the overlays' liquid motion, at the panel's size.
+  - It swells out under the item, necks, pinches off and settles 8 pt under the bar in 0.4 s; it goes back in 0.32 s.
+  - The item leaves the bar with a blur fade as the panel's content blur-fades in, and the reverse on the way back.
+  - It goes back a quarter of a second after the pointer has left both the panel and the middle of the bar, so crossing the gap does not close it.
+  - The second entry shows the way out and back in stills (15%, 35%, 60%, at rest, back at 50%).
+  - The panel is tighter: 320 by 86 pt. One row holds the artwork, the title over the artist, and previous, play or pause, next; under it the position with the times. The app's name is gone. The icons are filled; a filled previous was added to the icon set for it.
+  - The notch (its own entry): a track change now shows the black growing down only 26 pt, a little wider than the notch with its sides. The artwork and the level move down into it, on either side of the title and artist on one line, for 3 s. Hovering either side brings the same panel out under the notch.
+  - One thing I know: under the notch the artist's share of the line is small, so it fades early ("The Long Fie").
+  - Your turn: hover the item in the first entry and say how the panel's coming out and going back feel (speed, the neck, the cross-fade), and whether the notch's change is subtle enough.
 
 ## Done when
 
@@ -105,3 +116,9 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - I think the full expanded state could be on hover, and it would hide the part that's in the bar. We would have a crossblurfade animation to transition between these two states, and re-use the liquid animation from the overlays. And also tightten the UI. Too much white space. Also, use filled icons.
   - For the notch on song change we need something more subtle, maybe the option "title under notch" you have, but with the art and visualizer moved too."
   - Settled: A only (B and C removed). The panel opens on hover (the owner's own call, an exception to nothing on hover), replacing the item in the bar with a blur cross-fade and the overlays' liquid motion. The panel is tighter, with filled icons. On the notch, a song change shows the title under the notch with the artwork and the level moved down beside it.
+- 2026-12-21T10:00Z Iteration 4 (local commits a46aa20f, merge of main f78b5480):
+  - A only; the panel comes out of the bar on hover with the T226 liquid scene at the panel's size (320 by 86), the item and the panel's content cross-fading with a blur.
+  - Tighter panel with filled icons; a filled twin of skip-back added to the icon set (kit/design/icons/lucide-filled/twins.mjs, generated into packages/icons): a framework change for the coordinator to read.
+  - The notch: a quieter track change, the artwork and the level moving down beside the title.
+  - The liquid scene's capsule shape did not need a corner radius: the panel element (corners 22 pt) covers the scene's capsule, and the neck joins on the flat top; checked in held stills at 15, 35, 60 and 100% out and 50% back.
+- 2026-12-21T10:00Z Coordinator: the round's agent reported rule slips on the owner's Mac during iteration 4: it ran node and perl for the icon mirror and regeneration, and once a search that started at the root of the file system instead of the repository. Asked what the search was for and whether its output held paths outside the repository; told that searches stay inside the repository. Reported to the owner.

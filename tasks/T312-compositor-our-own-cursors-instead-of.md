@@ -1,11 +1,11 @@
 ---
 id: T312
 title: Compositor: our own cursors instead of the stock arrow
-status: queued
-owner: unassigned
+status: in-progress
+owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:01Z
+updated: 2026-12-21T10:34Z
 ---
 
 ## Goal
@@ -18,3 +18,50 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
 
 - [ ] Our arrow and the standard shapes drawn by the compositor at 1x and 2x, a check holding it
 - [ ] Looked at on the image by the coordinator
+
+## Log
+
+- 2026-12-21T10:05Z assigned: compositor agent
+- 2026-12-21T10:07Z started
+- 2026-12-21T10:07Z Started on kit/t312-cursors, from main at c1751eff. Read first: D83, the set under kit/design/cursors/ours, docs/window-frames.md ("Cursors ride on this"), the painter protocol, cursor.rs, render.rs and the udev output.
+  - Proposal, before building: the painter draws the cursors at run time, as the frames are. No build-time rasterizing, and no SVG renderer in the compositor.
+  - Why:
+  - It is the mechanism already designed and already in the protocol: rouge_painter_v1 has a kind `cursor` (text: its name; state: an animated cursor's frame; a and b: its hot spot in pixels; at most 256x256). window-frames.md says "There is no second mechanism".
+  - D83 asks for our drawings at each display's scale. D208's scales go in steps of 25%, which a set rasterized at build time would have to list one by one (nine sets from 1x to 3x), and still miss a scale added later.
+  - The painter draws with our renderer, which already carries an SVG renderer (Rune's resvg fork). So the SVGs are drawn by the same code as the rest of our look. The compositor would otherwise need a second SVG stack (resvg, usvg, tiny-skia: about 15 crates and 1 to 2 MB in its binary), for files that are ours anyway.
+  - The wait and progress spinners come as a sheet of phases, as the stuck window's does, and the compositor turns them at the display's rate.
+  - What it costs:
+  - In the image: the set's SVGs in the painter's bundle, 17 files, under 50 KB. Nothing in the compositor.
+  - At run time: about 17 pieces a scale, each at most 64x64 at 2x (16 KB), so about 300 KB in the store. The painter is asked once per new scale or appearance. Switching shapes is a lookup.
+  - Without the painter, or while a piece is still being asked: the compositor's built-in arrow, as today.
+  - The compositor's part:
+  - the cursor-shape names mapped to our set: the 17 drawn plus near ones (e-resize, w-resize, col-resize to ew-resize; n, s, row to ns-resize; ne and sw to nesw-resize; nw and se to nwse-resize; no-drop to not-allowed; the rest to default until T160);
+  - our grabs' shapes: the resize grab shows its edge's shape; a move shows the arrow, as on macOS;
+  - each piece asked at the output's scale, drawn at the pointer less its hot spot;
+  - the spinner cursors from a sheet, animated per frame;
+  - a client's own surface cursor drawn as today. Recognizing standard cursors among pictures that clients send is not in this stage, as said.
+  - The hardware cursor plane: the udev output already hands its GBM device to Smithay's DrmOutputManager, and our pointer elements are Kind::Cursor, so Smithay may already be using the plane. That needs to be confirmed on the lab machine, which I do not touch.
+  - Split between the two sides:
+  - Mine: the compositor side, and the test painter (examples/test-painter) drawing recognizable stand-ins, so that the compositor's checks prove the plumbing:
+  - the piece under the pointer at scale 1 and 2;
+  - text and pointer asked by name get theirs;
+  - a resize grab shows its edge;
+  - a click lands on the pixel under the hot spot;
+  - the spinner turns.
+  - In kit/: a cursor piece in the shell-painter (the SVG at the asked scale, the hot spot from data-hot or metadata.json), and the check that the picture under the pointer is our arrow, in kit's painter check (packages/components/test/painter.py, which runs against our compositor). kit/ is outside my usual limits; the coordinator to say who writes it.
+- 2026-12-21T10:08Z Coordinator's rulings on the proposal (2026-12-21): (1) the painter draws our cursors at run time, as it draws the frames: the mechanism is already in the painter's protocol and the design says there is no second one; no build-time pictures, no SVG renderer in the compositor. (2) The compositor's agent writes the framework's half too (the painter's cursor piece and its check), since it is one mechanism and the framework's agent is on other work; the coordinator reads both halves. (3) A move shows the arrow, as on macOS (D63). The hardware cursor plane is looked at on real hardware by the base system's coordinator when the image carries this; not a condition of landing.
+- 2026-12-21T10:10Z The coordinator's answers, 10:08Z:
+  - the painter at run time, as proposed; the built-in arrow stays as the fallback, held by a check (a session whose painter is dead still has a pointer);
+  - I write the kit half too, on the same branch: the cursor piece in kit/apps/shell-painter and the check in kit/packages/components/test/painter.py, and nothing else under kit/; the head commit's message names [painter];
+  - a move shows the arrow (D63);
+  - the name mapping goes in a table in the compositor's docs, with the shapes that fall back to the arrow named;
+  - the hardware cursor plane: what would tell goes in this log, and the OS coordinator looks on its PC; not a condition of landing.
+  - T292 lands first; main is merged after it.
+- 2026-12-21T10:22Z Checks first (4b65d834), a new step `cursors` at 1x and 2x against the test painter's stand-ins. The test painter now answers a cursor with a box in its name's own color, its hot spot a quarter of the way in, marked by one white pixel. The probe gained `cursor-shape NAME` (cursor-shape-v1).
+  - On main 20 of them fail:
+  - the arrow over nothing;
+  - text, pointer, e-resize and col-resize (both ew-resize), zoom-in (the arrow);
+  - a resize grab's edge, and a move's arrow;
+  - wait turning on the pointer, and progress with its spinner.
+  - Two pass on main and are kept as guards: nothing turns once the cursor is text again, and with no painter a pointer is still drawn.
+- 2026-12-21T10:34Z Paused for T329 (asked ahead of this). The compositor's side is written and its checks pass locally on pixman (23 of the step's, at 1x and 2x); two more checks added since, the edges of our frame showing their resize shape on hover, seen failing, the change for them built but not run yet. Set aside in a local commit on the branch; nothing pushed.
