@@ -19,6 +19,9 @@ export const strings = {
   lockAgain: "Lock Again",
   pressAnyKey: "Press any key or click to sign in",
   moreUsers: (n: number) => `${n} more`,
+  // Layout D's other people, in the bar.
+  otherPeople: "Other People",
+  morePeople: (n: number) => `${n} more people`,
   // The controls at the edges.
   controls: "System",
   status: "Status",

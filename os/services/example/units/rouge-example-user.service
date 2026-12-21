@@ -1,0 +1,40 @@
+# The skeleton of a per-user service on Rouge (os/docs/service.md): a user
+# unit, run by the user's service manager as the user. Started by nothing
+# in the skeleton; a real one says WantedBy=default.target (or is ordered
+# on graphical-session.target, spec 34) and is linked by its element.
+[Unit]
+Description=Rouge example (per-user half)
+# No After= on the system half's socket: a user unit cannot be ordered on
+# a system unit (the user manager does not see them). The client finds the
+# socket there or fails, and says so.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge-example/rouge-example-user
+# ~/config/xdg/state/rouge-example: inside the user's encrypted folder.
+StateDirectory=rouge-example
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+# The user manager runs these in a user namespace of their own.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# It holds the person's secret: no core file.
+LimitCORE=0
+MemoryMax=64M
+TasksMax=16

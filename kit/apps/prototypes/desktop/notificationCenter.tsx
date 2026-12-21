@@ -8,19 +8,21 @@
 // - `controls`: the side panel with T193's quick controls above the list, opened from the
 //   clock, for the case the owner picks a gathered panel there (Windows 11 and GNOME gather the
 //   controls in a panel of their own; this puts the two in one).
-// - `column`: the controls and the list as two cards in a column on black, beside the cropped
-//   desktop (T225); the cards follow the appearance, the black does not.
+// - `column`: the controls and the list straight on the black beside the cropped desktop (T225),
+//   the owner's choice of 2026-12-21: no cards or boxes, always in the dark treatment (as the
+//   bar), each notice separated from the next by space and type, not by a box; `noticeLook`
+//   says whether each notice keeps its app's tile or sits under its app's name.
 // It is drawn on the popup material (frosted-2 over the popup blur, a hairline, the menu
 // shadow), and appears and goes without motion. A group of two or more notices from one app shows
 // the newest, with a button for the others; its header clears the group. Clear All clears
-// everything. Nothing in it changes on hover except a row's close control when that is chosen
-// (notificationCard.tsx).
-import type { FC, RefObject } from "react";
+// everything. Nothing in it changes on hover except a row's controls (its close control and its
+// actions) when that is chosen (notificationCard.tsx).
+import type { FC, ReactNode, RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
-import { Button, Column, IconButton, Row, Slider, Switch } from "@rouge-kit/components";
-import { NotificationCard, type NotificationCardClose } from "./notificationCard.tsx";
+import { Button, Column, Icon, IconButton, Row, Slider, Switch } from "@rouge-kit/components";
+import { NotificationCard, type NotificationCardControls } from "./notificationCard.tsx";
 import { SOURCES, bySource, type Notice, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
 
@@ -29,6 +31,10 @@ import { strings } from "./strings.ts";
 //
 
 export type NotificationCenterDesign = "side" | "middle" | "controls" | "column";
+
+/** How a notice reads on the black (T225): with its app's tile, as a banner; or under its
+ *  app's name, which heads every app's notices. */
+export type NotificationNoticeLook = "tiles" | "under-app";
 
 //
 // Constants.
@@ -57,7 +63,13 @@ interface NotificationCenterProps {
   /** The apps whose group is open (all its notices shown). */
   readonly openSources: readonly NoticeSource[];
   readonly isDoNotDisturb: boolean;
-  readonly close: NotificationCardClose;
+  /** When a notice's controls (its close control and its actions) show. */
+  readonly noticeControls: NotificationCardControls;
+  /** The column only (T225); the other designs have tiles. */
+  readonly noticeLook?: NotificationNoticeLook;
+  /** The column only: the Control Center (quickControls.tsx, T203) in place of the rows of
+   *  switches and sliders the other designs show. */
+  readonly quickControls?: ReactNode;
   /** The panel's height, in points (the list scrolls inside it). */
   readonly height: number;
   readonly testID: string;
@@ -114,6 +126,11 @@ const Panel = tiwi(Row)`
       `,
       column: `
         w-full
+        pt-1
+        pb-3
+        ps-1
+        pe-4
+        rounded-none
         bg-black
       `,
     },
@@ -131,23 +148,24 @@ const ListSide = tiwi(Column)`
       controls: `grow`,
       column: `
         grow
-        p-3
-        rounded-[18px]
-        corner-continuous
-        bg-surface-1
-        dark:bg-surface-2
-        border-hairline
-        border-line-1
+        gap-1
       `,
     },
   }}
 `;
 
+// On the black, every line starts after the notices' gutter (their unread mark): `$gutter`.
 const Heading = tiwi(Row)`
   items-center
   justify-between
   h-7
   ps-1
+
+  ${{
+    gutter: `
+      ps-3
+    `,
+  }}
 `;
 
 const HeadingText = tiwi.text`
@@ -162,6 +180,12 @@ const Scroller = tiwi.scroll`
 
 const Items = tiwi(Column)`
   gap-2
+
+  ${{
+    spaced: `
+      gap-4
+    `,
+  }}
 `;
 
 const Group = tiwi(Column)`
@@ -173,6 +197,36 @@ const GroupHeader = tiwi(Row)`
   gap-1
   h-6
   ps-1
+
+  ${{
+    gutter: `
+      ps-3
+      gap-1.5
+    `,
+  }}
+`;
+
+// The app's mark before its name, when the notices sit under it (`under-app`).
+const SourceMark = tiwi.view`
+  flex
+  items-center
+  justify-center
+  shrink-0
+  size-[18px]
+  rounded-[5px]
+  corner-continuous
+  text-white
+
+  ${{
+    source: {
+      messages: "bg-[#3faa5a]",
+      calendar: "bg-[#e0772e]",
+      files: "bg-[#3b82c4]",
+      photos: "bg-[#8a5cc9]",
+      mail: "bg-[#2f6fd0]",
+      system: "bg-[#6b7280]",
+    },
+  }}
 `;
 
 const GroupName = tiwi.text`
@@ -203,6 +257,12 @@ const Footer = tiwi(Row)`
   ps-1
   border-t-hairline
   border-line-1
+
+  ${{
+    gutter: `
+      ps-3
+    `,
+  }}
 `;
 
 const Quiet = tiwi.text`
@@ -210,8 +270,8 @@ const Quiet = tiwi.text`
   text-secondary
 `;
 
-// The quick controls: on the panel's own material, a hairline under them; or a card of their own
-// on black (the column).
+// The quick controls: on the panel's own material, a hairline under them; or straight on the
+// black (the column), set off from the notices by space.
 const Controls = tiwi(Column)`
   shrink-0
   gap-2
@@ -224,14 +284,10 @@ const Controls = tiwi(Column)`
         border-b-hairline
         border-line-1
       `,
-      card: `
-        p-4
-        rounded-[18px]
-        corner-continuous
-        bg-surface-1
-        dark:bg-surface-2
-        border-hairline
-        border-line-1
+      black: `
+        ps-3
+        pt-2
+        pb-4
       `,
     },
   }}
@@ -380,15 +436,18 @@ const EventTitle = tiwi.text`
 //
 
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, close, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
+  const isBlack = design === "column";
+  const isUnderApp = isBlack && noticeLook === "under-app";
 
   const card = (n: Notice) => (
     <NotificationCard
       key={n.id}
       notice={n}
-      place="center"
-      close={close}
+      place={isBlack ? "column" : "center"}
+      controls={noticeControls}
+      isSourceHidden={isUnderApp}
       isAnnounced={false}
       testID={`${testID}-${n.id}`}
       onOpen={() => onOpen(n.id)}
@@ -399,7 +458,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
 
   const list = (
     <ListSide role="none" $design={design}>
-      <Heading role="group" aria-label={S.notifications}>
+      <Heading role="group" aria-label={S.notifications} $gutter={isBlack}>
         <HeadingText role="heading">{S.notifications}</HeadingText>
         {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
       </Heading>
@@ -409,19 +468,27 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         </Empty>
       ) : (
         <Scroller scrollBar testID={`${testID}-scroll`}>
-          <Items role="list" aria-label={S.notifications} testID={`${testID}-list`}>
+          <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced={isBlack}>
             {groups.map(g => {
               const name = SOURCES[g.source].name;
-              if (g.notices.length === 1) return card(g.notices[0]!);
+              const isSingle = g.notices.length === 1;
+              if (isSingle && !isUnderApp) return card(g.notices[0]!);
               const isOpen = openSources.includes(g.source);
               return (
                 <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
-                  <GroupHeader role="none">
+                  <GroupHeader role="none" $gutter={isBlack}>
+                    {isUnderApp ? (
+                      <SourceMark role="none" $source={g.source}><Icon icon={SOURCES[g.source].icon} size={12} stroke={2} /></SourceMark>
+                    ) : null}
                     <GroupName>{name}</GroupName>
-                    <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
-                      {isOpen ? S.showLess : S.showAll(g.notices.length - 1)}
-                    </Button>
-                    <IconButton label={S.clearGroup(name)} icon={x} size="small" variant="light" isRound testID={`${testID}-group-${g.source}-clear`} onPress={() => onClearGroup(g.source)} />
+                    {isSingle ? null : (
+                      <>
+                        <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
+                          {isOpen ? S.showLess : S.showAll(g.notices.length - 1)}
+                        </Button>
+                        <IconButton label={S.clearGroup(name)} icon={x} size="small" variant="light" isRound testID={`${testID}-group-${g.source}-clear`} onPress={() => onClearGroup(g.source)} />
+                      </>
+                    )}
                   </GroupHeader>
                   {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
                 </Group>
@@ -430,7 +497,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
           </Items>
         </Scroller>
       )}
-      <Footer role="group" aria-label={S.settings}>
+      <Footer role="group" aria-label={S.settings} $gutter={isBlack}>
         {design === "controls" || design === "column" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
           <Switch isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb}>{S.doNotDisturb}</Switch>
         )}
@@ -439,8 +506,10 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
     </ListSide>
   );
 
-  const controls = (
-    <Controls role="group" aria-label={strings.status} $look={design === "column" ? "card" : "inset"}>
+  const controls = isBlack && quickControls ? (
+    <Controls role="none" $look="black">{quickControls}</Controls>
+  ) : (
+    <Controls role="group" aria-label={strings.status} $look={isBlack ? "black" : "inset"}>
       <ControlRow role="group" aria-label={S.wifi}>
         <ControlName>{S.wifi}</ControlName>
         <RowValue>{S.wifiNetwork}</RowValue>
@@ -469,7 +538,8 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
     <Panel
       ref={focusRef}
       role="dialog"
-      aria-label={design === "column" ? S.centerAndControls : S.center}
+      aria-label={isBlack ? S.centerAndControls : S.center}
+      appearance={isBlack ? "dark" : undefined}
       focusable={focusRef ? true : undefined}
       keys={onEscape ? ["Escape"] : undefined}
       onKeyDown={onEscape ? () => onEscape() : undefined}

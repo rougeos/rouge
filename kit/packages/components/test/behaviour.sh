@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set prototype-windows shape blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -46,6 +46,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appWindow.tsx --css app.css --out dist/appWindow.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -83,6 +84,9 @@ if want canvas-reload; then timeout 600 python3 apps/canvas/test/reload.py || fa
 # The window animations' page opens, closes, holds the expected geometry, turns back without a
 # jump, and only fades with reduced motion (T146; a headless canvas of its own).
 if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$kit/tests/results/window-motion" || failed=$((failed + $?)); fi
+# The standard motion's page: each motion of each candidate set ends exactly at rest, and those
+# proposed without bounce never pass their target, read frame by frame (T291; a headless canvas).
+if want motion-set; then timeout 300 node apps/canvas/test/motion-set.mjs || failed=$((failed + $?)); fi
 # Runs inside a text: links pressed and focused with real input, the accessibility tree, a refused
 # run's warning (T169).
 if want inline-text; then timeout 300 python3 packages/components/test/inline_text.py || failed=$((failed + $?)); fi
@@ -99,12 +103,19 @@ if want pictures; then timeout 300 python3 packages/components/test/pictures.py 
 # The desktop's painter against our compositor, at scale 1 and 2: pieces read back, refusals on
 # our side, sets (T258). UNJUDGED without the compositor's binary, FAIL on main.
 if want painter; then timeout 300 python3 packages/components/test/painter.py || failed=$((failed + $?)); fi
+# An app's window shape against our compositor, at scale 1 and 2: the region, the controls and
+# the radius declared, a stopped app moved by its region, the probe's bound (T258). UNJUDGED
+# without the compositor's binary, FAIL on main.
+if want shape; then timeout 300 python3 packages/components/test/shape.py || failed=$((failed + $?)); fi
 # The animated number: rolls up and down, clipped to its line, settled as drawn from nothing, steady
 # width, bursts that leave nothing behind, reduced motion (T283).
 if want animated-number; then timeout 300 python3 packages/components/test/animated_number.py || failed=$((failed + $?)); fi
 # A dialog's controls are large and its title one line; a popover's and the window's controls are
 # regular; a size written out wins (T286).
 if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py || failed=$((failed + $?)); fi
+# The Files and Messages prototypes as windows of their own: started as they ship, made their
+# minimum size, a middle size and full screen, re-laid out without a fault (T304).
+if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

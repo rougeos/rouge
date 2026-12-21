@@ -1,0 +1,31 @@
+[package]
+name = "rouge-example"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "The skeleton of a service on Rouge: one system service, one per-user service (os/docs/service.md)"
+publish = false
+
+[[bin]]
+name = "rouge-example"
+path = "src/main.rs"
+
+[[bin]]
+name = "rouge-example-user"
+path = "src/bin/user.rs"
+
+[dependencies]
+# In this repository by path. Another repository takes the same crate by
+# git at a pinned commit (os/docs/service.md, "Who is calling"):
+# rouge-peer = { git = "https://github.com/rougeos/rouge", rev = "<commit>" }
+rouge-peer = { path = "../../peer" }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hmac = "0.13"
+sha2 = "0.11"
+
+[profile.release]
+debug = false
+# A panic ends the process; systemd starts it again whole.
+panic = "abort"

@@ -89,6 +89,11 @@ export interface BaseProps {
    *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
    *  needs nothing: the backend follows its activation. */
   inactive?: boolean;
+  /** Draw this element and its contents in this appearance, whatever the window's (selects or
+   *  leaves out `dark:` styles and the matching value of every colour inside it, in the popovers
+   *  and menus opened from inside too; the innermost that says wins): content on a surface that
+   *  is black in both appearances, or a light island in a dark window. Absent: the window's. */
+  appearance?: "dark" | "light";
   /** Shown against the row (the nearest `group`) around it: `hover`, hidden at rest and shown
    *  while the pointer is over the row or the row is the selected one of a list focused from the
    *  keyboard (a sidebar row's disclosure chevron); `rest`, the other way round (what the
@@ -140,6 +145,11 @@ export interface BaseProps {
   onDoublePress?: (e: unknown) => void;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
+  /** The focus entered this element or a descendant (true), or left them all (false): moved
+   *  elsewhere in the window, or the focused descendant went away. A move between two
+   *  descendants sends nothing, nor does the window losing the keyboard (the focus stays where it
+   *  is in the window). The element does not become focusable. */
+  onFocusWithin?: (isWithin: boolean) => void;
   onHoverChange?: (hovered: boolean) => void;
   onHoverIn?: () => void;
   onHoverOut?: () => void;
@@ -173,6 +183,9 @@ export interface BaseProps {
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** In a window opened without its title bar: the window's corners are this round, in points,
+   *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
+  windowRadius?: number;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

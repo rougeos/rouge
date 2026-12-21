@@ -183,7 +183,13 @@ function flush(force = false) {
       ops.push(["cm", JSON.parse(text)]);
     }
   }
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
+    // Nothing to send: whether these commits were to land at once or move is moot, and must not
+    // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
+    // jump, T291).
+    pendingAnimate = undefined;
+    return;
+  }
   const seq = ++thread.seq;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
@@ -243,7 +249,7 @@ const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
-  ["onLoad", 32768], ["onLoadFailed", 65536],
+  ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -279,6 +285,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
   if (p.inactive) w.inactive = true;
+  if (p.appearance === "dark" || p.appearance === "light") w.appearance = p.appearance;
   if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p.focusGroup) w.focus_group = true;
@@ -291,6 +298,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
   if (p.windowControls) w.window_controls = p.windowControls;
+  if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -500,7 +508,8 @@ function handle(m: any, traced = false) {
   }
   // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
   // that must not reach it (scrolling) to none.
-  if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
+  // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
+  if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
   if (m.t === "key") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
@@ -553,6 +562,7 @@ function handle(m: any, traced = false) {
         break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
+      case "focuswithin": p.onFocusWithin?.(m.on); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;

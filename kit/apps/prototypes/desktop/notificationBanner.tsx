@@ -5,7 +5,7 @@
 // notificationsOnBlack.canvas.tsx).
 import { useEffect, useRef, useState, type FC, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
-import { NotificationCard, type NotificationCardClose } from "./notificationCard.tsx";
+import { NotificationCard, type NotificationCardControls } from "./notificationCard.tsx";
 import type { Notice } from "./notifications.ts";
 
 //
@@ -16,7 +16,7 @@ interface NotificationBannerProps {
   /** Its key on screen: the card's test id is `banner-<key>`. */
   readonly bannerKey: string;
   readonly notice: Notice;
-  readonly close: NotificationCardClose;
+  readonly controls: NotificationCardControls;
   /** How long it stays, in milliseconds. */
   readonly time: number;
   readonly focusRef: RefObject<HostNode | null>;
@@ -31,7 +31,7 @@ interface NotificationBannerProps {
 //
 
 export const NotificationBanner: FC<NotificationBannerProps> = props => {
-  const { bannerKey, notice, close, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
+  const { bannerKey, notice, controls, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
   const [isOver, setIsOver] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -43,7 +43,7 @@ export const NotificationBanner: FC<NotificationBannerProps> = props => {
     <NotificationCard
       notice={notice}
       place="banner"
-      close={close}
+      controls={controls}
       isAnnounced
       focusRef={focusRef}
       testID={`banner-${bannerKey}`}

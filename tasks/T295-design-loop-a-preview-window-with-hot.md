@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:08Z
+updated: 2026-12-21T09:52Z
 ---
 
 ## Goal
@@ -34,11 +34,11 @@ What is missing:
 
 ## Done when
 
-- [ ] A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
-- [ ] One command opens a preview canvas from an agent's worktree on a named entry, and closes it
+- [x] A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
+- [x] One command opens a preview canvas from an agent's worktree on a named entry, and closes it
 - [ ] A Rust-drawn scene's values can be adjusted live in the preview, without a rebuild
-- [ ] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
-- [ ] The owner has used it
+- [x] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
+- [x] The owner has used it
 
 ## Log
 
@@ -77,3 +77,41 @@ What is missing:
   - kit/docs/design-rounds.md (the two phases, proposed AGENTS.md lines) and kit/docs/proposals/live-scene-values.md (the second stage, about two days).
   - Checks: tsc clean, Tasks tests 44/44 (a new one runs tools/task thread owner through the app's writer), tools/task tests 37/37, component structure 5/5.
   - Asked the macOS test VM's other users for a screen slot; building this worktree's native module meanwhile.
+- 2026-12-21T05:23Z Tried in the macOS test VM (macOS 27; slot arranged with t293-typing, 05:14 to 05:22 UTC):
+  - preview-mac --task T295 opened the focused canvas from the branch's checkout: Text field and Button only, the switch between them, light/dark and zoom, the thread at the right, the task's id and title as the window's title. 32 to 36 s to the first frame in the VM (its GPU is slow to start; the full canvas on the laptop reaches its first frame in about 6.5 s by its own log). The native module was not rebuilt: its Rust inputs matched a stamped module (0.7 s on the laptop for the same check).
+  - An iteration posted with tools/task thread showed in the panel within the 2 s re-read. The owner's remark typed in the panel and sent with Command-Return or Send went to the task file; tools/task thread wait returned 0.5 s after Command-Return.
+  - A saved edit to the shown entry was applied 0.1 to 0.2 s after the save (the canvas log's refresh), and showed in the next picture.
+  - Typing D in the panel's field typed a d and left the appearance alone.
+  - Closing the window ended its process.
+  - Not working: bringing the open window forward. macOS 27 refuses it from another process (from a helper, and from a child of the frontmost app). Docs and the button's line no longer promise it; it needs the window itself to take the activation the Tasks app yields (native work, not done).
+  - Fixed on the way: the window ended with the terminal that started it; focus-mac now starts it in a session of its own. Socket paths shortened (they went past macOS's limit from a worktree).
+  - Native build measured on the laptop: a worktree's first build after the main checkout's took 202 s (the workspace's own crates; nice 15). A clone of the shared target's release folder (18 GB, about 15,800 files) takes 6 s and no space.
+- 2026-12-21T05:23Z checked: A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
+- 2026-12-21T05:23Z checked: One command opens a preview canvas from an agent's worktree on a named entry, and closes it
+- 2026-12-21T05:56Z Parts (a) to (e) pushed on kit/t295-design-loop (head 4c2cdc6c). Run 50734850294 passed on f068dd48 (arm64: build, unit and pictures, conformance, both behaviour shards); 4c2cdc6c only moves two canvas entries onto Row and Column and keeps the Tasks app's environment out of the preview window.
+  - Reported to the coordinator: the commands, the measurements, and that bringing the open window forward does not work on macOS 27.
+  - Also reported: land the tools/task commit first, because main's validate rejects the preview field; and that a target folder per worktree is worth it only for a branch that changed Rust.
+  - Waiting on the coordinator's own trial on the lock screen's branch.
+- 2026-12-21T06:05Z Merged main into the branch (f7db749d) as the coordinator asked; the branch lands whole.
+  - A worktree whose module cannot be reused now builds in a target folder of its own, build/kit-mac/target-<worktree>, an APFS clone of target-main's made on its first build. The main checkout's folder is never built by a branch.
+  - Measured: clone plus the first build of the workspace's own crates, 1 min 56 s; the next build 0.5 s. The main checkout's next build removes the folders of worktrees that are gone (tried on a scratch folder; target-main is never removed).
+  - design-rounds.md says where a branch's build goes and how its folder is removed, and lists bringing a preview forward as an open item.
+  - Pushed 2606b566; run 50739893026 started.
+- 2026-12-21T06:31Z Run 50739893026 passed on 2606b566, the branch's head with main merged in. Reported to the coordinator for landing.
+- 2026-12-21T06:32Z Merged main again (b594bf8b): the one conflict was taskList.tsx. The row keeps main's tint, ink and sel; my two additions are re-applied on them (the iteration first in meta, the same suffix on label). Pushed with [skip ci]; the checks are running on the remote machine (typecheck, structure, the Tasks tests and behaviour, the tool's tests, the design-round pictures).
+- 2026-12-21T06:39Z Remote machine at b594bf8b, all passing:
+  - build, typecheck, structure 5/5, Tasks tests 45/45, tools/task tests;
+  - Tasks behaviour 96 PASS, 0 FAIL;
+  - the three design-round pictures.
+  - Pushed 87da9d34 (the preview window no longer takes the Tasks app's minimum size); run 50744407836 started.
+- 2026-12-21T07:05Z Run 50744407836 passed on 87da9d34, the head with main merged in. Reported to the coordinator for landing.
+- 2026-12-21T07:07Z Stage one is on main as 32c3614e (run 50744407836 read by the coordinator, 7 of 7; the coordinator read what the button runs: never a string from the task file, only the focused canvas script of a worktree that has the named branch checked out on this machine, or the default browser on an https address kept in an untracked file).
+  - The rules for design rounds are in AGENTS.md (4ea94b7c).
+  - Not yet done: the owner's Tasks app is still the earlier build, so the button is not on screen yet; it is restarted with the next module rebuild, when the owner has nothing unsent in it. The first round is set on the next visual change the owner asks for.
+- 2026-12-21T08:54Z First real round (T310, the lock screen): the owner pressed Open Preview and the window opened in 1.4 s. The owner: 'For the quick preview window: it's great, just one thing: on mac the window layout is a little messed up, and I can't drag the window.' Cause: the Tasks app's launcher sets KIT_TITLE_BAR=hidden in its own environment and the preview inherited it. Fixed on main as 9c557451 (focus-mac unsets it) and merged into the round's branch. Not seen by the coordinator on screen: the owner's next press is the check. The status file kept 'open' with a dead process after the window was closed: to look at.
+- 2026-12-21T09:07Z Measured on the first real round (T310, 2026-12-21): the owner's first remarks at 08:59Z, iteration 2 on screen at 09:01Z, iteration 3 at 09:02Z; a second remark at 09:03Z, its iteration at 09:05Z; a change in the shader (a rebuild) at 09:07Z. So two minutes from a remark to its iteration for interface changes, with no push, run or landing. Three rounds run at once (T310, T203, T283).
+- 2026-12-21T09:08Z checked: Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
+- 2026-12-21T09:08Z checked: The owner has used it
+- 2026-12-21T09:36Z The owner, in T283's thread: 'When you say "waiting for", are you waiting for me, or waiting for something to compile?' An iteration's last line now starts 'your turn:' (docs on main, 74cff986; the four rounds' agents told).
+- 2026-12-21T09:51Z A cost of each round, seen 2026-12-21: the off-screen picture tool in a fresh worktree does not reuse the main checkout's native module even when the worktree changed no Rust, and compiles the workspace again (about four minutes at low priority, and a build folder of its own each time). To fix in the tool: reuse a module built from the same Rust inputs (a hash of the crates, the lock file and the pin), whichever worktree built it.
+- 2026-12-21T09:52Z A second cost of the rounds, from the lock screen's agent (2026-12-21): the native build's lock is taken on the shared build folder, not on the worktree's own, so one worktree's build made another worktree's picture wait three minutes though they share nothing. With the first (no reuse of a module built from the same Rust inputs), both to fix in the build script.

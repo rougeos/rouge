@@ -23,9 +23,9 @@
 //!   `TOP_GRIP` points) resize it, a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
-//!   answering it is only logged: Force Quit is stage 5); minimize does
-//!   nothing yet (what it does before a dock exists is the owner's open
-//!   question).
+//!   answering it is only logged: Force Quit is stage 5). Minimize waits
+//!   for the dock (D202): it is drawn disabled (its inactive piece, on an
+//!   active window too) and takes no press.
 
 use std::{cell::RefCell, time::Duration};
 
@@ -39,7 +39,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, Transform},
     wayland::{
         compositor::with_states,
-        shell::xdg::{ToplevelSurface, XdgShellHandler, XdgToplevelSurfaceData},
+        shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
     },
 };
 
@@ -87,9 +87,15 @@ const INACTIVE: u32 = 3;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Part {
     Bar,
+    /// A fullscreen window's black backdrop (mode.rs): the window's, no
+    /// client's.
+    Backdrop,
     Button(u32),
     /// The edges to resize from (xdg_toplevel's resize_edge bits).
     Edges(u32),
+    /// The content or a popup of a window whose app is not answering
+    /// (D202): the compositor's, as a bar is.
+    Stuck,
 }
 
 /// What is under a point among the windows, front to back.
@@ -105,7 +111,7 @@ pub enum WinHit {
 pub struct Held {
     window: u64,
     part: u32,
-    button: u32,
+    pub button: u32,
 }
 
 /// The last press on a bar, for the double press.
@@ -129,30 +135,13 @@ pub struct BarCopies {
     slots: [Option<(Key, u64, u64, MemoryRenderBuffer)>; SLOTS],
 }
 
-/// A window's state as its client acknowledged and committed it. Every
-/// decision on what is drawn and hit (a frame, buttons, a drag region, a
-/// radius) reads this, never a state that is only asked for: a client that
-/// is asked to change and does not commit keeps what it had.
-#[derive(Clone, Copy, Default)]
-pub struct Current {
-    pub server_frame: bool,
-    pub maximized: bool,
-    pub fullscreen: bool,
-}
-
-pub fn current(tl: &ToplevelSurface) -> Current {
-    tl.with_committed_state(|s| {
-        s.map_or(Current::default(), |s| Current {
-            server_frame: s.decoration_mode == Some(Mode::ServerSide),
-            maximized: s.states.contains(xdg_toplevel::State::Maximized),
-            fullscreen: s.states.contains(xdg_toplevel::State::Fullscreen),
-        })
-    })
-}
-
-/// Whether a toplevel has a server frame (current state).
+/// Whether a toplevel has a server frame: the decoration mode as its
+/// client acknowledged and committed it. Every decision on what is drawn
+/// and hit reads this, never a mode only asked for: a client that is asked
+/// to change and does not commit keeps what it had. (Maximized and
+/// fullscreen are the window's mode, mode.rs, changed by the compositor.)
 pub fn decorated(tl: &ToplevelSurface) -> bool {
-    current(tl).server_frame
+    tl.with_committed_state(|s| s.is_some_and(|s| s.decoration_mode == Some(Mode::ServerSide)))
 }
 
 /// Whether a toplevel is asked to have a server frame (pending state): for
@@ -162,12 +151,12 @@ pub fn frame_asked(tl: &ToplevelSurface) -> bool {
     tl.with_pending_state(|s| s.decoration_mode == Some(Mode::ServerSide))
 }
 
-fn is_maximized(tl: &ToplevelSurface) -> bool {
-    current(tl).maximized
+fn is_maximized(w: &Window) -> bool {
+    crate::mode::mode_of(w) == crate::mode::Mode::Maximized
 }
 
-fn is_fullscreen(tl: &ToplevelSurface) -> bool {
-    current(tl).fullscreen
+fn is_fullscreen(w: &Window) -> bool {
+    matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. })
 }
 
 /// The bar's rectangle above a content rectangle.
@@ -248,9 +237,8 @@ impl Comp {
             return;
         }
         tl.with_pending_state(|s| s.decoration_mode = Some(mode));
-        self.decoration_changed(&tl);
-        if tl.is_initial_configure_sent() {
-            tl.send_pending_configure();
+        if !self.decoration_changed(&tl) && tl.is_initial_configure_sent() {
+            crate::mode::configure(&tl, true);
         }
     }
 
@@ -262,7 +250,8 @@ impl Comp {
     /// A server-framed window's whole frame: its bar and its content.
     pub fn frame_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let tl = w.toplevel()?;
-        if !decorated(tl) {
+        // Fullscreen draws no frame (Astra 18).
+        if !decorated(tl) || is_fullscreen(w) {
             return None;
         }
         let c = self.content_rect(w)?;
@@ -283,7 +272,7 @@ impl Comp {
     /// The part of a window's frame at a point (outside its content).
     fn frame_part(&self, w: &Window, pos: Point<f64, Logical>) -> Option<Part> {
         let tl = w.toplevel()?;
-        if is_fullscreen(tl) {
+        if is_fullscreen(w) {
             return None;
         }
         // The buttons first: a server frame's, or a shaped window's controls.
@@ -304,7 +293,7 @@ impl Comp {
         let bar = if deco { bar_rect(content) } else { Rectangle::default() };
         let (x0, y0) = (f.loc.x as f64, f.loc.y as f64);
         let (x1, y1) = (x0 + f.size.w as f64, y0 + f.size.h as f64);
-        let resizable = !is_maximized(tl);
+        let resizable = !is_maximized(w);
         if !(pos.x >= x0 - EDGE_BAND && pos.x < x1 + EDGE_BAND && pos.y >= y0 - EDGE_BAND && pos.y < y1 + EDGE_BAND) {
             return None;
         }
@@ -332,12 +321,11 @@ impl Comp {
     pub fn buttons(&self, w: &Window) -> [Option<Rectangle<i32, Logical>>; 3] {
         let none = [None; 3];
         let Some(tl) = w.toplevel() else { return none };
-        let now = current(tl);
-        if now.fullscreen {
+        if is_fullscreen(w) {
             return none;
         }
         let Some(content) = self.content_rect(w) else { return none };
-        if now.server_frame {
+        if decorated(tl) {
             let bar = bar_rect(content);
             return [0, 1, 2].map(|i| Some(button_rect(bar, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
         }
@@ -356,21 +344,39 @@ impl Comp {
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;
-            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64, loc.y as f64 - g.y as f64));
+            // (A fullscreen window's smaller buffer is centered: mode.rs.)
+            let off = self.mode_offset(w);
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
+            // A window whose app is not answering: its content and popups
+            // are no client's (D202), and its frame (bar, buttons, edges) is
+            // hit before any of them (S6: a popup it left over the bar does
+            // not take the close button's press).
+            let stuck = !self.answering(w);
+            if stuck && let Some(part) = self.frame_part(w, pos) {
+                return WinHit::Frame(w.clone(), part);
+            }
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
-                return WinHit::Surface(s, p.to_f64() + render_loc);
+                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
             if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
                 return WinHit::Frame(w.clone(), Part::Button(i as u32));
             }
-            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL) {
-                return WinHit::Surface(s, p.to_f64() + render_loc);
+            // The client's surfaces, inside what its mode lets be seen of
+            // them (mode.rs: a too-large buffer is cropped).
+            let clip = self.mode_clip(w);
+            if clip.is_none_or(|c| inside(c, pos))
+                && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
+            {
+                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
             }
             if let Some(part) = self.frame_part(w, pos) {
                 return WinHit::Frame(w.clone(), part);
+            }
+            if self.mode_backdrop(w).is_some_and(|b| inside(b, pos)) {
+                return WinHit::Frame(w.clone(), Part::Backdrop);
             }
         }
         WinHit::Nothing
@@ -380,20 +386,36 @@ impl Comp {
     pub fn frame_press(&mut self, w: &Window, part: Part, button: u32, time: smithay::backend::input::InputTime) {
         self.focus_window(w);
         self.ping_window(w);
-        let Some(tl) = w.toplevel().cloned() else { return };
         match part {
+            // The modifier drag works from the backdrop as from anywhere on
+            // the window: it takes it out.
+            Part::Backdrop => {
+                if self.seat.get_keyboard().is_some_and(|k| crate::state::window_modifiers(&k.modifier_state())) {
+                    self.window_grab(w, button, time, 0);
+                }
+            }
             Part::Edges(edges) => self.window_grab(w, button, time, edges),
+            // A window whose app is not answering moves from anywhere in
+            // it, by the bar's rule when maximized (taken out at the first
+            // motion); fullscreen, nothing (D202).
+            Part::Stuck => {
+                if !matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
+                    self.window_grab(w, button, time, 0);
+                }
+            }
             Part::Bar => {
                 let now = std::time::Instant::now();
                 let id = win_id(w);
                 if self.bar_last.is_some_and(|l| l.window == id && now.duration_since(l.at) < DOUBLE_PRESS) {
                     self.bar_last = None;
-                    self.zoom(&tl);
+                    self.mode_zoom(w);
                 } else {
                     self.bar_last = Some(LastBarPress { window: id, at: now });
                     self.window_grab(w, button, time, 0);
                 }
             }
+            // Minimize is disabled (D202): its press does nothing.
+            Part::Button(MINIMIZE) => {}
             Part::Button(i) => {
                 self.bar_held = Some(Held { window: win_id(w), part: i, button });
                 self.schedule_redraw();
@@ -420,38 +442,32 @@ impl Comp {
                 self.ping_window(&w);
                 tl.send_close();
             }
-            ZOOM => self.zoom(&tl),
-            // Minimize: to come (what it does before a dock exists is open).
-            MINIMIZE => {}
+            ZOOM => self.mode_zoom(&w),
             _ => {}
         }
         true
     }
 
-    /// Zoom a window, or back.
-    pub fn zoom(&mut self, tl: &ToplevelSurface) {
-        if is_maximized(tl) {
-            self.unmaximize_request(tl.clone());
-        } else {
-            self.maximize_request(tl.clone());
-        }
-    }
-
     /// After a window's decoration mode changed: a maximized one fills
     /// the usable area again, and a bar is kept on the output.
-    pub fn decoration_changed(&mut self, tl: &ToplevelSurface) {
-        let Some(w) = self.window_for_surface(tl.wl_surface()) else { return };
-        if let Some(loc) = self.space.element_location(&w) {
-            if is_maximized(tl) {
-                let r = self.zoomed_rect(tl);
-                self.space.relocate_element(&w, r.loc);
-                tl.with_pending_state(|s| s.size = Some(r.size));
-            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
-                let y = self.usable_rect().loc.y + BAR;
-                self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
-            }
+    /// True if a configure went to `tl` for it.
+    pub fn decoration_changed(&mut self, tl: &ToplevelSurface) -> bool {
+        let Some(w) = self.window_for_surface(tl.wl_surface()) else { return false };
+        // A window in another mode is the mode's to fit (mode.rs), shown or
+        // not yet (Astra 10): a maximized one's area loses or gains the
+        // bar; a fullscreen one has none.
+        let mut sent = false;
+        if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
+            sent = self.mode_refit().iter().any(|t| t == tl);
+        } else if let Some(loc) = self.space.element_location(&w)
+            && frame_asked(tl)
+            && loc.y < self.usable_rect().loc.y + BAR
+        {
+            let y = self.usable_rect().loc.y + BAR;
+            self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
         }
         self.schedule_redraw();
+        sent
     }
 
     /// The title of a window, for its title piece.
@@ -465,8 +481,7 @@ impl Comp {
     /// frame): asks the painter for what it shows.
     pub fn bar_prepare(&mut self, w: &Window, data: &RefCell<WinData>, frame: &mut Frame) {
         let Some(tl) = w.toplevel() else { return };
-        let now = current(tl);
-        let deco = now.server_frame && !now.fullscreen;
+        let deco = decorated(tl) && !is_fullscreen(w);
         let buttons = self.buttons(w);
         let Some(content) = self.content_rect(w).filter(|_| deco || buttons.iter().any(Option::is_some)) else {
             data.borrow_mut().frame.bar = BarCopies::default();
@@ -492,7 +507,11 @@ impl Comp {
         }
         for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
-            let look = if held {
+            // Minimize waits for the dock (D202): drawn disabled, as an
+            // inactive window's is, and it takes no press.
+            let look = if i == MINIMIZE {
+                INACTIVE
+            } else if held {
                 PRESSED
             } else if active {
                 NORMAL
@@ -511,7 +530,7 @@ impl Comp {
         // The bar's top corners, rounded through the corner mask (none
         // while maximized, or until the mask comes: square).
         let r = FRAME_RADIUS.min(bar.size.w.max(0) as u32 / 2);
-        let mask = if !deco || now.maximized || r == 0 {
+        let mask = if !deco || is_maximized(w) || r == 0 {
             None
         } else {
             Key::new(CORNER_MASK, r, px(r as i32), px(r as i32), s120, Appearance::Light, "").and_then(|k| {

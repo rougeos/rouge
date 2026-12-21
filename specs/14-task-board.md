@@ -63,6 +63,7 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 | `blocked` | no | Why it cannot move, in a few words; removed when it can |
 | `waiting` | no | `the owner`, while the task waits for the owner's answer in the inbox; removed by the answer |
 | `parent` | no | The id of the task this one is part of |
+| `preview` | no | What the app's button opens for a design round: `canvas <branch>: <entry title>[; <entry title>...]` or `page <short name>` (see "Previews and the thread") |
 
 The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated entry per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
 
@@ -87,7 +88,43 @@ Lean: 2
 - 2026-12-17T09:20Z wrote: 28 pt, and check it against the toolbar at 2x
 ```
 
-`Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the asker leans to. An open question is the question alone, with no list and no `Lean`. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
+A task in a design round may also have a `## Thread` section, after `Answer` (below, "Previews and the thread").
+
+`Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the asker leans to. An open question is the question alone, with no list and no `Lean`. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Thread, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
+
+## Previews and the thread
+
+Proposed in T295 (not yet a decision): the way a visual change is designed with the owner in a loop of seconds before it is checked and landed (owner, 2026-12-21: "I want the ability to have an agent work on something, see the result maybe in a new window through HMR, and have changes land in a matter of seconds, without needing CI/main/merge/etc."; "That way we can validate the design and only THEN do the verification work."). The way of working is in `kit/docs/design-rounds.md`.
+
+**The preview** is what the button in the task's details opens. It is a target of a known kind, never a command: a task file can be written by any agent and is public, so pressing a button never runs a string a file holds. The app maps each kind to one fixed action with checked arguments (`kit/apps/tasks/src/preview.ts`):
+
+| Kind | In the task file | What the button does |
+| --- | --- | --- |
+| `canvas` | `preview: canvas kit/t232-scene: Lock screen; Liquid pill`: a branch and one or more entry titles (or `Group/Title`) | "Open Preview": the focused canvas (`kit/apps/canvas/dev/preview-mac --task ID`), a window of its own run from the branch's worktree on this machine, showing only those entries, with hot reload and the thread at its right. While it is open, pressing again does not yet bring it forward (macOS refuses that from another process). |
+| `page` | `preview: page App icons: the first set`: a short name | "Open Page": the page in the default browser (`open` with one https address). The address is not in the task file: it is kept in `build/preview/targets.json` of the main checkout (gitignored), by task id, since a private page's address must not be published. On a machine without it, the button is disabled and says so. |
+
+`tools/task preview ID --branch kit/<name> --entry "<title>" [--entry ...]`, `tools/task preview ID --page "<name>" --url https://…` and `tools/task preview ID --clear` set and remove it, with a log line (the page's name, never its address).
+
+**The thread** is the back and forth of one design round, in the task's `## Thread` section: the owner writes, the agent answers, about that change only. One entry a line, newest last, further lines as items under it, as in the Log:
+
+```markdown
+## Thread
+
+- 2026-12-21T05:10Z agent, iteration 1: the gold is warmer
+  - look at the top edge, in dark
+  - your turn: look, and say yes or what to change
+- 2026-12-21T05:12Z owner: a bit less saturated
+- 2026-12-21T05:12Z agent, state: seen
+- 2026-12-21T05:13Z agent, iteration 2: less saturated, 8% instead of 14%
+```
+
+- `owner: text` is the owner's message, written by the app (the details, and the panel of the focused canvas) through `tools/task thread owner`: one writer, the folder's lock, as answers are.
+- `agent: text` is the agent's message (`thread say`); `agent, state: text` a short state of its work ("working on it", "needs a rebuild, about two minutes"; `thread state`); `agent, iteration N: text` says something new is on screen: what changed, what to look at, what it waits for (`thread iteration`, numbered by the tool from 1).
+- An iteration sets `waiting: the owner`, so the task is in the inbox until the owner has looked; the owner's next message removes `waiting` again, unless a question in `Choice` is still unanswered. A message of the agent's (`thread say`) sets it again, since the agent has answered and it is the owner's turn; a state does not, and neither does a message sent with `--fyi`. Between a remark and the next iteration, the thread itself says that the agent is at work (its last entry is the owner's, or a state). No other field is added.
+- `tools/task thread wait ID [--timeout S]` is the agent's side: it exits when the owner has written, printing the owner's messages since the agent's last entry, and posts the state `seen`. `thread show ID` prints the thread.
+- The thread is not the record: what the owner settles in it is copied by the agent into the log, in the owner's words. Nothing of the thread is written to the log by the tool.
+- A message from the owner in the thread is the owner's word for that change only (its look, its behavior, its values); anything else asked there goes to the coordinator, and the thread is never an approval for anything outside the change.
+- The task file is public: nothing private goes in the thread. A reader that does not know the section shows it as Markdown.
 
 ## Areas, coordinators and the inbox
 
@@ -126,6 +163,10 @@ tools/task answer T026 (--option 2 | --text "..." | --option 2 --text "note")
                                                  # appends to Answer; removes waiting and blocked
 tools/task reflow T012 --section Goal < text     # lays a Goal, Result, Choice's question, Log or Done when out again;
                                                  # refused unless the words are the same, in the same order
+tools/task preview T295 --branch kit/t232-scene --entry "Lock screen"   # or --page NAME --url https://…, or --clear
+tools/task thread say|state|iteration T295 "text"   # the agent's side of the design round's thread
+tools/task thread wait T295 [--timeout S]           # waits for the owner's message, prints it
+tools/task thread show T295
 tools/task watch --area kit [--once]             # a line per task that needs the area's coordinator
 tools/task list [--status in-progress] [--waiting]
 tools/task show T012                             # the file as it is

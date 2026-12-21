@@ -5,9 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:01Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T10:04Z
 ---
 
 ## Goal
@@ -44,6 +42,10 @@ The full table: desktop/compositor/docs/proposals/first-click.md, section 10.
 4. The first click never acts, it only brings the window forward (classic Mac OS)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T05:20Z option 1: As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward; Ok for this. But I guess then that means some of it will be in framework (text and destructive button) and some will be up to the apps (terminal/browser).
 
 ## Done when
 
@@ -147,3 +149,32 @@ Lean: 1
   - I would keep ours stricter and leave it behind.
   - Other toolkits' apps (GTK, Qt, Electron) cannot be told to wait: there, every click acts, whatever we choose. The full table: desktop/compositor/docs/proposals/first-click.md, section 10.
   - (1: As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward; 2: Every click acts, in every app (Windows, GNOME, and what we have today); 3: Only the window's buttons and toolbar act; a click in the content only brings the window forward (my earlier recommendation); 4: The first click never acts, it only brings the window forward (classic Mac OS))
+- 2026-12-21T05:20Z answered: option 1 (As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward); Ok for this. But I guess then that means some of it will be in framework (text and destructive button) and some will be up to the apps (terminal/browser).
+- 2026-12-21T05:27Z D213 drafted and the build plan written; pushed on kit/t275-macos at df21ad96 (docs only, [skip ci], main merged).
+  - D213 checked free on main and on t161-pressable (D212), t203-notifications (D207, D210) and kit-build-tools (D211).
+  - The record: decisions/D213-the-first-click-acts-as-macos-does-today.md, with its rows in decisions/README.md and specs/open-questions.md.
+  - The proposal's status line, sections 1, 8 and 9 now say what was chosen; section 11 is the plan, in stages.
+  - Compositor: C1 the press before the activation, the window forward at the release (none for a drag); C2 close and minimize behind; C3 scrolling as today; C4 Command alone acts behind, Control-Command keeps the move and the way out of fullscreen; C5 later, Command's meaning for our apps behind a window.
+  - Framework: F1 the activating mark on a press (waits on C1 on Linux; on macOS a patch to the fork's windowing layer); F2 text keeps caret, selection and focus, a selection is kept where macOS collapses it; F3 a destructive button waits (after T161).
+  - Apps: A1 the web view drops the activating press; A2 a terminal of ours drops it in one line.
+  - Spec lines for other specs are proposed in the report, not edited.
+- 2026-12-21T05:28Z D213 and the staged build plan (section 11 of the proposal) are on main, read by the coordinator: the record gives the owner's words, says the owner gave no reason beyond choosing after the trial, and marks the side rules as the coordinator's proposal that the owner did not change.
+  - The plan: the compositor sends the press before activating the window (C1), the framework marks that press as activating (F1), text ignores it (F2), a destructive button waits (F3), the web view drops it (A1); close and minimize behind (C2), Command behind (C4).
+  - Placed in the desktop plan after the first image to play with (T299).
+- 2026-12-21T09:15Z The compositor's part (C1, from section 11 of the proposal), as read in the code on main before writing anything:
+  - Today a press on an inactive window's content is delivered, but after the activation: button_input raises it and gives it the keyboard (wl_keyboard.enter, then a configure with activated) and only then sends the press. So the app reads its window as active when the press arrives, and the framework cannot tell the activating press (F1). Delivering is already what we do; the order is not.
+  - What C1 changes, and nothing else:
+  - a press on an inactive window's own surface is sent first; the window is raised and activated at that button's release;
+  - at once instead if the app takes a popup grab or asks for a move or resize with that press's serial (a menu opened by the first click; a client-drawn title bar dragged);
+  - never if the app starts a drag with that serial (the source stays behind, through the drop);
+  - unchanged: our bar, the app's drag region and the Control-Command chord raise at the press; scrolling; a press on the active window; layers.
+  - Checks first, seen failing on main: the probe logs the order of its events (the press before its keyboard enter and its activated configure), and the popup, move and drag cases. Starting on kit/t275-first-click once T303's run is read.
+- 2026-12-21T09:20Z C1 on kit/t275-c1, from main at c3a79f28.
+  - Checks first (d614b650), a new step `first_click` with a probe that logs the order of its press, release, keyboard enter and leave, and activated changes. On main 3 of them fail: the press arrives after kenter and active, the window is raised while the press is held, and a drag out of an inactive window raises it. Two pass on main and are kept as guards: a popup grab and a move with the first press's serial raise at once.
+  - The change in button_input, grab, move_request, resize_request and dnd_requested: all of the step passes on pixman, clippy clean. Full suites on both renderers running.
+- 2026-12-21T09:34Z C1's change committed (ffed46a2); both full suites passed on it before the merge (pixman and GLES, 0 failed). Merged main with T303 (conflicts in the new fields and the list of steps, both kept); clippy and unit tests clean on the merged tree, full suites running again.
+- 2026-12-21T09:48Z Pushed kit/t275-c1 at 2863b332 (checks d614b650, change ffed46a2, merge of main with T303). Desktop run 50773497790.
+  - On the merged tree locally: pixman 0 failed; GLES 0 failed but for two frame-time checks (window_frames, server_frames: p95 17 and 21 ms against 16.7). Two reruns of those steps were worse (25 to 187 ms) while the Mac's load average was 44 from other agents' builds and VMs. Before the merge the same steps gave 4.9 and 5.4 ms, and T303's own GLES run gave 4.5 and 5.8 ms. So I read them as load, not as the change, and leave the timing to the workflow run.
+- 2026-12-21T10:04Z Desktop run 50773497790 on 2863b332 passed: 897 checks, 0 failed, on pixman and GLES. The GLES frame times were 5.9 and 7.4 ms at p95, so the local failures were load. One timing was UNJUDGED (loaded runner), which is not a pass. All of the first_click checks passed on both renderers.
+  - Ready for the coordinator to read and land. Not done in C1: C2 (close and minimize behind), C4 (Command), and the checks with one GTK app and one Chromium-based app in an image, which section 11 lists after C1.
+- 2026-12-21T10:04Z C1 landed on main, bac858f4 (branch head 2863b332; desktop run 50773497790 success, 897 checks on both renderers; the coordinator read the change in state.rs). The compositor now delivers the press on an inactive window to its app before activating it: at the release the window comes forward; at once for a menu, a move or a resize; not for a drag. Next: the framework's part (a text field and a destructive button read 'the window was inactive at this press' and only bring the window forward), then C2, C4 and the check with a GTK and a Chromium-based app on the image.

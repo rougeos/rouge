@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   raw TEXT,
   tid TEXT, num INTEGER, title TEXT, status TEXT, owner TEXT, area TEXT, created TEXT,
   updated TEXT, updated_at INTEGER, done_at INTEGER, blocked TEXT, parent TEXT, body TEXT,
+  -- the design round: what the button opens, and the iteration waiting for the owner's eyes
+  preview TEXT, look INTEGER,
   -- 1 while the task waits on the owner (the inbox), and since when
   waiting INTEGER NOT NULL DEFAULT 0,
   asked_at INTEGER,
@@ -56,13 +58,13 @@ export function createSchema(db: LiveDb) {
 }
 
 const UPSERT = `
-INSERT INTO tasks (folder, file, error, raw, tid, num, title, status, owner, area, created, updated, updated_at, done_at, blocked, parent, body, waiting, asked_at, grp, sort_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tasks (folder, file, error, raw, tid, num, title, status, owner, area, created, updated, updated_at, done_at, blocked, parent, body, waiting, asked_at, grp, sort_at, preview, look)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (folder, file) DO UPDATE SET error = excluded.error, raw = excluded.raw, tid = excluded.tid, num = excluded.num,
   title = excluded.title, status = excluded.status, owner = excluded.owner, area = excluded.area, created = excluded.created,
   updated = excluded.updated, updated_at = excluded.updated_at, done_at = excluded.done_at, blocked = excluded.blocked,
   parent = excluded.parent, body = excluded.body, waiting = excluded.waiting, asked_at = excluded.asked_at,
-  grp = excluded.grp, sort_at = excluded.sort_at`;
+  grp = excluded.grp, sort_at = excluded.sort_at, preview = excluded.preview, look = excluded.look`;
 
 /** Whether a task waits on the owner, by tools/task's rule: `waiting: the owner`, or (the form
  *  used before that field) blocked with `owner: the owner`; never once done. */
@@ -89,14 +91,14 @@ export function applyChanges(db: LiveDb, folder: string, changes: readonly FileC
       const p = parseTask(c.file, c.text);
       if (!p.ok) {
         db.run(UPSERT, [folder, c.file, p.error, c.text, null, null, null, null, null, null, null, null, null, null, null, null, null,
-          0, null, GROUPS.indexOf("broken"), 0], ["tasks"]);
+          0, null, GROUPS.indexOf("broken"), 0, null, null], ["tasks"]);
         continue;
       }
       const t = p.task;
       const waiting = isWaiting(t.status, t.blocked, t.owner, t.waiting);
       db.run(UPSERT, [folder, c.file, null, null, t.id, t.num, t.title, t.status, t.owner, t.area, t.created, t.updated, t.updatedAt,
         t.doneAt, t.blocked, t.parent, t.body, waiting ? 1 : 0, t.askedAt, GROUPS.indexOf(t.status),
-        t.status === "done" ? t.doneAt! : t.updatedAt], ["tasks"]);
+        t.status === "done" ? t.doneAt! : t.updatedAt, t.preview, t.status === "done" ? null : t.look], ["tasks"]);
     }
   });
 }
@@ -124,7 +126,7 @@ export type View = "inbox" | "all" | `area:${string}`;
 const SEARCH = `(? = '' OR title LIKE ? ESCAPE '\\' OR owner LIKE ? ESCAPE '\\' OR tid LIKE ? ESCAPE '\\'
          OR body LIKE ? ESCAPE '\\' OR file LIKE ? ESCAPE '\\')`;
 // The area by its name from the folder's list, else its id.
-const COLUMNS = `id, file, error, tid, title, status, owner, area, updated_at, blocked, waiting, grp, sort_at,
+const COLUMNS = `id, file, error, tid, title, status, owner, area, updated_at, blocked, waiting, look, grp, sort_at,
   COALESCE((SELECT name FROM areas a WHERE a.folder = tasks.folder AND a.aid = tasks.area), area) AS area_name`;
 
 /** The list's rows for a view of a folder, a status filter and a search, in display order.
@@ -186,6 +188,8 @@ export interface ListRow {
   updated_at: number | null;
   blocked: string | null;
   waiting: number;
+  /** The iteration of a design round waiting for the owner's eyes, or null. */
+  look: number | null;
   grp: number;
   sort_at: number;
 }
@@ -195,11 +199,12 @@ export interface DetailRow extends ListRow {
   created: string | null;
   updated: string | null;
   parent: string | null;
+  preview: string | null;
   body: string | null;
 }
 
 export const DETAIL_SQL = `
-  SELECT id, file, error, raw, tid, title, status, owner, area, created, updated, updated_at, blocked, waiting, parent, body, grp, sort_at
+  SELECT id, file, error, raw, tid, title, status, owner, area, created, updated, updated_at, blocked, waiting, look, parent, preview, body, grp, sort_at
   FROM tasks WHERE folder = ? AND file = ?`;
 
 /** The file of a task by its id (a parent link), if the folder has it and can read it. */

@@ -5,6 +5,11 @@
   "type": "module",
   "license": "MIT",
   "description": "The task board (specs/14-task-board.md): watches a folder of task files and shows them grouped by status, with the selected task's details",
+  "kit": {
+    "id": "io.rouge.Tasks",
+    "name": "Tasks",
+    "hasWindow": true
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",

@@ -144,6 +144,9 @@ export interface FilesProps {
   readonly width?: number;
   readonly height?: number;
   readonly isActive?: boolean;
+  /** The prototype in a window of its own (main.tsx): the frame fills the window, with the
+   *  window's own controls (WindowFrame's `isAppWindow`); `width` and `height` are not used. */
+  readonly isAppWindow?: boolean;
   /** The selection when the window opens (row ids). */
   readonly initialSelection?: number[];
   readonly initialSearch?: string;
@@ -316,7 +319,7 @@ const Navigation: FC<NavigationProps> = props => {
 
 export const Files: FC<FilesProps> = props => {
   const {
-    start = PLACES.documents, bars = "none", width = 980, height = 600, isActive = true, initialSelection, initialSearch = "", layout = "unified",
+    start = PLACES.documents, bars = "none", width = 980, height = 600, isActive = true, isAppWindow, initialSelection, initialSearch = "", layout = "unified",
     chromePreview, controls, menuBar, registry, testID = "files",
   } = props;
   const ownRegistry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
@@ -438,7 +441,7 @@ export const Files: FC<FilesProps> = props => {
         ]}
         onAction={() => {}}
         testID={`${testID}-share`}
-        trigger={(t) => <IconButton icon={share} label={strings.share} isDisabled={shownSelected.length === 0} {...t} />}
+        trigger={<IconButton icon={share} label={strings.share} isDisabled={shownSelected.length === 0} />}
       />
       <SearchBox><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
     </Toolbar>
@@ -457,7 +460,7 @@ export const Files: FC<FilesProps> = props => {
         onEnclosingFolder={enclosing}
         onPlace={(p) => go(SIDEBAR_PLACES[p])}
       />
-      <WindowFrame title={title} isActive={isActive} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
+      <WindowFrame title={title} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
         <Body role="none">
           <SidePane role="none" $layout={layout}>
             <Sidebar

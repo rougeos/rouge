@@ -827,6 +827,213 @@ class TaskToolTest(unittest.TestCase):
         self.fails("answer", "2", "--option", "1")
         self.assertEqual(self.read(os.path.join(self.tasks, "T002-one-option.md")), before)
 
+    # ------------------------------------------------------------ previews and the thread
+
+    def store(self):
+        return os.path.join(self.dir, "build", "preview", "targets.json")
+
+    def test_preview_canvas_page_and_clear(self):
+        tid, path = self.new()
+        self.ok("preview", tid, "--branch", "kit/t232-scene", "--entry", "Lock screen", "--entry", "Patterns/Liquid pill")
+        self.assertIn("preview: canvas kit/t232-scene: Lock screen; Patterns/Liquid pill\n", self.read(path))
+        # the fields stay in the spec's order, and the file is valid
+        self.assertEqual([k for k, _ in self.fields(self.read(path))][-1], "preview")
+        self.ok("validate")
+        # a page: its name in the file, its address only in the untracked store beside tasks/
+        self.ok("preview", tid, "--page", "App icons: the first set", "--url", "https://claude.ai/public/artifacts/abc")
+        text = self.read(path)
+        self.assertIn("preview: page App icons: the first set\n", text)
+        self.assertNotIn("claude.ai", text)
+        import json
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {tid: {"url": "https://claude.ai/public/artifacts/abc"}})
+        self.assertEqual(os.stat(self.store()).st_mode & 0o777, 0o600)
+        # a canvas target replaces the page and drops its address
+        self.ok("preview", tid, "--branch", "kit/x", "--entry", "A")
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {})
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout), {"id": tid, "title": "Scroll bar insets", "kind": "canvas", "branch": "kit/x", "entries": ["A"]})
+        self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout)["url"], "https://example.com/p")
+        self.ok("preview", tid, "--clear")
+        self.fails("preview", tid, "--print")
+        self.assertNotIn("preview:", self.read(path).split("## Log")[0])
+        with open(self.store()) as f:
+            self.assertEqual(json.load(f), {})
+        self.assertIn("preview cleared", self.read(path))
+
+    def test_preview_refusals(self):
+        tid, path = self.new()
+        before = self.read(path)
+        for args in (["--branch", "kit/x"],                                   # no entry
+                     ["--branch", "kit/../x", "--entry", "A"],                # not a branch
+                     ["--branch", "kit/x", "--entry", "A; B"],                # ';' separates titles
+                     ["--branch", "kit/x", "--entry", "A", "--url", "https://a.b"],
+                     ["--page", "P"],                                         # no address
+                     ["--page", "P", "--url", "http://example.com"],          # not https
+                     ["--page", "P", "--url", "https://user:pw@example.com"],
+                     ["--page", "P", "--url", "file:///etc/passwd"],
+                     ["--page", "P", "--url", "https://a.b", "--entry", "A"],
+                     ["--clear"],                                             # nothing to clear
+                     []):
+            self.fails("preview", tid, *args)
+        self.assertEqual(self.read(path), before)
+        self.assertFalse(os.path.exists(self.store()))
+
+    def test_validate_a_bad_preview_and_thread(self):
+        head = "---\nid: {id}\ntitle: t\nstatus: in-progress\nowner: an agent\narea: kit\ncreated: 2026-12-01\n" \
+               "updated: 2026-12-01T10:00Z\n{extra}---\n\n## Goal\n\ng\n"
+        files = {
+            "T001-good.md": head.format(id="T001", extra="preview: canvas kit/a: X; Y\n") +
+                            "\n## Thread\n\n- 2026-12-01T10:00Z agent, iteration 1: a\n  - b\n"
+                            "- 2026-12-01T10:01Z owner: c\n- 2026-12-01T10:02Z agent, state: working on it\n"
+                            "- 2026-12-01T10:03Z agent: d\n- 2026-12-01T10:04Z agent, iteration 2: e\n",
+            "T002-bad-preview.md": head.format(id="T002", extra="preview: run rm -rf /\n"),
+            "T003-bad-thread.md": head.format(id="T003", extra="") +
+                                  "\n## Thread\n\n- 2026-12-01T10:00Z coordinator: x\n- 2026-12-01T10:01Z owner, iteration 1: y\n"
+                                  "- 2026-12-01T10:02Z agent, iteration 3: z\n",
+            "T004-thread-after-log.md": head.format(id="T004", extra="") + "\n## Log\n\n- 2026-12-01T10:00Z x\n"
+                                        "\n## Thread\n\n- 2026-12-01T10:00Z owner: x\n",
+        }
+        os.makedirs(self.tasks)
+        for name, text in files.items():
+            with open(os.path.join(self.tasks, name), "w") as f:
+                f.write(text)
+        out = run(self.tasks, "validate").stdout
+        self.assertNotIn("T001", out)
+        for needle in ["T002-bad-preview.md: preview 'run rm -rf /' is not",
+                       "T003-bad-thread.md: thread line '- 2026-12-01T10:00Z coordinator: x' is not",
+                       "T003-bad-thread.md: thread line '- 2026-12-01T10:01Z owner, iteration 1: y': only the agent",
+                       "T003-bad-thread.md: thread line '- 2026-12-01T10:02Z agent, iteration 3: z': iterations are numbered",
+                       "T004-thread-after-log.md: sections are not in the order"]:
+            self.assertIn(needle, out)
+        # show reads the entries, their further lines included
+        r = self.ok("thread", "show", "T001")
+        self.assertEqual(r.stdout.splitlines()[:2], ["2026-12-01T10:00Z agent, iteration 1: a", "  b"])
+
+    def test_thread_iterations_and_the_inbox(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        self.ok("thread", "iteration", tid, "the gold is warmer\nlook at the top edge\nwaiting for: your eyes")
+        text = self.read(path)
+        self.assertIn("\n## Thread\n\n- ", text)
+        self.assertRegex(text, r"- \S+Z agent, iteration 1: the gold is warmer\n  - look at the top edge\n  - waiting for: your eyes\n")
+        # an iteration puts the task in the inbox; the thread comes before the log
+        self.assertIn(("waiting", "the owner"), self.fields(text))
+        self.assertLess(text.index("## Thread"), text.index("## Log"))
+        self.assertIn(tid, self.ok("list", "--waiting").stdout)
+        # the owner's remark takes it out again, and the agent's next iteration is number 2
+        self.ok("thread", "owner", tid, "a bit less saturated")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        self.ok("thread", "state", tid, "working on it")
+        r = self.ok("thread", "iteration", tid, "less saturated")
+        self.assertEqual(r.stdout.strip(), f"{tid} agent iteration 2")
+        self.ok("validate")
+        # nothing of the thread goes to the log: the log stays the record the agent writes
+        self.assertNotIn("saturated", self.read(path).split("## Log")[1])
+        # the text is required, and a done task takes no more
+        self.assertNotEqual(run(self.tasks, "thread", "say", tid).returncode, 0)
+        self.ok("done", tid, "--by", "coordinator")
+        self.fails("thread", "owner", tid, "one more thing")
+
+    def test_an_agents_answer_puts_the_task_back_in_the_inbox(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        self.ok("thread", "iteration", tid, "the fade is earlier")
+        # the owner asks something: out of the inbox
+        self.ok("thread", "owner", tid, "are you waiting for me?")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        # a state does not bring it back: the agent is at work
+        self.ok("thread", "state", tid, "seen")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        # the agent's answer does: it is the owner's turn again
+        self.ok("thread", "say", tid, "for you: it is built and ready")
+        self.assertEqual(dict(self.fields(self.read(path))).get("waiting"), "the owner")
+        self.assertIn(tid, self.ok("list", "--waiting").stdout)
+        # a message that needs no answer does not
+        self.ok("thread", "owner", tid, "looks right, ship it")
+        self.ok("thread", "say", tid, "thank you; checks come next", "--fyi")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        self.ok("validate")
+
+    def test_a_remark_leaves_an_open_question_in_the_inbox(self):
+        tid, path = self.new()
+        self.ok("ask", tid, "Which gold?", "--option", "warm", "--option", "cool")
+        self.ok("thread", "iteration", tid, "both golds side by side")
+        self.ok("thread", "owner", tid, "the warm one looks muddy at 1x")
+        fields = dict(self.fields(self.read(path)))
+        self.assertEqual(fields.get("waiting"), "the owner")
+        self.ok("validate")
+
+    def test_thread_wait(self):
+        tid, path = self.new()
+        # nothing from the owner: times out, exit 3, one line
+        r = run(self.tasks, "thread", "wait", tid, "--timeout", "1")
+        self.assertEqual(r.returncode, 3)
+        self.assertEqual(r.stdout, "")
+        # messages already there are printed at once, oldest first, and marked seen
+        self.ok("thread", "say", tid, "the first look is up")
+        self.ok("thread", "owner", tid, "first remark")
+        self.ok("thread", "owner", tid, "second remark\non two lines")
+        r = self.ok("thread", "wait", tid, "--timeout", "5")
+        lines = r.stdout.splitlines()
+        self.assertRegex(lines[0], r"Z owner: first remark$")
+        self.assertRegex(lines[1], r"Z owner: second remark$")
+        self.assertEqual(lines[2], "  on two lines")
+        self.assertRegex(self.read(path), r"agent, state: seen\n")
+        # seen: the next wait waits for a new message, written while it waits
+        p = subprocess.Popen([sys.executable, TOOL, "--dir", self.tasks, "thread", "wait", tid, "--timeout", "20"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())
+        self.ok("thread", "owner", tid, "third remark")
+        out, err = p.communicate(timeout=10)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertRegex(out.strip(), r"Z owner: third remark$")
+        # --no-ack prints and posts nothing
+        self.ok("thread", "owner", tid, "fourth")
+        before = self.read(path)
+        self.ok("thread", "wait", tid, "--no-ack", "--timeout", "5")
+        self.assertEqual(self.read(path), before)
+
+    def test_thread_wait_reads_past_a_partial_file(self):
+        tid, path = self.new()
+        self.ok("thread", "say", tid, "up")
+        good = self.read(path)
+        p = subprocess.Popen([sys.executable, TOOL, "--dir", self.tasks, "thread", "wait", tid, "--timeout", "20"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(1.2)
+        # an editor caught halfway through writing in place: the block of fields cut, then whole
+        with open(path, "w") as f:
+            f.write(good[:20])
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())
+        with open(path, "w") as f:
+            f.write(good + "- 2026-12-21T10:00Z owner: written by hand\n")
+        out, err = p.communicate(timeout=10)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertIn("owner: written by hand", out)
+
+    def test_two_writers_in_the_thread_keep_every_entry_in_order(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        def writer(who, n):
+            for i in range(n):
+                r = run(self.tasks, "thread", who, tid, f"{who} {i}")
+                assert r.returncode == 0, r.stderr
+        a = threading.Thread(target=writer, args=("owner", 8))
+        b = threading.Thread(target=writer, args=("say", 8))
+        a.start(); b.start(); a.join(); b.join()
+        entries = [l for l in self.read(path).split("## Thread")[1].split("## Log")[0].splitlines() if l.startswith("- ")]
+        self.assertEqual(len(entries), 16)
+        owner = [l.rsplit(" ", 1)[1] for l in entries if " owner: " in l]
+        agent = [l.rsplit(" ", 1)[1] for l in entries if " agent: " in l]
+        self.assertEqual(owner, [str(i) for i in range(8)])
+        self.assertEqual(agent, [str(i) for i in range(8)])
+        self.ok("validate")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

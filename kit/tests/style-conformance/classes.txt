@@ -282,6 +282,10 @@ exit-roll-up
 exit-roll-down
 exit-children-roll-up
 exit-children-roll-down
+blur-fade
+blur-fade-none
+enter-blur blur-fade-3
+enter-roll-up exit-children-roll-up blur-fade-12
 loop-pulse
 loop-ping
 loop-bounce

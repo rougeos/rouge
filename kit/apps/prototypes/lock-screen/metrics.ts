@@ -1,7 +1,7 @@
 // The lock screen prototype's sizes (T205), shared by its pieces.
 
 /** A picture's size: the tile it sits in picks one by how many people there are. */
-export type AvatarSize = "huge" | "large" | "medium" | "small" | "tiny";
+export type AvatarSize = "huge" | "large" | "medium" | "small" | "tiny" | "bar";
 
 /** Diameter, initials' size and their line (macOS's for the size, D98), in points. */
 export const AVATAR: Record<AvatarSize, { readonly d: number; readonly text: number; readonly line: number }> = {
@@ -10,11 +10,13 @@ export const AVATAR: Record<AvatarSize, { readonly d: number; readonly text: num
   medium: { d: 72, text: 27, line: 33 },
   small: { d: 56, text: 21, line: 25 },
   tiny: { d: 32, text: 13, line: 16 },
+  /** In layout D's bar at the top right, as tall as the bar's buttons. */
+  bar: { d: 28, text: 11, line: 14 },
 };
 
 /** A user tile's width for each picture size: the picture and room for a name of about 14
  *  characters at 14 pt under it. */
-export const TILE_W: Record<AvatarSize, number> = { huge: 176, large: 144, medium: 120, small: 104, tiny: 100 };
+export const TILE_W: Record<AvatarSize, number> = { huge: 176, large: 144, medium: 120, small: 104, tiny: 100, bar: 28 };
 
 /** The gap between tiles in a row. */
 export const TILE_GAP = 16;

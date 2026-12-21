@@ -243,8 +243,16 @@ Lean: 1
   - With it I take my two leans as agreed unless you object: (a) a chip that ties the secret to the machine but not to which system was started is accepted, and Settings says so truthfully;
   - (b) a machine installed with a chip that later shows none stops with a clear message and never falls back to the passphrase or to a key on the disk. Is that the decision?
   - (1: Yes: the product refuses without a chip; a separate passphrase variant, harder to find; (a) and (b) as you lean; 2: The product refuses without a chip; no passphrase variant for now; 3: Something else, or let us discuss)
-- 2026-12-21T04:14Z answered: option 1 (Yes: the product refuses without a chip; a separate passphrase variant, harder to find; (a) and (b) as you lean); Yeah so an "unsecure" variant, that either does the passphrase thing, or just doesn't need any (less secure of course).
+- 2026-12-21T04:14Z answered:
+  - option 1 (Yes: the product refuses without a chip; a separate passphrase variant, harder to find; (a) and (b) as you lean);
+  - Yeah so an "unsecure" variant, that either does the passphrase thing, or just doesn't need any (less secure of course).
 - 2026-12-21T04:15Z checked: The form chosen by the coordinator, the owner's questions asked
 - 2026-12-21T04:15Z checked: Built, tested in every build with a VM that has no TPM, and written in the variant guide so that a variant adds its backend alone
-- 2026-12-21T04:15Z Coordinator: the owner's answer recorded as D188: the product image refuses to install without a security chip; a separate 'unsecure' variant, harder to find, installs with a passphrase at every start or with no protection; a chip that binds to the machine only is accepted and Settings says so; a machine installed with a chip that later shows none never falls back. The variant is not built and is not a brick: its open points are Q174 and it is in the plan's later list. This task's own work (the stable identity, the seam, the stand-in for test images, the variant's hook) is on main and was checked on the lab machine; it is closed
+- 2026-12-21T04:15Z Coordinator: the owner's answer recorded as D188:
+  - the product image refuses to install without a security chip;
+  - a separate 'unsecure' variant, harder to find, installs with a passphrase at every start or with no protection;
+  - a chip that binds to the machine only is accepted and Settings says so;
+  - a machine installed with a chip that later shows none never falls back.
+  - The variant is not built and is not a brick: its open points are Q174 and it is in the plan's later list.
+  - This task's own work (the stable identity, the seam, the stand-in for test images, the variant's hook) is on main and was checked on the lab machine; it is closed
 - 2026-12-21T04:15Z done

@@ -22,7 +22,7 @@ use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use kit_core::painter::{Answer, Button, Event, Look, Piece, Request, Sink};
+use kit_core::painter::{Answer, Button, Event, Look, Piece, Request, SPINNER_COLUMNS, SPINNER_PHASES, Sink};
 use kit_core::picture::{Appearance, FailKind, Failure, Spec};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_buffer::WlBuffer, wl_registry::WlRegistry, wl_shm::{self, WlShm}, wl_shm_pool::WlShmPool};
@@ -62,6 +62,8 @@ fn bound(piece: Piece) -> (u32, u32) {
         Piece::Shadow => (512, 512),
         Piece::Title => (2048, 128),
         Piece::Cursor => (256, 256),
+        // 11 cells of at most 92 pixels a side: under 4 MiB.
+        Piece::Spinner => (1012, 1012),
     }
 }
 
@@ -93,6 +95,7 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         5 => Piece::CornerMask,
         6 => Piece::Title,
         7 => Piece::Cursor,
+        8 => Piece::Spinner,
         _ => return None,
     };
     if scale120 == 0 || width == 0 || height == 0 {
@@ -115,6 +118,8 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         title: None,
         cursor: None,
         frame: None,
+        phases: None,
+        columns: None,
     };
     match piece {
         Piece::BarStart | Piece::BarMiddle | Piece::BarEnd | Piece::Title => {
@@ -143,6 +148,14 @@ fn decode(serial: u32, kind: u32, state: u32, scale120: u32, appearance: u32, wi
         Piece::Cursor => {
             r.frame = Some(state);
             r.cursor = Some(text);
+        }
+        // One state; a square sheet of whole cells.
+        Piece::Spinner => {
+            if state != 0 || width != height || !width.is_multiple_of(SPINNER_COLUMNS) {
+                return None;
+            }
+            r.phases = Some(SPINNER_PHASES);
+            r.columns = Some(SPINNER_COLUMNS);
         }
     }
     Some(r)
@@ -390,6 +403,11 @@ mod tests {
         assert!(decode(8, 9, 0, 120, 0, 10, 10, String::new()).is_none(), "an unknown kind");
         assert!(decode(9, 0, 2, 120, 0, 10, 10, String::new()).is_none(), "a bar's unknown state");
         assert!(decode(10, 3, 12, 120, 0, 10, 10, String::new()).is_none(), "a fourth button");
+        let r = decode(11, 8, 0, 240, 0, 704, 704, String::new()).unwrap();
+        assert_eq!((r.piece, r.phases, r.columns, r.width), (Piece::Spinner, Some(116), Some(11), 352.0));
+        assert!(decode(12, 8, 1, 240, 0, 704, 704, String::new()).is_none(), "a spinner's unknown state");
+        assert!(decode(13, 8, 0, 240, 0, 704, 693, String::new()).is_none(), "a spinner's sheet not square");
+        assert!(decode(14, 8, 0, 240, 0, 700, 700, String::new()).is_none(), "a spinner's sheet not of whole cells");
     }
 
     #[test]
@@ -399,5 +417,9 @@ mod tests {
         assert!(numbers_ok(Piece::Cursor, 32, 32, 31, 0) && !numbers_ok(Piece::Cursor, 32, 32, 32, 0));
         assert!(numbers_ok(Piece::Title, 10, 10, 0, 0) && !numbers_ok(Piece::Title, 10, 10, 1, 0));
         assert_eq!(bound(Piece::Title), (2048, 128));
+        // The spinner's sheet: 11 cells of 92 pixels, under 4 MiB.
+        assert_eq!(bound(Piece::Spinner), (1012, 1012));
+        assert!(1012 * 1012 * 4 < 4 << 20);
+        assert!(numbers_ok(Piece::Spinner, 352, 352, 0, 0) && !numbers_ok(Piece::Spinner, 352, 352, 1, 0));
     }
 }

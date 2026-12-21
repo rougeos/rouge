@@ -8,7 +8,7 @@
 // field choose).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { pressable, useForced } from "@rouge-kit/components";
+import { Pressable } from "@rouge-kit/components";
 import { Avatar } from "./avatar.tsx";
 import { AVATAR, TILE_W, type AvatarSize } from "./metrics.ts";
 import type { LockUser } from "./users.ts";
@@ -32,7 +32,7 @@ interface UserTileProps {
 // Style.
 //
 
-const Tile = tiwi.view`
+const Tile = tiwi(Pressable)`
   flex
   flex-col
   items-center
@@ -91,12 +91,11 @@ const Session = tiwi.text`
 
 export const UserTile: FC<UserTileProps> = props => {
   const { user, size, isChosen, isEqual, testID, onPress } = props;
-  const forced = useForced(undefined);
   const ring = AVATAR[size].d + 8;
   const text = size === "tiny" ? "compact" : "regular";
 
   return (
-    <Tile {...pressable({ label: strings.userLabel(user.name, user.isSignedIn), onPress, testID }, forced)} focusable={false} aria-selected={isChosen} style={{ w: TILE_W[size] }} $dim={!isChosen && !isEqual}>
+    <Tile label={strings.userLabel(user.name, user.isSignedIn)} isSelected={isChosen} isFocusable={false} style={{ w: TILE_W[size] }} testID={testID} $dim={!isChosen && !isEqual} onPress={onPress}>
       <Ring role="none" style={{ w: ring, h: ring }} $chosen={isChosen ? "yes" : "no"}>
         <Avatar name={user.name} color={user.color} size={size} />
       </Ring>

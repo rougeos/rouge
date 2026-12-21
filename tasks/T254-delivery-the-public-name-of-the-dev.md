@@ -1,11 +1,11 @@
 ---
 id: T254
 title: Delivery: the public name of the dev image and where its installer disk is downloaded
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:16Z
+updated: 2026-12-21T09:44Z
 ---
 
 ## Goal
@@ -97,4 +97,6 @@ Lean: 1
   - Which one? (1: Public, as first proposed: the package rouge-dev for both architectures, and the installer disk in a rolling Release; 2: Publish nothing new for now; come back to it when the first Mac needs to update or someone outside our account wants to try it; 3: A private package rouge-dev: our CI and the Mac project's CI can read it, each machine that updates carries a token)
 - 2026-12-21T04:15Z answered: option 1 (Public, as first proposed: the package rouge-dev for both architectures, and the installer disk in a rolling Release)
 - 2026-12-21T04:16Z checked: The owner's answer recorded, and the publishing part of T214 built on it
-- 2026-12-21T04:16Z Coordinator: the owner's choice recorded as D189 (public: the package rouge-dev for both architectures, the installer disk in a rolling Release). The publishing is built under T214, next after the install command's merge; this task is closed when that part is on main
+- 2026-12-21T04:16Z Coordinator: the owner's choice recorded as D189 (public: the package rouge-dev for both architectures, the installer disk in a rolling Release).
+  - The publishing is built under T214, next after the install command's merge; this task is closed when that part is on main
+- 2026-12-21T09:44Z done

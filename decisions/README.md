@@ -246,8 +246,13 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D202](D202-stuck-windows-minimize-and-not-answering.md) | Moving a stuck window, minimize before the dock, and what a window that is not answering looks like | decided | 2026-12-21 |
 | [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md) | Between 1x and 2x, apps that can draw at any scale draw at the exact scale, and a 1 pt line is the nearest whole number of device pixels (both as trials) | decided | 2026-12-21 |
 | [D206](D206-drags-follow-the-pointer-with-declared-constraints.md) | A dragged element may follow the pointer on the interface thread, within constraints the app declares; code on that thread to be studied first | decided | 2026-12-21 |
+| [D207](D207-notifications-top-end-and-a-column-on-black.md) | Notifications at the top end, kept in a column on the black, their controls shown on hover | decided | 2026-12-21 |
 | [D208](D208-display-scales-offered-default-and-x11-switch.md) | The display scales offered, the default from the screen's density, and a per-app switch for X11 apps; exact drawing and drawing at 2 and shrinking are both kept to compare | decided | 2026-12-21 |
 | [D209](D209-an-apps-logic-lives-in-controller-hooks.md) | An app's logic lives in controller hooks that the canvas can replace with fakes, keeping all of the interface's logic | decided | 2026-12-21 |
+| [D210](D210-status-items-classic-plus-a-control-center.md) | The menu bar's status items: classic items with their own menus, plus a Control Center | decided | 2026-12-21 |
+| [D211](D211-the-mpl-spell-checker-ships-unchanged-for-now.md) | The spell checker under MPL-2.0 ships unchanged in the framework's module for now, and is replaced by our own later | decided | 2026-12-21 |
+| [D212](D212-pressable-controls-take-what-a-parent-gives.md) | Pressable controls take what a parent injects through one context; the one spread in the library | decided | 2026-12-21 |
+| [D213](D213-the-first-click-acts-as-macos-does-today.md) | The first click on an inactive window acts, as macOS does today, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward | decided | 2026-12-21 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
@@ -281,3 +286,6 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D189](D189-the-dev-image-is-published-as-rouge-dev.md) | The TEST/dev image is published for anyone as rouge-dev, for both architectures, with its installer disk in a rolling release | decided | 2026-12-21 |
 | [D190](D190-app-permissions-first-rulings.md) | App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be | decided | 2026-12-21 |
 | [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) | Our core apps start in the image as Flatpaks; the newer of the image's copy and an account's own copy is the one that runs | decided | 2026-12-21 |
+| [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
+| [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | decided | 2026-12-21 |
+| [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme: 1.<UTC date>.<run number> | decided | 2026-12-21 |

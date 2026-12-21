@@ -5,7 +5,9 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T05:10Z
+updated: 2026-12-21T09:36Z
+waiting: the owner
+preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
 ## Goal
@@ -22,36 +24,56 @@ Candidates with made-up notifications in the canvas, for the owner to choose; no
 
 ## Choice
 
-Where should notifications appear, and where are they kept?
+The column on black is on main, with your changes: real black and no boxes, each notice's close and actions as buttons under the pointer or the focus, Escape or a press on the desktop closes it, a softer end to the motion with the content revealed by a zoom and a fade.
 
-Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)':
+In your canvas: Prototypes / Desktop / "Desktop: notifications and controls on black (compare)".
 
-switches for the banner's place, the center, the close control and the time;
+One choice about the way in. The same column holds the Control Center at the top and the notifications under it. How is it opened?
 
-buttons post each kind of notice;
+If the look or the motion is still off, say what in your answer.
 
-the clock opens the center.
+1. Two ways in (as built): the clock opens it on the notifications, a Control Center icon before the clock opens it on the controls
+2. The clock alone opens it; no Control Center icon in the bar
+3. Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own
 
-Four more entries show every kind of banner, three at once, and the centers.
-
-The research is kit/design/notifications.md.
-
-Two uses of hover are proposed, each named there:
-
-the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it;
-
-the entry's switch shows the close control always visible instead.
-
-In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible.
-
-1. Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick)
-2. Top end, with the month and today's events in the clock's panel
-3. Top middle, as GNOME: banners under the clock, a middle panel with a calendar
-4. Bottom end, as Windows
+Lean: 1
 
 ## Answer
 
-- 2026-12-21T03:59Z option 1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); I like the "on black" option. All controls show only on hover, but without dropdown like the macos notifications (too much clicks). For the "on black" exploration, a few tweaks: The zone to the right should have an actual black background. No need to keep the controls and notifications in grey boxes. That will let us use more of the space. Also, let's design better quick controls for action center. Let's maybe take some inspiration from Android for that. Also: the open/exit animation doesn't feel good. I want a softer end for the curve of the movement, and I want the control under to be revealed with a zoom + fade in. Also, let's have another agent work on standard animation curves that we can use throughout the system (and offer to apps) so that we stop re-inventing the wheel every time. Let's make sure to find reference and best practices online for this work.
+- 2026-12-21T08:50Z wrote: Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback: - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box. - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left. - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something. - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.
+
+## Thread
+
+- 2026-12-21T09:06Z agent, iteration 1: Third round, first iteration: your five remarks, and the 0.3 s blur fade from T193, all in this one.
+  - What to look at, in "Desktop: notifications and controls on black (compare)":
+  - One button in the bar: the Control Center's icon and the clock. It opens the one column. The focus lands on the first tile, because the controls come first in the column. With the Order switch on "Notifications first", it lands on the notifications.
+  - Each notice has its own dark gray box again. The sections stay straight on the black: the Control Center, the Notifications heading, each app's name.
+  - Under the pointer (or with the keyboard in a notice), nothing moves. The close control sits at the box's top end, and the actions at its bottom end over the last line, which fades out to their left.
+  - The sliders: what looked broken was the fill stopping short of its round end, which left a notch above and below it. Proposed: your inverted overlay, an accent pill with the icon and the level's line in black. The Sliders switch shows the other reading, the filled bar, now mended.
+  - The chevron of Wi-Fi, Bluetooth and the others, and the round output button: the detail keeps the exact height the tiles and bars took, so the notices do not move. Its list scrolls inside it.
+  - The motion: the edge takes 0.3 s. The content zooms from 96% and comes in with the blur fade (0.3 s, 60 ms behind the edge), and blurs out on closing.
+  - Known flaw: on a banner over the desktop, the fade behind the buttons shows as a lighter patch, because the banner's material is see-through. A true fade there needs something the framework lacks; I have asked the coordinator. In the column's boxes it is clean.
+  - The details alone: "Desktop: Control Center, a detail open (compare)".
+  - Waiting for: yes, or what to change.
+- 2026-12-21T09:18Z owner: Much better!
+  - Changes to make:
+  - For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.
+  - The scroll area is going to be the full height of the black side panel, side just the notifications. With a scrollfade effect, and bounce allowed even when there aren't many notifications.
+  - The inverted overlays work.
+  - Let's go with each notification has its app icon. The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.
+  - The animation is good, and the blur fade works. We can even try 0.25s IMO.
+  - The notification layout still looks a bit messy, and the overlay buttons alignments/margins are bad. See if you can improve the situation and if needed I'll give more precise feedback during next round.
+- 2026-12-21T09:18Z agent, state: seen
+- 2026-12-21T09:36Z agent, iteration 2: Second iteration: Control Center menus, the column as one scroll, banner-identical notices, tidier controls under the pointer, 0.25 s.
+  - What to look at:
+  - The chevrons on Wi-Fi, Bluetooth, Accessibility and Low Power, and the round button beside the volume, now open an ordinary menu under them, the same kind the bar's status items will open. It lists turning the setting off, the choices with a check, and its Settings page. The second lines a status item's menu will have (a lock, "Connected") need a richer menu row that the kit does not have yet, so they are left out.
+  - The whole black column is one scroll: the controls and the notifications together, fading at its ends, bouncing even when everything fits.
+  - Each notification has its app icon and is laid out exactly as a banner, 360 pt wide; only the background differs. The column is fixed at 392 pt, with the Width and Notices switches removed. An unread dot now sits before the time.
+  - Controls under the pointer: 12 pt from the card's end, the same margin as the text at the start. The close button is centered on the app's line (over the time), and the actions on the last line of text, which fades under them.
+  - The motion: 0.25 s for the edge and the blur fade.
+  - Still a known limit of the preview: on a banner over the desktop, the fade behind the buttons shows as a darker patch. Notifications from one app with several notices still have a line with the app's name above them; tell me if it should go.
+  - The menus alone: "Desktop: Control Center, a menu open (compare)".
+  - Your turn: yes, or what to change (including precise notes on the notification layout).
 
 ## Done when
 
@@ -158,3 +180,69 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
 - 2026-12-21T05:01Z Draft records for review: decisions/D207 (notifications at the top end, the column on black, hover controls) and D210 (status items: classic plus a Control Center); D207 and D210 free on main and every remote branch.
   - Rows in decisions/README.md and specs/open-questions.md, a Decided note in specs/02.
 - 2026-12-21T05:10Z Bottleneck seen: snapshot-mac from a worktree shares the main checkout's cargo target folder, and cargo names workspace crates by their path relative to the workspace, so a worktree's build can link the main checkout's kit-core (here: no FocusWithin, a RollUp the worktree lacks) and the reverse; two renders failed this way at 05:05 and 05:07. Not worked around (touching sources would risk the owner's canvas build); the pictures looked at are from 04:52 to 05:00.
+- 2026-12-21T06:05Z Workflow on a2736cbc: build, macOS, conformance and behaviour passed; unit-pictures failed only in npm-test: the hover rule read the words 'on hover:' in an entry's note as a class. Fixed in f9254aa8 (the note says 'under the pointer'). The earlier run's picture failures were the checks' own: the library slider's 4 pt track rule applied to the 36 pt level bars (now held to sliders under 30 pt), and row centring that paired round tiles' captions across a row (each round tile is now a group with its caption; the detail's back button is a 32 pt icon button beside a heading).
+- 2026-12-21T06:30Z Workflow run 50740186541 on f9254aa8 (kit/t203-notifications) passed: build, macOS, conformance, unit-pictures, behaviour-1 and -2. Stages (a), (b) and (c) are on the branch, ready for the coordinator's review; the drafts D207 and D210 wait for the owner.
+- 2026-12-21T06:31Z Stages (a), (b) and (c) reported on kit/t203-notifications at f9254aa8, run 50740186541 read by the coordinator (8 of 8): the owner's answer built (banners at the top end, the column on real black without boxes, controls under the pointer as direct buttons, Escape or a press on the desktop closes it), the Control Center's tiles in three layouts, and the drafts of D207 and D210.
+  - Not landed: two conflicts with main, and the new files must meet the pressable rule of D212. It merges once, after the lock screen is on main.
+  - The coordinator renders the entries from main before the owner is told.
+- 2026-12-21T06:31Z The local renders that failed (asked by the coordinator):
+  - Command: nice -n 15 apps/canvas/dev/snapshot-mac apps/prototypes --out <worktree>/build/kit-mac/t203b1 --scale 1 --only '*Control Center*', run from the worktree's kit/ folder (a worktree under .claude/worktrees/), at about 05:05 and 05:07 UTC.
+  - Target folder: the main checkout's build/kit-mac/target (mac-env.sh sets CARGO_TARGET_DIR=$KIT_MAC_BUILD/target, KIT_MAC_BUILD being the main checkout's build/kit-mac for every worktree); only the addon file is per worktree (addon-<worktree name>).
+  - What failed: compiling kit-backend-rune against a kit-core without Event::FocusWithin and with Transition::RollUp/RollDown, that is another tree's kit-core (RollUp is on main, FocusWithin only on this branch). Cargo names a workspace member's artifacts without its path, so two trees at different sources share one set of kit-core artifacts in that folder.
+  - The same command had worked at 04:52 to 05:00, before another tree built there; earlier the same day one render failed the same way and a retry passed.
+- 2026-12-21T06:31Z Waiting on the coordinator, two things:
+  - the order of landings: the lock screen (kit/t232-scene) lands first, then this branch merges origin/main once;
+  - a yes or no on adding isPressed to the library's Pressable, which the Control Center's toggle tiles need for the conversion to D212.
+- 2026-12-21T06:49Z Merged origin/main (after the lock screen landed) at e4928502: two conflicts resolved (decisions/README.md rows in order; desktop.tsx imports). Converted to D212: the Control Center's tiles, the detail's back button, its choice rows and the output button start from tiwi(Pressable); no pressable() and no spread left in this branch's files. Pressable takes isPressed (approved by the coordinator), with a README line and a unit check in packages/components/test/pressable.test.mjs, seen failing on e4928502 before the fix in 8b98456a. Remote runs started: the unit suite (type check, structure, npm tests, pictures and checks at scale 1 and 2) and the prototypes' behaviour part.
+- 2026-12-21T07:06Z Remote checks on 8b98456a:
+  - unit suite passed: type check, structure, npm tests with the new Pressable check, task tool;
+  - pictures suite passed: snapshots and their checks at scale 1 and 2;
+  - prototypes' behaviour passed when run alone. One run beside the pictures suite (6.6 GB peak, the two slots busy) failed onblack.edge-eases-into-rest on uneven frame times; run alone, every speed falls after the peak and the last steps are 0.02 to 0.03 pt.
+  - Workflow run 50748400245 started by hand on 8b98456a (its head commit carries [skip ci]).
+- 2026-12-21T07:32Z Workflow run 50748400245 on 8b98456a (main merged, D212 conversion, Pressable isPressed) passed: build, macOS, unit-pictures, conformance, behaviour-1 and -2. Ready for the coordinator's review.
+- 2026-12-21T07:32Z On main as 933c831f (run 50748400245 read by the coordinator, 8 of 8; the framework changes and the two records D207 and D210 read). Next: the coordinator renders the entries from main and looks, then puts the choice of the way in (the clock alone, or the clock and a Control Center item) to the owner.
+- 2026-12-21T07:34Z Guard on onblack.edge-eases-into-rest (asked by the coordinator), branch kit/t203-guard off main at 43c27f36:
+  - The judgement is now edge_verdict(): a pair of steps whose frame intervals differ by more than half is not judged, and more than a third of such pairs after the peak makes it UNJUDGED; a rise between two evenly spaced frames still fails.
+  - Its own check, onblack.edge-judgement-itself, on made-up frames: a critically damped edge at an even 60 Hz passes, the same with one step 6 pt too long fails (292 to 604 pt/s on even frames), the same drawn at uneven times is UNJUDGED. Passed on the remote machine.
+  - The real frames' intervals are now printed with the speeds.
+  - Remote behaviour run and workflow run 50752325187 started.
+- 2026-12-21T07:35Z asked: The column on black is on main, with your changes: real black and no boxes, each notice's close and actions as buttons under the pointer or the focus, Escape or a press on the desktop closes it, a softer end to the motion with the content revealed by a zoom and a fade. In your canvas: Prototypes / Desktop / "Desktop: notifications and controls on black (compare)". One choice about the way in. The same column holds the Control Center at the top and the notifications under it. How is it opened? If the look or the motion is still off, say what in your answer. (1: Two ways in (as built): the clock opens it on the notifications, a Control Center icon before the clock opens it on the controls; 2: The clock alone opens it; no Control Center icon in the bar; 3: Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own)
+- 2026-12-21T07:58Z kit/t203-guard at 43c27f36: workflow run 50752325187 passed (build, unit-pictures, conformance, behaviour-1 and -2); remote prototypes' behaviour passed with onblack.edge-judgement-itself and onblack.edge-eases-into-rest.
+- 2026-12-21T08:50Z answered: Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback: - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box. - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left. - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something. - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.
+- 2026-12-21T08:53Z Owner, 2026-12-21T08:50Z, answering the way in: 'Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback:
+  - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box.
+  - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.
+  - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something.
+  - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.'
+  - Handled as a design round (kit/docs/design-rounds.md): the agent works on a branch, the owner looks in the focused canvas from this task and answers in its thread; checks and landing after the owner says the design is right.
+- 2026-12-21T08:54Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a detail open (compare)
+- 2026-12-21T09:07Z Round 3, iteration 1 posted (local commit 6307ddad on kit/t203-round3, not pushed). Covers the owner's five remarks and the T193 motion:
+  - the combined Control Center and clock button;
+  - a box for each notice, sections without boxes;
+  - controls laid over a notice's end, the last line fading under them;
+  - level bars as an inverted overlay, with the filled bar mended behind a switch;
+  - a detail that keeps the Control Center's height;
+  - the edge in 0.3 s, the content with a blur fade.
+  - Framework gap: no gradient mask, so on a banner's see-through material the fade shows as a lighter patch. Asked the coordinator.
+- 2026-12-21T09:07Z The fade under a banner's controls: the scroll fade does not hold for this, so the color ramp stays for the round. The patch on a banner's see-through material is named in the thread as a known limit of the preview.
+  - Why it does not hold: the scroll fade covers the scroller's whole cross axis. A horizontal scroller around a notice's text would fade the end of every line, not only the last line and the title row the controls cover. The last line of a wrapped body is not an element that could be wrapped on its own.
+  - A horizontal scroller also gives its content an unbounded width, so the body would stop wrapping and change its measure. That fails the condition that the text keep its measure and truncation.
+  - Proposed framework piece: an edge fade on any element. It is the scroll fade's alpha clip without the scroller: which edge (start or end, top or bottom), the length of the fade, its inset (clear between, for something pinned over that end), and a band across the other axis (for example only the last 20 pt from the bottom), so that only the part of the content under the controls fades.
+  - Core: a style property beside ScrollFade (edge, length, inset, band), the protocol field, and utilities in the style compiler (for example edge-fade-e-[32px], edge-fade-inset-e-[…], edge-fade-band-b-[…]).
+  - Backend: a commit on our renderer fork that lets the reveal fade's soft alpha clip, today on scroll viewports only, apply to any element's layer, limited to a rectangle. No offset to follow, so it is evaluated once, not every frame.
+  - It would also serve truncation fades elsewhere. For the coordinator to schedule after the design is settled.
+- 2026-12-21T09:19Z Owner, round 3 iteration 1 (2026-12-21, 09:18Z), settled in their words:
+  - "The inverted overlays work."
+  - "Let's go with each notification has its app icon. The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel."
+  - "The animation is good, and the blur fade works. We can even try 0.25s IMO."
+  - "For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI."
+  - "The scroll area is going to be the full height of the black side panel, side just the notifications. With a scrollfade effect, and bounce allowed even when there aren't many notifications."
+  - Still open: "The notification layout still looks a bit messy, and the overlay buttons alignments/margins are bad. See if you can improve the situation and if needed I'll give more precise feedback during next round."
+- 2026-12-21T09:36Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
+- 2026-12-21T09:36Z Round 3, iteration 2 posted (local commit 046cf7c6, not pushed). Covers the owner's 09:18Z remarks:
+  - tile menus as ordinary menus, the same as the status items';
+  - the column as one full-height scroll with scroll fade and bounce-always;
+  - each notice with its tile, laid out as a banner at 360 pt, in a fixed 392 pt column;
+  - the overlaid controls 12 pt from the end, centered on the lines they cover;
+  - the motion at 0.25 s.
+  - Preview entries now: the on-black compare, and "Desktop: Control Center, a menu open (compare)" (renamed from "a detail open").

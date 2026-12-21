@@ -281,6 +281,34 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` (from a worktree, `snapshots-<name>`) unless `--out` is given.
 
+### The focused canvas (a design round)
+
+A window that shows only the entries a task names, from the worktree of the branch they are made
+on, with hot reload and the task's thread at its right: the window of a design round
+([docs/design-rounds.md](../../docs/design-rounds.md)). The Tasks app's Open Preview opens it; by hand:
+
+```sh
+kit/apps/canvas/dev/preview-mac --task T232            # opens it
+kit/apps/canvas/dev/preview-mac --task T232 --close
+```
+
+- `preview-mac` reads the task's `preview` field (`tools/task preview T232 --branch kit/<name>
+  --entry "<title>"`), finds the worktree that has the branch checked out, and runs that
+  worktree's `dev/focus-mac`. Its state, for the Tasks app, is in `build/preview/<ID>/status.json`
+  of the main checkout, the native module's build log beside it; the window's log is
+  `build/kit-mac/preview-<ID>-<worktree>.log`.
+- The window is the canvas in focus mode (`KIT_CANVAS_MODE=focus`, `src/focusCanvas.tsx`): no
+  sidebar, no size or background (the entries' own), light or dark, the zoom, a switch between the
+  entries when there are several. Its state, inspect socket and control session are its own
+  (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
+  canvas and the main checkout's.
+- **The native module.** The build stamps beside each module the files it was built from
+  (`dev/addon-inputs`, from Cargo's dep-info). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
+  own module when those files are unchanged, or clones another checkout's (the main checkout's
+  first) when the worktree has the same files, and builds only when the branch changed Rust,
+  in a target folder of the worktree's own (`build/kit-mac/target-<worktree>`, cloned from the
+  main checkout's on the first build; see docs/design-rounds.md).
+
 ### Glide and stretch
 
 The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scrolling element has on every platform, beside what it is: a long list (60 rows, to flick, glide and reach its ends) and a short one (12 rows in a view 7 rows tall, which a flick takes to its end at once and which stretches less than the long one, as a native list does). It was chosen in this canvas against a native list (T020; kit/docs/scrolling.md, "As a native Mac list", which also says what the earlier four-list comparison held).

@@ -37,6 +37,11 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);
+  assert.deepEqual(withApp({ name: "Files", minSize: [840, 420] }, readDeclaration).minSize, [840, 420]);
+  for (const bad of [[840], [840, 420, 1], ["840", 420], [840.5, 420], [0, 420], [840, 10001], "840x420", {}]) {
+    assert.throws(() => withApp({ minSize: bad }, readDeclaration), /kit.minSize must be \[width, height\]/, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ hasWindow: false, minSize: [100, 100] }, readDeclaration), /minSize is for an app with a window/);
 });
 
 test("the launcher's environment follows the declaration", () => {
@@ -53,6 +58,11 @@ test("the launcher's environment follows the declaration", () => {
     applyDeclaration({ id: "io.rouge.Tasks", hasWindow: true });
     assert.equal(process.env.KIT_APP_ID, "io.rouge.Tasks");
     assert.equal(process.env.KIT_SHELL, undefined);
+    assert.equal(process.env.KIT_MIN_SIZE, undefined);
+    applyDeclaration({ id: "io.rouge.prototypes.Files", minSize: [840, 420] });
+    assert.equal(process.env.KIT_MIN_SIZE, "840x420");
+    applyDeclaration({ id: "io.rouge.Tasks" });
+    assert.equal(process.env.KIT_MIN_SIZE, undefined);
   } finally {
     process.env = saved;
   }
