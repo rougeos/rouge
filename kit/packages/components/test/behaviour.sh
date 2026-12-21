@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive
   fallback-fonts)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
@@ -46,6 +46,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusAtStart.tsx --css app.css --out dist/focusAtStart.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
@@ -113,6 +114,10 @@ if want shell-appearance; then timeout 300 python3 packages/components/test/shel
 # A window's smallest size: a window asking for less than kit's default opens as asked and is not
 # made smaller; one asking for more stops at the default; a declared minSize holds (T350).
 if want min-size; then timeout 300 python3 packages/components/test/window_min_size.py || failed=$((failed + $?)); fi
+# A field that asks for the focus at start has it once its window is active, in the first frame
+# or mounted later, under sway and under our compositor (UNJUDGED without its binary) (T353).
+if want focus-at-start; then timeout 480 python3 packages/components/test/focus_at_start.py || failed=$((failed + $?)); fi
+if want assistive; then timeout 300 python3 packages/components/test/assistive.py || failed=$((failed + $?)); fi
 # Text in a script no loaded font covers draws in its fallback font from its first frame, in fresh
 # starts held to two loaded cores; UNJUDGED without a Hebrew and an Arabic font (T356).
 if want fallback-fonts; then timeout 400 python3 packages/components/test/fallback_fonts.py || failed=$((failed + $?)); fi

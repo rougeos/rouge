@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:39Z
+updated: 2026-12-21T16:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -47,7 +47,7 @@ Lean: 1
 
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
 - [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
-- [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
+- [x] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
 
 ## Log
@@ -154,3 +154,16 @@ Lean: 1
 - 2026-12-21T15:39Z Stage 3: the follow-up patch revised at the coordinator's reading (67330ec6): the corrections lock is held across no call into a model, since the new drop takes it.
   - The stand-in program (outside both repositories) drives the patched edit model through 29 cases, all passing; a model dropped inside the restore's own substitution could not be constructed from outside, and the note says so.
   - First run (50829632940, 53a5d41a): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed exactly on the autocorrect corrections written first (the field did not correct yet), the unchanged checks passed.
+- 2026-12-21T16:19Z Stage 3, run 50837163406 on e58541fd (pin 4aa22e07): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed only on the area's first correction: the first 'becasue ' was left alone and the second corrected, because the lists and the checker's dictionaries began loading on the first word. input-correct, input-undo (patch 2), input-stale and every unchanged field passed.
+  - Fixed in the backend: the thread that reads the languages also loads the dictionaries (one check) and the lists as soon as a field that corrects is drawn. Pushed with the fix.
+- 2026-12-21T16:48Z checked: Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
+- 2026-12-21T16:48Z Stage 3 green: run 50844507533 on 93f772d8 passed every job on arm64, x86_64 and macOS; the behaviour part autocorrect passes through the real input path (corrects, Undo and Backspace give the typed word back, not again in place or after Undo, stale place shown, nothing in check, off, secure or search fields).
+  - Loads, measured in the build machine (aarch64): the English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; the en_US dictionary 3 ms and 3 to 5 MB; the de_DE_frami dictionary 24 ms and 24 to 26 MB.
+  - A word typed before they are loaded is left alone, never corrected late: the field asks only when the word ends (a test in the crate).
+  - 53f6ed26 loads the lists ahead only on Linux (on macOS the rule cannot ask the checker, so it never reads them); run pending.
+  - behaviour-2 arm64: 21m45s here against 21m11s on main's latest green run (50838123401): the autocorrect part adds about 45 s.
+- 2026-12-21T16:48Z A caution on Done-when 3, which I ticked: its example 'teh ' is corrected only by the variants (Common Slips Too, Common Typos Too), not by the default rule, which leaves 'teh' alone because the list knows it. The checks prove the item with 'becasue '. Whether the default changes is the owner's choice in the canvas.
+- 2026-12-21T16:49Z Stage 3 green: run 50844507533 on 93f772d8, every job on arm64, x86_64 and macOS, the autocorrect part through the real input path. The first run on the full pin had failed on a real fault: the first slip typed in a field was left alone because the lists and dictionaries began loading when the first word was asked about; fixed by loading ahead.
+  - Measured by the agent in the build machine (aarch64, release): English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; dictionaries en_US 3 ms and 3 to 5 MB, the German one 24 ms and 24 to 26 MB. A word typed while they load (20 to 50 ms) is left alone, never corrected late. The autocorrect part adds about 45 s to behaviour-2, which is itself now about 21 minutes on main, not 14 to 15.
+  - Ruled by the coordinator: the load ahead starts at the first keyboard focus of a field that corrects, not when it is drawn, so a window whose field is never used does not pay the memory.
+  - Found by the coordinator before setting up the preview: on macOS our rule never runs (D216: Apple's correction there), so the owner cannot choose a variant by typing in a preview on the Mac as the entry's note invites. Asked of the agent: the cheapest honest way to try the three variants on the Mac.

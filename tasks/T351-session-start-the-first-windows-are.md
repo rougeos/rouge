@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:39Z
+updated: 2026-12-21T16:49Z
 ---
 
 ## Goal
@@ -60,3 +60,9 @@ The coordinator's design: the compositor reports the session ready only when eve
   - Read by the coordinator: shell.rs's wait, the painter's and the layer surface's hooks, main.rs's end of run. Measured by the agent: READY=1 is 36 to 40 ms later with the strip and the painter, 0 ms with no shell process; no run reached the 2 s bound.
   - Still to see: the image's third push with its pins here, and its G7 line.
 - 2026-12-21T15:39Z Main's desktop run on 16fe7d76 is green (50832497587). The image agent has the word for the third push with its pins there.
+- 2026-12-21T16:47Z Image agent: on the image with the compositor at 16fe7d76 (run 50836546803, G7), the first windows are still placed against the whole screen (Demo's frame bottom 794, Tasks 792, strip top 767), while READY=1 is sent once every shell process is in (697 ms in G3's session on the same runner). Looking at the order of events in the Mac VM next.
+- 2026-12-21T16:48Z Not fixed on the image. The third push's run (50836546803, pins at 16fe7d76) is red on one line: the session's first windows still open behind the strip (Demo's bottom at 794 and Tasks' at 792, the strip's top at 767), at the same places as before the fix. The compositor's log on the same runner shows the wait working as designed (painter, background and strip each in, READY=1 at 697 ms), so the fault is in what counts as in, or in the placement, not in the wait.
+  - Read by the coordinator in the code: a strip counts as in at the first commit that puts its layer surface in the layout (state.rs, ensure_initial_configure), on the claim that its exclusive zone is in the layout with or without a buffer. The image says that claim does not hold for our strip there.
+  - The branch's own check (session_ready) passed in the workflow while the image fails, so the check does not reproduce what the image does; that gap is part of the fix.
+  - Given to the compositor agent ahead of T357. No merge of the play image on this run.
+- 2026-12-21T16:49Z started

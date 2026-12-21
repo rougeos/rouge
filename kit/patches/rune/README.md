@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: fallback fonts loaded before drawing (T356, "Text: fallback fonts loaded before drawing" below), a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -40,6 +40,15 @@ the current base. Each move comes with a dated reading of upstream's direction i
    assistive`). For the accessibility filter's patch, also compare the `.assistive` REPORT lines
    of the same group, old pin against new: the patch is kept only while they show the cost it
    removes.
+
+   The behaviour part `assistive` (`packages/components/test/assistive.py`) does the same over
+   richer screens, with values and texts:
+   - `tests/data/a11y/controls.txt`: the components test app, with a field holding text;
+   - `tests/data/a11y/tables.txt`: a table sorted by a column.
+
+   It also checks three things an assistive client does over AT-SPI: invoking a button's action,
+   setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
+   the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
 5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
    - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
      page of translucent colour swatches; passes when each swatch matches the browser's own
@@ -150,6 +159,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
 | A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
+| Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it) | T356 |
 
 ## Worth offering upstream
 
@@ -1118,9 +1128,9 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
   pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
 
-### Text: fallback fonts loaded before drawing (proposed)
+### Text: fallback fonts loaded before drawing
 
-- **What**: `proposed/fallback-fonts-before-drawing.patch` (against the fork's `patched` at 4aa22e07) and
+- **What**: `fallback-fonts-before-drawing.patch` (this folder; the fork's commit 922c13dc) and
   `proposed/fallback-fonts-before-drawing-port.patch` (against the port's `patched-2026-12-21`,
   9f58fe70, where the same code lives in `rune-text-fonts` and `rune-host`). `App::fallback_fonts_before_drawing(bool)`,
   off by default, sets a process-wide switch at run start
@@ -1143,6 +1153,8 @@ This is the renderer's part of the running list of patches that their own projec
   starts without the option and in none of 60 with it.
 - **Upstream**: ours. Upstream chose the background load on purpose (a frame never waits on
   fontconfig); this patch gives it up for the first frame.
+- **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
+  `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
 
 ## Open
 

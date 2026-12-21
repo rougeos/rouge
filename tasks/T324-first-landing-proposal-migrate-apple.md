@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T13:28Z
+updated: 2026-12-21T16:42Z
 ---
 
 ## Goal
@@ -68,3 +68,16 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - aarch64: 0 of 802 generic elements moved
   - x86_64: 0 of 808 generic elements moved
   - os/tools/ci-keys: 14/14 generic cache keys byte-for-byte identical on both architectures.
+- 2026-12-21T15:29Z OS coordinator: the kernel fork's fix commit 900f007a (five merge resolutions that did not compile with the image's configuration) read by me before its push: clear for the public-repository rule; pushed as a fast-forward with a new tag, the old tag kept.
+  - Asked of the Mac coordinator before the merge run: where the built tree came from (the checkout's index and files do not match the commit), and a count of files that the third-party tree does not change and that differ from upstream v7.3.9 after the merge (expected 0)
+- 2026-12-21T15:31Z Fast-forward pushed 900f007a9e1bf3d7d9ccecf958e67ed7e3f74f80 and signed tag rouge-apple-7.3.9-rev6i to rougeos/linux-apple, verified directly from GitHub, and completed mechanical v7.3.9 merge audit:
+  - GitHub refs: refs/heads/rouge-apple-7.3.9 -> 900f007a9e1bf3d7d9ccecf958e67ed7e3f74f80 (parent f1f019ce, verified: true); refs/tags/rouge-apple-7.3.9-rev6h -> 576ac10a5752 (untouched); refs/tags/rouge-apple-7.3.9-rev6i -> 5674caeb9618 (verified: true) -> 900f007a9e1b.
+  - Local bst2 build provenance: compiled from 900f007a9e1b's exact git tree exported on case-sensitive Linux inside rouge-base (not from the APFS working directory of build/linux-apple).
+  - Mechanical v7.3.9 merge audit (git ls-tree -r across all 99,696 kernel paths): 94,851 paths untouched by aurora-silicon/linux (647e0475e2eb == v7.3 c03c1a14507d); 0 of 94,851 mismatch upstream v7.3.9 (d88db0afbbce) at merge commit a1e89e95e241, and 0 of 94,851 (excluding our 40 Rouge commits) mismatch upstream v7.3.9 at HEAD 900f007a9e1b.
+  - Pushed base/variant-apple e05dc53442f1f1c36a36447e19e3d8819853ea32 (2 files, +13/-3 over 317ab0cd) and triggered manual variant=apple run 50834666387.
+- 2026-12-21T16:41Z Re-measured BuildStream generic cache-key drift after adding variant == apple conditional build-depend on variants/apple/config.bst in os/elements/rouge/initramfs.bst (vs branch base c8c89a75, kernel=rouge):
+  - aarch64: 0 of 802 generic elements moved
+  - x86_64: 0 of 808 generic elements moved
+  - Also recorded own-aarch64-vkernel-apple-f78c21f756063298ff69 Actions cache size from run 50834666387: 135.31 MiB.
+- 2026-12-21T16:42Z OS coordinator: base/variant-apple at 38fc49c6 read against e05dc534 (6 files, +22/-10): the initramfs element's conditional on the variant's config element, the guide's rows, the built-in nvme_core out of the required list. Accepted.
+  - Asked before the merge run: origin/main merged into the branch (43 commits behind, 6 files under os/; no conflict in a trial merge), then variant=apple with every other input at its default

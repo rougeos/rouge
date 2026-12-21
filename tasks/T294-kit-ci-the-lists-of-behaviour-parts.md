@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:34Z
+updated: 2026-12-21T16:50Z
 ---
 
 ## Goal
@@ -40,3 +40,5 @@ To do: one part a line (or one file a part) in both places, so that two branches
   - It also runs on kit branches that only merged main (kit/t313-now-playing, kit/t343-autocorrect-rule, kit/t344-overlays-motion today), because the merge commit brings the compositor's files into the push: 20 runner-minutes each for a tree main already checked.
   - It now sits on the critical path of the play image: the third push waits for main's run on the session-start fix.
   - To do at the next performance review, or sooner if it blocks again: split the checks into two jobs by renderer; skip the workflow when the compositor's tree equals one a green run already covered.
+- 2026-12-21T16:34Z Bottleneck, 2026-12-21: an agent's turn can hang inside a tool call (here a picture read), and a message sent to it only queues for its next tool round, so the first wake-up at 16:10Z did nothing and 26 more minutes went by. Since then: when the stalled-agent watch fires for an agent with no process of its own running, the coordinator stops and resumes it at once instead of sending a message.
+- 2026-12-21T16:50Z Bottleneck, 2026-12-21: behaviour-2 on arm64, the shard that bounds every kit run's verdict, took 21m11s on main (run 50838123401, components stage 1271 s), against the 14 to 15 minutes written in the working rules on 2026-12-18. To find: which parts grew (the shard has gained about ten parts since), and whether a third shard brings the verdict back under 15 minutes.

@@ -218,6 +218,7 @@ jobs:
             desktop/compositor/protocols/rouge-painter-v1.xml|.github/workflows/kit.yml|\
             kit/crates/backend-rune/src/shape.rs|kit/crates/backend-rune/src/window.rs|kit/packages/components/test/shape.py|\
             kit/packages/components/test/app/appWindow.tsx|kit/packages/components/src/windowFrame.tsx|\
+            kit/packages/components/test/focus_at_start.py|kit/packages/components/test/app/focusAtStart.tsx|\
             desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
           esac
           return 1

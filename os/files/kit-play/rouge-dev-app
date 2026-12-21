@@ -1,0 +1,67 @@
+#!/bin/bash
+# rouge-dev-app NAME (task T299; the dev/TEST image only): opens another
+# window of the play set's app NAME, as a transient service of the user's
+# service manager in app.slice named app-<appid>@<random>.service (spec 32,
+# section 3), so that the app is the manager's child, not the caller's, and
+# its id can be read from its cgroup. Run by the development strip and, at
+# session start, by rouge-dev-apps.service.
+#
+# NAME is a line of /usr/lib/rouge/dev/apps.list: the name, a tab, the
+# strip's label, then, tab separated, any KEY=VALUE settings for the app's
+# environment and any options for kit-react start (a field that begins with
+# --, split on spaces: `--size 980x600`).
+# The list is trusted as the image's own: it lives in the read-only /usr, so
+# its options reach kit-react as written, after a check of their characters.
+#
+# An app of ours is the folder /usr/lib/rouge/apps/NAME, and its
+# id is its package.json's (the `kit` section). `gtk` is the one app of
+# another toolkit: GTK 3's dialog, which asks for our server-side frame
+# only with GTK_CSD=0 (desktop/compositor/README.md).
+set -euo pipefail
+
+LIST=/usr/lib/rouge/dev/apps.list
+APPS=/usr/lib/rouge/apps
+
+die() { echo "rouge-dev-app: $*" >&2; exit 2; }
+
+name=${1:-}
+[[ "$name" =~ ^[a-z0-9-]+$ ]] || die "an app's name: lowercase letters, digits and - (got '$name')"
+
+line=""
+while IFS= read -r l; do
+  case "$l" in "$name	"*) line=$l; break ;; esac
+done < "$LIST"
+[ -n "$line" ] || die "$name is not in $LIST"
+
+setenv=() opts=()
+IFS=$'\t' read -r -a fields <<< "$line"
+# A value may name $XDG_RUNTIME_DIR, the one place an app of the play set
+# may write that is the user's own and always there (the home is read-only).
+[ -n "${XDG_RUNTIME_DIR:-}" ] || die "XDG_RUNTIME_DIR is not set"
+for f in "${fields[@]:2}"; do
+  if [[ "$f" == --* ]]; then
+    [[ "$f" =~ ^[-A-Za-z0-9\ ._]+$ ]] || die "$LIST, $name: '$f': an option of letters, digits, spaces, '.', '_' and '-'"
+    read -r -a words <<< "$f"
+    opts+=("${words[@]}")
+  else
+    [[ "$f" == [A-Z_]*=* ]] || die "$LIST, $name: '$f' is neither KEY=VALUE nor an option"
+    setenv+=("--setenv=${f//\$XDG_RUNTIME_DIR/$XDG_RUNTIME_DIR}")
+  fi
+done
+
+if [ "$name" = gtk ]; then
+  id=org.gnome.Zenity
+  run=(-- /usr/bin/zenity --info --title "A GTK 3 window" --text "A window of another toolkit, framed by the compositor.")
+else
+  [ -f "$APPS/$name/package.json" ] || die "$APPS/$name has no package.json"
+  id=$(env -i /usr/bin/node -e '
+    const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const id = d.kit && d.kit.id;
+    if (typeof id !== "string" || !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_-]*){2,}$/.test(id)) process.exit(1);
+    process.stdout.write(id);' "$APPS/$name/package.json") || die "$APPS/$name/package.json declares no valid kit.id"
+  run=(-- /usr/bin/kit-react start --app "$APPS/$name" "${opts[@]}")
+fi
+
+instance=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
+exec systemd-run --user --quiet --collect --slice=app.slice \
+  --unit="app-$id@$instance.service" "${setenv[@]}" "${run[@]}"

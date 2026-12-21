@@ -182,6 +182,11 @@ Rows and columns are objects whose keys become the labels.
 
 Style entries as in an app, with Tiwi components (`kit/docs/component-style.md`); the classes are compiled at build time (`packages/style`).
 
+An entry is a preview, so its fields do not take the focus at start. A field that asks for it
+(`shouldAutoFocus`) does not take it in the canvas, because the stage ignores focus at start
+(`ignoresAutoFocus`, T353). The canvas keeps its keys: D, and the arrows through the entries. A
+check that needs a field's focused state presses the field, or focuses it through the inspect.
+
 ### Fake data
 
 | Helper | What it gives |
