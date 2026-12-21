@@ -133,6 +133,13 @@ no shell: every path must be absolute and hold no blank, and an app with a windo
 the command refuses otherwise, with the reason, and exits 1. `start --app DIR` starts the app
 installed in DIR from anywhere (the compositor gives its pieces no working folder).
 
+`--reserves` is for an app whose shell surface keeps space from windows (`isSpaceReserved`: a menu
+bar, a dock, the development strip). It writes `reserves = yes`, and the compositor then holds the
+session's start (`READY=1`, which opens the session's first windows) until that space counts.
+Without it the compositor cannot know: a shell surface sends its reserved space only once it has
+laid itself out, after its first frame, so the first windows would be placed against the whole
+screen and stay behind the surface (T351).
+
 ## The app's id
 
 Declared once, in the `kit` section of the app's `package.json`:

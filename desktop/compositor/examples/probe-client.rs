@@ -79,7 +79,8 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS]
+//!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -1132,6 +1133,11 @@ fn main() {
                 let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let mut first = false;
+                // `zone-later=MS`: the first commit carries no exclusive
+                // zone; it comes MS after the configure, with the buffer,
+                // as kit's shell surface gives it (T351).
+                let mut zone_later: Option<u64> = None;
+                let mut zone: Option<i32> = None;
                 // The name is the namespace, as kit's ShellSurface's is.
                 let ls = shell.get_layer_surface(&surface, None, layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
@@ -1149,7 +1155,8 @@ fn main() {
                             }
                             ls.set_anchor(an);
                         }
-                        Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
+                        Some(("exclusive", n)) => zone = Some(n.parse().unwrap()),
+                        Some(("zone-later", ms)) => zone_later = Some(ms.parse().unwrap()),
                         Some(("margin", n)) => {
                             // N, or TOP,RIGHT,BOTTOM,LEFT
                             let m: Vec<i32> = n.split(',').map(|v| v.parse().unwrap()).collect();
@@ -1167,12 +1174,19 @@ fn main() {
                         _ => {}
                     }
                 }
+                if let (Some(n), None) = (zone, zone_later) {
+                    ls.set_exclusive_zone(n);
+                }
                 cx.state.layer_size = None;
                 surface.commit();
                 while cx.state.layer_size.is_none() {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
                 let (cw, ch) = cx.state.layer_size.unwrap();
+                if let Some(ms) = zone_later {
+                    cx.dispatch_for(Duration::from_millis(ms));
+                    ls.set_exclusive_zone(zone.unwrap_or(0));
+                }
                 let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
                 let buf = cx.buffer(bw, bh, rgb);
                 surface.attach(Some(&buf), 0, 0);

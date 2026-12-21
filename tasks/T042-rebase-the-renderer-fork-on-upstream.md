@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T17:25Z
+updated: 2026-12-21T22:35Z
 ---
 
 ## Goal
@@ -281,3 +281,43 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - So rows are animating their layout after the scroll-to-end's virtual pass remounts them; it is not a measurement.
   - That pass commits with the default (animated) Tx.
   - Probe running (remote 20261221-172546-a8ed): the passes committed with Commit::Instant, a candidate fork patch.
+- 2026-12-21T17:32Z Port (t042-port), 18:55. first-frame found and fixed.
+  - Cause: Tx::scroll_to_bottom_instant's virtual passes committed with the default (animated) transaction. At upstream's head the rows remounted around the end then move to their places over the next frames (traced to step_motion), so the first frame is short of the end.
+  - Fix: a new fork commit, 8f5f1541 on patched-2026-12-21. When every request is instant, the passes commit with Commit::Instant; a glide is unchanged.
+  - Proof: first-frame passed 4 of 4 with it (remote 20261221-172546-a8ed), against 4 of 4 failing without.
+  - Not a fix: Eager fill, ruled out by a probe.
+  - Recorded in the README table and in the reading doc (a second place where upstream settles over several frames).
+  - kit/t042-port/ removed; main merged.
+  - Gate run 3 started on 303d7e7a with [x86_64] [macos] [painter].
+- 2026-12-21T17:32Z The first-frame difference at the port, found and fixed by the agent: the scroll to a list's end commits its passes with the default transaction, which animates at upstream's head, so the rows remounted around the end glide to their places over about eight frames. Fix on the dated branch (8f5f1541, ten lines): when every request in the batch is instant, the passes commit instantly; a glide to the end is unchanged. The check on the desktop entries passed 4 of 4 with it, against every run failing without it; eager fill had been tried first and failed 4 of 4.
+  - Gate run 3 on 303d7e7a, with main merged, on arm64, x86_64, macOS and the compositor job.
+- 2026-12-21T17:33Z Port (t042-port), 19:10.
+  - A measurement on the remote is running at both pins: the port on kit/t042-rebase, and main's pin through kit/t042-check-fixes (main plus a probe file, used only as a vehicle).
+  - It measures the module size, the Tasks app's bundle, the first frame's time and CPU, and memory at rest for the Tasks app and the canvas, three starts each.
+  - Gate run 3 is in flight.
+- 2026-12-21T22:31Z Port (t042-port), 22:35. Resumed after a usage stop at about 17:47.
+  - Gate run 3 (50858930926 on 303d7e7a: main merged, probes removed, pin 8f5f1541, [x86_64] [macos] [painter]) PASSED: every job green on arm64, x86_64 and macOS.
+  - Measured on the remote, the port against main's pin:
+  - Tasks app at rest: 169 MB against 177 MB.
+  - Tasks first frame: about 50 ms after launch at both pins.
+  - Canvas at rest: a median of 1,223 MB against 1,360 MB (noisy, ±120 MB).
+  - Canvas first frame: about 2.9 s warm at both pins.
+  - Now: run 3's pictures against main's, and the gate report.
+- 2026-12-21T22:34Z Port (t042-port), 22:50. Gate run 3 read and sorted.
+  - 50858930926 on 303d7e7a: green on arm64, x86_64 and macOS, with the painter's job.
+  - Module size: arm64 37.88 MB (main 41.03), x86_64 43.11 MB (main 46.46), macOS 33.95 MB (main 34.93).
+  - Revert-proven checks: 29 rows; none failed; 25 had their checks found by name, passing. Of the other four, two are dropped patches and two are picture checks inside the green unit-pictures job.
+  - Pictures (arm64, against main's run 50823728912): 332 identical, 596 within 2 levels, 2 within 8, 32 real.
+  - The gate report goes to the coordinator now.
+- 2026-12-21T22:35Z Port (t042-port), 23:00. Gate report sent to the coordinator and to the T042 agent.
+  - Three of its claims were withdrawn in a follow-up because I could not back them: what each turned-off feature saves, the cause of the inline-runs change, and the exact label text.
+  - One finding is open for the coordinator: the animated-number column at scale 1.
+- 2026-12-21T22:35Z Gate report from the port agent, read by the coordinator (run verified: 50858930926 on 303d7e7a, 16 jobs, all green on arm64, x86_64 and macOS with the compositor job).
+  - Against main's pin:
+  - Native module: arm64 37.9 MB against 41.0 (7.7% smaller), x86_64 43.1 against 46.5, macOS 33.9 against 34.9.
+  - Tasks app at rest 169 to 170 MB against 175 to 178; its first frame 46 to 51 ms warm against 47 to 49 (77 ms on the cold first start). Canvas at rest and first frame: no worse, noisy.
+  - A cold build of the module on the workflow: 4m43s at 3.15 GB; on the remote machine 1m32s at 3.25 GB against 1m54s at 5.93 GB at main's pin.
+  - Pictures (962 on arm64): 332 identical, 598 within anti-aliasing noise, 32 real differences in 9 entries.
+  - Pictures looked at by the coordinator from crops: Hebrew text is drawn at regular weight at the port where main draws it bold beside regular Latin (an improvement); the animated number entries have the steady-width column 5 to 9 pt closer to the plain one, and the whole row a few points left: not explained yet, and it is a component designed with the owner, so its cause is found before any reference moves.
+  - The 29 proven-by-revert rows: 25 pass by name, 2 are dropped patches, 2 are picture checks inside the green pictures job.
+  - Remaining before the gate is put to the owner: the cause of the animated number difference; main merged; VoiceOver on the macOS test machine at both pins; the coordinator's own start on the Mac.

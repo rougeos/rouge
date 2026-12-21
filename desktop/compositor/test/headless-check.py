@@ -929,8 +929,13 @@ def session_ready(renderer, target, work):
                    ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
         args = ["--no-shell-folders"]
+        reserving = False
         for s in shells:
-            args += ["--shell", s]
+            if s == "--shell-reserving":
+                reserving = True
+                continue
+            args += ["--shell-reserving" if reserving else "--shell", s]
+            reserving = False
         log = open(os.path.join(rt, name + ".log"), "w")
         t0 = time.monotonic()
         comp = subprocess.Popen(
@@ -1005,6 +1010,69 @@ def session_ready(renderer, target, work):
             listener.close()
 
     case("ready-late", [f"{probe} --connect {os.path.join(rt, 'late.sock')}"], late)
+
+    # (f) The image's case (kit's shell surface, read on the remote machine):
+    # the first commit and the first buffer carry no zone (Neutral), the zone
+    # comes on a later commit, after the client's first layout. A piece that
+    # says it reserves space (--shell-reserving, `reserves = yes`): READY
+    # waits for the zone; a window opened at READY lies above it.
+    def zone_later(ready, lines, ctl, cenv, t0, name):
+        sock = os.path.join(rt, "zone-later.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(1)
+        sh = pr = None
+        try:
+            sh = ShellProbe(listener)
+            asked = time.monotonic() - t0
+            # Sent without waiting: the probe answers once the zone is in.
+            sh.s.sendall(f"layer strip top 0 {ZONE} cc0000 anchor=blr exclusive={ZONE} zone-later=300\n".encode())
+            got = ready(BOUND + 1 - (time.monotonic() - t0))
+            pr = Probe(target, cenv)
+            pr(f"toplevel 300 {SIZE[1] - 40} 3355aa")
+            answer = sh("layer-size")
+            check(got is not None and got >= asked + 0.3,
+                  f"{renderer}: READY=1 waits for a zone that comes after the first commit and the first buffer: layer asked at {asked:.2f} s, "
+                  f"its zone 0.3 s after its configure, READY at {got} s ({answer}) (T351 f)")
+            w = window(ctl)
+            bottom = w and w["y"] + w["height"]
+            check(w is not None and bottom <= SIZE[1] - ZONE,
+                  f"{renderer}: a window opened at READY lies above a zone given after the first buffer: bottom {bottom}, zone from {SIZE[1] - ZONE} (T351 f)")
+            said = lines("READY=1 sent", "usable area")
+            check(said and f"usable area 0,0 {SIZE[0]}x{SIZE[1] - ZONE}" in said[-1],
+                  f"{renderer}: READY's line names the usable area with the zone: {said} (T351 f)")
+        finally:
+            if pr:
+                pr.close()
+            if sh:
+                sh.close()
+            listener.close()
+
+    case("ready-zone-later", ["--shell-reserving", f"{probe} --connect {os.path.join(rt, 'zone-later.sock')}"], zone_later)
+
+    # (g) A piece that says it reserves space and never sets a zone: READY
+    # at the bound, with a warning that names it and why.
+    def no_zone(ready, lines, ctl, cenv, t0, name):
+        sock = os.path.join(rt, "no-zone.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(1)
+        sh = None
+        try:
+            sh = ShellProbe(listener)
+            r = sh(f"layer strip top 0 {ZONE} cc0000 anchor=blr")
+            early = ready(BOUND - 0.15 - (time.monotonic() - t0))
+            check(early is None, f"{renderer}: a piece that reserves space and sets no zone holds READY=1 ({r}): READY at {early} s (T351 g)")
+            got = early if early is not None else ready(1.5)
+            check(got is not None and BOUND - 0.15 <= got < BOUND + 0.6, f"{renderer}: then READY=1 at the bound ({BOUND} s): at {got} s (T351 g)")
+            warned = wait_for(lambda: lines("WARN", "not waited for", "reserves space, and no exclusive zone yet"), 2)
+            check(warned, f"{renderer}: the warning names it and why: {lines('not waited for')} (T351 g)")
+        finally:
+            if sh:
+                sh.close()
+            listener.close()
+
+    case("ready-no-zone", ["--shell-reserving", f"{probe} --connect {os.path.join(rt, 'no-zone.sock')}"], no_zone)
 
     # (b) A shell process that never makes a surface: READY at the bound,
     # not before and not much after, with a warning naming it.

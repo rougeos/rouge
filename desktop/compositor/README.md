@@ -214,7 +214,7 @@ shares no build with the renderer.
     stays. A file of comments only is bad ("no `command`"): it does not remove.
   - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
     UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
-    Unicode space). Two keys:
+    Unicode space). Three keys:
 
     ```
     # /usr/share/rouge/shell.d/background.shell
@@ -232,6 +232,10 @@ shares no build with the renderer.
       program.
     - `order` (optional, digits only, 0 to 999, default 500; `+10` is bad): pieces start in
       increasing order, and by name when two are equal.
+    - `reserves` (optional, `yes` or `no`, default `no`): the piece keeps space from windows (an
+      exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
+      that space to count (below, "The session's side"). kit writes it with `kit-react
+      shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -454,13 +458,32 @@ shares no build with the renderer.
     first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
     listened, the play image's first two windows were placed before the strip had its zone and
     sat partly behind it.
-  - A shell process is in when its first layer surface's first state is committed (its exclusive
-    zone then counts, before any buffer), or when it binds the painter's global (the painter has
-    no surface of its own). One that is left stopped (it asked not to be started again, or ended
-    too often) is no longer waited for. At the bound, a warning names each process still waited
-    for. A future piece that makes neither a layer surface nor binds the painter's global would
-    hold every session's start to the bound; it would need a key in its piece file that says
-    not to wait for it (there is none yet).
+  - When a shell process is in:
+    - one that reserves space (`reserves = yes`, `--shell-reserving`): when one of its layer
+      surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
+      for it. Its first commit does not count: a kit shell surface sends no zone until it has
+      laid itself out, after its first frame (measured: the first commit and the first two
+      buffers carry none, the zone comes on the third commit). Binding the painter's global does
+      not count for it either. In the play image's start on the Mac VM, where the strip's
+      first frame came about 1.4 s after the compositor's start, this moves `READY=1` from about
+      0.45 s to about 1.4 s;
+    - any other: when its first layer surface's first state is committed (its exclusive zone
+      then counts, before any buffer), or when it binds the painter's global (the painter has no
+      surface of its own).
+  - One that is left stopped (it asked not to be started again, or ended too often) is no longer
+    waited for. At the bound, a warning names each process still waited for, and why (no layer
+    surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
+    declares `reserves = yes` and never sets a zone holds every start to the bound. A future
+    piece that makes neither a layer surface nor binds the painter's global would too; it would
+    need a key in its piece file that says not to wait for it (there is none yet).
+  - A piece that reserves space without saying so is in at its first commit, before its zone:
+    windows opened at `READY=1` may be placed against the whole screen, and stay where they are
+    when its zone comes (a window is not moved when a zone appears later).
+  - The log names the usable area in `READY=1`'s line, and in a line each time the layer
+    surfaces' zones change it ("the usable area is now"), so a session's log says whether the
+    first windows were placed before a zone counted. While `READY=1` waits, each commit of a
+    shell process's layer surface is logged with its buffer, its zone and the usable area after
+    it.
   - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
     and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit

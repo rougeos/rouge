@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:18Z
+updated: 2026-12-21T22:35Z
 ---
 
 ## Goal
@@ -105,3 +105,10 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - On CI it struck 7 times in three days (x86_64 6, arm64 1), always this script at scale 2. 13 other test scripts end with process.exit and may carry the same risk; none was seen to stall.
 - 2026-12-21T17:18Z Item 3, Node's lock-up, measured by the agent over 1,000 runs each of inline-text.mjs (Node 26.15.0): process.exit stalled 9 times, each after the exit event, inside Node's teardown; a natural exit through process.exitCode stalled 0 times, and so did a V8 pool of one thread. The script now sets exitCode, with a comment naming the Node version. 13 other test scripts end with process.exit and were not seen to stall.
   - Item 1: kit's pin is at 922c13dc on the branch, the backend sets the option, the part fallback-fonts is in; run 50854506612 with x86_64.
+- 2026-12-21T22:32Z Resumed at 22:30Z after a stop by a usage limit (from about 17:47Z), at the owner's word.
+  - Run 50854506612 (head 00af8942, with x86_64) read. fallback-fonts.first-frame passed on arm64 and x86_64 (12 starts, 0 with a frame between). Every job is green except the two known flakes: canvas.switch on arm64 (Panning, round 1, 6.72 frames, speed ratio 1.11, 3.98 free cores: not a slow runner) and inline-text's 60 s stall on x86_64. That x86_64 stall is the one the Node fix answers, which was not yet pushed.
+  - The Node fix is pushed: head 42ffe0e3, with x86_64; its run follows.
+  - The other test scripts that end with process.exit, run 300 times each on the remote machine, niced: 0 stalls each for window-corner, toolbar-size, shadows-elevation, shadows-window-macos, gradients, code-view and window-layout (each as CI runs it), and for gray and icons-at-1x-drawn (CI runs neither). checks.mjs already ends by itself (0 of 300; its comment records the same lock-up, found before). cap-centring did not run as CI runs it under my harness (exit 1, no session), so it is not measured. corners-vs-reference and shadows-vs-browser need resvg and a Chromium, and CI runs neither. So no other script is converted.
+  - With --no-concurrent-recompilation, inline-text.mjs stalled on every run (36 of 36 before I stopped it).
+  - Panning on the remote machine (18 cores, 6 runs of the switch bench): no revisit slowdown. Round 1 took 1.97 to 2.61 frames against 2.13 to 2.54 for round 0, and React's render is about half of each switch (16 to 22 ms). Now on 4 held cores with Node's GC traced (remote 20261221-223216-8ec4).
+- 2026-12-21T22:35Z Main merged into kit/t356-flaky-checks after T359's three shards. fallback-fonts is last in shard 3; shards.py check passes (38 parts in 3 shards). Head 9c6a9910 with x86_64; its run replaces the one on 42ffe0e3. cap-centring is not measured in the process.exit pass: under my harness it did not run as CI runs it.

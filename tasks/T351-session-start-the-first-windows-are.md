@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:26Z
+updated: 2026-12-21T22:37Z
 ---
 
 ## Goal
@@ -90,3 +90,9 @@ The coordinator's design: the compositor reports the session ready only when eve
   - headless session_ready on pixman and gles: all pass, (f) and the new (g) (a declared piece with no zone holds READY to the bound, the warning names it and why) included; full headless suite pixman 0 failed; unit tests 23 pass (a new one for the key); clippy clean; kit's piece tests 7 pass.
   - kit's session-start on the remote machine (real painter and strip from pieces written by kit-react shell-piece --reserves): READY at 920 ms (pixman) and 185 ms (gles) with usable 1280x771, the window opened at READY fitted to 743 tall, bottom 771, the strip from 771: PASS 4 of 4. The same check with the strip not declared: FAIL 4 of 4 (READY at 48 and 71 ms, usable 1280x800, window bottom 794).
   - Workflows: desktop 50857777317 and kit (with our compositor built) 50857771621 on d813157f.
+- 2026-12-21T22:31Z Resumed after a stop by a usage limit (about 17:47 to 22:30 UTC). Runs on d813157f: desktop 50857777317 green; kit 50857771621 green, every job on both architectures, the compositor job included. Reading whether behaviour-2 judged session-start (not UNJUDGED) next.
+- 2026-12-21T22:37Z Kit run 50857771621 judged session-start on arm64: PASS 4 of 4 (READY at 298 ms pixman and 375 ms gles, usable 1280x771, the window opened at READY bottom 771, the strip from 771). On x86_64 it is UNJUDGED, as painter.py is: the compositor job is arm64 only. Head d813157f, ready for the coordinator's reading.
+- 2026-12-21T22:37Z The fix landed on main as 05105312 (branch d813157f; desktop run 50857777317 and kit run 50857771621 both green, read by the coordinator; the shard table merged by hand, the new part session-start in shard 2, the one job with our compositor; 38 parts in 3 shards).
+  - A shell piece that reserves space says so (reserves = yes in its piece file; kit's shell-piece --reserves; --shell-reserving for a command line), and READY waits until a layer surface of it holds a non-zero zone, to the 2 s bound, with a warning naming the piece if it never does.
+  - Seen failing first at the commit before the fix: the compositor's own check (READY with the whole screen usable, a window's bottom at 580 against a zone from 568) and the framework's check of the real strip under our compositor (4 of 4 failing); 4 of 4 passing after.
+  - To watch: if the strip's first frame ever comes later than 2 s, READY goes at the bound and the first windows are placed against the whole screen again. Not yet seen on an image: the next pin move carries it.

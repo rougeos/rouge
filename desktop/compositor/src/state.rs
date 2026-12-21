@@ -287,6 +287,9 @@ pub struct Comp {
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// The usable area last written to the log (T351: a session's start is
+    /// read from these lines).
+    pub usable_logged: Option<Rectangle<i32, Logical>>,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -431,6 +434,7 @@ impl Comp {
             held_zones: Vec::new(),
             shell: Vec::new(),
             ready_wait: None,
+            usable_logged: None,
             failure: None,
             painter,
             shape_global,
@@ -575,6 +579,11 @@ impl Comp {
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
         self.note_layer_zones();
+        let u = self.usable_rect();
+        if self.usable_logged != Some(u) {
+            self.usable_logged = Some(u);
+            tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
+        }
         // Maximized windows fill what is left.
         self.mode_refit();
         // The keyboard: an exclusive layer surface takes it; when the layer
@@ -1719,12 +1728,11 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         if !sent && let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
             l.layer_surface().send_configure();
         }
+        let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
-        // Its first state is in the layout (its exclusive zone included,
-        // with or without a buffer): its process no longer holds READY=1.
-        if !sent && let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
-            crate::shell::ready_in(state, i, "its first layer surface is in");
+        if let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
+            crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
         }
     }
 }
