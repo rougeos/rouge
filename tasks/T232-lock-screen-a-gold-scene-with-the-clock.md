@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:20Z
+updated: 2026-12-21T05:43Z
 parent: T223
 ---
 
@@ -192,3 +192,5 @@ Tell me what to change in a note, or pick.
   - Layout D at scale 2: the U.S. pill and the +n pill read 0.35 to 0.38 pt high, the known offset already held for the keyboard layout pill; that rule now names D's entry and its +n pill (narrow pattern, only -0.3x).
   - Checked first on the remote machine: the lock screen entries' snapshots at scale 1 and 2 and checks.mjs, 0 failures (run 20261221-051533-0e42); typecheck and the component structure test pass.
   - Head f71d49ca, workflow run 50734356400.
+- 2026-12-21T05:43Z Run 50734356400 on f71d49ca read by the coordinator: green, 8 of 8, the pictures check included. Not landed: the liquid pill landed on main meanwhile (53cdbb18) and both change how a scene marks the element whose shape it takes (scene.rs); the conflict is one of meaning, so it went back to the agent to merge main, keep both, check the pill's pictures identical and the lock screen's again on the remote machine, and push once.
+  - Cost: a fifth run. Cause: two branches changing the same renderer file for half a day; the second to land pays. Noted for the performance review: tell agents sharing a Rust file about each other when the second starts.

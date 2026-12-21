@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:35Z
+updated: 2026-12-21T05:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -99,3 +99,9 @@ Lean: 1
   - The behaviour check fails: the panel's first motion after the control API set the stage to what it was had 0 of 437 samples between its ends.
   - Hot reload, probed: after another entry file was saved, the open entry's first motion jumped (0 samples between; 125 with no reload).
   - The fix is pushed as 6ab977a2: flush clears pendingAnimate when it has nothing to send.
+- 2026-12-21T05:39Z After the fix (6ab977a2), on the build machine:
+  - react unit tests 8 of 8 pass, the new one included.
+  - Behaviour part motion-set passes, with no replay: the first motion after the empty instant commit had 120 of 535 samples between its ends.
+  - Hot reload probe: the first motion after another entry file was saved now travels (124 samples between).
+  - Workflow run 50736213974 in progress.
+  - T283's names for blur fade agreed (blur-fade, blur-fade-<n>, blur-fade-none).

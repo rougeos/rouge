@@ -5,7 +5,7 @@ status: in-progress
 owner: prototype windows agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:36Z
+updated: 2026-12-21T05:43Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ They stay prototypes: nothing is added to what they do, their canvas entries sta
 ## Log
 
 - 2026-12-21T05:36Z started
+- 2026-12-21T05:43Z Shape chosen and a first cut pushed to kit/t304-prototype-windows ([skip ci]):
+  - each prototype folder (apps/prototypes/files, apps/prototypes/messages) gains a package.json (kit.id io.rouge.prototypes.Files / .Messages, names 'Files (prototype)' and 'Messages (prototype)', hasWindow true) and a main.tsx over its fixture; one app.css for both in apps/prototypes;
+  - the screens stay in files.tsx and messages.tsx, which gain isAppWindow (passed to WindowFrame), so the canvas and the window draw the same component;
+  - a minimum size needs the framework: kit-react start and dev gain --min-size WxH (KIT_MIN_SIZE), handed to the renderer's own minimum (its default is 420x400).
+  - Next: a first look at the windows at several sizes on the remote machine.

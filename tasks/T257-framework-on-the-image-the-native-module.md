@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:15Z
+updated: 2026-12-21T05:43Z
 ---
 
 ## Goal
@@ -407,3 +407,10 @@ Lean: 1
   - languages opened: one per language named by LANGUAGE, then LC_ALL, LC_MESSAGES, LANG (C and POSIX skipped), best match exact, then bare language, then any regional one; en_US is added when none is English. The image's locale is en_US.UTF-8, so today it opens en_US only. At most 8 dictionaries, 64 MB, at once.
   - So removing /usr/share/hunspell, its links, the locale folders they point into, or en_US takes spell checking away.
 - 2026-12-21T05:15Z Base run 50729951239 on the merged branch: the aarch64 image job passed 33 minutes after the push, the module rebuilt cold with its spell checker; x86_64 exporting at 05:15Z; lint and the tests running. The fallback restore-key on main removed the 110 minutes of freedesktop-sdk compiles.
+- 2026-12-21T05:43Z Run 50729951239 (f2a74d86), so far (05:50Z):
+  - the freedesktop-sdk fallback restored everything: no freedesktop-sdk element built; the build tools restored from their entry.
+  - kit/node-host.bst cold with the spell checker: 9m07s aarch64, 15m38s x86_64. kit/launcher.bst: 3 s each. Image jobs: 29.5 and 34.4 minutes.
+  - TEST image against main's run at 00511e19 (the merged base): aarch64 +757,806 bytes uncompressed (+625,778 compressed); x86_64 +819,246 (+195,781 compressed). Product images byte for byte the same size.
+  - Both lints, G1 to G6, boot, machine, product, updates I, F and MS, accounts short-1 to 3: passed.
+  - integrity tamper-1 (x86_64) failed in its set-up, 15 s, before any test: apt-get update got 403 Forbidden from the runner image's Microsoft package mirror (packages.microsoft.com noble InRelease), exit 100. Not ours: no test ran; the same job passed on main's run at 00511e19 at 05:05Z; other jobs of this run that set up at 05:17 to 05:24 passed. A re-run of that one job, after the run ends, is the coordinator's call.
+  - Still running: accounts O, tamper-2, memory (memory failed on main's run at 00511e19). A second waiter is on it, bounded at 45 minutes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T05:17Z
+updated: 2026-12-21T05:45Z
 ---
 
 ## Goal
@@ -430,3 +430,9 @@ Lean: 1
   - The structure check accepts only the spread of usePressable's result, in packages/.
   - Draft D212, and updates to component-style, the review checklist, the commands doc, the examples note and the components README.
   - Remote machine: type check clean; pressable.test.mjs 11 of 11 and structure 5 of 5. The group check and the menu bar check each seen failing when their rule is broken.
+- 2026-12-21T05:44Z Workflow run 50734049375 on 82e65533 (branch head) passed on arm64: build, unit-pictures, conformance, both behaviour shards.
+  - All 922 arm64 pictures are byte-identical to main's run 50728856256 (527f969b, the same kit tree as this branch's base).
+  - That includes the desktop's open menu titles, now drawn with open: classes, the lock screen tiles and the notification cards.
+  - Stages 1 and 2 plus the docs and draft D212 are ready for the coordinator. Not marked done.
+- 2026-12-21T05:45Z Landed on main (signed, cd92f5df) from 82e65533; run 50734049375 read by the coordinator's agent report and its head checked: green on arm64, all 922 pictures identical to main's. D212 is in the indexes, the working rules (the Components section) and spec 13 (21df7c7b).
+  - Left open, in D212: the Rust proposals still show a trigger taking props; whether Pressable should take an arrangement (the notification card's body writes Row's classes itself).
