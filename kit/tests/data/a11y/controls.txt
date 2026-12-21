@@ -36,7 +36,7 @@
             44 name="Three" states=8,11,24,25,30,41 ifaces=Accessible,Action,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            79 name="Name" states=7,8,11,12,24,25,26,30,38 ifaces=Accessible,Action,Component,EditableText,Text text=null caret=5
+            79 name="Name" states=7,8,11,12,24,25,26,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="Hello" caret=5
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             79 name="Search" states=7,8,11,24,25,26,30,38 ifaces=Accessible,Action,Component
