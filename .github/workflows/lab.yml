@@ -207,7 +207,20 @@ jobs:
       run: |
         ref=ghcr.io/rougeos/rouge-lab
         printf '%s\n' "$GH_TOKEN" | sudo skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
-        sudo skopeo copy --retry-times 3 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"
+        # The registry answered one blob upload with HTTP 500 for a whole
+        # minute on 2026-12-21 (base run 50729738121): skopeo's own three
+        # retries ended inside that minute and the job failed, so the lab tag
+        # did not move for a run whose tests had passed. Four tries, a minute
+        # apart; a push that keeps failing still fails the job.
+        pushed=no
+        for try in 1 2 3 4; do
+          if sudo skopeo copy --retry-times 3 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"; then
+            pushed=yes; break
+          fi
+          echo "push failed (try $try of 4)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$try" = 4 ] || sleep 60
+        done
+        [ "$pushed" = yes ] || { echo "the push to $ref failed four times"; exit 1; }
         # The moving tag `lab` is not moved here (task T214): base.yml's last
         # job, lab-tag, moves it to this digest once every test job of the
         # run has passed (os/tools/lab-tag). This commit's own tag is pushed

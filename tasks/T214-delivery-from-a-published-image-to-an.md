@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T05:20Z
+updated: 2026-12-21T05:33Z
 ---
 
 ## Goal
@@ -312,3 +312,7 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - ESP: +109,887,488 bytes (105 MiB, the second UKI).
   - The same image sealed with the same key would be no update at all (same digest). So each arm64 update carries at least these bytes even when nothing else changed, above the coordinator's 150 MiB mark; the download side (compressed layers that differ) comes from the branch run's rehearsal.
   - VM stopped; its disk kept until the report (5.2 GB, build/mac-vm-publish).
+- 2026-12-21T05:33Z Coordinator: main's run on the install command's merge (50729738121) ended red on two jobs, neither from the merge; the three install tests' job (updates I) passed
+  - the lab image's push: the registry answered one blob upload with HTTP 500 for a minute and skopeo's three retries ended inside it. So the lab tag did not move. Fixed: four tries a minute apart
+  - integrity memory, test D3 (no TPM): its limit of 2 s on the area's unit failed a first start that took 2.55 s because that start also makes the area; nothing waited for a TPM. Fixed: 8 s for the start that makes the area (the old wait was 10 s on top), 2 s for the others, with unit tests of the limit
+  - both pushed to main as one commit; its run tags the lab image
