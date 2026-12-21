@@ -1,7 +1,7 @@
 // Overlays: menus, the menu bar, the select, the context menu, the tooltip, the popover
 // and the dialog, each shown open (components.md, sections 4 and 10 to 13; docs/overlays.md).
 import { useState, type FC, type ReactNode } from "react";
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Row } from "./row.tsx";
@@ -21,9 +21,6 @@ import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { Preview } from "./preview.tsx";
-import { Slider } from "./slider.tsx";
-import { SegmentedControl } from "./segmentedControl.tsx";
-import { MENU_ROW_DEFAULTS, MenuRowTuningContext, type MenuRowTuning } from "./menu-row-tuning.ts";
 
 
 //
@@ -63,7 +60,7 @@ const ARRANGE: MenuEntry[] = [
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
 
-const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items (the safe triangle): while it heads into the triangle between where it is and the submenu's near corners, the rows it crosses do not light and the submenu stays; a move out of the triangle (straight down the menu, say) hands the highlight to the row under the pointer at once, and stopping over a row on the way hands it over after 450 ms (AppKit: 420 to 500 ms). To try: open Align with the pointer, then go diagonally to Bottom Edges across Distribute and Lock; then the same but stop over Distribute (after 450 ms it takes over and its own submenu opens); then go straight down from Align. Left gives the keys back; Escape closes every level.";
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it lies 4 pt over the menu's edge (AppKit lays it 5 pt over, measured; the owner asked for a point of space on 2026-12-18 and replaced it with an overlap of 4 on 2026-12-21); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items (the safe triangle): while it heads into the triangle between where it is and the submenu's near corners, the rows it crosses do not light and the submenu stays; a move out of the triangle (straight down the menu, say) hands the highlight to the row under the pointer at once, and stopping over a row on the way hands it over after 450 ms (AppKit: 420 to 500 ms). To try: open Align with the pointer, then go diagonally to Bottom Edges across Distribute and Lock; then the same but stop over Distribute (after 450 ms it takes over and its own submenu opens); then go straight down from Align. Left gives the keys back; Escape closes every level.";
 
 const BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "File", entries: FILE },
@@ -156,8 +153,6 @@ const SOME: MenuEntry[] = [
   { value: "find", label: "Find…", icon: icons.search, shortcut: "Mod+F" },
 ];
 
-// A menu with checks has no shortcuts (the owner, 2026-12-21: "the case with checkmark +
-// shorcuts doesn't look good. I don't think we should support both for now.").
 const CHECKED: MenuEntry[] = [
   { value: "icons", label: "As Icons", icon: icons.layoutGrid, isChecked: false },
   { value: "list", label: "As List", icon: icons.list, isChecked: true },
@@ -171,16 +166,11 @@ const CHECKED: MenuEntry[] = [
 const DROPDOWN_BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "File", entries: DOC },
   { title: "Edit", entries: SOME },
-  { title: "View", entries: VIEW.map((e) => ("shortcut" in e ? { ...e, shortcut: undefined } : e)) },
+  { title: "View", entries: VIEW },
 ];
 
 // Where the page's context menu opens: a point in its target, in the stage's points.
-const CONTEXT_AT = [560, 576] as const;
-
-const ROW_SWITCH = [
-  { value: "label", label: "Labels line up" },
-  { value: "icon", label: "Label at the icon" },
-] as const;
+const CONTEXT_AT = [560, 520] as const;
 
 //
 // Props.
@@ -188,17 +178,6 @@ const ROW_SWITCH = [
 
 interface StageProps {
   readonly children: ReactNode;
-}
-
-interface SpacingKnobProps {
-  readonly label: string;
-  readonly value: number;
-  readonly today: number;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-  readonly testID: string;
-  readonly onChange: (value: number) => void;
 }
 
 interface BarTitleButtonProps {
@@ -329,24 +308,8 @@ const BarRow = tiwi.view`
 `;
 
 
-// The Dropdowns page (T337): the knobs in a line, then the open menus in two lines, each in a
-// column wide enough for its menu.
-const KnobLine = tiwi(Row)`
-  items-end
-  gap-6
-`;
-
-const KnobBox = tiwi(Column)`
-  gap-1
-
-  ${{
-    width: {
-      slider: "w-[196px]",
-      switch: "",
-    },
-  }}
-`;
-
+// The Dropdowns page (T337): the open menus in two lines, each in a column wide enough for its
+// menu.
 const Caption = tiwi.text`
   text-xs
   text-secondary
@@ -504,130 +467,73 @@ const ExportFields: FC<ExportFieldsProps> = props => {
   );
 };
 
-// One of the page's numbers: its value in points (and today's, once moved) over a slider.
-const SpacingKnob: FC<SpacingKnobProps> = props => {
-  const { label, value, today, min, max, step, testID, onChange } = props;
-  return (
-    <KnobBox $width="slider">
-      <Caption>{value === today ? `${label}: ${value} pt` : `${label}: ${value} pt (today ${today})`}</Caption>
-      <Slider label={label} value={value} min={min} max={max} step={step} size="small" testID={testID} onChange={onChange} />
-    </KnobBox>
-  );
-};
-
-// Every kind of dropdown open at once, with a row's icon numbers live (T337's design round). The
-// knobs act on the real rows through MenuRowTuningContext; untouched, nothing is changed.
-const DropdownsPage: FC = () => {
-  const d = MENU_ROW_DEFAULTS;
-  const k = useKnobs({
-    icon: knob<number>(d.icon),
-    // Settled in the round so far (the owner, 2026-12-21T11:26Z: "Let's go with 9 for now.").
-    gap: knob<number>(9),
-    inset: knob<number>(d.inset),
-    check: knob<number>(d.check),
-    rows: knob<"label" | "icon">("label", ["label", "icon"]),
-    // The owner, 2026-12-21T11:31Z: "Add a control for the offset of the submenu."
-    subGap: knob<number>(d.submenuGap),
-    subShift: knob<number>(d.submenuShift),
-  });
-  const tuning: MenuRowTuning = {
-    icon: k.icon !== d.icon ? k.icon : undefined,
-    gap: k.gap !== d.gap ? k.gap : undefined,
-    inset: k.inset !== d.inset ? k.inset : undefined,
-    check: k.check !== d.check ? k.check : undefined,
-    isLabelAligned: k.rows === "label" ? undefined : false,
-    // The owner, 2026-12-21T11:28Z: the check and the shortcuts were not all the way to the right.
-    hasOneEnd: true,
-    submenuGap: k.subGap !== d.submenuGap ? k.subGap : undefined,
-    submenuShift: k.subShift !== d.submenuShift ? k.subShift : undefined,
-  };
-  return (
-    <Stage>
-      <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select, all drawn by the real components. The knobs change a row's icon on all of them at once; they start at today's values (regular rows, 24 pt).</Note>
-      <KnobLine>
-        <SpacingKnob label="Icon size" value={k.icon} today={d.icon} min={10} max={20} step={1} testID="dd-icon" onChange={(v) => setKnobs({ icon: v })} />
-        <SpacingKnob label="Icon to label" value={k.gap} today={d.gap} min={2} max={16} step={0.5} testID="dd-gap" onChange={(v) => setKnobs({ gap: v })} />
-        <SpacingKnob label="Inset before the icon" value={k.inset} today={d.inset} min={2} max={16} step={0.5} testID="dd-inset" onChange={(v) => setKnobs({ inset: v })} />
-        <SpacingKnob label="Check column" value={k.check} today={d.check} min={10} max={24} step={1} testID="dd-check" onChange={(v) => setKnobs({ check: v })} />
-        <KnobBox $width="switch">
-          <Caption>A row without an icon</Caption>
-          <SegmentedControl label="A row without an icon" options={[...ROW_SWITCH]} value={k.rows} size="small" testID="dd-rows" onChange={(v) => setKnobs({ rows: v })} />
-        </KnobBox>
-      </KnobLine>
-      <KnobLine>
-        <SpacingKnob label="Submenu gap" value={k.subGap} today={d.submenuGap} min={-6} max={12} step={0.5} testID="dd-sub-gap" onChange={(v) => setKnobs({ subGap: v })} />
-        <SpacingKnob label="Submenu up or down" value={k.subShift} today={d.submenuShift} min={-12} max={12} step={0.5} testID="dd-sub-shift" onChange={(v) => setKnobs({ subShift: v })} />
-        <Button size="small" testID="dd-reset" onPress={() => setKnobs({ icon: d.icon, gap: d.gap, inset: d.inset, check: d.check, rows: "label", subGap: d.submenuGap, subShift: d.submenuShift }, true)}>Today's values</Button>
-      </KnobLine>
-      <MenuRowTuningContext.Provider value={tuning}>
-        <DropdownLine>
-          <DropdownColumn $width="short">
-            <Caption>Icons, short labels</Caption>
-            <Menu label="New" entries={SHORT} onAction={() => {}} isInitiallyOpen testID="dd-short" trigger={<Button>New</Button>} />
-          </DropdownColumn>
-          <DropdownColumn $width="menu">
-            <Caption>An icon on every row</Caption>
-            <Menu label="File" entries={DOC} onAction={() => {}} isInitiallyOpen testID="dd-all" trigger={<Button>File</Button>} />
-          </DropdownColumn>
-          <DropdownColumn $width="menu">
-            <Caption>Icons on some rows</Caption>
-            <Menu label="Edit" entries={SOME} onAction={() => {}} isInitiallyOpen testID="dd-some" trigger={<Button>Edit</Button>} />
-          </DropdownColumn>
-          <DropdownColumn $width="menu">
-            <Caption>A check column and icons</Caption>
-            <Menu label="View" entries={CHECKED} onAction={() => {}} isInitiallyOpen testID="dd-checks" trigger={<Button>View</Button>} />
-          </DropdownColumn>
-          <DropdownColumn $width="submenu">
-            <Caption>A submenu</Caption>
-            <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="dd-sub" trigger={<Button>Arrange</Button>} />
-          </DropdownColumn>
-        </DropdownLine>
-        <DropdownRoom $height="top" />
-        <DropdownLine>
-          <DropdownColumn $width="bar">
-            <Caption>A menu bar's menu</Caption>
-            <BarRow role="group" aria-label="Menu Bar">
-              <MenuBar menus={DROPDOWN_BAR} onAction={() => {}} defaultOpen="View" testID="dd-bar" title={(m) => <BarTitleButton label={m.title} />} />
-            </BarRow>
-          </DropdownColumn>
-          <DropdownColumn $width="context">
-            <Caption>A context menu</Caption>
-            <ContextMenu label="Edit" entries={EDIT} onAction={() => {}} defaultAt={[CONTEXT_AT[0], CONTEXT_AT[1]]} testID="dd-context">
-              <ContextTarget>
-                <Text $tone="secondary">Right-click here</Text>
-              </ContextTarget>
-            </ContextMenu>
-          </DropdownColumn>
-          <DropdownColumn $width="menu">
-            <Caption>A select</Caption>
-            <OpenRoom />
-            <Select label="Size" options={SIZES} defaultValue="medium" width={140} isInitiallyOpen testID="dd-select" />
-          </DropdownColumn>
-        </DropdownLine>
-        <DropdownRoom $height="bottom" />
-      </MenuRowTuningContext.Provider>
-    </Stage>
-  );
-};
-
 //
 // Entries.
 //
 
 // The one page for every dropdown (T337; the owner, 2026-12-21: "I want one page for dropdowns,
-// as I'm going to want to tweak the icon spacing.").
-export const Dropdowns = entry("Dropdowns", () => <DropdownsPage />, { group: "Components/Menu", size: [1580, 860] });
+// as I'm going to want to tweak the icon spacing."). Its row spacing was settled on this page.
+export const Dropdowns = entry("Dropdowns", () => (
+  <Stage>
+    <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select. A row: 10 pt of padding, the icon (14 pt) and 9 pt to the label; a row without an icon keeps the space, so labels line up. A shortcut, a check and a submenu's chevron end at the row's end padding; a row that can be checked draws no shortcut. A submenu lies 4 pt over its menu, its first row on its item (the owner settled these here, 2026-12-21).</Note>
+    <DropdownLine>
+      <DropdownColumn $width="short">
+        <Caption>Icons, short labels</Caption>
+        <Menu label="New" entries={SHORT} onAction={() => {}} isInitiallyOpen testID="dd-short" trigger={<Button>New</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>An icon on every row</Caption>
+        <Menu label="File" entries={DOC} onAction={() => {}} isInitiallyOpen testID="dd-all" trigger={<Button>File</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>Icons on some rows</Caption>
+        <Menu label="Edit" entries={SOME} onAction={() => {}} isInitiallyOpen testID="dd-some" trigger={<Button>Edit</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>A check column and icons</Caption>
+        <Menu label="View" entries={CHECKED} onAction={() => {}} isInitiallyOpen testID="dd-checks" trigger={<Button>View</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="submenu">
+        <Caption>A submenu</Caption>
+        <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="dd-sub" trigger={<Button>Arrange</Button>} />
+      </DropdownColumn>
+    </DropdownLine>
+    <DropdownRoom $height="top" />
+    <DropdownLine>
+      <DropdownColumn $width="bar">
+        <Caption>A menu bar's menu</Caption>
+        <BarRow role="group" aria-label="Menu Bar">
+          <MenuBar menus={DROPDOWN_BAR} onAction={() => {}} defaultOpen="View" testID="dd-bar" title={(m) => <BarTitleButton label={m.title} />} />
+        </BarRow>
+      </DropdownColumn>
+      <DropdownColumn $width="context">
+        <Caption>A context menu</Caption>
+        <ContextMenu label="Edit" entries={EDIT} onAction={() => {}} defaultAt={[CONTEXT_AT[0], CONTEXT_AT[1]]} testID="dd-context">
+          <ContextTarget>
+            <Text $tone="secondary">Right-click here</Text>
+          </ContextTarget>
+        </ContextMenu>
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>A select</Caption>
+        <OpenRoom />
+        <Select label="Size" options={SIZES} defaultValue="medium" width={140} isInitiallyOpen testID="dd-select" />
+      </DropdownColumn>
+    </DropdownLine>
+    <DropdownRoom $height="bottom" />
+  </Stage>
+), { group: "Components/Menu", size: [1580, 720], keywords: ["dropdown"] });
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
-    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
+    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and an end column for a check or a submenu's chevron; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
         trigger={<Button>File</Button>} />
     </Line4>
     <MenuRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 540] });
+), { group: "Components/Menu", size: [640, 540], keywords: ["dropdown"] });
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
@@ -638,7 +544,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     </Line4>
     <SubmenuRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 700] });
+), { group: "Components/Menu", size: [640, 700], keywords: ["dropdown"] });
 
 export const MenuBarOpen = entry("Menu bar", () => (
   <Stage>
@@ -649,7 +555,7 @@ export const MenuBarOpen = entry("Menu bar", () => (
     </BarRow>
     <BarRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 580] });
+), { group: "Components/Menu", size: [640, 580], keywords: ["dropdown"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.
@@ -671,7 +577,7 @@ export const SelectOpen = entry("Select: open", () => (
     </Top6>
     <SelectRoom />
   </Stage>
-), { group: "Components/Select", size: [720, 540] });
+), { group: "Components/Select", size: [720, 540], keywords: ["dropdown"] });
 
 export const SelectClosed = entry("Select", () => (
   <Stage>
@@ -683,7 +589,7 @@ export const SelectClosed = entry("Select", () => (
       <Select label="Size, focused" options={SIZES} defaultValue="medium" forceState={["focus"]} />
     </Line4>
   </Stage>
-), { group: "Components/Select", size: "content" });
+), { group: "Components/Select", size: "content", keywords: ["dropdown"] });
 
 export const ContextMenuOpen = entry("Context menu", () => (
   <Stage>
@@ -694,7 +600,7 @@ export const ContextMenuOpen = entry("Context menu", () => (
     </ContextMenu>
     <ContextRoom />
   </Stage>
-), { group: "Components/Menu", size: [720, 380] });
+), { group: "Components/Menu", size: [720, 380], keywords: ["dropdown"] });
 
 export const TooltipOpen = entry("Tooltip", () => (
   <Stage>

@@ -91,9 +91,10 @@ Overlays carry no enter or exit styles. Removal is immediate.
   is wrapped in a box that is measured for this. Not yet for a context menu: it opens on the
   secondary button's release, and following a held secondary press needs a track of that button.
 - Submenu: `{anchor: a line along its item's top, as wide as the menu, side: end, align: start,
-  gap: 1, fit}`: its first row on its item, one point of space between the two surfaces (the
-  owner, 2026-12-18, T125; AppKit lays it 5 pt over the menu's edge, measured in the macOS test
-  VM). The safe triangle (T141): the triangle from the pointer's last accepted point to the
+  gap: -4, fit}`: its first row on its item, the submenu 4 pt over the menu's edge (the owner,
+  2026-12-21, T337, settled in the canvas's Dropdowns page; it replaced the point of space between
+  the two surfaces the owner asked for on 2026-12-18, T125; AppKit lays it 5 pt over the menu's
+  edge, measured in the macOS test VM). The safe triangle (T141): the triangle from the pointer's last accepted point to the
   submenu's two near corners, on whichever side it opened, is a safe zone. While the pointer
   crosses other rows (the gap included) and each move of at least 4 pt stays in it, the apex
   moves up, nothing else lights and the submenu stays; a move out of it hands the highlight to

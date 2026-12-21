@@ -2,12 +2,11 @@
 import { chevronsUpDown } from "@rouge-kit/icons";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useRef, useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { Icon } from "./icon.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
-import { MenuRowTuningContext } from "./menu-row-tuning.ts";
 import { MenuList } from "./menuList.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
@@ -31,8 +30,6 @@ export interface SelectOption {
 const LIST_PAD = 4.5;
 /** From the surface's outer edge to a row's label: the 0.5 pt edge, the row's inset and side padding. */
 const LABEL_INSET = 0.5 + 4 + 10;
-/** The row's side padding in LABEL_INSET, which T337's round may change (menu-row-tuning.ts). */
-const ROW_PAD = 10;
 
 //
 // Props.
@@ -122,7 +119,6 @@ export const Select: FC<SelectProps> = props => {
   const ref = useRef<any>(null);
   const items = options.filter((o): o is SelectOption => "value" in o);
   const chosen = items.find((o) => o.value === current);
-  const labelInset = LABEL_INSET - ROW_PAD + (useContext(MenuRowTuningContext).inset ?? ROW_PAD);
 
   // Opening needs the trigger's width (the list is at least as wide), read before the list is
   // drawn so its first frame is the right size (D70).
@@ -144,7 +140,7 @@ export const Select: FC<SelectProps> = props => {
     if ("value" in o && o.value === current) break;
     above += "separator" in o ? 8.5 : m.height;
   }
-  const at = { abs: [m.pad - labelInset, -(LIST_PAD + above)] };
+  const at = { abs: [m.pad - LABEL_INSET, -(LIST_PAD + above)] };
   const host = usePressable({
     label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,
@@ -173,7 +169,7 @@ export const Select: FC<SelectProps> = props => {
           overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.isHeld, restore: false }}
           initial={current || undefined}
           selected={current}
-          minWidth={open.width + 2 * (labelInset - m.pad)}
+          minWidth={open.width + 2 * (LABEL_INSET - m.pad)}
           size={size}
           drive={hold.drive}
           testID={`${key}-list`}
