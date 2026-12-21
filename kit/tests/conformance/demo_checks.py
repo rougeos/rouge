@@ -154,6 +154,10 @@ def t_accessibility_tree():
         want = open(A11Y_TREE).read().splitlines() if os.path.exists(A11Y_TREE) else []
         import difflib
         diff = list(difflib.unified_diff(want, lines, "stored", "now", n=1, lineterm=""))
+        if diff:
+            # The whole difference in the log, so a run's tree can be read (and stored) from it.
+            for d in diff:
+                print("a11y-tree " + d, flush=True)
         check("a11y.tree-unchanged", bool(lines) and bool(want) and not diff,
               {"error": error, "objects": len(lines), "stored": len(want), "diff": diff[:40],
                "now": "tests/results/a11y-basics.txt"})
