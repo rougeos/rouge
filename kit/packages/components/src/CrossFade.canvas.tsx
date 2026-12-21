@@ -22,6 +22,8 @@ interface Settings {
   readonly duration: NonNullable<CrossFadeProps["duration"]>;
   readonly blurFade: NonNullable<CrossFadeProps["blurFade"]>;
   readonly resize: NonNullable<CrossFadeProps["resize"]>;
+  readonly whileChanging: NonNullable<CrossFadeProps["whileChanging"]>;
+  readonly youngMs: number;
 }
 
 //
@@ -60,6 +62,12 @@ const DURATIONS = [
 const RESIZES = [
   { value: "animated", label: "Animated" },
   { value: "instant", label: "Instant" },
+] as const;
+
+const WHILE_CHANGING = [
+  { value: "wait", label: "Held" },
+  { value: "interrupt", label: "At once" },
+  { value: "replace", label: "At once, replacing a young arrival" },
 ] as const;
 
 const TIMERS = [
@@ -364,7 +372,7 @@ const TitleDemo: FC<DemoProps> = props => {
     <Demo>
       <DemoCaption>A title (a new one every 2 s with the timer on)</DemoCaption>
       <Title>
-        <CrossFade duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} testID="cf-title">{TITLES[index]}</CrossFade>
+        <CrossFade duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} testID="cf-title">{TITLES[index]}</CrossFade>
       </Title>
       <Controls>
         <Button testID="cf-title-next" onPress={next}>Next Title</Button>
@@ -382,7 +390,7 @@ const StatusDemo: FC<DemoProps> = props => {
       <DemoCaption>A status line of changing length, with a link after it</DemoCaption>
       <StatusLine>
         <StatusLabel>Status:</StatusLabel>
-        <CrossFade duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} testID="cf-status">{STATUSES[index]}</CrossFade>
+        <CrossFade duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} testID="cf-status">{STATUSES[index]}</CrossFade>
         <StatusMore>Details</StatusMore>
       </StatusLine>
       <Controls>
@@ -401,7 +409,7 @@ const IconDemo: FC<DemoProps> = props => {
     <Demo>
       <DemoCaption>An icon (the element form, keyed by the icon's name)</DemoCaption>
       <IconLine>
-        <CrossFade contentKey={shown.name} duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} label={shown.name} testID="cf-icon">
+        <CrossFade contentKey={shown.name} duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} label={shown.name} testID="cf-icon">
           <Icon icon={shown.icon} size={20} />
         </CrossFade>
         <Neighbor>{shown.name}</Neighbor>
@@ -423,7 +431,7 @@ const SizeDemo: FC<DemoProps> = props => {
       <DemoCaption>An element of another size: a pill and a card, with neighbors beside and below</DemoCaption>
       <Stack>
         <Beside>
-          <CrossFade contentKey={isLarge ? "card" : "pill"} duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} label={isLarge ? "Card" : "Pill"} testID="cf-size">
+          <CrossFade contentKey={isLarge ? "card" : "pill"} duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} label={isLarge ? "Card" : "Pill"} testID="cf-size">
             {isLarge ? (
               <Card>
                 <CardTitle>Downloading update</CardTitle>
@@ -457,7 +465,7 @@ const CenteredDemo: FC<DemoProps> = props => {
     <Demo>
       <DemoCaption>A centered group of changing size, with a line under it</DemoCaption>
       <Centered>
-        <CrossFade contentKey={isSignedIn ? "signed-in" : "password"} align="center" duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} label={isSignedIn ? "Signed in" : "Password"} className="self-stretch" testID="cf-centered">
+        <CrossFade contentKey={isSignedIn ? "signed-in" : "password"} align="center" duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} label={isSignedIn ? "Signed in" : "Password"} className="self-stretch" testID="cf-centered">
           {isSignedIn ? (
             <Group>
               <Avatar>
@@ -493,6 +501,11 @@ const FastDemo: FC<DemoProps> = props => {
 
   useEffect(() => () => clearInterval(flood.current?.timer), []);
 
+  const three = () => {
+    clearInterval(flood.current?.timer);
+    [0, 60, 120].forEach((at) => setTimeout(() => setCount((c) => c + 1), at));
+  };
+
   const start = (ms: number) => {
     clearInterval(flood.current?.timer);
     const until = performance.now() + FLOOD_MS;
@@ -507,12 +520,16 @@ const FastDemo: FC<DemoProps> = props => {
 
   return (
     <Demo>
-      <DemoCaption>Fast changes, for 2 s: it keeps up, and ends on the latest</DemoCaption>
+      <DemoCaption>Fast changes: three in 120 ms, as quick presses make; or a stream for 2 s. It ends on the latest</DemoCaption>
       <Counter>
-        <CrossFade duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} testID="cf-fast">{`Item ${count}`}</CrossFade>
+        <CrossFade duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} testID="cf-fast">{`Item ${count}`}</CrossFade>
         <Latest>{`latest: ${count}`}</Latest>
       </Counter>
       <Controls>
+        <Button testID="cf-fast-three" onPress={three}>Three Quick</Button>
+      </Controls>
+      <Controls>
+        <Button testID="cf-fast-5" onPress={() => start(5)}>Every 5 ms</Button>
         <Button testID="cf-fast-frame" onPress={() => start(16)}>Every Frame</Button>
         <Button testID="cf-fast-100" onPress={() => start(100)}>Every 100 ms</Button>
       </Controls>
@@ -533,7 +550,7 @@ const AlignDemo: FC<DemoProps> = props => {
           <Box key={align}>
             <BoxName>{align}</BoxName>
             <BoxFrame>
-              <CrossFade align={align} duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} className="grow" testID={`cf-align-${align}`}>{TITLES[index]}</CrossFade>
+              <CrossFade align={align} duration={settings.duration} blurFade={settings.blurFade} resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} className="grow" testID={`cf-align-${align}`}>{TITLES[index]}</CrossFade>
             </BoxFrame>
           </Box>
         ))}
@@ -553,7 +570,7 @@ const ReducedDemo: FC<DemoProps> = props => {
     <Demo>
       <DemoCaption>Reduced motion, a stand-in: no blur, a 0.2 s fade (the system's setting does this to every cross-fade)</DemoCaption>
       <Title>
-        <CrossFade duration={200} blurFade="none" resize={settings.resize} testID="cf-reduced">{TITLES[index]}</CrossFade>
+        <CrossFade duration={200} blurFade="none" resize={settings.resize} whileChanging={settings.whileChanging} youngMs={settings.youngMs} testID="cf-reduced">{TITLES[index]}</CrossFade>
       </Title>
       <Controls>
         <Button testID="cf-reduced-next" onPress={next}>Next Title</Button>
@@ -585,6 +602,8 @@ const CrossFadePage: FC = () => {
     radius: knob<number>(0),
     duration: knob<"200" | "250" | "300">("250", ["200", "250", "300"]),
     resize: knob<"animated" | "instant">("animated", ["animated", "instant"]),
+    whileChanging: knob<"wait" | "interrupt" | "replace">("wait", ["wait", "interrupt", "replace"]),
+    young: knob<number>(0.5),
     timer: knob<"on" | "off">("on", ["on", "off"]),
   });
   const radius = RADII[Math.round(k.radius)] ?? "bySize";
@@ -592,6 +611,8 @@ const CrossFadePage: FC = () => {
     duration: Number(k.duration) as Settings["duration"],
     blurFade: k.fade === "plain" ? "none" : radius,
     resize: k.resize,
+    whileChanging: k.whileChanging,
+    youngMs: Math.round(Number(k.duration) * k.young),
   };
   const isTimed = k.timer === "on";
   // By size, a line of 18-point text (24 points high) blurs by 3 points (an eighth of 24).
@@ -600,8 +621,8 @@ const CrossFadePage: FC = () => {
   return (
     <Page>
       <Notes>
-        <Note>What to look at: when the content changes, the old leaves where it stood, blurring as it fades out, while the new one sharpens as it fades in, in the same place. Nothing moves when the page first appears. The status line's box takes the new length on a spring, so the link after it slides; with Instant it jumps and the old text fades over it. Every change starts at once, also one that comes during a cross-fade: what was arriving leaves from where it is, so the latest content is always the one coming in (try the fast changes).</Note>
-        <Note>Proposals to judge: the default duration, 0.25 s, ease-out; the blur by size (a line of text blurs by 2 to 3 points: the animated number's round, T283, is raising that for text, and making the blur trail the fade, which this control takes when it lands); the box's size on a spring.</Note>
+        <Note>What to look at: when the content changes, the old leaves where it stood, blurring as it fades out, while the new one sharpens as it fades in, in the same place. Nothing moves when the page first appears. The status line's box takes the new length on a spring, so the link after it slides; with Instant it jumps and the old text fades over it. A change that comes during a cross-fade (try the fast changes, or press Next Title quickly), by the While changing switch: Held waits for the fade to end, then goes straight to the latest; At once starts every change at once, what was arriving leaving from where it is; At once, replacing a young arrival puts the latest content in place of what is arriving while it is young (Young), and starts at once after.</Note>
+        <Note>Proposals to judge: the default duration, 0.25 s, ease-out; the blur by size (a line of text blurs by 2 to 3 points: the animated number's round, T283, is raising that for text, and making the blur trail the fade, which this control takes when it lands); the box's size on a spring; and which of the three While changing settings is the one behaviour (T342).</Note>
       </Notes>
       <Knobs>
         <Knob>
@@ -620,6 +641,14 @@ const CrossFadePage: FC = () => {
           <Caption>Box size</Caption>
           <SegmentedControl label="Box size" options={[...RESIZES]} value={k.resize} size="small" testID="cf-k-resize" onChange={(v) => setKnobs({ resize: v })} />
         </Knob>
+        <Knob>
+          <Caption>While changing</Caption>
+          <SegmentedControl label="While changing" options={[...WHILE_CHANGING]} value={k.whileChanging} size="small" testID="cf-k-while" onChange={(v) => setKnobs({ whileChanging: v })} />
+        </Knob>
+        <RadiusKnob>
+          <Caption>{`Young: ${Math.round(k.young * 100)}% of the fade (${settings.youngMs} ms)`}</Caption>
+          <Slider label="Young" value={k.young} min={0.1} max={1} step={0.1} size="small" isDisabled={k.whileChanging !== "replace"} testID="cf-k-young" onChange={(v) => setKnobs({ young: v })} />
+        </RadiusKnob>
         <Knob>
           <Caption>Timer</Caption>
           <SegmentedControl label="Timer" options={[...TIMERS]} value={k.timer} size="small" testID="cf-k-timer" onChange={(v) => setKnobs({ timer: v })} />

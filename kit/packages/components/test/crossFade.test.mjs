@@ -1,7 +1,9 @@
 // CrossFade's rules (src/crossFade.tsx; T318), on the tree React renders: what makes a change (a
 // text keyed by itself, an element by contentKey), that only a layer made by a change enters (the
-// first render, and a mount in a later commit, are at rest), every change at once (also one during
-// a cross-fade, T342), the accessible name, and the styles the props give. Compiled with esbuild and the style compiler,
+// first render, and a mount in a later commit, are at rest), a change during a cross-fade held
+// until it ends and then the latest shown (wait), every change at once (interrupt), a young
+// arrival's place taken in the same layer (replace; T342), the
+// accessible name, and the styles the props give. Compiled with esbuild and the style compiler,
 // as an app is built, and rendered with react-test-renderer: no native host. What is drawn (the
 // fade, the blur, where the leaving layer stands) is in test/cross_fade.py.
 import { test } from "node:test";
@@ -46,6 +48,8 @@ function render(el) {
   act(() => { r = create(el); });
   return r;
 }
+
+const later = (ms) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const cf = (props, children) => h(m.CrossFade, { testID: "cf", ...props }, children);
 
@@ -98,16 +102,60 @@ test("mounted in a later commit, it is drawn at rest", () => {
   assert.equal(layer.props.tw.enter, undefined);
 });
 
-test("every change cross-fades at once, also one during a cross-fade: the latest is the one arriving", () => {
-  const r = render(cf({}, "A"));
-  for (const t of ["B", "C", "D"]) {
-    act(() => r.update(cf({}, t)));
+test("wait: a change during a cross-fade is held until it ends, then the latest is shown", async () => {
+  const r = render(cf({ duration: 200 }, "A"));
+  act(() => r.update(cf({ duration: 200 }, "B")));
+  assert.equal(parts(r).layer.props.testID, "cf-1");
+  // Within the fade: held, B stays (layer and name).
+  for (const t of ["C", "D", "E"]) {
+    act(() => r.update(cf({ duration: 200 }, t)));
   }
-  const { box, layer } = parts(r);
-  assert.equal(layer.props.testID, "cf-3", "a layer for each change, none held");
+  let { box, layer } = parts(r);
+  assert.equal(layer.props.testID, "cf-1");
+  assert.equal(textOf(layer), "B");
+  assert.equal(box.props["aria-label"], "B");
+  await later(260);
+  ({ box, layer } = parts(r));
+  assert.equal(layer.props.testID, "cf-2", "one cross-fade, straight to the latest");
+  assert.equal(textOf(layer), "E");
+  assert.equal(box.props["aria-label"], "E");
+  // Back to the shown content while held: nothing more happens.
+  act(() => r.update(cf({ duration: 200 }, "F")));
+  act(() => r.update(cf({ duration: 200 }, "E")));
+  await later(260);
+  assert.equal(parts(r).layer.props.testID, "cf-2");
+});
+
+test("interrupt: every change cross-fades at once", () => {
+  const r = render(cf({ whileChanging: "interrupt" }, "A"));
+  for (const t of ["B", "C", "D"]) {
+    act(() => r.update(cf({ whileChanging: "interrupt" }, t)));
+  }
+  const { layer } = parts(r);
+  assert.equal(layer.props.testID, "cf-3");
+  assert.equal(textOf(layer), "D");
+});
+
+test("replace: a change while the arrival is young takes its place in the same layer; an older one starts at once", async () => {
+  const props = { whileChanging: "replace", duration: 200, youngMs: 100 };
+  const r = render(cf(props, "A"));
+  act(() => r.update(cf(props, "B")));
+  assert.equal(parts(r).layer.props.testID, "cf-1");
+  // Young: the same layer, with the latest content, still entering.
+  for (const t of ["C", "D"]) {
+    act(() => r.update(cf(props, t)));
+  }
+  let { box, layer } = parts(r);
+  assert.equal(layer.props.testID, "cf-1");
   assert.equal(layer.props.tw.enter, "fade");
   assert.equal(textOf(layer), "D");
   assert.equal(box.props["aria-label"], "D");
+  // Older than young (its age counts from the layer, not from the last replacement): a new layer.
+  await later(130);
+  act(() => r.update(cf(props, "E")));
+  ({ layer } = parts(r));
+  assert.equal(layer.props.testID, "cf-2");
+  assert.equal(textOf(layer), "E");
 });
 
 test("the props give the styles: duration, blur, alignment, size, a status when live", () => {

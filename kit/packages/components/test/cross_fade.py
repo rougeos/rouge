@@ -21,15 +21,14 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   centered in it, or ends at its end, in every frame of a change.
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
   the two layers cross, and the word after it slides.
-- `cross-fade.flood`, `.every-frame`: 200 changes in a second, and one every 16 ms, each starting
-  at once: the stream ends on its last text, named by it, with one layer at rest, and the layers
-  drawn in one frame stay under the bound the exit's length gives (one per change during an exit,
-  plus two). Printed: the most layers drawn and seen in one frame.
-- `cross-fade.quick.latest-at-once`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms
-  apart, inside one fade, as quick presses make: the last content is drawn within 180 ms of the
-  first change's (held until the fade in progress ended, it came 269 ms after), a leaving layer
-  goes on from where it was and never comes back, no more layers are drawn than the changes made
-  plus one, and the box ends at the last content's width. Printed frame by frame.
+- `cross-fade.flood.<setting>`, `.every-frame.<setting>`: 200 changes in a second, and one every
+  16 ms, for each `whileChanging` (wait, interrupt, replace): the stream ends on its last text,
+  named by it, with one layer at rest, and the layers drawn in one frame stay under the bound the
+  exit's length gives (one per change during an exit, plus two). Printed: the most layers drawn
+  and seen in one frame, and how many frames show no layer above half its opacity while it runs.
+- `cross-fade.quick.<setting>.latest-at-once`, `.continues`, `.layers`, `.width` (T342): three
+  changes 60 ms apart, inside one fade, as quick presses make, for each setting (see `quick`).
+  Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
   and each box draws one layer, at rest.
 - `cross-fade.label`: assistive technology sees the box named by the new text while the old one
@@ -158,34 +157,46 @@ def layer_n(id):
     return int(id.rsplit("-", 1)[1])
 
 
-def quick(pre, frames, box):
-    """Three changes 60 ms apart, inside one fade (c-quick), read frame by frame for `box`. Prints
-    every frame, and checks what a reader must see under quick changes:
-    `.latest-at-once`: the last content's layer is drawn within 180 ms of the first change's layer
-    (the two changes after it come 60 and 120 ms later), not held until a fade ends;
+def quick(pre, frames, box, mode):
+    """Three changes 60 ms apart, inside one fade (c-quick), read frame by frame for `box`, whose
+    `whileChanging` is `mode`. Prints every frame, and checks what a reader must see:
+    `.latest-at-once` (interrupt, replace): the last content is drawn within 180 ms of the first
+    change (the two after it come 60 and 120 ms later), not held until a fade ends; read as the
+    first frame whose newest layer has the last content's width, so that a content put in place of
+    another in the same layer counts;
     `.continues`: a layer that leaves is not cut short (it does not drop below what it showed),
     never brightens while it leaves, and no layer comes back to full opacity once it has faded;
-    `.layers`: no more layers are drawn in a frame than the changes made, plus the one before;
+    `.layers`: interrupt draws no more layers in a frame than the changes made, plus the one before;
+    replace and wait show at most two (one leaving, one arriving: over 5% opacity);
     `.width`: the box ends at the last content's width."""
+    name = f"cross-fade.quick.{mode}"
     k = max((layer_n(i) for i in layers(pre[-1][1], box)), default=0) if pre else 0
     t0 = frames[0][0] if frames else 0
     rows = []
     for t, f in frames:
         ls = layers(f, box)
         rows.append([round(t - t0), round(f.get(box, {}).get("rect", [0, 0, 0])[2], 1),
-                     {i.rsplit("-", 1)[1]: [round(v["opacity"], 2), round(v.get("blur", 0), 1), "x" if v["exiting"] else "e"] for i, v in sorted(ls.items())}])
-    print(f"MEASURE cross-fade.quick.{box}: [ms, box width, {{layer: [opacity, blur, e(ntering or at rest) / x(leaving)]}}] " + json.dumps(rows), flush=True)
+                     {i.rsplit("-", 1)[1]: [round(v["opacity"], 2), round(v.get("blur", 0), 1), "x" if v["exiting"] else "e", round(v["rect"][2], 1)] for i, v in sorted(ls.items())}])
+    print(f"MEASURE {name}: [ms, box width, {{layer: [opacity, blur, e(ntering or at rest) / x(leaving), width]}}] " + json.dumps(rows), flush=True)
     new_ids = sorted({i for _, f in frames for i in layers(f, box) if layer_n(i) > k}, key=layer_n)
     if not new_ids:
-        check(f"cross-fade.quick.{box}", False, "no new layer drawn")
+        check(name, False, "no new layer drawn")
         return
-    first_at = lambda i: next(t for t, f in frames if i in f)
-    gap = first_at(new_ids[-1]) - first_at(new_ids[0])
+    last = frames[-1][1]
+    final_w = last.get(new_ids[-1], {}).get("rect", [0, 0, -1])[2]
+    first = next(t for t, f in frames if any(i in f for i in new_ids))
+    newest = lambda f: max((i for i in layers(f, box) if layer_n(i) > k), key=layer_n, default=None)
+    shown_at = next((t for t, f in frames if newest(f) and abs(f[newest(f)]["rect"][2] - final_w) <= 0.5), None)
+    gap = (shown_at - first) if shown_at is not None else None
     most = max(len(seen_layers(f, box)) for _, f in frames)
     most_drawn = max(len(inked(f, box)) for _, f in frames)
-    print(f"MEASURE cross-fade.quick.{box}: layers made {len(new_ids)}, the last drawn {round(gap)} ms after the first, most seen in one frame {most}, most drawn {most_drawn}", flush=True)
-    check("cross-fade.quick.layers", most_drawn <= len(new_ids) + 1, {"most drawn": most_drawn, "changes": len(new_ids)})
-    check("cross-fade.quick.latest-at-once", gap <= 180, {"ms": round(gap), "layers": new_ids})
+    print(f"MEASURE {name}: layers made {len(new_ids)}, the last content drawn {gap if gap is None else round(gap)} ms after the first change, most seen in one frame {most}, most drawn {most_drawn}", flush=True)
+    if mode == "interrupt":
+        check(f"{name}.layers", most_drawn <= len(new_ids) + 1, {"most drawn": most_drawn, "changes": len(new_ids)})
+    else:
+        check(f"{name}.layers", most <= 2, {"most seen": most})
+    if mode != "wait":
+        check(f"{name}.latest-at-once", gap is not None and gap <= 180, {"ms": gap, "layers": new_ids})
     faults = []
     for i in {i for _, f in frames for i in layers(f, box)}:
         series = [(t, f[i]) for t, f in frames if i in f]
@@ -204,16 +215,15 @@ def quick(pre, frames, box):
             faded = faded or (was_full and n["opacity"] < 0.95)
             if faded and n["opacity"] > 0.99:
                 faults.append([i, round(t2 - t0), "full again"])
-    check("cross-fade.quick.continues", not faults, faults[:8])
-    last = frames[-1][1]
-    width, end = last.get(box, {}).get("rect", [0, 0, 0])[2], last.get(new_ids[-1], {}).get("rect", [0, 0, -1])[2]
-    check("cross-fade.quick.width", abs(width - end) <= 0.5 and list(layers(last, box)) == [new_ids[-1]], {"box": width, "last layer": end, "drawn": list(layers(last, box))})
+    check(f"{name}.continues", not faults, faults[:8])
+    width = last.get(box, {}).get("rect", [0, 0, 0])[2]
+    check(f"{name}.width", abs(width - final_w) <= 0.5 and list(layers(last, box)) == [new_ids[-1]], {"box": width, "last layer": final_w, "drawn": list(layers(last, box))})
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cx", "cr", "cl", "ce", "cm", "ca-start", "ca-center", "ca-end"))
     a = App(bundle=bundle, size="720x760", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
@@ -301,32 +311,34 @@ def main():
         settle(a)
         pre = record(a, lambda: None, 0.1)
         frames = record(a, lambda: press(a, "c-quick"), 1.0)
-        quick(pre, frames, "cf")
+        for box, mode in (("cf", "wait"), ("cx", "interrupt"), ("cr", "replace")):
+            quick(pre, frames, box, mode)
         press(a, "c-next")
         settle(a)
 
-        # Streams of changes, every change at once: they end on the latest, and what is drawn stays
-        # under the bound the exit's length gives.
+        # Streams of changes, for each setting: they end on the latest, and what is drawn stays
+        # under the bound the exit's length gives. Printed: how readable the box is while it runs.
         nodes_before = count_nodes(a.tree())
         for name, button, every in (("flood", "c-flood", 5), ("every-frame", "c-frames", 16)):
             frames = record(a, lambda: press(a, button), 1.8)
-            exit_len = max((exit_ms(frames, k) or 0) for k in {k for _, f in frames for k in layers(f, "cf")})
-            bound = math.ceil(exit_len / every) + 2 if exit_len else None
-            most = max((len(inked(f, "cf")) for _, f in frames), default=0)
-            seen = max((len(seen_layers(f, "cf")) for _, f in frames), default=0)
-            shown = len({k for _, f in frames for k in layers(f, "cf")})
-            last = frames[-1][1] if frames else {}
-            at_rest = [k for k, v in layers(last, "cf").items() if not v["exiting"]]
-            # How readable the stream is while it runs: in each frame before the last change has
-            # settled, the most opaque layer (a frame where none passes half is a faint or blank box).
-            tops = [max((v["opacity"] for v in layers(f, "cf").values()), default=0) for _, f in frames]
-            start = next((n for n, (_, f) in enumerate(frames) if len(layers(f, "cf")) > 1), len(frames))
-            end = next((n for n in range(start, len(frames)) if is_settled(frames[n][1], "cf")), len(frames))
-            run = tops[start:end]
-            faint = sum(1 for t in run if t < 0.5)
-            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, layers made {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}, exit {exit_len} ms, bound {bound}; while it runs ({len(run)} frames) the most opaque layer is under half in {faint}, median {sorted(run)[len(run) // 2] if run else None}", flush=True)
-            check(f"cross-fade.{name}", bool(bound) and most <= bound and label_of(a, "cf") == LAST and len(layers(last, "cf")) == 1 and len(at_rest) == 1,
-                  {"most": most, "bound": bound, "label": label_of(a, "cf"), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, "cf").items()}})
+            for box, mode in (("cf", "wait"), ("cx", "interrupt"), ("cr", "replace")):
+                exit_len = max((exit_ms(frames, k) or 0) for k in {k for _, f in frames for k in layers(f, box)})
+                bound = math.ceil(exit_len / every) + 2 if exit_len else None
+                most = max((len(inked(f, box)) for _, f in frames), default=0)
+                seen = max((len(seen_layers(f, box)) for _, f in frames), default=0)
+                shown = len({k for _, f in frames for k in layers(f, box)})
+                last = frames[-1][1] if frames else {}
+                at_rest = [k for k, v in layers(last, box).items() if not v["exiting"]]
+                # In each frame from the first change until the last has settled, the most opaque
+                # layer: a frame where none passes half is a faint or blank box.
+                tops = [max((v["opacity"] for v in layers(f, box).values()), default=0) for _, f in frames]
+                start = next((n for n, (_, f) in enumerate(frames) if len(layers(f, box)) > 1), len(frames))
+                end = next((n for n in range(start, len(frames)) if is_settled(frames[n][1], box)), len(frames))
+                run = tops[start:end]
+                faint = sum(1 for t in run if t < 0.5)
+                print(f"MEASURE cross-fade.{name}.{mode}: frames {len(frames)}, layers made {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}, exit {exit_len} ms, bound {bound}; while it runs ({len(run)} frames) the most opaque layer is under half in {faint}, median {sorted(run)[len(run) // 2] if run else None}", flush=True)
+                check(f"cross-fade.{name}.{mode}", bool(bound) and most <= bound and label_of(a, box) == LAST and len(layers(last, box)) == 1 and len(at_rest) == 1,
+                      {"most": most, "bound": bound, "label": label_of(a, box), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, box).items()}})
             if name == "flood":
                 check("cross-fade.live", (find(a.tree(), "cl") or {}).get("role") == "status" and label_of(a, "cl") == LAST,
                       {"role": (find(a.tree(), "cl") or {}).get("role"), "label": label_of(a, "cl")})
@@ -338,7 +350,7 @@ def main():
         settle(a)
         nodes_after = count_nodes(a.tree())
         last = frames[-1][1] if frames else {}
-        per_box = {b: len(layers(last, b)) for b in ("cf", "ci", "cl")}
+        per_box = {b: len(layers(last, b)) for b in ("cf", "ci", "cx", "cr", "cl")}
         check("cross-fade.leak", nodes_after == nodes_before and all(v == 1 for v in per_box.values()),
               {"nodes before": nodes_before, "after": nodes_after, "layers drawn": per_box})
 
