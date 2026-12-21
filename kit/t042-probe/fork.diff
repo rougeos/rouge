@@ -561,7 +561,7 @@ index 53bc765408..155245c2a0 100644
  /// of the line above's, so lines join with no stripe. With `shape` (the left and right edges of
  /// the field's text, device px; [`selection_one_shape`](crate::CaretStyle::selection_one_shape)),
 diff --git a/crates/rune/src/scroll_physics.rs b/crates/rune/src/scroll_physics.rs
-index b60918ff16..8a1db5b62d 100644
+index b60918ff16..dca056ae92 100644
 --- a/crates/rune/src/scroll_physics.rs
 +++ b/crates/rune/src/scroll_physics.rs
 @@ -33,10 +33,6 @@ pub struct ScrollPhysics {
@@ -600,7 +600,7 @@ index b60918ff16..8a1db5b62d 100644
      };
  
      /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
-@@ -135,7 +123,6 @@ impl ScrollPhysics {
+@@ -135,11 +123,9 @@ impl ScrollPhysics {
          momentum_decay: 3.6,
          glide: Glide::Exponential,
          release: Release::LeastSquares,
@@ -608,7 +608,11 @@ index b60918ff16..8a1db5b62d 100644
          max_glide_speed: 8000.0,
          min_lift_speed: 0.0,
          cross_axis_inert: true,
-@@ -160,11 +147,9 @@ impl ScrollPhysics {
+-        system_momentum: false,
+     };
+ 
+     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
+@@ -160,11 +146,9 @@ impl ScrollPhysics {
          momentum_decay: 3.6,
          glide: Glide::Cubic { k: 0.063 },
          release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
