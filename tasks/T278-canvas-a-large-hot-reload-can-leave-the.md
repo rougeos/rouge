@@ -1,11 +1,11 @@
 ---
 id: T278
 title: Canvas: a large hot reload can leave the window blank (host errors: unknown node)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: hot reload agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T02:43Z
+updated: 2026-12-21T02:51Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ Found 2026-12-21 while adding a canvas entry: the owner's running canvas had an 
 - [ ] The sequence that empties the tree reproduced in a check (a large reload while batches are in flight), on Linux
 - [ ] The cause found: the reload path, or the host dropping nodes that the reconciler still names
 - [ ] Fixed, or the canvas reloads itself whole when the host reports an unknown node
+
+## Log
+
+- 2026-12-21T02:51Z started
