@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:58Z
+updated: 2026-12-21T05:29Z
 ---
 
 ## Goal
@@ -29,7 +29,7 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
 ## Done when
 
 - [x] A half-page design of the window's mode and its transitions (request, configure, acknowledge, commit, unmap, the modifier drag, a client that never answers), read by the coordinator before the build.
-- [ ] Built with checks first: every sequence of maximize, fullscreen and back keeps the saved place and size; a client that never acknowledges;
+- [x] Built with checks first: every sequence of maximize, fullscreen and back keeps the saved place and size; a client that never acknowledges;
   - a client that has stopped reading is taken out by the modifier drag and stays out; unmap and map again;
   - client-chosen sizes near the integer limits.
 - [ ] Read by both outside reviewers before the image's pin carries it; checked by the coordinator and on main.
@@ -230,3 +230,16 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - The change follows: one take_out action (mode.rs), called first by every modifier press; serials recorded at presses only, and forgotten at the action.
 - 2026-12-21T04:58Z Workflow run 50729427723 (rulings 3 to 5, at 12c47f59) passed.
   - A correction to an earlier entry: the far-corner check was not re-run on the old binary. The data of the first failing run, (499,399) with a 300x200 crop, shows that the rewritten check fails on the old code.
+- 2026-12-21T05:13Z The way out is now one action (the narrow reading's N1 to N3). Pushed 6cdda527 (checks) and 9b5f5985 (the change); workflow run 50733560061, one waiter.
+  - On the build machine: all 9 new checks pass on both renderers.
+  - Full pixman suite: 0 failed.
+  - Full GLES suite: every functional check passes; 4 frame-time checks failed while the Mac host's load average was over 40 from other work (the VM still reported 9 free cores). Frame time is judged on the workflow's runner: rulings 3 to 5's run gave GLES 5.70, 7.10 and 6.42 ms, the same as step 1.
+  - Unit tests: 9 passed. Clippy: clean.
+  - The probe now keeps a press's serial for grabs, as toolkits do. The security check 'a menu opened with the serial of the click just made' had been passing a release's serial.
+- 2026-12-21T05:27Z Workflow run 50733560061 at 9b5f5985 passed, with 0 failed on both renderers. GLES frame times on the runner: 4.96, 6.16, 5.29 and 2.45 ms; pixman: 0.60, 1.15, 0.58 and 0.45 ms. Head for landing: 9b5f5985.
+- 2026-12-21T05:29Z checked: Built with checks first: every sequence of maximize, fullscreen and back keeps the saved place and size; a client that never acknowledges;
+- 2026-12-21T05:29Z Landed on main (signed, 54089050) from 9b5f5985; run 50733560061 read by the coordinator, green on both renderers.
+  - The narrow reading's three findings are closed by one action, take_out in mode.rs, which the coordinator read: it uses no hit test and no window's mode to act; it dismisses the popups of the windows it touches, ends every grab on the seat, forgets every serial a popup grab could use, brings every fullscreen window out, flags those, the keyboard's window and the one under the pointer, and starts the quiet time. Only presses are kept as grab serials. Nine checks, each seen failing on the head before.
+  - No fourth outside round, as ruled: the form was changed once after the third reading, and the final diff was read by the coordinator against the three sequences.
+  - The lesser findings left are T303.
+  - The base system's coordinator has the commit for the image's pin.
