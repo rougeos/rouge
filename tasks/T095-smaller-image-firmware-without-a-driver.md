@@ -10,7 +10,15 @@ updated: 2026-12-18T04:38Z
 
 ## Goal
 
-From the first weekly performance review (T092; its evidence and scripts are under build/perf-review/, method in METHOD.md there). The product image is 4.86 GB uncompressed and 1.89 GB compressed. Two cuts were found that remove nothing anyone uses: (1) firmware whose driver our kernel does not build (on x86_64: Qualcomm chip folders 281 MB, Mellanox switch firmware 107 MB, Marvell switch firmware 72 MB; about 460 MB of the compressed image), and (2) compiled locale files stored many times over (1,018 MB in the layer for 233 MB of distinct content; about 180 MB of download, inferred). Make both, per architecture, in a way that stays right when the kernel's configuration changes: the firmware kept is derived from what the built modules and the built-in drivers ask for, not from a hand-written list, and a firmware file a built driver names is never removed.
+From the first weekly performance review (T092; its evidence and scripts are under build/perf-review/, method in METHOD.md there). The product image is 4.86 GB uncompressed and 1.89 GB compressed.
+
+Two cuts were found that remove nothing anyone uses:
+
+(1) firmware whose driver our kernel does not build (on x86_64: Qualcomm chip folders 281 MB, Mellanox switch firmware 107 MB, Marvell switch firmware 72 MB; about 460 MB of the compressed image), and
+
+(2) compiled locale files stored many times over (1,018 MB in the layer for 233 MB of distinct content; about 180 MB of download, inferred).
+
+Make both, per architecture, in a way that stays right when the kernel's configuration changes: the firmware kept is derived from what the built modules and the built-in drivers ask for, not from a hand-written list, and a firmware file a built driver names is never removed.
 
 ## Done when
 

@@ -10,7 +10,9 @@ updated: 2026-12-17T23:10Z
 
 ## Goal
 
-Build the separate Nvidia product image of D142: the base's elements plus Nvidia's, built from the same commit in the same run, sealed and signed on its own, published only together with the base. Starts after the branch is merged; the agent's plan comes with its stage 1 report.
+Build the separate Nvidia product image of D142: the base's elements plus Nvidia's, built from the same commit in the same run, sealed and signed on its own, published only together with the base.
+
+Starts after the branch is merged; the agent's plan comes with its stage 1 report.
 
 ## Done when
 

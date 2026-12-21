@@ -10,7 +10,9 @@ updated: 2026-12-17T07:47Z
 
 ## Goal
 
-Bring base/nvidia up to date with main and merge it, so that the lab image built from main loads Nvidia's driver on the lab desktop's RTX 5080 (D142, D156; specs/28-hardware-profiles.md). Then repeat the sleep tests there with the suspend watchdog kernel.
+Bring base/nvidia up to date with main and merge it, so that the lab image built from main loads Nvidia's driver on the lab desktop's RTX 5080 (D142, D156; specs/28-hardware-profiles.md).
+
+Then repeat the sleep tests there with the suspend watchdog kernel.
 
 ## Done when
 
@@ -35,4 +37,6 @@ Bring base/nvidia up to date with main and merge it, so that the lab image built
 
 ## Result
 
-Merged as 9c8c4aa; main's build green; the lab desktop runs main's image with Nvidia's driver and sleeps and wakes (sleep counts continue on T053). The reproducibility run on main for this commit is still in progress and is read when it ends.
+Merged as 9c8c4aa; main's build green; the lab desktop runs main's image with Nvidia's driver and sleeps and wakes (sleep counts continue on T053).
+
+The reproducibility run on main for this commit is still in progress and is read when it ends.

@@ -10,7 +10,24 @@ updated: 2026-12-19T02:34Z
 
 ## Goal
 
-Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run. Today nothing on the image starts a graphical session for a signed-in user: the test tool runs the test compositor as root, and on 2026-12-18 a user's app could reach it only after its socket was opened by hand. Wanted: after a user signs in, that user's own session exists the way a desktop expects it: a logind session on the seat, the user's service manager, the runtime folder, the session bus, PipeWire and the portals, and one named unit that is the compositor, running as the user, which logind hands the screen and the input devices. The TEST image puts the test compositor (anvil) behind that name; the desktop's own compositor takes its place when the desktop is an element (kit's T074). Also written down: how the sign-in screen, which the desktop draws, starts before anyone is signed in and hands over to the user's session. Not in scope: drawing a sign-in screen.
+Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run.
+
+Today nothing on the image starts a graphical session for a signed-in user: the test tool runs the test compositor as root, and on 2026-12-18 a user's app could reach it only after its socket was opened by hand.
+
+Wanted:
+- after a user signs in,
+- that user's own session exists the way a desktop expects it: a logind session on the seat,
+- the user's service manager,
+- the runtime folder,
+- the session bus,
+- PipeWire and the portals,
+- and one named unit that is the compositor,
+- running as the user,
+- which logind hands the screen and the input devices.
+
+The TEST image puts the test compositor (anvil) behind that name; the desktop's own compositor takes its place when the desktop is an element (kit's T074).
+
+Also written down: how the sign-in screen, which the desktop draws, starts before anyone is signed in and hands over to the user's session. Not in scope: drawing a sign-in screen.
 
 ## Done when
 

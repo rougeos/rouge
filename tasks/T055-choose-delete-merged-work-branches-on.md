@@ -10,7 +10,9 @@ updated: 2026-12-17T02:24Z
 
 ## Goal
 
-Four work branches on GitHub are fully merged into main and no longer needed: base/accounts-fixes, base/sleep-evidence, base/accounts-own-2 and base/layers. Deleting a branch on GitHub cannot be undone from our side once local copies are gone, so the coordinator asks first. Their commits stay in main's history either way.
+Four work branches on GitHub are fully merged into main and no longer needed: base/accounts-fixes, base/sleep-evidence, base/accounts-own-2 and base/layers.
+
+Deleting a branch on GitHub cannot be undone from our side once local copies are gone, so the coordinator asks first. Their commits stay in main's history either way.
 
 ## Choice
 

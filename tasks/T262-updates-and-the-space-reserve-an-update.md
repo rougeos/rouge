@@ -10,7 +10,16 @@ updated: 2026-12-21T00:51Z
 
 ## Goal
 
-An update always finds the room it needs on the disk. Found on 2026-12-19 (T214's measurement, after the update test went red on a branch that added 49 MB to the image): the account service gives a signed-in person's folder all the free space above the system reserve (D155), the reserve is the smaller of 4 GiB and an eighth of the partition, and bootc refuses to stage an update unless the whole compressed image's size is free (2.0 GB today, although an update of a few files fetches 45 MB). So on a 16 GiB disk every update is refused once someone is signed in, and on any disk every update will be refused the day the compressed image passes 4 GB. D155 already says a system update that needs more than the reserve gets it when the service takes space back; nothing asks the service to.
+An update always finds the room it needs on the disk.
+
+Found on 2026-12-19 (T214's measurement, after the update test went red on a branch that added 49 MB to the image):
+- the account service gives a signed-in person's folder all the free space above the system reserve (D155),
+- the reserve is the smaller of 4 GiB and an eighth of the partition,
+- and bootc refuses to stage an update unless the whole compressed image's size is free (2.0 GB today, although an update of a few files fetches 45 MB).
+
+So on a 16 GiB disk every update is refused once someone is signed in, and on any disk every update will be refused the day the compressed image passes 4 GB.
+
+D155 already says a system update that needs more than the reserve gets it when the service takes space back; nothing asks the service to.
 
 ## Done when
 

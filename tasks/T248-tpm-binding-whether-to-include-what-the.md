@@ -10,7 +10,11 @@ updated: 2026-12-19T09:10Z
 
 ## Goal
 
-Decide what the TPM binding of the machine area says about what the boot stub loaded beside the signed boot image (PCR 12: kernel arguments from add-ons and the firmware, credentials; PCR 13: extension images). Today the binding does not include them; T218 closes the ways in by other means, and a binding would make a planted file lock the disk instead of being ignored, which is a recovery cost. Left open by T218
+Decide what the TPM binding of the machine area says about what the boot stub loaded beside the signed boot image (PCR 12: kernel arguments from add-ons and the firmware, credentials; PCR 13: extension images).
+
+Today the binding does not include them; T218 closes the ways in by other means, and a binding would make a planted file lock the disk instead of being ignored, which is a recovery cost.
+
+Left open by T218
 
 ## Done when
 

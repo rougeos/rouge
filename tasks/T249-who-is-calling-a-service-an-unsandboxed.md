@@ -10,11 +10,31 @@ updated: 2026-12-21T02:35Z
 
 ## Goal
 
-A security stance for the whole product, found while designing how a service learns who is calling it (T213). Tested on our image: a program that a person runs outside a sandbox can place itself in the session's group of processes, or in a group named after any app, because that part of the process tree is the user's own to arrange. So a service cannot tell the desktop, a terminal, or one unsandboxed app from another of the same person: it can only tell the person, and whether the caller is inside a sandbox (a Flatpak app cannot move itself). The rule that follows: a sandbox is a restriction, never a grant. A service may refuse a sandboxed app what the person's own programs may do; it may never give one named app something it refuses the person, because any unsandboxed program of that person can pretend to be that app. Rules of the kind 'only the Settings app may ask for this' then wait until apps are started by a launcher the OS controls. The services brick is being built on this rule, since it is the safe one; the question is whether it is the product's rule
+A security stance for the whole product, found while designing how a service learns who is calling it (T213).
+
+Tested on our image: a program that a person runs outside a sandbox can place itself in the session's group of processes, or in a group named after any app, because that part of the process tree is the user's own to arrange.
+
+So a service cannot tell the desktop, a terminal, or one unsandboxed app from another of the same person: it can only tell the person, and whether the caller is inside a sandbox (a Flatpak app cannot move itself).
+
+The rule that follows: a sandbox is a restriction, never a grant.
+
+A service may refuse a sandboxed app what the person's own programs may do; it may never give one named app something it refuses the person, because any unsandboxed program of that person can pretend to be that app.
+
+Rules of the kind 'only the Settings app may ask for this' then wait until apps are started by a launcher the OS controls.
+
+The services brick is being built on this rule, since it is the safe one; the question is whether it is the product's rule
 
 ## Choice
 
-When a service decides whether to answer a caller, may it trust an app's identity to grant something (for example: only the Settings app may change this), or only to restrict (a sandboxed app gets less than the person's own programs)? Tested on our image: any program a person runs outside a sandbox can pass for any app of theirs, so a grant by app name is only as strong as the weakest unsandboxed program. My lean: restrict only, for now. It costs nothing today (every app is to be a sandboxed Flatpak and dev tools run in containers, so the only unsandboxed programs of a person are the desktop's own), and rules like 'only Settings may ask' come later through a launcher the OS controls. The services brick does not wait for this answer: it is built on the restrict-only rule.
+When a service decides whether to answer a caller, may it trust an app's identity to grant something (for example: only the Settings app may change this), or only to restrict (a sandboxed app gets less than the person's own programs)?
+
+Tested on our image: any program a person runs outside a sandbox can pass for any app of theirs, so a grant by app name is only as strong as the weakest unsandboxed program.
+
+My lean: restrict only, for now.
+
+It costs nothing today (every app is to be a sandboxed Flatpak and dev tools run in containers, so the only unsandboxed programs of a person are the desktop's own), and rules like 'only Settings may ask' come later through a launcher the OS controls.
+
+The services brick does not wait for this answer: it is built on the restrict-only rule.
 
 1. Restrict only: an unsandboxed program is the person; an app's name can only take rights away
 2. Also grant by app: design now a way for the OS to vouch for which app is calling (more work before services can ship)

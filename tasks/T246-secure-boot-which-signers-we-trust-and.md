@@ -10,7 +10,13 @@ updated: 2026-12-19T09:39Z
 
 ## Goal
 
-Say which signers a machine's Secure Boot list (db) may hold for our boot chain to mean anything, and what stops an older signed boot image from being started again. Found by the outside review of T218: the boot stub accepts an add-on (extra kernel arguments) signed by any key in db, so a machine that keeps a third-party certificate authority there accepts add-ons we never signed; and any boot image we once signed stays startable, with whatever it lacked, until there is rollback protection. Only TEST keys exist today, so nothing signed with a real key is affected yet: this must be settled before the first real key signs anything
+Say which signers a machine's Secure Boot list (db) may hold for our boot chain to mean anything, and what stops an older signed boot image from being started again.
+
+Found by the outside review of T218:
+- the boot stub accepts an add-on (extra kernel arguments) signed by any key in db, so a machine that keeps a third-party certificate authority there accepts add-ons we never signed;
+- and any boot image we once signed stays startable, with whatever it lacked, until there is rollback protection.
+
+Only TEST keys exist today, so nothing signed with a real key is affected yet: this must be settled before the first real key signs anything
 
 ## Done when
 
