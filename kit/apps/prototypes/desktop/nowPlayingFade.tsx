@@ -45,11 +45,31 @@ const Fade = tiwi.view`
   ${{
     time: {
       none: ``,
-      t100: `transition ease-out duration-100`,
-      t120: `transition ease-out duration-[120ms]`,
-      t140: `transition ease-out duration-[140ms]`,
-      t180: `transition ease-out duration-[180ms]`,
-      t200: `transition ease-out duration-200`,
+      t100: `
+        transition
+        ease-out
+        duration-100
+      `,
+      t120: `
+        transition
+        ease-out
+        duration-[120ms]
+      `,
+      t140: `
+        transition
+        ease-out
+        duration-[140ms]
+      `,
+      t180: `
+        transition
+        ease-out
+        duration-[180ms]
+      `,
+      t200: `
+        transition
+        ease-out
+        duration-200
+      `,
     },
   }}
 `;

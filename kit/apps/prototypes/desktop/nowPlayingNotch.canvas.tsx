@@ -328,5 +328,6 @@ const Notch: FC = () => {
   );
 };
 
+// It plays by itself (the level moves and the time counts), so the first-frame check leaves it out.
 export const NowPlayingNotchCompare = entry("Desktop: now playing around a notch (compare)", () => <Notch />,
-  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });

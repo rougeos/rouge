@@ -386,8 +386,9 @@ const Narrow: FC = () => (
   </Main>
 );
 
+// It plays by itself (the level moves and the time counts), so the first-frame check leaves it out.
 export const NowPlayingCompare = entry("Desktop: now playing in the black bar (compare)", () => <Compare />,
-  { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+  { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });
 
 export const NowPlayingStates = entry("Desktop: now playing in the black bar, every state (compare)", () => <States />,
   { group: GROUP, size: [1440, 1000], padding: 24, background: "sunken" });
