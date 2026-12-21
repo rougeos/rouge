@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:38Z
+updated: 2026-12-21T09:54Z
 ---
 
 ## Goal
@@ -51,3 +51,16 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
   - 3. The fade truncation on the last visible line of a clamped text, the line clamp keeping its cut with no ellipsis.
   - No shader changes, so the software painter needs no change of its own; the cost check will say whether that holds.
   - Open choices: none, unless you prefer the band named another way. I go on with this in ten minutes without an answer.
+- 2026-12-21T09:47Z Stage 1 (one-line fade truncation) split onto its own branch, as the coordinator asked: kit/t315-truncate-fade.
+  - Needs no fork change: the renderer's own one-line fade truncation, reached through the style system.
+  - Core: truncate is now a mode (true, false or "fade") and truncate_fade its length in points; the style resolvers, utilities.css, the backend, the README, a test app, a check (truncate-fade part) and a bench.
+  - Work in progress at 25d932e2; checks on the remote machine next.
+- 2026-12-21T09:54Z Stage 1 checked on the remote machine (head a later commit on kit/t315-truncate-fade): the new behaviour part truncate-fade passes, 26 checks.
+  - The fade's alpha, read column by column against the same title clipped hard, follows the eased ramp over 21 pt (1.5 times 14 pt) within 0.006, and over 32 pt with truncate-fade-8; the same over the opaque ground and the translucent pane, light and dark.
+  - Its last device pixel shows the ground exactly; a title that fits is the same picture as without the class; a Hebrew title fades at its left and keeps its right.
+  - The whole string is the accessible name, faded, cut or not. There is no overflow tooltip in the framework today, for truncate or for this, so there is nothing more to keep.
+  - Style conformance: 715 class lines equal in the two resolvers.
+  - Cost (tests/bench/truncate_fade.py, 400 cut titles scrolled, CPU painter, 12 rounds):
+  - scale 1: 3.41 ms of CPU a frame with the fade against 3.77 with the ellipsis; the paint thread 0.58 against 0.29.
+  - scale 2: 4.55 against 4.89; the paint thread 1.03 against 0.95.
+  - No GPU on the remote machine: not measured there.

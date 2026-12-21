@@ -5,7 +5,7 @@ status: in-progress
 owner: autocorrect research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:39Z
+updated: 2026-12-21T09:47Z
 ---
 
 ## Goal
@@ -40,3 +40,8 @@ Then the build, in the order the plan gives it.
   - macOS: AppKit's NSSpellChecker, asked for spelling only (requestCheckingOfString with NSTextCheckingTypeSpelling), guesses for suggestions, learnWord into the system's learned words. Never asks for corrections (no NSTextCheckingTypeCorrection, no correctionForWordRange) and never reads the system's Correct spelling automatically switch. The field is the renderer's own drawn field (text input through winit), not an NSTextView, so AppKit's own autocorrect does not run in it.
   - So the answer to the owner's second question, today: neither. Nothing corrects on macOS now. Spelling marks, once turned on, would come from Apple's checker.
 - 2026-12-21T09:39Z The coordinator verified the first finding (nothing under kit/crates asks the renderer for spell checking) and corrected what the owner had been told. Turning checking on is its own task, T317, started now; the proposal here goes on.
+- 2026-12-21T09:47Z Measurement set up (throwaway program under build/t314, spellbook 0.4.2, LibreOffice en_US and de_DE_frami, run in an OrbStack machine through the shared lock).
+  - Typo lists (used locally, not shipped): Mitton's Birkbeck, Holbrook, Aspell and Wikipedia files (no license stated); German Wikipedia's Liste von Tippfehlern, 1,200 pairs (CC BY-SA).
+  - Correct text: Leipzig Corpora Collection sentence samples, about 600,000 words each of English news 2023, web 2018 and Wikipedia 2016, and German news 2023 and Wikipedia 2021.
+  - Frequency lists for the rule: FrequencyWords from OpenSubtitles 2018, top 50,000 (content CC BY-SA: fine to measure with, copyleft to ship).
+  - Ten rule variants, from the first suggestion always to the most frequent one-edit word ten times ahead of the next, with guards and a keyboard filter.

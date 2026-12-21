@@ -1220,7 +1220,7 @@ def format_entry(e):
     return "\n".join([f"{stamp} {label}: {text[0]}"] + [f"  {l}" for l in text[1:]])
 
 
-def thread_append(folder, raw_id, who, kind, text):
+def thread_append(folder, raw_id, who, kind, text, fyi=False):
     body = entry_lines(text, "the text")
 
     def change(t):
@@ -1234,6 +1234,11 @@ def thread_append(folder, raw_id, who, kind, text):
             label = f"{who}, iteration {n}"
             # Something new is on screen: the task waits for the owner's eyes (the inbox).
             t.set("waiting", OWNER)
+        elif who == "agent" and kind == "message" and not fyi:
+            # The agent has answered: it is the owner's turn again, so the task is back in the inbox.
+            # (Before, the owner's own question took the task out and the answer did not put it back:
+            # a round sat 25 minutes on 2026-12-21 with an iteration nobody was told to look at.)
+            t.set("waiting", OWNER)
         t.append_to_section("Thread", [f"- {now_stamp()} {label}: {body[0]}"] + body[1:])
         if who == "owner" and t.get("waiting") == OWNER:
             # The owner has looked: out of the inbox, unless a question of theirs is still open.
@@ -1246,7 +1251,7 @@ def cmd_thread(folder, args):
     if args.action in ("say", "state", "iteration", "owner"):
         who = "owner" if args.action == "owner" else "agent"
         kind = {"say": "message", "owner": "message"}.get(args.action, args.action)
-        t = thread_append(folder, args.id, who, kind, args.text)
+        t = thread_append(folder, args.id, who, kind, args.text, fyi=getattr(args, "fyi", False))
         e = thread_entries(t)[-1]
         print(f"{t.get('id')} {e[1]}" + (f" iteration {e[3]}" if e[3] else ""))
         return 0
@@ -1646,7 +1651,10 @@ A design round's back and forth with the owner, kept in the task's '## Thread' s
   thread wait ID [--timeout S]   waits until the owner has written, prints their messages written
                                  since your last entry, posts the state 'seen' and exits (at once
                                  if some are there already)
-  thread say ID "text"           a message to the owner (several lines: the first, then items)
+  thread say ID "text" [--fyi]   a message to the owner (several lines: the first, then items). It
+                                 puts the task back in the owner's inbox: you have answered, it is
+                                 their turn. With --fyi it does not (a thank-you, a note that needs
+                                 no answer)
   thread state ID "text"         a short state: "working on it", "needs a rebuild, about two minutes"
   thread iteration ID "text"     something new is on screen: what changed, what to look at, what you
                                  wait for. Numbered for you; puts the task in the owner's inbox
@@ -1744,6 +1752,7 @@ def main(argv=None):
     s.add_argument("text", nargs="?")
     s.add_argument("--timeout", type=int, metavar="SECONDS", help="wait: give up after this long (exit 3); default: wait as long as it takes")
     s.add_argument("--no-ack", action="store_true", help="wait: do not post the state 'seen' after printing the owner's messages")
+    s.add_argument("--fyi", action="store_true", help="say: a message that needs no answer; it does not put the task in the owner's inbox")
 
     s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")
     s.add_argument("id")
