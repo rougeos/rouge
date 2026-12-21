@@ -5,9 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T02:36Z
 ---
 
 ## Goal
@@ -25,6 +23,10 @@ Two differences from macOS remain and are not built: a selection over several li
 1. Good as it is
 2. Good, and also square the joins and run the highlight to the edge as macOS
 3. The lines in text areas are too tight: go back to the taller line there, single-line fields as now
+
+## Answer
+
+- 2026-12-21T02:35Z wrote: Round only at first and last line. Extend hightlights to end of line.
 
 ## Done when
 
@@ -54,3 +56,6 @@ Two differences from macOS remain and are not built: a selection over several li
 - 2026-12-19T00:23Z asked: Text inputs and text areas now set their text on the font's own line (12 on 15, 13 on 16, 14 on 17, as macOS at the same size), and the caret and the selection are the line box again, so the three are one height. It is live in your canvas and in the Tasks app. To see it: Components / Text area, 'Text area: line height, before and now' (click a field, Command-A), and any text area (the Tasks new-task Goal). Single-line fields kept their heights; text areas got a little shorter (three lines: 68 to 62 pt). Two differences from macOS remain and are not built: a selection over several lines has rounded corners on every line (macOS squares the joins), and a selected line's highlight stops at its last character (macOS runs it to the field's edge). (1: Good as it is; 2: Good, and also square the joins and run the highlight to the edge as macOS; 3: The lines in text areas are too tight: go back to the taller line there, single-line fields as now)
 - 2026-12-19T00:51Z Main's run 50417256922 on ad772754 read: 12 jobs green (arm64 and x86_64 build, unit and pictures, conformance, both behaviour shards, the shard check, the macOS compile). It also covers the combined launcher (2f90fa1c), whose own main run was replaced by this one.
 - 2026-12-21T02:07Z reworded: Text inputs and text areas now set their text on the font's own line (12 on 15, 13 on 16, 14 on 17, as macOS at the same size), and the caret and the selection are the line box again, so the three are one height. It is live in your canvas and in the Tasks app. To see it: Components / Text area, 'Text area: line height, before and now' (click a field, Command-A), and any text area (the Tasks new-task Goal). Single-line fields kept their heights; text areas got a little shorter (three lines: 68 to 62 pt). Two differences from macOS remain and are not built: a selection over several lines has rounded corners on every line (macOS squares the joins), and a selected line's highlight stops at its last character (macOS runs it to the field's edge). (1: Good as it is; 2: Good, and also square the joins and run the highlight to the edge as macOS; 3: The lines in text areas are too tight: go back to the taller line there, single-line fields as now)
+- 2026-12-21T02:35Z answered: Round only at first and last line. Extend hightlights to end of line.
+- 2026-12-21T02:36Z started: The owner's answer: round only at the first and last line, and extend highlights to the end of the line. Built as the default, since asked directly.
+- 2026-12-21T02:36Z The coordinator's reading of the answer, to be confirmed by the owner on the result: a selection over several lines is one shape, with rounded corners only at its outer ends (the top of its first line, the bottom of its last) and square joins between lines; every line of the selection but the last runs its highlight to the field's edge, an empty line included; the last line stops at the last selected character; a selection within one line keeps its four rounded corners.
