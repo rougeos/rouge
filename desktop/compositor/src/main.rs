@@ -66,8 +66,10 @@ fn usage() -> ! {
          \x20                       [--drm-device /dev/dri/cardN]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
-         user manager's environment and then READY=1 is sent. Each --shell command is\n\
-         started as one of the shell's processes, on a connection of its own."
+         user manager's environment and READY=1 is sent once each shell process is in\n\
+         (its first layer surface, or the painter's global), at most 2 s from the start.\n\
+         Each --shell command is started as one of the shell's processes, on a\n\
+         connection of its own."
     );
     std::process::exit(2)
 }
@@ -342,11 +344,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     pointer.set_location(if off { (-1.0, -1.0).into() } else { center });
 
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
-    // manager's environment, then READY=1.
-    if let Some(ns) = &notify {
+    // manager's environment, then READY=1. READY=1 waits for the shell's
+    // processes (their exclusive zones), at most to a bound (T351).
+    if let Some(ns) = notify {
         session::export_wayland_display(&socket_name)?;
-        session::notify(ns, &format!("READY=1\nSTATUS=listening on {socket_name}"))
-            .map_err(|e| format!("sd_notify: {e}"))?;
+        shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
     state.frames.ready_ms = Some(state.ms_since_start());
     println!(
@@ -364,18 +366,25 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
 
     // The first frame: drawn in full before anything is committed.
     state.schedule_redraw();
-    event_loop
-        .run(None, &mut state, |state| {
-            state.pointer_follow();
-            let _ = state.dh.flush_clients();
-        })
-        .map_err(|e| e.to_string())?;
+    // READY=1 could already have failed (no shell process to wait for).
+    let ran = if state.failure.is_some() {
+        Ok(())
+    } else {
+        event_loop
+            .run(None, &mut state, |state| {
+                state.pointer_follow();
+                let _ = state.dh.flush_clients();
+            })
+            .map_err(|e| e.to_string())
+    };
 
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
     shell::stop_all(&mut state);
+    let failure = state.failure.take();
     drop(state);
     drop(event_loop);
-    Ok(())
+    ran?;
+    failure.map_or(Ok(()), |f| Err(f.into()))
 }

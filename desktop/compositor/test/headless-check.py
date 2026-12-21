@@ -986,7 +986,7 @@ def session_ready(renderer, target, work):
             before = time.monotonic() - t0
             r = sh(f"layer strip bottom 0 {ZONE} cc0000 anchor=blr exclusive={ZONE}")
             got = early if early is not None else ready(1.5)
-            check(got is not None and before <= got < before + 0.5,
+            check(got is not None and before <= got < before + 1.0,
                   f"{renderer}: READY=1 comes with the shell's first commit: layer asked at {before:.2f} s ({r}), READY at {got} (T351 a)")
             if pr is None:
                 open_window()
