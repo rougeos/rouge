@@ -2,10 +2,10 @@
 id: T352
 title: Display scale: the seams of the exact way, the filter, and a way for the owner to switch
 status: in-progress
-owner: scale agent
+owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:07Z
+updated: 2026-12-21T14:20Z
 ---
 
 ## Goal
@@ -23,3 +23,15 @@ What the outside review of the display scale work (T292) left, and what the owne
 - [ ] Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
 - [ ] On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
 - [ ] The owner has what is needed to compare the two ways on a real screen (T292's last item)
+
+## Log
+
+- 2026-12-21T14:07Z started
+- 2026-12-21T14:07Z assigned: display scale agent
+- 2026-12-21T14:20Z Started from main 42309b95 on kit/t352-scale-follow-up. Checks first (218d36a8, d43199b6), run on main's head on the remote machine, both renderers:
+  - C2 (a) fails as it should: a buffer at 2 on a screen at 3 is enlarged with nearest (the pattern's wrap 254, 255, 0, 0, 1: no pixel between). The control passes: a buffer at 1 alone at 3, sharp 3x3 blocks.
+  - The sibling passes before any change. state.rs commit() tells every surface its scale again (draw_scale), so a window made after a switch to the shrink way hears 1.5 then 2 before its first configure and never draws at 1.5. The one-line fix is kept (no wrong first event); the check stays as a guard.
+  - The seam check's first form also failed at 1 and 2 (the test painter's title covers the line in the middle of the bar); it now reads the line's two ends. Running it again before the fix.
+  - Item 4: proposed to the coordinator a command of the session tool, rouge-session scale USER [S|default] [exact|shrink], against buttons in the dev strip (a protocol or a socket path for a kit app, and a design round).
+- 2026-12-21T14:20Z Item 4 ruled by the coordinator, on the scale agent's proposal: a command of the dev image's session tool, rouge-session scale USER [S | default] [exact | shrink], as a patch for the image's third push. Buttons in the development strip were set aside: they would need a way from an app to the compositor's scale that a client could reach, with its security review, and a design round.
+  - Corrected by the agent's check: a window opened after a switch to the shrink way is told the wrong scale and then the right one before it first draws, so it is not softer than its neighbors; the wrong first event is removed all the same.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T13:44Z
+updated: 2026-12-21T14:20Z
 ---
 
 ## Goal
@@ -191,3 +191,26 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T13:41Z Third failing group sorted (shell.overlay): upstream's new windowing code holds a window to the minimum size it declares (420 by 400, the renderer's default), where the old one opened a 400 by 300 window below it. Not fixed in the port or in the test: kit names a window's minimum itself (T350, the framework agent), landing on main on its own.
 - 2026-12-21T13:42Z port: shell.overlay stays failing at the port, as ruled: kit will name a window's minimum itself (T350, branch kit/t350-min-size). The test app is not changed; I'll run T350's check at the port's pin when it exists. Reading doc line added (90e973f5). kit/t042-rebase tip 90e973f5 (main merged at 64e5aad4); painter run started on 64e5aad4.
 - 2026-12-21T13:44Z Fourth failing group sorted (the centring of controls' captions at 1x): the canvas, when it fits its window to an entry's stage, was ignored by the old windowing code under the test compositor, so an entry wider than its stage was still whole; upstream's obeys, and the controls past 840 pt fell outside the window. Ruled: the entry declares the size it needs, every other entry wider than its stage is found and given its size in the same commit, and it lands on main on its own.
+- 2026-12-21T14:14Z port handoff (14:15):
+  - Fork tip 43560130. kit/t042-rebase tip: the probe commit after 9efcb232, pushed, clean; main merged at 64e5aad4.
+  - kit/t042-stage-sizes 292c6792 (from main, one commit): the agent canvas fits content entries. Its workflow run is in flight. It closes cap-centring @1 (54 measured, 0 failures at both pins on the remote).
+  - Run 50813559230 (64e5aad4, all jobs):
+  - lists closed (60ddf07d).
+  - shell.overlay waits for T350; at the port T350's check passes with its kit change and fails only 'small' without it.
+  - zoomed: the remote probe 20261221-141330-2519 is in flight.
+  - a11y.tree-unchanged is new: the frame gains Collection and loses read-only, because AccessKit was replaced by rune-a11y. The reference move is the coordinator's call.
+  - first-frame: one entry.
+  - Next: sort zoomed from the probe; first-frame; once stage-sizes and T350 land, merge main and run the gate with [x86_64] [macos] [painter].
+- 2026-12-21T14:14Z The port's run 50813559230 (with main merged): lists green in full on both architectures. Failing: the two groups that wait on kit's own changes (the agent canvas's fit, T350), the zoomed shape check (open), one entry's first frame (open), and a new one: the accessibility tree's reference differs on the application's frame, because upstream has replaced AccessKit with its own accessibility layer.
+  - Ruled by the coordinator: the reference moves on the port branch with the difference written in the reading. Before the pin can move, three answers with evidence: what the port gives VoiceOver on macOS (AccessKit gave us that), which accessibility checks ran green at the port, and a paragraph for the reading. The two held AccessKit patches are neither carried nor dropped blind: the check that proves them is run at the port without them.
+- 2026-12-21T14:20Z Port (t042-port), 14:25: coordinator's rulings on #780 (a11y).
+  - a11y.tree-unchanged: the reference moves on kit/t042-rebase only, in one commit with the diff judged line by line in the reading doc; main's is untouched.
+  - macOS: upstream has its own NSAccessibility bridge (rune-a11y/src/macos, about 7,200 lines, since 2026-12-15, in place of accesskit_macos), turned on by kit's accessibility feature and compiled by the macOS job. It has not been run under VoiceOver.
+  - AccessKit filter pair (d68e238b, bb1be371): dropped at the port. At the port, with no pair and no AccessKit, an assistive client adds at most 2.2 ms to a first visit (run 50813559230), against 3 to 9 ms with the pair at the old pin.
+  - Linux: 39 a11y checks pass at the port on each architecture; only a11y.tree-unchanged fails. All but that one read the renderer's own tree through inspect, not AT-SPI.
+  - Zoom: our compositor does not answer the double press with a maximized configure as far as one app's traffic shows. Remote probe 20261221-141811-d24e dumps every app's traffic and the full tree diff.
+  - stage-sizes run 50815362341: canvas.switch failed (Panning, 6.33 frames against 6, runner speed 1.11). Sorted as not the change's: that check runs the interactive canvas, which the change leaves alone. The failed job was rerun once.
+  - Tips: fork patched-2026-12-21 4356013040; kit/t042-rebase 9d17e825 (pushed); kit/t042-stage-sizes 292c6792 (pushed).
+  - Next: the probe's tree diff, then the reference commit and the reading-doc paragraph; the zoom's sorting; then the gate run once stage-sizes and T350 are on main.
+- 2026-12-21T14:20Z The port's accessibility, answered by the port agent: on macOS upstream has its own bridge to the system's accessibility (about 7,200 lines, added 2026-12-15 in place of AccessKit's); it compiles in our macOS job and has never been run under VoiceOver. So the gate gains a line: the port's canvas under VoiceOver on the macOS test VM, compared with the old pin on the same controls.
+  - The two held AccessKit patches are dropped at the port by their own row's rule: with accessibility on, the port adds 1 to 2 ms to the three scroll benches where the old pin with the patches added 3 to 9.

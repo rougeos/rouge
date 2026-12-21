@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:03Z
+updated: 2026-12-21T14:12Z
 ---
 
 ## Goal
@@ -214,3 +214,17 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Tried through the VM's own pointer: dragging Tasks by its bar moves it; pressing Files in the strip opens it in front, focused, above the strip.
   - One fault: the two windows opened at the session's start are placed against the whole screen and sit 24 and 26 points behind the strip (T351).
   - Not in this image, by its pins: our cursors and the strip's appearance fix (they are in the second push).
+- 2026-12-21T14:12Z By-hand checks on the first image (run 50795208818, compositor and apps at f2016807), Mac VM, input through the VM's own USB tablet and keyboard:
+  - First click, one of ours: a press on Demo's Motion tab while Tasks was in front left Demo behind while held; at the release Demo came forward and the tab had switched (the click reached it).
+  - First click, GTK: a press on a button of a GTK 3 window behind Demo left it behind while held; at the release it came forward and the button had counted the click.
+  - A menu at once: a right click on a row of Files behind Demo opened its context menu at once, and Files came forward with it.
+  - A drag out of a background window: a GTK text drag (drag-begin, drag-end) out of the GTK window behind Demo, dropped over Demo: the GTK window stayed behind during the drag and after the drop. A plain drag in Tasks' or Files' content (no system drag: our apps start none yet) brings the window forward at the release, as a click does.
+  - A window too tall: Messages asking 980x1400 opened at (278, 0) 980x767, exactly above the strip.
+  - Shadows: under each window, in the pictures (vm-p3-*.png in build/t257 of the main checkout, untracked).
+  - No failed unit; no 'could not paint' line.
+  - At the start the two windows sit behind the strip on 3 starts of 3 (T351, logged there).
+  - The cursor check's reading tried on this image: the built-in arrow reads as the arrow over the desktop (box 0,0 to 11,18 from the hot spot), and over Demo's left edge too, so the new G7 cursor line fails on this image as it should.
+  - One remark for the kit coordinator: a press 7 points above Tasks' top (on Demo's tab, behind) did nothing at all: it falls in the compositor's 8-point resize band around Tasks, which is drawn by nothing.
+- 2026-12-21T14:12Z By-hand checks on the first image, by the image agent: the first click in a window behind (ours and a GTK 3 one) acts and brings it forward at the release; a context menu opens at once; a text drag out of a window behind leaves it behind; a window asking 980 by 1400 is fitted above the strip; shadows under each window. Three starts of three show T351's fault.
+  - One remark kept for the owner's play: a press within 8 points outside a window's edge belongs to that window's resize, so what shows there of a window behind takes no click; our cursors (second image) show the resize shape there.
+- 2026-12-21T14:12Z Kit coordinator on the 8-point band: by design (a press there starts the window's resize; nothing showed it on the first image because its pointer is the built-in arrow). To check on the second image's disk: the pointer over the band shows the resize shape, 9 points above the edge over Demo's tab the arrow, and the tab takes the press.

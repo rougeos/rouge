@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:06Z
+updated: 2026-12-21T14:17Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ The coordinator's design: the compositor reports the session ready only when eve
 - 2026-12-21T14:06Z Refined by the compositor agent before building, agreed by the coordinator: on the image the strip and the painter are pieces from the shell's folder, not shell commands, and the painter makes no surface. So every shell process is waited for, pieces included; one is counted when it commits its first surface or, for the painter, when it binds the painter's interface; one left stopped is no longer waited for; the wait exists only when the session asks to be told (a notify socket).
 - 2026-12-21T14:06Z The coordinator agreed the refinement (14:06): pieces and --shell alike; in at the first layer surface's first commit or at binding the painter's global; one left stopped is no longer waited for; the wait only under NOTIFY_SOCKET.
   - Two additions from the coordinator: the bound's log line is a warning naming each process still waited for, and the README says a piece that makes neither would need a key in its file (none now); the check has a case for the painter's rule.
+- 2026-12-21T14:08Z Checks written first (step session_ready in desktop/compositor/test/headless-check.py): (a) a shell process whose zone comes at 0.4 s, (b) one that never makes a surface, (c) no shell, (d) a painter only, (e) one left stopped.
+  - On main, pixman: 6 failed, as expected. READY came at 0.014 s; a window opened at READY had its bottom at 580 in an 800x600 output with the zone from 568 (the image's fault, reproduced); no READY at the bound, no warning. (c), (d), (e) pass on main, since READY is at once there.
+- 2026-12-21T14:17Z The fix, uncommitted until the full suites pass: READY=1 moves from main.rs into shell.rs (wait_ready, ready_in, the bound READY_BOUND = 2 s from the compositor's start, a warning naming each process not waited for); in at a layer surface's first commit (state.rs, ensure_initial_configure) or at binding the painter's global (painter.rs); a process left stopped is let go (shell.rs, died). A failure to send READY=1 still ends the compositor, now from inside the loop.
+  - The new step passes on pixman and GLES: READY at 0.46 s for a zone given at 0.40 s, the tall window's bottom at 564 with the zone from 568; READY at 2.016 s with the warning naming sleep 30; at once with no shell, with a painter only, and with a process that exits 69.
+  - Clippy clean, 22 unit tests pass. Full suites running on both renderers.
+  - The G7 line for the image is written as a patch against base/kit-play's os/tests/integrity.py (it applies there); it goes to the image agent after the suites.
