@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:24Z
+updated: 2026-12-21T05:29Z
 ---
 
 ## Goal
@@ -24,8 +24,8 @@ Nothing is changed in the look by this task: it is pictures and measurements for
 
 ## Done when
 
-- [ ] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
-- [ ] A table of the measured distances beside them
+- [x] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
+- [x] A table of the measured distances beside them
 - [ ] The owner has looked and said what the end state should be
 
 ## Log
@@ -36,3 +36,12 @@ Nothing is changed in the look by this task: it is pictures and measurements for
   - Each sidebar list moved away and then to offset 0 or to its maximum through the inspect interface's scroll (as fade.edges does), which shows the bar; the window pictured 0.12 s later from the renderer, again a moment later, and once more after the bar has gone (to find the thumb by difference).
 - 2026-12-21T05:24Z First pictures read on the remote build machine (main at 180d000bc5): the thumb in each picture is black at alpha 0.50 over the sidebar (the token's full strength), and two pictures 0.07 s apart are identical in the bar's strip, so it is not mid-fade.
   - At each end, a further scroll past it leaves every row where it was: the list is truly at offset 0 or at its maximum.
+- 2026-12-21T05:29Z Pictures and table delivered in the main checkout's gitignored build/t298/ (index.html, measurements.md, results.json; 38 window pictures with top and bottom crops, exact and x4).
+  - Set: scroll fade and today, opaque and translucent, top and bottom, light and dark, at scale 2 and at scale 1; and the fade's three other length options (opaque, light, scale 2).
+  - The length options do not move the bar: thumb at the same device pixels with all four.
+  - Faded sidebar, scale 2: thumb top on the panel's top (0), thumb bottom on the panel's bottom (0), 8 above the window's bottom edge; last row's bottom on the panel's bottom; thumb 6 wide, 3 in from the sidebar's right edge, 81 long. As the docs say (T167, T176).
+  - Today's sidebar: thumb top 8.5 below the panel's top, its bottom 4.5 above the window's bottom (3.5 below the panel's bottom). As the docs say.
+  - AppKit, for comparison (scrolling.md): 3 from the list's top, 10.5 above a window's bottom edge.
+  - Made on the remote build machine with the agent canvas, nothing on the owner's Mac; no commit, no branch.
+- 2026-12-21T05:29Z checked: Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
+- 2026-12-21T05:29Z checked: A table of the measured distances beside them
