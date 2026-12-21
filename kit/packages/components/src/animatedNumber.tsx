@@ -18,24 +18,43 @@
 // made it. As a digit rolls it fades with a blur (`blur-fade`, by its size unless
 // `blurFade` says otherwise): the leaving one blurs as it fades out, the entering one sharpens as
 // it comes in (the owner, 2026-12-21: "It should blur fade and not just fade"). Under reduced
-// motion the roll drops its travel and its blur and keeps a short fade (kit/docs/backend.md). A
-// change that comes less than 350 ms after the last one swaps at once, so that a number changing
-// faster than it can roll is read in every frame (the latest value wins, shown in the frame it
-// arrives); rolling resumes when changes slow.
+// motion the roll drops its travel and its blur and keeps a short fade (kit/docs/backend.md).
+// Each place rolls on its own: changes to different digits run together, and a place that
+// changes again while it rolls retargets its roll or queues the latest digit (`whileRolling`).
 //
 // The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
 // owner to judge in the canvas.
-import { useLayoutEffect, useRef, type FC } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
 import { formatNumber, numberCells, rollOf, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
 
 //
+// Types.
+//
+
+// One place of the number as last drawn: its digit, the id of its element (a new one for each
+// roll), how that element came in, and when.
+interface Place {
+  readonly digit: string;
+  readonly id: number;
+  readonly enter: "up" | "down" | undefined;
+  readonly startedAt: number;
+}
+
+interface Drawn {
+  readonly value: number;
+  readonly roll: "up" | "down";
+  readonly seq: number;
+  readonly places: ReadonlyMap<string, Place>;
+}
+
+//
 // Constants.
 //
 
-// How soon after a change another one swaps at once instead of rolling: the spring's response.
-const QUICK_MS = 350;
+// How long a place's roll lasts, for what comes while it rolls: the spring's response.
+const ROLL_MS = 350;
 
 //
 // Props.
@@ -50,6 +69,10 @@ export interface AnimatedNumberProps {
   readonly locale?: string;
   /** Which way changed digits roll; by the value when absent (up as it grows). */
   readonly direction?: RollDirection;
+  /** What a place does when its digit changes again while it is still rolling: show the new
+   *  digit on the digit rolling in (`retarget`, the default), or finish the roll and then roll to
+   *  the latest digit (`queue`). Other places roll on their own either way. */
+  readonly whileRolling?: "retarget" | "queue";
   /** Every digit as wide as the others (tabular figures), so that the text does not shift as
    *  digits change: for a clock or a countdown. Off, a change of width slides its neighbors. */
   readonly hasSteadyWidth?: boolean;
@@ -67,8 +90,8 @@ export interface AnimatedNumberProps {
   /** Clip the roll to the line: a digit is seen only inside the text's bounds. Off, the digits
    *  roll and blur beyond the line, over what is around it, which does not move. */
   readonly isClipped?: boolean;
-  /** The number's test id. Each digit's is `<id>-<place>-<digit>` (the place counted from the
-   *  end, 0 for the last), with `-s<n>` after it once the number has swapped at once n times. */
+  /** The number's test id. Each digit's is `<id>-<place>-r<n>` (the place counted from the end,
+   *  0 for the last; n names the digit's element, a new one for each roll). */
   readonly testID?: string;
 }
 
@@ -153,44 +176,67 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", blurFade = "bySize", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "retarget", blurFade = "bySize", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const cells = numberCells(text);
-  // What was last drawn, and how each digit drawn then entered: read here, written once the
-  // change is committed, so a render React throws away changes nothing.
-  const drawn = useRef<{ value: number; text: string; roll: "up" | "down"; changedAt: number; swaps: number; enters: Map<string, "up" | "down" | undefined> } | undefined>(undefined);
+  // What was last drawn, place by place: read here, written once the change is committed, so a
+  // render React throws away changes nothing.
+  const drawn = useRef<Drawn | undefined>(undefined);
+  const [, wake] = useReducer((n: number) => n + 1, 0);
   const last = drawn.current;
-  const isChange = last !== undefined && last.text !== text;
+  const now = performance.now();
+  const isChange = last !== undefined && last.value !== value;
   const roll = !last ? "up" : isChange ? rollOf(last.value, value, direction) : last.roll;
-  // A change that comes while the last one is still rolling swaps the whole number at once:
-  // rolled, a digit replaced again before its roll had shown it would never show, and a number
-  // changing every frame would be blank until it stopped. Every digit is drawn again, at rest (a
-  // new key: a digit still rolling in would otherwise stay hidden), and the old ones go at once.
-  // Rolling resumes once changes slow down.
-  const isQuick = isChange && performance.now() - last.changedAt < QUICK_MS;
-  const swaps = (last?.swaps ?? 0) + (isQuick ? 1 : 0);
-  // The swap's count is in the digits' test ids too: an element's test id is its identity below
-  // React, so a digit whose test id stayed would carry on with its roll.
-  const digitKey = (key: string, digit: string) => `${key}-${digit}${swaps ? `-s${swaps}` : ""}`;
-  // A digit made by a change rolls in; one drawn in the first render, or by a quick change,
-  // appears at rest, and a digit that stays keeps the entrance it was made with (changing it
-  // would touch a running roll).
-  const enters = new Map(cells.filter((c) => c.isDigit).map((c) => {
-    const key = digitKey(c.key, c.text);
-    return [key, !last || isQuick ? undefined : last.enters.has(key) ? last.enters.get(key) : roll] as const;
+  let seq = last?.seq ?? 0;
+  // When a digit held back by its place's roll may roll in turn (queue).
+  let wakeAt = Infinity;
+  // Each place on its own: a digit that changes rolls, whatever the other places are doing. A
+  // place that changes again while it rolls either shows the new digit on the digit rolling in
+  // (retarget), or keeps it until its roll ends and then rolls to the latest digit (queue: only
+  // the latest is kept, so a flood of changes stays one roll behind at most and ends on the value).
+  const places = new Map(cells.filter((c) => c.isDigit).map((c): [string, Place] => {
+    const was = last?.places.get(c.key);
+    if (!last) {
+      // The first render, and a hot reload: at rest.
+      return [c.key, { digit: c.text, id: seq++, enter: undefined, startedAt: -Infinity }];
+    }
+    if (!was) {
+      // A place the count of digits added: it rolls in.
+      return [c.key, { digit: c.text, id: seq++, enter: roll, startedAt: now }];
+    }
+    if (was.digit === c.text) {
+      return [c.key, was];
+    }
+    if (now - was.startedAt >= ROLL_MS) {
+      return [c.key, { digit: c.text, id: seq++, enter: roll, startedAt: now }];
+    }
+    if (whileRolling === "retarget") {
+      return [c.key, { ...was, digit: c.text }];
+    }
+    wakeAt = Math.min(wakeAt, was.startedAt + ROLL_MS);
+    return [c.key, was];
   }));
 
   useLayoutEffect(() => {
-    // The first render is no change: a change right after it rolls, as nothing is rolling then.
-    drawn.current = { value, text, roll, changedAt: isChange ? performance.now() : (last?.changedAt ?? -Infinity), swaps, enters };
+    drawn.current = { value, roll, seq, places };
+  });
+  useEffect(() => {
+    if (wakeAt === Infinity) {
+      return undefined;
+    }
+    const timer = setTimeout(wake, Math.max(0, wakeAt - performance.now()) + 1);
+    return () => clearTimeout(timer);
   });
 
   return (
-    <Layout $roll={isQuick ? undefined : roll} $clip={isClipped} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
-      {cells.map((c) => (c.isDigit
-        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} $blur={blur} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
-        : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
+    <Layout $roll={roll} $clip={isClipped} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+      {cells.map((c) => {
+        const place = places.get(c.key);
+        return place
+          ? <Digit key={`${c.key}-r${place.id}`} $enter={place.enter} $blur={blur} role="none" testID={testID && `${testID}-${c.key}-r${place.id}`}>{place.digit}</Digit>
+          : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>;
+      })}
     </Layout>
   );
 };

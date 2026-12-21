@@ -28,6 +28,14 @@ const FADES = [
   { value: "plain", label: "Plain fade" },
 ] as const;
 
+const WHILE_ROLLING = [
+  { value: "retarget", label: "Retarget" },
+  { value: "queue", label: "Queue" },
+] as const;
+
+// The fast counter's paces: every frame, and ten times a second.
+const PACES = { frame: 16, tenth: 100 } as const;
+
 const CLIPS = [
   { value: "unclipped", label: "Unclipped" },
   { value: "clipped", label: "Clipped to the line" },
@@ -40,6 +48,7 @@ const CLIPS = [
 interface DemoProps {
   readonly blurFade: NonNullable<AnimatedNumberProps["blurFade"]>;
   readonly isClipped: boolean;
+  readonly whileRolling: NonNullable<AnimatedNumberProps["whileRolling"]>;
   readonly hasSteadyWidth?: boolean;
   /** The number's test id; its buttons' are this with `-inc`, `-dec`, `-up`, `-down`, `-new`. */
   readonly testID?: string;
@@ -51,6 +60,7 @@ interface SideBySideProps {
   readonly testID: string;
   readonly blurFade: NonNullable<AnimatedNumberProps["blurFade"]>;
   readonly isClipped: boolean;
+  readonly whileRolling: NonNullable<AnimatedNumberProps["whileRolling"]>;
   readonly demo: FC<DemoProps>;
 }
 
@@ -133,14 +143,14 @@ const SizeName = tiwi.text`
 //
 
 const Counter: FC<DemoProps> = props => {
-  const { blurFade, isClipped, hasSteadyWidth, testID } = props;
+  const { blurFade, isClipped, whileRolling, hasSteadyWidth, testID } = props;
   const [count, setCount] = useState(8);
 
   return (
     <Demo>
       <Line>
         <Text $size="lg" $tone="inherit">Unread</Text>
-        <AnimatedNumber value={count} blurFade={blurFade} isClipped={isClipped} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+        <AnimatedNumber value={count} blurFade={blurFade} isClipped={isClipped} whileRolling={whileRolling} hasSteadyWidth={hasSteadyWidth} testID={testID} />
         <Text $size="lg" $tone="inherit">messages</Text>
       </Line>
       <Controls>
@@ -156,7 +166,7 @@ const Counter: FC<DemoProps> = props => {
 // A countdown that keeps time from a deadline, not by counting ticks: each tick is scheduled for
 // the moment the shown second changes, so a late timer never makes the clock drift.
 const Countdown: FC<DemoProps> = props => {
-  const { blurFade, isClipped, hasSteadyWidth, testID } = props;
+  const { blurFade, isClipped, whileRolling, hasSteadyWidth, testID } = props;
   const [left, setLeft] = useState(COUNTDOWN_MS);
   const [isRunning, setIsRunning] = useState(true);
   const deadline = useRef(performance.now() + COUNTDOWN_MS);
@@ -183,7 +193,7 @@ const Countdown: FC<DemoProps> = props => {
     <Demo>
       <Line>
         <Text $size="lg" $tone="inherit">Time left</Text>
-        <AnimatedNumber value={Math.ceil(left / 1000)} format={{ kind: "clock", pattern: "mm:ss" }} direction="down" blurFade={blurFade} isClipped={isClipped} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+        <AnimatedNumber value={Math.ceil(left / 1000)} format={{ kind: "clock", pattern: "mm:ss" }} direction="down" blurFade={blurFade} isClipped={isClipped} whileRolling={whileRolling} hasSteadyWidth={hasSteadyWidth} testID={testID} />
       </Line>
       <Controls>
         <Button onPress={() => setIsRunning((r) => !r)}>{isRunning ? "Pause" : "Resume"}</Button>
@@ -194,14 +204,14 @@ const Countdown: FC<DemoProps> = props => {
 };
 
 const Price: FC<DemoProps> = props => {
-  const { blurFade, isClipped, hasSteadyWidth, testID } = props;
+  const { blurFade, isClipped, whileRolling, hasSteadyWidth, testID } = props;
   const [price, setPrice] = useState(19.99);
 
   return (
     <Demo>
       <Line>
         <Text $size="lg" $tone="inherit">Total</Text>
-        <AnimatedNumber value={price} format={{ kind: "currency", currency: "USD", fractionDigits: 2 }} locale="en-US" blurFade={blurFade} isClipped={isClipped} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+        <AnimatedNumber value={price} format={{ kind: "currency", currency: "USD", fractionDigits: 2 }} locale="en-US" blurFade={blurFade} isClipped={isClipped} whileRolling={whileRolling} hasSteadyWidth={hasSteadyWidth} testID={testID} />
       </Line>
       <Controls>
         <Button testID={testID && `${testID}-new`} onPress={() => setPrice(Math.round(Math.random() * 10 ** (1 + Math.floor(Math.random() * 4)) * 100) / 100)}>New price</Button>
@@ -210,8 +220,37 @@ const Price: FC<DemoProps> = props => {
   );
 };
 
+// A counter that changes faster than a digit can roll: every frame, or ten times a second.
+const FastCounter: FC<DemoProps> = props => {
+  const { blurFade, isClipped, whileRolling, hasSteadyWidth, testID } = props;
+  const [count, setCount] = useState(0);
+  const [pace, setPace] = useState<keyof typeof PACES | undefined>(undefined);
+
+  useEffect(() => {
+    if (!pace) {
+      return undefined;
+    }
+    const timer = setInterval(() => setCount((c) => c + 1), PACES[pace]);
+    return () => clearInterval(timer);
+  }, [pace]);
+
+  return (
+    <Demo>
+      <Line>
+        <Text $size="lg" $tone="inherit">Count</Text>
+        <AnimatedNumber value={count} blurFade={blurFade} isClipped={isClipped} whileRolling={whileRolling} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+      </Line>
+      <Controls>
+        <Button onPress={() => setPace("frame")}>Every frame</Button>
+        <Button onPress={() => setPace("tenth")}>10 a second</Button>
+        <Button onPress={() => setPace(undefined)}>Stop</Button>
+      </Controls>
+    </Demo>
+  );
+};
+
 const SideBySide: FC<SideBySideProps> = props => {
-  const { title, testID, blurFade, isClipped, demo: Shown } = props;
+  const { title, testID, blurFade, isClipped, whileRolling, demo: Shown } = props;
 
   return (
     <Section>
@@ -219,11 +258,11 @@ const SideBySide: FC<SideBySideProps> = props => {
       <Columns>
         <Column>
           <Caption>Steady width off (the default)</Caption>
-          <Shown blurFade={blurFade} isClipped={isClipped} testID={`${testID}-off`} />
+          <Shown blurFade={blurFade} isClipped={isClipped} whileRolling={whileRolling} testID={`${testID}-off`} />
         </Column>
         <Column>
           <Caption>Steady width on</Caption>
-          <Shown blurFade={blurFade} isClipped={isClipped} hasSteadyWidth testID={`${testID}-on`} />
+          <Shown blurFade={blurFade} isClipped={isClipped} whileRolling={whileRolling} hasSteadyWidth testID={`${testID}-on`} />
         </Column>
       </Columns>
     </Section>
@@ -258,6 +297,7 @@ const AnimatedNumbersPage: FC = () => {
     fade: knob<"blur" | "plain">("blur", ["blur", "plain"]),
     radius: knob<number>(0),
     clip: knob<"unclipped" | "clipped">("unclipped", ["unclipped", "clipped"]),
+    whileRolling: knob<"retarget" | "queue">("retarget", ["retarget", "queue"]),
   });
   const radius = RADII[Math.round(k.radius)] ?? "bySize";
   const blurFade = k.fade === "plain" ? "none" : radius;
@@ -271,7 +311,7 @@ const AnimatedNumbersPage: FC = () => {
         <Note>1. The spring: the design's spring-settle, 0.35 s, overshoot under 1%.</Note>
         <Note>2. The roll's fade points: the leaving digit now stays whole until it has travelled 30% of the line and fades out over the rest, and the entering one shows from 30% of its way in (before: the leaving one faded at once and was gone by 70% of its way, about 80 ms into the roll, and the entering one was hidden until 45%: the leaving digit read as not moving).</Note>
         <Note>3. Steady width off by default.</Note>
-        <Note>4. The 350 ms window: a change less than 350 ms after the last one swaps the whole number at once, so a number changing faster than it can roll is readable in every frame (press +1 quickly to see it); rolling resumes when changes slow down.</Note>
+        <Note>4. Each digit rolls on its own: changes to different digits run together, whatever the others are doing (the 350 ms window that swapped the whole number is gone). A digit that changes again while it is still rolling: Retarget (shown first) puts the new digit on the digit rolling in, so the number is always the latest; Queue lets the roll finish, then rolls to the latest digit (only the latest is kept, so it is never more than one roll behind and ends on the value; meanwhile the digits may show a mix of two values, 19 for an instant between 9 and 10). Press +1 quickly, or run the fast counter.</Note>
         <Note>5. The blur fade (the default): a digit blurs as it fades, the leaving one blurring as it goes and the entering one sharpening as it comes in, on the fade's own timing. Its radius by size is an eighth of a digit's smaller side, at least 2 points and at most 12, so every size on the ladder blurs by 2. Compare with a plain fade, and try other radii (12 points is the slider's right end).</Note>
         <Note>6. Unclipped (shown first; which is the default is yours to say): the digits roll and blur beyond the line, over what is above and below it; nothing around them moves. Clipped: a digit is seen only inside the line, as before.</Note>
       </Notes>
@@ -281,11 +321,13 @@ const AnimatedNumbersPage: FC = () => {
           <Caption>{`Blur radius: ${radius === "bySize" ? "by size" : `${radius} pt`}`}</Caption>
           <Slider label="Blur radius" value={k.radius} min={0} max={RADII.length - 1} step={1} size="small" isDisabled={k.fade === "plain"} testID="an-radius" onChange={(v) => setKnobs({ radius: v })} />
         </RadiusKnob>
+        <SegmentedControl label="While rolling" options={[...WHILE_ROLLING]} value={k.whileRolling} size="small" testID="an-while" onChange={(v) => setKnobs({ whileRolling: v })} />
         <SegmentedControl label="Clip" options={[...CLIPS]} value={k.clip} size="small" testID="an-clip" onChange={(v) => setKnobs({ clip: v })} />
       </Knobs>
-      <SideBySide title="A counter" testID="counter" blurFade={blurFade} isClipped={isClipped} demo={Counter} />
-      <SideBySide title="A countdown (mm:ss)" testID="countdown" blurFade={blurFade} isClipped={isClipped} demo={Countdown} />
-      <SideBySide title="A price" testID="price" blurFade={blurFade} isClipped={isClipped} demo={Price} />
+      <SideBySide title="A counter" testID="counter" blurFade={blurFade} isClipped={isClipped} whileRolling={k.whileRolling} demo={Counter} />
+      <SideBySide title="A countdown (mm:ss)" testID="countdown" blurFade={blurFade} isClipped={isClipped} whileRolling={k.whileRolling} demo={Countdown} />
+      <SideBySide title="A price" testID="price" blurFade={blurFade} isClipped={isClipped} whileRolling={k.whileRolling} demo={Price} />
+      <SideBySide title="A fast counter" testID="fast" blurFade={blurFade} isClipped={isClipped} whileRolling={k.whileRolling} demo={FastCounter} />
     </Page>
   );
 };
