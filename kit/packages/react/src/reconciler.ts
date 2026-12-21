@@ -777,6 +777,32 @@ export function render(element: ReactNode) {
 }
 
 /**
+ * A tree rendered once, apart from the window, for an off-screen picture (picture.ts): its
+ * operations as one batch (the tree's top-level elements appended to the root of its own),
+ * then unmounted. Rendered and committed synchronously; the window's pending operations are set
+ * aside meanwhile and are not part of it.
+ */
+export function batchOf(element: ReactNode): string {
+  const kept = ops;
+  ops = [];
+  try {
+    const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
+      (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
+    reconciler.updateContainerSync(element, root, null, null);
+    reconciler.flushSyncWork();
+    const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
+    // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the
+    // operations of the unmount go nowhere (the picture's tree lives only for its render).
+    ops = [];
+    reconciler.updateContainerSync(null, root, null, null);
+    reconciler.flushSyncWork();
+    return batch;
+  } finally {
+    ops = kept;
+  }
+}
+
+/**
  * The app's thread ending while the window is open is never silent (docs/threads.md, "Busy
  * state"). In the worker model the launcher's thread is held drawing, so its `worker.on("error")`
  * never runs: the error and the exit are written here, from the app's own thread, as it ends.

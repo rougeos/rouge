@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T13:24Z
+updated: 2026-12-21T00:51Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ An update always finds the room it needs on the disk. Found on 2026-12-19 (T214'
 - [ ] The reserve has a floor that follows what an update of the running image needs, so that a small update needs no taking back; the rule and its numbers are in spec 31
 - [ ] What bootc requires against what it fetches is written down with the measurement, and whether asking only for what it will fetch is something to raise upstream is put to the owner (we do not file it ourselves)
 - [ ] The update test's disk goes back to a size chosen for a reason, and each update case's free space before the update is in its evidence
+
+## Log
+
+- 2026-12-21T00:51Z Coordinator: measured in the desktop's run 50492398636 on the 24G disk: the TEST image is 1.87 GiB compressed; the smallest free space right before an update is 2.87 GiB (the F cases, with the test account signed in), against 16.8 to 17.3 GiB in the cases with nobody signed in. So about 1 GiB of image growth is left before updates are refused on that disk

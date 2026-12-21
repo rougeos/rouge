@@ -121,15 +121,17 @@ pub fn pong(seq: f64) {
     backend().pong(seq as u64)
 }
 
+// The shared styles of the interface on this thread (kit_core::styles): one table per
+// JavaScript thread, so a worker started again begins with an empty one. A picture's batch
+// shares the window's table: both are decoded on the thread that encoded them.
+thread_local! {
+    static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
+}
+
 /// JavaScript thread: one commit. Decoded here, applied before the next frame. Returns the
 /// number of ops.
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
-    // The shared styles of the interface on this thread (kit_core::styles): one table per
-    // JavaScript thread, so a worker started again begins with an empty one.
-    thread_local! {
-        static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
-    }
     let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
     let n = b.ops.len() as u32;
     backend().submit(b).map_err(Error::from_reason)?;
@@ -174,6 +176,39 @@ fn interactive_thread() {
             pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
         }
     }
+}
+
+/// A picture rendered off screen (`kit_core::picture`): premultiplied B, G, R, A bytes.
+#[napi(object)]
+pub struct RenderedPicture {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Buffer,
+}
+
+/// JavaScript thread: renders a tree off screen (docs/pictures.md). `batch` holds the whole
+/// tree's operations, decoded here with this thread's shared styles; the picture renders on the
+/// backend's own thread, and the promise settles with it or is rejected with `"KIND: DETAIL"`.
+/// Nothing of Node's own thread pool waits for it.
+#[napi(ts_return_type = "Promise<RenderedPicture>")]
+pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<RenderedPicture, _>()?;
+    // The batch first, always: the styles it shares are then known to the window's later batches
+    // whatever becomes of the picture.
+    let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(|e| format!("failed: {e}"));
+    let decoded = b.and_then(|b| kit_core::picture::Spec::decode(&spec).map(|spec| (spec, b)).map_err(|f| f.message()));
+    match decoded {
+        Err(message) => deferred.reject(Error::from_reason(message)),
+        Ok((spec, b)) => backend().render_picture(
+            spec,
+            b,
+            Box::new(move |r| match r {
+                Ok(p) => deferred.resolve(move |_env| Ok(RenderedPicture { width: p.width, height: p.height, pixels: p.pixels.into() })),
+                Err(f) => deferred.reject(Error::from_reason(f.message())),
+            }),
+        ),
+    }
+    Ok(promise)
 }
 
 /// Close the window (the launcher then exits the process).

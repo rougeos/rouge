@@ -1,0 +1,37 @@
+From: kit (T258)
+Subject: [PATCH] rune: credentials::scoped_headless, a windowless runtime that does not mark the process headless
+
+App::headless_runtime calls note_headless_runtime, which latches the process-wide headless state
+for good: from then on the process's system credentials are the in-memory store, and dialogs,
+notifications, printing, open_path and audio are silenced. That is right for a scripted run, and
+wrong for a window app that renders an off-screen picture (kit's renderPicture). The guard Rune's
+own scoped runs use (HeadlessRuntimeGuard) already scopes it to one thread; this one public
+function runs a closure under it, so a picture made inside it leaves the window's process as it
+was. Cost: while the closure runs, open_path and reveal_path are suppressed on every thread, as
+for any scoped headless run (a picture takes about 1 to 10 ms).
+
+Base: e997ebc3f7d3c957c31416e36589158e6ba3657d (pin-2026-12-19b)
+---
+ crates/rune/src/credentials.rs | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+diff --git a/crates/rune/src/credentials.rs b/crates/rune/src/credentials.rs
+index 760bb0a92..4a4987816 100644
+--- a/crates/rune/src/credentials.rs
++++ b/crates/rune/src/credentials.rs
+@@ -352,6 +352,16 @@ impl Drop for HeadlessRuntimeGuard {
+     }
+ }
+ 
++/// Runs `f` with this thread marked headless for its duration, as Rune's own scoped runs are, so
++/// that a windowless runtime made inside it (`App::headless_runtime`, for an off-screen picture)
++/// does not latch the process-wide headless state: a process with windows keeps its system
++/// credentials, dialogs, notifications, printing and audio. While `f` runs, `open_path` and
++/// `reveal_path` are suppressed on every thread, as for any scoped headless run.
++pub fn scoped_headless<R>(f: impl FnOnce() -> R) -> R {
++    let _guard = HeadlessRuntimeGuard::enter();
++    f()
++}
++
+ /// Called by Rune's headless entry points (a scripted or snapshot run, the HTML export,
+ /// `App::headless_runtime`) before the app's state is made: from then on
+ /// [`Credentials::system`] is the in-memory store. Never called for a window, an overlay or an

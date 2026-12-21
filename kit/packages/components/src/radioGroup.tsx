@@ -2,13 +2,15 @@
 // switch, with classic macOS behaviour. 14 px circles in 26 px rows. On: the accent with a 6 px
 // white dot. Arrow keys move the selection (selection follows focus, as in macOS radio groups),
 // Tab enters at the selected one. A proposal for the owner to judge in the canvas.
+// A label that does not fit its row wraps and the row grows: an option is never cut, since it
+// has to be read to be chosen. The circle stays on the label's first line.
 //
 // A row is the pressable (its label is part of the target), so it is a group and the circle
 // inside it shows the row's press (`group-active:`).
 import { tiwi } from "@rouge-kit/style";
 import { pressable } from "./pressable.ts";
 import { useForced } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 
 //
@@ -60,10 +62,17 @@ const OptionRow = tiwi.view`
   group
   flex
   flex-row
-  items-center
+  items-start
   min-w-0
   disabled:opacity-disabled
   text-primary
+`;
+
+// As tall as a one-line row, so that the circle is centred on the label's first line.
+const CircleLine = tiwi.view`
+  flex
+  items-center
+  shrink-0
 `;
 
 const RadioCircle = tiwi.view`
@@ -99,7 +108,9 @@ const RadioDot = tiwi.view`
 `;
 
 const Label = tiwi.text`
-  truncate
+  shrink
+  min-w-0
+  whitespace-normal
 `;
 
 //
@@ -124,13 +135,18 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
   const forced = useForced(force);
   const m = useMetrics(size);
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
+  // One line sits where a control's label does (centred in the row's height, moved by `lower`);
+  // more lines grow the row downwards.
+  const pad = (m.height - m.line) / 2;
 
   return (
-    <OptionRow style={controlStyle(m, { pad: false })} {...pressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={isChecked}>
-      <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
-        {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}
-      </RadioCircle>
-      <Label style={labelStyle(m)}>{option.label}</Label>
+    <OptionRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...pressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={isChecked}>
+      <CircleLine style={{ h: m.height }} role="none">
+        <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
+          {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}
+        </RadioCircle>
+      </CircleLine>
+      <Label style={{ pt: pad + m.lower, pb: pad - m.lower }}>{option.label}</Label>
     </OptionRow>
   );
 }

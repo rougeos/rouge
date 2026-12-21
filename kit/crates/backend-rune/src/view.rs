@@ -697,6 +697,21 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 }
 
 
+/// The view of an off-screen picture (picture.rs): the tree alone, on a transparent root, with
+/// none of the window's own layers or bookkeeping (no window background, overlay or busy layer,
+/// no window hooks, no pruning of the window's pictures, no stats).
+pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
+    let (width, height) = cx.window_size();
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, width, height };
+    let inh = Inherited::default();
+    let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
+    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    for &c in &h.tree.root {
+        root = child(h, root, c, &inh, env, flow)
+    }
+    root
+}
+
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     false
 }
