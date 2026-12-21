@@ -168,17 +168,17 @@ fn reach(p: vec3f, t: f32) -> f32 {
         // Broad shafts: a fan from straight down-left to the right of the middle, crossed by bars of
         // irregular widths; inside each gap, finer streaks of brighter and dimmer light.
         let fan = smoothstep(-2.75, -2.45, th) * (1.0 - smoothstep(-0.30, -0.05, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
-        let bars = 0.62 * noise1(th * 9.0 + 3.0) + 0.38 * noise1(th * 23.0 + 11.0 + drift);
-        let gap = smoothstep(0.44, 0.58, bars);
-        let streak = 0.62 + 0.38 * noise1(th * 75.0 + drift * 3.0);
+        let bars = 0.65 * noise1(th * 5.5 + 3.0) + 0.35 * noise1(th * 14.0 + 11.0 + drift);
+        let gap = smoothstep(0.40, 0.62, bars);
+        let streak = 0.65 + 0.35 * noise1(th * 55.0 + drift * 3.0);
         return fan * gap * streak;
     }
     if (kind < 1.5) {
         // Leaves: many small gaps of every size, the light through them in fine shafts.
         let fan = smoothstep(-2.9, -2.4, th) * (1.0 - smoothstep(-0.25, 0.1, th)) * (1.0 - smoothstep(1.6, 3.4, rho));
-        let w = q * 4.2 + vec2f(drift * 14.0, sin(t * 0.07) * 0.08);
+        let w = q * 9.0 + vec2f(drift * 30.0, sin(t * 0.07) * 0.15);
         let f = 0.55 * noise2(w) + 0.30 * noise2(w * 2.2 + vec2f(7.0, 3.0)) + 0.15 * noise2(w * 4.7 + vec2f(1.0, 9.0));
-        return fan * smoothstep(0.55, 0.64, f);
+        return fan * smoothstep(0.57, 0.66, f);
     }
     // One wide beam: a single opening with soft edges, and a faint grain of streaks inside it.
     let fan = smoothstep(-2.05, -1.75, th) * (1.0 - smoothstep(-0.85, -0.55, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
@@ -200,7 +200,7 @@ fn ray(uv: vec2f) -> vec3f {
 // Henyey-Greenstein: dust scatters light mostly forward, so the air is brightest looking toward
 // the light. Scaled to 1 at a right angle.
 fn phase(c: f32) -> f32 {
-    let g = 0.4;
+    let g = 0.6;
     let k = 1.0 + g * g;
     return pow(k / (k - 2.0 * g * c), 1.5);
 }
@@ -527,7 +527,7 @@ fn ground_at(uv: vec2f) -> vec3f {
 }
 
 // How strong the shafts are drawn, for one unit of scattered light.
-const SHAFT: f32 = 0.02;
+const SHAFT: f32 = 0.0065;
 
 fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
