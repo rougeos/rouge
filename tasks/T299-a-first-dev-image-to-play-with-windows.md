@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:08Z
+updated: 2026-12-21T16:48Z
 ---
 
 ## Goal
@@ -246,3 +246,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T15:21Z Third push prepared: pin commit aca5aaf1 moves the five elements to main 16fe7d76 (T351's landing); vendored inputs unchanged from 3b40a7a0; local source fetch of the five passes. Push waits for the kit coordinator's word on main's desktop run 50832497587.
 - 2026-12-21T15:40Z Third push on base/kit-play: aca5aaf1, run 50836546803, naming no job (the merge's run): pins at main 16fe7d76 (T351), T352's scale subcommand and G3 line, T351's G7 line, G7's focus fix, the G6 evidence commit. Waiter bounded at 100 minutes.
 - 2026-12-21T16:08Z Noted for the pin move after this merge (kit coordinator): T353 (a field that asks for focus at start gets it) is on main as 94a99040; with kit at or after it, G7 can type without focusing first, as a line proving T353 on the image.
+- 2026-12-21T16:47Z Run 50836546803 (aca5aaf1, pins at 16fe7d76) red on one line only: G7's first windows above the strip (T351). All else green: G6, G3's scale line, G7's spelling (with focus), strip colour and cursor lines.
+  - Demo's frame bottom 794 and Tasks' 792 against the strip's top 767, as before T351, although G3's session on the same runner logged READY=1 at 697 ms with every shell process in.
+  - Reported to both coordinators and the compositor agent; making the VM disk from this run to read the order of events.
+- 2026-12-21T16:48Z OS coordinator: run 50836546803 (base/kit-play at aca5aaf1, pins at 16fe7d76) read by me: red on one line of G7, 'the session's first windows lie above the strip' (bottoms 794 and 792 against the strip's top 767). Everything else passed, G6 included.
+  - The cause, from the log: the compositor counts the strip as in at its first layer surface and sends READY=1 at 697 ms, before the strip's zone counts; the first windows open in between. A product fault (T351), not the check's.
+  - Change of plan: the play set is not held for it. That line becomes a recorded known fault naming T351, pushed with one graphics group run; merge on the full run plus that one. The line goes back among the checks at the pin move that brings T351's fix

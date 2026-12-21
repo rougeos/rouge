@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T16:36Z
+updated: 2026-12-21T16:39Z
 ---
 
 ## Goal
@@ -253,3 +253,10 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - kit/t042-rebase 865a3510: main merged (focus-at-start; focus_when_shown is unchanged at the port); the shards keep both new parts; the reading notes upstream's draw-now fonts (T356).
   - A second gate run was started with [x86_64] [macos] [painter]: the first compile of the corrector at the port.
   - Now: the first-frame failure, read as the Messages thread's Show End applied one frame late (frame 1 shows the thread at its top). Then the picture sorting.
+- 2026-12-21T16:39Z Port (t042-port), 17:15.
+  - main merged again (kit/t042-check-fixes landed, 37 parts), the port's trees kept; gate run on d1bc0a51 in flight.
+  - first-frame is now a gate item (coordinator). A trace probe of the Messages thread's scroll to its end is pushed (ff-trace.sh). It waits on the remote: both slots have been busy since 16:27, with other branches' jobs.
+  - Pictures, arm64, main against the port: 352 identical, 598 within 2 levels (noise), 32 real. Looked at:
+  - Hebrew text is now drawn at the Latin text's regular weight (main drew it bold): upstream's improvement. This covers fade-truncation and text-area selection.
+  - A truncated label keeps one more letter (row-and-column): upstream's text measure.
+  - The animated number's steady-width column sits 5 to 9 pt closer at scale 1: a real change whose cause has not been read.
