@@ -289,12 +289,16 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     if (isNear) {
         // A few motes close to the lens: large soft discs that cross the picture faster, by
         // parallax, and are gone in seconds.
+        // Each in its own band of the picture's height (so that they are spread over all of it,
+        // the clock's and the field's bands included), crossing from left to right and coming
+        // back round just beyond the edges.
         let z0 = mix(0.30, 1.05, rnd(ii, 0u));
-        let halfh = z0 * th * 1.4 + 0.25;
-        let halfw = z0 * th * aspect * 1.4 + 0.35;
+        let k = f32(ii) - u.count;
+        let halfh = z0 * th;
+        let halfw = z0 * th * aspect * 1.2 + 0.12;
         var x = (rnd(ii, 2u) * 2.0 - 1.0) * halfw + 0.045 * pace * t;
         x = fract((x + halfw) / (2.0 * halfw)) * 2.0 * halfw - halfw;
-        var y = (rnd(ii, 3u) * 2.0 - 1.0) * halfh * 0.85 + 0.010 * sin(t * 0.05 + 6.0 * rnd(ii, 10u));
+        var y = (((k + rnd(ii, 3u)) / f32(u.place.z)) * 2.0 - 1.0) * halfh * 1.05 + 0.010 * sin(t * 0.05 + 6.0 * rnd(ii, 10u));
         seam = 1.0 - smoothstep(0.80, 1.0, abs(x) / halfw);
         p = vec3f(x, y, z0);
     } else {
