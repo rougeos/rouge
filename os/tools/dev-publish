@@ -17,6 +17,7 @@ disks (D189, task T214).
                                                tag to SHA (plan: print only)
   os/tools/dev-publish prune REF               delete what is older than 30 days
                                                (plan: print only)
+  os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
   os/tools/dev-publish self-test               the decisions, without a registry
 
 Where it writes. A registry on this machine (localhost or 127.0.0.1) always:
@@ -275,8 +276,9 @@ def release_files(d):
     for n in disks:
         p = os.path.join(d, n)
         size = os.path.getsize(p)
-        if size >= RELEASE_FILE_MAX:
-            raise Fault(f"{n} is {size} bytes, at or above {RELEASE_FILE_MAX} (a Release file must be under 2 GiB)")
+        why = size_fault(size)
+        if why:
+            raise Fault(f"{n}: {why}")
         h = hashlib.sha256()
         with open(p, "rb") as f:
             for b in iter(lambda: f.read(1 << 20), b""):
@@ -353,6 +355,21 @@ def release(commit, idx, d, apply):
     if tag != commit:
         raise Fault(f"the tag {RELEASE} is at {tag}, not {commit}")
     print(f"release=replaced: {len(files)} files, tag {RELEASE} at {commit}")
+
+
+def size_fault(n):
+    """Why a file of N bytes cannot be a Release file, or None."""
+    if n >= RELEASE_FILE_MAX:
+        return (f"{n} bytes, at or above 1.9 GiB ({RELEASE_FILE_MAX}): a Release file must be under 2 GiB; "
+                "past this limit, the disks move to other hosting (D189, Q177)")
+    return None
+
+
+def check_size(path):
+    why = size_fault(os.path.getsize(path))
+    if why:
+        raise Fault(f"{os.path.basename(path)}: {why}")
+    print(f"{os.path.basename(path)}: {os.path.getsize(path)} bytes, under {RELEASE_FILE_MAX}")
 
 
 # -- pruning ---------------------------------------------------------------------
@@ -452,6 +469,9 @@ def self_test():
                                ("127.0.0.1:5000/rouge-dev:x", "", True),
                                ("localhost.example.com/rouge-dev:x", "refs/heads/base/x", False)):
         check(f"may write {ref} in a run of {git_ref or '(none)'}", may_publish(ref, git_ref), want)
+    for n, want in ((1_999_351_527, True), (2_100_000_000, False), (1_874_783_853, True), (int(1.9 * 2**30) - 1, True),
+                    (int(1.9 * 2**30), False), (2**31, False)):
+        check(f"a Release file of {n} bytes passes", size_fault(n) is None, want)
     D = lambda n: "sha256:" + f"{n:064x}"
     a = make_index([("aarch64", OCI_MANIFEST, D(2), 20), ("x86_64", OCI_MANIFEST, D(1), 10)])
     b = make_index([("x86_64", OCI_MANIFEST, D(1), 10), ("aarch64", OCI_MANIFEST, D(2), 20)])
@@ -503,6 +523,8 @@ def main():
             push(a[1], a[2])
         elif len(a) == 3 and a[0] == "pull":
             pull(a[1], a[2])
+        elif len(a) == 2 and a[0] == "check-size":
+            check_size(a[1])
         elif len(a) == 3 and a[0] == "index":
             index(a[1], a[2])
         elif len(a) == 4 and a[0] == "release":

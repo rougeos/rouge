@@ -53,16 +53,20 @@ jobs:
         include:
         # zstd's level, measured (T214). On the lab's x86_64 disk, 4 threads:
         # level 3 gave 2,143 MB, 9 1,835 MB in 1 min, 12 1,806 MB in 2 min,
-        # 19 1,692 MB in 16 min. The x86_64 disk can start only after the
-        # lab job, so 19 would sit on main's critical path; 12 fits there.
-        # The aarch64 disk at 12 was 1,999 MB (run 50731904226), 40 MB under
-        # this job's 1.9 GiB, and its job ends well before the tests: 19.
+        # 19 1,692 MB in 16 min. Every disk is compressed at 12 here (1 min
+        # on a runner), and the x86_64 one at 12 is the Release's file
+        # (1,802 MB, run 50737808176). The aarch64 disk at 12 is 1,999 MB, 40
+        # MB under the Release's 1.9 GiB below; at 19 it is 1,875 MB but took
+        # 8 min, which put the arm64 start on the run's critical path (3.5
+        # min after the last test, run 50737808176). So the Release's
+        # aarch64 file is made at 19 by the job release-aarch64, beside the
+        # start, which takes the level-12 file.
         - arch: x86_64
           runner: ubuntu-24.04
-          level: 12
+          release-file: true
         - arch: aarch64
           runner: ubuntu-24.04-arm
-          level: 19
+          release-file: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
@@ -72,7 +76,8 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       SHA: ${{ github.sha }}
-      ZSTD_LEVEL: ${{ matrix.level }}
+      ZSTD_LEVEL: 12
+      RELEASE_FILE: ${{ matrix.release-file }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -222,14 +227,7 @@ jobs:
         ( cd disk && sha256sum rouge-dev-$ARCH.raw.zst > rouge-dev-$ARCH.raw.zst.sha256 )
         echo "compress_seconds=$s level=$ZSTD_LEVEL long=27 threads=$(nproc) bytes=$size ($(( size / 1048576 )) MiB)" | tee -a out/timing.txt
         echo "dev disk $ARCH: $size bytes compressed in $(( (s + 30) / 60 )) min (level $ZSTD_LEVEL, $(nproc) threads)" >> "$GITHUB_STEP_SUMMARY"
-        # A Release file must be under 2 GiB (GitHub's documentation); this
-        # job fails at 1.9 GiB. Past it, the disk moves to other hosting
-        # (D189, Q177).
-        limit=$(( 19 * 1073741824 / 10 ))
-        if [ "$size" -ge "$limit" ]; then
-          echo "::error title=dev disk::$size bytes compressed, at or above 1.9 GiB ($limit): past the Release's limit, the disk moves to other hosting (D189, Q177)"
-          exit 1
-        fi
+        if [ "$RELEASE_FILE" = true ]; then os/tools/dev-publish check-size disk/rouge-dev-$ARCH.raw.zst; fi
         zstd -q -t disk/rouge-dev-$ARCH.raw.zst
         cp out/layout.txt disk/layout-$ARCH.txt; cp out/sealed-by.txt disk/sealed-by-$ARCH.txt
         ls -la disk
@@ -252,6 +250,61 @@ jobs:
           out/*.log
           out/*.json
           out/seal/*.txt
+        retention-days: 14
+
+  # The Release's aarch64 file: the same disk compressed at level 19, beside
+  # the start (see the levels above), checked to decompress to the very
+  # same bytes.
+  release-aarch64:
+    name: dev release file (aarch64)
+    needs: disk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        command -v zstd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zstd; }
+        mkdir -p out release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-disk-aarch64
+        path: disk
+    - name: Compress at level 19
+      run: |
+        set -o pipefail
+        ( cd disk && sha256sum -c rouge-dev-aarch64.raw.zst.sha256 )
+        t0=$(date +%s)
+        zstd -q -d -c disk/rouge-dev-aarch64.raw.zst | tee >(sha256sum | cut -d' ' -f1 > out/raw-a.sha256) \
+          | zstd -q -T0 -19 --long=27 -o release/rouge-dev-aarch64.raw.zst
+        s=$(( $(date +%s) - t0 ))
+        sleep 1
+        b=$(zstd -q -d -c release/rouge-dev-aarch64.raw.zst | sha256sum | cut -d' ' -f1)
+        a=$(cat out/raw-a.sha256)
+        echo "raw disk: $a (level 12 file), $b (level 19 file)" | tee out/same.txt
+        [ -n "$a" ] && [ "$a" = "$b" ]
+        size=$(stat -c %s release/rouge-dev-aarch64.raw.zst)
+        echo "compress_seconds=$s level=19 long=27 threads=$(nproc) bytes=$size ($(( size / 1048576 )) MiB)" | tee -a out/timing.txt
+        echo "dev release file aarch64: $size bytes compressed in $(( (s + 30) / 60 )) min (level 19, $(nproc) threads)" >> "$GITHUB_STEP_SUMMARY"
+        os/tools/dev-publish check-size release/rouge-dev-aarch64.raw.zst
+        ( cd release && sha256sum rouge-dev-aarch64.raw.zst > rouge-dev-aarch64.raw.zst.sha256 )
+        cp disk/rouge-dev-aarch64.digest disk/rouge-dev-aarch64.raw.size disk/layout-aarch64.txt disk/sealed-by-aarch64.txt release/
+        ls -la release
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dev-release-aarch64
+        path: release/
+        retention-days: ${{ github.ref == 'refs/heads/main' && 7 || 1 }}
+        compression-level: 0
+    - name: Record time
+      if: always()
+      run: echo "job_minutes=$(( ($(date +%s) - JOB_START + 30) / 60 ))" | tee -a out/timing.txt
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-dev-release-aarch64
+        path: out/*.txt
         retention-days: 14
 
   # The arm64 installer disk, as downloaded, started to a login and a clean
