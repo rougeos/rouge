@@ -444,6 +444,102 @@ def question_lines(text):
     return out
 
 
+def text_lines(text, what):
+    """A Markdown text (a result, a goal) as the lines of its section: each line with its trailing
+    spaces removed and its indentation kept, one empty line between paragraphs, none at either end.
+    No line may read as a section's heading ('## '), and a code block must close, or the sections
+    after it would be read wrongly."""
+    out, fence = [], False
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not line.strip():
+            if out and out[-1]:
+                out.append("")
+            continue
+        if FENCE_RE.match(line):
+            fence = not fence
+        elif not fence and HEADING_RE.match(line):
+            raise TaskError(f"a line of {what} reads as a section's heading: {line!r}")
+        out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    if fence:
+        raise TaskError(f"{what} has a code block that does not close")
+    if not out:
+        raise TaskError(f"{what} is empty")
+    return out
+
+
+# The sections `reflow` lays out, and what may start a line of the new text that did not start
+# one in the old: a bullet ('- ') in a goal or a result; nothing in a question, whose lines the
+# app draws as plain text (choice.tsx), so a dash would show as a dash.
+REFLOW_SECTIONS = ("Goal", "Result", "Choice")
+BULLET_RE = re.compile(r"^\s*- ")
+# The start of a line that the app's Markdown (markdown.ts) would draw as something other than
+# text or a bullet: a heading, another list's marker, a code fence; and a rule.
+MARKER_RE = re.compile(r"^\s*(#|[*+](\s|$)|\d{1,9}[.)](\s|$)|```|~~~)")
+RULE_RE = re.compile(r"^\s{0,3}([-*_])(\s*\1){2,}\s*$")
+
+
+def words(lines, bullets):
+    """The text's words (what lies between whitespace), without, when `bullets`, the '- ' that starts
+    a line: two layouts of the same words in the same order give the same list. Stricter than
+    comparing the text with its whitespace removed: a word split in two, or two joined, differs."""
+    return " ".join(BULLET_RE.sub("", l, count=1) if bullets else l for l in lines).split()
+
+
+def markdown_blocks(lines):
+    """The new text's paragraphs and list items, each as its lines; refuses a paragraph's line right
+    under an item, which the app would join to the item."""
+    blocks, prev_item = [], False
+    for line in lines:
+        if not line.strip():
+            prev_item = False
+            blocks.append(None)
+            continue
+        is_item = bool(BULLET_RE.match(line))
+        if prev_item and not is_item:
+            raise TaskError(f"a line right under a list item is joined to it; put an empty line before {line!r}")
+        if is_item or not blocks or blocks[-1] is None:
+            blocks.append([line])
+        else:
+            blocks[-1].append(line)
+        prev_item = is_item
+    return [b for b in blocks if b]
+
+
+def check_layout(old, new):
+    """Refuses a new layout of a goal or a result that the app would draw differently from its words:
+    a line that would become a heading, a numbered item, a code block or a rule unless the
+    old text had that same line, and a paragraph or item that splits inline code or bold."""
+    old_lines = {l.strip() for l in old}
+    if any(FENCE_RE.match(l) for l in old):
+        raise TaskError("the section has a code block; lay it out by hand")
+    for line in new:
+        if line.strip() and line.strip() not in old_lines and (MARKER_RE.match(line) or RULE_RE.match(line)):
+            raise TaskError(f"the line {line!r} would be drawn as Markdown, not as text")
+    joined = "\n".join(old)
+    for b in markdown_blocks(new):
+        text = "\n".join(b)
+        for mark in ("`", "**"):
+            if joined.count(mark) % 2 == 0 and text.count(mark) % 2:
+                raise TaskError(f"a paragraph or an item splits a {mark} pair: {b[0]!r}")
+
+
+def question_span(lines, start, end):
+    """(first, last + 1) of the question's lines in a Choice section: its non-blank lines before the
+    first option or 'Lean:' line."""
+    first = last = None
+    for i in range(start + 1, end):
+        line = lines[i].rstrip("\r\n")
+        if OPTION_RE.match(line) or LEAN_RE.match(line):
+            break
+        if line.strip():
+            first = i if first is None else first
+            last = i
+    return first, (last + 1 if last is not None else None)
+
+
 # ---------------------------------------------------------------- commands
 
 
@@ -634,7 +730,8 @@ def cmd_done(folder, args):
             "only a coordinator marks a task done (AGENTS.md); log your result with "
             "'tools/task log' and say so in your report. The coordinator adds --by coordinator"
         )
-    result = one_line(args.result, "the result") if args.result else None
+    # A result keeps its lines and paragraphs, as a goal does: the app draws it as Markdown.
+    result = text_lines(args.result, "the result") if args.result and args.result.strip() else None
 
     def change(t):
         t.set("status", "done")
@@ -642,7 +739,10 @@ def cmd_done(folder, args):
         t.remove("waiting")
         t.append_to_section("Log", [log_line("done")])
         if result:
-            t.append_to_section("Result", [result])
+            lines, start, end = t.section("Result")
+            has_text = start is not None and any(lines[i].strip() for i in range(start + 1, end))
+            # a result added under an earlier one is a paragraph of its own
+            t.append_to_section("Result", ([""] if has_text else []) + result)
     t = update(folder, args.id, change)
     print(f"{t.get('id')} done")
     return 0
@@ -731,6 +831,56 @@ def cmd_ask(folder, args):
         t.append_to_section("Log", [log_line(f"{'reworded' if args.reword else 'asked'}: {question}" + (f" ({listed})" if listed else ""))])
     t = update(folder, args.id, change)
     print(f"{t.get('id')} waiting")
+    return 0
+
+
+def cmd_reflow(folder, args):
+    """Lays out a goal, a result or a question again, in lines, paragraphs and (in a goal or a
+    result) bullets, from standard input, and refuses any change of words: the old and the new text
+    must have the same words, in the same order, once the bullets are removed.
+    For a Choice only the question is laid out; its options and its 'Lean:' line stay byte for
+    byte. It changes no fact, so it writes nothing in the Log and leaves `updated` as it is."""
+    title = args.section
+    if title not in REFLOW_SECTIONS:
+        raise TaskError(f"--section is one of {', '.join(REFLOW_SECTIONS)}")
+    raw = sys.stdin.read()
+    is_choice = title == "Choice"
+    new = question_lines(raw) if is_choice else text_lines(raw, f"the new {title.lower()}")
+    path = find_task(folder, args.id)
+    with FolderLock(folder):
+        t = read_task(path)
+        lines, start, end = t.section(title)
+        if start is None:
+            raise TaskError(f"{t.name}: has no '## {title}' section")
+        if is_choice:
+            choice = read_choice(t)
+            if choice[3]:
+                raise TaskError(f"{t.name}: {choice[3][0]}")
+            first, stop = question_span(lines, start, end)
+        else:
+            body = [i for i in range(start + 1, end) if lines[i].strip()]
+            first, stop = (body[0], body[-1] + 1) if body else (None, None)
+        if first is None:
+            raise TaskError(f"{t.name}: its {title} is empty")
+        old = [l.rstrip("\r\n") for l in lines[first:stop]]
+        if words(old, not is_choice) != words(new, not is_choice):
+            a, b = words(old, not is_choice), words(new, not is_choice)
+            at = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
+            raise TaskError(f"{t.name}: the words differ from the {title}'s at word {at + 1}: "
+                            f"{' '.join(a[max(0, at - 3):at + 3])!r} (old) against {' '.join(b[max(0, at - 3):at + 3])!r} (new)")
+        if not is_choice:
+            check_layout(old, new)
+        if new == old:
+            print(f"{t.get('id')} {title} unchanged")
+            return 0
+        if args.dry_run:
+            print(f"{t.get('id')} {title} would be laid out")
+            return 0
+        # Blank lines in the question are paragraph breaks; around them the section keeps its own.
+        lines[first:stop] = [l + t.nl for l in new]
+        t.body = "".join(lines)
+        write_atomic(path, t.text())
+    print(f"{t.get('id')} {title} laid out")
     return 0
 
 
@@ -1153,6 +1303,12 @@ def main(argv=None):
     s.add_argument("--option", type=int, metavar="N", help="the option chosen, counted from 1")
     s.add_argument("--text", help="a written answer, or a note with --option")
 
+    s = sub.add_parser("reflow", help="lay out a Goal, Result or Choice's question again from standard input; "
+                                      "refused unless the words are the same, in the same order")
+    s.add_argument("id")
+    s.add_argument("--section", required=True, metavar="|".join(REFLOW_SECTIONS))
+    s.add_argument("--dry-run", action="store_true", help="check the new text and write nothing")
+
     s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")
     s.add_argument("id")
     s.add_argument("--owner", required=True)
@@ -1179,6 +1335,7 @@ def main(argv=None):
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
+        "reflow": cmd_reflow,
     }
     try:
         folder = tasks_dir(args.dir)
