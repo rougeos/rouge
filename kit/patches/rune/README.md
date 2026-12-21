@@ -106,7 +106,30 @@ the current base. Each move comes with a dated reading of upstream's direction i
    range crossed each.
 7. Update "Upstream base today" below.
 
-Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
+fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+
+### The move of 2026-12-21 (T042)
+
+The port is 47 commits on upstream's head, 2,561 commits past the old base.
+- **Ported:** every patch the table below proves, each as its own commit. Where upstream's
+  crates split or its code moved, a `Port:` commit carries the adjustment.
+- **Taken from upstream instead:** a pan's glide now runs through upstream's own fling code (part
+  of `65f15ce8`).
+- **Dropped:**
+  - the accessibility filter pair (`d68e238b`, `bb1be371`): upstream replaced AccessKit with its
+    own layer, so the crate it patched is no longer built;
+  - the caret hung from the baseline (`fe37b7e2`, ported, then dropped as nothing uses it,
+    `0c1d5b3e`);
+  - the platform's glide (`78297903`), the release gain (`6b310427`) and the selection as tall as
+    the caret (`30d8d9a9`): unused.
+- **Held:**
+  - the Metal libraries (`5c1ddd2d`): they cannot be regenerated without Xcode's Metal compiler,
+    and a stale library is compiled at run time, so nothing draws wrong;
+  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked; it is checked by
+    hand on macOS (step 5).
+- **Added at the move:** `abdd0afa`, the spell dictionaries' `accepted_in` (T343), taken from
+  `patched` while the port was in flight.
 
 ## What proves each patch
 
