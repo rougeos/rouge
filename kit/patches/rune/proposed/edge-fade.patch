@@ -505,7 +505,7 @@ index 000000000..8b355e374
 +    }
 +}
 diff --git a/crates/rune/src/runtime/paint/content/clip.rs b/crates/rune/src/runtime/paint/content/clip.rs
-index 925dfe950..ec94dce97 100644
+index 925dfe950..149603273 100644
 --- a/crates/rune/src/runtime/paint/content/clip.rs
 +++ b/crates/rune/src/runtime/paint/content/clip.rs
 @@ -130,7 +130,12 @@ impl RuntimeCore {
@@ -585,7 +585,7 @@ index 925dfe950..ec94dce97 100644
      /// Conservative device-pixel bounds covering all ink a text leaf clipped to `tc` can paint.
      /// Used by rounded-clip isolation to test whether a text leaf whose `text_clip` inherits
      /// outer bounds on an unclipped axis still sits clear of an ancestor rounded clip's corners.
-@@ -281,13 +342,130 @@ impl RuntimeCore {
+@@ -281,13 +342,134 @@ impl RuntimeCore {
          fade_origin: [f32; 4],
      ) {
          let Some(text_start) = text_start else { return };
@@ -680,9 +680,19 @@ index 925dfe950..ec94dce97 100644
              let mut widths = fade;
              let mut origins = fade_origin;
 -            if spec.truncate_fade && overflows {
-+            if let Some((band, end, rtl)) = self.clamp_fade_line(i, (r, r_exact), sc) {
++            if let Some((band, end_layout, rtl)) = self.clamp_fade_line(i, (r, r_exact), sc) {
 +                // The last line kept by a fading clamp fades over its own end; the lines above it
-+                // are whole. Each glyph is on that line or not by its centre.
++                // are whole. Each glyph is on that line or not by its centre. The end is where the
++                // line's drawn pieces stop on its side (its alignment and indent included), the
++                // layout's own end when it drew none.
++                let on_line = |inst: &&crate::render::Instance| (band[0]..=band[1]).contains(&(inst.rect[1] + inst.rect[3] * 0.5));
++                let drawn = self.instances[text_start..].iter().filter(on_line);
++                let end = if rtl {
++                    drawn.map(|inst| inst.rect[0]).fold(f32::INFINITY, f32::min)
++                } else {
++                    drawn.map(|inst| inst.rect[0] + inst.rect[2]).fold(f32::NEG_INFINITY, f32::max)
++                };
++                let end = if end.is_finite() { end } else { end_layout };
 +                let width = (spec.style.size * spec.cold.fade_em * sc * s).clamp(0.0, 65504.0);
 +                let base = crate::render::pack_fade(widths, origins, text_clip);
 +                let (mut lw, mut lo) = (widths, origins);
@@ -702,12 +712,6 @@ index 925dfe950..ec94dce97 100644
 +                    } else {
 +                        instance.clip = text_clip;
 +                        instance.fade = base;
-+                    }
-+                }
-+                if std::env::var_os("RUNE_DEBUG_BANDS").is_some() {
-+                    eprintln!("CLAMPSET node={} rtl={} last_clip={:?} last={:?} lw={:?} lo={:?} n={}", i, rtl, last_clip, last, lw, lo, self.instances.len() - text_start);
-+                    for inst in self.instances[text_start..].iter().filter(|x| (band[0]..=band[1]).contains(&(x.rect[1] + x.rect[3] * 0.5))).take(4) {
-+                        eprintln!("  rect={:?} clip={:?} fade={:?}", inst.rect, inst.clip, inst.fade);
 +                    }
 +                }
 +                return;
