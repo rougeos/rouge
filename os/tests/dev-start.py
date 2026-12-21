@@ -56,6 +56,11 @@ def judge(status, follow, digest):
     return faults
 
 
+def parse(out):
+    """The JSON document at the start of a command's output, whatever follows."""
+    return json.JSONDecoder().raw_decode(out[out.index("{"):])[0]
+
+
 def self_test():
     D = "sha256:" + "1" * 64
     good = {"status": {"booted": {"image": {"image": {"image": "ghcr.io/rougeos/rouge-dev:latest", "transport": "registry"},
@@ -71,6 +76,12 @@ def self_test():
         got = len(judge(doc, "ghcr.io/rougeos/rouge-dev:latest", D))
         fails += got != want
         print(f"{'ok  ' if got == want else 'FAIL'} {name}: {got} faults (want {want})")
+    try:
+        got = parse('{"a": {"b": 1}}$ ')
+    except ValueError:
+        got = None
+    fails += got != {"a": {"b": 1}}
+    print(f"{'ok  ' if got == {'a': {'b': 1}} else 'FAIL'} the shell's prompt after the JSON: {got}")
     print(f"{fails} failed")
     return 1 if fails else 0
 
@@ -104,12 +115,14 @@ def main():
             print(f"FAIL start: {e} within {a.timeout} s (accel {a.accel})")
             return 1
         print(f"ok   start: automatic root login after {secs:.0f} s (accel {a.accel})")
+        # bootc prints its JSON with no newline at the end, so the shell's
+        # prompt follows it on the same line: read one JSON value only.
         rc, out = vm.run("bootc status --format json", timeout=300)
         if rc:
             print(f"FAIL bootc status: exit {rc}: {out[-500:]}")
             return 1
         try:
-            status = json.loads(out[out.index("{"):])
+            status = parse(out)
         except ValueError:
             print(f"FAIL bootc status: not JSON: {out[:300]!r}")
             return 1

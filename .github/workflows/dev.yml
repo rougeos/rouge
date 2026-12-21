@@ -41,11 +41,6 @@ env:
   PUBLISH: ${{ github.ref == 'refs/heads/main' && inputs.lab-digest != '' }}
   # What every installed disk follows from its first start.
   FOLLOW: ghcr.io/rougeos/rouge-dev:latest
-  # Measured on the lab's 12 GB disk (T214, 4 threads): level 3 gave 2,143 MB
-  # (4 MB under a Release file's 2 GiB), 9 gave 1,835 MB in 1 min, 12 gave
-  # 1,806 MB in 2 min, 19 gave 1,692 MB in 16 min. 19 would sit on main's
-  # critical path (the x86_64 disk can start only after the lab job); 12 fits.
-  ZSTD_LEVEL: 12
   # The rehearsal's registry: distribution's registry 2.8.3, by digest.
   REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 
@@ -56,10 +51,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+        # zstd's level, measured (T214). On the lab's x86_64 disk, 4 threads:
+        # level 3 gave 2,143 MB, 9 1,835 MB in 1 min, 12 1,806 MB in 2 min,
+        # 19 1,692 MB in 16 min. The x86_64 disk can start only after the
+        # lab job, so 19 would sit on main's critical path; 12 fits there.
+        # The aarch64 disk at 12 was 1,999 MB (run 50731904226), 40 MB under
+        # this job's 1.9 GiB, and its job ends well before the tests: 19.
         - arch: x86_64
           runner: ubuntu-24.04
+          level: 12
         - arch: aarch64
           runner: ubuntu-24.04-arm
+          level: 19
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
@@ -69,6 +72,7 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       SHA: ${{ github.sha }}
+      ZSTD_LEVEL: ${{ matrix.level }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
