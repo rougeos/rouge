@@ -373,6 +373,10 @@ carry (`patches/rune/README.md`).
   2.5 times the distance) stays a switch away: the protocol's request (not an inspect one;
   docs/protocol.md) `{"op":"launch","launch":"native"|"chosen"}` (core `GlideLaunch`, default `Native`) sets it for
   the process, and the canvas's "Glide and stretch" entry has the switch.
+- **When a lift glides:** only when the last movement before the lift is at least 100 pt/s
+  (the renderer's `ScrollPhysics::min_lift_speed`), as macOS sends momentum (T220; scrolling.md,
+  "When a lift glides"). Proposed with the renderer patch `one-scroll-path.patch`; until the pin
+  carries it, any lift with a launch over 40 pt/s glides.
 - **Stretch while dragging:** `c x / (1 + c x / H)`, c 0.075, H the list's own visible length.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
   overshoots; `u` is the speed a glide reaches the end with, zero after a held drag.
