@@ -34,10 +34,18 @@ belong to no element. They are generated from what the rules above allow;
 a variant element must not carry integration commands of its own other than
 `depmod` (the guide says so; this check cannot see them).
 
+4. A keeper of the machine's secret (task T260, stage 4): at most one, at
+   exactly usr/libexec/rouge/variants/NAME/machine-secret (a file, not a
+   link), with usr/lib/rouge/variants/NAME/machine-secret.conf holding
+   exactly one line, that path, absolute; both or neither. A file named
+   machine-secret or machine-secret.conf anywhere else, or a conf for
+   another name, is a second keeper or a keeper elsewhere: refused.
+
 Patterns: `*` is any run of characters but `/`, `**` any run at all, `{name}`
 the variant's name. Exit status 0 when every file passes, 1 otherwise, 2 on
 a usage error.
 """
+import hashlib
 import json
 import os
 import re
@@ -141,20 +149,29 @@ def load(path):
     return {p: (els[i], sig) for p, i, sig in d["files"]}
 
 
-def main(argv):
-    if len(argv) != 4:
-        print(__doc__.split("\n\n")[1], file=sys.stderr)
-        return 2
-    name, gpath, vpath = argv[1:]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or name == "generic":
-        print(f"variant-check: {name!r} is not a variant name", file=sys.stderr)
-        return 2
-    own_list = os.path.join(REPO, "os", "files", "variants", name, "allowed-paths")
-    if not os.path.exists(own_list):
-        print(f"variant-check: {own_list} is missing", file=sys.stderr)
-        return 2
-    with open(own_list) as f:
-        own = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+def keeper_rule(name, g, v):
+    """Rule 4: the variant's keeper of the machine's secret, if any."""
+    exe = f"usr/libexec/rouge/variants/{name}/machine-secret"
+    conf = f"usr/lib/rouge/variants/{name}/machine-secret.conf"
+    want = "f:" + hashlib.sha256(f"/{exe}\n".encode()).hexdigest()
+    bad = []
+    for p in sorted(v):
+        base = p.rsplit("/", 1)[-1]
+        if base in ("machine-secret", "machine-secret.conf") and p not in (exe, conf) and p not in g:
+            bad.append(f"keeper    {p}  by {v[p][0]}: a keeper of the machine's secret elsewhere than {exe} "
+                       f"(with {conf}), or a second one")
+    has_exe, has_conf = exe in v and exe not in g, conf in v and conf not in g
+    if has_exe != has_conf:
+        bad.append(f"keeper    {exe if has_exe else conf}: a keeper needs both {exe} and {conf}")
+    if has_exe and not v[exe][1].startswith("f:"):
+        bad.append(f"keeper    {exe}: must be a file, not {v[exe][1]}")
+    if has_conf and v[conf][1] != want:
+        bad.append(f"keeper    {conf}: must hold exactly one line, /{exe}")
+    return bad
+
+
+def check(name, g, v, own):
+    """Every rule; (bad lines, counts)."""
     exact = matcher(EXACT, name)
     literal = {l for l in own if "*" not in l}
     bound = matcher(BOUND, name)
@@ -163,10 +180,7 @@ def main(argv):
     generated = matcher(GENERATED, name)
     derived = {e: matcher(ps, name) for e, ps in DERIVED.items()}
     mine = f"rouge:variants/{name}/"
-
-    g = load(gpath)
-    v = load(vpath)
-    bad = []
+    bad = keeper_rule(name, g, v)
     counts = {"same": 0, "replaced": 0, "generated": 0, "derived": 0, "variant": 0}
     for p in sorted(set(g) | set(v)):
         ge, gs = g.get(p, (None, None))
@@ -199,6 +213,26 @@ def main(argv):
                 counts["derived"] += 1
             else:
                 bad.append(f"added     {p}  by {ve}, which is not the variant's")
+    return bad, counts
+
+
+def main(argv):
+    if len(argv) != 4:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    name, gpath, vpath = argv[1:]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or name == "generic":
+        print(f"variant-check: {name!r} is not a variant name", file=sys.stderr)
+        return 2
+    own_list = os.path.join(REPO, "os", "files", "variants", name, "allowed-paths")
+    if not os.path.exists(own_list):
+        print(f"variant-check: {own_list} is missing", file=sys.stderr)
+        return 2
+    with open(own_list) as f:
+        own = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    g = load(gpath)
+    v = load(vpath)
+    bad, counts = check(name, g, v, own)
     print(f"variant-check {name}: {len(g)} files in the generic image, {len(v)} in the variant")
     print("  " + ", ".join(f"{k} {n}" for k, n in counts.items()))
     if bad:

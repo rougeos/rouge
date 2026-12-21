@@ -2849,6 +2849,33 @@ def t_machine_secret():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_keeper_hook():
+    """MS2: the hook through which a hardware variant brings its keeper of
+    the machine's secret (T260 stage 4), proven with a test keeper put at
+    run time where a variant's element would install it, in /usr (bind
+    mounts from /run, gone at the next start): no image carries it, and
+    nothing on the disk turns it on (os/tests/keeper-hook-guest.sh)."""
+    crit = ("On a TEST disk with a TPM whose area tpm2 made: with a keeper at "
+            "/usr/libexec/rouge/variants/hooktest/machine-secret and its one-line conf, machine-secret probe names "
+            "hooktest (the variant's keeper first, before tpm2); the area made by tpm2 stays closed and the unit says "
+            "'made by tpm2; hooktest answers now'; with that area moved aside, a new one is made with hooktest (its "
+            "maker file says hooktest, describe is logged, its key file is in keeper/hooktest/), and the account "
+            "service started at the same moment goes active only after the area's unit finished, though the keeper "
+            "takes 2 s to answer; with the hook removed and the old area back, tpm2 is the keeper and it opens")
+    d = overlay("MS2")
+    with vm(d, "MS2") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keeper-hook-guest.sh"), "/run/ms2.sh")
+        _, out = v.run("bash /run/ms2.sh 2>&1", timeout=600)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["variant-keeper-first", "other-makers-area-named", "made-with-variant-keeper", "order-holds",
+            "back-to-tpm2"]
+    ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
+    record("MS2", "A hardware variant's keeper through the hook: first, its own area, the order of the units",
+           crit, ok, f"results: {got}\n{out}")
+
+
 def t_update_from_old():
     """U3: an update from the newest green base run on main to this run's
     image (image B), on a disk with an account and a marker in its machine
@@ -3537,6 +3564,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_ours  # the desktop's compositor in a user's session (task T240, spec 34)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE

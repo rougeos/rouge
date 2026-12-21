@@ -32,7 +32,7 @@ GROUPS = {
     "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
     # An update from main's image, and the machine area's migration (T260):
     # its own job, as it seals and installs main's image too.
-    "machine": ["U3", "MS1"],
+    "machine": ["U3", "MS1", "MS2"],
     "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s

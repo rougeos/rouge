@@ -61,6 +61,12 @@ class Backends(unittest.TestCase):
         os.makedirs(self.dir)
         self.order = os.path.join(self.tmp.name, "backends")
         self.state = os.path.join(self.tmp.name, "keeper")
+        # A hardware variant's keeper (stage 4): the two folders a variant's
+        # element installs into, empty unless a test adds one.
+        self.vconf = os.path.join(self.tmp.name, "lib-variants")
+        self.vexec = os.path.join(self.tmp.name, "libexec-variants")
+        os.makedirs(self.vconf)
+        os.makedirs(self.vexec)
         # Root's, as the real backends are; here, whoever runs the tests.
         self.uid = 0
         self.owner = mock.patch.object(ms.os, "stat", side_effect=self.stat_as_root)
@@ -90,13 +96,126 @@ class Backends(unittest.TestCase):
         with open(self.order, "w") as f:
             f.write("# the order\n" + "\n".join(names) + "\n")
 
+    def where(self):
+        return dict(order_file=self.order, backends_dir=self.dir, wait=1, state_root=self.state,
+                    test_file=os.path.join(self.tmp.name, "no-test-list"), variants_conf=self.vconf,
+                    variants_exec=self.vexec)
+
     def key(self, use="machine-area", keeper=None):
-        return ms.key(use, order_file=self.order, backends_dir=self.dir, wait=1, state_root=self.state,
-                      keeper=keeper)
+        return ms.key(use, keeper=keeper, **self.where())
 
     def legacy(self):
-        return ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1,
-                             state_root=self.state)
+        return ms.legacy_key("machine-area-v1", **self.where())
+
+    def variant(self, name, derive_sh, probe_rc=0, conf=None, exe=True):
+        """A variant's keeper where its element would install it: the
+        executable, and the one-line conf naming it."""
+        path = os.path.join(self.vexec, name, "machine-secret")
+        if exe:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n"
+                        f'case "$1" in probe) [ {probe_rc} = 0 ] && echo "{name}"; exit {probe_rc} ;;\n'
+                        f"derive) {derive_sh} ;;\n"
+                        "describe) echo boot-state=none ;;\n"
+                        "esac\n")
+            os.chmod(path, 0o755)
+        if conf is not False:
+            os.makedirs(os.path.join(self.vconf, name), exist_ok=True)
+            with open(os.path.join(self.vconf, name, "machine-secret.conf"), "w") as f:
+                f.write("# the variant's keeper\n" + (path if conf is None else conf) + "\n")
+        return path
+
+    # The hook through which a hardware variant brings its keeper (stage 4).
+    def test_variant_keeper_first(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2")
+        self.use("tpm2")
+        name, _, state = ms.choose(**self.where())
+        self.assertEqual((name, state), ("apple-m1", os.path.join(self.state, "apple-m1")))
+        self.assertEqual(self.key(), ms.hkdf_sha256(b"%032d" % 2, b"rouge/machine-area/apple-m1"))
+
+    def test_variant_keeper_not_here_moves_to_the_image_list(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2", probe_rc=1)
+        self.use("tpm2")
+        self.assertEqual(ms.choose(**self.where())[0], "tpm2")
+
+    def test_variant_keeper_broken_stops(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2", probe_rc=2)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "apple-m1 probe: exit 2"):
+            self.key()
+
+    def test_two_variant_keepers_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("a", "printf '%032d' 2")
+        self.variant("b", "printf '%032d' 3")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "more than one"):
+            self.key()
+
+    def test_variant_conf_naming_another_path_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2", conf=os.path.join(self.dir, "tpm2"))
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "names .* not"):
+            self.key()
+
+    def test_variant_conf_without_executable_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2", exe=False)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "apple-m1"):
+            self.key()
+
+    def test_variant_executable_without_conf_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2", conf=False)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "no machine-secret.conf"):
+            self.key()
+
+    def test_variant_conf_of_two_lines_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        p = self.variant("apple-m1", "printf '%032d' 2")
+        with open(os.path.join(self.vconf, "apple-m1", "machine-secret.conf"), "a") as f:
+            f.write(p + "\n")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "one line"):
+            self.key()
+
+    def test_variant_with_a_bad_name_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("Apple_M1", "printf '%032d' 2")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "not valid"):
+            self.key()
+
+    def test_variant_named_like_an_image_keeper_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("tpm2", "printf '%032d' 2")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "twice"):
+            self.key()
+
+    def test_variant_keeper_not_roots_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        p = self.variant("apple-m1", "printf '%032d' 2")
+        os.chmod(p, 0o775)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_other_variant_files_are_no_keeper(self):
+        # A variant with files of its own but no keeper: nothing changes.
+        os.makedirs(os.path.join(self.vconf, "pages16k"))
+        os.makedirs(os.path.join(self.vexec, "pages16k"))
+        open(os.path.join(self.vexec, "pages16k", "other-tool"), "w").close()
+        self.backend("tpm2", "printf '%032d' 1")
+        self.use("tpm2")
+        self.assertEqual(ms.choose(**self.where())[0], "tpm2")
 
     def test_good_backend(self):
         self.backend("fake", "printf '%032d' 7")
