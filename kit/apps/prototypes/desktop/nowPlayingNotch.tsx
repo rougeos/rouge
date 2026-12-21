@@ -9,18 +9,16 @@
 // and cross-fade with a blur into the pill's own (the owner: "the black corners are glitchy, and
 // we should crossblurfade the elements: they start moving down, but crossblurfade into the
 // pill"), and the other way on the way back. With the pointer over either side (or pressed) the
-// panel comes out under the notch with the overlays' liquid motion, as in the bar.
+// notch and its two sides grow into the panel, as an island, as the item does in the bar.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable, Row } from "@rouge-kit/components";
 import { BarFillet, BAR_FILLET } from "./barFillet.tsx";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
-import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
+import { NOW_PLAYING_GROW, NowPlayingExpanded, nowPlayingGrown, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
-import { nowPlayingItemAway, useNowPlayingHover } from "./useNowPlayingHover.ts";
-import { LIQUID_MOTION } from "./liquid-motion.ts";
-import { NOW_PLAYING_PANEL } from "./nowPlayingPanel.tsx";
+import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
@@ -170,9 +168,6 @@ const Place = tiwi.view`
   flex
   items-center
   justify-center
-  transition
-  duration-200
-  ease-out
 `;
 
 //
@@ -181,7 +176,7 @@ const Place = tiwi.view`
 
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, still, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isItemAway, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { isHovered, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const hold = still?.hold;
@@ -201,12 +196,31 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   }, [track.id]);
   const isShowingTitle = isShown && !isExpanded && (still ? still.isShowingTitle : isShowing);
 
-  // How far the bar's artwork and level have gone, 0 in the bar to 1 gone: live, their end, which
-  // their curve moves them to (they come back as the panel's way back ends); in a picture of the
-  // panel, the share reached at the held moment.
-  const away = hold ? nowPlayingItemAway(hold) : isShowingTitle || (isShown && isItemAway) ? 1 : 0;
-  const placeStyle = (x: number, y: number, w: number, h: number) => ({ abs: [x, y + AWAY_Y * away] as [number, number], w, h, opacity: 1 - away, blur: AWAY_BLUR * away });
   const sides = notchWidth + 2 * SIDE;
+  // The panel grows out of the notch with its two sides, as an island.
+  const from = { x: mid - sides / 2, y: 0, w: sides, h: BAR };
+  const to = nowPlayingPanelBox(screenWidth);
+  // How far it has grown, 0 the notch to 1 the panel: live, its end, which the spring moves it
+  // to; in a picture, the held moment. The artwork and the level grow with it, as one item about
+  // the notch's middle, toward the panel's middle, fading out with a blur as the panel's content
+  // fades in. While the pill shows a new title, they move down a little into it and fade instead.
+  const p = hold ? nowPlayingGrown(hold) : isExpanded ? 1 : 0;
+  const s = 1 + (to.w / from.w - 1) * p;
+  const dx = (to.x + to.w / 2 - mid) * p;
+  const dy = (to.y + to.h / 2 - BAR / 2) * p;
+  const down = isShowingTitle ? 1 : 0;
+  const placeStyle = (x: number, y: number, w: number, h: number) => {
+    const away = Math.max(p, down);
+    return {
+      abs: [x, y] as [number, number],
+      w,
+      h,
+      off: [dx + (x + w / 2 - mid) * (s - 1), dy + (y + h / 2 - BAR / 2) * (s - 1) + AWAY_Y * down] as [number, number],
+      scale: s,
+      opacity: 1 - away,
+      blur: AWAY_BLUR * away,
+    };
+  };
 
   return (
     <Layer role="none" testID={testID}>
@@ -215,6 +229,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           track={track}
           isPlaying={isPlaying}
           elapsed={elapsed}
+          from={from}
           isShown={isExpanded}
           hold={hold}
           screenWidth={screenWidth}
@@ -245,14 +260,14 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
         </Shape>
       </Center>
       {isExpanded && !hold ? (
-        <Gap role="none" style={{ abs: [mid - NOW_PLAYING_PANEL.w / 2, 0], w: NOW_PLAYING_PANEL.w, h: BAR + LIQUID_MOTION.gap + 1 }} onHoverChange={onGapHover} />
+        <Gap role="none" style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} />
       ) : null}
       {isShown ? (
         <>
-          <Place role="none" style={placeStyle(mid - notchWidth / 2 - GAP - ART, (BAR - ART) / 2, ART, ART)}>
+          <Place role="none" spring={hold ? undefined : NOW_PLAYING_GROW} style={placeStyle(mid - notchWidth / 2 - GAP - ART, (BAR - ART) / 2, ART, ART)}>
             <NowPlayingArtwork track={track} size={ART} />
           </Place>
-          <Place role="none" style={placeStyle(mid + notchWidth / 2 + GAP, (BAR - LEVEL_H) / 2, LEVEL_W, LEVEL_H)}>
+          <Place role="none" spring={hold ? undefined : NOW_PLAYING_GROW} style={placeStyle(mid + notchWidth / 2 + GAP, (BAR - LEVEL_H) / 2, LEVEL_W, LEVEL_H)}>
             <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
           </Place>
         </>
