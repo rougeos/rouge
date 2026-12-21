@@ -1,0 +1,17 @@
+{
+  "name": "@rouge-kit/prototype-files",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The Files prototype as a window of its own, over its fixture disk: the canvas's Files entries' component, for an image without the canvas (T304)",
+  "kit": {
+    "id": "io.rouge.prototypes.Files",
+    "name": "Files (prototype)",
+    "hasWindow": true
+  },
+  "scripts": {
+    "build": "kit-react build --entry main.tsx --out dist/app.mjs --css ../app.css",
+    "start": "kit-react start --bundle dist/app.mjs --size 980x600 --min-size 720x420 --title-bar hidden"
+  }
+}

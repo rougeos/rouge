@@ -15,7 +15,8 @@
 //!
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
 //! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
-//! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar).
+//! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar);
+//! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,6 +41,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         title,
         width: width as f32,
         height: height as f32,
+        // The launcher sets it from `--min-size`.
+        min_size: kit_core::backend::min_size_from_env(),
         inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
         fonts: Fonts::from_env(),
         backend_args: args,

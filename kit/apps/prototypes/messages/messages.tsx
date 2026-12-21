@@ -63,6 +63,9 @@ export interface MessagesProps {
   readonly width?: number;
   readonly height?: number;
   readonly isActive?: boolean;
+  /** The prototype in a window of its own (main.tsx): the frame fills the window, with the
+   *  window's own controls (WindowFrame's `isAppWindow`); `width` and `height` are not used. */
+  readonly isAppWindow?: boolean;
   readonly initialSearch?: string;
   /** A draft in the field when the window opens. */
   readonly initialDraft?: string;
@@ -315,7 +318,7 @@ const HeaderTitle = tiwi.text`
 
 export const Messages: FC<MessagesProps> = props => {
   const {
-    start = LONG, width = 980, height = 640, isActive = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
+    start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
     controls, menuBar, testID = "messages",
   } = props;
   const db = useFakeDb();
@@ -419,7 +422,7 @@ export const Messages: FC<MessagesProps> = props => {
   const wrap = (content: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
-    <WindowFrame title={person || strings.appName} isActive={isActive} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           {hasCompose ? (
