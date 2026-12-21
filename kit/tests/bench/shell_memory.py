@@ -30,11 +30,16 @@ def app(path, flags=""):
     return f"{NODE} {flags} {CLI} start --app {path} --bundle {path}/dist/app.mjs".replace("  ", " ")
 
 
-IDLE = "setInterval(()=>{},1<<30)"
+# Scripts for the bare scenarios, written into the run's folder ({rt}): the compositor runs a shell
+# command through /bin/sh, so a script's text is kept off its command line.
+SCRIPTS = {
+    "idle.mjs": "setInterval(() => {}, 1 << 30);\n",
+    "addon.cjs": "require(process.env.KIT_ADDON);\nsetInterval(() => {}, 1 << 30);\n",
+}
 SCENARIOS = {
-    # name: (shell commands, extra environment)
-    "bare-node": ([f"{NODE} -e {IDLE}"], {}),
-    "node-addon": ([f"{NODE} -e require(process.env.KIT_ADDON);{IDLE}"], {}),
+    # name: (shell commands, extra environment); {rt} is the run's folder
+    "bare-node": ([f"{NODE} {{rt}}/idle.mjs"], {}),
+    "node-addon": ([f"{NODE} {{rt}}/addon.cjs"], {}),
     "background": ([app(BG)], {}),
     "background-interface": ([app(BG)], {"KIT_THREAD": "interface"}),
     "background-cpu": ([app(BG)], {"RUNE_CPU_FIRST": "only"}),
@@ -55,6 +60,12 @@ SCENARIOS = {
     "bg-pool0": ([app(BG, "--v8-pool-size=0")], {}),
     "bg-arena2": ([app(BG)], {"MALLOC_ARENA_MAX": "2"}),
     "bg-mmap64k": ([app(BG)], {"MALLOC_MMAP_THRESHOLD_": "65536"}),
+    "bg-arena1": ([app(BG)], {"MALLOC_ARENA_MAX": "1"}),
+    "bg-lp1": ([app(BG)], {"LP_NUM_THREADS": "1"}),
+    "bg-lp0": ([app(BG)], {"LP_NUM_THREADS": "0"}),
+    "bg-arena2-lp1": ([app(BG)], {"MALLOC_ARENA_MAX": "2", "LP_NUM_THREADS": "1"}),
+    "bg-heaptrack": ([f"{{heaptrack}} -o {{rt}}/heaptrack " + app(BG)], {}),
+    "bg-arena2-lp1-x5": ([app(BG)] * 5, {"MALLOC_ARENA_MAX": "2", "LP_NUM_THREADS": "1"}),
     "bg-all-knobs": ([app(BG, "--max-semi-space-size=1 --lite-mode --single-threaded")],
                      {"MALLOC_ARENA_MAX": "2", "KIT_THREAD": "interface"}),
     "bg-cpu-all-knobs": ([app(BG, "--max-semi-space-size=1 --lite-mode --single-threaded")],
@@ -130,16 +141,66 @@ def resident_in_file(pid, path, off, size):
     return present * page // 1024
 
 
+def descendants(pid):
+    kids = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                ppid = int(open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[1])
+            except (OSError, IndexError, ValueError):
+                continue
+            kids.setdefault(ppid, []).append(int(d))
+    out, todo = [], [pid]
+    while todo:
+        p = todo.pop()
+        for k in kids.get(p, []):
+            out.append(k)
+            todo.append(k)
+    return out
+
+
+def heaptrack_report(pids, rt):
+    """The node process under heaptrack is killed outright, so that what it holds stays in the data
+    as not freed (the native heap at that moment); then heaptrack_print lists it by backtrace."""
+    for p in pids:
+        for k in descendants(p):
+            try:
+                if "node" in open(f"/proc/{k}/comm").read():
+                    os.kill(k, signal.SIGKILL)
+            except OSError:
+                pass
+    time.sleep(5)
+    files = sorted(glob.glob(os.path.join(rt, "heaptrack*")))
+    print(f"  heaptrack files: {files}", flush=True)
+    printer = os.environ.get("T323_HEAPTRACK_PRINT", "heaptrack_print")
+    env = dict(os.environ, LD_LIBRARY_PATH=os.environ.get("T323_HEAPTRACK_LIBS", ""))
+    for f in files:
+        out = subprocess.run([printer, "-f", f, "--print-leaks", "1", "--print-peaks", "0", "--print-allocators", "0",
+                              "--print-temporary", "0", "--peak-limit", "40", "--sub-peak-limit", "6"],
+                             capture_output=True, text=True, env=env, timeout=600)
+        saved = os.path.join(KIT, "tests", "results", "shell-memory-heaptrack.txt")
+        open(saved, "w").write(out.stdout + out.stderr)
+        lines = (out.stdout + out.stderr).splitlines()
+        print(f"  heaptrack_print: {len(lines)} lines, saved to {saved}")
+        for l in lines[:400]:
+            print("  HT " + l[:220])
+        for l in lines[-12:]:
+            print("  HT " + l[:220])
+
+
 def report(pids):
     out = subprocess.run([NODE, REPORT, "--json", "--pids", ",".join(map(str, pids)), "--match", "."],
                          capture_output=True, text=True, timeout=60)
     return json.loads(out.stdout)
 
 
-def run(name, settle, size, work):
+def run(name, settle, size, work, text_report=False, hold=0):
     shells, extra = SCENARIOS[name]
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
+    for f, text in SCRIPTS.items():
+        open(os.path.join(rt, f), "w").write(text)
+    shells = [s.format(rt=rt, heaptrack=os.environ.get("T323_HEAPTRACK", "heaptrack")) for s in shells]
     v8dir = os.path.join(rt, "v8")
     os.mkdir(v8dir)
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, KIT_ADDON=ADDON, T323_V8_DIR=v8dir,
@@ -181,6 +242,13 @@ def run(name, settle, size, work):
         if icu:
             result["icu_resident_kb"] = {p: resident_in_file(p, os.path.realpath(NODE), *icu) for p in alive}
             result["icu_size_kb"] = icu[1] // 1024
+        if text_report:
+            subprocess.run([NODE, REPORT, "--pids", ",".join(map(str, alive + [comp.pid]))], timeout=60)
+        if hold:
+            print(f"  holding {hold} s more", flush=True)
+            time.sleep(hold)
+        if "heaptrack" in name:
+            heaptrack_report(alive, rt)
         result["v8"] = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(v8dir, "*.json")))]
         result["log_tail"] = text.splitlines()[-12:]
         result["seconds"] = round(time.monotonic() - t0, 1)
@@ -232,6 +300,8 @@ def main():
     ap.add_argument("--size", default="1920x1080")
     ap.add_argument("--out", default=os.path.join(KIT, "tests", "results", "shell-memory.json"))
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--text-report", action="store_true", help="print the report's own tables too")
+    ap.add_argument("--hold", type=float, default=0, help="seconds to keep the pieces after reading (a profiler's data)")
     a = ap.parse_args()
     if a.list:
         for k, (s, e) in SCENARIOS.items():
@@ -243,7 +313,7 @@ def main():
     results = []
     with tempfile.TemporaryDirectory(prefix="t323-") as work:
         for name in a.scenario:
-            r = run(name, a.settle, a.size, work)
+            r = run(name, a.settle, a.size, work, a.text_report, a.hold)
             summary(r)
             results.append(r)
             json.dump(results, open(a.out, "w"))

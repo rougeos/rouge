@@ -8,6 +8,8 @@
 //   node shell_memory_report.mjs --json          the same as JSON (one object), for a harness
 //   node shell_memory_report.mjs --match REGEX   which processes get the breakdown (default:
 //                                                node|kit|rouge-compositor|painter)
+//   node shell_memory_report.mjs --uid 1000      that user's processes (as root); default: this
+//                                                user's
 //
 // Read-only and self-contained: it starts nothing, writes nothing, needs no root (it reads the
 // /proc files of processes of the user it runs as, and the session's cgroup files when they are
@@ -41,7 +43,8 @@ const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : un
 const JSON_OUT = flag("--json");
 const MATCH = new RegExp(opt("--match") || "node|kit|rouge-compositor|painter|MainThread", "i");
 const read = (p) => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
-const uid = process.getuid();
+// --uid N: another user's processes (run as root to read them); default: this user's.
+const uid = opt("--uid") !== undefined ? Number(opt("--uid")) : process.getuid();
 
 const KINDS = [
   "node binary", "ICU", "kit native module", "GPU user drivers", "GPU device memory", "shared buffers",

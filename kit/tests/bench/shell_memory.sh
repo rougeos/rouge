@@ -24,36 +24,7 @@ if [ -z "${KIT_COMPOSITOR:-}" ]; then
   if [ ! -f "$S/root/.done" ]; then
     (cd "$S" && dnf download -q --setopt=cachedir="$S/cache" --destdir rpms libseat-devel libinput-devel systemd-devel \
       libdrm-devel mesa-libgbm-devel libglvnd-devel mesa-libEGL-devel libglvnd-core-devel >>"$log" 2>&1)
-    for r in "$S"/rpms/*.rpm; do
-      rpm2cpio "$r" >"$S/x.cpio"
-      # A newc archive unpacked by hand: the container may have neither bsdtar nor cpio.
-      (cd "$S/root" && python3 -I - "$S/x.cpio" <<'PY'
-import os, stat, sys
-f = open(sys.argv[1], "rb").read(); i = 0
-while True:
-    h = f[i:i + 110]
-    if h[:6] != b"070701":
-        break
-    g = lambda k: int(h[6 + 8 * k:14 + 8 * k], 16)
-    mode, fs, ns = g(1), g(6), g(11)
-    name = f[i + 110:i + 110 + ns - 1].decode(); i = (i + 110 + ns + 3) & ~3
-    data = f[i:i + fs]; i = (i + fs + 3) & ~3
-    if name == "TRAILER!!!":
-        break
-    p = os.path.normpath(name.lstrip("./"))
-    if stat.S_ISDIR(mode):
-        os.makedirs(p, exist_ok=True)
-    elif stat.S_ISLNK(mode):
-        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-        if os.path.lexists(p):
-            os.remove(p)
-        os.symlink(data.decode(), p)
-    elif stat.S_ISREG(mode):
-        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-        open(p, "wb").write(data)
-PY
-      )
-    done
+    for r in "$S"/rpms/*.rpm; do (cd "$S/root" && rpm2cpio "$r" | python3 -I "$kit/tests/bench/shell_memory_cpio.py"); done
     # The .so links point at the container's runtime libraries.
     for l in "$S"/root/usr/lib64/*.so; do t=$(readlink "$l" || true); [ -n "$t" ] && ln -sf "/usr/lib64/$(basename "$t")" "$l"; done
     for pc in "$S"/root/usr/lib64/pkgconfig/*.pc "$S"/root/usr/share/pkgconfig/*.pc; do [ -f "$pc" ] && sed -i "s#^prefix=/usr#prefix=$S/root/usr#" "$pc"; done
@@ -64,6 +35,22 @@ PY
   (cd "$repo/desktop/compositor" && CARGO_TARGET_DIR=$kit/build/t323-compositor cargo build --locked --profile checked --bin rouge-compositor >>"$log" 2>&1) \
     || { grep -E '^error' -A12 "$log" | head -60; exit 1; }
   export KIT_COMPOSITOR=$kit/build/t323-compositor/checked/rouge-compositor
+fi
+
+# heaptrack, for the scenario bg-heaptrack (where the native heap goes): unpacked under build/ with
+# the libraries the container lacks, never installed.
+if [ "${T323_WITH_HEAPTRACK:-}" = 1 ]; then
+  H=$kit/build/t323-heaptrack
+  if [ ! -f "$H/.done" ]; then
+    mkdir -p "$H/rpms" "$H/root"
+    (cd "$H" && dnf download -q --resolve --setopt=cachedir="$H/cache" --destdir rpms heaptrack >>"$log" 2>&1) || { tail -20 "$log"; exit 1; }
+    for r in "$H"/rpms/*.rpm; do (cd "$H/root" && rpm2cpio "$r" | python3 -I "$kit/tests/bench/shell_memory_cpio.py"); done
+    touch "$H/.done"
+  fi
+  ls "$H/root/usr/bin" >&2
+  export T323_HEAPTRACK="env LD_LIBRARY_PATH=$H/root/usr/lib64 $H/root/usr/bin/heaptrack"
+  export T323_HEAPTRACK_PRINT="$H/root/usr/bin/heaptrack_print"
+  export T323_HEAPTRACK_LIBS="$H/root/usr/lib64"
 fi
 
 exec python3 tests/bench/shell_memory.py "$@"
