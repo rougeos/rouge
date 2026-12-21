@@ -2545,6 +2545,34 @@ ws = r.get("windows", []) if isinstance(r, dict) else r
 print(json.dumps([{k: w.get(k) for k in ("app_id", "title", "x", "y", "width", "height")} for w in ws]))
 """
 
+# An app's inspect interface (kit/docs/backend.md, "The inspect interface"):
+# its tree, and the text fields that hold words marked as misspelled.
+G7_SPELLING = """import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(sys.argv[1])
+s.sendall(b'{"op":"tree"}\\n')
+d = b""
+while not d.endswith(b"\\n"):
+    c = s.recv(65536)
+    if not c:
+        break
+    d += c
+r = json.loads(d).get("ok")
+out = []
+def walk(n):
+    if isinstance(n, dict):
+        if n.get("misspelled"):
+            out.append({"id": n.get("id"), "role": n.get("role"), "misspelled": n["misspelled"]})
+        for c in n.get("children") or []:
+            walk(c)
+    elif isinstance(n, list):
+        for c in n:
+            walk(c)
+walk(r)
+print(json.dumps(out))
+"""
+
 
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
@@ -2554,7 +2582,9 @@ def t_play():
     pieces of the shell, started by ours; the opener the strip uses opens
     the Files and Messages prototypes and GTK's dialog, each as
     app-<id>@<random>.service in app.slice; a window taller than the screen
-    is fitted above the strip (the compositor's placement, T120). Then the
+    is fitted above the strip (the compositor's placement, T120), with a
+    shadow (T329); the strip is light beside light windows (T330); a
+    misspelled word typed in a text field is marked (T317). Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
     resizing, maximizing and fullscreen are looked at by hand (T299's log),
@@ -2569,13 +2599,16 @@ def t_play():
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
             "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
             "just right of its edge at 40% of its height are darker by at least 6 (mean of RGB) than in G7-play.png, and "
-            "ours' journal has no 'could not paint' line. The opener run as the user "
+            "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
+            "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
+            "inspect interface, 'the wrnog word' typed on the VM's keyboard: within 20 s its tree has one field whose "
+            "misspelled words are exactly ['wrnog'], with en_US. The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
             "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
             "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
             "app-org.gnome.Zenity@... in app.slice. With the opener replaced by one that fails, `rouge-session start` "
             "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png and G7-opened.png, and the journal's 'could not paint' lines")
+            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png and G7-opened.png, and the journal's 'could not paint' lines")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2644,7 +2677,11 @@ def t_play():
             t.write(G7_WINDOWS)
         push_file(v, t.name, "/run/g7/windows.py")
         os.unlink(t.name)
-        v.run("chmod 644 /run/g7/windows.py")
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+            t.write(G7_SPELLING)
+        push_file(v, t.name, "/run/g7/spelling.py")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/windows.py /run/g7/spelling.py")
         rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G", lines=3)
         rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {u}", lines=3)
         checks["created and signed in"] = rc1 == 0 and rc2 == 0
@@ -2696,6 +2733,20 @@ def t_play():
             top -= 1
         strip_top = top - 1
 
+        # The strip is light beside light windows (T330): its colour against
+        # Tasks' sidebar, the same chrome tone, 8 by 8 pixels 16 points in
+        # from the sidebar's start and 60 up from the window's bottom.
+        tasks_w = next((w for w in windows() if w.get("app_id") == "io.rouge.Tasks"), {})
+        chrome = None
+        if all(isinstance(tasks_w.get(k), int) for k in ("x", "y", "height")):
+            cx, cy = tasks_w["x"] + 16, tasks_w["y"] + tasks_w["height"] - 60
+            if 0 <= cx and cx + 8 <= pw and 0 <= cy and cy + 8 <= min(ph, strip_top):
+                cs = [px(x, y) for y in range(cy, cy + 8) for x in range(cx, cx + 8)]
+                chrome = tuple(round(sum(c[i] for c in cs) / len(cs)) for i in range(3))
+        checks["the strip is light beside light windows"] = (
+            sum(strip_bg) / 3 >= 150 and chrome is not None and max(abs(a - b) for a, b in zip(strip_bg, chrome)) <= 40)
+        ev.append(f"--- the strip's colour {strip_bg}; Tasks' sidebar {chrome} (window {tasks_w})")
+
         def fitted(w):
             return (w.get("app_id") == "io.rouge.prototypes.Messages"
                     and all(isinstance(w.get(k), int) for k in ("y", "height"))
@@ -2732,6 +2783,62 @@ def t_play():
         ev.append(f"--- right of the active window, mean of RGB before {before}, with it {after}; "
                   f"'could not paint' lines: {refused.strip()}")
         v.run(f"{mgr} systemctl --user stop {tall_unit}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
+            time.sleep(2)
+
+        # Spelling (T317): a misspelled word typed in a text field is marked,
+        # with the image's en_US dictionary. Messages opens on a conversation
+        # with its field focused; the words are typed on the VM's keyboard
+        # (QMP) and the field's marks read from its inspect interface.
+        def type_keys(text):
+            import socket
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(30)
+            s.connect(qsock)
+            f = s.makefile("rw")
+            f.readline()
+
+            def qmp(c, a=None):
+                f.write(json.dumps({"execute": c, **({"arguments": a} if a else {})}) + "\n")
+                f.flush()
+                while True:
+                    r = json.loads(f.readline())
+                    if "return" in r or "error" in r:
+                        return r
+            qmp("qmp_capabilities")
+            for ch in text:
+                code = "spc" if ch == " " else ch
+                for down in (True, False):
+                    qmp("input-send-event", {"events": [{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": code}}}]})
+                    time.sleep(0.04)
+            s.close()
+        sp_sock = f"/run/user/{uid}/g7-inspect.sock"
+        sp_unit = "app-io.rouge.prototypes.Messages@5be11.service"
+        rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={sp_unit} "
+                        f"--setenv=KIT_INSPECT={sp_sock} --setenv=LANG=en_US.UTF-8 --setenv=LANGUAGE=en_US "
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages --size 980x640 --title-bar hidden",
+                        timeout=60, lines=3)
+        found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages"}, seconds=60)
+        time.sleep(3)
+        type_keys("the wrnog word")
+        marked, end = [], time.time() + 20
+        while time.time() < end:
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} 2>&1 | tail -1", timeout=60)
+            try:
+                marked = json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                marked = [t.strip()[-300:]]
+            if any(isinstance(m, dict) and "wrnog" in m.get("misspelled", []) for m in marked):
+                break
+            time.sleep(2)
+        checks["a misspelled word typed in a text field is marked"] = (
+            rc == 0 and found["messages"]
+            and any(isinstance(m, dict) and m.get("misspelled") == ["wrnog"] for m in marked))
+        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- 'the wrnog word' typed; "
+                  f"fields with marks: {marked}")
+        screendump(qsock, "G7-spelling")
+        v.run(f"{mgr} systemctl --user stop {sp_unit}", timeout=60)
         end = time.time() + 30
         while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
             time.sleep(2)
