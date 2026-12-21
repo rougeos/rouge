@@ -1,16 +1,18 @@
 // The system change overlay as a black pill that comes out of the black menu bar like a liquid
 // (T226), on the desktop whose bar is black and whose desktop is a rounded area under it (T133).
-// The pill and the bar are one material: the framework's `liquid` scene draws them as one surface
-// on the GPU, joined by a neck that thins and breaks as the pill comes down, and joined again as
-// it goes back (docs/scenes.md). The content (the icon and the level, white) is not inside that
-// surface: it sits at the pill's resting place, appears with a short fade when the neck breaks and
-// fades before the pill goes back, so it never swims in a stretching shape.
+// The pill is an ordinary black element with continuous corners that holds the content (the icon
+// and the level, white) and clips it to its own shape; the framework's `liquid` scene moves it
+// (a shared value the scene publishes each frame, which the pill follows with a `bind`) and draws,
+// on the GPU, the liquid around it: the neck that joins it to the bar, thins and breaks as it
+// comes down, and joins it again as it goes back (docs/scenes.md). So the content travels with
+// the pill from the bar to its place and back, and nothing of it shows outside the black: it
+// starts to fade in while the pill is still leaving the bar, and is gone before the pill meets
+// the bar on the way back.
 //
-// Without motion (reduced motion, no GPU) it is a plain black pill in its place. As T194's
-// overlay, it is a status named with the whole change, never takes the focus or a press, and
-// nothing in it changes on hover. Placed at the top of a screen `screenWidth` wide, its top at the
-// bar's top.
-import { useEffect, useRef, useState, type FC } from "react";
+// Without motion (reduced motion, no GPU) it is the same pill in its place. As T194's overlay, it
+// is a status named with the whole change, never takes the focus or a press, and nothing in it
+// changes on hover. Placed at the top of a screen `screenWidth` wide, its top at the bar's top.
+import { useEffect, useId, useRef, useState, type FC } from "react";
 import { SceneView } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData } from "@rouge-kit/icons";
@@ -39,7 +41,7 @@ interface LiquidOverlayProps {
   /** Shown: it comes out (or stays and updates in place); not shown: it goes back. */
   readonly isShown: boolean;
   readonly motion: LiquidMotion;
-  /** False: a plain pill in its place, no motion (reduced motion, no GPU). */
+  /** False: the pill in its place, no motion (reduced motion, no GPU). */
   readonly hasMotion: boolean;
   /** A moment held still, for looking at: a share of the emergence or of the way back. */
   readonly hold: { readonly at: number; readonly isReturning: boolean } | undefined;
@@ -59,6 +61,12 @@ const Shape = tiwi.view`
   absolute
 `;
 
+// What lies below the bar's edge: the pill and its content never show inside the bar.
+const Below = tiwi.view`
+  absolute
+  overflow-hidden
+`;
+
 const Pill = tiwi(Row)`
   absolute
   items-center
@@ -66,14 +74,13 @@ const Pill = tiwi(Row)`
   ps-3.5
   pe-4.5
   text-white
+  bg-black
   rounded-full
-
-  ${{
-    plain: `bg-black`,
-  }}
+  corner-continuous
+  overflow-hidden
 `;
 
-// The content fades in and out on its own (the pill's motion is the scene's).
+// The content fades in and out on its own; it moves with the pill it is in.
 const Content = tiwi(Row)`
   items-center
   gap-3
@@ -117,6 +124,9 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
   // Whether it was shown at the last change: only a change from hidden to shown starts a new
   // emergence (the first picture, a held moment and a change of the knobs do not).
   const wasShown = useRef(isShown);
+  // The pill's id: the scene's shape, and the name of the value the scene moves it by.
+  const uid = useId();
+  const pillID = testID ?? `liquid${uid}`;
   const isHeld = hold !== undefined;
 
   useEffect(() => {
@@ -128,14 +138,14 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
       if (isNew) setEpoch(e => e + 1);
       if (isNew || !hasMotion) setContentShown(!hasMotion);
       if (!hasMotion) return undefined;
-      const t = setTimeout(() => setContentShown(true), motion.separate * motion.duration * 1000);
+      const t = setTimeout(() => setContentShown(true), motion.contentAt * motion.duration * 1000);
       return () => clearTimeout(t);
     }
     setContentShown(false);
     setStage(s => (s === "gone" || !hasMotion ? "gone" : "back"));
     const t = setTimeout(() => setStage("gone"), motion.backDuration * 1000);
     return () => clearTimeout(t);
-  }, [isShown, isHeld, hasMotion, motion.separate, motion.duration, motion.backDuration]);
+  }, [isShown, isHeld, hasMotion, motion.contentAt, motion.duration, motion.backDuration]);
 
   if (hold === undefined && stage === "gone") return null;
   const box = liquidBox(motion, screenWidth);
@@ -149,26 +159,28 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
     <Layout role="none" style={{ abs: [0, 0], w: screenWidth, h: box.h }}>
       {hasMotion ? (
         <Shape key={epoch} role="none" style={{ abs: [box.x, 0], w: box.w, h: box.h }}>
-          <SceneView name="liquid" params={liquidParams(motion, !isGoingBack, hold?.at)} />
+          <SceneView name="liquid" params={liquidParams(motion, !isGoingBack, hold?.at)} shapeOf={pillID} />
         </Shape>
       ) : null}
-      <Pill
-        role="status"
-        aria-label={announcement}
-        focusable={false}
-        testID={testID}
-        $plain={!hasMotion}
-        style={{ abs: [(screenWidth - motion.width) / 2, LIQUID_BAR + motion.gap], w: motion.width, h: motion.height }}
-      >
-        <Content role="none" $hidden={hold === undefined && !isContentShown} style={opacity === undefined ? undefined : { opacity }}>
-          <Icon icon={icon} size={18} stroke={1.75} />
-          {share === undefined ? null : (
-            <Track role="none" style={{ w: trackW }}>
-              <Fill role="none" $look={isMuted ? "muted" : "on"} style={{ w: share * trackW }} />
-            </Track>
-          )}
-        </Content>
-      </Pill>
+      <Below role="none" style={{ abs: [0, LIQUID_BAR], w: screenWidth, h: box.h - LIQUID_BAR }}>
+        <Pill
+          role="status"
+          aria-label={announcement}
+          focusable={false}
+          testID={pillID}
+          bind={hasMotion ? [{ p: "y", src: pillID, i: [0, 1], o: [0, 1], extend: true }] : undefined}
+          style={{ abs: [(screenWidth - motion.width) / 2, motion.gap], w: motion.width, h: motion.height }}
+        >
+          <Content role="none" testID={`${pillID}-content`} $hidden={hold === undefined && !isContentShown} style={opacity === undefined ? undefined : { opacity }}>
+            <Icon icon={icon} size={18} stroke={1.75} />
+            {share === undefined ? null : (
+              <Track role="none" style={{ w: trackW }}>
+                <Fill role="none" $look={isMuted ? "muted" : "on"} style={{ w: share * trackW }} />
+              </Track>
+            )}
+          </Content>
+        </Pill>
+      </Below>
     </Layout>
   );
 };
