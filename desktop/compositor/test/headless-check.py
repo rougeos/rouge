@@ -3961,7 +3961,8 @@ def scales(renderer, target, work):
             ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
             if not ws:
                 return None
-            x, y = int((ws[0]["x"] + 100) * scale), int(ws[0]["y"] * scale)
+            # The bar's start (the title is in its middle).
+            x, y = int((ws[0]["x"] + 4) * scale), int(ws[0]["y"] * scale)
             if pixel(r, x, y - 1) != GREEN:
                 return None
             return r if want is None or r == want else None
@@ -3982,7 +3983,7 @@ def scales(renderer, target, work):
             fresh[scale] = settled(ctl, scale)
             ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
             r = pic(ctl)
-            seen = [(w["id"], w["x"], w["y"], w["width"], w.get("decorated"), pixel(r, int((w["x"] + 100) * scale), int(w["y"] * scale) - 1) if r else None) for w in ws]
+            seen = [(w["id"], w["x"], w["y"], w["width"], w.get("decorated"), pixel(r, int((w["x"] + 4) * scale), int(w["y"] * scale) - 1) if r else None) for w in ws]
             check(fresh[scale] is not None, f"{name}: a fresh start at {scale} shows its scene with the frame's pieces at {scale}: {seen} (live change, fresh {scale})")
         finally:
             finish(comp, log, probes)
