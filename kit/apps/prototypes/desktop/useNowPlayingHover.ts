@@ -1,9 +1,10 @@
 // When the now-playing panel is out because the pointer is over it (T313; the owner, 2026-12-21:
 // "I think the full expanded state could be on hover, and it would hide the part that's in the
-// bar"). Two places count: the item in the bar (which stays where it is, faded, while the panel is
-// out) and the panel. The panel goes back a moment after the pointer has left both, just long
-// enough to cross the gap between the bar and the panel (the owner: "it takes too long to trigger
-// when removing cursor").
+// bar"). Three places count: the item in the bar (which stays where it is, faded, while the panel
+// is out), the bar above the panel with the space between the bar and the panel, and the panel
+// (the owner: "keep the area in the menu bar + the space between the menu bar and pill as active
+// hover trigger in addition to the pill"). The panel goes back a moment after the pointer has left
+// them all (the owner: "it takes too long to trigger when removing cursor").
 import { useEffect, useRef, useState } from "react";
 
 //
@@ -19,11 +20,12 @@ const LEAVE_MS = 90;
 
 export const useNowPlayingHover = () => {
   const [isOverItem, setOverItem] = useState(false);
+  const [isOverGap, setOverGap] = useState(false);
   const [isOverPanel, setOverPanel] = useState(false);
   const [isHovered, setHovered] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const isOver = isOverItem || isOverPanel;
+  const isOver = isOverItem || isOverGap || isOverPanel;
   useEffect(() => {
     clearTimeout(timer.current);
     if (isOver) {
@@ -37,5 +39,5 @@ export const useNowPlayingHover = () => {
   // A press brings it out as the pointer does (a keyboard, a touch); it goes back the same way.
   const onPress = () => setHovered(true);
 
-  return { isHovered, onItemHover: setOverItem, onPanelHover: setOverPanel, onPress };
+  return { isHovered, onItemHover: setOverItem, onGapHover: setOverGap, onPanelHover: setOverPanel, onPress };
 };

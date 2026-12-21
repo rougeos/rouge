@@ -20,6 +20,7 @@ import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import { LIQUID_MOTION } from "./liquid-motion.ts";
+import { NOW_PLAYING_PANEL } from "./nowPlayingPanel.tsx";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
@@ -47,8 +48,10 @@ const DROP = 26;
 /** The widest the title is in the pill. */
 const TITLE_MAX = 300;
 
-/** How long it shows the title after a change, in milliseconds. */
+/** How long it shows the title after a change, and when, once the pill is nearly out, the track
+ *  in it changes, in milliseconds. */
 const SHOW_MS = 3000;
+const SWITCH_MS = 300;
 
 /** How far the artwork and the level in the bar move down as they fade, how much they blur, and
  *  how long that takes (the `duration-200` of their place). */
@@ -149,6 +152,11 @@ const Content = tiwi(Row)`
   ease-out
 `;
 
+// While the panel is out: the bar above it and the space between the bar and it, which keep it out.
+const Gap = tiwi.view`
+  absolute
+`;
+
 // A side of the notch: the pointer over it brings the panel out, and so does a press.
 const Side = tiwi.view`
   absolute
@@ -177,7 +185,7 @@ const Place = tiwi.view`
 
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, still, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, onItemHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { isHovered, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const hold = still?.hold;
@@ -185,16 +193,25 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const mid = screenWidth / 2;
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
-  // Live: the title shows for a while after each change of track, not when it first appears.
+  // Live: the title shows for a while after each change of track, not when it first appears. The
+  // pill comes out with the track that was playing, and only then does it change to the new one
+  // (the owner, 2026-12-21: "on previous next: expand first, then switch the track title/art").
   const [isShowing, setShowing] = useState(false);
+  const [shown, setShown] = useState(track);
   const last = useRef(track.id);
   useEffect(() => {
-    if (track.id === last.current) return;
+    if (track.id === last.current) return undefined;
     last.current = track.id;
     setShowing(true);
-    const t = setTimeout(() => setShowing(false), SHOW_MS);
-    return () => clearTimeout(t);
+    const switching = setTimeout(() => setShown(track), SWITCH_MS);
+    const done = setTimeout(() => setShowing(false), SHOW_MS);
+    return () => {
+      clearTimeout(switching);
+      clearTimeout(done);
+    };
   }, [track.id]);
+  // A picture shows the new track: its moment of the change is held by `still.change`.
+  const inPill = still ? track : shown;
   const isShowingTitle = isShown && !isExpanded && (still ? still.isShowingTitle : isShowing);
 
   // How far the bar's artwork and level have gone, 0 in the bar to 1 gone: live, their end, which
@@ -235,9 +252,9 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           <Pill role="none" style={isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR }}>
             {isShowingTitle ? (
               <Content role="none" style={{ h: DROP, off: [0, BAR] }}>
-                <NowPlayingArtwork track={track} size={ART} flip={still?.change} />
-                <NowPlayingTitle track={track} lines="one" maxWidth={TITLE_MAX} change={still?.change} />
-                <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
+                <NowPlayingArtwork track={inPill} size={ART} flip={still?.change} />
+                <NowPlayingTitle track={inPill} lines="one" maxWidth={TITLE_MAX} change={still?.change} />
+                <NowPlayingLevel track={inPill} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
               </Content>
             ) : null}
           </Pill>
@@ -246,6 +263,9 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           </Corner>
         </Shape>
       </Center>
+      {isExpanded && !hold ? (
+        <Gap role="none" style={{ abs: [mid - NOW_PLAYING_PANEL.w / 2, 0], w: NOW_PLAYING_PANEL.w, h: BAR + LIQUID_MOTION.gap + 1 }} onHoverChange={onGapHover} />
+      ) : null}
       {isShown ? (
         <>
           <Place role="none" style={placeStyle(mid - notchWidth / 2 - GAP - ART, (BAR - ART) / 2, ART, ART)}>

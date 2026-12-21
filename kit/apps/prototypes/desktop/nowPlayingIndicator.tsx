@@ -16,6 +16,7 @@ import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import { LIQUID_MOTION } from "./liquid-motion.ts";
+import { NOW_PLAYING_PANEL } from "./nowPlayingPanel.tsx";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
@@ -71,6 +72,11 @@ const Layer = tiwi.view`
   start-0
 `;
 
+// While the panel is out: the bar above it and the space between the bar and it, which keep it out.
+const Gap = tiwi.view`
+  absolute
+`;
+
 // The middle of the bar, where the item is centered.
 const Middle = tiwi.view`
   absolute
@@ -111,7 +117,7 @@ const Item = tiwi(Pressable)`
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   const { state, track, elapsed, screenWidth, isAnimated, rate, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, onItemHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { isHovered, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
@@ -137,6 +143,9 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           onPlayPause={onPlayPause}
           onNext={onNext}
         />
+      ) : null}
+      {isExpanded && !hold ? (
+        <Gap role="none" style={{ abs: [(screenWidth - NOW_PLAYING_PANEL.w) / 2, 0], w: NOW_PLAYING_PANEL.w, h: BAR + LIQUID_MOTION.gap + 1 }} onHoverChange={onGapHover} />
       ) : null}
       <Middle role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
         {isShown ? (
