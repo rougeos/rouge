@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:31Z
+updated: 2026-12-21T04:43Z
 ---
 
 ## Goal
@@ -387,3 +387,8 @@ Lean: 1
 - 2026-12-21T04:31Z The image agent prepared, locally and unpushed: the module built with its spell checker (the license step lets only that crate through under MPL-2.0 and now fails on an empty crate list), the MPL text and a SOURCE note in the image's license folder, and the draft record D211.
   - Found: the image already carries freedesktop-sdk's dictionaries (63 languages, 327 dictionaries, about 280 MB) with mixed licenses, GPL and LGPL among them; told to the base system's coordinator, and to be put to the owner as a product choice (which languages ship).
   - Waiting for the fallback restore-key on main before the branch merges main and pushes.
+- 2026-12-21T04:43Z Pushed f2a74d86 to base/kit-build-tools (merge of main at 00511e19, with the freedesktop-sdk cache fallback; spell checker on, D211 and its rows, and where the checker finds its dictionaries). Base run 50729951239, started 04:42Z; one waiter bounded at 60 minutes.
+  - Dictionaries the spell checker uses, from the renderer at the pinned commit (rune-spell linux.rs and lib.rs), written also in kit/node-host.bst's comment:
+  - search path: $DICPATH, $XDG_DATA_HOME/hunspell (or ~/.local/share/hunspell), each $XDG_DATA_DIRS/hunspell, /usr/local/share/hunspell, /usr/share/hunspell, /usr/share/myspell/dicts, /usr/share/myspell. On the TEST image only /usr/share/hunspell holds any: 160 .aff/.dic pairs (cap 256), mostly links into /usr/share/locale/<language>/hunspell/; en_US's are files there; /usr/share/myspell links to it.
+  - languages opened: one per language named by LANGUAGE, then LC_ALL, LC_MESSAGES, LANG (C and POSIX skipped), best match exact, then bare language, then any regional one; en_US is added when none is English. The image's locale is en_US.UTF-8, so today it opens en_US only. At most 8 dictionaries, 64 MB, at once.
+  - So removing /usr/share/hunspell, its links, the locale folders they point into, or en_US takes spell checking away.

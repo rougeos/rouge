@@ -5,9 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:09Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:57Z
 ---
 
 ## Goal
@@ -59,6 +57,10 @@ Recommended: (a).
 3. Something else (I'll write it)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T04:54Z wrote: 1a. 2. Yes for now. But let's see in use if that works or if we should find a way to generate more stable IDs? And should the actual ID be a short hash maybe so that we don't end up with super long IDs? 3a. 4a.
 
 ## Done when
 
@@ -178,3 +180,7 @@ Lean: 1
 - 2026-12-21T03:09Z The owner: 'Give me the choices directly here, not in a different doc.'
   - Asked again with the four choices that block stage 1 written out in the inbox (message syntax, generated ids, computed values, what t returns);
   - the later choices will come the same way, each with its stage.
+- 2026-12-21T04:54Z answered: 1a. 2. Yes for now. But let's see in use if that works or if we should find a way to generate more stable IDs? And should the actual ID be a short hash maybe so that we don't end up with super long IDs? 3a. 4a.
+- 2026-12-21T04:57Z Owner, 2026-12-21: '1a. 2. Yes for now. But let's see in use if that works or if we should find a way to generate more stable IDs? And should the actual ID be a short hash maybe so that we don't end up with super long IDs? 3a. 4a.'
+  - So: MessageFormat 2 in the files; ids generated from the English text, kept under watch in use (more stable ids are an open point); a computed value inside a message is a build error asking for a named value; t gives back a message value.
+  - On the id's length: the generated id is already a short hash, 8 characters; to be said to the owner.

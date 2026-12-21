@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:35Z
+updated: 2026-12-21T04:50Z
 parent: T223
 ---
 
@@ -171,3 +171,7 @@ Tell me what to change in a note, or pick.
   - Still: one frame, then nothing. Unit tests of the scene (7) pass on the remote machine; typecheck passes.
 - 2026-12-21T04:16Z Layout D (the owner's trial on T205, built as a separate commit on kit/t232-scene): one person in the middle with the field, no row; one bar at the top right named System holding the other people (28 pt pictures, chosen person not among them, up to five, beyond five four and a +n menu of the rest), the network, the battery, accessibility, the keyboard layout and power; nothing at the bottom. The live entry opens on D; A, B, C unchanged on the switch. New still entry 'Lock screen: one person, a bar at the top right' (1, 3, 8 people). New behaviour check lock_bar_checks (8 people): all 8 checks pass on the remote machine, and the existing lock checks (14) still pass. Gold: dust stills byte-identical to main at scale 2; scene unit tests (7) pass; typecheck passes. Workflow run 50726853495 started (dispatched by hand: the head commit is docs only).
 - 2026-12-21T04:35Z Run 50726853495 (arm64 and macOS): behaviour-1, behaviour-2, conformance and macOS passed; unit-pictures failed on two things of mine: the component structure check (sections out of order in goldBackground.tsx and otherPeople.tsx) and the picture check crashing on layout D's entry (a full-size crop of a whole screen put boxes outside the picture). Both fixed in 27d6f85d (the bar now drawn alone at full size) and pushed.
+- 2026-12-21T04:50Z Run 50729121833 (on 27d6f85d), cancelled by my next push:
+  - npm tests now pass (the sections' order is fixed);
+  - unit-pictures still failed: the pictures check stopped on a control wholly outside 'the clock in the light, at four moments' (a full-size part of a whole screen, the bar and power cut off), a failure the earlier crash had hidden.
+  - Fixed in 431b653f: the check leaves out a control wholly outside its entry's picture, as it already did for rows. Pushed; a new run is under way.

@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:33Z
+updated: 2026-12-21T04:41Z
 ---
 
 ## Goal
@@ -410,3 +410,10 @@ Lean: 1
   - The coordinator's reading: a context that a parent (a menu for its trigger, later a tooltip, a popover, a group) fills with press and accessibility props; the library's pressable controls read it through one hook, usePressable, which replaces the pressable() helper and merges the parent's props with the control's own; the spread of that hook's result onto the control's own element stays, inside the library only; app code spreads nothing.
   - Given to the agent that wrote the app-structure rules, on branch kit/t161-pressable.
 - 2026-12-21T04:33Z started
+- 2026-12-21T04:40Z Stage 1 on kit/t161-pressable (from main 3420317a):
+  - PressableContext and usePressable in pressable.ts. Button, IconButton, Checkbox and the joined member call the hook; each provides nothing to its own children.
+  - Menu and CommandMenu take their trigger as an element and provide the press, open state, popup kind and key around it. The 11 call sites (test apps, overlays entry, two shown examples, lock screen, Files) now pass a plain button.
+  - The structure check accepts the hook's result spread in packages/ only, and the menu bar's title spread until stage 2.
+  - Remote machine: type check clean; pressable.test.mjs 7 of 7 pass, and each case seen failing when its rule is broken (no reset in Button; parent's press first; a disabled control still pressing; own popup and key winning; a menu that gives nothing); structure tests 5 of 5.
+  - Pushed for the workflow run.
+- 2026-12-21T04:41Z The stage 1 push started no workflow run (its last commit only touched a README, and the earlier ones were marked [skip ci]); started the arm64 run by hand (workflow_dispatch, no x86_64 or macOS).

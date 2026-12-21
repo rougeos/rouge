@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:37Z
+updated: 2026-12-21T04:53Z
 ---
 
 ## Goal
@@ -53,3 +53,18 @@ What is missing:
 - 2026-12-21T04:37Z Owner, 2026-12-21: 'And subagents can update the task directly as they make iterations.'
   - So the thread is part of the task file itself, written by the agent at each iteration and by the app for the owner, and the task shows the latest iteration; given to the agent.
   - An agent is at work on the first stage: the preview field and thread commands in the task tool, the focused canvas with the thread at its right, the Tasks app's button, the way of working written down.
+- 2026-12-21T04:38Z Owner, 2026-12-21: 'The button in the tasks app could just be a command to run. That way it can either start the canvas in the target worktree, or open a web page when it's a claude artifact (like for icons).'
+  - Taken as: the button opens the thing to look at, of whatever kind. The coordinator's two rulings on how: the task names a target of a known kind (a canvas entry on a branch, or a web page) and the app maps each kind to one fixed action, so that pressing the button never runs free text from a file that any agent can write; and a private page's address stays in an untracked local file, the task file holding only its name, since task files are public.
+  - Given to the agent.
+- 2026-12-21T04:39Z started by the design-loop agent (kit/t295-design-loop): reading the task tool, the canvas and the Tasks app.
+  - Folded in the coordinator's two rulings from the owner's later remarks: the thread is a section of the task file, written only through tools/task; the button opens a typed target (canvas: a branch and entry titles; page: a short name in the task, its address in an untracked file under build/).
+- 2026-12-21T04:53Z (a) the task tool: preview and thread, with tests (37 pass, python3 tools/task_test.py); pushed as 4318bbe0 on kit/t295-design-loop.
+  - The thread is the task's '## Thread' section (after Answer): owner, agent, 'agent, state' and 'agent, iteration N' entries, further lines as in the Log.
+  - An iteration sets waiting: the owner (the inbox); the owner's remark removes it unless a Choice is still open. No other field added; the only new field is preview.
+  - thread wait prints the owner's messages since the agent's last entry and posts the state 'seen', so a second wait does not print them again.
+  - A page's address is kept in build/preview/targets.json of the main checkout (mode 600), never in the task file.
+- 2026-12-21T04:53Z (a) the task tool: preview and thread, with tests (37 pass, python3 tools/task_test.py); pushed as 4318bbe0 on kit/t295-design-loop.
+  - The thread is the task's '## Thread' section (after Answer): owner, agent, 'agent, state' and 'agent, iteration N' entries, further lines as in the Log.
+  - An iteration sets waiting: the owner (the inbox); the owner's remark removes it unless a Choice is still open. No other field added; the only new field is preview.
+  - thread wait prints the owner's messages since the agent's last entry and posts the state 'seen', so a second wait does not print them again.
+  - A page's address is kept in build/preview/targets.json of the main checkout (mode 600), never in the task file.

@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:33Z
+updated: 2026-12-21T04:52Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ To find, with measurements and not guesses: where the delay between a key and th
 
 ## Done when
 
-- [ ] Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
-- [ ] The cause named, with the measurement that shows it
+- [x] Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
+- [x] The cause named, with the measurement that shows it
 - [ ] Fixed, with a check that fails before and passes after
 - [ ] The owner has typed in the rebuilt app
 
@@ -42,3 +42,17 @@ To find, with measurements and not guesses: where the delay between a key and th
   - what grows is the interface thread's own work per key with what the details pane holds: short question 1.0 ms median (2.4 worst); 40 paragraphs and 400 log entries 6.9 ms (17 worst), busy 11.8 (20 worst)
   - in the code: every ancestor of a text input is built again on every view (subtrees with inputs are never reused), and layout covers the whole pane
   - next: macOS (module built in the macOS test VM; the screen asked of the coordinator), and the per-key frame broken down
+- 2026-12-21T04:52Z macOS measured (the macOS test VM, 1x, 60 Hz, a real window, keys posted through the system; key sent to frame encoded, median / p95 / worst ms):
+  - short question: 4.9 / 7.1 / 46.5; the frame's work per key 2.4 ms
+  - long question and 400 log entries: 14.6 / 21.6 / 30.3; work per key 10.9 ms median, 17 worst
+  - the same on the busy board: 12.2 / 21.5 / 34.3; the key reaches the app's thread in 2 ms (the worker is not the cause)
+  - the renderer's own split of a key's frame, long case: view 4.1, commit 10.0, layout 0.2, text 0.1, paint 3.9, apply 1.5 ms
+  - the window held 13,524 renderer nodes; a key reused 13,454: the cost per key follows the whole window's size, not what changed
+- 2026-12-21T04:52Z Cause named:
+  - the details pane draws every paragraph or log line that mixes styles as one text node per word (markdown.tsx, words(); every log line has a muted time), so a long task is thousands of nodes
+  - each key rebuilds the path from the root to the field (the field's element holds the editor's text and caret, so it must), and the renderer then walks every reused node in its commit (10 ms) and every memo nested in each reused sibling (2 to 4 ms of our view)
+  - layout is not the cost (0.2 ms)
+  - at 60 Hz the long case takes a whole frame per key; at 120 Hz and 2x it misses the refresh on most keys
+  - next: the app draws a paragraph as one text with inline runs (built since T169); the per-key cost that follows the window's size is the renderer's, proposed as a follow-up
+- 2026-12-21T04:52Z checked: Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
+- 2026-12-21T04:52Z checked: The cause named, with the measurement that shows it
