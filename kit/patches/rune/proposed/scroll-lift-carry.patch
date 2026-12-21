@@ -5,7 +5,8 @@ speed into the return (T331).
 What. `ScrollPhysics::lift_carry`, a new field beside `rebound_carry`: the fraction of the
 fingers' speed carried into the return when they lift past an end while still pulling outwards
 (`scroll_touch::lift_speed`, for a pan locked to one axis, a free pan's axes and a caught return
-let go). `rebound_carry` keeps the carry of a glide that reaches an end (`fling.rs`). Every preset
+let go; a lift moving back towards the content keeps `rebound_carry`, and `through_entry` as
+before). `rebound_carry` keeps the carry of a glide that reaches an end (`fling.rs`). Every preset
 keeps today's behaviour (`lift_carry` = `rebound_carry`) but `APPKIT_NATIVE`, where it is 0.273.
 `shaped_entry` counts the new field too. Two files, no behaviour change outside a lift past an
 end under `APPKIT_NATIVE`.
@@ -31,36 +32,40 @@ in it, by the reading of AppKit's own function), and a list whose content fits.
 
 diff -ru a/crates/rune/src/runtime/scroll/touch.rs b/crates/rune/src/runtime/scroll/touch.rs
 --- a/crates/rune/src/runtime/scroll/touch.rs	2026-12-21 02:51:20
-+++ b/crates/rune/src/runtime/scroll/touch.rs	2026-12-21 02:51:51
-@@ -293,9 +293,19 @@
++++ b/crates/rune/src/runtime/scroll/touch.rs	2026-12-21 02:57:24
+@@ -293,9 +293,22 @@
  /// return ([`crate::ScrollPhysics::APPKIT`]) carries a fraction of it and, with `rebound_kick`,
  /// starts moving back at once, so the motion is `(x0 + carry * v0 * t) * exp(-rate * t)`.
  pub(in crate::runtime) fn rebound_entry(displacement: f64, velocity: f32) -> f32 {
 +    entry_with(displacement, velocity, crate::scroll_physics::scroll_physics().rebound_carry)
 +}
 +
-+/// [`rebound_entry`] for fingers that lift past an edge: the fraction of their speed carried is
-+/// [`crate::ScrollPhysics::lift_carry`].
++/// [`rebound_entry`] for fingers that lift past an edge: while they still pull away from the
++/// content, the fraction of their speed carried is [`crate::ScrollPhysics::lift_carry`];
++/// moving back towards it, `rebound_carry` as before.
 +fn lift_entry(displacement: f64, velocity: f32) -> f32 {
-+    entry_with(displacement, velocity, crate::scroll_physics::scroll_physics().lift_carry)
+     let p = crate::scroll_physics::scroll_physics();
++    let outwards = f64::from(velocity) * displacement > 0.0;
++    entry_with(displacement, velocity, if outwards { p.lift_carry } else { p.rebound_carry })
 +}
 +
 +fn entry_with(displacement: f64, velocity: f32, carry: f32) -> f32 {
-     let p = crate::scroll_physics::scroll_physics();
++    let p = crate::scroll_physics::scroll_physics();
      let kick = if p.rebound_kick { p.rebound_rate * displacement } else { 0.0 };
 -    (f64::from(velocity * p.rebound_carry) - kick) as f32
 +    (f64::from(velocity * carry) - kick) as f32
  }
  
  /// The speed an axis that fingers let go at `offset` (against `[0.0, max]`, the stretch tending
-@@ -303,15 +313,15 @@
+@@ -303,15 +316,16 @@
  /// a pan locked to one axis ([`TouchEffect::Fling`]), a free pan's axes
  /// (`runtime/scroll/free_pan.rs`) and a return a touch caught and let go
  /// (`trackpad_release_catch`). In range, the velocity itself. Past an edge, under a shaped
 -/// return, the return's start ([`rebound_entry`]); and when the fingers lift while moving back
 -/// towards the content, the speed that carries the content on into it ([`through_entry`]), when
 -/// that is faster.
-+/// return, the return's start ([`lift_entry`], which carries `lift_carry` of the speed); and
++/// return, the return's start ([`lift_entry`], which carries `lift_carry` of a speed away from
++/// the content); and
 +/// when the fingers lift while moving back towards the content, the speed that carries the
 +/// content on into it ([`through_entry`]), when that is faster.
  pub(in crate::runtime) fn lift_speed(offset: f64, max: f64, velocity: f32, len: f64) -> f32 {

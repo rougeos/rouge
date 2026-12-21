@@ -810,7 +810,8 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 - **What**: `ScrollPhysics::lift_carry`, beside `rebound_carry`: the fraction of the fingers'
   speed carried into the return when they lift past an end while still pulling outwards
-  (`scroll_touch::lift_speed` through a new `lift_entry`; `rebound_entry`, which a glide that
+  (`scroll_touch::lift_speed` through a new `lift_entry`; a lift moving back towards the content
+  keeps `rebound_carry`; `rebound_entry`, which a glide that
   reaches an end uses in `fling.rs`, keeps `rebound_carry`). 0.273 in `APPKIT_NATIVE`; every other
   preset sets it to its `rebound_carry`, so nothing else changes. `shaped_entry` counts it. Two
   files, `scroll_physics.rs` and `touch.rs`, about 30 lines.
