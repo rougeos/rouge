@@ -1,9 +1,10 @@
 # Our own Wayland compositor, rouge-compositor (desktop/compositor, task
 # T236; this element, T240). Carried by the TEST/dev image only
 # (oci/test/stack.bst, and test/session.bst depends on it); the session
-# (spec 34) runs anvil unless `rouge-session start USER --compositor rouge`
-# asks for this one, for that user's session. The lint job checks that no
-# product image has /usr/libexec/rouge-compositor.
+# (spec 34) runs this one by default (T301), and anvil only when
+# `rouge-session start USER --compositor anvil` asks for it, for that user's
+# session. The lint job checks that no product image has
+# /usr/libexec/rouge-compositor.
 #
 # The pin (4e4231d0) is after the outside review's fixes (d29227e7), the
 # shell's processes (T241), the cascade fix and the shell's pieces from
