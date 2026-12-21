@@ -251,6 +251,22 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
+/// Dev setting (T343): which form of the autocorrect rule corrects in this process while the
+/// owner chooses one: `measured` (the default), `common-typos` or `common-slips`
+/// (crates/autocorrect). Set from the canvas; not an interface to write an app against, and
+/// removed (or made a system setting) once the owner has chosen.
+#[napi]
+pub fn dev_autocorrect_variant(name: String) -> Result<()> {
+    let variant = match name.as_str() {
+        "measured" => kit_autocorrect::Variant::Measured,
+        "common-typos" => kit_autocorrect::Variant::CommonTypos,
+        "common-slips" => kit_autocorrect::Variant::CommonSlips,
+        _ => return Err(Error::from_reason(format!("no autocorrect variant {name:?}"))),
+    };
+    kit_autocorrect::set_variant(variant);
+    Ok(())
+}
+
 /// Close the window (the launcher then exits the process).
 #[napi]
 pub fn quit() {

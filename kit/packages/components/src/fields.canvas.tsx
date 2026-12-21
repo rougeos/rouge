@@ -1,11 +1,13 @@
 // Text fields and key shortcuts.
-import { entry, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
+import { useEffect } from "react";
+import { entry, setAutocorrectVariant, setKnobs, useKnobs, variants, type AutocorrectVariant } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Switch } from "./switch.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { Button } from "./button.tsx";
 import { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
@@ -227,6 +229,11 @@ const SpellingSwitch = tiwi.view`
   w-[260px]
 `;
 
+// The autocorrect entry's choice of the rule's form: three labels side by side.
+const VariantChoice = tiwi.view`
+  w-[440px]
+`;
+
 const SpellingRow = tiwi.view`
   flex
   flex-row
@@ -436,23 +443,40 @@ export const TextSpelling = entry("Text fields: spelling", () => {
   );
 }, { group: "Components/Text input", size: "content" });
 
-export const TextAutocorrect = entry("Text fields: autocorrect", () => (
-  <Preview>
-    <SpellingStack>
-      <GrowNote>Type in both: a slip, then a space or a punctuation mark (try "becasue ", "whcih ", "abotu ", "peopel "). The text area on the left corrects, as a text area does by default (D216, T343): a slip is corrected when its word ends, only when one correction is near certain. Backspace right after gives back what was typed, and that word is then left alone in that place; Undo takes the correction back too. The one on the right is set to check: it only marks. A word the dictionary knows, a name, and the commonest misspellings in print ("teh", "recieve") are left alone on purpose for now. On our OS the rule asks the framework's checker which words it accepts. On macOS the system's checker cannot be asked that way yet, so nothing is corrected there: both fields behave like the right one.</GrowNote>
-      <SpellingRow>
-        <SpellingCell>
-          <Text $tone="secondary">Corrects</Text>
-          <TextArea label="Corrects" placeholder="Type a slip and a space" minLines={4} maxLines={4} />
-        </SpellingCell>
-        <SpellingCell>
-          <Text $tone="secondary">Checks Only</Text>
-          <TextArea label="Checks only" placeholder="Type a slip and a space" spelling="check" minLines={4} maxLines={4} />
-        </SpellingCell>
-      </SpellingRow>
-    </SpellingStack>
-  </Preview>
-), { group: "Components/Text area", size: "content" });
+// The rule's forms the owner chooses between (T343): a dev setting for the whole process.
+const AUTOCORRECT_VARIANTS: { value: AutocorrectVariant; label: string }[] = [
+  { value: "measured", label: "As Measured" },
+  { value: "common-slips", label: "Common Slips Too" },
+  { value: "common-typos", label: "Common Typos Too" },
+];
+
+export const TextAutocorrect = entry("Text fields: autocorrect", () => {
+  const k = useKnobs({ variant: "measured" as AutocorrectVariant });
+
+  useEffect(() => {
+    setAutocorrectVariant(k.variant);
+    return () => setAutocorrectVariant("measured");
+  }, [k.variant]);
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <GrowNote>Type in both: a slip, then a space or a punctuation mark (try "becasue ", "whcih ", "abotu ", "peopel "). The text area on the left corrects, as a text area does by default (D216, T343): a slip is corrected when its word ends, only when one correction is near certain. Backspace right after gives back what was typed, and that word is then left alone in that place; Undo takes the correction back too. The one on the right is set to check: it only marks. A word the dictionary knows and a name are left alone. Which misspellings common in print are corrected is for you to choose, with the control: as measured leaves them all ("teh", "thier", "untill", "goverment" stay); common slips also corrects those that swap two letters or double or undouble one ("teh", "thier", "beleive", "untill", "adress", "begining", but not "goverment"); common typos corrects any of them whose word is among the thousand most frequent ("goverment" too), and with them some words people type on purpose ("wifi" becomes "wife", "util" becomes "until"). None corrects "recieve" or "wich". On our OS the rule asks the framework's checker which words it accepts. On macOS the system's checker cannot be asked that way yet, so nothing is corrected there: both fields behave like the right one.</GrowNote>
+        <VariantChoice><SegmentedControl label="Corrects" options={AUTOCORRECT_VARIANTS} value={k.variant} size="small" testID="autocorrect-variant" onChange={(v) => setKnobs({ variant: v })} /></VariantChoice>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Corrects</Text>
+            <TextArea label="Corrects" placeholder="Type a slip and a space" minLines={4} maxLines={4} />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Checks Only</Text>
+            <TextArea label="Checks only" placeholder="Type a slip and a space" spelling="check" minLines={4} maxLines={4} />
+          </SpellingCell>
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text area", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>

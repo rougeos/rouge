@@ -1681,6 +1681,7 @@ dependencies = [
 name = "kit-node-host"
 version = "0.0.1"
 dependencies = [
+ "kit-autocorrect",
  "kit-backend-rune",
  "kit-core",
  "kit-web",

@@ -51,5 +51,5 @@ fn correct(model: u64, word: &str) -> Option<String> {
     }
     let languages: Vec<&str> = LANGUAGES.get()?.iter().map(String::as_str).collect();
     let library = kit_autocorrect::Library::global();
-    kit_autocorrect::correction_in(&languages, word, |l| library.words(l), rune::spell::accepted_in)
+    kit_autocorrect::correction_in(&languages, word, kit_autocorrect::variant(), |l| library.words(l), rune::spell::accepted_in)
 }

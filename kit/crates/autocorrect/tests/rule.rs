@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use std::sync::Arc;
 
-use kit_autocorrect::{Library, Words, correction_in};
+use kit_autocorrect::{Library, Variant, Words, correction_in};
 
 /// Lists: the top (with counts), then the other known words, sorted.
 fn lists(top: &[(&str, u32)], known: &[&str]) -> String {
@@ -198,12 +198,61 @@ fn corrects_in_several_languages_only_when_they_agree() {
     const FR: (&str, &[&str]) = ("fr-FR", &["thw"]);
     const DE_THEE: (&str, &[&str]) = ("de-DE", &["die", "dir", "thee"]);
 
-    assert_eq!(correction_in(&["en-US"], "hte", lists, loaded(&[EN])), Some("the".into()));
-    assert_eq!(correction_in(&["en-US", "de-DE"], "hte", lists, loaded(&[EN, DE])), None, "German accepts it");
-    assert_eq!(correction_in(&["en-US", "fr-FR"], "thw", lists, loaded(&[EN, FR])), None, "French, with no lists, accepts it");
-    assert_eq!(correction_in(&["en-US", "fr-FR"], "thhe", lists, loaded(&[EN, FR])), Some("the".into()), "French rejects it and has no lists");
-    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[EN])), Some("the".into()), "German not loaded");
-    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[])), None, "nothing loaded");
-    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[EN, DE])), Some("the".into()), "German has no correction");
-    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[EN, DE_THEE])), None, "the two disagree");
+    assert_eq!(correction_in(&["en-US"], "hte", Variant::Measured, lists, loaded(&[EN])), Some("the".into()));
+    assert_eq!(correction_in(&["en-US", "de-DE"], "hte", Variant::Measured, lists, loaded(&[EN, DE])), None, "German accepts it");
+    assert_eq!(correction_in(&["en-US", "fr-FR"], "thw", Variant::Measured, lists, loaded(&[EN, FR])), None, "French, with no lists, accepts it");
+    assert_eq!(correction_in(&["en-US", "fr-FR"], "thhe", Variant::Measured, lists, loaded(&[EN, FR])), Some("the".into()), "French rejects it and has no lists");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[EN])), Some("the".into()), "German not loaded");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[])), None, "nothing loaded");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[EN, DE])), Some("the".into()), "German has no correction");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[EN, DE_THEE])), None, "the two disagree");
+}
+
+/// Common typos (the dev variant, T343): a known word outside the top is corrected when its
+/// correction is among the first words; a known word in the top never is, and the measured rule
+/// is unchanged.
+#[test]
+fn common_typos_lift_the_protection_of_known_words_outside_the_top() {
+    // A top of 1,001 words: "the" first, "zebra" the 1,001st; "teh" and "zebar" known outside it.
+    let fillers: Vec<String> = (0..999).map(|i| format!("q{}", spell(i))).collect();
+    let mut top: Vec<(&str, u32)> = vec![("the", 900_000)];
+    top.extend(fillers.iter().map(|f| (f.as_str(), 1_000)));
+    top.push(("zebra", 900));
+    top.push(("toh", 800));
+    let w = words(&top, &["teh", "zebar"], "");
+    let d = dictionary(&["the", "zebra", "toh"]);
+    assert_eq!(w.correction("teh", &d), None, "measured: known, left alone");
+    assert_eq!(w.correction_as(Variant::CommonTypos, "teh", &d), Some("the".into()), "into one of the first words");
+    assert_eq!(w.correction_as(Variant::CommonTypos, "zebar", &d), None, "into a word outside the first 1,000");
+    assert_eq!(w.correction_as(Variant::CommonTypos, "toh", dictionary(&["the"])), None, "a word of the top is never corrected");
+    assert_eq!(w.correction_as(Variant::CommonTypos, "hte", &d), Some("the".into()), "an unknown word as before");
+}
+
+/// Common slips (the narrower dev variant, T343): only a swap of neighbours, one of a doubled
+/// pair dropped, or a letter doubled.
+#[test]
+fn common_slips_lift_the_protection_only_for_swaps_and_doublings() {
+    let top = [("the", 900_000), ("until", 800_000), ("address", 700_000), ("wife", 600_000), ("per", 500_000), ("government", 400_000)];
+    let known = ["teh", "untill", "adress", "wifi", "perf", "goverment"];
+    let w = words(&top, &known, "");
+    let d = dictionary(&["the", "until", "address", "wife", "per", "government"]);
+    for (typed, want) in [("teh", "the"), ("untill", "until"), ("adress", "address")] {
+        assert_eq!(w.correction_as(Variant::CommonSlips, typed, &d), Some(want.into()), "{typed}");
+    }
+    for typed in ["wifi", "perf", "goverment"] {
+        assert_eq!(w.correction_as(Variant::CommonSlips, typed, &d), None, "{typed}: a letter replaced, dropped or added");
+        assert!(w.correction_as(Variant::CommonTypos, typed, &d).is_some(), "{typed}: the wider variant corrects it");
+    }
+}
+
+/// Letters for the n-th filler word, so that fillers are distinct words of the alphabet.
+fn spell(mut n: usize) -> String {
+    let mut s = String::new();
+    loop {
+        s.push((b'a' + (n % 26) as u8) as char);
+        n /= 26;
+        if n == 0 {
+            return s;
+        }
+    }
 }

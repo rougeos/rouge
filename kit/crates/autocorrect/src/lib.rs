@@ -14,6 +14,12 @@
 //!   one; a known word outside the top counts as frequent as the last word of the top;
 //! - and that word is not on the language's never list (words it never corrects into).
 //!
+//! Two variants, off by default, lift the protection of known words for the common misspellings
+//! in print: a known word outside the top whose correction is among the [`COMMON_TOP`] most
+//! frequent words ([`Variant::CommonTypos`]), and the same only when the correction swaps two
+//! neighbouring letters or doubles or undoubles a letter ([`Variant::CommonSlips`]). They are a
+//! dev setting while the owner chooses (T343).
+//!
 //! Where it runs: on the thread that asks, which may be an interface thread. It waits for
 //! nothing: a [`Library`] loads a language's lists on a thread of its own and answers `None`
 //! until they are there, and the dictionary's answer is the caller's, which says `None` when it
@@ -26,9 +32,44 @@ pub use load::{data_dirs, read, Library};
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// How many times as frequent as the next candidate the correction must be.
 pub const RATIO: f64 = 30.0;
+
+/// For [`Variant::CommonTypos`]: how high in the top a known word's correction must rank.
+pub const COMMON_TOP: usize = 1_000;
+
+/// Which form of the rule corrects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    /// The rule as measured and shipped: a known word is never corrected.
+    Measured,
+    /// Also a known word outside the top whose correction ranks in the first [`COMMON_TOP`]
+    /// (`teh`, `thier`, `goverment`): the bench's "A-1000" (docs/proposals/autocorrect.md).
+    CommonTypos,
+    /// [`Self::CommonTypos`], but only a correction that swaps two neighbouring letters (`teh`),
+    /// drops one of a doubled pair (`untill`) or doubles a letter (`adress`): the bench's
+    /// "A-1000-T2".
+    CommonSlips,
+}
+
+static VARIANT: AtomicU8 = AtomicU8::new(0);
+
+/// Dev setting (T343): the variant that corrects in this process, until the owner chooses one.
+/// Set from the canvas; not an interface to write an app against.
+pub fn set_variant(variant: Variant) {
+    VARIANT.store(variant as u8, Ordering::Relaxed);
+}
+
+/// The variant that corrects in this process ([`Variant::Measured`] unless set).
+pub fn variant() -> Variant {
+    match VARIANT.load(Ordering::Relaxed) {
+        1 => Variant::CommonTypos,
+        2 => Variant::CommonSlips,
+        _ => Variant::Measured,
+    }
+}
 
 /// The correction of `word` in a field checked in several languages: `None` when the dictionary
 /// of any of them accepts the word, or when none of them is loaded; else the correction their
@@ -38,6 +79,7 @@ pub const RATIO: f64 = 30.0;
 pub fn correction_in(
     languages: &[&str],
     word: &str,
+    variant: Variant,
     words_of: impl Fn(&str) -> Option<std::sync::Arc<Words>>,
     accepted: impl Fn(&str, &[&str]) -> Option<Vec<bool>>,
 ) -> Option<String> {
@@ -52,7 +94,7 @@ pub fn correction_in(
     let mut found: Option<String> = None;
     for &language in &loaded {
         let Some(words) = words_of(language) else { continue };
-        if let Some(c) = words.correction(word, |asked| accepted(language, asked)) {
+        if let Some(c) = words.correction_as(variant, word, |asked| accepted(language, asked)) {
             match &found {
                 Some(f) if *f != c => return None,
                 _ => found = Some(c),
@@ -72,6 +114,8 @@ pub struct Words {
     alphabet: Vec<char>,
     /// The top words with their counts per billion.
     top: HashMap<Box<str>, f64>,
+    /// The first [`COMMON_TOP`] words of the top.
+    common: HashSet<Box<str>>,
     /// The count of the last word of the top: what a known word outside it counts as.
     ceiling: f64,
     /// The other known words, sorted, one after another; `starts` holds where each begins.
@@ -112,12 +156,16 @@ impl Words {
         }
 
         let mut top = HashMap::with_capacity(top_len);
+        let mut common = HashSet::with_capacity(COMMON_TOP);
         let mut ceiling = f64::INFINITY;
-        for _ in 0..top_len {
+        for i in 0..top_len {
             let line = lines.next().ok_or("the file ends inside the top")?;
             let (w, n) = line.split_once('\t').ok_or_else(|| format!("a top line without a count: {line:?}"))?;
             let n: f64 = n.parse().map_err(|_| format!("a count that is not a number: {line:?}"))?;
             ceiling = ceiling.min(n);
+            if i < COMMON_TOP {
+                common.insert(Box::from(w));
+            }
             top.insert(Box::from(w), n);
         }
         if top.len() != top_len {
@@ -151,7 +199,7 @@ impl Words {
         }
 
         let never = never.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(Box::from).collect();
-        Ok(Words { language, alphabet, top, ceiling, known, starts, never })
+        Ok(Words { language, alphabet, top, common, ceiling, known, starts, never })
     }
 
     /// The language the lists are of (`en`).
@@ -207,7 +255,18 @@ impl Words {
     /// the candidates, and says for each whether the user's dictionary of this language accepts
     /// it (learned words included), or `None` when it does not know: then nothing is corrected.
     pub fn correction(&self, word: &str, accepted: impl FnOnce(&[&str]) -> Option<Vec<bool>>) -> Option<String> {
-        if !self.is_correctable(word) || self.is_known(word) {
+        self.correction_as(Variant::Measured, word, accepted)
+    }
+
+    /// [`Self::correction`] by a variant of the rule.
+    pub fn correction_as(&self, variant: Variant, word: &str, accepted: impl FnOnce(&[&str]) -> Option<Vec<bool>>) -> Option<String> {
+        if !self.is_correctable(word) {
+            return None;
+        }
+        // A known word: never in the measured rule; for common typos, only outside the top, and
+        // then only into one of the first words.
+        let lifted = self.is_known(word);
+        if lifted && (variant == Variant::Measured || self.top.contains_key(word)) {
             return None;
         }
         let candidates = self.candidates(word);
@@ -230,6 +289,9 @@ impl Words {
         found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(a.1)));
         let (best, chosen) = *found.first()?;
         if !self.top.contains_key(chosen) || self.never.contains(chosen) {
+            return None;
+        }
+        if lifted && (!self.common.contains(chosen) || (variant == Variant::CommonSlips && !is_swap_or_doubling(word, chosen))) {
             return None;
         }
         if found.get(1).is_some_and(|&(next, _)| best < RATIO * next) {
@@ -282,5 +344,29 @@ impl Words {
         let mut out: Vec<String> = out.into_iter().collect();
         out.sort();
         out
+    }
+}
+
+/// Whether `to` is `from` with two neighbouring letters swapped, one of a doubled pair dropped,
+/// or a letter doubled.
+fn is_swap_or_doubling(from: &str, to: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (from.chars().collect(), to.chars().collect());
+    // `long` with its letter at `i` taken out is `short`, and that letter doubles a neighbour.
+    let undoubled = |long: &[char], short: &[char]| {
+        (0..long.len()).any(|i| {
+            long[..i] == short[..i]
+                && long[i + 1..] == short[i..]
+                && ((i > 0 && long[i - 1] == long[i]) || long.get(i + 1) == Some(&long[i]))
+        })
+    };
+    if a.len() == b.len() {
+        let differ: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+        differ.len() == 2 && differ[1] == differ[0] + 1 && a[differ[0]] == b[differ[1]] && a[differ[1]] == b[differ[0]]
+    } else if a.len() == b.len() + 1 {
+        undoubled(&a, &b)
+    } else if b.len() == a.len() + 1 {
+        undoubled(&b, &a)
+    } else {
+        false
     }
 }

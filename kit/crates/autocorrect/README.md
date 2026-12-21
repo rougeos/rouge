@@ -27,6 +27,14 @@ slips 1,811 / 35 against 1,853 / 41, changes on news text 24 against 28 and on w
 against 87; German slips 1,643 / 31 against 1,687 / 33, news 34 against 40. A little less
 corrected, fewer wrong changes.
 
+Two variants lift the protection of known words for the misspellings common in print (`teh`,
+`untill`), while the owner chooses (T343): `Variant::CommonSlips` (a swap or a doubled letter,
+into one of the first 1,000 words) and `Variant::CommonTypos` (any edit, into one of the first
+1,000). They are off by default and set for the process by a dev setting (`set_variant`, from the
+canvas); their measurement is in docs/proposals/autocorrect.md, section 2.7, and their floors in
+`tests/floors.rs`. In a field checked in several languages, `correction_in` corrects only when no
+language's dictionary accepts the word and the languages' rules agree.
+
 ## Where it runs, and what it waits for
 
 On the thread that asks, which may be the interface thread. A correction takes a few hundred
