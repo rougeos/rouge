@@ -404,6 +404,7 @@ def main():
             r["app_read"] = {k: after[k] - before[k] for k in after}
             r["seconds"] = round(time.time() - t0, 1)
             r["load"] = loadavg()
+            r["shown"] = (find(a.tree(), "tasks-details-title") or {}).get("label")
             out[case] = r
             print(json.dumps({case: r}), flush=True)
             time.sleep(1.0)
