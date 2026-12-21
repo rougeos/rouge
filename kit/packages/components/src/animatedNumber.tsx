@@ -1,0 +1,139 @@
+// AnimatedNumber: a number whose changed digits roll when its value changes, the rest staying
+// still, as SwiftUI's numeric text transition does (kit/docs/proposals/controls-inventory.md, "The
+// animated number, in full"; D201: the one lively piece agreed, an exception to the rule of no
+// motion for its changes only).
+//
+// How it is built. The formatted text is split into cells (number-cells.ts): the text before the
+// first digit and after the last stay whole, and each character between is a text element of its
+// own, keyed by its place counted from the end and, for a digit, by the digit. A digit that
+// changes is a new element: the old one is removed and leaves on a roll (`exit-children-roll-*`
+// on the row, which says how the children a change removes leave, since only that change knows
+// its direction), the new one enters on the roll of the same direction (`enter-roll-*`), and a
+// digit that did not change keeps its element and does not move. The row clips to its line, so
+// a rolling digit is seen only inside it. Places move on a spring: when a digit's width changes
+// (proportional figures) or the count of digits does, the digits slide to their new places and
+// the row's width follows on the same spring, and so does whatever sits beside it in the same
+// row (the core's layout flow). The first render, and a hot reload, draw the value at rest: a
+// digit enters on a roll only when a change made it. Under reduced motion the renderer drops the
+// travel and keeps a short fade (kit/docs/backend.md).
+//
+// The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
+// owner to judge in the canvas.
+import { useLayoutEffect, useRef, type FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { Row } from "./row.tsx";
+import { formatNumber, numberCells, rollOf, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
+
+//
+// Props.
+//
+
+export interface AnimatedNumberProps {
+  /** The number shown. */
+  readonly value: number;
+  /** How it is written (number-cells.ts); a plain grouped integer when absent. */
+  readonly format?: AnimatedNumberFormat;
+  /** The locale its digits and separators follow; the system's when absent. */
+  readonly locale?: string;
+  /** Which way changed digits roll; by the value when absent (up as it grows). */
+  readonly direction?: RollDirection;
+  /** Every digit as wide as the others (tabular figures), so that the text does not shift as
+   *  digits change: for a clock or a countdown. Off, a change of width slides its neighbors. */
+  readonly hasSteadyWidth?: boolean;
+  /** Announce each change to assistive technology, as a status. Off by default: a countdown
+   *  would speak every second. Either way it is read as one value, never digit by digit. */
+  readonly isLive?: boolean;
+  /** The text's size, ink and weight, as Text's; inherited from the text around it when absent. */
+  readonly size?: "xs" | "sm" | "base" | "lg" | "xl";
+  readonly tone?: "primary" | "secondary" | "tertiary" | "danger";
+  readonly weight?: "normal" | "medium" | "semibold";
+  readonly testID?: string;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Row)`
+  shrink-0
+  overflow-hidden
+  spring-settle
+
+  ${{
+    roll: {
+      up: `exit-children-roll-up`,
+      down: `exit-children-roll-down`,
+    },
+    steady: `tabular-nums`,
+    size: {
+      xs: `text-xs`,
+      sm: `text-sm`,
+      base: `text-base`,
+      lg: `text-lg`,
+      xl: `text-xl`,
+    },
+    tone: {
+      primary: `text-primary`,
+      secondary: `text-secondary`,
+      tertiary: `text-tertiary`,
+      danger: `text-danger`,
+    },
+    weight: {
+      normal: `font-normal`,
+      medium: `font-medium`,
+      semibold: `font-semibold`,
+    },
+  }}
+`;
+
+const Digit = tiwi.text`
+  shrink-0
+  spring-settle
+
+  ${{
+    enter: {
+      up: `enter-roll-up`,
+      down: `enter-roll-down`,
+    },
+  }}
+`;
+
+// A separator, a sign, a unit: never rolls in; slides with the row. (One at the front that goes
+// with a digit, as the comma of 1,000 going to 999, leaves on the roll with it.)
+const Mark = tiwi.text`
+  shrink-0
+`;
+
+//
+// Component.
+//
+
+export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
+  const { value, format = { kind: "number" }, locale, direction = "byValue", hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const text = formatNumber(value, format, locale);
+  const cells = numberCells(text);
+  // What was last drawn, and how each digit drawn then entered: read here, written once the
+  // change is committed, so a render React throws away changes nothing.
+  const drawn = useRef<{ value: number; text: string; roll: "up" | "down"; enters: Map<string, "up" | "down" | undefined> } | undefined>(undefined);
+  const last = drawn.current;
+  const roll = !last ? "up" : last.text === text ? last.roll : rollOf(last.value, value, direction);
+  const digitKey = (key: string, digit: string) => `${key}:${digit}`;
+  // A digit made by a change rolls in; one drawn in the first render appears at rest, and a digit
+  // that stays keeps the entrance it was made with (changing it would touch a running roll).
+  const enters = new Map(cells.filter((c) => c.isDigit).map((c) => {
+    const key = digitKey(c.key, c.text);
+    return [key, last ? (last.enters.has(key) ? last.enters.get(key) : roll) : undefined] as const;
+  }));
+
+  useLayoutEffect(() => {
+    drawn.current = { value, text, roll, enters };
+  });
+
+  return (
+    <Layout $roll={roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+      {cells.map((c) => (c.isDigit
+        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} role="none" testID={testID && `${testID}-${c.key}-${c.text}`}>{c.text}</Digit>
+        : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
+    </Layout>
+  );
+};
