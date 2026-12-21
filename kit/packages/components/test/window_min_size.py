@@ -1,14 +1,19 @@
 """A window's smallest size (T350), under the headless session's compositor (sway, which floats
-every window and keeps a floating window within its client's stated minimum when it resizes it).
-The window of test/app/shell.tsx, started as `kit-react start` starts any app, from a folder whose
-package.json declares a minimum or none:
+every window). The window of test/app/shell.tsx, started as `kit-react start` starts any app, from a
+folder whose package.json declares a minimum or none, then made smaller by a user's resize: the
+logo key held and the pointer dragged from near its bottom-right corner up and left by 300 by 250
+(sway's floating modifier, with the left button resizing), which sway holds to the minimum the
+window states:
 
 - none declared, asking for 400 by 300 (below kit's default minimum, 420 by 400): it opens at
-  400 by 300, and a resize to 200 by 150 leaves it at 400 by 300: the default is lowered to what
-  the window asked for, on each axis;
-- none declared, asking for 600 by 500: a resize to 200 by 150 stops at the default, 420 by 400;
-- `"minSize": [360, 280]` declared, asking for 400 by 300: a resize to 200 by 150 stops at 360 by
-  280, the declared size, whatever kit's default is.
+  400 by 300, and the resize leaves it at 400 by 300: the default is lowered to what the window
+  asked for, on each axis;
+- none declared, asking for 600 by 500: the resize stops at the default, 420 by 400;
+- `"minSize": [360, 280]` declared, asking for 400 by 300: the resize stops at 360 by 280, the
+  declared size, whatever kit's default is.
+
+A compositor's own command (sway's `resize set`) is not held by any client's minimum, and kit has
+no call by which an app resizes its own window, so neither is checked here.
 
 Sizes are the compositor's, in points. Linux, in the headless session:
 
@@ -21,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, RUN, window_rect  # noqa: E402
+from kitapp import App, RUN, pointer, window_rect  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -55,6 +60,27 @@ def settle(pid, timeout=3):
     return last
 
 
+def user_resize(pid):
+    """A user's resize: the logo key held while the pointer drags from near the window's
+    bottom-right corner up and left by 300 by 250, in steps."""
+    subprocess.run(["swaymsg", "floating_modifier Mod4 inverse"], capture_output=True, timeout=5)
+    r = window_rect(pid)
+    x, y = r["x"] + r["width"] - 20, r["y"] + r["height"] - 20
+    held = subprocess.Popen(["wtype", "-M", "logo", "-s", "2500", "-m", "logo"])
+    try:
+        time.sleep(0.4)
+        pointer("move", x, y)
+        time.sleep(0.2)
+        pointer("down")
+        time.sleep(0.2)
+        for i in range(1, 11):
+            pointer("move", x - 30 * i, y - 25 * i)
+            time.sleep(0.05)
+        pointer("up")
+    finally:
+        held.wait(timeout=10)
+
+
 def case(name, asked, kit, want_open, want_resized):
     w = None
     try:
@@ -62,10 +88,10 @@ def case(name, asked, kit, want_open, want_resized):
                 env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": "io.rouge.MinSizeTest"})
         w.wait_first_frame(60)
         opened = settle(w.p.pid)
-        subprocess.run(["swaymsg", "[pid=%d] resize set 200 150" % w.p.pid], capture_output=True, timeout=5)
+        user_resize(w.p.pid)
         resized = settle(w.p.pid)
         ok = opened == want_open and resized == want_resized
-        check("window.min-size." + name, ok, {"asked": asked, "opened": opened, "after resize to 200x150": resized,
+        check("window.min-size." + name, ok, {"asked": asked, "opened": opened, "after a user resize": resized,
                                               "want": {"opened": want_open, "resized": want_resized}})
     except Exception as e:
         check("window.min-size." + name, False, {"error": str(e)[:800]})
@@ -78,6 +104,7 @@ def main():
     case("small", (400, 300), {"id": "io.rouge.MinSizeTest"}, (400, 300), (400, 300))
     case("default", (600, 500), {"id": "io.rouge.MinSizeTest"}, (600, 500), (420, 400))
     case("declared", (400, 300), {"id": "io.rouge.MinSizeTest", "minSize": [360, 280]}, (400, 300), (360, 280))
+    subprocess.run(["swaymsg", "floating_modifier none"], capture_output=True, timeout=5)
     return len(failures)
 
 
