@@ -3944,14 +3944,19 @@ def scales(renderer, target, work):
             n += 1
         check(n == 2 and rows and close(pixel(rows, x, y), BLUE),
               f"{name}: a frame's pieces are asked at 2: the bar's 1 pt line is {n} device pixels, then the window (scale 2, frame line)")
-        # The pointer lands where it is drawn.
+        # The pointer lands where it is drawn. A painter runs here, so the
+        # cursor is ours (T312): the test painter's stand-in for "default",
+        # its hot spot one white pixel, its name's color below and right,
+        # nothing of it above and left. Without a painter it would be the
+        # built-in arrow, black at its tip (p3-A2 and cursors check that).
         px, py = w["x"] + 37, w["y"] + 21
         q(ctl, {"cmd": "test_motion", "x": px, "y": py})
         at = pr("pointer")
-        rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, 2 * px, 2 * py) == BLACK and r, 3) or pic(ctl)
+        rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, 2 * px, 2 * py) == WHITE and r, 3) or pic(ctl)
         drawn = (pixel(rows, 2 * px, 2 * py), pixel(rows, 2 * px + 1, 2 * py + 1), pixel(rows, 2 * px + 2, 2 * py + 4), pixel(rows, 2 * px - 1, 2 * py - 1)) if rows else None
-        check(at.endswith("at 37 21") and drawn == (BLACK, BLACK, WHITE, BLUE),
-              f"{name}: at 2, the pointer at ({px}, {py}) points is at (37, 21) in the window ({at}) and its arrow's tip is drawn at ({2 * px}, {2 * py}), 2 pixels a point: {drawn} (scale 2, pointer)")
+        ours = tuple(cursor_color("default"))
+        check(at.endswith("at 37 21") and drawn and drawn[0] == WHITE and all(close(d, ours, 3) for d in drawn[1:3]) and close(drawn[3], BLUE),
+              f"{name}: at 2, the pointer at ({px}, {py}) points is at (37, 21) in the window ({at}) and our cursor's hot spot is drawn at ({2 * px}, {2 * py}), 2 pixels a point: {drawn}, ours {ours} (scale 2, pointer)")
         pr.close()
         probes.remove(pr)
         # What a client may send about scale, at 2: a buffer its scale
