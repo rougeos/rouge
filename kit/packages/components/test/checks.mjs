@@ -474,7 +474,10 @@ export function checkFolder(dir) {
             row.label = c;
             if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
-        } else if (n.role === "slider") {
+        } else if (n.role === "slider" && box[3] < 30) {
+          // The library's slider: a 4 pt track under a knob, never 30 pt tall. A taller slider is
+          // a level bar drawn as one thick track with no knob of the library's (the Control
+          // Center's brightness and volume, T203), not held to these.
           const c = sliderCentring(pic, box, under);
           if (c) {
             row.track = c;
