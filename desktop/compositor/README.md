@@ -63,10 +63,13 @@ shares no build with the renderer.
     ways. Smithay's layer map rounds the same size to the nearest (638), so a layer anchored to all
     edges leaves a strip of 1 to 3 pixels at the right at such a scale; to fix with the layer map, not
     here (the check prints it).
-  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: at a whole
-    scale by repeating its pixels (each becomes an exact block: sharp-edged, and nothing is gained
-    by smoothing a pixel that maps to a whole block), at a fractional one smoothed (linear). A
-    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
+  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: by repeating
+    its pixels when every surface shown is enlarged by a whole number (each pixel becomes an exact
+    block: sharp-edged, and nothing is gained by smoothing a pixel that maps to a whole block),
+    else smoothed (linear): at a fractional scale, a buffer at 2 on a screen at 3, a viewport that
+    enlarges (a video). The renderer takes one filter a frame at our pin, so it is chosen from all
+    the surfaces shown, smoothed if any needs it. A buffer drawn for the exact scale (its buffer
+    scale, or a viewport) is shown one for one.
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the
@@ -76,9 +79,14 @@ shares no build with the renderer.
     - *Exact* (the default; the proposal's (d) with (e1)): every surface is told the exact scale
       (`wp_fractional_scale_v1`) and the scene is composed at it. A client that draws at it is shown
       one for one; one that knows only whole scales is told the next whole number and shrunk. Our
-      frame's pieces are asked at the exact scale. A window's place and size are rounded to pixels
-      each on its own (Smithay's rule), so at 1.5 neighbours never leave a gap (at most they overlap
-      by a pixel); at 1.25 and 1.75 the check looks for gaps in the frame.
+      frame's pieces are asked at the exact scale. A window's content is placed at its surface
+      origin rounded to a pixel, and is as many pixels as its buffer (Smithay's rule). Every part of
+      the window's frame (its bar's pieces, the line, its shadow, its corners, the cuts of its
+      surfaces, its dark layer) is placed by one rule from that same pixel, each edge from its
+      distance in points to the origin (`frames::snap`), so the bar meets the content and its
+      pieces meet each other, and the window is the same picture wherever it sits (T352). Two
+      windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
+      pixels would close that, and needs the client to be told a place in fractions of a point.
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
@@ -999,7 +1007,12 @@ limit, and exact for real when its picture cannot be made when drawing, the clie
 in the shrink way over the bound is drawn exact and says why; popups dismissed at a change; the
 pointer at the far corner keeps its pixel; a framed popup at 1.375 starts at the pixel of its
 place; at 361/120 a fullscreen window reaches the right and bottom edges in the shrink way (a
-background layer's strip is printed as NOTE). Then `scale_cost` prints, without judging it,
+background layer's strip is printed as NOTE). Then what that reading left (`scale_follow`, T352):
+in the shrink way at 1.5 a window opened after the switch is told 2; a framed window moved a point
+at a time at 1.25, 1.5 and 1.75 (and at 1 and 2, the control) is the same picture shifted by whole
+pixels, its bar's line exactly over its content's columns and the content's first row and column
+shown; a buffer at 2 on a screen at 3 is enlarged smoothed, and one at 1 alone at 3 sharp, each
+pixel a 3x3 block. Then `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile

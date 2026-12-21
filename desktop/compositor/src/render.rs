@@ -16,7 +16,7 @@ use smithay::{
         renderer::{
             Bind, ContextId, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
-            utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
+            utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions, RendererSurfaceStateUserData},
             gles::{GlesRenderer, GlesTexture},
             pixman::{PixmanRenderer, PixmanTexture},
             element::{
@@ -70,6 +70,11 @@ smithay::backend::renderer::element::render_elements! {
     Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
+    /// A framed window's parts, on the pixels its one rule gives them
+    /// (frames.rs, `snap`).
+    Snapped=Snapped<MemoryRenderBufferRenderElement<R>>,
+    /// A framed window's dark layer and backdrop, the same way.
+    SnappedSolid=Snapped<SolidColorRenderElement>,
     /// The shrink way's picture, composed at the next whole scale (scale.rs).
     Shrunk=ShrunkElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
@@ -210,22 +215,63 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    filters(r, s.scale);
+    filters(r, s.scale.fract() == 0.0 && whole_enlargements(s, s.scale));
     let mut out = cursor(r, s, s.scale);
     out.extend(content(r, s, s.scale));
     out
 }
 
 /// A buffer drawn at a lower scale than the one composed at is enlarged:
-/// at a whole scale by repeating its pixels (each becomes an exact block,
-/// so it stays sharp-edged and nothing is gained by smoothing), at a
-/// fractional one smoothed (a pixel cannot become a block of 1.5).
+/// by repeating its pixels when every surface shown is enlarged by a whole
+/// number (each pixel becomes an exact block, so it stays sharp-edged and
+/// nothing is gained by smoothing), else smoothed (a pixel cannot become a
+/// block of 1.5: a buffer at 2 on a screen at 3, any buffer at a
+/// fractional scale, a viewport's enlargement). The renderer takes one
+/// filter for a whole frame at our pin (its frames read it from the
+/// renderer, which they do not expose), so it is chosen from every surface
+/// shown, smoothed if any needs it (T352, C2 a of the outside reading).
 /// Shrinking is always smoothed, linear (scale.rs; the proposal, section 6).
-fn filters<R: Renderer>(r: &mut R, scale: f64) {
-    let up = if scale.fract() == 0.0 { TextureFilter::Nearest } else { TextureFilter::Linear };
+fn filters<R: Renderer>(r: &mut R, sharp: bool) {
+    let up = if sharp { TextureFilter::Nearest } else { TextureFilter::Linear };
     if let Err(e) = r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         tracing::warn!("the renderer's filter: {e:?}");
     }
+}
+
+/// Whether every client surface shown is enlarged, if at all, by a whole
+/// number at this scale: its buffer scale divides the scale, and no
+/// viewport enlarges it by more than a pixel of rounding (a fractional
+/// client's buffer is shown one for one; a video's, enlarged, is not).
+fn whole_enlargements(s: &SceneInput<'_>, scale: f64) -> bool {
+    let mut whole = true;
+    let mut look = |_: &WlSurface, d: &SurfaceData| {
+        if !whole {
+            return;
+        }
+        let Some(st) = d.data_map.get::<RendererSurfaceStateUserData>() else { return };
+        let Ok(st) = st.lock() else { return };
+        let (Some(size), Some(view)) = (st.buffer_size(), st.view()) else { return };
+        let bs = st.buffer_scale().max(1) as f64;
+        if view.dst == size {
+            let k = scale / bs;
+            whole = k <= 1.0 || k.fract() == 0.0;
+        } else {
+            let (bw, bh) = (size.w.max(1) as f64 * bs, size.h.max(1) as f64 * bs);
+            whole = view.dst.w as f64 * scale <= bw + 1.0 && view.dst.h as f64 * scale <= bh + 1.0;
+        }
+    };
+    for w in s.space.elements() {
+        w.with_surfaces(&mut look);
+    }
+    for l in layer_map_for_output(s.output).layers() {
+        l.with_surfaces(&mut look);
+    }
+    if let CursorImageStatus::Surface(c) = s.cursor
+        && cursor_surface_ok(c)
+    {
+        each_in_cursor_tree(c, &mut look);
+    }
+    whole
 }
 
 /// The shrink way's picture, kept between frames with its own damage
@@ -429,6 +475,78 @@ where
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
         RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache)
+    }
+}
+
+/// An element drawn on the pixels a window's one rule gives it (frames.rs,
+/// `snap`), which may be a pixel more or less than Smithay's own rounding
+/// of its size: it is drawn into them (a piece read one for one is cut to
+/// them by its source, decorations.rs). Its damage is its own when the
+/// sizes agree, else the whole of it when it has any; it claims no opaque
+/// region then.
+pub struct Snapped<E> {
+    inner: E,
+    geo: Rectangle<i32, Physical>,
+}
+
+impl<E: Element> Element for Snapped<E> {
+    fn id(&self) -> &Id {
+        self.inner.id()
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.inner.current_commit()
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoords> {
+        self.inner.src()
+    }
+
+    fn transform(&self) -> Transform {
+        self.inner.transform()
+    }
+
+    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        self.geo
+    }
+
+    fn location(&self, _scale: Scale<f64>) -> Point<i32, Physical> {
+        self.geo.loc
+    }
+
+    fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
+        let d = self.inner.damage_since(scale, commit);
+        if self.inner.geometry(scale).size == self.geo.size || d.is_empty() {
+            d
+        } else {
+            DamageSet::from_slice(&[Rectangle::from_size(self.geo.size)])
+        }
+    }
+
+    fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        if self.inner.geometry(scale).size == self.geo.size { self.inner.opaque_regions(scale) } else { OpaqueRegions::default() }
+    }
+
+    fn alpha(&self) -> f32 {
+        self.inner.alpha()
+    }
+
+    fn kind(&self) -> Kind {
+        self.inner.kind()
+    }
+}
+
+impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Snapped<E> {
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), R::Error> {
+        self.inner.draw(frame, src, dst, damage, opaque_regions, cache)
     }
 }
 
@@ -749,11 +867,21 @@ fn window_framed<R>(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );
     }
+    // Every part of the window on the pixels the one rule gives it, from
+    // its surfaces' origin (frames.rs, `snap`; T352).
+    let anchor = rel + origin;
+    let placed = |at: Rectangle<i32, Logical>| {
+        let p = crate::frames::snap(anchor, at, scale);
+        Rectangle::new(render_loc + p.loc, p.size)
+    };
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
         for (buf, src, at) in slices {
-            let loc = (at.loc - origin).to_f64().to_physical(scale);
-            match MemoryRenderBufferRenderElement::from_buffer(r, loc, buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Memory(e)),
+            let geo = placed(*at);
+            if geo.is_empty() {
+                continue;
+            }
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
@@ -764,8 +892,8 @@ fn window_framed<R>(
     }
     memory(r, out, &f.corners);
     for (at, buf) in &f.dim {
-        let loc = (at.loc - origin).to_physical_precise_round(scale);
-        out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, loc, scale, 1.0, Kind::Unspecified)));
+        let geo = placed(*at);
+        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
     let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
@@ -784,14 +912,14 @@ fn window_framed<R>(
         // The elements are not Clone: the tree is taken once a rectangle
         // (each element only refers to its surface's texture).
         for b in &cuts {
-            let rect = Rectangle::new(b.loc - origin, b.size).to_physical_precise_round(scale);
+            let rect = placed(*b);
             out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
         }
     }
     memory(r, out, &f.shadow);
     if let Some((at, buf)) = &f.backdrop {
-        let loc = (at.loc - origin).to_physical_precise_round(scale);
-        out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, loc, scale, 1.0, Kind::Unspecified)));
+        let geo = placed(*at);
+        out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
 }
 

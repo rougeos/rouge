@@ -1996,7 +1996,10 @@ impl XdgDecorationHandler for Comp {
 
 impl FractionalScaleHandler for Comp {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let scale = self.output.current_scale().fractional_scale();
+        // The scale the surface is drawn at: the output's, or in the shrink
+        // way the whole number composed at, as the surfaces already there
+        // are told (scale.rs; T352).
+        let scale = self.draw_scale();
         with_states(&surface, |states| {
             with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));
         });

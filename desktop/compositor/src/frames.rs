@@ -41,7 +41,7 @@ use smithay::{
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     backend::renderer::element::solid::SolidColorBuffer,
-    utils::{Logical, Point, Rectangle, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Transform},
     wayland::shm::with_buffer_contents,
 };
 
@@ -74,6 +74,23 @@ pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> O
 /// One picture to draw: a buffer, the part of it (in its pixels), and
 /// where (logical).
 pub type Slice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Logical>);
+
+/// Where a rectangle of a window's (`r`, logical, absolute) lands in
+/// pixels, from the pixel of the window's surface origin (`anchor`): each
+/// edge is its distance from the origin times the scale, rounded. Every
+/// part of a window (its bar's pieces, its shadow, its corners, the cuts of
+/// its surfaces, its dark layer) is placed by this one rule, and so is its
+/// content, which Smithay places at the origin's pixel plus its own size
+/// rounded: so two parts that share an edge in points share it in pixels,
+/// and the bar meets the content, at any scale and wherever the window sits
+/// (T352, C1 of the outside reading). Summed in i64; a float's cast to i32
+/// saturates.
+pub fn snap(anchor: Point<i32, Logical>, r: Rectangle<i32, Logical>, scale: f64) -> Rectangle<i32, Physical> {
+    let e = |v: i64, a: i32| ((v - a as i64) as f64 * scale).round() as i32;
+    let (x0, y0) = (e(r.loc.x as i64, anchor.x), e(r.loc.y as i64, anchor.y));
+    let (x1, y1) = (e(r.loc.x as i64 + r.size.w as i64, anchor.x), e(r.loc.y as i64 + r.size.h as i64, anchor.y));
+    Rectangle::new((x0, y0).into(), (x1.saturating_sub(x0).max(0), y1.saturating_sub(y0).max(0)).into())
+}
 
 /// What a window's frame draws this frame.
 #[derive(Default, Clone)]

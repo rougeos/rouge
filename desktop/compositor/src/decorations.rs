@@ -496,13 +496,15 @@ impl Comp {
         let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
         // A piece is asked at its size in points times the scale, rounded
-        // up, and read one for one: its place on the output covers the
-        // pixels from its first edge rounded to its last edge rounded (as
-        // the window's content is placed), which is that size or a pixel
-        // less, and the pixel less is left out of its source (the side away
-        // from the frame's line), never squeezed into it (T292).
+        // up, and read one for one: its place covers the pixels the
+        // window's one rule gives it (frames.rs, `snap`: each edge from the
+        // window's surface origin, as the renderer places it), which is
+        // that size or a pixel less, and the pixel less is left out of its
+        // source (the side away from the frame's line), never squeezed
+        // into it (T292; from the surface origin, not the output's, since
+        // T352: the same pixels wherever the window sits).
         let px = |v: i32| (v as f64 * scale).ceil().max(1.0) as u32;
-        let origin = self.output_rect().loc;
+        let origin = content.loc - crate::shape::geometry(w).loc + self.mode_offset(w);
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         let bar = bar_rect(content);
         let id = win_id(w);
@@ -610,7 +612,8 @@ impl Comp {
 
 /// How many of a piece's `max` pixels are read for its place: the pixels
 /// from its first edge rounded to its last edge rounded (`a`: its first
-/// edge from the output's, `n`: its length, in points), within 1 and `max`
+/// edge from the window's surface origin, `n`: its length, in points; as
+/// frames.rs `snap` places it), within 1 and `max`
 /// (1 when `max` is 0). Summed in i64 (A1 of the outside review: the
 /// numbers are the compositor's, bounded well inside an i32 by
 /// `shape::sane_rect` and its placing, and `max` is never 0 as `Key::new`
@@ -624,6 +627,26 @@ fn piece_span(a: i32, n: i32, scale: f64, max: u32) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::piece_span;
+
+    /// C2 (b) of the outside reading (T352): a piece is read for exactly the
+    /// pixels it is placed on, and the same ones wherever its window sits.
+    #[test]
+    fn piece_read_as_placed() {
+        use smithay::utils::Rectangle;
+        for scale in [1.0, 1.25, 1.5, 5.0 / 3.0, 1.75, 2.0, 3.0] {
+            for x in 0..8 {
+                for (off, n) in [(0, 12), (12, 177), (189, 12), (63, 75), (3, 1)] {
+                    let anchor = (x, 5).into();
+                    let at = Rectangle::new((x + off, 5 - 28).into(), (n, 28).into());
+                    let placed = crate::frames::snap(anchor, at, scale);
+                    let max = (n as f64 * scale).ceil() as u32;
+                    assert_eq!(piece_span(off, n, scale, max), placed.size.w as f64, "{scale} at {x}: {off} {n}");
+                    assert_eq!(piece_span(-28, 28, scale, 999), placed.size.h as f64);
+                    assert_eq!(placed, crate::frames::snap((0, 5).into(), Rectangle::new((off, 5 - 28).into(), (n, 28).into()), scale));
+                }
+            }
+        }
+    }
 
     /// A1 of the outside reading: no overflow and no panic for any edge
     /// or length, nor for a piece of no pixels.
