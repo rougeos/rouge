@@ -12,8 +12,8 @@ try {
     await c.open("Control sizes", { scale });
     for (let k = 0; k < 1; k++) {
       const tree = await c.tree();
-      const lay = await c.request("layout").catch((e) => ({ error: e.message }));
-      console.log(`scale ${scale} layout`, JSON.stringify(lay).slice(0, 400));
+      const lay = { stage: await c.request("stage").catch((e) => e.message), status: await c.request("status").catch((e) => e.message) };
+      console.log(`scale ${scale} layout`, JSON.stringify(lay).slice(0, 1200));
       for (const id of ids) {
         try { const f = await c.find(`#${id}`); console.log(`scale ${scale} ${id}`, JSON.stringify(f).slice(0, 260)); }
         catch (e) { console.log(`scale ${scale} ${id} find error`, e.message); }
@@ -22,6 +22,7 @@ try {
     }
   }
 } finally {
+  try { (await import("node:fs")).copyFileSync(join(rec.dir, "canvas.log"), "/tmp/canvas.log"); } catch (e) { console.log("no log", e.message); }
   c.close();
   await stopHeadless(rec);
 }
