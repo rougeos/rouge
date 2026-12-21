@@ -86,6 +86,9 @@ How a component is written, in `kit/` and in every app built on it (owner, 2026-
 - No spreading of props. No exported pieces of a component's styling. Parts are standalone prefixed exports (`DialogTitle`), never static properties.
 - One component a file, the file named after it in lower camel case (`iconButton.tsx` exports `IconButton`). No helper, wrapper or file that is used once.
 - Rust follows the same three parts, with `tiwi!` as its style section.
+- An app's logic (data, live queries, writes, commands, the state of a request) is in controller hooks, `export const useName = controller(function useName(…) { … })` in `useName.ts` beside its component; components keep the UI logic (owner, 2026-12-21, D209: "let's also keep the idea of having the business logic in hooks that can be mocked, like in [the reference app]"). Rules and template: [kit/docs/app-structure.md](kit/docs/app-structure.md).
+- A canvas entry shows a whole screen over fake data by wrapping it in `<Fakes fakes={[fake(useName, …)]}>`; every component stays the app's own.
+- New component and app code is reviewed against [kit/docs/review-checklist.md](kit/docs/review-checklist.md).
 
 ## The owner's machine
 

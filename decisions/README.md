@@ -247,6 +247,7 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md) | Between 1x and 2x, apps that can draw at any scale draw at the exact scale, and a 1 pt line is the nearest whole number of device pixels (both as trials) | decided | 2026-12-21 |
 | [D206](D206-drags-follow-the-pointer-with-declared-constraints.md) | A dragged element may follow the pointer on the interface thread, within constraints the app declares; code on that thread to be studied first | decided | 2026-12-21 |
 | [D208](D208-display-scales-offered-default-and-x11-switch.md) | The display scales offered, the default from the screen's density, and a per-app switch for X11 apps; exact drawing and drawing at 2 and shrinking are both kept to compare | decided | 2026-12-21 |
+| [D209](D209-an-apps-logic-lives-in-controller-hooks.md) | An app's logic lives in controller hooks that the canvas can replace with fakes, keeping all of the interface's logic | decided | 2026-12-21 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
