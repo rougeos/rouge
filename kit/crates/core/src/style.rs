@@ -144,6 +144,33 @@ pub struct Style {
     /// How far before each edge the fade ends, clear from there to the edge, in points.
     pub fade_inset_s: Option<f32>,
     pub fade_inset_e: Option<f32>,
+    // The edge fade of any element (`edge-fade-*`; T315): what it contains fades to transparent
+    // toward an edge, as a soft clip. Sides are logical: s and e the start and end, t and b the
+    // top and bottom.
+    /// `true`: the lengths below apply; `false` (`edge-fade-none`): no edge fade.
+    pub edge_fade: Option<bool>,
+    /// The fade's length at each side, in points.
+    pub edge_fade_s: Option<f32>,
+    pub edge_fade_e: Option<f32>,
+    pub edge_fade_t: Option<f32>,
+    pub edge_fade_b: Option<f32>,
+    /// How far in from each side the clip and its fade end, clear between, in points.
+    pub edge_fade_inset_s: Option<f32>,
+    pub edge_fade_inset_e: Option<f32>,
+    pub edge_fade_inset_t: Option<f32>,
+    pub edge_fade_inset_b: Option<f32>,
+    /// The band of the other axis a side's fade and inset apply to, in points; elsewhere along
+    /// that side the element clips hard at its box.
+    pub edge_fade_band_s: Option<f32>,
+    pub edge_fade_band_e: Option<f32>,
+    pub edge_fade_band_t: Option<f32>,
+    pub edge_fade_band_b: Option<f32>,
+    /// Where each band is measured from: `"t"` or `"b"` for the start and end sides, `"s"` or
+    /// `"e"` for the top and bottom; without it, the other axis's start.
+    pub edge_fade_band_from_s: Option<String>,
+    pub edge_fade_band_from_e: Option<String>,
+    pub edge_fade_band_from_t: Option<String>,
+    pub edge_fade_band_from_b: Option<String>,
     // Text (inherited by descendants, as CSS does)
     pub size: Option<f32>,
     pub weight: Option<f32>,
@@ -266,7 +293,9 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
+            blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
+            edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b
+            edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
             wrap_text lines select caret ph sel motion presence enter exit child_exit blur_fade loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);

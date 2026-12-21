@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:11Z
+updated: 2026-12-21T12:52Z
 ---
 
 ## Goal
@@ -122,3 +122,5 @@ What is missing:
   - The launcher now clears those variables before it starts the branch's canvas; the main checkout's module is put back from its own 10:43Z build with a true stamp; each open round's saved settings are copied to its worktree's state folder.
   - A preview's sockets are from now on under the worktree's own run folder (build/kit-mac/run-<worktree>/p-<task>.i and .c), no longer under the main checkout's.
   - Not yet seen with a real press: the next Open Preview is the proof.
+- 2026-12-21T12:05Z Tool gap seen again (T291's round): a snapshot from a fresh worktree run without KIT_ADDON_REUSE=1 compiled the workspace's crates (86 s) though the main checkout's module matched. The reuse should be the default for snapshot-mac from a worktree, as it is for the preview.
+- 2026-12-21T12:52Z Tool fix landed on main (7dc75aff, found by the pill-end round's agent): the Mac build's local renderer override now patches every renderer crate the workspace pins, where patching one gave two copies of the renderer's crates and a failed build. Read by the coordinator; a build without the override is untouched.

@@ -70,7 +70,9 @@ const keyOf = (name, args) => `${name}${JSON.stringify(args, (_k, v) => (typeof 
 function draw(props, fakes, db) {
   m.setDb(db);
   let r;
-  act(() => { r = create(h(m.Fakes, { fakes }, h(m.TasksWindow, { folder: "fixture", now: NOW, offset: 0, testID: "tasks", onAnswer: refuse, onCreate: refuse, ...props }))); });
+  // Not the active window: an active one publishes its commands to the native host, which a
+  // render with react-test-renderer does not have (CommandWindow; both draws alike).
+  act(() => { r = create(h(m.Fakes, { fakes }, h(m.TasksWindow, { folder: "fixture", now: NOW, offset: 0, isActive: false, testID: "tasks", onAnswer: refuse, onCreate: refuse, ...props }))); });
   const tree = plain(r.toJSON());
   act(() => r.unmount());
   return tree;

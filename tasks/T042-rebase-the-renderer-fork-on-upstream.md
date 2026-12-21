@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:51Z
+updated: 2026-12-21T13:26Z
 ---
 
 ## Goal
@@ -118,3 +118,63 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - run 50792101900 (fork 91a388c5): rune-runtime, one private method across the crate split (the caret cycle's timing); fixed in bc11faec
   - run 50793121599 (fork bc11faec): rune-runtime compiles; rune-runtime-paint 4 errors (the edge fade's inset, its motion gate and band path; the glide step's decay) and rune-host 1 (wayland_toplevel, now through upstream's wayland_display_ptr); fixed in 7b25bdb0
   - probe D passed with system_momentum, release_gain and selection_follows reverted: the three are dropped (never ported); scroll_trace loses its RELEASE_GAIN line (6d618798)
+- 2026-12-21T11:57Z Probes read.
+  - D (run 50788566341) passed with system_momentum, release_gain and selection_follows all reverted: the three are unused and are dropped at the port.
+  - G (run 50789520412): patches.layer-only FAILS with LayerOnly unused (the background stays up as a window), so ec0203aa is proven.
+  - C, second batch, on the remote: each of the four scroll bar patches fails its own scroll-bar checks, and the presence opt-in fails first-frame.entries (all 193 entries) and the settled.* checks.
+  - The README's table now has no PENDING row.
+  - The Part 1 branch merged main (pin d4eb1a3f) and runs all jobs; the a11y tree's walk now goes on past a method the application's root does not answer (seen on G).
+- 2026-12-21T12:04Z The port's first full compile: kit/t042-rebase builds on arm64 and x86_64 Linux (run 50794459437, tests running); the macOS compile fails on one missing feature name, fix ready. 40 of our commits ported in 38, 5 dropped, 2 partly given by upstream, 3 held, 1 parked.
+  - Ruled by the coordinator: the four unused features (web browser, web video, PDF preview, the JS bridge) are turned off; three others ride along with features we use. One remote slot for the size, time and memory measurement, only when nobody is queued.
+  - The Metal libraries (held patch): without regenerated libraries a changed shader is compiled at run time from the same translator (same picture, slower start; from upstream's source, not yet run). So the gate does not wait for them: the coordinator measures the start time on the Mac before and after, and the regeneration tool is written only if the cost is over about 100 ms. The renderer's own tests are not compiled for this, as everywhere.
+- 2026-12-21T12:11Z Waiting, not on my own work:
+  - Part 1's run 50794172791 (all jobs, pushed 11:50) has had test jobs queued for a runner since about 12:05; the organization's runners look full.
+  - The compile of the proposed Wayland drag-source fix (probe H) is queued on the remote machine behind other kit jobs since 12:04.
+  - Added to Part 1 meanwhile: D215's tripwires at the end of the reading, which patches are worth offering upstream, and the Metal libraries' row as the coordinator ruled.
+- 2026-12-21T12:14Z The proposed Wayland drag-source fix (kit/patches/rune/proposed/wayland-dead-display.patch, upstream f61b535cf4 taken onto the base) compiles with kit's native module on Linux at the old pin 3c837460 (remote, 168 s warm, peak 6.7 GB). It also applies unchanged to d4eb1a3f and fa381538. Not yet run: it is for the coordinator to carry on patched.
+- 2026-12-21T12:15Z port: patched gained fa381538 (blur trail, T283) and b928a1ff (shell appearance, T330): both ported onto patched-2026-12-21, now db06518f (the trail into upstream's finite_or clamps, with the shared transition cache comparing it; the appearance into rune-host). d4eb1a3f and 7a0aeb0b stay unported, as ruled.
+  - Features: web-browser, web-video, pdf-preview and jspi off (coordinator's ruling); devtools, terminal-grid and memory-inspect stay on with tooling and desktop-shell, which imply them. The cost is being measured on the remote: run 20261221-121501-f446, two cold builds of the native module (all on, then four off), T042's only remote job.
+  - Metal libraries (5c1ddd2d): from the source, a changed shader source never matches a stale library, so macOS compiles it from WGSL at run time (same picture, slower start); the gate does not wait for them (the coordinator's #662).
+- 2026-12-21T12:29Z The port's first full arm64 run (50794459437, kit/t042-rebase 6d618798 on the fork's 7b25bdb0) failed, as a first run of a port may: the builds, the compositor, behaviour-1 and all 714 pictures pass; six groups fail:
+  - (1) the sidebar's rows off their place during a glide (9 checks) and (2) the end fade above an inset after a scroll (2 checks), likely one cause in our ported fade patch;
+  - (3) a window not zoomed by a double press on its bar, (4) a shell overlay not covering its button, (5) capture rectangles empty at scale 1 for some controls: a Wayland group, where upstream now has its own stack;
+  - (6) one canvas entry of 193 changing between its first two frames.
+  - Ruled: sort each into our port's fault, a changed assumption, or upstream's own regression before fixing, in that order; an upstream regression goes into the reading's tripwires as evidence. The pin on main does not move.
+- 2026-12-21T12:35Z Measured on the remote machine (cold release build of the native module, arm64, 6 jobs, no compile cache), the port against today's pin:
+  - build time 1:32 against 1:54 (19% less); peak memory of one compile 3.25 GB against 5.93 GB (45% less: upstream split its main crate); module 37.9 MB against 41.0 MB (7.7% smaller).
+  - The four unused features off save about 6% of build time and nothing in size (the link already drops what kit never calls); they stay off. The three that ride along with features we use cost nothing measurable once linked.
+  - First two failing groups sorted: the fade above an inset (and probably the sidebar's glide) is our port missing upstream's new scroll-only path of 2026-12-20, which recomputes the edge fade without our insets: our port's fault, fix on the port's fork branch, being proven.
+- 2026-12-21T12:37Z Part 1 run 50794172791 (all jobs, on main's pin d4eb1a3f): everything passed but two checks that were new.
+  - a11y.tree-unchanged had no stored tree yet. Its 43 lines were the same on arm64 and x86_64 and are now stored as kit/tests/data/a11y/basics.txt.
+  - patches.layer-only got the right outcome (exit 69, kit's line) but the renderer printed its own reason first; the check now accepts that line.
+  - Pushed ed0e5c41 with x86_64 and painter for the green run.
+- 2026-12-21T12:42Z port handoff (12:45 UTC):
+  - fork clone build/t042/port, branch patched-2026-12-21, clean tree, nothing in progress; tip b95b23e1 pushed. The T330 conflict is resolved and committed (db06518f, overlay appearance); fa381538 (blur trail) is 54ca36df. Not ported, as ruled: d4eb1a3f, 7a0aeb0b.
+  - kit/t042-rebase tip f7d8618b pushed: pin b95b23e1, objc2-metal MTLAllocation (the macOS fix), web-browser, web-video, pdf-preview and jspi off, t042-port/features.sh (remove before landing). Workflow run 50801882037 is in progress on it, with [macos].
+  - previous run 50794459437 (6d618798): Linux built; 714 pictures pass; it failed with lists.side.*, fade.inset.y900 and y1800, shape.scale-*.zoomed, shell.overlay, cap-centring @1 (select, radio, switch, large checkbox) and first-frame.entries (Desktop: menus and a taskbar); x86_64 the same.
+  - sorted: fade.inset (and probably lists.side). Upstream's new pure-scroll path in its spatial tree (382ac6e9, 2026-12-20) recomputes the edge fade without our insets. Fix: fork b95b23e1. NOT yet proven: remote check 20261221-123539 was rerun as a run started by hand (fade and lists parts after npm ci), result pending; run 50801882037 will also tell.
+  - not sorted: shape zoomed (double press does not resize to the output), shell.overlay (the app window sits 20 pt higher under sway), cap-centring @1 (capture rect outside the frame), first-frame. Suspects: upstream replaced winit with its own rune-window since our base (3ed4d2b4 decorations fallback, 5829e585 shared wl_seat).
+  - measured: cold native module build on the remote, port 1:32, 3.25 GB peak, 37,881,080 B; main's pin 1:54, 5.93 GB, 41,031,112 B; the four features off change neither size nor peak, and save about 6% time.
+  - next: read run 50801882037's fade and lists results; then the Wayland group on the remote (window geometry under sway at scale 1, shape part with the compositor); then first-frame.
+- 2026-12-21T12:45Z port: fade.inset proven fixed by fork b95b23e1 (remote 20261221-123854-3f3e: y0, y900, y1800 pass; they failed at 7b25bdb0). Cause, sorted: our port missed upstream's new pure-scroll path (spatial tree, 382ac6e9). lists.side.* still fail there: a separate cause, next.
+- 2026-12-21T13:04Z port: lists.side sorted and passing (remote 20261221-125722-b3a6, the whole lists part passes):
+  - cause: upstream changed what the check rests on. The renderer now fills a list's overscan lazily (4c426d10, f901e6fb, 2026-12-20/21), so the frame at rest holds only the sidebar's first group (rows i0 to i15). The check read the second group's header gap as 0 (main: gap 28; port: gap 0). The rows themselves were in place.
+  - fix: kit 5ad4e16e, lists.py reads the gap scrolled to where the groups meet when the first frame lacks the second group.
+  - kit/t042-rebase tip: 4168cdda (adds t042-port/wl-probe.mjs, temporary). Next: the Wayland group.
+- 2026-12-21T13:04Z The port's first two failing groups are sorted (the port agent):
+  - The fade's inset: the port's own fault (upstream's new scroll-only path recomputed the fade without our insets); fixed on the fork's port branch, seen failing before and passing after.
+  - The sidebar list's glide checks: upstream now fills a list's rows beyond the view on demand, so a resting frame held only the first group and the check misread a gap; the check was changed and the lists part passes.
+  - Coordinator: a changed check is not accepted alone here. Rows built on demand is a change in behaviour, so a fast fling and a scroll-bar drag must show no frame with a missing row at the port's pin, and it goes into the reading of upstream's direction.
+  - The macOS compile is green on the port. Next: the three Wayland failures.
+- 2026-12-21T13:05Z Part 1 green: run 50802153071 on kit/t042-patch-checks (ed0e5c41), main's pin d4eb1a3f.
+  - The arm64 jobs and the painter's job passed; x86_64 unit-pictures, conformance and behaviour-1 passed; the macOS compile passed in run 50794172791, with no Rust changed since.
+  - The table in kit/patches/rune/README.md has no PENDING row.
+  - Ready for the coordinator to land. The probe branches (kit/t042-probe-a to h) are deleted once it has landed.
+- 2026-12-21T13:06Z Part 1 landed on main as 4d2b81f3 (branch head ed0e5c41, run 50802153071 green; read by the coordinator): the table of what proves each patch with no pending row, two new behaviour checks (a frame's presentation confirmed on the CPU painter; a layer surface or nothing), the assistive tree against a stored one, the single-context variant in the conformance defaults, the steps of a gated rebase, the reading of upstream's week with its tripwires, and a proposed patch for a dead Wayland display.
+  - The seven probe branches (never merged, used to prove checks by taking a patch off) are left in place: an unmerged branch is not deleted without the owner's word.
+- 2026-12-21T13:13Z port: the coordinator's rulings of the hour carried out.
+  - The lift's carry is ported, as ruled once T331 was on main: fork d3c6b3cc (7a0aeb0b) and 43560130 (d4eb1a3f), pushed on patched-2026-12-21. Nothing else on patched is missing: 3c837460..patched is c1e61dbb, 7a0aeb0b, d4eb1a3f, fa381538 and b928a1ff, all ported now.
+  - kit/t042-rebase merged main (a merge; Part 1 with it): 4f9c027e (patch-checks) and the merge of main after it. The port's pin, lock and caret text are kept; the behaviour shards take main's new parts (edge-fade, spelling, shell-appearance). The pin is 43560130 at 5786a02f, and the README's lift row names the two commits at the port.
+  - Rows built on demand: new checks lists.side.fling, .bar-drag, lists.tmpl.fling and .bar-drag (lists.py, kit 7f86e5bc). All four pass at today's pin b928a1ff (remote 20261221-130703-d80a). The direction is in the reading doc (8b51a788), with 4c426d10 and f901e6fb.
+  - Running at the port (remote 20261221-131321-7e7f): lists, mac-list conformance (scroll.edge.lifts), cap-centring, and a probe of the Wayland group (wl-debug.sh).
+- 2026-12-21T13:26Z port: both remote slots are taken by other branches (t283-round3, t292-scale) since about 13:24, so I'm not queuing. A workflow run on the merged port (main, the lift's carry, the lists fix) with the painter's job instead, as the remote rule says.

@@ -305,6 +305,11 @@ export interface InputProps extends BaseProps {
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** What the field does with misspelled words, with the platform's spell checker: nothing
+   *  (`off`, the default here), mark them (`check`), or also correct a typing slip when the
+   *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
+   *  secure field does nothing, whatever it is given. */
+  spelling?: "off" | "check" | "correct";
   autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;

@@ -1,11 +1,11 @@
 ---
 id: T337
 title: Canvas: one page for dropdowns, with a row's icon spacing to tune
-status: in-progress
+status: done
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:42Z
+updated: 2026-12-21T13:33Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -79,7 +79,7 @@ One page, found under the word the owner uses, that shows every kind of dropdown
 - [x] An entry 'Dropdowns' under Components / Menu that the canvas's search finds for 'dropdown', showing open, side by side: a menu with icons on every row, a menu with icons on some rows, a menu with a check column and icons, a submenu, a menu bar's menu, a context menu and an open select
 - [x] Live controls on the page for a row's icon: its size, the gap between icon and label, the inset before the icon, the check column's width, and how rows without an icon line up with rows that have one; today's values are the starting point, shown as numbers
 - [x] The owner's settled values written in the log, in their words
-- [ ] After that: the values in the components (every menu, context menu, submenu, menu bar menu and select), pictures and checks, landed
+- [x] After that: the values in the components (every menu, context menu, submenu, menu bar menu and select), pictures and checks, landed
 
 ## Log
 
@@ -123,3 +123,28 @@ One page, found under the word the owner uses, that shows every kind of dropdown
 - 2026-12-21T11:42Z The remote machine is not running jobs: at 11:41Z eight runs were queued (the oldest since 11:21Z, from four branches) and none running. Stopped my queued run and started the workflow on the checks-only commit instead (run 50792805424 on e430584d), to see the new checks fail before the change.
   - The change itself is committed locally (d1afcd50): menuList's own spacing (icon to label 9 pt, me-[9px]), SUBMENU_GAP -4 (theme --menu-submenu-gap -4px), one end column, no shortcut on a checkable row; menu-row-tuning.ts and the page's knobs removed; select.tsx back to main's; a 'keywords' entry setting matched by the canvas's filter (with a unit test), 'dropdown' on the Dropdowns page and the six Menu and Select entries; docs (overlays.md, components.md, canvas README).
   - Pictures looked at (snapshot-mac, light and dark at scale 2): Dropdowns, Menu, Menu: submenu, Menu bar, Context menu, Select: open, Select; Prototypes/Desktop 'a menu bar menu open' (unchanged: no submenu or check).
+- 2026-12-21T12:01Z Checks seen to fail before the change: workflow run 50792805424 on the checks-only commit e430584d.
+  - Failed as meant: submenu.placement, submenu.flips-at-edge, submenu.gap, context.submenu-gap (the 1 pt gap), menus.checkable-row-no-shortcut (Ctrl+1, Ctrl+2 drawn), menus.check-at-end (check drawn to 230, edge 282), menus.shortcut-and-chevron-at-end (undo's shortcut ends 26 pt short of find's chevron).
+  - Also failed: the picture check of the Dropdowns page of that commit (its knob lines made it 896 tall in an 860 stage); the change drops the knobs.
+  - Pushed the change, 9ded1b59; its workflow run is next.
+- 2026-12-21T12:13Z Run 50796112549 on 9ded1b59: its build waited about 9 minutes for a runner (pushed 12:02Z, build started about 12:11Z).
+- 2026-12-21T12:35Z Run 50796112549 on 9ded1b59: conformance and behaviour-2 passed (behaviour-2 took 20.5 minutes); behaviour-1 and the pictures failed, on my checks and page, not on the change:
+  - The Dropdowns page was 832 tall in its 720 stage (room under the second line); now 720.
+  - menus.check-at-end and the chevron in menus.shortcut-and-chevron-at-end: the end column is no node of the accessibility tree, so the checks found nothing; they now read it where it is drawn, by an id on the column (<row>-end).
+  - menus.checkable-row-no-shortcut expected the label as a text node; a row's label is its name, so the row must draw no text at all.
+  - triangle.{start,end}.diagonal-keeps-submenu judged the submenu's side with no overlap; now with SUBMENU_GAP (the triangle itself held: the submenu stayed and Bottom was chosen).
+  - Pushed d371a098 and 4eb2696c; a new run follows.
+- 2026-12-21T13:03Z Run 50801937025 on 4eb2696c passed (arm64: unit and pictures, conformance, both behaviour shards).
+  - Its Linux picture of the Dropdowns page showed the Edit menu under the View menu: Linux writes shortcuts as Ctrl+Shift+Z, wider than the Mac's symbols. Widened the page's menu columns (300) and stage (1680 by 720); the menus themselves are unchanged.
+  - Pushed d44421f7; one more run follows.
+- 2026-12-21T13:31Z Phase 2 done, for the coordinator to land: head d44421f7 on kit/t337-dropdowns, run 50806657682 passed (arm64: unit and pictures, conformance, behaviour-1, behaviour-2).
+  - Pictures looked at, light and dark, on the Mac and in the run: Dropdowns (new, keyword dropdown); Menu, Menu: submenu and Context menu changed (9 pt from icon to label, the submenu 4 pt over its menu, shortcuts and chevrons at the row's end); Menu bar, Select: open, Select and the prototype's open menu bar menu unchanged (no icons, no shortcut beside a check column).
+  - No knob, context or prop of the round is left: menu-row-tuning.ts removed, select.tsx as on main.
+- 2026-12-21T13:31Z Landed on main as ce3bf4c9 (branch head d44421f7, run 50806657682 green on arm64; no Rust or architecture-specific file changed; code read by the coordinator; the owner's settlement read in the thread: 'Let's ship the current values: 9 for icon to label, and -4 for submenu gap.').
+- 2026-12-21T13:33Z Seen by the coordinator from main (an off-screen render of 'Dropdowns' at ce3bf4c9, light): eight open dropdowns on one page; icons 9 pt from their labels; shortcuts, checks and chevrons ending at one edge; the submenu lying over its menu; no shortcut on a row that can be checked.
+- 2026-12-21T13:33Z checked: After that: the values in the components (every menu, context menu, submenu, menu bar menu and select), pictures and checks, landed
+- 2026-12-21T13:33Z done
+
+## Result
+
+On main as ce3bf4c9: one 'Dropdowns' page in the canvas (found by 'dropdown'), and the owner's settled values in every menu: 9 pt from icon to label, a submenu 4 pt over its menu, shortcuts, checks and chevrons ending at one edge, no shortcut drawn on a row that can be checked. Seen by the coordinator from main.
