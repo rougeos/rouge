@@ -519,7 +519,8 @@ const DropdownsPage: FC = () => {
   const d = MENU_ROW_DEFAULTS;
   const k = useKnobs({
     icon: knob<number>(d.icon),
-    gap: knob<number>(d.gap),
+    // Settled in the round so far (the owner, 2026-12-21T11:26Z: "Let's go with 9 for now.").
+    gap: knob<number>(9),
     inset: knob<number>(d.inset),
     check: knob<number>(d.check),
     rows: knob<"label" | "icon">("label", ["label", "icon"]),
@@ -543,7 +544,7 @@ const DropdownsPage: FC = () => {
           <Caption>A row without an icon</Caption>
           <SegmentedControl label="A row without an icon" options={[...ROW_SWITCH]} value={k.rows} size="small" testID="dd-rows" onChange={(v) => setKnobs({ rows: v })} />
         </KnobBox>
-        <Button size="small" testID="dd-reset" onPress={() => setKnobs({}, true)}>Today's values</Button>
+        <Button size="small" testID="dd-reset" onPress={() => setKnobs({ icon: d.icon, gap: d.gap, inset: d.inset, check: d.check, rows: "label" }, true)}>Today's values</Button>
       </KnobLine>
       <MenuRowTuningContext.Provider value={tuning}>
         <DropdownLine>
