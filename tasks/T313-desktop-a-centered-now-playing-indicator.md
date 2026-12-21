@@ -5,7 +5,9 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:20Z
+updated: 2026-12-21T09:30Z
+waiting: the owner
+preview: canvas kit/t313-now-playing: Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
 ## Goal
@@ -18,6 +20,15 @@ The owner, 2026-12-21:
 
 A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candidates for an indicator in the middle of the black bar that shows what is playing, in the manner of the overlay that comes out of the black bar (T226). The owner looks in the focused canvas from this task and answers in its thread; nothing is checked or landed before the owner says which direction is right.
 
+## Thread
+
+- 2026-12-21T09:30Z agent, iteration 1: Three rough candidates for a now-playing indicator in the middle of the black bar, live on the desktop, then every state side by side, then on a 1280 pt screen.
+  - A. In the bar: an item like a menu title, with the artwork, the title, the artist and a tiny live level; a press drops a black panel joined to the bar.
+  - B. A tab from the bar: the bar's black comes down 12 pt in the middle with the artwork, the title and a progress line; it narrows when paused, goes back into the bar when nothing plays, and grows into the panel when pressed.
+  - C. A line on the edge: the title alone in the bar and the position as a thin line along the bar's lower edge; a press drops a pill apart from the bar, like the volume overlay.
+  - Try them with the Candidate switch, Previous, Next and Play or Pause, and press the indicator.
+  - Waiting for: which direction, and what to change.
+
 ## Done when
 
 - [ ] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
@@ -28,3 +39,8 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 ## Log
 
 - 2026-12-21T09:20Z Placed under the plan's row for the desktop's pieces chosen from candidates in the canvas (a prototype only; nothing is built into the shell from it before the owner chooses). Given to the agent that built the overlay's pill, as a design round.
+- 2026-12-21T09:20Z started
+- 2026-12-21T09:30Z preview: canvas kit/t313-now-playing: Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+- 2026-12-21T09:30Z Iteration 1 posted (local commit 82ffddef on kit/t313-now-playing, not pushed):
+  - three entries: the live desktop with a candidate switch, every state side by side, a 1280 pt screen
+  - candidates: A in the bar, B a tab from the bar, C a line on the edge, each with its panel

@@ -5,8 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:13Z
-waiting: the owner
+updated: 2026-12-21T09:31Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -34,6 +33,21 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The slider's first stop is this rule ('by the text's size'), the second the rule before ('by the digit's box', 2 pt at these sizes), then fixed radii. It is a style any text can use (blur-fade-text), not only the number.
   - This one changed native code: close the preview and open it again (it rebuilds nothing more: the module is built).
   - Waiting for: whether the strength is right, and your word on the two earlier questions (unclipped or clipped by default; retarget or queue).
+- 2026-12-21T09:20Z owner: Much better. But the timing of the blur vs fade might be a bit off. We need it to fade out before the blur is too wide. Otherwise it looks a little like a puff of smoke.
+- 2026-12-21T09:20Z agent, state: seen
+- 2026-12-21T09:21Z agent, state: working on it: the blur will trail the fade (the digit mostly faded before the blur grows wide); this is in the renderer, so a rebuild of about ten minutes
+- 2026-12-21T09:24Z agent, state: building the renderer with the blur trail, about ten minutes
+- 2026-12-21T09:28Z agent, iteration 4: The blur now trails the fade, for the puff of smoke (commit 4b03c1b5, with a renderer change tried locally).
+  - A digit has mostly faded before its blur grows wide, and comes in nearly sharp. A new 'Blur trail' switch has three presets (the blur is the radius x (1 - the fade's progress)^n):
+  - In step (n = 1): the look before; at half opacity, half the radius.
+  - Trailing (n = 2, shown first, proposed as the default for every blur fade): at half opacity, a quarter of the radius.
+  - Late (n = 3): an eighth of the radius at half opacity.
+  - This changed native code: close the preview and open it again (the module is already built).
+  - Waiting for: which trail reads right, and still your word on unclipped or clipped by default, and on retarget or queue.
+- 2026-12-21T09:30Z owner: better
+  - The fade needs to be still a little earlier.
+  - I can still see non animated numbers when going fast.
+- 2026-12-21T09:30Z agent, state: seen
 
 ## Done when
 
@@ -121,3 +135,9 @@ A number whose digits move when it changes, as when counting down a time; an all
   - 2 (b5df3747): each place rolls on its own; the 350 ms swap is gone; a digit that changes while it rolls retargets (default in the entry) or queues the latest digit (switch 'While rolling'); a fast counter (every frame, 10 a second).
   - 3 (13255bfc): blur-fade-text, a blur fade by the font size (two thirds of it, 2 to 12 pt: 12 pt at 18-point text), the number's default; needs the native module (built in the worktree).
   - Waiting for the owner in the thread.
+- 2026-12-21T09:22Z Owner, 2026-12-21, in the thread (09:20): 'Much better. But the timing of the blur vs fade might be a bit off. We need it to fade out before the blur is too wide. Otherwise it looks a little like a puff of smoke.'
+  - Today the renderer ties the blur to the opacity in a straight line (blur = radius x (1 - opacity)). Next: the blur trails the fade, by a number the entry can change live (presets), with a renderer change tried locally for the preview only.
+- 2026-12-21T09:28Z Iteration 4 (4b03c1b5): the blur trails the fade (blur = radius x (1 - progress)^n; presets 1 in step, 2 trailing (proposed default for every blur fade), 3 late); seen in an off-screen render on the Mac's GPU: at the same moment of a 12 pt panel's exit, 1 is the most blurred, 3 the least. Needs a renderer change (rune-motion: a blur trail on the presence effect), tried locally for the preview only.
+- 2026-12-21T09:31Z Owner, 2026-12-21, in the thread (09:30): 'better
+  - The fade needs to be still a little earlier.
+  - I can still see non animated numbers when going fast.'

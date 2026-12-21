@@ -1,11 +1,11 @@
 ---
 id: T303
 title: Compositor: the lesser findings left from the fullscreen readings
-status: in-progress
+status: done
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:15Z
+updated: 2026-12-21T09:31Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ Each gets its check first, seen to fail, then the fix. Placed after the first im
 
 ## Done when
 
-- [ ] Each item fixed with its check, or ruled not a fault with the reason
-- [ ] Landed on main on a run the coordinator has read
+- [x] Each item fixed with its check, or ruled not a fault with the reason
+- [x] Landed on main on a run the coordinator has read
 
 ## Log
 
@@ -58,3 +58,16 @@ Each gets its check first, seen to fail, then the fix. Placed after the first im
   - The first desktop run (50767424995) failed in its first step: main's workflow called os/tools/ci-apt-update by a relative path for two hours, since fixed on main. Merged main (7db6e713, nothing of the compositor changed) and pushed again: desktop run 50767644418.
   - The merge also started a kit run (50767644372) for kit changes that came from main; cancelled, nothing of mine in it.
   - One guard added after the first full run and not seen failing before its fix: a delivered press after a kept one whose release was lost gets its own release (the fix: a new press clears the kept button).
+- 2026-12-21T09:31Z Desktop run 50767644418 on 7db6e713 passed: 878 checks, 0 failed, pixman and GLES on the arm64 runner. Ready for the coordinator to read and land.
+- 2026-12-21T09:31Z On main (see the commit after eac9896d's line: kit/t303-lesser at 7db6e713, desktop run 50767644418 read by the coordinator: success). The source diff read by the coordinator, the fatal-signal handler line by line: it only stats and unlinks its own file (same device and inode, same process), then hands a processor fault back to the handler before it and gives a sent signal its default action; that also ends the case found on the way, a SIGSEGV sent with kill that did not end the compositor.
+- 2026-12-21T09:31Z checked: Each item fixed with its check, or ruled not a fault with the reason
+- 2026-12-21T09:31Z checked: Landed on main on a run the coordinator has read
+- 2026-12-21T09:31Z done
+
+## Result
+
+The lesser findings of the outside readings are fixed or ruled, each with its check, and on main as 2f9b9209 (desktop run 50767644418 read by the coordinator; the source read by the coordinator).
+
+Fixed: a maximized window's frame and its configures, a configure held back after an unmap, the release of a press that reached no client, the stuck look on translucent and very small rounded windows, the pointer after a popup goes, a maximized window dragged out by its app's own bar, and the control socket's file removed when the compositor dies of a fatal signal.
+
+Ruled not faults, with the reason in the log: the pointer after a top or left resize, and maximize during the quiet time.

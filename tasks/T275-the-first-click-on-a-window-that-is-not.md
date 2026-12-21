@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:15Z
+updated: 2026-12-21T09:20Z
 ---
 
 ## Goal
@@ -169,3 +169,6 @@ Lean: 1
   - never if the app starts a drag with that serial (the source stays behind, through the drop);
   - unchanged: our bar, the app's drag region and the Control-Command chord raise at the press; scrolling; a press on the active window; layers.
   - Checks first, seen failing on main: the probe logs the order of its events (the press before its keyboard enter and its activated configure), and the popup, move and drag cases. Starting on kit/t275-first-click once T303's run is read.
+- 2026-12-21T09:20Z C1 on kit/t275-c1, from main at c3a79f28.
+  - Checks first (d614b650), a new step `first_click` with a probe that logs the order of its press, release, keyboard enter and leave, and activated changes. On main 3 of them fail: the press arrives after kenter and active, the window is raised while the press is held, and a drag out of an inactive window raises it. Two pass on main and are kept as guards: a popup grab and a move with the first press's serial raise at once.
+  - The change in button_input, grab, move_request, resize_request and dnd_requested: all of the step passes on pixman, clippy clean. Full suites on both renderers running.

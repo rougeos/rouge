@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:07Z
+updated: 2026-12-21T09:30Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -47,6 +47,28 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:07Z agent, iteration 5: The time is now part of the scene: tinted toward the person's color, darker between the shafts, brighter where a shaft crosses it, and the flakes' glow shows on it (it was held at a 4.5:1 contrast, which lifted it to near white)
   - close the preview and open it again (the scene was rebuilt); five new knobs tune it live: timeTint, timeShade, timeLight, timeGlow, timeContrast (the old look was 0.28 / 0.3 / 0.95 / 0.6 / 4.5)
   - waiting for: the time, and anything else
+- 2026-12-21T09:22Z owner: That's much better. We're getting somewhere. More things:
+  - Let's use our new fancy animated text effect on the time.
+  - The margin around the battery are a bit weird. Should be a little more space to the left, and a little less to the right.
+  - The color of the background should transition smoothly when changing profile, and profile picture/text should cross-blurfade.
+- 2026-12-21T09:22Z agent, state: seen
+- 2026-12-21T09:22Z agent, state: working on it: the battery's margins first, then the time's animated text, the cross blur fade of the person, then the background's color transition (likely a rebuild)
+- 2026-12-21T09:23Z agent, iteration 6: The battery has more room on its left (12 pt, was 8) and less on its right (8 pt to the Wi-Fi button, was 12)
+  - the animated time, the person's cross blur fade and the color's transition are still coming
+  - waiting for: the battery
+- 2026-12-21T09:25Z owner: What do you mean by "waiting for"? Should I wait?
+- 2026-12-21T09:25Z agent, state: seen
+- 2026-12-21T09:27Z agent: No need to wait: 'waiting for' is what I need from you next. Write whenever you like, several remarks at once is fine; I keep working through them and post each change as it lands.
+- 2026-12-21T09:27Z agent, iteration 7: The time is now the animated number: when the minute changes, the changed digits roll up with a blur fade, still lit by the scene
+  - in the preview the clock moves a minute every 3 s so you can see it (knob 'clock': still, to stop it)
+  - next: the person's cross blur fade, then the background's color transition
+- 2026-12-21T09:27Z agent, iteration 8: Choosing another person now crosses the picture and name with a blur fade (300 ms, ease out); 'Signed in' under the field blurs in and out the same way
+  - not on the screen's first frame, only when someone is chosen (press a picture in the bar, or Left and Right in the empty field)
+  - next: the background's color moving smoothly to the new person's (a rebuild, a few minutes)
+- 2026-12-21T09:28Z agent, state: the background's color: building the scene (a few minutes)
+- 2026-12-21T09:30Z agent, iteration 9: The background now moves smoothly to the new person's color (0.6 s, eased, the hue going the short way round so it never passes through gray)
+  - close the preview and open it again (the scene was rebuilt); the knob 'colorChange' sets its length live (0 to 2 s)
+  - waiting for: the color change, the animated time and the cross fade
 
 ## Done when
 
@@ -75,3 +97,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:07Z Iteration 5 (0db0b23d): the gold's lighting of its shape is now five scene parameters (timeTint, timeShade, timeLight, timeGlow, timeContrast; Rust defaults are T232's 0.28 / 0.3 / 0.95 / 0.6 / 4.5, so nothing else changes), exposed as knobs in the live entry.
   - The entry now uses 0.6 / 0.1 / 0.7 / 2 / 1.5: the 4.5:1 contrast floor was what lifted the time to near white.
   - One native build in the worktree (its own target folder); the owner is asked to reopen the preview. Still to do in phase 2: docs/scenes.md lists the five parameters.
+- 2026-12-21T09:30Z Owner, 2026-12-21 09:22Z, in the thread: 'That's much better. We're getting somewhere. More things:
+  - Let's use our new fancy animated text effect on the time.
+  - The margin around the battery are a bit weird. Should be a little more space to the left, and a little less to the right.
+  - The color of the background should transition smoothly when changing profile, and profile picture/text should cross-blurfade.'
+  - Done: iteration 6 (1635f44b) the battery 12 pt before, 4 after (8 to the Wi-Fi button); iteration 7 (79b7b7f4) the time is the animated number (changed digits roll up with a blur fade; the live entry's clock moves a minute every 3 s, knob 'clock'); iteration 8 (cfaf017a) the picture and name cross with a blur fade, 300 ms ease out, 'Signed in' under the field the same; iteration 9 (22bd1cbb) the scene eases a change of color over colorLength (0.6 s) in Oklch, a native rebuild (90 s).
+  - Owner, 09:25Z: 'What do you mean by "waiting for"? Should I wait?' Answered: no need to wait, it names what is needed next.
