@@ -262,7 +262,7 @@ start() {
         cryptsetup close "${name}"
     fi
     if ! keeper=$("${ms}" probe); then
-        log "no keeper of the machine's secret answers on this machine; the machine area cannot be opened (no mode without one yet)"
+        log "no keeper of the machine's secret can be used here (machine-secret's reason is just above); the machine area is not opened"
         exit 1
     fi
     log "keeper: ${keeper}"

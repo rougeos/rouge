@@ -46,6 +46,9 @@ k = os.path.join(s, "key")
 a = sys.argv[1:]
 if a[:1] == ["probe"]:
     time.sleep(2)
+    if os.path.exists("/run/keeper-hook/broken"):  # set by this test only, in memory
+        print("hooktest: here but broken (the test asked)", file=sys.stderr)
+        sys.exit(2)
     print("hooktest")
 elif a[:1] == ["derive"] and len(a) == 2:
     if not os.path.exists(k):
@@ -82,6 +85,15 @@ s_up=$(usec rouge-accounts.service ActiveEnterTimestampMonotonic)
 echo "== area finished at ${a_done} us, accounts active at ${s_up} us; maker $(cat "$MAKER" 2>&1)"
 result made-with-variant-keeper "$(judge eval '[ "$(area_open)" = open ] && [ "$(cat "$MAKER")" = hooktest ] && grep -qx "rouge-machine-area: keeper: hooktest" <<<"$J" && grep -q "keeper: backend=hooktest" <<<"$J" && [ -s '"$M"'/keeper/hooktest/key ]')"
 result order-holds "$(judge eval '[ "$(systemctl is-active rouge-accounts.service)" = active ] && [ "$a_done" -gt 0 ] && [ "$s_up" -gt "$a_done" ]')"
+
+# The variant's keeper here but broken (probe 2), with a TPM present: the
+# start stops; tpm2 is not asked.
+must stop_all
+must touch "$K/broken"
+t=$(date +%s); systemctl reset-failed rouge-machine-area.service; systemctl start rouge-machine-area.service
+J=$(journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$t"); echo "$J"
+result broken-variant-keeper-stops "$(judge eval '[ "$(area_open)" = closed ] && grep -q "hooktest probe: exit 2; the next keeper in the list is not tried" <<<"$J" && ! grep -q "keeper: tpm2" <<<"$J"')"
+must rm -f "$K/broken"
 
 # Back: the hook removed, the area made by tpm2 in place, tpm2 again.
 must stop_all

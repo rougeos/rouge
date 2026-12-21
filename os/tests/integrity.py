@@ -2861,7 +2861,8 @@ def t_keeper_hook():
             "'made by tpm2; hooktest answers now'; with that area moved aside, a new one is made with hooktest (its "
             "maker file says hooktest, describe is logged, its key file is in keeper/hooktest/), and the account "
             "service started at the same moment goes active only after the area's unit finished, though the keeper "
-            "takes 2 s to answer; with the hook removed and the old area back, tpm2 is the keeper and it opens")
+            "takes 2 s to answer; with the variant's keeper here but broken (probe exit 2) and a TPM present, the "
+            "start stops, says why, and tpm2 is not asked; with the hook removed and the old area back, tpm2 is the keeper and it opens")
     d = overlay("MS2")
     with vm(d, "MS2") as v:
         v.login(300)
@@ -2870,7 +2871,7 @@ def t_keeper_hook():
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["variant-keeper-first", "other-makers-area-named", "made-with-variant-keeper", "order-holds",
-            "back-to-tpm2"]
+            "broken-variant-keeper-stops", "back-to-tpm2"]
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS2", "A hardware variant's keeper through the hook: first, its own area, the order of the units",
            crit, ok, f"results: {got}\n{out}")
