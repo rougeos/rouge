@@ -3144,7 +3144,11 @@ PC_PERMISSIVE = "root=unprotected+absent:usr=unprotected+absent"
 
 
 def pc_line(marker):
-    return f"w /dev/kmsg - - - - {marker}\n"
+    # The argument ends in an escaped newline, which tmpfiles writes: a
+    # /dev/kmsg record without one is held open by the kernel as a possible
+    # continuation and is not shown (dmesg, the console) until some other
+    # record arrives, so a count read straight after it raced (T269).
+    return f"w /dev/kmsg - - - - {marker}\\n\n"
 
 
 def pc_ext_marker(name):
@@ -3383,9 +3387,9 @@ def t_product_credentials():
         # Start 1: seal both credentials to this TPM (no PCR policy), as
         # anything that once had root and the TPM could; plant the global one.
         seal = ("set -e; e=$(bootctl --print-esp-path); mkdir -p $e/loader/credentials; "
-                f"printf '{pc_line(PC_ESP)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
+                f"printf '%s' '{pc_line(PC_ESP)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
                 "--name=tmpfiles.extra - $e/loader/credentials/tmpfiles.extra.cred; "
-                f"printf '{pc_line(PC_UKI)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
+                f"printf '%s' '{pc_line(PC_UKI)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
                 "--name=tmpfiles.extra - $e/loader/rouge-it-uki.cred.hold; sync")
         secs, _ = test_start([], lambda: V.note("PC", "sealed", ssh("PC", "sealed", seal)[0] == 0,
                                                 "TEST start 1: two credentials sealed to the TPM"))
