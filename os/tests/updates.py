@@ -563,11 +563,30 @@ def t_install():
     STATE = ("findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS > /run/i-state.m && losetup -ln -O NAME,BACK-FILE > /run/i-state.l "
              "&& { sort /run/i-state.m; echo LOOPS; sort /run/i-state.l; echo STATE-READ; }")
 
+    triggered = set()
+
     def state(v):
+        """The installer's mount table and loop devices, as lines; None when
+        they cannot be read. A mount on an autofs point of the installer's
+        own (systemd's automount of its ESP on /boot, which any reader of
+        /boot triggers and which goes away when idle) is set aside, in
+        `triggered`, not compared."""
         _, out = v.run(STATE)
         if "STATE-READ" not in out:
             return None
-        return out[: out.rfind("STATE-READ")].strip().splitlines()
+        lines = out[: out.rfind("STATE-READ")].strip().splitlines()
+        if "LOOPS" not in lines:
+            return None
+        mounts = lines[: lines.index("LOOPS")]
+        auto = {l.split()[0] for l in mounts if len(l.split()) > 2 and l.split()[2] == "autofs"}
+        kept = []
+        for l in mounts:
+            f = l.split()
+            if len(f) > 2 and f[0] in auto and f[2] != "autofs":
+                triggered.add(l)
+            else:
+                kept.append(l)
+        return kept + lines[lines.index("LOOPS"):]
 
     try:
         v = m.start()
@@ -668,7 +687,8 @@ def t_install():
             sorted(set(state1) ^ set(state0)) or "none"
         V.note("I1", "nothing left", same and left.split()[-1:] == ["0"],
                f"mount table and loop devices before and after the two installs, differences: {diff}; "
-               f"work folders left: {left.split()[-1:]}")
+               f"work folders left: {left.split()[-1:]}; set aside as automounts of the installer's own: "
+               f"{sorted(triggered) or 'none'}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("I1", "harness", False, f"harness error: {e!r}")
