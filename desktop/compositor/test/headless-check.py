@@ -3936,6 +3936,26 @@ def scales(renderer, target, work):
               f"{name}: at 2, the pointer at ({px}, {py}) points is at (37, 21) in the window ({at}) and its arrow's tip is drawn at ({2 * px}, {2 * py}), 2 pixels a point: {drawn} (scale 2, pointer)")
         pr.close()
         probes.remove(pr)
+        # What a client may send about scale, at 2: a buffer its scale
+        # does not divide, a buffer scale of 0, a huge viewport. The
+        # compositor stays up and keeps drawing.
+        said = []
+        for line, then in (("toplevel 100 60 33aa55 whole", "buffer 151 101"), ("toplevel 100 60 33aa55 whole", "buffer-scale 0"),
+                           ("toplevel 100 60 33aa55 whole", "buffer-scale -3"), ("toplevel 100 60 33aa55 fractional", "viewport 2000000000 2000000000"),
+                           ("toplevel 100 60 33aa55 fractional", "viewport 0 0"), ("toplevel 100 60 33aa55 fractional", "viewport -5 7")):
+            pr, w = open_probe(ctl, cenv, probes, line)
+            said.append(pr(then))
+            # Drawn and listed while the window is there, at the scale's
+            # bounds too; a pointer over it.
+            for sc in (0.25, 8, 2):
+                q(ctl, {"cmd": "set_scale", "scale": sc})
+            q(ctl, {"cmd": "test_motion", "x": 200, "y": 150})
+            said[-1] += f", drawn {pic(ctl) is not None}, listed {bool(q(ctl, {'cmd': 'windows'}).get('ok'))}"
+            corner(ctl, 2)
+            pr.close()
+            probes.remove(pr)
+        drawn = pic(ctl) is not None and q(ctl, {"cmd": "windows"}).get("ok") and all(x.endswith("drawn True, listed True") for x in said)
+        check(comp.poll() is None and drawn, f"{name}: at 2, an undivided buffer, a buffer scale of 0 or below and viewports huge, empty or negative leave the compositor up and drawing, through changes to 0.25 and 8 and back: {said} (scale 2, what a client may send)")
         # A layer surface (the shell's background) is laid out in points.
         got = sh("layer bg background 0 0 202020 anchor=tblr")
         check(got == f"configured {SIZE[0] // 2} {SIZE[1] // 2}", f"{name}: at 2, a background layer is configured to the output in points: {got} (scale 2, layer)")

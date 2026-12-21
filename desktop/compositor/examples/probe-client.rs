@@ -83,6 +83,8 @@
 //!                                                and fractional scale (in 120ths) told, 0 when none came
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
+//!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
+//!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
 //!   quit
 
 use std::{
@@ -704,6 +706,26 @@ fn main() {
             ["scale-told"] => {
                 cx.dispatch_for(Duration::from_millis(50));
                 format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
+            }
+            ["buffer-scale", n] => {
+                let wn = win.as_ref().unwrap();
+                wn.surface.set_buffer_scale(n.parse().unwrap());
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["viewport", w, h] => {
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_destination(w.parse().unwrap(), h.parse().unwrap());
+                }
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
             }
             ["layer-size"] => {
                 cx.dispatch_for(Duration::from_millis(50));

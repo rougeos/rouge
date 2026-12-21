@@ -789,8 +789,10 @@ start: the output 800x600 pixels and 400x300 points; a client is told its prefer
 a fractional-scale client is told 240 and its buffer through a viewport is shown one for one; a
 client that draws at 1 is enlarged to twice its size, each of its pixels an exact 2x2 block; a
 frame's pieces are asked at 2 (the test painter's `--line` draws a 1 pt line as the nearest whole
-number of pixels: 2); the pointer lands in the window where its arrow is drawn; a background
-layer is configured in points. A change at run time from 1 to 2 and back: the answer, each client
+number of pixels: 2); the pointer lands in the window where its arrow is drawn; what a client
+may send about scale (a buffer its scale does not divide, a buffer scale of 0 or below, a viewport
+of 2,000,000,000 points, empty or negative) leaves the compositor up, drawing and listing, through
+changes to 0.25, 8 and back; a background layer is configured in points. A change at run time from 1 to 2 and back: the answer, each client
 told, and the picture equal pixel for pixel to a fresh start's at each scale (a framed window, a
 plain one and a background); the output drawn again; a maximized window configured to the output
 in points at each scale; the background laid out again; scales out of bounds, values that are not
