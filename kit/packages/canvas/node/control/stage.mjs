@@ -47,11 +47,26 @@ export function stage(cx) {
   let swayOutput = null;
   async function fitWindow() {
     const info = app().info();
-    const size = info.frameSize ?? [800, 600];
     const zoom = info.settings.scale ?? 1;
-    const want = [Math.ceil(size[0] * zoom + MARGIN * 2), Math.ceil(size[1] * zoom + MARGIN * 2)];
+    // An entry sized `content` is drawn at its own size (frame-size.ts, isContentFit): the window
+    // takes the frame as laid out. Its content does not depend on the window, so one fit holds;
+    // a second pass is taken only if the first moved it.
+    for (let pass = 0; pass < (info.isContentFit ? 2 : 1); pass++) {
+      let size = info.frameSize ?? [800, 600];
+      if (info.isContentFit) {
+        const f = (await target("#canvas-frame").catch(() => null))?.rect;
+        if (!f || !(f[2] > 0 && f[3] > 0)) break;
+        size = [f[2] / zoom, f[3] / zoom];
+      }
+      const want = [Math.ceil(size[0] * zoom + MARGIN * 2), Math.ceil(size[1] * zoom + MARGIN * 2)];
+      if (!(await resizeTo(want))) break;
+    }
+  }
+
+  /** Resizes the window to `want` points, unless it is that size; returns whether it changed. */
+  async function resizeTo(want) {
     const layout = await ins.call({ op: "layout" });
-    if (Math.abs(layout.window[0] - want[0]) < 1 && Math.abs(layout.window[1] - want[1]) < 1) return;
+    if (Math.abs(layout.window[0] - want[0]) < 1 && Math.abs(layout.window[1] - want[1]) < 1) return false;
     await fitOutput(want, layout.scale);
     await ins.call({ op: "resize", width: want[0], height: want[1] });
     for (let i = 0; i < 100; i++) {
@@ -60,6 +75,7 @@ export function stage(cx) {
       await sleep(20);
     }
     await cx.settle();
+    return true;
   }
 
   function swaymsg(cmd) {
