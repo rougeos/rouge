@@ -192,7 +192,12 @@ shares no build with the renderer.
 - **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
   output less the layer surfaces' exclusive zones, and later windows cascade from there by the
   first step no shown window holds (a closed window frees its step); one
-  opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
+  opened maximized fills that area. Its whole frame, bar included, is kept inside that area, the
+  cascade stopping at its edges; a window that fits is never resized for it. One whose first size
+  does not fit is not shown yet: it is asked to take the area less 8 points a side (its bar
+  counted), and shown when it has drawn that size, or acknowledged the size and kept its own, or a
+  second after the asking whatever it has drawn, its left edge and bar at the area's left and top
+  (T299). It is told that area's size as its bounds, gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
@@ -204,7 +209,8 @@ shares no build with the renderer.
   a turning spinner over it (the painter's, or a still ring drawn in code), and a press anywhere
   in it moves it (taken out at the first motion when maximized; nothing when fullscreen); our own
   bar stays live, keys still queue to the app, and its content gets no pointer events until it
-  answers again.
+  answers again. Reduced motion holds the spinner still; until the desktop's settings reach the
+  compositor it is read, for now, from `ROUGE_REDUCED_MOTION=1` in its environment (interim).
 - **Ping and pong.** The compositor pings a window's client when the person acts on it (a press,
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
@@ -732,6 +738,20 @@ lifts the crop; a desynchronized subsurface's own commit lifts it; 200 popup rep
 acknowledged get 64 configures, then one; a take-out from the far corner keeps the point pressed on
 the window; a drag to each edge keeps 40 points of the window on the output.
 `--only STEP,...` runs some steps by name, for a quick local run.
+
+Then a window whose app is not answering (D202 point 2, `stuck`), with the styled test painter: a
+probe that stops reading, acted on, is darkened, and a spinner at its center turns (two pictures
+200 ms apart differ round it); a drag from anywhere in it moves it, the app sees no button but the
+press that pinged it, and the three keys typed meanwhile reach it; the layer and the spinner go
+within a second of its reading again. A server-framed one: its content darkened, its bar not, and
+the bar still moves it. A rounded one: its corners darkened as the rest. Maximized: a drag in it
+takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
+`ROUGE_REDUCED_MOTION=1`, one phase held. Then a new window's first place (T299, `first_place`),
+under a bottom strip with an exclusive zone: windows that fit are not resized, and each one's whole
+frame, bar included, is inside the usable area as the cascade goes on; one too tall or too wide is
+not shown at its own size, and is shown at the usable area less 8 points a side (its bar counted)
+when it has drawn that size; an app that does not draw it is shown after about a second at its own
+size, its bar at the area's top.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

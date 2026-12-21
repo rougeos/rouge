@@ -98,6 +98,13 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
+    /// Its first size was too big for the usable area: the size it was
+    /// asked to take instead, until it is shown (`map_if_ready`).
+    pub fit: Option<smithay::utils::Size<i32, Logical>>,
+    /// Shown anyway, a second after `fit` was asked, at the size it has.
+    pub fit_late: bool,
+    /// The timer of that second: one a window at most, removed at unmap.
+    pub fit_timer: Option<RegistrationToken>,
 }
 
 // Some protocol states are only held so their globals live.
@@ -581,6 +588,11 @@ impl Comp {
         let bar = if window.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR } else { 0 };
         let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
         let y = out.loc.y + bar + (out.size.h.saturating_sub(size.h + bar) / 2).max(0) + 32 * n;
+        // The whole frame inside the usable area when it fits; when it does
+        // not (an app that kept a size too big), its left edge and its bar
+        // at the area's left and top, never above.
+        let x = x.min(out.loc.x + out.size.w - size.w).max(out.loc.x);
+        let y = y.min(out.loc.y + out.size.h - size.h).max(out.loc.y + bar);
         (x, y).into()
     }
 
@@ -1128,9 +1140,13 @@ impl Comp {
         if window.geometry().size.w <= 0 {
             return;
         }
-        self.unmapped.remove(idx);
         // Maximized or fullscreen before it mapped: where its mode puts it.
-        let loc = match self.mode_place_at_map(window) {
+        let at_mode = self.mode_place_at_map(window);
+        if at_mode.is_none() && !self.fits_first(window) {
+            return;
+        }
+        self.unmapped.remove(idx);
+        let loc = match at_mode {
             Some(at) => at,
             None => self.place(window),
         };
@@ -1151,9 +1167,69 @@ impl Comp {
         self.schedule_redraw();
     }
 
+    /// A new window's first size against the usable area (T299): true when
+    /// it may be shown. A window that fits is shown as it is (an app that
+    /// restores its own size keeps it). One that does not is asked to take
+    /// the usable area less `FIT_MARGIN` a side (its bar counted), and is
+    /// shown when it has taken the size asked, or has acknowledged it and
+    /// kept its own, or a second (`FIT_WAIT`) after the asking, whatever it
+    /// has drawn by then.
+    fn fits_first(&mut self, window: &Window) -> bool {
+        const FIT_MARGIN: i32 = 8;
+        const FIT_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+        let Some(tl) = window.toplevel() else { return true };
+        let Some(d) = window.user_data().get::<RefCell<WinData>>() else { return true };
+        let out = self.usable_rect();
+        let size = crate::shape::geometry(window).size;
+        let bar = if crate::decorations::decorated(tl) { crate::decorations::BAR } else { 0 };
+        let (asked, late) = {
+            let d = d.borrow();
+            (d.fit, d.fit_late)
+        };
+        if late || (size.w <= out.size.w && size.h.saturating_add(bar) <= out.size.h) {
+            return true;
+        }
+        if let Some(asked) = asked {
+            // Acknowledged and committed: the app's answer, whatever size.
+            return tl.with_committed_state(|s| s.and_then(|s| s.size)) == Some(asked);
+        }
+        let want: smithay::utils::Size<i32, Logical> = (
+            size.w.min(out.size.w - 2 * FIT_MARGIN).max(1),
+            size.h.min(out.size.h - 2 * FIT_MARGIN - bar).max(1),
+        )
+            .into();
+        d.borrow_mut().fit = Some(want);
+        tl.with_pending_state(|s| s.size = Some(want));
+        crate::mode::configure(tl, false);
+        let w = window.clone();
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(FIT_WAIT);
+        let token = self.handle.insert_source(timer, move |_, _, state| {
+            if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                let mut d = d.borrow_mut();
+                d.fit_timer = None;
+                d.fit_late = d.fit.is_some() && !d.mapped;
+            }
+            state.map_if_ready(&w);
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        });
+        if let Some(old) = std::mem::replace(&mut d.borrow_mut().fit_timer, token.ok()) {
+            self.handle.remove(old);
+        }
+        false
+    }
+
     /// A null buffer committed: the window goes back to waiting for its
     /// first buffer (and its initial configure), and gives up the focus.
     fn unmap_window(&mut self, window: &Window) -> bool {
+        // Its first size is judged again at its next buffer, shown or not.
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            let mut d = d.borrow_mut();
+            d.fit = None;
+            d.fit_late = false;
+            if let Some(t) = d.fit_timer.take() {
+                self.handle.remove(t);
+            }
+        }
         if self.space.element_location(window).is_none() {
             return false;
         }
@@ -1367,7 +1443,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, fit_late: false, fit_timer: None }));
         self.unmapped.push(window);
     }
 
