@@ -222,6 +222,11 @@ const SpellingStack = tiwi(Column)`
   gap-4
 `;
 
+// The switch with its label, as wide as a field rather than the whole entry.
+const SpellingSwitch = tiwi.view`
+  w-[260px]
+`;
+
 const SpellingRow = tiwi.view`
   flex
   flex-row
@@ -400,7 +405,7 @@ export const TextSpelling = entry("Text fields: spelling", () => {
     <Preview>
       <SpellingStack>
         <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A text area checks by default; a text input only when it is given isSpellChecked, for a field of prose (a title, a subject), so that no single-line field changes by itself. The switch turns checking off and on for the two fields above it; a right-click on a marked word does not offer suggestions yet. Below, the kinds that are never checked: a password, a search field, and a field of one token (an email address) left off as every text input is by default.</GrowNote>
-        <Switch isChecked={k.isSpellChecked} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellChecked: isChecked })}>Check Spelling</Switch>
+        <SpellingSwitch><Switch isChecked={k.isSpellChecked} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellChecked: isChecked })}>Check Spelling</Switch></SpellingSwitch>
         <SpellingRow>
           <SpellingCell>
             <Text $tone="secondary">Text Area</Text>
@@ -414,7 +419,7 @@ export const TextSpelling = entry("Text fields: spelling", () => {
         <SpellingRow>
           <SpellingCell>
             <Text $tone="secondary">Password</Text>
-            <TextInput label="Password" defaultValue="mispelled" isSecure isSpellChecked />
+            <TextInput label="Password" placeholder="Password" isSecure isSpellChecked />
           </SpellingCell>
           <SpellingCell>
             <Text $tone="secondary">Search Field</Text>

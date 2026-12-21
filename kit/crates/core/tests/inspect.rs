@@ -49,7 +49,7 @@ fn answers_each_op() {
     let f = Fake::default();
     let tree = handle(&f, r#"{"op":"tree"}"#);
     assert_eq!(tree["ok"]["children"][0], json!({"id": "inc", "role": "button", "label": "+", "bounds": [0.0, 0.0, 0.0, 0.0], "states": ["focusable"]}));
-    // A text field's misspelled words, as marked; none, no key (T317).
+    // A text field's misspelled words, as marked; a node with none has no such key (T317).
     assert_eq!(tree["ok"]["children"][1]["misspelled"], json!(["wrnog"]));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc"}"#), json!({"ok": true}));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc","action":"focus"}"#), json!({"ok": true}));
