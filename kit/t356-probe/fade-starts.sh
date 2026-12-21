@@ -5,14 +5,25 @@
 # one base64 PNG (bad above, settled below, 3x).
 set -uo pipefail
 N=${1:-100}
+# CORES (optional, e.g. 0-1): every process of a start is held to those cores, with BUSY loops
+# (default 2) spinning on them, as a loaded 4-core runner would leave the background font load.
+CORES=${2:-}
+BUSY=${3:-2}
 cd /src/kit
+if [ -n "$CORES" ]; then
+  for _ in $(seq 1 "$BUSY"); do taskset -c "$CORES" sh -c 'while :; do :; done' & done
+  trap 'kill $(jobs -p) 2>/dev/null' EXIT
+  PIN="taskset -c $CORES"
+else
+  PIN=""
+fi
 mkdir -p /src/build/ci-logs
 eval "$(tests/lib/session.sh start 1)"
-trap 'tests/lib/session.sh stop' EXIT
+trap 'tests/lib/session.sh stop; kill $(jobs -p) 2>/dev/null' EXIT
 bad=0; shown=0
 for i in $(seq 1 "$N"); do
   rm -rf /src/build/ci-logs/first-frame-failures
-  out=$(timeout 180 python3 tests/conformance/first_frame.py "Foundations/Type/" 2>&1 | grep -E "^(PASS|FAIL) " | head -1)
+  out=$(timeout 180 $PIN python3 tests/conformance/first_frame.py "Foundations/Type/" 2>&1 | grep -E "^(PASS|FAIL) " | head -1)
   s=$(ls -d /src/build/ci-logs/first-frame-failures/01-* 2>/dev/null | head -1)
   if [ -n "$s" ]; then
     bad=$((bad + 1))
