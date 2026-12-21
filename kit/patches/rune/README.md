@@ -131,6 +131,8 @@ The port is 47 commits on upstream's head, 2,561 commits past the old base.
 - **Added at the move:** taken from `patched` while the port was in flight (T343): `abdd0afa`, the
   spell dictionaries' `accepted_in`, `9f58fe70` and `525c3242`, the spelling corrector for typed words; and `ceb4dedd`, a fallback
   font loaded before drawing (T356).
+- **Written at the move:** `8f5f1541`, an instant scroll to the end that commits the rows its
+  passes mount at once (the desktop's first frame, D70).
 
 ## What proves each patch
 
@@ -213,6 +215,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
 | The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
 | A fallback font loaded before the frame that needs it (`922c13dc`) | behaviour `fallback-fonts` (T356); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
+| An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
 
 ## Worth offering upstream
 
