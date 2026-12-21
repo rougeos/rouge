@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T10:29Z
+updated: 2026-12-21T11:30Z
 ---
 
 ## Goal
@@ -80,3 +80,11 @@ D155 already says a system update that needs more than the reserve gets it when 
   - During the fetch the loop took 271 MiB more as bootc wrote (7105 to 6834 MiB); the floor was released when the command ended, and the folder grew back within a second (to 7070 MiB: the new version's files now take their part of the disk).
   - dev's free space during: 4.74 then 4.46 GB, against 5.18 GB before; after: 4.70 GB.
 - 2026-12-21T10:29Z Pushed base/update-room at 7ef9b5a4: rouge-update (os/files/update, element rouge/update.bst in the product), the room request (os/accounts), the update test's disk at 16 GiB with R1 to R3 in part MS (--room ours,kernel,kernel), I2 and lab/update.sh through rouge-update, the install guide's section 7. Waiting for its base run (ends by 65 minutes, then one question to the coordinator).
+- 2026-12-21T10:40Z Run 50780653104 failed in 7 min: the product image's account service (built without the test hook) did not compile (Duration imported only with the test hook in own.rs). Fixed in 0b35dc61, checked by building the service three ways on the build machine (product, test hook, homed). Run 50782347336 started; waited for with an end of 65 minutes.
+- 2026-12-21T11:06Z Run 50782347336: both images built; lint (x86_64) failed on one thing: the service check's list of names the base uses did not cover rouge-update.service and .timer. Fixed in a local commit (os/files/services/users: reserved rouge-update); not pushed until the run's tests end, so as not to cancel them.
+- 2026-12-21T11:30Z Run 50782347336 (0b35dc61), 50.7 min: everything passed but the two lints (the reserved name, fixed) and R3; on the 16 GiB disk:
+  - R1 pass: dev signed in, 2,004,983,808 B free; bootc switch alone refused ('available: 2.0 GB required: 2.0 GB'); rouge-update --to ours asked 2,280,373,265 B, took 328 MiB back from dev's folder (8084 to 7756 MiB), staged the layout's digest in 3 s, which ran after the restart; 15 s after, nothing held and the folder grown again.
+  - R2 pass: dev's files leave 810 MB free in the folder; rouge-update exits 3 with 'There is not enough free space on this computer for the update. It needs 2.3 GB free. With the files of the person signed in (7.7 GB), only 2.0 GB can be made free. Delete files ...'; nothing staged or held, folder unchanged, 38,914 B received.
+  - F-hang and F-noroot pass with lab/update.sh going through rouge-update (dev signed in, 2.00 GB free before each, 328 MiB taken back).
+  - S, M and I pass on the 16 GiB disk (I2 through rouge-update).
+  - R3 fail: no cut made, because the take-back did not move any data (the folder's data lay below the new end), so it lasted milliseconds and the watch did not see it. Now the data is written at the top of the folder (a file allocated below it, then deleted), as in the Mac measurement. Pushed with the lint fix: 7c26a995.

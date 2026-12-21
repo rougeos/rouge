@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T10:31Z
+updated: 2026-12-21T10:55Z
 ---
 
 ## Goal
@@ -50,3 +50,5 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - rougeos/rouge stays 100% pure MIT (no hardware/apple/kernel/ GPL folder needed).
   - os/elements/variants/apple/kernel.bst pins github:rougeos/linux-apple.git by immutable commit ref.
   - Preparing local rougeos/linux-apple commits first for os-coordinator pre-push reading before creating/pushing the GitHub fork.
+- 2026-12-21T10:55Z OS coordinator: reading 1 of the kernel commits before their first push (39 commits, by a reader that did not write them, every commit's message and diff): not ready. 12 things to fix before any push, held in a local untracked file: comments and test labels that carry notes in six commits, an internal decision number, a stage name, a debug print, a title that does not match its diff, hardware identifiers readable by every program in sysfs, and a base commit that squashes the stable tree's work under one author. No binary file, no Apple copyright notice, no personal detail, no agent attribution; all added files carry a licence line. Nothing is created or pushed; the fixed range comes back for a second reading
+- 2026-12-21T10:55Z reading 1: 12 must-fix, list held locally

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:07Z
+updated: 2026-12-21T11:34Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T08:56Z canvas.switch fails on the Panning entry's first switch (about 6.3 frames against a limit near 6) for the third time on an idle runner: runs 50745680266/50749447131 (arm64, passed on rerun) and main's 50756937254 (x86_64, 2026-12-21). Three times on one entry is not variance: the entry's first switch is slow, or the limit is at its edge. To look at with the timing checks.
 - 2026-12-21T09:36Z From the notifications round (T203, 2026-12-21): the off-screen snapshot tool times out on any entry that starts with a menu open (Menu isInitiallyOpen; reproduced with a bare entry in two packages; the library's own Menu entry renders). The agent's guess: the modal menu takes the snapshot's own 'next' press. It would block the pictures job for such an entry: to fix in the tool (advance without a press) before that round's verification.
 - 2026-12-21T10:07Z An intermittent check in the compositor's suite, from the display scale agent (2026-12-21): on run 50765731606 the stuck-window step failed once on GLES (S1, pass 2, fault 1: the popup refused at creation), then passed on the re-run and 3 of 3 on the remote machine on the same tree. Seen once; to look at if it comes back (a timing dependence in the check, or a real race in the popup's refusal).
+- 2026-12-21T10:44Z The intermittent stuck check on GLES (S1 pass 2 fault 1) is explained by the display scale agent: the check clicks through the control socket and at once asks the probe for a popup grab on its last serial; the control's answer leaves before the click's events are flushed to the client, so a slow probe takes an older serial and the grab is rightly refused. A race in the test; fixed in the probe with a roundtrip before the grab (in the display scale branch, 6a0b0542). It had failed 2 of 3 runs there.
+- 2026-12-21T11:34Z Bottleneck seen 2026-12-21 at 11:19Z to 11:35Z: the remote build machine's queue. Five kit jobs queued behind two slots (probe ablations of the fork's patches, the animated number's suite running since 11:06Z, the port's compile check queued 16 minutes without starting). Six agents now use a machine sized for two jobs. Ruling given: an agent that finds the queue longer than its job goes to the workflow at once (the rule already says never to wait on the remote). What would lift it: a third slot there if the macOS test VM's share allows, or the larger Linux machine the owner mentioned.

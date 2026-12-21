@@ -288,5 +288,5 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) | Our core apps start in the image as Flatpaks; the newer of the image's copy and an account's own copy is the one that runs | decided | 2026-12-21 |
 | [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
 | [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | decided | 2026-12-21 |
-| [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme: 1.<UTC date>.<run number> | decided | 2026-12-21 |
+| [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
