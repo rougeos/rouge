@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T08:44Z
+updated: 2026-12-21T09:48Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -245,3 +245,7 @@ Lean: 1
 - 2026-12-21T08:37Z Pushed 623616e8 to base/flatpak-ceiling at 08:37Z (the merge of main and this round). Waiting for its base run with an end: 60 minutes, until about 09:40Z.
 - 2026-12-21T08:44Z Both pushes at 08:37Z and 08:40Z failed at once as a workflow file issue: the lint job's "Lint and measure" script had reached 21,085 characters, past GitHub's limit of 21,000 for a step's script (main's own is 20,060).
   - The ceiling's image check is now a step of its own. Pushed again; waiting with an end of 60 minutes.
+- 2026-12-21T09:48Z Run 50762855890 (003f6413): every job green but accounts O, where SV9 failed: its app was given /run/rouge-example and the host by command-line flags, which the ceiling now caps. F1 to F7, F4 and F9 PASS, F8 recorded; the ceiling's image step reports the TEST list and root's folders on rouge, rouge-nvidia and rouge-test.
+  - SV9 now asks with the flag and is allowed by a grant file of its app (root's, removed after); its default check is unchanged. Tried first in the VM under the TEST list: with no flag, or a flag and no grant, or a grant and no flag, the folder is not seen; with flag and grant it is, for the folder and for the host.
+  - os/docs/service.md says how an app is given a service's socket now. Main merged (the journal cursor, D3's limits).
+  - Pushed b728bccf at 09:48Z; waiting with an end of 60 minutes.

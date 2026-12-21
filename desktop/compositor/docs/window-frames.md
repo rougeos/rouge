@@ -400,8 +400,9 @@ its buffer drawn as it is, cropped to the usable area.
 | Maximized | unset_maximized, zoom button | Normal at saved | consumed | yes, saved size |
 | Maximized | set_maximized, unset_fullscreen | Maximized | kept | one, unchanged |
 | Maximized | modifier press on it (at the press) | Normal under the pointer, **flagged**; the way out's other effects (below) | consumed | yes, saved size |
-| Maximized | bar drag (first motion) | Normal under the pointer | consumed | yes, saved size |
-| Maximized, Fullscreen{b} | client's move or resize request | unchanged (refused) | kept | none |
+| Maximized | bar drag, ours or the app's own (a client's move request; at the first motion) | Normal under the pointer | consumed | yes, saved size |
+| Maximized | client's resize request | unchanged (refused) | kept | none |
+| Fullscreen{b} | client's move or resize request | unchanged (refused) | kept | none |
 | any | a mode change, unmap or destroy during a move or resize | the move or resize ends first | — | the resize's last one only if still Normal and mapped |
 | Fullscreen{b} | unset_fullscreen | b (Normal at saved, or Maximized) | consumed if b is Normal | yes |
 | Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | one, unchanged |
@@ -493,7 +494,9 @@ surface holding the keyboard exclusively keeps it. Its popups are drawn and hit 
 window's. A fullscreen window that is not in front covers nothing it would not cover otherwise. The
 desktop's own layers will be placed when the pieces come.
 
-**The backdrop** is black and the window's: a press on it reaches no client, the pointer over it is
+**The backdrop** is black and the window's: a press on it reaches no client, nor its release
+wherever the pointer is then (a press that went to no client and started nothing of ours keeps its
+release from clients too: the way out's press on no window, a frame's or backdrop's), the pointer over it is
 the default one (not the client's last cursor; so over every part that is no client's: a frame,
 nothing), and the modifier press on it takes the window out as anywhere else.
 
@@ -573,10 +576,12 @@ geometry, or what was granted before the person took the window out).
   changes, and windows placed by their mode, at the loop's pass and before each press with no
   grab), so a press goes where the person sees. Maximize stays allowed while flagged (a maximized
   window is under the top layer and is no trap). The bar drag of a maximized window takes it out at
-  its first motion, flagging nothing.
+  its first motion, flagging nothing, and so does a client's move request on it (its app's own
+  title bar dragged: "unmaximize by drag", T303).
 - *A grab and a mode never overlap (ruling 3).* A move or a resize exists only while its window is
-  `Normal`: a client's move or resize request on a maximized or fullscreen window is refused (a
-  maximized window dragged out by its app's own title bar, "unmaximize by drag", is a later piece).
+  `Normal`: a client's resize request on a maximized or fullscreen window is refused, and so is a
+  move request on a fullscreen one; a move request on a maximized one takes it out at the first
+  motion (above), before anything moves.
   A mode change of the window, its unmap or its destruction ends a move or resize on it at once,
   before the mode's own size and place are written (`end_move_resize`; the grab's record is
   `grab_window`); a resize that ends on a window no longer mapped or `Normal` writes no size and

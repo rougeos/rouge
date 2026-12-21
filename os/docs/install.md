@@ -45,7 +45,7 @@ Which key signs what (D189). The x86_64 image is the hardware lab's image under 
    - Linux (bash): `set -o pipefail; zstd -d -c rouge-dev-x86_64.raw.zst | sudo dd of="$STICK" bs=4M conv=fsync,nocreat status=progress`. `conv=nocreat` makes `dd` fail instead of creating a file when the name is not there; with `pipefail` the pipeline's status is that of both commands.
    - macOS: `zstd -d rouge-dev-x86_64.raw.zst -o rouge-dev.raw`, then `[ -c "/dev/r$STICK" ] && sudo dd if=rouge-dev.raw of="/dev/r$STICK" bs=4m`, then `sync` and `diskutil eject "$STICK"`.
    - Windows: decompress it, then use a disk writer that writes a raw image to a whole disk.
-5. Optional: to reach the stick's system over SSH, put your SSH public key on its ESP (its first partition, label `EFI-SYSTEM`) at `loader/credentials/rouge.dev.authorized_keys.cred`, one key a line. Without it, use the console, where root is logged in.
+5. Put your SSH public key on the stick's ESP (its first partition, label `EFI-SYSTEM`) at `loader/credentials/rouge.dev.authorized_keys.cred`, one key a line. This is the simple way to have a key on the stick: the stick's system then accepts it over SSH, and the same file is what you give to `--ssh-key` in section 6. You can leave it out and use only the console, where root is logged in; section 6 says what the installed machine is then.
 
 ## 5. Start from the stick
 
@@ -64,6 +64,8 @@ Check the serial against the disk's label or the firmware's list if two disks lo
 ```
 rouge-install --follow ghcr.io/rougeos/rouge-dev:latest --ssh-key /root/my-key.pub /dev/DISK
 ```
+
+About the key file: on the stick's system the file from section 4, step 5 is at `/boot/loader/credentials/rouge.dev.authorized_keys.cred`; copy it (`cp /boot/loader/credentials/rouge.dev.authorized_keys.cred /root/my-key.pub`) and give the copy. `--ssh-key` may be left out. The installed machine then has no key: nothing can reach it over SSH, the account `dev` is not made (it is made only on a machine given a key, [dev-image.md](dev-image.md)), and you have root on its console and nothing else. A key can be added later, in the same file on the installed disk's ESP.
 
 - `--follow NAME`: the image the installed machine updates from: `ghcr.io/rougeos/rouge-dev:latest`, the same name on both architectures (section 1). The lab's machines follow `ghcr.io/rougeos/rouge-lab:lab`, the x86_64 half of the same images.
 - Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`). Before anything is written, the name is resolved once to one digest (the image for this machine's architecture), and that image is checked to be a bootc image for this architecture; the digest is shown at the question, and the image is then copied by that digest, not by its name. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
@@ -92,7 +94,11 @@ What it does not check:
 - No signature of the image is checked. What protects you is the registry's TLS (the name's host), the digest you were shown, and, with Secure Boot on, the firmware's check of the signed kernel image when it starts; on the TEST/dev image that signature is by TEST keys.
 - Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is.
 
+The digest at the question is the one the name holds at that moment. `latest` moves with every build of `main` that passed its tests, several times on a working day, so it can be newer than the stick you wrote and than the Release's notes you read earlier: that is expected; the Release's notes are replaced with the new digests a few minutes after the name moves.
+
 Then `poweroff`, remove the stick, and start the machine.
+
+The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
 
 ## 7. Update
 
@@ -114,6 +120,35 @@ Not covered yet:
 ## 8. In a VM
 
 The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, swtpm for QEMU), with a blank disk of at least 24 GiB to install onto. On an Apple Silicon Mac the VM is aarch64: use `rouge-dev-aarch64.raw.zst`, decompressed, as the installer disk (or, from a CI run's artifacts, [mac-vm.md](mac-vm.md)).
+
+One way that was run as written (2026-12-21: an aarch64 guest on an Apple Silicon Mac, with Homebrew's `qemu`, `swtpm` and `zstd`, QEMU's own edk2 firmware, no Secure Boot), from a folder that holds the download:
+
+```
+zstd -d rouge-dev-aarch64.raw.zst -o rouge-dev-aarch64.raw
+cp "$(brew --prefix qemu)/share/qemu/edk2-aarch64-code.fd" code.fd && truncate -s 64m code.fd
+truncate -s 64m vars.fd
+qemu-img create -f qcow2 target.qcow2 32G
+mkdir -p tpm
+swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --terminate --daemon
+qemu-system-aarch64 -accel hvf -machine virt -cpu host -smp 4 -m 4096 \
+  -drive if=pflash,format=raw,unit=0,readonly=on,file=code.fd \
+  -drive if=pflash,format=raw,unit=1,file=vars.fd \
+  -device qemu-xhci -device usb-kbd -device usb-tablet \
+  -drive if=none,id=stick,format=raw,file=rouge-dev-aarch64.raw -device usb-storage,drive=stick,bootindex=0 \
+  -drive if=none,id=target,format=qcow2,file=target.qcow2,discard=unmap -device virtio-blk-pci,drive=target,bootindex=1 \
+  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2293-:22 -device virtio-net-pci,netdev=n0 \
+  -chardev socket,id=chrtpm,path=tpm/sock -tpmdev emulator,id=tpm0,chardev=chrtpm \
+  -device tpm-tis-device,tpmdev=tpm0,ppi=off \
+  -device virtio-gpu-pci,xres=1280,yres=800 \
+  -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial.log -serial chardev:ser0 \
+  -display none -daemonize -pidfile qemu.pid
+```
+
+- The two firmware files must be 64 MiB each, which is why they are padded.
+- `ppi=off` is needed: without it QEMU stops under HVF.
+- `swtpm` ends when QEMU closes (`--terminate`): start it again before each start of the VM. Keep the `tpm` folder with `vars.fd` and `target.qcow2`: the installed machine's area is sealed to that TPM.
+- In this form there is no window: root's console is on `serial.sock`, and SSH is `ssh -p 2293 root@127.0.0.1` once a key is on the stick (section 4, step 5). With a window (`-display cocoa` in place of the last line) the console is in the window; that form has not been run by us.
+- The disk to install onto is `/dev/vda` there. The install took 116 s. Afterwards, "remove the stick" is the same two commands without the stick's `-drive` and `-device usb-storage` pair.
 
 ## 9. When it goes wrong
 

@@ -1,0 +1,107 @@
+---
+id: T313
+title: Desktop: a centered now-playing indicator in the black bar (prototype)
+status: in-progress
+owner: now-playing prototype agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T09:50Z
+preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+---
+
+## Goal
+
+The owner, 2026-12-21:
+
+"Idea to prototype: with the black menu/status bar, let's imagine what a centered 'now playing' indicator could look like."
+
+"(Taking inspiration from the overlays too)."
+
+A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candidates for an indicator in the middle of the black bar that shows what is playing, in the manner of the overlay that comes out of the black bar (T226). The owner looks in the focused canvas from this task and answers in its thread; nothing is checked or landed before the owner says which direction is right.
+
+## Thread
+
+- 2026-12-21T09:30Z agent, iteration 1: Three rough candidates for a now-playing indicator in the middle of the black bar, live on the desktop, then every state side by side, then on a 1280 pt screen.
+  - A. In the bar: an item like a menu title, with the artwork, the title, the artist and a tiny live level; a press drops a black panel joined to the bar.
+  - B. A tab from the bar: the bar's black comes down 12 pt in the middle with the artwork, the title and a progress line; it narrows when paused, goes back into the bar when nothing plays, and grows into the panel when pressed.
+  - C. A line on the edge: the title alone in the bar and the position as a thin line along the bar's lower edge; a press drops a pill apart from the bar, like the volume overlay.
+  - Try them with the Candidate switch, Previous, Next and Play or Pause, and press the indicator.
+  - Waiting for: which direction, and what to change.
+- 2026-12-21T09:32Z owner: The "in the bar" option is not bad. We need to blurfade when the text changes, and flip the album art like Apple does, and we need to fade-truncate the end of the title/band name if too long.
+- 2026-12-21T09:32Z agent, state: seen
+- 2026-12-21T09:34Z agent, iteration 2: A track change now flips the artwork over and blur-fades the text; a long title or artist fades out at its end.
+  - Flip: the old artwork turns away to its edge (160 ms) and the new one turns in from the other edge (160 ms), drawn with perspective.
+  - Text: the new title and artist blur-fade in where the old ones blur-fade out (0.3 s), with no travel.
+  - Long text: the title or the artist fades out over its last 16 pt instead of an ellipsis. The title takes up to 62% of the width, the artist the rest.
+  - To see it: press Next in the first entry; Long title shows the fade. The second entry holds a moment of the flip. All three candidates share this, A included.
+  - Waiting for: what to change next, or which direction.
+- 2026-12-21T09:39Z owner: Ok, multiple things:
+  - 1. For the spec: the flip should only be when the art changes.
+  - 2. The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.
+  - 3. The option I like is A, and we can go with this for now, but we'll need a special case for macbooks with notches. Can you prototype that case? Maybe more a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title or something?
+  - We'll need the visualizer to be real, not just a stack animation.
+- 2026-12-21T09:39Z agent, state: seen
+- 2026-12-21T09:39Z agent, state: working on it: the flip only when the artwork changes, then the notch case (a new entry)
+- 2026-12-21T09:45Z agent, iteration 3: Iteration 3, after your note of 09:39.
+  - The notch: a new entry, the first in the preview, "Desktop: now playing around a notch". It is a 14-inch laptop's screen (1512 by 982 pt) with a 200 pt notch in the middle of the bar.
+  - The artwork sits just before the notch and the level just after it, so the title is not in the bar at all.
+  - On a track change, the black under the notch grows down 40 pt and a little wider, joined to the bar, shows the new title and artist for 3 s, then goes back up. It moves on a spring with no bounce; the text comes in with the blur fade.
+  - A press on either side opens the panel, joined under the notch.
+  - The switch "Notch outlined / As it is seen" draws the notch's edge, or leaves it black like the real one.
+  - The flip: only when the artwork changes. Next now goes through two songs of the same album (no flip) and then another album (a flip). Written for the spec.
+  - The visualizer: no longer a random stack. It reads a spectrum, 26 bands by frequency from bass to treble, the shape of the data the system will give.
+  - Until that exists, the spectrum is made up from each track's tempo: a kick on the beat in the bass, a snare on the off-beat, hats on top.
+  - It is read 20 times a second and the bars move between readings (a proposal). The "Readings a second" switch tries 10, 15, 20 and 30, to find the lowest that still reads in time.
+  - The real spectrum needs a system service; that is with the coordinator, as is your point about a standard blur cross-fade control.
+  - In the bar (the second entry), the candidate switch now starts on A.
+  - Your turn: open the preview again (it now holds the notch entry) and say whether the notch case is the right direction: the drop under the notch, how long it stays, and the spectrum's look and rate.
+- 2026-12-21T09:45Z agent, state: your turn: the notch case, in the preview's first entry
+- 2026-12-21T09:50Z owner: There's no point in keeping options B and C, I already picked A.
+  - But the expanded state is interesting.
+  - I think the full expanded state could be on hover, and it would hide the part that's in the bar. We would have a crossblurfade animation to transition between these two states, and re-use the liquid animation from the overlays. And also tightten the UI. Too much white space. Also, use filled icons.
+  - For the notch on song change we need something more subtle, maybe the option "title under notch" you have, but with the art and visualizer moved too.
+- 2026-12-21T09:50Z agent, state: seen
+- 2026-12-21T09:50Z agent, state: working on it: A only, the panel on hover with the liquid motion, a tighter panel, the notch's song change
+
+## Done when
+
+- [ ] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- [ ] The first iteration in the owner's inbox with the focused canvas
+- [ ] The owner's remarks answered in the thread; the chosen direction and its values in the log
+- [ ] Only then: checks, a run, landing
+
+## Log
+
+- 2026-12-21T09:20Z Placed under the plan's row for the desktop's pieces chosen from candidates in the canvas (a prototype only; nothing is built into the shell from it before the owner chooses). Given to the agent that built the overlay's pill, as a design round.
+- 2026-12-21T09:20Z started
+- 2026-12-21T09:30Z preview: canvas kit/t313-now-playing: Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+- 2026-12-21T09:30Z Iteration 1 posted (local commit 82ffddef on kit/t313-now-playing, not pushed):
+  - three entries: the live desktop with a candidate switch, every state side by side, a 1280 pt screen
+  - candidates: A in the bar, B a tab from the bar, C a line on the edge, each with its panel
+- 2026-12-21T09:34Z The owner, 2026-12-21T09:32Z, in the thread:
+  - "The \"in the bar\" option is not bad. We need to blurfade when the text changes, and flip the album art like Apple does, and we need to fade-truncate the end of the title/band name if too long."
+  - Done in local commit 4fdef94c (iteration 2):
+  - the artwork flips over on its vertical axis: 160 ms out, 160 ms in, with perspective
+  - the text blur-fades in place (0.3 s)
+  - a long title or artist fades out over its last 16 pt
+  - the fade is a stand-in: an end-only, sideways scroller fade, since the framework has no fade for truncated text (listed in kit/design/gaps.md)
+- 2026-12-21T09:39Z The owner, 2026-12-21T09:39Z, in the thread:
+  - "Ok, multiple things:
+  - 1. For the spec: the flip should only be when the art changes.
+  - 2. The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.
+  - 3. The option I like is A, and we can go with this for now, but we'll need a special case for macbooks with notches. Can you prototype that case? Maybe more a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title or something?
+  - We'll need the visualizer to be real, not just a stack animation."
+  - Settled: A (in the bar) is the direction for now. The artwork flips only when the artwork changes. Point 2, a standard blur cross-fade control, is framework work and was passed to the coordinator. Next: the notch case, as a new entry.
+- 2026-12-21T09:40Z Owner, 2026-12-21T09:39Z, in the thread: chose A ('in the bar') for now. Two points outside the prototype, passed to the coordinator:
+  - 'The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.' Becomes a framework task of its own (T318).
+  - 'We'll need the visualizer to be real, not just a stack animation.' In the shell that needs the audio output's levels from the system (only levels reach the shell, never the audio), and what is playing and its controls from the players: a service piece, told to the base system's coordinator as a coming need. The prototype uses a made-up signal meanwhile and says so.
+- 2026-12-21T09:42Z Owner, 2026-12-21, on the visualizer: 'It's not just output level. We need a breakdown by frequency so that we can properly animate that.' So what the shell needs from the system is the output's spectrum (the energy in each of a set of frequency bands, many times a second), not one level; the audio itself still never reaches the shell. Passed to the base system's coordinator and to the prototype's agent.
+- 2026-12-21T09:43Z Owner, 2026-12-21, on the visualizer's data: 'It doesn't have to be display rate, we can animate in between points. But enough that it reads accurate on cursory glance.' So the spectrum arrives at a modest rate and the shell animates between points; the rate is whatever still reads as in time with the sound at a glance (the coordinator's guess to try: 20 to 30 a second; not the owner's number).
+- 2026-12-21T09:44Z preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+- 2026-12-21T09:45Z Iteration 3 (local commit 44c2a500): the notch case as a new entry; the flip only when the artwork changes; the level reads a made-up spectrum by frequency band at 20 readings a second (10 to 30 to try); A is the default candidate.
+- 2026-12-21T09:50Z The owner, 2026-12-21T09:50Z, in the thread:
+  - "There's no point in keeping options B and C, I already picked A.
+  - But the expanded state is interesting.
+  - I think the full expanded state could be on hover, and it would hide the part that's in the bar. We would have a crossblurfade animation to transition between these two states, and re-use the liquid animation from the overlays. And also tightten the UI. Too much white space. Also, use filled icons.
+  - For the notch on song change we need something more subtle, maybe the option "title under notch" you have, but with the art and visualizer moved too."
+  - Settled: A only (B and C removed). The panel opens on hover (the owner's own call, an exception to nothing on hover), replacing the item in the bar with a blur cross-fade and the overlays' liquid motion. The panel is tighter, with filled icons. On the notch, a song change shows the title under the notch with the artwork and the level moved down beside it.

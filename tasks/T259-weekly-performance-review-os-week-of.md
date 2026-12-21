@@ -1,11 +1,11 @@
 ---
 id: T259
 title: Weekly performance review, OS: week of 2026-12-24
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T08:50Z
+updated: 2026-12-21T09:47Z
 ---
 
 ## Goal
@@ -90,3 +90,6 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
 - 2026-12-21T08:15Z Coordinator: a stall of 110 minutes on T277 (2026-12-21, 06:26Z to 08:16Z): the agent sat on one command that never returned. My message at 80 minutes could not wake it, because a message is delivered at the agent's next tool round. Since then: at the limit I read the agent's transcript's last entry and whether its command still runs, and stop and resume it if not; the watch's limit goes back to 70 minutes
 - 2026-12-21T08:29Z Coordinator: the package-list tool was called by a relative path from the desktop workflow's job, whose default working folder is the compositor's: exit 127 in 0 s, and the desktop workflow red on main from 06:16Z to 08:30Z (two runs), found and fixed by the desktop's coordinator. No other workflow calls it from a job with a default working folder (checked, all eight). The tool's header now says how it is called. Nobody was reading the desktop workflow's result on main in those two hours: a red run of a quick workflow on main should wake its coordinator
 - 2026-12-21T08:50Z Coordinator: a fifth cause of random red runs on main, 2026-12-21: the services test SV11's masked case, a journal line read from a window by the clock that did not hold it (run 50756343822; it had passed four runs). T311. Cost: the lab tag held for one run, about 45 minutes of delay for the lab check of T301
+- 2026-12-21T09:09Z Coordinator: for the next organization review of the OS part: the lint job's 'Lint and measure' step in base.yml is at GitHub's limit for one run block (21,000 characters; a push that took it to 21,207 was refused before any job started, 2026-12-21, the desktop's image agent). A step that long is a script that lives in a workflow: it should be a tool under os/tools with a self-test, like the others. Same question for any other step over a few thousand characters
+- 2026-12-21T09:27Z Coordinator: a sixth cause of random red runs, and it was my own limit again: D3's 2 s for a start of the machine area that makes nothing, which a loaded runner took 2.02 and 2.12 s to do (run 50761201774, on a branch that does not touch it). The limits now sit under the waits they rule out (4 s under the 5 s wait, 8 s under the 10 s one) instead of near what a quiet runner measured. Rule I take from the two D3 failures: a limit that proves the absence of a known wait is set from that wait, not from a measurement of a good run
+- 2026-12-21T09:47Z started
