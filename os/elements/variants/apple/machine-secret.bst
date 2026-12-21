@@ -15,7 +15,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: base/variant-apple
-  ref: 97127a1cd3b7b9897b6d5d1d94b124c95495f4b0
+  ref: 07cdc71c5b6d69e3c3d4e9ff4df891803ea68d72
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
