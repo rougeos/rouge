@@ -856,13 +856,17 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   (1) `El::clip_inset(l, t, r, b)`: the clip and its fade end that far in from the box's sides,
   clear between. (2) `El::clip_band([Option<ClipBand>; 4])`: a side's fade and inset apply only
   to the pieces whose centre lies in a band of the other axis, measured from its start or its
-  end; the others clip hard at the box on that side. The frame's walk opens a band when it
-  enters the element and, when it leaves it, rewrites the clip and fade of the pieces outside
-  the band (`runtime/paint/clip_band.rs`), so nothing is drawn offscreen. (3) A soft clip set on
+  end; the others clip hard at the box on that side. On a banded side the element gives its
+  subtree the clip of its box (so nothing past the inset is culled as it is drawn), and when the
+  frame's walk leaves the element it puts the inset clip and fade on the pieces in the band
+  (`runtime/paint/clip_band.rs`); nothing is drawn offscreen. (3) A soft clip set on
   a text leaf clips its own glyphs (`content/clip.rs`). (4) `El::max_lines_fade(n)` and
   `max_lines_fade_width(n, em)`: a clamp whose last kept line fades over its own end (its start
-  for a right-to-left line) when lines were cut, in place of the ellipsis. The inset and the
-  bands mirror in a right-to-left element (`el/direction.rs`).
+  for a right-to-left line) when lines were cut, in place of the ellipsis: the clamp's elision
+  is skipped (`elision/fitting.rs`, `custom_elision.rs`), the layout keeps every line, the height
+  stays that of the lines kept, and the last line's end is where its drawn pieces stop. A clamp
+  that fits is drawn as the plain clamp. The inset and the bands mirror in a right-to-left
+  element (`el/direction.rs`).
 - **Why**: T315, an edge fade on any element (`edge-fade-*`) and a fade for cut-off text
   (`truncate-fade` with `line-clamp-*`), with a notification's text fading under the controls on
   its last line as the first use.
