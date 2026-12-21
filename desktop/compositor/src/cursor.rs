@@ -222,3 +222,30 @@ impl crate::state::Comp {
         sheet && !self.reduced_motion
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_edges() {
+        // Ours by their own names, the near names, and the arrow for a gap.
+        for n in SET.iter().map(|(n, _)| *n) {
+            assert_eq!(ours(n), n);
+        }
+        let near = [("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("n-resize", "ns-resize"), ("row-resize", "ns-resize"), ("ne-resize", "nesw-resize"), ("sw-resize", "nesw-resize"), ("nw-resize", "nwse-resize"), ("se-resize", "nwse-resize"), ("no-drop", "not-allowed")];
+        for (css, want) in near {
+            assert_eq!(ours(css), want, "{css}");
+        }
+        for gap in ["move", "all-scroll", "cell", "vertical-text", "zoom-in", "zoom-out", "dnd-ask", "all-resize", "", "constructor"] {
+            assert_eq!(ours(gap), "default", "{gap}");
+        }
+        // xdg_toplevel's edges: top 1, bottom 2, left 4, right 8.
+        assert_eq!([1, 2, 4, 8].map(for_edges), ["ns-resize", "ns-resize", "ew-resize", "ew-resize"]);
+        assert_eq!([5, 10, 9, 6].map(for_edges), ["nwse-resize", "nwse-resize", "nesw-resize", "nesw-resize"]);
+        // The spinner cursors and their discs.
+        assert_eq!(look("wait").spin, Some(Spin { centre: (14.0, 14.0), side: 28 }));
+        assert!(look("wait").cell_only && !look("progress").cell_only);
+        assert_eq!(look("nothing such").name, "default");
+    }
+}
