@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:05Z
+updated: 2026-12-21T09:07Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -44,6 +44,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:03Z agent, state: working on it: wifi as a button with a menu of networks; the time's lighting is being made tunable (a rebuild, after this)
 - 2026-12-21T09:05Z agent, iteration 4: Wi-Fi is now a button with a menu of networks (Home, Home 5G, Corner Café, Library); the battery alone is left of the buttons
   - waiting for: the bar; the time's lighting comes next, after a rebuild
+- 2026-12-21T09:07Z agent, iteration 5: The time is now part of the scene: tinted toward the person's color, darker between the shafts, brighter where a shaft crosses it, and the flakes' glow shows on it (it was held at a 4.5:1 contrast, which lifted it to near white)
+  - close the preview and open it again (the scene was rebuilt); five new knobs tune it live: timeTint, timeShade, timeLight, timeGlow, timeContrast (the old look was 0.28 / 0.3 / 0.95 / 0.6 / 4.5)
+  - waiting for: the time, and anything else
 
 ## Done when
 
@@ -61,3 +64,14 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The worktree's native module is cloned from the main checkout's (same Rust inputs), so a press on Open Preview needs no build.
   - The entry 'Lock screen (compare)' drawn off screen from the worktree at scale 2: layout D over the gold in the chosen person's color, as on main.
   - Iteration 1 posted: the lock screen as it is on main.
+- 2026-12-21T09:07Z Owner, 2026-12-21 08:59Z, in the thread (four remarks):
+  - 'Time text is still too white, we don't see enough the interaction with the elements.'
+  - 'I don't like the sizes of items in the top right. We should pull the avatars out, so that the bar can be smaller (and match avatars), and have the controls have the same y margin as they have x margin.'
+  - 'The center control (avatar, name, password box) are too high. They should be centered within the space under the time.'
+  - 'Also, in the case when the person is not "signed in", the white space where that text should be is weird. Let's either reclaim that space when it's not there, or let's try having it under the input.'
+  - Done: iteration 2 (18aca62c) the person and field centered under the time, and a switch for 'Signed in' (under the field, or under the name with its space taken back); iteration 3 (39d3a071) the other people outside the bar, bar and pictures 32 pt, icons as far from the bar's ends as from its top and bottom; iteration 5 (0db0b23d) the time's lighting (below).
+- 2026-12-21T09:07Z Owner, 2026-12-21 09:03Z, in the thread: 'Much better for the layout. Wifi is probably going to be an icon, so users can click an have a menu to pick a network. So it might be only the battery to the left of the buttons.'
+  - Layout (centering, the bar) settled by that remark. Wi-Fi done in iteration 4 (b088a8ae): a button with a menu of networks, the battery alone before the buttons.
+- 2026-12-21T09:07Z Iteration 5 (0db0b23d): the gold's lighting of its shape is now five scene parameters (timeTint, timeShade, timeLight, timeGlow, timeContrast; Rust defaults are T232's 0.28 / 0.3 / 0.95 / 0.6 / 4.5, so nothing else changes), exposed as knobs in the live entry.
+  - The entry now uses 0.6 / 0.1 / 0.7 / 2 / 1.5: the 4.5:1 contrast floor was what lifted the time to near white.
+  - One native build in the worktree (its own target folder); the owner is asked to reopen the preview. Still to do in phase 2: docs/scenes.md lists the five parameters.

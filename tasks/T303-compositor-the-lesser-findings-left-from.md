@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:00Z
+updated: 2026-12-21T09:15Z
 ---
 
 ## Goal
@@ -54,3 +54,7 @@ Each gets its check first, seen to fail, then the fix. Placed after the first im
   - The pointer at the end of a move: its check passes on main (kept as a guard).
   - A stale control socket at start: already taken over by listen() (kept as a guard).
   - Full suites with these fixes, before the last small change: pixman and GLES, 1 failure each, the old refused-move check, now narrowed. Rerunning both.
+- 2026-12-21T09:15Z Pushed kit/t303-lesser: checks 26f429e1, fixes 1a542570. Both full suites passed locally on pixman and GLES (0 failed), clippy clean, 12 unit tests.
+  - The first desktop run (50767424995) failed in its first step: main's workflow called os/tools/ci-apt-update by a relative path for two hours, since fixed on main. Merged main (7db6e713, nothing of the compositor changed) and pushed again: desktop run 50767644418.
+  - The merge also started a kit run (50767644372) for kit changes that came from main; cancelled, nothing of mine in it.
+  - One guard added after the first full run and not seen failing before its fix: a delivered press after a kept one whose release was lost gets its own release (the fix: a new press clears the kept button).
