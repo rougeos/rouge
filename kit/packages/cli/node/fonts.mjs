@@ -66,7 +66,9 @@ export function warnMissingFonts() {
   if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font (they are committed: the checkout is incomplete; "git checkout -- kit/fonts/files" restores them)`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Only when this file itself is the program: in a bundle (the image's kit-react.mjs) the file
+// is the bundle's, and argv[1] names it too.
+if (process.argv[1] && basename(fileURLToPath(import.meta.url)) === "fonts.mjs" && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const cmd = process.argv[2];
   if (cmd === "check") requireFonts(process.argv[3] || "this run");
   else if (cmd === "describe") console.log(describeFonts());

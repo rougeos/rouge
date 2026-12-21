@@ -103,9 +103,22 @@ pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
 }
 
 /// Says why no shell surface can be had, on one line, and exits with status 69.
+///
+/// It ends the process with `_exit`, not `std::process::exit`. `exit` runs the process's
+/// teardown (the C library's exit handlers, the host runtime's static destructors) on the
+/// calling thread, and in a host whose app runs on another thread (Node's worker), that thread
+/// may still be starting and using what is torn down: the process then aborted, faulted or threw
+/// instead of exiting 69, most of the times it was started with no display (T257), and a
+/// compositor restarted a piece that had asked not to be. `_exit` ends the process at once; the
+/// line is already written (standard error is unbuffered) and nothing else here needs flushing.
 pub fn unavailable(reason: &str) -> ! {
     eprintln!("{}", reason_line(reason));
-    std::process::exit(UNAVAILABLE_EXIT)
+    unsafe extern "C" {
+        fn _exit(status: i32) -> !;
+    }
+    // SAFETY: `_exit` is in every C library this builds against, takes any status, and does not
+    // return.
+    unsafe { _exit(UNAVAILABLE_EXIT) }
 }
 
 /// The one line an app that cannot have a shell surface prints before exiting 69.
