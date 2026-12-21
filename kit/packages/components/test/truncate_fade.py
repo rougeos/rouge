@@ -8,8 +8,9 @@ the text in place of a fade shows as ink on the translucent ground, where it is 
 - `tf.<ground>.<appearance>.fade`: the cut title, against the same title drawn whole and clipped
   hard (tf-ref): before the fade the two are the same; over the fade the cut one's ink falls, and
   in its last device pixel it is gone (the ground shows, within a few levels).
-- `....length`: the fade starts within a fair band of 1.5 times the text's size (14 pt: 21 pt)
-  before the end; with truncate-fade-8 at least 8 points earlier than that.
+- `....curve`: column by column, the cut title's ink over the whole one's is the fade's alpha: it
+  must follow the eased ramp (smoothstep) over 1.5 times the text's size (14 pt: 21 pt) from the
+  end, within 0.03, and over 32 pt with truncate-fade-8.
 - `....no-ellipsis`: the cut title is not the ellipsis title (that one keeps ink at its end).
 - `....fits`: a title that fits, with truncate-fade, is the same picture as without it.
 - `....rtl`: a Hebrew title fades at its left and keeps its right (its start) at full ink.
@@ -68,13 +69,17 @@ def lines_inked(pic, scale):
     return bands
 
 
-def onset(cut, ref, scale):
-    """The first column, from the start, where the cut title's ink is clearly below the whole one's
-    (in columns where the whole one has real ink), and the end's ink."""
-    for x in range(len(cut)):
-        if ref[x] > 80 and cut[x] < 0.85 * ref[x]:
-            return x
-    return None
+def off_curve(cut, ref, fade_px):
+    """The most the cut title's ink over the whole one's strays from the eased ramp of `fade_px`
+    ending at the last column, over the columns where the whole one has real ink and the ramp is
+    under way (or just before it), and how many columns that was."""
+    w, worst, n = len(cut), 0.0, 0
+    for x in range(w):
+        d = w - x - 0.5
+        if ref[x] > 100 and d < 1.3 * fade_px:
+            t = min(1.0, d / fade_px)
+            worst, n = max(worst, abs(cut[x] / ref[x] - t * t * (3 - 2 * t))), n + 1
+    return round(worst, 3), n
 
 
 def same(p, q):
@@ -97,16 +102,13 @@ def rows_of(a, ground, look):
     w = len(cut)
     end = max(1, int(scale))
     fade_px = 1.5 * SIZE_PT * scale
-    on = onset(cut, ref, scale)
     before = [x for x in range(int(w - 1.1 * fade_px)) if ref[x] > 80]
     agree = max((abs(cut[x] - ref[x]) for x in before), default=999)
     check(f"tf.{tag}.fade", agree <= 12 and max(cut[w - end:]) <= 10 and max(ref[int(w - fade_px):]) > 80,
           {"before_diff": agree, "last_px_ink": max(cut[w - end:]), "ref_ink_in_fade": max(ref[int(w - fade_px):])})
-    on_long = onset(lng, ref, scale)
-    check(f"tf.{tag}.length", on is not None and w - 1.15 * fade_px <= on <= w - 0.3 * fade_px
-          and on_long is not None and on_long <= on - 8 * scale,
-          {"onset_from_end_pt": None if on is None else round((w - on) / scale, 1),
-           "long_onset_from_end_pt": None if on_long is None else round((w - on_long) / scale, 1), "fade_pt": 1.5 * SIZE_PT})
+    (dev, n), (dev_long, n_long) = off_curve(cut, ref, fade_px), off_curve(lng, ref, 32 * scale)
+    check(f"tf.{tag}.curve", dev <= 0.03 and dev_long <= 0.03 and n >= 8 and n_long >= 12,
+          {"fade_pt": 1.5 * SIZE_PT, "off_curve": dev, "columns": n, "long_fade_pt": 32, "long_off_curve": dev_long, "long_columns": n_long})
     check(f"tf.{tag}.no-ellipsis", max(ell[int(w - fade_px * 0.6):]) > 80 and max(cut[int(w - fade_px * 0.25):]) < 0.5 * max(ell[int(w - fade_px * 0.6):]),
           {"ellipsis_end_ink": max(ell[int(w - fade_px * 0.6):]), "cut_end_ink": max(cut[int(w - fade_px * 0.25):])})
     diff = same(pics["fits"], pics["fits-plain"])
