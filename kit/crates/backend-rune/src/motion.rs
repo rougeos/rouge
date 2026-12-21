@@ -71,9 +71,9 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
     // element that sets no transition appears and leaves at once.
     let (enter, exit) = (plan.enter, plan.exit);
     if enter.is_some() || exit.is_some() {
-        let effect = |t| paint::transition(t).unwrap_or_else(Transition::identity);
-        let insertion = enter.map(|p| effect(p.effect)).unwrap_or_else(Transition::identity);
-        let removal = exit.map(|p| effect(p.effect)).unwrap_or_else(Transition::identity);
+        let effect = |p| paint::transition(p).unwrap_or_else(Transition::identity);
+        let insertion = enter.map(effect).unwrap_or_else(Transition::identity);
+        let removal = exit.map(effect).unwrap_or_else(Transition::identity);
         e = e.transition(Transition::asymmetric(insertion, removal)).transition_motion(
             enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
             exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
@@ -83,7 +83,7 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
     // on this element's curve: the renderer otherwise keeps a removed child's own exit curve,
     // which is instant for a child that has an entrance and no exit.
     if let Some(p) = plan.child_exit
-        && let Some(t) = paint::transition(p.effect)
+        && let Some(t) = paint::transition(p)
     {
         e = e.child_exit(t).child_exit_motion(anim(p.curve));
     }

@@ -13,6 +13,11 @@
 # the lists are fetched, three tries, 20 s apart. Exits non-zero only when
 # Ubuntu's own sources could not be fetched three times.
 #
+# Called by its path from the checkout's root, after the job's checkout. A
+# job with a default working folder names it in full,
+# "$GITHUB_WORKSPACE/os/tools/ci-apt-update": the desktop workflow failed in
+# 0 s with exit 127 for two hours on 2026-12-21 for a relative path.
+#
 #   os/tools/ci-apt-update        (uses sudo unless it is root)
 set -u
 

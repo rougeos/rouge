@@ -17,7 +17,7 @@
 //! The backend turns a [`Plan`] into its renderer's settings.
 
 use crate::props::Props;
-use crate::style::{Style, Transition};
+use crate::style::{BlurFade, Style, Transition};
 use crate::theme;
 
 /// A timing curve.
@@ -46,11 +46,14 @@ impl Curve {
     }
 }
 
-/// An entrance or an exit: what changes, and on which curve.
+/// An entrance or an exit: what changes, on which curve, and how much it blurs as it fades.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Presence {
     pub effect: Transition,
     pub curve: Curve,
+    /// The blur that goes with its fade (`blur_fade`; for `blur`, by size unless the style says
+    /// otherwise); `None` fades alone.
+    pub blur: Option<BlurFade>,
 }
 
 /// How one element moves in an animated batch.
@@ -81,9 +84,19 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
         .presence
         .map(|t| Curve::Ease { duration: t.duration.max(theme::MIN_MOTION_DURATION), bezier: t.bezier })
         .or(change);
-    let enter = known(style.enter).map(|effect| Presence { effect, curve: own.unwrap_or(theme::ENTER_CURVE) });
-    let exit = known(style.exit).map(|effect| Presence { effect, curve: own.unwrap_or(theme::EXIT_CURVE) });
-    let child_exit = known(style.child_exit).map(|effect| Presence { effect, curve: own.unwrap_or(theme::EXIT_CURVE) });
+    let presence = |t: Option<Transition>, curve: Curve| {
+        known(t).map(|effect| {
+            let blur = match (style.blur_fade, effect) {
+                (Some(b), _) => Some(b),
+                (None, Transition::Blur) => Some(BlurFade::BySize),
+                (None, _) => None,
+            };
+            Presence { effect, curve, blur: blur.filter(|b| b.blurs()) }
+        })
+    };
+    let enter = presence(style.enter, own.unwrap_or(theme::ENTER_CURVE));
+    let exit = presence(style.exit, own.unwrap_or(theme::EXIT_CURVE));
+    let child_exit = presence(style.child_exit, own.unwrap_or(theme::EXIT_CURVE));
     Plan { change, layout: change.or(flow), enter, exit, child_exit }
 }
 

@@ -7,7 +7,8 @@
 // design's geometry (a 38-point bar, the lights 12 points wide with the first one's center 19 in
 // from the corner, the corner radius 18); the compositor still asks for its older sizes (a
 // 28-point bar, 14-point buttons, radius 10) until its constants change. Two more rows: a long
-// title that must be cut, and a title in a right-to-left script.
+// title that must be cut, and a title in a right-to-left script. Last, the spinner's sheet (D202)
+// at 1x and 2x, as the compositor asks for it: 11 cells of 32 points a row, 116 phases.
 import { deflateSync } from "node:zlib";
 import { useEffect, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
@@ -28,6 +29,12 @@ const RADIUS = 18;
 const CONTROL = 20;
 const CONTROL_START = 9;
 const TITLE_INSET = 81;
+
+/** The entries' place in the canvas: beside the desktop's other pieces. */
+const OPTIONS = { group: "Desktop/Window frame", size: "content" as const };
+
+/** The spinner's sheet as the compositor asks for it: 11 cells of 32 points a row. */
+const SPINNER = { cell: 32, columns: 11, phases: 116 };
 
 const TITLES = {
   normal: "Documents",
@@ -188,6 +195,16 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   return { pieces: shown, frame: { label: "Assembled", png: png(frame), width: frame.width, height: frame.height } };
 }
 
+/** The spinner's sheet, painted as the painter paints it. */
+async function paintSpinner(scale: number): Promise<Shown> {
+  const side = SPINNER.cell * SPINNER.columns;
+  const request: PieceRequest = { piece: "spinner", width: side, height: side, pixelWidth: Math.round(side * scale), pixelHeight: Math.round(side * scale), scale, appearance: "light", phases: SPINNER.phases, columns: SPINNER.columns };
+  const painted = paint(request);
+  const element = "element" in painted ? painted.element : painted;
+  const picture = await renderPicture(element, { width: side, height: side, scale, appearance: "light" });
+  return { label: `Spinner sheet, ${SPINNER.phases} phases`, png: png(picture), width: picture.width, height: picture.height };
+}
+
 //
 // Props.
 //
@@ -205,6 +222,10 @@ interface FrameRowProps {
   readonly title: string;
   /** Show the title and the assembled frame only (the rows for titles). */
   readonly hasOnlyTitle?: boolean;
+}
+
+interface SpinnerPageProps {
+  readonly scale: number;
 }
 
 interface PiecesPageProps {
@@ -333,6 +354,40 @@ const FrameRow: FC<FrameRowProps> = props => {
   );
 };
 
+const SpinnerPage: FC<SpinnerPageProps> = props => {
+  const { scale } = props;
+  const [painted, setPainted] = useState<Shown | string>("Painting…");
+
+  useEffect(() => {
+    let isLive = true;
+    paintSpinner(scale).then(
+      p => isLive && setPainted(p),
+      e => isLive && setPainted(`Could not paint: ${String((e as Error)?.message ?? e)}`),
+    );
+    return () => {
+      isLive = false;
+    };
+  }, [scale]);
+
+  return (
+    <Page>
+      <Row>
+        <Heading>Spinner (a window whose app is not answering)</Heading>
+        {typeof painted === "string" ? (
+          <Said>{painted}</Said>
+        ) : (
+          <Desk $appearance="light">
+            <Labeled>
+              <ShownPicture shown={painted} scale={scale} />
+              <Caption $appearance="light">{painted.label}</Caption>
+            </Labeled>
+          </Desk>
+        )}
+      </Row>
+    </Page>
+  );
+};
+
 const PiecesPage: FC<PiecesPageProps> = props => {
   const { appearance, scale } = props;
 
@@ -346,7 +401,9 @@ const PiecesPage: FC<PiecesPageProps> = props => {
   );
 };
 
-export const Light1x = entry("Window frame: pieces, light, 1x", () => <PiecesPage appearance="light" scale={1} />);
-export const Light2x = entry("Window frame: pieces, light, 2x", () => <PiecesPage appearance="light" scale={2} />);
-export const Dark1x = entry("Window frame: pieces, dark, 1x", () => <PiecesPage appearance="dark" scale={1} />);
-export const Dark2x = entry("Window frame: pieces, dark, 2x", () => <PiecesPage appearance="dark" scale={2} />);
+export const Light1x = entry("Pieces, light, 1x", () => <PiecesPage appearance="light" scale={1} />, OPTIONS);
+export const Light2x = entry("Pieces, light, 2x", () => <PiecesPage appearance="light" scale={2} />, OPTIONS);
+export const Dark1x = entry("Pieces, dark, 1x", () => <PiecesPage appearance="dark" scale={1} />, OPTIONS);
+export const Dark2x = entry("Pieces, dark, 2x", () => <PiecesPage appearance="dark" scale={2} />, OPTIONS);
+export const Spinner1x = entry("Spinner sheet, 1x", () => <SpinnerPage scale={1} />, OPTIONS);
+export const Spinner2x = entry("Spinner sheet, 2x", () => <SpinnerPage scale={2} />, OPTIONS);

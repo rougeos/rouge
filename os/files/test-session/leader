@@ -28,24 +28,34 @@ until systemctl --user show-environment >/dev/null 2>&1; do
   sleep 0.1
 done
 
-# TEST IMAGE ONLY (T240): `rouge-session start USER --compositor rouge`
-# leaves root's /run/rouge-session/USER; the compositor unit then runs the
-# desktop's compositor for this session, through a drop-in in the user's
-# own runtime units (not /run/systemd/user, which is every user's). The
-# drop-in replaces only the unit's TEST lines (spec 34 section 3); the
-# contract's lines (Upholds=, Before=, ExecStopPost=) stay.
+# TEST IMAGE ONLY (T240, T301): the compositor unit as installed runs the
+# TEST compositor (anvil). By default the leader runs ours (the desktop's,
+# /usr/libexec/rouge-compositor) in its place, through a drop-in in the
+# user's own runtime units (not /run/systemd/user, which is every user's),
+# removed when the session ends. The drop-in replaces only the unit's TEST
+# lines (spec 34 section 3); the contract's lines (Upholds=, Before=,
+# ExecStopPost=) stay. `rouge-session start USER --compositor anvil` leaves
+# root's /run/rouge-session/USER saying compositor=anvil: then no drop-in
+# is written and the unit runs as installed.
 dropin_dir="$XDG_RUNTIME_DIR/systemd/user/rouge-compositor.service.d"
 dropin="$dropin_dir/50-rouge-session.conf"
 choose_compositor() {
   rm -f "$dropin"
   choice="/run/rouge-session/$(id -un)"
-  if [ -f "$choice" ] && grep -qx 'compositor=rouge' "$choice"; then
+  comp=""; scale=""
+  if [ -f "$choice" ]; then
+    comp=$(sed -n 's/^compositor=//p' "$choice" | head -1)
     scale=$(sed -n 's/^scale=//p' "$choice" | head -1)
+  fi
+  if [ "$comp" = anvil ]; then
+    log "the TEST compositor (anvil) for this session, as asked"
+  else
+    [ -z "$comp" ] || [ "$comp" = rouge ] || log "ignoring the compositor '$comp': ours"
     case "$scale" in *[!0-9.]*) log "ignoring the scale '$scale'"; scale="" ;; esac
     mkdir -p "$dropin_dir" || return 1
     cat > "$dropin" <<EOF || return 1
 [Unit]
-Description=Compositor (TEST image: the desktop's, rouge-session --compositor rouge)
+Description=Compositor (TEST image: ours, rouge-compositor)
 
 [Service]
 NotifyAccess=main
@@ -53,7 +63,7 @@ EnvironmentFile=
 ExecStart=
 ExecStart=/usr/libexec/rouge-compositor --control${scale:+ --scale $scale}
 EOF
-    log "the desktop's compositor for this session ($dropin)"
+    log "our compositor for this session ($dropin)"
   fi
   systemctl --user daemon-reload
 }

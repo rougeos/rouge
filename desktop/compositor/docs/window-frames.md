@@ -92,6 +92,13 @@ learns every window's title, which it needs and which a shell process may know.
 | **Commands from the dock and the window overview** (close, minimize, move to front) | A shell protocol: the list of windows and commands on them, offered to shell processes only | The protocol yes; there is no dock or overview yet | Yes, when they exist |
 | **A key for close that goes to the compositor first** | A key the compositor keeps | Yes | **No** as a separate close key: on the Mac, Command-W is the app's (it may ask to save). The compositor keeps one key instead, beside D84's reserved action: Command-Option-Escape, *Force Quit*, as on the Mac, which needs no answer from the app |
 
+**Since D202 (2026-12-21)** the first two rows are replaced: there is no key chord for moving a
+window (the Control-Command drag stays only as the developers' interim way out of fullscreen, in the
+README's developer notes), and a window whose app is not answering is darkened with a spinner and
+moves from anywhere in it ("A window whose app is not answering", below) rather than getting a
+strip. Minimize is drawn disabled and takes no press until the dock exists; the window shade below
+was not built.
+
 **Minimize until there is a dock:** *window shade*, as Mac OS 8 and 9 did: the window collapses to
 its bar (ours, or for a client-drawn window, the strip of its bar's height) and stays where it was;
 the minimize button or a double press on the bar opens it again. Nothing can be lost, and nothing
@@ -621,6 +628,86 @@ geometry, or what was granted before the person took the window out).
   read it by picture; a covered surface's frame callbacks are sent on our own one-second throttle,
   woken at the earliest deadline, a failed wake-up registration logged and tried again at the next
   frame.
+
+### A window whose app is not answering (D202 point 2, as built)
+
+**When.** The compositor pings a client only at an act of the person on one of its windows that
+the compositor itself saw: a press or a key it delivered to the window, a press on the window's
+frame, or a close it sends; never at a client's own request (a move or resize request is answered
+without one). At most once a second; no pong within 3 s and the client is *not answering*. A hung
+app nobody touches is not marked, as on macOS, where the spinning cursor appears only when you use
+the app. The state belongs to the client's connection (one record however many `xdg_wm_base` it
+binds, none once it is gone), so all of its windows show it. A ping sent through a bind the client
+has since destroyed can never be answered: it is forgotten, marks nothing, and the next one goes
+through the window's own bind. A client gone before its timeout is forgotten without a word. At
+the moment it starts, what the client held of the person's input is taken back, as at the
+take-out (`mode::release_input`): its popups are dismissed, and the last grab it was given (a
+popup grab, a drag and drop it started, which is cancelled, a move or resize it asked for;
+`Comp::client_grab`, recorded when it is installed) ends if it is still the pointer's or the
+keyboard's, its serial says so; the keyboard goes back from the popup to its toplevel. The
+compositor's own move of its window is kept. While it lasts, the client is refused popup grabs,
+moves, resizes and drags, and a popup it makes is dismissed at once.
+It ends at the pong (`client_pong`): the layer goes at the next frame, what each of its windows
+kept for it is dropped then, shown or not, and a drag already in progress runs until the release.
+
+**What is drawn** (`frames::stuck_prepare`). Over the window's content, a black layer at 35%
+(`STUCK_DIM`), drawn by the compositor and asking nothing of the app: one solid element for each
+rectangle the window's surfaces are cut to (its body between rounded corners, or its effective
+rectangle, cut by its mode's clip), and its rounded corners' copies darkened the same way, so the
+layer follows the round corners. Our own bar and buttons on a server-framed window are not
+darkened, because they still work; a window that draws its own frame is darkened whole, because
+its controls are dead. Its popups are not darkened. A spinner, 32 points square, is centered on
+the content: the system's ring-and-arc (kit/design/cursors/ours/draw.mjs, `SPIN`), one clockwise
+turn every 960 ms. The painter draws it as one piece, kind `spinner`: a sheet of its 116 phases,
+11 cells a row, at most 92 pixels a cell (about 2.9 pixels a point; at a higher scale the cell is
+drawn scaled), so the sheet stays under 4 MiB. There is one cell buffer for the whole compositor
+(`Spin`): the phase is the clock's (`start` elapsed, modulo the turn), read once a frame and the
+same for every window, so the cell is copied from the sheet at most once a frame whatever the
+number of stuck windows, and each window draws that one buffer. A frame with N stuck windows costs
+N solid rectangles for the layers (at most three each), N draws of the one cell, and one copy;
+measured with 200 stuck windows of one client on pixman: 0.4 to 0.6 ms a frame (mean), within the
+frame-time bound. One phase a frame at most, so up to 120 a second at 120 Hz and fewer at a lower
+rate, the turn's speed the same. Smithay's elements cannot turn a picture by an arbitrary angle (only quarter turns), so
+the turning is in the sheet. With reduced motion (`ROUGE_REDUCED_MOTION=1`, until the desktop's
+settings reach the compositor) it holds the first phase. When the painter has no sheet (absent,
+late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
+takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
+waits on the painter. The spinner is clipped to the content (as its mode's clip cuts it), and a
+content smaller than 16 points a side (`SPINNER_MIN`), or cut to nothing, gets none. Whether other
+windows hide it is not looked at (an earlier rule, "not under a window above", was wrong both ways:
+a hidden spinner kept turning behind a backdrop or a layer, a visible one froze under a translucent
+window): a timer of its own (`Spin::timer`) asks for the next frame while at least one stuck window
+draws a spinner on the output with the painter's sheet and motion is not reduced, and nothing is
+asked otherwise. After the app answers, a timer already armed asks for one more frame: accepted.
+
+**Input meant for the app while it is stuck.** The window's content and popups are no client's,
+as a frame is (`Part::Stuck` in `window_hit`): the pointer over them is the default arrow (its focus
+leaves the app), a press goes to no client and starts the compositor's move, as a press on a bar
+does; on a maximized window by the bar's rule (taken out at the first motion); on a fullscreen
+window a press does nothing (the way out is the take-out). The window's frame (a server frame's
+bar, buttons and edges, a shaped window's controls) is hit before any of its surfaces, so a popup it
+left over its bar does not take the close button's press. With another button held, a press on its
+content does nothing, server-framed or not. Scrolling over it reaches nobody. Keys
+still go to the app and queue in its connection, as macOS queues typing for a busy app; dropping
+them would lose what the person typed ahead into an app that was only slow. Each press pings, so
+the state lifts as soon as the app answers. None of this input lifts a fullscreen flag, because
+none of it is delivered. The pointer's focus is checked again when the state starts and ends.
+
+**Checks** (`stuck` in test/headless-check.py; each seen failing before the change): a probe that
+stops reading, acted on: its content is darker by the layer, its center is the spinner, and two
+pictures 200 ms apart differ round it; a drag from anywhere in it moves it, and the app sees no
+button but the press that pinged it, and the three keys typed meanwhile; when it reads again, the
+layer and the spinner are gone within a second. A server-framed window: its content darkened, its
+bar not, and the bar still moves it. A rounded window: its corners darkened as the rest. Maximized:
+a drag in it takes it out; fullscreen: nothing moves. With no painter, a still ring; with reduced
+motion, one phase held. Then the outside reading's points: a client holding a popup grab that
+stops answering has its popup dismissed and its window moved by a drag, and is refused a grab
+while stuck (S1); a move request with a serial of nothing sends no ping (S2); a window on a second
+`xdg_wm_base` of the connection is stuck with the first (S3); two hundred stuck windows of one
+client: one copy of the cell a frame, the frame time within its bound (S4); a covered stuck window
+keeps its timer (S5); the close button wins over the client's popup on the bar (S6); the spinner
+stays inside a 24-point window, and a 12-point one gets none and asks no frames (S7); with another
+button held, a press on a stuck window moves neither kind (S8).
 
 ### Open points
 

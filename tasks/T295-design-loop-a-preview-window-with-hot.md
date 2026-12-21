@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:56Z
+updated: 2026-12-21T07:07Z
 ---
 
 ## Goal
@@ -92,3 +92,19 @@ What is missing:
   - Reported to the coordinator: the commands, the measurements, and that bringing the open window forward does not work on macOS 27.
   - Also reported: land the tools/task commit first, because main's validate rejects the preview field; and that a target folder per worktree is worth it only for a branch that changed Rust.
   - Waiting on the coordinator's own trial on the lock screen's branch.
+- 2026-12-21T06:05Z Merged main into the branch (f7db749d) as the coordinator asked; the branch lands whole.
+  - A worktree whose module cannot be reused now builds in a target folder of its own, build/kit-mac/target-<worktree>, an APFS clone of target-main's made on its first build. The main checkout's folder is never built by a branch.
+  - Measured: clone plus the first build of the workspace's own crates, 1 min 56 s; the next build 0.5 s. The main checkout's next build removes the folders of worktrees that are gone (tried on a scratch folder; target-main is never removed).
+  - design-rounds.md says where a branch's build goes and how its folder is removed, and lists bringing a preview forward as an open item.
+  - Pushed 2606b566; run 50739893026 started.
+- 2026-12-21T06:31Z Run 50739893026 passed on 2606b566, the branch's head with main merged in. Reported to the coordinator for landing.
+- 2026-12-21T06:32Z Merged main again (b594bf8b): the one conflict was taskList.tsx. The row keeps main's tint, ink and sel; my two additions are re-applied on them (the iteration first in meta, the same suffix on label). Pushed with [skip ci]; the checks are running on the remote machine (typecheck, structure, the Tasks tests and behaviour, the tool's tests, the design-round pictures).
+- 2026-12-21T06:39Z Remote machine at b594bf8b, all passing:
+  - build, typecheck, structure 5/5, Tasks tests 45/45, tools/task tests;
+  - Tasks behaviour 96 PASS, 0 FAIL;
+  - the three design-round pictures.
+  - Pushed 87da9d34 (the preview window no longer takes the Tasks app's minimum size); run 50744407836 started.
+- 2026-12-21T07:05Z Run 50744407836 passed on 87da9d34, the head with main merged in. Reported to the coordinator for landing.
+- 2026-12-21T07:07Z Stage one is on main as 32c3614e (run 50744407836 read by the coordinator, 7 of 7; the coordinator read what the button runs: never a string from the task file, only the focused canvas script of a worktree that has the named branch checked out on this machine, or the default browser on an https address kept in an untracked file).
+  - The rules for design rounds are in AGENTS.md (4ea94b7c).
+  - Not yet done: the owner's Tasks app is still the earlier build, so the button is not on screen yet; it is restarted with the next module rebuild, when the owner has nothing unsent in it. The first round is set on the next visual change the owner asks for.

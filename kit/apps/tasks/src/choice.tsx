@@ -8,7 +8,7 @@
 // (kit/docs/app-structure.md); what is picked and written, and which form shows, are the
 // component's.
 import { tiwi } from "@rouge-kit/style";
-import { Button, Icon, RadioGroup, TextArea } from "@rouge-kit/components";
+import { Button, Column, Icon, RadioGroup, Row, TextArea } from "@rouge-kit/components";
 import { check, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useState, type FC } from "react";
 import { lastAnswer, type Answerer, type Choice as ChoiceData } from "./choice.ts";
@@ -36,9 +36,7 @@ interface ChoiceProps {
 // Style.
 //
 
-const Box = tiwi.view`
-  flex
-  flex-col
+const Box = tiwi(Column)`
   w-full
   gap-3
   px-4
@@ -55,9 +53,7 @@ const Heading = tiwi.text`
 `;
 
 // The question's lines as the task file has them, one under the other.
-const QuestionLines = tiwi.view`
-  flex
-  flex-col
+const QuestionLines = tiwi(Column)`
   w-full
   gap-1
 `;
@@ -75,24 +71,18 @@ const QuestionBreak = tiwi.view`
   h-1
 `;
 
-const Row = tiwi.view`
-  flex
-  flex-row
+const Actions = tiwi(Row)`
   items-center
   w-full
   gap-2
 `;
 
-const Options = tiwi.view`
-  flex
-  flex-col
+const Options = tiwi(Column)`
   w-full
   gap-1
 `;
 
-const OptionRow = tiwi.view`
-  flex
-  flex-row
+const OptionRow = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -135,9 +125,7 @@ const When = tiwi.text`
   text-tertiary
 `;
 
-const Problem = tiwi.view`
-  flex
-  flex-row
+const Problem = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -209,14 +197,14 @@ export const Choice: FC<ChoiceProps> = props => {
               <ProblemText>{error}</ProblemText>
             </Problem>
           ) : null}
-          <Row role="none">
+          <Actions role="none">
             <Button variant="primary" isDisabled={!canSend || isSending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
               {words.send}
             </Button>
             {answer != null ? (
               <Button isDisabled={isSending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
             ) : null}
-          </Row>
+          </Actions>
         </>
       ) : (
         <>
@@ -238,12 +226,12 @@ export const Choice: FC<ChoiceProps> = props => {
           {answer != null && answer.option != null && answer.note == null && answer.text !== choice.options[answer.option - 1]?.text ? (
             <Written testID={`${testID}-written`}>{strings.answeredAs(answer.text)}</Written>
           ) : null}
-          <Row role="none">
+          <Actions role="none">
             <When testID={`${testID}-when`}>{answer != null ? strings.answeredAt(logTime(answer.at, now, offset)) : strings.notAnswered}</When>
             {!isDone ? (
               <Button onPress={() => { clearError(); setPick(undefined); setText(""); setChangingFrom(choice.answers.length); }} testID={`${testID}-change`}>{words.change}</Button>
             ) : null}
-          </Row>
+          </Actions>
         </>
       )}
     </Box>

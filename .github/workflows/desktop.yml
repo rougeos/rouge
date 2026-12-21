@@ -40,7 +40,7 @@ jobs:
         persist-credentials: false
     - name: Install the development packages
       run: |
-        os/tools/ci-apt-update
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
         sudo apt-get install -y -q --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \

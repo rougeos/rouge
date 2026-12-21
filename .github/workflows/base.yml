@@ -2,7 +2,10 @@
 # sealing tools on both architectures; then, beside each other, lint and
 # measurements on both architectures and, on x86_64, the integrity tests
 # (integrity.yml). Images pass between jobs as
-# workflow artifacts; nothing is published to a registry.
+# workflow artifacts. Published, on main only: the lab's image (lab.yml,
+# ghcr.io/rougeos/rouge-lab) and the TEST/dev image with its installer disks
+# (dev.yml and the job dev-tag: ghcr.io/rougeos/rouge-dev and the Release
+# rouge-dev, D189).
 #
 # Our own elements' artifacts are kept between runs with GitHub's cache
 # (os/tools/own-cache); freedesktop-sdk's come from its public cache.
@@ -14,13 +17,13 @@ on:
   # its own name here, on that branch only.
   push:
     branches: [main, base/flatpak-ceiling]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -935,6 +938,12 @@ jobs:
     # rouge-install's decisions on each case, with no disk (task T214).
     - name: Unit tests of rouge-install
       run: python3 os/tests/rouge-install-unit.py
+    # The dev image's publishing and start check (D189, task T214): where it
+    # may write, the index, what is pruned; what a clean start is.
+    - name: Self-test of os/tools/dev-publish
+      run: python3 -I os/tools/dev-publish self-test
+    - name: Self-test of os/tests/dev-start.py
+      run: python3 -I os/tests/dev-start.py self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1345,6 +1354,191 @@ jobs:
         set -o pipefail
         command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
         os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The TEST/dev image for anyone (D189, task T214): dev.yml, called once an
+  # architecture, pushes rouge-dev:SHA-x86_64 (the lab job's image, copied)
+  # and rouge-dev:SHA-aarch64 (sealed there with throwaway TEST keys), makes
+  # the installer disks, starts the arm64 one and makes its Release file.
+  # The arm64 half waits only for its image and lint, so that it is done by
+  # the time the tests are. On main (x86_64 after the lab job); on any other
+  # ref only with [dev] in the head commit's message, as a rehearsal against
+  # a registry on the runner (nothing is published from a branch).
+  dev-x86_64:
+    needs: [image-x86_64, lint-x86_64, lab]
+    if: >-
+      always() && !cancelled()
+      && needs.image-x86_64.result == 'success' && needs.lint-x86_64.result == 'success'
+      && (inputs.kernel || 'rouge') == 'rouge'
+      && ((github.ref == 'refs/heads/main' && needs.lab.result == 'success')
+          || (github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[dev]')))
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/dev.yml
+    with:
+      run-id: ${{ github.run_id }}
+      arch: x86_64
+      lab-digest: ${{ github.ref == 'refs/heads/main' && needs.lab.outputs.digest || '' }}
+
+  dev-aarch64:
+    needs: [image-aarch64, lint-aarch64]
+    if: >-
+      (inputs.kernel || 'rouge') == 'rouge'
+      && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[dev]'))
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/dev.yml
+    with:
+      run-id: ${{ github.run_id }}
+      arch: aarch64
+
+  # The dev image's moving tag and its Release (D189, task T214). On main:
+  # the index rouge-dev:SHA of the two images; `latest` moved to it by
+  # os/tools/lab-tag --profile dev, the lab tag's rule (only when every job
+  # of the run passed, never backwards, anything unreadable stops it); only
+  # then the Release rouge-dev replaced with this run's installer disks and
+  # its git tag moved to this commit (no workflow of ours starts on a tag,
+  # and a tag pushed with the job's token starts none); then versions older
+  # than 30 days pruned (os/tools/dev-publish). Anywhere else, the
+  # rehearsal: the same steps against a registry on this runner, the
+  # Release and the pruning printed, not done. One at a time across runs.
+  dev-tag:
+    name: dev tag
+    needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, updates, accounts, lab, dev-x86_64, dev-aarch64]
+    if: always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+    concurrency:
+      group: rouge-dev-tag
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    env:
+      SHA: ${{ github.sha }}
+      PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+      REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Prepare runner
+      run: |
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        mkdir -p out release image
+        S=out/summary.md
+        { echo "## The dev image, commit $SHA"; echo; if [ "$PUBLISH" = true ]; then echo "Main: ghcr.io/rougeos/rouge-dev and the Release rouge-dev."; else echo "A rehearsal ($GITHUB_REF): a registry on this runner; nothing is published, the Release and the pruning are plans."; fi; echo; } > $S
+    # The Release's files: the x86_64 disk as its job made it, the aarch64
+    # one made again at a stronger level (dev.yml, release-aarch64).
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-disk-x86_64
+        path: release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-release-aarch64
+        path: release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: env.PUBLISH != 'true'
+      with:
+        pattern: dev-rehearsal-image-*
+        path: image
+        merge-multiple: true
+    - name: The images in the runner's registry (rehearsal)
+      if: env.PUBLISH != 'true'
+      run: |
+        set -o pipefail
+        docker run -d --name registry -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE" > /dev/null
+        for i in $(seq 30); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+        # x86_64 as on main: the lab image's stand-in first, then the copy
+        # registry to registry under the second name.
+        os/tools/dev-publish push oci-archive:image/rouge-dev-x86_64.oci.tar localhost:5000/rouge-lab:$SHA | tee out/push.txt
+        lab=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
+        os/tools/dev-publish push "docker://localhost:5000/rouge-lab@$lab" localhost:5000/rouge-dev:$SHA-x86_64 | tee -a out/push.txt
+        os/tools/dev-publish push oci-archive:image/rouge-dev-aarch64.oci.tar localhost:5000/rouge-dev:$SHA-aarch64 | tee -a out/push.txt
+        rm -rf image
+        for a in x86_64 aarch64; do
+          got=$(grep "rouge-dev:$SHA-$a @" out/push.txt | sed 's/.* @ //')
+          want=$(cat release/rouge-dev-$a.digest)
+          [ "$got" = "$want" ] || { echo "$a: pushed $got here, $want in the disk job"; exit 1; }
+        done
+        { echo '### Pushed (to the runner'"'"'s registry)'; echo '```'; cat out/push.txt; echo '```'; } >> out/summary.md
+    - name: The index rouge-dev:${{ github.sha }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ]; then REG=ghcr.io/rougeos; else REG=localhost:5000; fi
+        echo "REG=$REG" >> "$GITHUB_ENV"
+        os/tools/dev-publish index $REG/rouge-dev $SHA | tee out/index.txt
+        idx=$(tail -1 out/index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')
+        echo "INDEX=$idx" >> "$GITHUB_ENV"
+        # The one name resolves per architecture.
+        tls=; [ "$PUBLISH" = true ] || tls=--tls-verify=false
+        for a in amd64 arm64; do
+          got=$(skopeo inspect $tls --override-os linux --override-arch $a --config docker://$REG/rouge-dev:$SHA | jq -r .architecture)
+          echo "$REG/rouge-dev:$SHA for linux/$a resolves to an image of $got" | tee -a out/index.txt
+          [ "$got" = "$a" ]
+        done
+        { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    - name: Move the tag latest, or say why not
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ]; then
+          os/tools/lab-tag --profile dev move "$SHA" "$INDEX" | tee out/tag.txt
+        else
+          echo "# the decision the real package gives this run (read only):" > out/tag.txt
+          # Before main's first push the package does not exist, and the
+          # registry's answer for it is not "no such tag": the check stops.
+          # (Its error line is printed as text, not as the run's annotation.)
+          os/tools/lab-tag --profile dev check "$SHA" "$INDEX" | sed 's/^::error[^:]*::/error: /' | tee -a out/tag.txt \
+            || echo "(the check stopped: read only, not judged here)" | tee -a out/tag.txt
+          echo "# the rehearsal, against the runner's registry (this checkout's head stands for main's):" >> out/tag.txt
+          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" | tee -a out/tag.txt
+          echo "# again: the tag already holds it" >> out/tag.txt
+          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" | tee -a out/tag.txt
+          got=$(skopeo inspect --raw --tls-verify=false docker://localhost:5000/rouge-dev:latest | sha256sum | cut -d' ' -f1)
+          echo "localhost:5000/rouge-dev:latest @ sha256:$got" | tee -a out/tag.txt
+          [ "sha256:$got" = "$INDEX" ]
+        fi
+        if grep -q '^dev_tag=moved' out/tag.txt; then echo "MOVED=true" >> "$GITHUB_ENV"; fi
+        { echo '### The tag latest'; echo '```'; cat out/tag.txt; echo '```'; } >> out/summary.md
+    - name: The Release rouge-dev
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ] && [ "${MOVED:-}" = true ]; then
+          os/tools/dev-publish release "$SHA" "$INDEX" release --apply | tee out/release.txt
+        elif [ "$PUBLISH" = true ]; then
+          echo "release=not changed (the tag latest did not move)" | tee out/release.txt
+        else
+          os/tools/dev-publish release "$SHA" "$INDEX" release | tee out/release.txt
+        fi
+        { echo '### The Release'; echo '```'; cat out/release.txt; echo '```'; } >> out/summary.md
+    - name: Prune
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ] && [ "${MOVED:-}" = true ]; then
+          os/tools/dev-publish prune ghcr.io/rougeos/rouge-dev --apply | tee out/prune.txt
+        elif [ "$PUBLISH" = true ]; then
+          echo "prune=nothing deleted (the tag latest did not move)" | tee out/prune.txt
+        else
+          os/tools/dev-publish prune ghcr.io/rougeos/rouge-dev | tee out/prune.txt
+        fi
+        { echo '### Pruning'; echo '```'; cat out/prune.txt; echo '```'; } >> out/summary.md
+    - name: One page
+      if: always()
+      run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
   accounts:
     needs: image-x86_64

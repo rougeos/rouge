@@ -9,6 +9,7 @@ import { BarPiece } from "./barPiece.tsx";
 import { ButtonPiece } from "./buttonPiece.tsx";
 import { CornerMaskPiece } from "./cornerMaskPiece.tsx";
 import { ShadowPiece } from "./shadowPiece.tsx";
+import { SpinnerPiece } from "./spinnerPiece.tsx";
 import { TitlePiece } from "./titlePiece.tsx";
 
 /** The piece asked, or its answer with numbers (a shadow); throws for a piece not in this set. */
@@ -31,5 +32,6 @@ export function paint(request: PieceRequest): ReactElement | PieceAnswer {
       return { element: <ShadowPiece isActive={isActive} radius={radius} reach={reach} />, corner, reach };
     }
     case "cursor": throw new Error("not in this set: cursors are drawn by the compositor for now (T106)");
+    case "spinner": return <SpinnerPiece side={request.width} phases={request.phases ?? 116} columns={request.columns ?? 11} />;
   }
 }

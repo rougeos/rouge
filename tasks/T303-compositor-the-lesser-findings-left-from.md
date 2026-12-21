@@ -1,11 +1,11 @@
 ---
 id: T303
 title: Compositor: the lesser findings left from the fullscreen readings
-status: queued
-owner: unassigned
+status: in-progress
+owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:29Z
+updated: 2026-12-21T08:29Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ Each gets its check first, seen to fail, then the fix. Placed after the first im
 
 - [ ] Each item fixed with its check, or ruled not a fault with the reason
 - [ ] Landed on main on a run the coordinator has read
+
+## Log
+
+- 2026-12-21T08:03Z From the base system's coordinator, 2026-12-21: our compositor does not remove its own control socket when it dies (wayland-N.control stayed after the last death of the start limit); the session's stop hook removes it now. To do here: remove it at exit where we can, and take over a stale one at start.
+- 2026-12-21T08:29Z started: Started on kit/t303-lesser, branched from main at b260992b. Step one: list every item with its code location, then write the checks first.
