@@ -63,6 +63,9 @@ export interface MessagesProps {
   readonly width?: number;
   readonly height?: number;
   readonly isActive?: boolean;
+  /** The prototype in a window of its own (main.tsx): the frame fills the window, with the
+   *  window's own controls (WindowFrame's `isAppWindow`); `width` and `height` are not used. */
+  readonly isAppWindow?: boolean;
   readonly initialSearch?: string;
   /** A draft in the field when the window opens. */
   readonly initialDraft?: string;
@@ -83,7 +86,7 @@ export interface MessagesProps {
 
 // Bubbles: ours on a variant of the accent, theirs on a fill; 18 pt corners, continuous; 2 pt between the
 // messages of one run, 8 pt where the side changes, and a time over a message after a gap of an
-// hour. A bubble is at most 420 pt wide and its text wraps. All ours.
+// hour. A bubble is at most 420 pt wide, narrower in a narrow window, and its text wraps. All ours.
 const Item = tiwi.view`
   flex
   flex-col
@@ -128,6 +131,8 @@ const Line = tiwi.view`
 // the accent at 30% in light and 60% in dark, with the primary text color.
 const Bubble = tiwi.view`
   max-w-[420px]
+  min-w-0
+  shrink
   px-3
   py-1.5
   rounded-[18px]
@@ -315,7 +320,7 @@ const HeaderTitle = tiwi.text`
 
 export const Messages: FC<MessagesProps> = props => {
   const {
-    start = LONG, width = 980, height = 640, isActive = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
+    start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
     controls, menuBar, testID = "messages",
   } = props;
   const db = useFakeDb();
@@ -419,7 +424,7 @@ export const Messages: FC<MessagesProps> = props => {
   const wrap = (content: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
-    <WindowFrame title={person || strings.appName} isActive={isActive} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           {hasCompose ? (
