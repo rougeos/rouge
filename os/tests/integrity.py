@@ -955,7 +955,8 @@ def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, 
     FIRMWARE_REFUSED), which ends the wait for a login that must not come;
     with FIRMWARE_REFUSED, a kernel that started also fails the test."""
     d = overlay(tid)
-    detail = "CONTROL (T320, a commit to be reverted): nothing changed, the image is untampered"
+    with os_root(d) as (top, osroot, esp):
+        detail = change(top, osroot, esp)
     with vm(d, tid, secure=secure) as v:
         logged_in, how = await_login(v, wait_s, None if expect_login else refused)
         evidence = f"change: {detail}\nwait: {how}\n"
