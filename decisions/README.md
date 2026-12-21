@@ -152,6 +152,8 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D156](D156-nvidia-files-in-published-images.md) | Nvidia's proprietary driver files may be included in the images we publish | decided | 2026-12-16 |
 | [D157](D157-restart-after-kernel-stop.md) | After a kernel stop the product restarts by itself and keeps a record of what happened | decided | 2026-12-16 |
 | [D158](D158-no-cross-user-data-access.md) | No access to another user's data | decided | 2026-12-16 |
+| [D203](D203-how-our-apps-are-built-and-delivered.md) | Our apps live in this repository; installed apps share one framework Flatpak; the desktop, Settings and Files ship in the OS image | decided | 2026-12-21 |
+| [D204](D204-an-app-may-give-a-reason-for-each-permission.md) | An app may give a reason for each permission, and the first-launch dialog shows it | decided | 2026-12-21 |
 
 ### Agents and safety
 
