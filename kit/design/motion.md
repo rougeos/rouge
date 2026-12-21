@@ -11,6 +11,7 @@ The rules this note works within: classic macOS behavior where a rule is needed 
 - **Six purposes**, each with a curve in and a curve out: **Appear**, **Move**, **Resize**, **State**, **Follow**, **Dismiss**. A developer names the purpose; the numbers come from the set.
 - **Three candidates:** (A) springs for everything, no bounce, as Apple's current system; (B) cubic curves on a duration scale, as Material's easing tokens and Fluent; (C) springs for what moves in space, curves for fades and colors, as Material 3's newer split.
 - **My recommendation: A**, no bounce anywhere by default, with the switch's overshoot kept as the one named exception. It is the only candidate our framework runs fully today, it never jumps when interrupted, and a spring with no bounce has the long, soft end the owner keeps asking for.
+- **Blur fade** (opacity and a blur together, the radius an eighth of the element's smaller side, 2 to 12 pt) is the fade wherever something appears, leaves or is replaced in place, in all three sets (the owner's request of 2026-12-21).
 - **What the framework lacks** for any of them: a way to hand a gesture's speed to a spring from app code, a delay, a different curve for an element's exit than for its changes, a way for apps to know that reduced motion is on, and named purpose classes. B and C also need the core to play a cubic curve exactly on a change.
 
 ## 2. What the references publish
@@ -191,6 +192,14 @@ What it cannot run today, and where it would go:
 | **Follow** | something under the finger, and its release | follows the finger exactly; on release, a spring from the finger's speed |
 | **Dismiss** | something leaving for good: a removed row, a cleared notification | out short, from the gesture's speed if there was one; the gap closes on Resize |
 
+**Blur fade.** The owner, 2026-12-21, on the animated number: "It should blur fade and not just fade. That will be the case for many animations, so let's make sure we support that." So in every set, a fade of something appearing, leaving or being replaced in place (Appear, Dismiss's fade, a value or a label swapped in place) can be a **blur fade**: opacity and a blur radius together, on the same curve, the blur at its full radius when the element is invisible and 0 when it is fully shown. Its radius scales with the element:
+
+| Rule (ours, to tune in the canvas) | Examples |
+| --- | --- |
+| radius = an eighth of the element's smaller side, at least 2 pt and at most 12 pt | a 13 pt line of digits: 2 pt; a 34 pt row: 4 pt; a 100 pt popover: 12 pt (capped) |
+
+No reference publishes a radius: SwiftUI has a blur-replace transition, but its radius is not stated *(not stated)*. Under reduced motion the blur goes and the fade stays, as Apple's guidance says ("Avoiding animating into and out of blurs"). The framework today has a blur only on an entrance or an exit (`enter-blur`, `exit-blur`), at a fixed 8 pt; blur fade as a standard transition with a radius by size is being added on another branch (T283), and the canvas will show it once that branch lands.
+
 What has **no motion**, in every set: the ordinary controls' state where macOS has none (buttons, menu rows: D62), hover, an app's first frame, rows a list brings in while scrolling, the appearance switch. Loops (spinner, shimmer) stay as they are, outside the set.
 
 ### 5.2 Candidate A: springs for everything, no bounce
@@ -299,7 +308,7 @@ tiwi! {
 
 | Purpose | Becomes |
 | --- | --- |
-| Appear | a fade at its place, no scale |
+| Appear | a fade at its place, no scale, no blur |
 | Move | a fade at its destination, no travel |
 | Resize | lands at once |
 | State | the thumb lands at once; the color fades |
@@ -322,7 +331,8 @@ The references' sets are ours where the source gives rules but not pairings: Mat
 
 1. **Which set?** A (springs for everything, no bounce), B (curves on a duration scale), C (springs to move, curves to fade). *Recommended: A.*
 2. **The durations' feel?** Quicker (×0.8), as proposed, calmer (×1.25). *Recommended: as proposed.*
-3. **Does anything bounce by default?** Nothing (the switch's overshoot kept as the one exception); nothing at all (the switch too); a small bounce (0.15) on what follows a gesture. *Recommended: nothing, the switch kept.*
+3. **The blur fade's radius?** An eighth of the element's smaller side, 2 to 12 pt (as proposed); a fixed 8 pt (today's `enter-blur`); a sixth of the smaller side, 3 to 16 pt (stronger). *Recommended: as proposed, tuned once it can be felt in the canvas.*
+4. **Does anything bounce by default?** Nothing (the switch's overshoot kept as the one exception); nothing at all (the switch too); a small bounce (0.15) on what follows a gesture. *Recommended: nothing, the switch kept.*
 
 ## Sources
 
