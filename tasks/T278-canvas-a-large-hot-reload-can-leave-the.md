@@ -5,7 +5,7 @@ status: in-progress
 owner: hot reload agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:27Z
+updated: 2026-12-21T03:50Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Found 2026-12-21 while adding a canvas entry: the owner's running canvas had an 
 - 2026-12-21T03:08Z Safety net built (dev mode only): an unknown node/parent/child report remounts the app once; a report again within 10 s is logged once as host-fault and left. Remote run 20261221-030352-bcc4: reload.py all pass (program reload, renderer, many files: 0 host errors; remount-once-on-host-fault: 1 remount, 1 host-fault, no loop), worker.sh all pass, typecheck clean. Also fixed in the reload path: apps/canvas/src/state.ts added one exit listener per load (MaxListenersExceededWarning after 11 reloads). Pushed becd374a to kit/t278-hot-reload for the workflow's verdict.
 - 2026-12-21T03:27Z Workflow run 50719017937 on becd374a (kit/t278-hot-reload) passed on arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2 (holds the new part canvas-reload), the shard guard. x86_64 and macOS not run (nothing architecture-specific, no Rust changed). Finished; ready for the coordinator to land. Not verified on macOS: the canvas there runs the same dev worker and renderer, and the same core tree, so the same path.
 - 2026-12-21T03:27Z checked: Fixed, or the canvas reloads itself whole when the host reports an unknown node
+- 2026-12-21T03:50Z Landed on main (signed) on run 50721408114, all 7 arm64 jobs green on the fix merged with the day's other change to the reconciler; the coordinator read the remount and per-thread state. Not run on macOS: the same dev worker and renderer; the owner's canvas is reopened on it next.

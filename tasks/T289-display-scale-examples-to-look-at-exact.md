@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:41Z
+updated: 2026-12-21T03:49Z
 ---
 
 ## Goal
@@ -15,10 +15,15 @@ The owner chose, as trials, that apps able to draw at any scale draw at the exac
 ## Done when
 
 - [ ] A canvas entry shows exact beside shrunk at 1.25, 1.5 and 1.75, light and dark, with small text, a hairline, an icon and a rounded corner in view, and a check proves that a picture's pixels reach the window unchanged at scale 2
-- [ ] The entry shows a 1 pt line drawn the three ways (one device pixel, nearest whole pixels, exact width) at each scale
-- [ ] The decision record for 1a and 4b is drafted, with what stays open (the scales offered, X11 apps)
+- [x] The entry shows a 1 pt line drawn the three ways (one device pixel, nearest whole pixels, exact width) at each scale
+- [x] The decision record for 1a and 4b is drafted, with what stays open (the scales offered, X11 apps)
 - [ ] The owner has looked
 
 ## Log
 
 - 2026-12-21T03:41Z Started. Read the proposal, the research scripts under build/t268, the image element (decoded at its box x scale; fit fill in a box of half the picture's pixels at scale 2 asks for the picture's own size) and the renderer's line rule (border widths floored to whole device pixels, line_width in the fork's pixel_snap/edges.rs). D205 is free on origin/main. Building the Mac native module for this worktree (nice 15) to render the scene off screen.
+- 2026-12-21T03:47Z Entries and pictures made (Mac, off screen, our renderer's GPU path): group Lab/Display scale, 'Exact and shrunk at 1.25/1.5/1.75' and 'The 1 pt line', hidden fixtures 'Scene' and 'Lines at ...'. Shrunk = one bilinear sample per pixel, sRGB-encoded values, no mipmaps (a compositor's GL_LINEAR). Line (c) is drawn by the renderer itself as an inset ring at 1 pt, which it does not snap: measured 25/50/75% partial row at 1.25/1.5/1.75. 30 PNGs, 473 KB. Check apps/canvas/test/display-scale.mjs on a scale 2 snapshot on the Mac: 36 of 36 pictures byte for byte (0 pixels differ), light and dark. A probe at 0.1 to 0.6 px off the grid also lands exact: the paint-time pixel snap rounds the box's edges, so the framework guarantees 1:1 for a box of whole device pixels at zoom 100%.
+- 2026-12-21T03:48Z Pushed kit/t289-display-scale: 2b19d786 (entries, pictures, check wired into the picture suite, generator under tests/tools), 10d5254d (D205 draft, its rows in decisions/README.md and specs/open-questions.md, a Decided note in spec 02 section 10.8, the kit plan's display scale line). Run 50723613801 started on 2b19d786; the check there runs on the Linux CPU painter (on the Mac it ran on the GPU path).
+- 2026-12-21T03:48Z checked: The decision record for 1a and 4b is drafted, with what stays open (the scales offered, X11 apps)
+- 2026-12-21T03:48Z checked: The entry shows a 1 pt line drawn the three ways (one device pixel, nearest whole pixels, exact width) at each scale
+- 2026-12-21T03:49Z Waiting on run 50723613801 (arm64 build then pictures; usual 15 min, bounded at 25).

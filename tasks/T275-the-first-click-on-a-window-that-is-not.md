@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:42Z
+updated: 2026-12-21T03:45Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Lean: 1
 - 2026-12-21T03:38Z started
 - 2026-12-21T03:38Z Trial on the macOS test VM started: reaching it with rex, checking for a logged-in desktop and the permissions the input tool needs.
 - 2026-12-21T03:42Z VM reached (macOS 27.0.1, one 1472x920 display at 1x, desktop logged in and unlocked; the input tool's process already has Accessibility, Screen Recording and event posting). Probe tool built under ~/rouge-test/first-click; detection checked against a click in the active window. First result, TextEdit, 3 of 3: a click in the text of an inactive window brings it forward and does not move the caret; a click on the selected text does act (the selection collapses to a caret there); Command-click does nothing and leaves it behind.
+- 2026-12-21T03:45Z Note: a plain AppleScript call to TextEdit raised the system's Automation prompt for the terminal's server; it was not answered (killed the script, the prompt went away). No AppleScript from here on: setup goes through open and the accessibility interface only.
