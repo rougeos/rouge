@@ -22,7 +22,10 @@ p.pixels; // Uint8Array: B, G, R, A in memory, premultiplied, row 0 at the top
 - **The tree** is a full React tree, rendered and committed once, synchronously, then unmounted:
   state, layout effects and their cleanups run; the picture is the tree as its first commit left
   it. Nothing moves in a picture (presence is off, springs land). The window's pending commits are
-  not part of it, and its shared styles are the window's (`docs/protocol.md`).
+  not part of it, and its shared styles are the window's (`docs/protocol.md`). Asked from inside
+  another tree's render or commit (an effect), the picture's tree is rendered once that has
+  finished, a microtask later: React does not render a second tree in the middle of a commit, and
+  the picture came out blank before (T258, found with the canvas's window frame pieces).
 - **Not yet:** image elements in a picture (their loading belongs to the window, `docs/images.md`).
 
 ## How it is drawn
@@ -45,7 +48,8 @@ its spec, the milliseconds from its start to its pixels, its bytes, and its fail
 ## Checks
 
 The behaviour part `pictures` (`packages/components/test/pictures.py`, second shard): the pixels of
-a bordered block and of a line of text at scales 1 and 2, `tooLarge`, `busy`, inspect's record,
+a bordered block and of a line of text at scales 1 and 2, the block once more asked from the
+window's own effect, `tooLarge`, `busy`, inspect's record,
 and, as REPORT lines, which of the window frame's pieces the CPU painter draws
 (`pictures.cpu.NAME`) and the bench (`pictures.bench`, `packages/components/test/app/picturesBench.tsx`:
 a node process that opens no window and only renders pictures; a 2048 by 128 title and a 512 by

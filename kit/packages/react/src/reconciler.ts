@@ -211,7 +211,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
   if (ev) w.ev = ev;
   if (p.tw) {
-    if (share && typeof p.tw === "object") w.tws = styleId(p.tw);
+    if (share && isSharing && typeof p.tw === "object") w.tws = styleId(p.tw);
     else w.tw = p.tw;
   }
   if (p.style) w.style = p.style;
@@ -265,7 +265,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (type === "icon") {
     if (p.glyph) {
-      if (share && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
+      if (share && isSharing && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
       else w.glyph = p.glyph;
     }
     if (p.stroke != null) w.stroke = p.stroke;
@@ -319,6 +319,10 @@ function sharer(op: string): (value: object) => number {
 }
 const styleId = sharer("st");
 const glyphId = sharer("gl");
+
+/** False while a batch that is read and never sent is made (batchOf's `isRead`): its styles and
+ *  glyphs stay inline, so that no id is given out that the backend never learns. */
+let isSharing = true;
 
 // One `src` object per pair of places, so an update compares it by identity, not as JSON.
 const srcs = new Map<unknown, Map<unknown, Props>>();
@@ -780,11 +784,18 @@ export function render(element: ReactNode) {
  * A tree rendered once, apart from the window, for an off-screen picture (picture.ts): its
  * operations as one batch (the tree's top-level elements appended to the root of its own),
  * then unmounted. Rendered and committed synchronously; the window's pending operations are set
- * aside meanwhile and are not part of it.
+ * aside meanwhile and are not part of it. `isRead`: the batch is only read, never sent to the
+ * backend (the painter's shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode): string {
+export function batchOf(element: ReactNode, options: { readonly isRead?: boolean } = {}): string {
+  // Inside another root's render or commit (an effect), React defers this root's work, and the
+  // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
+  if (reconciler.isAlreadyRendering()) {
+    throw new Error("a picture's tree cannot be rendered while React is rendering or committing (in a render or an effect): ask after it");
+  }
   const kept = ops;
   ops = [];
+  isSharing = !options.isRead;
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
@@ -799,6 +810,7 @@ export function batchOf(element: ReactNode): string {
     return batch;
   } finally {
     ops = kept;
+    isSharing = true;
   }
 }
 
