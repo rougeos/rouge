@@ -331,10 +331,6 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.4)
-        if os.environ.get("AN_NO_BLUR"):  # DEBUG T283
-            press(a, "bf-no-blur")
-        if os.environ.get("AN_POINTS"):  # DEBUG T283
-            press(a, "bf-points")
 
         # The first render: mounted in an animated batch, drawn at rest.
         frames = record(a, lambda: press(a, "am-show"), 0.6)
@@ -365,7 +361,6 @@ def main():
         check("animated-number.clipped.frames", bool(frames) and not outside, outside[:6])
         check("animated-number.label", label_of(a, "an") == "10" and not any(
             find(a.tree(), f"an-{p}-{d}") for p in (0, 1) for d in "01"), {"label": label_of(a, "an")})
-        print("DEBUG after 9-to-10:", sorted((k, round(v["opacity"], 2), v["exiting"], round(v["rect"][1], 1)) for k, v in digits(frames[-1], "an").items()) if frames else None, flush=True)  # DEBUG T283
         settled_equals_fresh(a, "9-to-10")
 
         # 10 to 9: down; the tens leave.
@@ -374,7 +369,6 @@ def main():
         old = [f["an-0-0"] for f in frames if "an-0-0" in f and f["an-0-0"]["exiting"]]
         new = [f["an-0-9"] for f in frames if "an-0-9" in f and not f["an-0-9"]["exiting"]]
         down = rest and any(o["rect"][1] > rest[1] + 1 for o in old) and any(n["rect"][1] < rest[1] - 1 for n in new)
-        print("DEBUG after 10-to-9:", sorted((k, round(v["opacity"], 2), v["exiting"], round(v["rect"][1], 1)) for k, v in digits(frames[-1], "an").items()) if frames else None, flush=True)  # DEBUG T283
         check("animated-number.roll-down", bool(down), {"rest": rest, "old": [o["rect"] for o in old][:6], "new": [n["rect"] for n in new][:6]})
         settled_equals_fresh(a, "10-to-9")
 
