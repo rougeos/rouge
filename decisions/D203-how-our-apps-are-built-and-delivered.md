@@ -21,7 +21,7 @@ Our own apps live in this repository, in a top-level `apps` folder. Apps install
 share one copy of the app framework, which we deliver and sign as a Flatpak that apps depend on.
 The desktop's own pieces, Settings and Files ship in the OS image, not as Flatpaks. They are
 written in TSX for now, with Node in the image, and move to Rust later, "when we've built
-confidence". Whether the app store ships in the image is not decided.
+confidence". How the app store is delivered is not decided.
 
 **Status:** decided on 2026-12-21 by the owner, on a proposal by the desktop's coordinator that
 the base system's coordinator had read and agreed with. The answer came in two parts the same day
@@ -95,9 +95,13 @@ same day, second answer on T244:
   and sign. Its form (a whole runtime from our freedesktop-sdk pin, or an extension over the stock
   Freedesktop platform), its name, the remote it comes from and how it is signed are not decided:
   the base system's coordinator proposes them with numbers (task T245). Its Node is the same
-  element as the image's (T231), built once, for as long as the image carries Node. The owner's
-  aim (second answer): Node will be in the image anyway, through the framework Flatpak bundled
-  there, and two copies of it (the image's own and the Flatpak's) are to be avoided if we can.
+  element as the image's (T231), built once, for as long as the image carries Node.
+- **One copy of Node, the owner's aim:** "if we can avoid having 2 copies of it it's probably for
+  the better". Until the image's own pieces are written in Rust there are two copies: one in the
+  image, for those pieces, and one in the framework Flatpak. There is one when the image's pieces
+  are Rust. The owner also said "Node will end up in the image as the flatpak shared layer"; with
+  the later correction below, the framework Flatpak is installed after the OS and is not inside
+  the image. How the two sentences fit is not settled.
 - **3.** "OS + Settings + DE" is read as: the desktop's own pieces (the background, the menu bar,
   the dock, notifications, the launcher) and Settings ship in the OS image. "Shipped with the
   desktop" is read as shipped with the OS, which carries the desktop; that is the coordinator's
@@ -110,28 +114,30 @@ same day, second answer on T244:
   now. It agrees with D66 (the shell in Rust eventually, prototyped in TypeScript).
 - **An expectation, not a decision:** "I think we'll move the core components to Rust anyway". No
   date and no order are attached to it.
-- **A fact from the owner for the base system, not a design:** "We will be bundling some flatpaks
-  in the image anyway."
+- **Flatpaks that come with the OS.** The second answer said "We will be bundling some flatpaks in
+  the image anyway." The owner then corrected the base system's coordinator's reading of it:
+  "For flatpaks: I don't think we should ship them as part of OS updates. What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)" (the owner, 2026-12-21, as relayed by the base system's coordinator). So some Flatpaks ship with the installer and are installed as a step after
+  the OS is installed. They are not inside the image and not part of OS updates. This is a fact
+  from the owner for the base system, not a design.
 
 ## Not decided
 
 - **The app store** (Q212). The owner is not sure. Their doubt, in their words: "I'm just unsure
-  about tying store updates to OS updates." Their idea, also theirs: some Flatpaks are bundled in
-  the image and made non-removable, "Just hidable in the UI, like on iOS", "so that users can't
-  get stuck". Whether the store is such a bundled, non-removable Flatpak that updates on its own
-  waits on the base system's coordinator. Its first answer, an expectation and not a result
-  (2026-12-21; the trial is its task T288, not yet run): **very likely** a second Flatpak
-  installation whose files are in the image's read-only `/usr` gives bundled apps that are there
-  at first start with no network and that nothing can remove (hiding one is then a per-person
-  setting of the desktop's); a newer copy installs per person and is used first, removing it
-  brings the image's copy back, and an OS update or rollback changes the bundled copy and leaves
-  the per-person one. **Not yet known** until the trial: whether Flatpak works cleanly with an
-  installation on a read-only file system; the stale copy (precedence goes by installation, not
-  by version, so an older per-person copy would hide a newer bundled one: it needs a rule, and the
-  store's design depends on it); the graphics driver extension for a runtime of ours; the size
-  each bundled app adds to the image and to every OS update; and that the default block on
-  permissions (D184) holds for bundled apps too.
-- **How one copy of Node is reached** (the owner's aim above): not designed.
+  about tying store updates to OS updates." Their idea, also theirs: "Could we make some flatpaks
+  non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck." Read
+  with the correction above, the question is: is the store one of the Flatpaks shipped with the
+  installer, updating on its own, and how is a person kept from being stuck without it (made
+  non-removable, or always installable again from a copy on the disk)? It waits on the base
+  system's coordinator. Its answer so far, an expectation and not a result (its task T288, not
+  yet run): such Flatpaks are carried by the installer beside the image and installed after the
+  OS; from then on they are ordinary installed apps, updated by Flatpak and untouched by an OS
+  update or a rollback. "Not removable, only hidable" then does not come for free: nothing makes
+  an installed app unremovable by its owner's own programs, so it needs its own answer, to be
+  proposed (the cheap one that still keeps a person from being stuck: a copy kept on the disk to
+  install again from). Where these Flatpaks are installed is open: apps are per account (D34), and
+  no account exists when the installer runs.
+- **How one copy of Node is reached** (the owner's aim above): not designed; two copies until the
+  image's pieces are Rust.
 - **When the image's pieces and the core components move to Rust:** later, not placed.
 - **The framework Flatpak's form**, name, remote and signing (T245).
 - **The namespace of our apps' ids** (T242).

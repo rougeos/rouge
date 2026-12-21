@@ -31,7 +31,7 @@ Across the apps:
 - They live in this repository, in a top-level `apps` folder.
 - Settings, Files and the desktop's own pieces ship in the OS image ("OS + Settings + DE to be shipped with the desktop"; "Files yes"); every other app here except the store is installed from the store as a Flatpak, on one shared framework Flatpak.
 - They are written in TSX for now, with Node in the image, and move to Rust later: "let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence."
-- Not decided: the app store (Q212). "Store I'm not sure. [...] I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck."
+- Not decided: the app store (Q212). "Store I'm not sure. [...] I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck." Then, correcting the base system's reading: "For flatpaks: I don't think we should ship them as part of OS updates. What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)" (the owner, 2026-12-21, as relayed by the base system's coordinator).
 
 ## Not decided (the owner's words)
 
@@ -44,5 +44,5 @@ Across the apps:
 - **Q208:** which settings of an app live in Settings and which in the app; the accounts section.
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
-- **Q212:** the app store: in the OS image, or a bundled, non-removable Flatpak that updates on its own.
+- **Q212:** the app store: one of the Flatpaks shipped with the installer and installed after the OS, updating on its own, and how a person is kept from being stuck without it.
 - To confirm: the video player meant by "INAA"; which other apps go to other platforms; which adapters for closed services are possible at all.

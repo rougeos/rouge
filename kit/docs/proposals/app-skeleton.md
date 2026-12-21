@@ -10,9 +10,9 @@ and [D204](../../../decisions/D204-an-app-may-give-a-reason-for-each-permission.
 this repository, in a top-level `apps` folder; installed apps share one framework Flatpak that we
 deliver and sign; the desktop's pieces, Settings and Files ship in the OS image, written in TSX for
 now with Node in the image and moved to Rust later; the first-launch dialog shows an app's reason
-for a permission when the app gives one. **Still open:** the app store (Q212: in the image, or a
-Flatpak bundled in the image and made non-removable, updating on its own; it waits on the base
-system). Each question in section 7 carries its answer. The rest of this document
+for a permission when the app gives one. **Still open:** the app store (Q212: perhaps one of the Flatpaks
+shipped with the installer and installed after the OS, updating on its own, and how a person is
+kept from being stuck without it; it waits on the base system). Each question in section 7 carries its answer. The rest of this document
 is the proposal as it was put, not rewritten.
 
 How a line was checked: **measured** means read from a file or a run, with where; **read** means
@@ -758,7 +758,8 @@ store, update on their own and run in the sandbox.
 > shared layer, but if we can avoid having 2 copies of it it's probably for the better. But yes,
 > let's keep things TSX for now, with Node in the image. We'll move things to Rust later when
 > we've built confidence." So Files ships in the image too, and the image's pieces are TSX for now
-> with Node in the image (D203). **Open:** the app store (Q212).
+> with Node in the image (D203). The owner later corrected the base system's reading of the
+> "bundling" sentence: "For flatpaks: I don't think we should ship them as part of OS updates. What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)" (the owner, 2026-12-21, as relayed by the base system's coordinator). **Open:** the app store (Q212).
 
 **4. Should an app say why it wants each permission?**
 Your first-launch dialog (one dialog listing what the app asks for) could show a short reason
