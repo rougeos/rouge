@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:24Z
+updated: 2026-12-21T09:35Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ A goal for later work, not one of the bricks. Its open points are Q178: where th
 
 - [ ] A proposal: where the processing runs and how a hardware profile selects it, with the limit that protects the speakers
 - [ ] One model tuned and measured, before and after, put to the owner
+
+## Log
+
+- 2026-12-21T09:35Z Coordinator: the Mac project's coordinator reports having a speaker processing daemon with protection, hardware-agnostic, with per-chassis profiles, that it wants to place in this repository (its message, 2026-12-21; see T302). If the owner confirms, it is a candidate answer to Q178's first two points, to be read against them; it will need both outside readings before it merges

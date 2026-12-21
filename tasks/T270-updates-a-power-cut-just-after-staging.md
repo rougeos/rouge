@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:23Z
+updated: 2026-12-21T09:27Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -248,3 +248,4 @@ Lean: 1
   - The memory job failed on D3's timing bound: the machine area took 2.02 s and 2.12 s at disk X's starts, against a bound of 2 s. The other three starts took 0.55-0.99 s.
   - Nothing of T270 touches the machine area, and the same job passed in run 50748802913 an hour earlier. I read it as runner load.
   - Started a re-run of the failed jobs (attempt 2). Waiting until about 10:15Z.
+- 2026-12-21T09:27Z Coordinator: D3's failure was its own limit (2 s), raised on main at 7097a701; run 50761201774 is taken as read for T270. I have stopped waiting for the re-run (attempt 2, left to finish), merge nothing and start no run. Round three is with the coordinator for reading and merging; head of base/bootc-sync: 4cc1ea05.
