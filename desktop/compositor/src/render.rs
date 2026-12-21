@@ -246,13 +246,11 @@ where
 {
     let sh = sharp(s, scale);
     let f = &mut cache.filters;
-    if f.outer.replace(sh).is_some_and(|was| was != sh) {
-        f.commit.increment();
-    }
+    let changed = f.outer.replace(sh).is_some_and(|was| was != sh);
     filters(r, sh);
-    if let Some(mode) = s.output.current_mode() {
+    if changed && let Some(mode) = s.output.current_mode() {
         let whole = Rectangle::from_size(mode.size);
-        out.push(OutElems::Solid(SolidColorRenderElement::new(f.repaint.clone(), whole, f.commit, [0.0, 0.0, 0.0, 0.0], Kind::Unspecified)));
+        out.push(OutElems::Solid(SolidColorRenderElement::new(f.repaint.clone(), whole, CommitCounter::default(), [0.0, 0.0, 0.0, 0.0], Kind::Unspecified)));
     }
 }
 
@@ -340,19 +338,20 @@ pub struct ShrinkCache {
 /// since the last change of filter would keep the other filter's pixels.
 /// So a change draws the whole picture again: the picture's by its
 /// tracker's age; the output's by `repaint`, a clear element behind
-/// everything, the output's size, whose commit moves at each change (its
-/// damage is then the whole output; a clear colour drawn over leaves the
-/// pixels as they are). T352.
+/// everything, the output's size, in the frame of the change only (an
+/// element that appears damages its whole place, and once more the frame
+/// after, when it is gone; a clear colour drawn over leaves the pixels as
+/// they are). Only then: drawn in every frame it would cost a pass over the
+/// whole output (measured, T352). T352.
 struct Filters {
     outer: Option<bool>,
     inner: Option<bool>,
     repaint: Id,
-    commit: CommitCounter,
 }
 
 impl Default for Filters {
     fn default() -> Self {
-        Filters { outer: None, inner: None, repaint: Id::new(), commit: CommitCounter::default() }
+        Filters { outer: None, inner: None, repaint: Id::new() }
     }
 }
 
