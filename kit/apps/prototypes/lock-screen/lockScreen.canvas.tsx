@@ -19,6 +19,7 @@ import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
+import { OtherPeople } from "./otherPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
@@ -557,9 +558,6 @@ export const LockScreenPeople = entry("Lock screen: one, three and twelve people
   </Grid>
 ), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
 
-/** Layout D's bar at full size: its top right corner. */
-const BAR_CROP = { x: 760, y: 0, w: 680, h: 96 };
-
 export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top right (compare)", () => (
   <Grid>
     <GridRow>
@@ -573,14 +571,11 @@ export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top
       <Shrunk scale={0.5} caption="8 people: four pictures and a menu of the other three">
         {screenOf("d", "gold", usersOf(8), false, "medium", "lock-bar-8")}
       </Shrunk>
-      <Cell>
-        <Caption>The bar with 8 people, at full size</Caption>
-        <Box style={{ w: BAR_CROP.w, h: BAR_CROP.h }}>
-          <Inner role="none" style={{ abs: [-BAR_CROP.x, -BAR_CROP.y], w: W, h: H }}>
-            {screenOf("d", "gold", usersOf(8), false, "medium", "lock-bar-crop")}
-          </Inner>
-        </Box>
-      </Cell>
+      <Crop w={680} h={86} caption="The bar with 8 people, at full size (over the light bands)">
+        <LockControls inset={24} isOneBar>
+          <OtherPeople users={usersOf(8)} chosen={0} onChoose={() => undefined} />
+        </LockControls>
+      </Crop>
     </GridRow>
   </Grid>
 ), { group: GROUP, size: [1520, 1010], padding: 24, background: "sunken" });

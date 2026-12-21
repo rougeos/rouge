@@ -13,6 +13,13 @@ import type { LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
 
 //
+// Constants.
+//
+
+/** How many pictures the bar holds before the rest go into the "+n" menu. */
+const SHOWN = 5;
+
+//
 // Props.
 //
 
@@ -27,13 +34,6 @@ interface OtherPersonProps {
   readonly user: LockUser;
   readonly onPress: () => void;
 }
-
-//
-// Constants.
-//
-
-/** How many pictures the bar holds before the rest go into the "+n" menu. */
-const SHOWN = 5;
 
 //
 // Style.

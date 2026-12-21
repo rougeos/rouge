@@ -13,6 +13,13 @@ import { tiwi } from "@rouge-kit/style";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 
 //
+// Types.
+//
+
+/** Broad shafts through a window's frame, fine shafts through leaves, or one wide beam. */
+export type GoldLight = "shafts" | "leaves" | "beam";
+
+//
 // Constants.
 //
 
@@ -23,13 +30,6 @@ const LIGHTS: Record<GoldLight, number> = { shafts: 0, leaves: 1, beam: 2 };
 
 /** The moment a frozen picture shows, in seconds of the scene's own time. */
 const STILL = 40;
-
-//
-// Types.
-//
-
-/** Broad shafts through a window's frame, fine shafts through leaves, or one wide beam. */
-export type GoldLight = "shafts" | "leaves" | "beam";
 
 //
 // Props.
