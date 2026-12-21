@@ -33,6 +33,38 @@ shares no build with the renderer.
   cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
   only on a GPU with a render node; on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
+  `src/scale.rs`). The output has a scale: device pixels a point.
+  - The default comes from the screen's density (D208): the step whose points per inch are nearest
+    to about 125 on a laptop's own panel (eDP, LVDS, DSI) and about 110 on any other screen. The
+    physical size is the connector's, which the kernel reads from the EDID. The steps are 1, 2
+    and 3 for now; the quarter steps come with the scales between 1 and 2 (stage 2).
+  - With no physical size (a projector, a VM, an EDID that gives only an aspect ratio), or one that
+    cannot be a screen's (under 50 or over 700 pixels an inch, or width and height disagreeing on
+    the density by more than a sixth), the default is 1. The log says what the default was made
+    from, and so does the control socket's `scale`.
+  - `--scale F` sets it at start, `--scale auto` (the default) takes the default. The control
+    socket's `set_scale` changes it at run time (below).
+  - What a client sees: `wl_output.scale` (the next whole number) and xdg-output's size in points;
+    each surface's `wl_surface.preferred_buffer_scale` (wl_compositor is offered at version 6 for
+    it; the next whole number) and `wp_fractional_scale_v1`'s preferred scale (the exact scale, in
+    120ths), from the surface's creation; toplevels' bounds, configure sizes of maximized and
+    fullscreen windows and layer surfaces' sizes in points.
+  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: at a whole
+    scale by repeating its pixels (each becomes an exact block: sharp-edged, and nothing is gained
+    by smoothing a pixel that maps to a whole block), at a fractional one smoothed (linear). A
+    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
+  - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
+    1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
+    and resize bands (in points), the built-in pointer (drawn at the next whole number), the
+    pointer's position.
+  - A change at run time is whole before the next frame, so no frame mixes scales: the output's
+    scale, every surface told, the cursor, layer surfaces laid out again, maximized and fullscreen
+    windows fitted again, the other windows placed again where a fresh start would place them (if
+    the person has not moved them; else kept at the same proportion of the room around them, and
+    in reach), the pointer kept on the same device pixel, popups kept on the output, and the
+    output drawn again in full. A client's last buffer is shown at its own scale until it draws a
+    new one, so nothing goes blank.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -338,14 +370,17 @@ shares no build with the renderer.
   a guarantee of the product forbids ([spec 15](../../specs/15-desktop-guarantees.md)). It will
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
-  stage injects input or changes the desktop (the check's `test_click` and `test_key` answer only
-  on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`).
+  stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
+  is a setting for it; the framework's checks use it too). The check's `test_click` and `test_key`
+  answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered |
   | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
+  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `whole` (what whole-number clients are told), `size` in pixels, `logical` size in points, the `default` and `why`, `physical_mm` and `internal` |
+  | `{"cmd":"set_scale","scale":2}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -470,7 +505,9 @@ session: `rouge-compositor`. Options:
 
 ```
 --headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
---scale F                         the output's scale (default 1; 0.25 to 8)
+--scale F|auto                    the output's scale (0.25 to 8; default auto: from the screen's density)
+--physical-size WxH [--internal]  the screen's size in mm, and whether it is a laptop's own panel, for
+                                  the default (headless; on a screen, instead of the connector's)
 --renderer auto|gles|pixman       default auto: EGL on a GPU, else pixman
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
@@ -743,6 +780,22 @@ restart that cannot be scheduled leaves the piece stopped, and a child whose err
 read is not blocked on it (B8); an over-long error line is logged cut, and a failed start does
 not report the previous run's line (B10). The unit tests hold the owner rule, the program's
 verdict (A3), the parsing (A4) and the move of a descriptor above 2 (B9, in a forked child).
+
+Then the display scale (task T292, `scales`), each check naming its point. The default from the
+panel's density: none given, 1; a 13-inch 2560x1600 laptop panel, 2; an aspect ratio given as a
+size, 1; a 27-inch 2560x1440 screen, 1; `--scale 3` over the default; `--scale auto`. At 2 from the
+start: the output 800x600 pixels and 400x300 points; a client is told its preferred buffer scale,
+2, and its buffer, a pattern whose every pixel differs from its neighbours, is shown one for one;
+a fractional-scale client is told 240 and its buffer through a viewport is shown one for one; a
+client that draws at 1 is enlarged to twice its size, each of its pixels an exact 2x2 block; a
+frame's pieces are asked at 2 (the test painter's `--line` draws a 1 pt line as the nearest whole
+number of pixels: 2); the pointer lands in the window where its arrow is drawn; a background
+layer is configured in points. A change at run time from 1 to 2 and back: the answer, each client
+told, and the picture equal pixel for pixel to a fresh start's at each scale (a framed window, a
+plain one and a background); the output drawn again; a maximized window configured to the output
+in points at each scale; the background laid out again; scales out of bounds, values that are not
+numbers and another output refused, changing nothing; `"default"`. The unit tests hold the
+default's rule.
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
