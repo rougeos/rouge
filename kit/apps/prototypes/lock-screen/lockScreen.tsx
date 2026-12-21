@@ -32,7 +32,7 @@ import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
-import { LockControls } from "./lockControls.tsx";
+import { LockControls, type LockMachine } from "./lockControls.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { AVATAR, TILE_GAP, TILE_W, rowSize, rowWindow, slotX, type AvatarSize } from "./metrics.ts";
 import { ATTEMPTS, PASSWORD, type LockUser } from "./users.ts";
@@ -119,6 +119,8 @@ interface LockScreenProps {
   readonly initialCheck?: SecretCheck;
   /** Called when the password is accepted; without it, the screen shows that it is unlocked. */
   readonly onUnlock?: () => void;
+  /** Layout D's bar: a laptop's (battery, Wi-Fi) or a desktop's (wired network). */
+  readonly machine?: LockMachine;
   /** The clock's time, in minutes since midnight (10:24 when absent). */
   readonly minutes?: number;
   /** Layout D: where "Signed in" goes (SessionPlace). */
@@ -177,7 +179,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -367,7 +369,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           />
         </Place>
       )}
-      <LockControls inset={inset} isOneBar={isOneBar}>
+      <LockControls inset={inset} isOneBar={isOneBar} machine={machine}>
         {isOneBar && !isUnlocked ? <BarPeople users={users} chosen={chosen} onChoose={choose} /> : null}
       </LockControls>
     </Layout>

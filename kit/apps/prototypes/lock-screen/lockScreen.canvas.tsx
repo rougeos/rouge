@@ -211,6 +211,11 @@ const GridRow = tiwi(Row)`
   gap-4
 `;
 
+// Two crops, one above the other, in one cell of a row.
+const Stack = tiwi(Column)`
+  gap-3
+`;
+
 const Cell = tiwi(Column)`
   gap-1.5
 `;
@@ -324,6 +329,7 @@ const Live: FC = () => {
     holdAt: knob<string>("off", Object.keys(HOLD_AT)),
     reduceMotion: knob<boolean>(false),
     colorChange: knob<number>(0.6, COLOR_LENGTHS),
+    machine: knob<string>("laptop", ["laptop", "desktop"]),
     clock: knob<string>("a minute every 3 s", Object.keys(CLOCKS)),
     timeTint: knob<number>(TIME_LOOK.tint, TIME_TINT),
     timeShade: knob<number>(TIME_LOOK.shade, TIME_SHADE),
@@ -385,6 +391,7 @@ const Live: FC = () => {
       onUnlock={() => setPhase("leaving")}
       sessionPlace={sessionPlace}
       minutes={minutes}
+      machine={k.machine === "desktop" ? "desktop" : "laptop"}
       leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, at: holdAt, isReduced: k.reduceMotion } : undefined}
     />
   );
@@ -631,14 +638,21 @@ export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top
       ))}
     </GridRow>
     <GridRow>
-      <Shrunk scale={0.5} caption="8 people: four pictures and a menu of the other three">
+      <Shrunk scale={0.5} caption="8 people: four pictures and a menu of the other four">
         {screenOf("d", "gold", usersOf(8), false, "medium", "lock-bar-8")}
       </Shrunk>
+      <Stack>
       <Crop w={680} h={86} caption="The bar with 8 people, at full size (over the light bands)">
         <LockControls inset={24} isOneBar>
           <BarPeople users={usersOf(8)} chosen={0} onChoose={() => undefined} />
         </LockControls>
       </Crop>
+      <Crop w={680} h={86} caption="A desktop's bar: no battery, a wired network">
+        <LockControls inset={24} isOneBar machine="desktop">
+          <BarPeople users={usersOf(3)} chosen={0} onChoose={() => undefined} />
+        </LockControls>
+      </Crop>
+      </Stack>
     </GridRow>
   </Grid>
 ), { group: GROUP, size: [1520, 1010], padding: 24, background: "sunken" });

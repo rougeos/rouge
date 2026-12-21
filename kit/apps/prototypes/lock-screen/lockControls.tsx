@@ -7,13 +7,20 @@
 //
 // Layout D (T232, a trial asked for on T205) puts everything in one bar at the top right instead:
 // the battery, then the Wi-Fi (a menu of the networks in reach, T310), accessibility, the keyboard
-// layout and power; nothing at the bottom. What it is given (the other people's pictures) stands to its left, outside it, as tall as
+// layout and power; nothing at the bottom. On a desktop (T310) there is no battery, and a wired
+// network is a plain icon that opens nothing. What it is given (the other people's pictures) stands to its left, outside it, as tall as
 // the bar, whose controls are as far from its top and bottom as from its ends (T310).
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryMedium, moon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
+import { batteryMedium, ethernetPort, moon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
 import { Button, Icon, IconButton, Menu, Row, Text } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
+
+//
+// Types.
+//
+
+export type LockMachine = "laptop" | "desktop";
 
 //
 // Props.
@@ -24,6 +31,8 @@ interface LockControlsProps {
   readonly inset: number;
   /** All in one bar at the top right (layout D), `children` to its left. */
   readonly isOneBar: boolean;
+  /** Layout D: a laptop (a battery, Wi-Fi) or a desktop (no battery, a wired network). */
+  readonly machine?: LockMachine;
   readonly children?: ReactNode;
 }
 
@@ -73,7 +82,8 @@ const Status = tiwi(Row)`
   text-primary
 `;
 
-const BarBattery = tiwi(Row)`
+// The bar's first status (the battery, or the wired network on a desktop): 12 pt before it, 4 after.
+const BarStatus = tiwi(Row)`
   items-center
   gap-1.5
   pl-3
@@ -87,7 +97,7 @@ const BarBattery = tiwi(Row)`
 //
 
 export const LockControls: FC<LockControlsProps> = props => {
-  const { inset, isOneBar, children } = props;
+  const { inset, isOneBar, machine = "laptop", children } = props;
   const [layout, setLayout] = useState<string>(strings.layouts[0]);
   const [network, setNetwork] = useState<string>(strings.networks[0]);
   const [aids, setAids] = useState<readonly string[]>([]);
@@ -139,15 +149,15 @@ export const LockControls: FC<LockControlsProps> = props => {
       <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
         {children}
         <OneBar role="toolbar" aria-label={strings.controls} testID="lock-controls">
-          <BarBattery role="image" aria-label={strings.battery}>{battery}</BarBattery>
-          <Menu
+          {machine === "laptop" ? <BarStatus role="image" aria-label={strings.battery}>{battery}</BarStatus> : <BarStatus role="image" aria-label={strings.wired}><Icon icon={ethernetPort} size={16} stroke={1.75} /></BarStatus>}
+          {machine === "desktop" ? null : <Menu
             label={strings.wifi}
             align="end"
             entries={strings.networks.map(v => ({ value: v, label: v, isChecked: v === network }))}
             testID="lock-wifi"
             trigger={<IconButton icon={wifi} label={`${strings.wifi}: ${network}`} isRound />}
             onAction={setNetwork}
-          />
+          />}
           {controls}
         </OneBar>
       </Corner>
