@@ -49,7 +49,7 @@ Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool an
 
 - **File index (T144).** Built and tested on its branch, both outside reviews closed. Not merged: the owner's words above; it will probably live in the desktop layer.
 - **"Who holds this?" (T113).** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app)." The coordinator had turned the principle (D88) into a privileged service that any local process can reach, and three review rounds went into hardening a surface the principle does not need. Kept on its branch; to be reworked as a library that a system app runs with the user's own rights, probably in the desktop layer. Its caller check and its rule from a process to an app are the part worth keeping: they go into brick 5 as a library (T198 is folded into it).
-- **Later, in this order when the bricks stand:** what the status items need from the base system (T197), the account storage hardening pass (T178, before a first release), swap on disk and hibernation (T086), the sleep rules (T090), localization (T172), a machine that crashes at every start (T054), SMB (T104), stress-test agents (T072).
+- **Later, in this order when the bricks stand:** what the status items need from the base system (T197), the account storage hardening pass (T178, before a first release), swap on disk and hibernation (T086), the sleep rules (T090), localization (T172), a machine that crashes at every start (T054), SMB (T104), stress-test agents (T072), scheduler tuning so that the compositor and our interface always come first, and a game mode (D182, T274).
 
 ## Faults found on the way
 

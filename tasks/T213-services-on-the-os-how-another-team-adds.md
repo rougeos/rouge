@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T00:47Z
+updated: 2026-12-21T02:10Z
 ---
 
 ## Goal
@@ -64,3 +64,6 @@ Brick 5 of the plan (specs/os-plan.md): other teams will ship services on the OS
 - 2026-12-21T00:43Z Resumed after an interruption. Final list: all items fixed on the branch (local 6b2914b3, 6112b5a9, merge 84ad3cd8), not pushed; left: merge main f8fe1962, run the suites once, one push, wait for the run.
 - 2026-12-21T00:43Z Merged origin/main f8fe1962: conflicts in base.yml (both lint self-tests kept) and oci/test/stack.bst (both elements kept). The branch own product-image absence check is dropped; services/example/example.bst is added to os/files/product-absent instead, docs point there.
 - 2026-12-21T00:47Z Suites on the merged tree: os/peer 39+2 passed, example 5+1 passed, service-check-test 103 (user) and 102 (root) passed, service-check users passes; product-absent self-test passes, oci/image.bst carries none of the 4 listed, oci/test/stack.bst is caught carrying services/example/example.bst. Pushed base/services at 090e2180; run 50703118345.
+- 2026-12-21T01:15Z Run 50703118345 (090e2180) failed in both image jobs at the element check: the rewritten service-check refused the empty usr/lib/debug/{dwz,source}/services/example/example.bst folders BuildStream makes (no allowed path in them). Fix: folders under usr/lib/debug pass, their files are still judged; fixture now has the real debug tree (seen failing the old checker), two new fault cases. Self-test 105 (user) and 104 (root) passed. Pushed.
+- 2026-12-21T01:36Z Run 50706252622 (df9debde): both image jobs past the element check; aarch64 image passed, lint and the tests running.
+- 2026-12-21T02:10Z Run 50706252622 (df9debde): all green except accounts O, SV-before harness error on x86_64: systemctl stop user@60000.service (the edge user) exceeded the guest 60 s limit and the TimeoutExpired lost the phase. Cause of the slow stop not known (aarch64 VM stopped it at once); fix 0e97c574: timeouts are status 124, each user-manager stop in SV10 is its own check with 150 s and carries status and journal on failure. Pushed.

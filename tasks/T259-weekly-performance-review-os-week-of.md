@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T13:45Z
+updated: 2026-12-21T01:44Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
 - 2026-12-19T13:24Z Coordinator: a limit of the product found by a red run, for the review: free space for an update. Reserve min(4 GiB, partition/8) against bootc's requirement of the whole compressed image (2.0 GB today); 2.06 GB free measured on a 16 GiB disk with one person signed in. T262
 - 2026-12-19T13:43Z Coordinator: for the review: test PE (product sysext/confext) failed once on a branch that does not touch it (run 50486205808, 'rouge-it-sx-uki: its marker written when let in by hand: False') and passed on main before and after (50490206019). One occurrence: a flake to count, not yet to chase
 - 2026-12-19T13:45Z Coordinator: second stall of the T213 agent today (68 minutes, 12:36 to 13:45 UTC; the first was 105). Both times it had ended a step waiting on something that did not come, and a message sent to it was not read until it was stopped and resumed. The stall watch (agents' own entries, 45 minutes) caught it at 46 minutes; my first response, a message, cost 22 more. Rule for myself: at the watch's first alarm, look at the worktree's file times, and if nothing moved, stop and resume at once
+- 2026-12-21T01:44Z Coordinator: the PE flake is seen a second time (run 50703227256, stage 3 of T260; first on base/delivery-install on 2026-12-19): about one run in seven goes red on a control step of the test, each costing a rerun of 40 to 60 minutes and, on main, a lab tag that does not move. Now its own task, queued for the first free agent
