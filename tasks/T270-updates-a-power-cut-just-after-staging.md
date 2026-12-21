@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T11:43Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T11:57Z
 ---
 
 ## Goal
@@ -55,13 +53,17 @@ May it be reported?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-21T11:55Z option 4: Not now; But let's keep a running list of patches that we should upstream, with this one in it.
+
 ## Done when
 
-- [ ] A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
+- [x] A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
 - [ ] The tidy step is its own small script and unit, ordered before anything that stages;
   - it removes only loader/entries.staged and its temporary files, only when nothing is staged, follows no link, and says what it removed
-- [ ] Both outside readings, with the boot-pieces tool
-- [ ] The owner is asked whether to raise the missing sync with bootc's project
+- [x] Both outside readings, with the boot-pieces tool
+- [x] The owner is asked whether to raise the missing sync with bootc's project
 
 ## Log
 
@@ -289,3 +291,10 @@ Lean: 1
 - 2026-12-21T11:26Z 11:26Z: the 65-minute wait for run 50779423441 ended with the run still going. Images (x86_64 and aarch64, so patch v5 builds on both) and lint are green; the updates jobs (F, I, MS, P), integrity and accounts are still running. Asked the coordinator once whether to keep waiting (about 12:10Z) or leave the reading to it.
 - 2026-12-21T11:26Z Run 50779423441's reading is the coordinator's (its waiter reads every job when the run ends); I have stopped waiting and am done unless called. Scratch under build/esp-pieces is kept for the coordinator's clean-up after the merge.
 - 2026-12-21T11:43Z Coordinator: run 50779423441 on e15757e0 read: green, every job, 79.8 min (the images 54 and 42 min, the updater rebuilt). Updates P: P-b pass (3 cuts after a rollback), P-c pass (3 resets inside the finalize), P-a pass (2 cuts after a switch, then the next update); 3 results, 0 failed. Merged to main with no further outside round, as ruled. With the merge: os/tools/make-disk-subvol accepts a partition node that udev made in between, and the kernel's required options gain the system calls a slimmed kernel can drop
+- 2026-12-21T11:55Z answered: option 4 (Not now); But let's keep a running list of patches that we should upstream, with this one in it.
+- 2026-12-21T11:57Z started
+- 2026-12-21T11:57Z Coordinator: the owner's answer read here, on reporting the missing sync to the updater's project: 'Not now; But let's keep a running list of patches that we should upstream, with this one in it.'
+  - Nothing is reported. The list is os/docs/upstream.md, with this patch first and the three other changes that belong in their projects (the updater's stale-state fix, two of Flatpak's); the rule is in AGENTS.md
+- 2026-12-21T11:57Z checked: A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
+- 2026-12-21T11:57Z checked: Both outside readings, with the boot-pieces tool
+- 2026-12-21T11:57Z checked: The owner is asked whether to raise the missing sync with bootc's project

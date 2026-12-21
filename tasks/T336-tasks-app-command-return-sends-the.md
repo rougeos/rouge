@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:45Z
+updated: 2026-12-21T11:52Z
 ---
 
 ## Goal
@@ -44,3 +44,6 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - 2026-12-21T11:24Z Started kit.yml on 7ec92fc7 by hand (its head is marked [skip ci]): run 50789974115. The picture comparison with main is queued on the remote machine behind two other jobs.
 - 2026-12-21T11:30Z Waiting: the picture comparison has been queued on the remote machine for ten minutes behind two long jobs of other tasks; left in the queue, not waited on. The workflow run goes on meanwhile.
 - 2026-12-21T11:45Z Pictures: the 16 Tasks canvas entries, light and dark, rendered on the remote machine from the branch and from main's app sources: 32 pictures, 0 differ byte for byte. The form looks as before (the tooltip shows only on hover).
+- 2026-12-21T11:52Z Workflow run 50789974115 (on 7ec92fc7): arm64 build, conformance and both behaviour shards passed; unit-pictures failed in npm-test only.
+  - The Tasks controllers' test (react-test-renderer, no native host) broke: an active CommandWindow publishes its commands to the host, which is not there.
+  - Fixed in f3c8a4ac: the test draws the window inactive, both draws alike. Pushed unmarked; the unit tests rerun on the remote machine too.
