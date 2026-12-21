@@ -34,6 +34,8 @@ Text inputs with caret, selection and line at one height (T207); macOS's line he
 
 On the owner: T193 and T194 (which design), T177 (which controls to add), T165 (localization's choices), T161 (three open points), T041, T061, T135, and the verdicts on looks already shown (T146, T155, T185). On the base system: T209's VM, spec 34 landing, T210's quick loop.
 
+Placed by the owner after window frames and the desktop's first pieces are on the image (D200, 2026-12-21): trackpad feel and scrolling owned by the compositor, one feel for every app (T271); it begins with a design, and the owner leans to a library of our own.
+
 Not started on purpose, because nothing builds on them yet: scrolling refinements (T080, T098, T134), list animations (T045), the software painter's gaps (T105, T156), the emoji font (T131), the remaining cursors (T160), the agent mode (T116), windows across monitors (T121, T122). The apps (`apps` area) are held for their own coordinator.
 
 ## Standing

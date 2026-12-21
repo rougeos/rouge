@@ -176,7 +176,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 ### Desktop
 
-Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
+Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
@@ -239,6 +239,7 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D97](D097-the-fonts-are-committed-to-the-repository.md) | The framework's font files are committed to the repository | decided | 2026-12-18 |
 | [D98](D098-text-lines-as-tall-as-macos.md) | A line of text is as tall as macOS makes it for the same font and size | decided | 2026-12-18 |
 | [D99](D099-one-launcher-apps-and-search-in-one-panel.md) | One launcher: the app grid and the quick search in a single panel | decided | 2026-12-18 |
+| [D200](D200-trackpad-and-scrolling-owned-by-the-compositor.md) | Trackpad feel and scrolling are the compositor's, the same for every app | decided | 2026-12-21 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
