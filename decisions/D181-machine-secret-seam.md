@@ -63,7 +63,7 @@ Two outside reviewers read the first version. Both, and the coordinator, found t
 - An area made with one keeper does not open when a later image lists another keeper first and that one answers. This follows from "the machine chooses". A deliberate way to move an area from one keeper to another does not exist yet.
 - A keeper that answers wrongly, but the same way through one whole start, cannot be told from a right one.
 - No keeper yet ties the secret to our signed boot state. `describe` says so, and the log records it at every opening.
-- A machine with no keeper still has no area and no accounts. A stand-in keeper for test images, and the product's answer, are later stages.
+- A product image on a machine with no keeper still has no area and no accounts; what it does there is a question for the owner (task T260). Built since (2026-12-21, stages three and four of T260): the TEST/dev image carries a stand-in keeper, `none`, listed after the TPM's through a list of its own that no product image may carry (checked on each image's files at build, `os/tools/keepers-check`); it keeps its key in a file on the disk, so it protects nothing against someone holding the disk, and the log says so at every opening. And a hardware variant brings its own keeper through a hook: one executable and one line naming it, under the variant's own paths, asked first; the build check and the start apply one rule to it, and anything wrong with it stops the start. Two outside reviewers read both; their findings and what was fixed are in `os/docs/sealing.md`, section 5.
 - The old key slot of re-keyed areas is removed in a later release, once no image from before the seam can be gone back to.
 
 ## Links

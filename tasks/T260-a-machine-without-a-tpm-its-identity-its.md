@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T01:44Z
+updated: 2026-12-21T02:36Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,5 @@ Lean: 1
 - 2026-12-21T01:15Z Ruled list done and committed locally: ccc1df8a (K1-K10, T1-T5, G1, N4-N5). Stage 3's VM check repeated with the new area script without a TPM: area made by none, account made, area restarted, signs in, warning logged. Waiting for stage 3's run 50703227256 to end before pushing stages 4 and the fixes in one push
 - 2026-12-21T01:43Z Stage 3's run 50703227256 ended: failure only in integrity PE (T218's sysext check: the UKI-beside sysext's marker not written when let in by hand, counter 0; nothing of the keepers), everything else green; D3 PASS on the runner with the new checks (keeper none, warning 1, account made then signed in, host key kept), MS1 in 'machine' PASS, lint green on both arches. Pushed 625f0bbb, 48fbf1a7, ccc1df8a in one push
 - 2026-12-21T01:44Z Run of the push: 50709333933 (ccc1df8a)
+- 2026-12-21T02:35Z Run 50709333933 (ccc1df8a: stage 4 and the ruled fixes) green in 47 min, every job. Read in the logs: MS2 PASS with all 10 results yes, MS1 PASS (13 yes), U3 PASS, the memory group (D3) green; lint: keepers-check self-test passes every case, and on the images: both products 'pass (tpm2 alone)', rouge-test 'pass (tpm2, then none)'. Stages 3 and 4 are ready for the coordinator's reading; base.yml's branch list (base/no-tpm-keepers) is to be removed at merge
+- 2026-12-21T02:36Z Coordinator: stages three and four merged into main with the fix round (run 50709333933 green, 47 min; I read the fix round's code and, in the run's logs, U3, MS1 and MS2 passing with the three stops and the planted link, and the product check on both product images and the TEST image). Left on this task: the owner's three questions

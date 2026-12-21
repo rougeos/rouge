@@ -66,6 +66,12 @@ echo "== the old key file: $(wc -c < "$OLD/key") bytes, last byte $(tail -c 1 "$
 
 echo "== a fresh area: slots $(slots), $(area_open)"
 result fresh-slot1-only "$(judge [ "$(slots)" = "1:" -a "$(area_open)" = open ])"
+MAKER=/var/lib/rouge/machine/machine.area.keeper
+echo "== the area's maker: $(cat "$MAKER" 2>&1)"
+result maker-recorded "$(judge [ "$(cat "$MAKER" 2>/dev/null)" = tpm2 ])"
+# The TEST image lists none after tpm2; with a TPM it is never reached, so
+# machine-secret never even made its state folder.
+result none-never-reached "$(judge [ ! -e /var/lib/rouge/machine/keeper/none ])"
 must sh -c "echo ms1 > $MARK && sync"
 
 # A to B, with a sample of the processes' command lines and environments
@@ -147,6 +153,14 @@ t=$(date +%s); start_area; rc=$?; journal "$t"
 result stale-mapping-closed "$(judge eval '[ "$rc" = 0 ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ]')"
 /usr/libexec/rouge/machine-area start; rc=$?
 result second-start-ok "$(judge eval '[ "$rc" = 0 ] && [ "$(area_open)" = open ]')"
+
+# The maker's name is for the message only: "none" planted there on a
+# machine with a TPM, and tpm2 is still the keeper; the area opens.
+must stop_area
+must sh -c "printf 'none\n' > $MAKER"
+t=$(date +%s); start_area; J3=$(journal "$t"); echo "$J3"
+result maker-chooses-nothing "$(judge eval '[ "$(area_open)" = open ] && grep -qx "rouge-machine-area: keeper: tpm2" <<<"$J3" && ! grep -q "keeper: none" <<<"$J3" && [ ! -e /var/lib/rouge/machine/keeper/none ]')"
+must sh -c "printf 'tpm2\n' > $MAKER"
 
 # Left in B, with the accounts started.
 systemctl start rouge-accounts.service

@@ -112,7 +112,43 @@ An element of yours carries no integration command other than `depmod`: what int
 - Our kernel arguments: you may add, not remove (sealing refuses a command line that makes verity optional).
 - The account service, the machine area, sign-in and its PAM configuration, the session (spec 34), users and groups, presets of units that are not yours.
 
-Two things a machine family may need cross this line and wait for a seam of ours, not a file of yours: a key backend for the machine area other than the TPM ([sealing.md](sealing.md) section 5), and a sign-in method such as a fingerprint reader in PAM. Boot pieces that must be copied to the EFI partition at install and update also wait for one. Talk to the OS coordinator.
+A sign-in method such as a fingerprint reader in PAM crosses this line and waits for a seam of ours, not a file of yours. A keeper of the machine's secret other than the TPM has its seam: see "Your keeper of the machine's secret" below. Boot pieces that must be copied to the EFI partition at install and update also wait for one. Talk to the OS coordinator.
+
+## Your keeper of the machine's secret
+
+Our machine area (shared settings and the account records) is opened at every start with a key only the machine can give. On a PC that is the TPM. A machine family without one brings its own keeper through a hook of ours, `machine-secret` (task T260; [sealing.md](sealing.md) section 5, which holds the reasons).
+
+Where it goes, and nothing else:
+
+- one executable, `/usr/libexec/rouge/variants/<name>/machine-secret`: a regular file, not a link, root's, executable, writable by no one else (install it 0755);
+- one file, `/usr/lib/rouge/variants/<name>/machine-secret.conf`, whose whole content is that path, absolute, and one newline: `/usr/libexec/rouge/variants/<name>/machine-secret` followed by `\n`. No comment, no blank line, nothing else. A regular file, root's, writable by no one else.
+
+The keeper's name is your variant's name, and it must be a keeper's name: lower-case letters, digits and `-`, starting with a letter or digit, at most 32 characters; and not the name of one of the image's own keepers (`tpm2`, `none`, or anything else in `/usr/libexec/rouge/machine-secret.d/`). Its state folder is `/var/lib/rouge/machine/keeper/<name>/`. Put both paths in your `allowed-paths`. Your keeper is asked first, before the image's own list (`tpm2`): if it says "not here", tpm2 is asked next.
+
+Who checks what. One rule, in one place (functions of `machine-secret` that `os/tools/variant-check` loads), applied twice:
+
+- At build, `os/tools/variant-check` (rule 4): both files or neither; no file named `machine-secret` or `machine-secret.conf` anywhere else among your files (that would be a second keeper, or one elsewhere); the executable is a file, not a link; the conf's content is exactly the line above; the name follows the rules above. The build cannot see file modes or owners: those are checked at start only.
+- At start, `machine-secret`, before anything is asked: the same, plus each folder of yours is a folder and not a link, the executable is root's, executable and writable by no one else, and the conf is a regular file, root's, writable by no one else, read without following a link and at most 4 KiB. Anything wrong is a stop (the machine area is not opened), never a skip to the next keeper: a variant that meant to bring a keeper and got it wrong must not fall through to a weaker one.
+
+What `machine-secret` asks of it, verb by verb. It runs as root, with no environment but `PATH`, `LANG` and `ROUGE_KEEPER_STATE` (its state folder), no standard input and no terminal: it never prompts.
+
+| Verb | It must | Exit |
+| --- | --- | --- |
+| `probe --wait SECONDS` | say whether it can answer on this machine, waiting at most that long for its device, and print its own name | 0 here; 1 not on this machine (the next keeper is asked); 2 here but broken: the start stops, and no weaker keeper is tried |
+| `derive LABEL` | print exactly 32 bytes, not all zero: the same for this machine and label at every start, different for every other label and machine, not computable without the machine | 0; anything else is a refusal |
+| `describe` | print `key=value` lines that say truthfully what its binding means: `machine-bound`, `boot-state`, `survives-os-update`, `cleared-by`, `answers-in-initramfs` | 0 |
+| `clear` | make every earlier answer unrecoverable (a factory reset) | 0, or 2 if another part does it |
+
+Rules that hold whatever the hardware:
+
+- **Derive, not seal.** An answer is computed from the label and the machine; nothing secret is stored. If your keeper keeps something in its state folder (a wrapped blob), it keeps only what it made itself, and a blob it did not make is refused (exit 2), never used.
+- **The state folder is on the disk.** Someone with the disk can read it, replace it, or put back an older copy. That must at worst stop the area from opening, never open it for them or open it with a weaker key.
+- **probe is called often.** Every verb begins with a probe of every keeper before yours, and of yours (that is how `machine-secret` learns which keeper answers): about three probes at an ordinary start of the machine area, five or six at its first. So probe must be quick, must give the same answer each time, and its time adds up.
+- **Limits.** `probe` has its wait plus 5 seconds, every other verb 30 seconds; `derive` may print 32 bytes (a 33rd is a refusal), `describe` 64 KiB. Past a limit the keeper's whole process group is killed.
+- **Root only.** `machine-secret` refuses to run for anyone else; your keeper need not check again, but must not hand its answer to anyone but its standard output.
+- **An area made by another keeper does not open with yours.** The machine chooses the keeper, never the disk: an area made by `tpm2` (or by the TEST image's stand-in, `none`) on a machine where your keeper now answers stays closed, and the start says `made by tpm2; <name> answers now`. Moving an area from one keeper to another is not built.
+
+The TEST/dev image proves the hook with integrity test MS2: a test keeper put at run time where yours would go, chosen first, an area made with it and opened again, the account service waiting for its late answer; a keeper that is here but broken, that gives no key after answering its probe, or whose describe fails, each stopping the start.
 
 ## The check: `os/tools/variant-check`
 
@@ -178,5 +214,5 @@ Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our
 
 - Builds on push, and the variant in every run on `main`.
 - Publishing a variant image (no image is published to a registry yet).
-- A key backend without a TPM, boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
+- Boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).
