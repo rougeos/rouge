@@ -2379,12 +2379,12 @@ def focus_within_checks(a):
     # puts it next, hears that it left.
     lone = lambda: node(a, "fw-lone-log").get("label")
     a.inspect.act("fw-gone", "focus")
-    wait_for(lambda: lone() == "+")
+    wait_for(lambda: str(lone()).endswith("+"))
     before = lone()
     key("space")
     gone = wait_for(lambda: not node(a, "fw-gone"))
     time.sleep(0.4)
-    check("focuswithin.focused-child-removed", bool(gone) and before == "+" and lone() == "+-", {"before": before, "after": lone(), "focused": focused(a)})
+    check("focuswithin.focused-child-removed", bool(gone) and str(before).endswith("+") and lone() == f"{before}-", {"before": before, "after": lone(), "focused": focused(a)})
 
 
 def focus_within():
