@@ -57,6 +57,13 @@ area=/var/lib/rouge/area
 size=128M
 ms=/usr/libexec/rouge/machine-secret
 new_slot=1
+# The name of the keeper that made the area, beside it, for the message
+# ONLY when another keeper's key does not open it ("made by none; tpm2
+# answers now"). Nothing ever chooses a keeper from this file: the keeper is
+# the one machine-secret's probe names, from the image's lists and the
+# machine, never from the disk (integrity test MS1 plants another name here
+# and sees tpm2 still used).
+maker=/var/lib/rouge/machine/machine.area.keeper
 old_slot=0
 
 log() { echo "rouge-machine-area: $*"; }
@@ -178,6 +185,21 @@ migrate() {
     fi
 }
 
+# Write the maker's name, whole (a new file, then renamed).
+record_maker() {
+    (umask 077; printf '%s\n' "${keeper}" > "${maker}.new") && mv -f "${maker}.new" "${maker}" ||
+        log "the maker's name could not be written (${maker}); only a later message would miss it"
+}
+# The maker's name as written, if it reads as one; else nothing.
+maker_name() {
+    local m=
+    if [ -f "${maker}" ] && [ ! -L "${maker}" ]; then
+        m=$(head -c 64 "${maker}" | head -1)
+    fi
+    [[ "${m}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] && printf '%s' "${m}"
+    return 0
+}
+
 create() {
     log "first boot: creating the machine area (${size}, LUKS2, btrfs)"
     new="${image}.new"
@@ -204,6 +226,7 @@ create() {
     sync
     mv "${new}" "${image}"
     sync
+    record_maker
 }
 
 # The folder holding the area's image is the @machine subvolume's root, its
@@ -243,6 +266,11 @@ start() {
         exit 1
     fi
     log "keeper: ${keeper}"
+    if [ "${keeper}" = none ]; then
+        # Priority 2 (critical) for the journal; the unit's output also goes
+        # to the console.
+        echo "<2>rouge-machine-area: WARNING: the machine area is NOT protected against anyone holding this disk: its key is in a file on the disk (keeper none, TEST/dev image only)"
+    fi
     # What its binding means here (no secret), once at each opening.
     "${ms}" --keeper "${keeper}" describe 2>&3 | while IFS= read -r line; do log "keeper: ${line}"; done
     [ -e "${image}" ] || create
@@ -253,9 +281,16 @@ start() {
         # State A: an area made before machine-secret.
         migrate
     else
-        log "the keeper's key does not open the area; it is left as it is"
+        local made
+        made=$(maker_name)
+        if [ -n "${made}" ] && [ "${made}" != "${keeper}" ]; then
+            log "made by ${made}; ${keeper} answers now: its key does not open the area, which is left as it is (an area is not moved from one keeper to another yet)"
+        else
+            log "the keeper's key does not open the area; it is left as it is"
+        fi
         exit 1
     fi
+    [ -e "${maker}" ] || record_maker
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
     mkdir -p "${area}/shared"

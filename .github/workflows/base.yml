@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/no-tpm-keepers]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -935,6 +935,15 @@ jobs:
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done
+        # A product image's keepers are tpm2 alone: its list names only tpm2,
+        # and it carries neither the stand-in keeper nor the TEST image's
+        # appended list (T260, stage 3). The TEST image has both.
+        for v in $products; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'set -e; l=$(grep -v "^#" /usr/lib/rouge/machine-secret/backends | grep . | tr "\n" " "); [ "$l" = "tpm2 " ] || { echo "list: $l"; exit 1; }; [ "$(ls /usr/libexec/rouge/machine-secret.d)" = tpm2 ] || { ls /usr/libexec/rouge/machine-secret.d; exit 1; }; ! test -e /usr/lib/rouge/machine-secret/backends-test; echo "keepers: tpm2 alone"' | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a keeper other than tpm2" >&2; exit 1; }
+        done
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/libexec/rouge/machine-secret.d/none && grep -qx none /usr/lib/rouge/machine-secret/backends-test && echo "rouge-test: tpm2, then none"' | tee -a out/image-${{ matrix.arch }}.txt
+        [ "${PIPESTATUS[0]}" = 0 ] || { echo "rouge-test: no stand-in keeper" >&2; exit 1; }
         for v in $products rouge-test; do
           r=$(mktemp -d)
           cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)

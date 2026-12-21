@@ -15,8 +15,13 @@ environment variable that the installed program would read.
 """
 import importlib.machinery
 import importlib.util
+import hashlib
+import hmac
 import os
+import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -306,6 +311,166 @@ class Backends(unittest.TestCase):
         self.use("tpm2")
         got = self.legacy()
         self.assertEqual(got, (b"%032d" % 5).hex().encode())
+
+
+class TestList(unittest.TestCase):
+    # The TEST/dev image's list (stage 3) comes after the image's own, never
+    # before: a stand-in keeper is reached only when every real one says
+    # "not here".
+    def test_test_list_after_the_image_list(self):
+        with tempfile.TemporaryDirectory() as t:
+            a, b = os.path.join(t, "backends"), os.path.join(t, "backends-test")
+            open(a, "w").write("# image\ntpm2\n")
+            open(b, "w").write("# test\nnone\n")
+            self.assertEqual(ms.order(a, b), ["tpm2", "none"])
+            self.assertEqual(ms.order(a, os.path.join(t, "absent")), ["tpm2"])
+
+    def test_a_name_twice_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            a, b = os.path.join(t, "backends"), os.path.join(t, "backends-test")
+            open(a, "w").write("tpm2\n")
+            open(b, "w").write("tpm2\n")
+            with self.assertRaisesRegex(ms.Refused, "twice"):
+                ms.order(a, b)
+
+
+SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "machine-area")
+
+
+class Tpm2Probe(unittest.TestCase):
+    """The tpm2 backend's probe: 1 (not here) only where tpm-expected says
+    none; 2 (here but broken: the start stops) when a TPM is expected and
+    does not answer. So the stand-in keeper after it is reached only on a
+    machine that has no TPM."""
+    VAR = "sys/firmware/efi/efivars/LoaderTpm2ActivePcrBanks-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+
+    def probe(self, loader_value, device=False):
+        with tempfile.TemporaryDirectory() as root:
+            v = os.path.join(root, self.VAR)
+            os.makedirs(os.path.dirname(v))
+            open(v, "wb").write(b"\x06\x00\x00\x00" + (loader_value + "\0").encode("utf-16-le"))
+            dev = os.path.join(root, "tpmrm0")
+            if device:
+                open(dev, "w").close()
+            check = os.path.join(root, "tpm-expected")
+            shutil.copy(os.path.join(SCRIPTS, "tpm-expected"), check)
+            os.chmod(check, 0o755)
+            env = {"PATH": os.environ["PATH"], "ROUGE_TPM_EXPECTED_ROOT": root,
+                   "ROUGE_TPM_EXPECTED": check, "ROUGE_TPM_DEVICE": dev}
+            r = subprocess.run(["sh", os.path.join(SCRIPTS, "machine-secret-tpm2"), "probe", "--wait", "1"],
+                               env=env, capture_output=True, text=True, timeout=20)
+            return r.returncode, r.stdout.strip()
+
+    def test_tpm_there(self):
+        self.assertEqual(self.probe("0x0000000f", device=True), (0, "tpm2"))
+
+    def test_tpm_expected_not_answering_stops(self):
+        self.assertEqual(self.probe("0x0000000f")[0], 2)
+
+    def test_check_that_cannot_run_stops(self):
+        with tempfile.TemporaryDirectory() as root:
+            env = {"PATH": os.environ["PATH"], "ROUGE_TPM_EXPECTED": os.path.join(root, "absent"),
+                   "ROUGE_TPM_DEVICE": os.path.join(root, "tpmrm0")}
+            r = subprocess.run(["sh", os.path.join(SCRIPTS, "machine-secret-tpm2"), "probe", "--wait", "1"],
+                               env=env, capture_output=True, timeout=20)
+            self.assertEqual(r.returncode, 2)
+
+    def test_no_tpm_not_here(self):
+        self.assertEqual(self.probe("0x00000000")[0], 1)
+
+
+NONE = os.path.join(SCRIPTS, "machine-secret-none")
+none_loader = importlib.machinery.SourceFileLoader("machine_secret_none", NONE)
+none = importlib.util.module_from_spec(importlib.util.spec_from_loader("machine_secret_none", none_loader))
+none_loader.exec_module(none)
+
+
+class NoneKeeper(unittest.TestCase):
+    """The stand-in keeper of the TEST/dev image: a key file in its state
+    folder, made whole at the first derive, never replaced."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.state = self.tmp.name
+        self.key = os.path.join(self.state, "key")
+        # Root's in the image; here, whoever runs the tests.
+        p = mock.patch.object(none, "OWNER", os.geteuid())
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_none(self, *args):
+        r = subprocess.run([sys.executable, "-I", NONE, *args], capture_output=True, timeout=20,
+                           env={"PATH": os.environ["PATH"], "ROUGE_KEEPER_STATE": self.state})
+        return r.returncode, r.stdout
+
+    def test_derive_makes_the_key_once_and_is_stable(self):
+        a = none.derive(self.state, "rouge machine-area v2")
+        st = os.lstat(self.key)
+        self.assertEqual((stat.S_IMODE(st.st_mode), st.st_size), (0o600, 32))
+        self.assertEqual(none.derive(self.state, "rouge machine-area v2"), a)
+        self.assertEqual(len(a), 32)
+        self.assertNotEqual(none.derive(self.state, "another label"), a)
+
+    def test_derive_is_hmac_of_the_label(self):
+        none.derive(self.state, "x")
+        k = open(self.key, "rb").read()
+        self.assertEqual(none.derive(self.state, "rouge machine-area v2"),
+                         hmac.new(k, b"rouge machine-area v2", hashlib.sha256).digest())
+
+    def test_probe_answers_without_a_key(self):
+        self.assertEqual(none.probe(self.state), 0)
+
+    def test_bad_key_files_refused_never_replaced(self):
+        for content, mode in ((b"x" * 31, 0o600), (b"x" * 33, 0o600), (b"x" * 32, 0o644), (b"\0" * 32, 0o600)):
+            with open(self.key, "wb") as f:
+                f.write(content)
+            os.chmod(self.key, mode)
+            self.assertEqual(none.probe(self.state), 2, (content[:3], oct(mode)))
+            with self.assertRaises(none.Refused):
+                none.derive(self.state, "l")
+            self.assertEqual(open(self.key, "rb").read(), content)
+            os.unlink(self.key)
+
+    def test_link_refused(self):
+        other = os.path.join(self.state, "elsewhere")
+        with open(other, "wb") as f:
+            f.write(b"y" * 32)
+        os.chmod(other, 0o600)
+        os.symlink(other, self.key)
+        self.assertEqual(none.probe(self.state), 2)
+        with self.assertRaises(none.Refused):
+            none.derive(self.state, "l")
+
+    def test_not_roots_refused(self):
+        none.derive(self.state, "l")
+        with mock.patch.object(none, "OWNER", os.geteuid() + 1):
+            self.assertEqual(none.probe(self.state), 2)
+
+    def test_a_left_temporary_file_does_not_count(self):
+        with open(self.key + ".new", "wb") as f:
+            f.write(b"half")
+        none.derive(self.state, "l")
+        self.assertEqual(os.lstat(self.key).st_size, 32)
+
+    def test_clear_removes_the_key(self):
+        a = none.derive(self.state, "l")
+        none.clear(self.state)
+        self.assertFalse(os.path.exists(self.key))
+        self.assertNotEqual(none.derive(self.state, "l"), a)
+
+    def test_describe_says_the_disk_has_the_key(self):
+        d = none.describe()
+        self.assertIn("machine-bound=no", d)
+        self.assertIn("boot-state=none", d)
+        self.assertIn("cleared-by=deleting the file", d)
+        self.assertRegex(d, "whoever has the disk has the key")
+
+    def test_main_verbs(self):
+        # As the program (no key yet, so the owner check is not reached).
+        rc, out = self.run_none("probe", "--wait", "1")
+        self.assertEqual((rc, out.strip()), (0, b"none"))
+        self.assertEqual(self.run_none("frobnicate")[0], 2)
+        self.assertEqual(self.run_none("probe", "--wait", "x")[0], 2)
 
 
 class Main(unittest.TestCase):
