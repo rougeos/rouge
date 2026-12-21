@@ -26,7 +26,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. [upstream.md](docs/upstream.md), the running list of changes we carry that their projects should have |
 
 ### `os/tools/`
 

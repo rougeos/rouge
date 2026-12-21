@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:31Z
+updated: 2026-12-21T11:57Z
 ---
 
 ## Goal
@@ -180,3 +180,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Full screen: no app of ours can ask for it on Linux (the framework has no request for it), and zenity's dialog does not. A GTK 3 window from Python that asks for it: fullscreen at 0,0 1280x800 over the strip. The way out is a pointer press with Control and the logo key held (the keys alone do nothing): it came out at once to normal, 600x400 under the pointer, framed by the painter, flagged as taken out. Its close control then closed it.
   - The control socket: none left after rouge-session stop (wayland-1, its .control and .lock all gone); after a kill of ours the restarted compositor makes wayland-1 again and the stop after leaves nothing.
   - Pictures kept locally: Tasks without its bar, the GTK window in full screen and after the way out, Tasks zoomed.
+- 2026-12-21T11:54Z The pin is named to the image agent: main's f2016807, which holds the window shadows (T329) and the scroll edge fix's renderer pin; display scale (T292) is not waited for. One push, then the base run.
+- 2026-12-21T11:57Z The last push of base/kit-play (head 2bf98aec, run 50795208818), with the OS coordinator told its files first:
+  - 42516b57: Tasks opens without its title bar (--size 1100x720 --title-bar hidden).
+  - d35b0b2c: G7 checks that a window asking 980x1400 is fitted above the strip.
+  - 2bf98aec: the compositor, node-host, launcher, play and painter pinned to main's f2016807, the commit the kit coordinator named (the window behaviours, the first click, shadows; the renderer at d4eb1a3f). node-host's cargo-vendor digest moved with kit's Cargo.lock (tracked on main 91b4b01a, whose Cargo inputs are the same; a source fetch at the pinned refs passed). G7 also checks a shadow under the active window and no 'could not paint' line.
+  - Local checks before the push: integrity.py parses; the workflow is unchanged (lint block 20,060 characters).
+  - Waiter bounded at 90 minutes (the cold run took 77).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:29Z
+updated: 2026-12-21T11:54Z
 ---
 
 ## Goal
@@ -47,3 +47,6 @@ Windows on the image have the design's shadow, and a refused piece still leaves 
   - Locally after it: clippy, unit tests, and the shadow, frames, painter and pieces steps on pixman and GLES, 0 failed.
 - 2026-12-21T11:29Z Runs on 33259ee2 green: desktop 50785640619 success; kit 50785640669 success, with the painter's job against our compositor. painter.app.scale-1 and scale-2 shadows-accepted PASS: every window shadow (light and dark, active and inactive, radius 10 and 18) painted, none refused (sides 229 and 245 at 1x, 457 and 489 at 2x).
   - Pushed ba8dd278 (the bound kept at 512; touches only the compositor, so no kit run): desktop run 50790662174 going.
+- 2026-12-21T11:53Z Desktop run 50790662174 on ba8dd278: success. Branch kit/t329-shadows is ready to land (head ba8dd278).
+  - Not done here: seen in a picture from the image (needs an image built with it). kit/docs/painter.md, 'Shadow reach', still says the compositor takes 48 and draws its own shadow in its place: outside what I may change; it wants the new numbers (104, 512, the shadow made in code).
+- 2026-12-21T11:54Z Landed on main (f2016807): the kit run with the painter's job (50785640669) and both desktop runs (50785640619, 50790662174) read green by the coordinator, and the compositor's code read. The last commit keeps the protocol's bound of 512 pixels (489 at scale 2 with radius 18). kit/docs/painter.md's 'Shadow reach' paragraph corrected by the coordinator (b47649cf). Left: seen in a picture from the image, with T299's push.

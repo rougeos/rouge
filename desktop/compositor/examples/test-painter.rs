@@ -4,7 +4,7 @@
 //!
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS]
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
-//!                [--exit-on-error CODE] [--first-delay MS]
+//!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -12,8 +12,10 @@
 //! --wait: before it binds the global. --slow: each answer waits this long;
 //! --first-delay: the first answer only.
 //! Pieces are plain `--color`, but for two kinds: a shadow is a band all
-//! round, opaque, reaching 24 points outside its window when active and 12
-//! when inactive (black, and gray 0x606060), clear inside; a corner mask is
+//! round, opaque, reaching 24 points outside its window when active (or
+//! `--shadow-reach`) and 12 when inactive (black, and gray 0x606060), clear
+//! inside (a reach the picture cannot hold is answered as failed, with the
+//! reason kit's painter gives, `badNumbers`); a corner mask is
 //! a hard-edged quarter disc; a spinner's sheet, each of its 116 cells a
 //! dark disc with a white arc a third of a turn long, turned by its phase.
 //!
@@ -149,6 +151,7 @@ fn main() {
     let color = u32::from_str_radix(&opt("--color").unwrap_or_else(|| "3366cc".into()), 16).expect("--color RRGGBB");
     let [_, r, g, b] = color.to_be_bytes();
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
+    let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let wait = Duration::from_millis(opt("--wait").map_or(0, |v| v.parse().unwrap()));
     let slow = Duration::from_millis(opt("--slow").map_or(0, |v| v.parse().unwrap()));
@@ -216,6 +219,17 @@ fn main() {
                 while queue.dispatch_pending(&mut st).unwrap_or(0) > 0 {}
             }
             answered += 1;
+            // A shadow whose reach the picture cannot hold: refused on the
+            // painter's side, as kit's painter refuses it.
+            let too_far = p.kind == SHADOW && p.state & 1 == 0 && {
+                let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
+                px(shadow_reach) + px(p.state >> 1) > (p.width - 1) / 2
+            };
+            if too_far {
+                painter.failed(p.serial, "badNumbers: the shadow reaches further than the picture's corner".into());
+                conn.flush().ok();
+                continue;
+            }
             if mode == "fail" || (mode == "fail-first" && answered <= count) {
                 painter.failed(p.serial, "test-painter: fails on purpose\nwith a second line".into());
                 conn.flush().ok();
@@ -232,7 +246,7 @@ fn main() {
             let (buf, file, a, bb) = match p.kind {
                 SHADOW => {
                     let inactive = p.state & 1 == 1;
-                    let e = px(if inactive { 12 } else { 24 });
+                    let e = px(if inactive { 12 } else { shadow_reach });
                     let radius = px(p.state >> 1);
                     let c = if inactive { 0x60 } else { 0 };
                     let n = w;
