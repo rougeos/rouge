@@ -140,7 +140,8 @@ bottom. The owner: "Yes so I think we need to match carret + selection + line he
 then is whether we should lower the line height on inputs, including textareas, right? Let's try it
 and see how it feels.", then "ANd revert the carret/selection changes, so that they again match
 line height." So the fields' line is the font's own and the backend no longer asks the renderer for
-`selection_follows` (T181's), which stays in the renderer, unused.
+`selection_follows` (T181's), which stayed in the renderer unused until the rebase of T042
+dropped it.
 
 Measured from pictures on Linux (`test/caret_height.py`, 2026-12-18), light and dark the same; the
 caret's top and bottom in device pixels of the field's picture, against the line box's:
