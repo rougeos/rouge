@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:34Z
+updated: 2026-12-21T11:42Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T10:07Z An intermittent check in the compositor's suite, from the display scale agent (2026-12-21): on run 50765731606 the stuck-window step failed once on GLES (S1, pass 2, fault 1: the popup refused at creation), then passed on the re-run and 3 of 3 on the remote machine on the same tree. Seen once; to look at if it comes back (a timing dependence in the check, or a real race in the popup's refusal).
 - 2026-12-21T10:44Z The intermittent stuck check on GLES (S1 pass 2 fault 1) is explained by the display scale agent: the check clicks through the control socket and at once asks the probe for a popup grab on its last serial; the control's answer leaves before the click's events are flushed to the client, so a slow probe takes an older serial and the grab is rightly refused. A race in the test; fixed in the probe with a roundtrip before the grab (in the display scale branch, 6a0b0542). It had failed 2 of 3 runs there.
 - 2026-12-21T11:34Z Bottleneck seen 2026-12-21 at 11:19Z to 11:35Z: the remote build machine's queue. Five kit jobs queued behind two slots (probe ablations of the fork's patches, the animated number's suite running since 11:06Z, the port's compile check queued 16 minutes without starting). Six agents now use a machine sized for two jobs. Ruling given: an agent that finds the queue longer than its job goes to the workflow at once (the rule already says never to wait on the remote). What would lift it: a third slot there if the macOS test VM's share allows, or the larger Linux machine the owner mentioned.
+- 2026-12-21T11:42Z Read at 11:43Z: the remote queue was not stuck. Both slots were held by one agent's two long runs (the fork's patch probes, since 11:16Z), with four agents queued behind. Rule given: one agent holds at most one remote slot while others are queued. The tool could enforce it (a per-branch-family limit) at the weekly review.

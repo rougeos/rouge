@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:41Z
+updated: 2026-12-21T11:48Z
 ---
 
 ## Goal
@@ -79,3 +79,5 @@ Then make it match, and add the case to the fixtures so it stays matched.
   - scroll.edge.lifts PASS on both architectures (median 0.984, 0.915 to 1.039); scroll.edge.lifts.earlier PASS.
   - UNJUDGED lines, none about scrolling: canvas.switch on x86_64 (a runner 1.59 times slower than its reference), and painter and shape (skipped: no compositor on a branch run without the painter's files).
   - Left for the coordinator: landing, the Mac module rebuilt on the new pin, and the owner trying the switch (the fourth Done when item).
+- 2026-12-21T11:48Z Landed on main (899e233d), run 50786462531 read by the coordinator (every job green on arm64, x86_64 and macOS) and the code read. The main checkout's module is rebuilt on the new pin (277 s) and the owner's canvas swapped onto it; an off-screen render of 'Glide and stretch' from main draws the new 'Lift past an edge' switch (looked at). Left: the owner tries it.
+- 2026-12-21T11:48Z checked: From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers

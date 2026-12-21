@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:38Z
-waiting: the owner
+updated: 2026-12-21T11:47Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -162,6 +161,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the flakes: the flight through them is gentler, travel 0.4 against 1 before
   - two switches beside the screen to compare: Sign-in curve (sine in-out, cubic in-out, ease out, spring (before)) and Flight through the flakes (gentle, short, first design, long). The length stays in the knob panel (signIn: 0.7 to 1.5 s)
   - your turn: the curve and the flight
+- 2026-12-21T11:47Z owner: The flake get distorted during the animation. Could we not? But instead increase the Z distances, to give a feeling of acceleration (but without changing their shape).
+- 2026-12-21T11:47Z agent, state: seen
+- 2026-12-21T11:47Z agent, state: working on it: flakes keep their shape during the move, and fly further instead; needs a rebuild, about 2 minutes
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:36Z
+updated: 2026-12-21T11:42Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -120,3 +120,6 @@ One page, found under the word the owner uses, that shows every kind of dropdown
   - The submenu gap of -4 replaces the point of space the owner asked for on 2026-12-18 (T125); the comments that quote that ask are rewritten to say what replaced it and when.
 - 2026-12-21T11:34Z Phase 2 started on the coordinator's word (11:34Z): checks first where behaviour changes, then the values and the layout in menuList, the round's way in removed, pictures, docs, remote suites, push, workflow.
 - 2026-12-21T11:36Z Checks first (e430584d, pushed with [skip ci]): submenu 4 pt over its menu (submenu.placement, submenu.gap, context.submenu-gap, submenu.flips-at-edge), menus.shortcut-and-chevron-at-end, menus.check-at-end, menus.checkable-row-no-shortcut (the test app's View gets shortcuts on its checkable rows and a submenu). Remote run 20261221-113621-d3a2 of parts main and menus, expected to fail before the change.
+- 2026-12-21T11:42Z The remote machine is not running jobs: at 11:41Z eight runs were queued (the oldest since 11:21Z, from four branches) and none running. Stopped my queued run and started the workflow on the checks-only commit instead (run 50792805424 on e430584d), to see the new checks fail before the change.
+  - The change itself is committed locally (d1afcd50): menuList's own spacing (icon to label 9 pt, me-[9px]), SUBMENU_GAP -4 (theme --menu-submenu-gap -4px), one end column, no shortcut on a checkable row; menu-row-tuning.ts and the page's knobs removed; select.tsx back to main's; a 'keywords' entry setting matched by the canvas's filter (with a unit test), 'dropdown' on the Dropdowns page and the six Menu and Select entries; docs (overlays.md, components.md, canvas README).
+  - Pictures looked at (snapshot-mac, light and dark at scale 2): Dropdowns, Menu, Menu: submenu, Menu bar, Context menu, Select: open, Select; Prototypes/Desktop 'a menu bar menu open' (unchanged: no submenu or check).

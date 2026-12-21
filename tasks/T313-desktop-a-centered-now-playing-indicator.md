@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:39Z
-waiting: the owner
+updated: 2026-12-21T11:46Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -180,6 +179,13 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The panel still goes back 90 ms after the pointer leaves, as ours does.
   - The pictures still show Current.
   - your turn: flip Motion in each entry and compare. Which is closer to what you want, and should the fades be plain or blurred?
+- 2026-12-21T11:44Z owner: That's much better. A few questions:
+  - What are the "Panel" controls you've added? What does "with blur" mean in this context?
+  - The scaling of the initial content still appears wrong, if you look at the frame by frame, the overflows the pill. The pill initial size should be as if it was around our menu bar content.
+  - The next/previous crossblurfade is more glitchy than it was before. What changed? Is it the standard control swap? It was way better before.
+- 2026-12-21T11:44Z agent, state: seen
+- 2026-12-21T11:44Z owner: The "Current" animation curve feels good.
+- 2026-12-21T11:46Z owner: 0.3s is the right duration, with bounce 0.15 and 50% overlap.
 
 ## Done when
 

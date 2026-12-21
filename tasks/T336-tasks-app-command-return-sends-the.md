@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:30Z
+updated: 2026-12-21T11:45Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - 2026-12-21T11:21Z Remote run on 7ec92fc7: the eight shortcut checks pass; with New Task not modal, shortcut.not-from-new-task fails (the answer behind the dialog was sent from its Area menu), so the modal scope is needed and the check bites.
 - 2026-12-21T11:24Z Started kit.yml on 7ec92fc7 by hand (its head is marked [skip ci]): run 50789974115. The picture comparison with main is queued on the remote machine behind two other jobs.
 - 2026-12-21T11:30Z Waiting: the picture comparison has been queued on the remote machine for ten minutes behind two long jobs of other tasks; left in the queue, not waited on. The workflow run goes on meanwhile.
+- 2026-12-21T11:45Z Pictures: the 16 Tasks canvas entries, light and dark, rendered on the remote machine from the branch and from main's app sources: 32 pictures, 0 differ byte for byte. The form looks as before (the tooltip shows only on hover).
