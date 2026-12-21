@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:46Z
+updated: 2026-12-21T15:47Z
 preview: canvas kit/t344-overlays-motion: Desktop: overlay with the now-playing motion (compare)
 ---
 
@@ -110,3 +110,13 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - go.content-moves-with-the-pill: 37 frames, the middles at most 0.016 pt apart.
   - go.another-kind-keeps-the-pill: 33 frames during volume to brightness, the pill 0.0 pt off rest.
   - T313's fixes (the fade's variants one class a line, the live entries declared moving) come in when T313 lands and main is merged here; then the workflow.
+- 2026-12-21T15:20Z T313 is on main (038c485a). main merged into T344: 269a0b3e.
+  - T313 landed as one commit, so the shared files were merged against T344's own base (19efeb50); the result differs from main by T344's own changes only (compared, nothing else).
+  - The two screens show strips through ScreenMask's viewport (2f2965bb), as T313's entries do.
+  - Type check clean; pushed, the workflow run started 15:20Z.
+  - To carry: if T342 removes CrossFade's interrupt mode, the overlay's CrossFade use is told what it becomes.
+- 2026-12-21T15:47Z Run 50832557451 on 269a0b3e passed, every arm64 job. Ready to land; reported to the coordinator.
+  - The 9 go checks pass in the workflow: last steps to rest 0.03 to 0.06 pt, at most 0.72 pt past rest; the content's middle within 0.016 pt of the pill's in 46 frames; volume to brightness leaves the pill 0.0 pt off rest.
+  - The picture checks count 82 controls hidden by a declared viewport on the prototypes (T313's 20 plus 31 under each of T344's two strips).
+  - The pill's end stays with T347.
+- 2026-12-21T15:47Z Landed on main as 1a4bb9a1 (branch head 269a0b3e, run 50832557451 green on every arm64 job; the owner's word in the thread: 'That's pretty good! Let's go with this for now.'). The pill's ends, which the owner asked to be longer and smoother in the same message, are T347's.

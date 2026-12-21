@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:50Z
+updated: 2026-12-21T15:19Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -426,3 +426,6 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
 - 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
   - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.
+- 2026-12-21T15:17Z Run 50826647324 on c4c9d20c (main merged, renderer pin b928a1ff) passed, every arm64 job. Ready to land: head c4c9d20c, run 50826647324; reported to the coordinator.
+- 2026-12-21T15:19Z Landed on main as 038c485a (branch head c4c9d20c, run 50826647324 green on every arm64 job; the owner's word in the thread: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.').
+  - Checked by the coordinator before landing: 28 pictures of the other entries that use the screen mask (the lock screen's square and rounded screen, a menu bar menu open, the twelve notifications-on-black entries, light and dark) rendered off-screen from main and from the branch are byte for byte the same.

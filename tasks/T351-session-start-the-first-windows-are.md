@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:56Z
+updated: 2026-12-21T15:39Z
 ---
 
 ## Goal
@@ -55,3 +55,8 @@ The coordinator's design: the compositor reports the session ready only when eve
   - All 24 of T351's checks passed in the run, on pixman and GLES. The failed job is being run again.
 - 2026-12-21T14:56Z checked: A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
 - 2026-12-21T14:56Z checked: The compositor's README says when the session is ready; nothing else changes for a window opened later
+- 2026-12-21T15:18Z Desktop run 50823478012 green on its second attempt, head c2217e27. Ready to land; the image's G7 line waits for the landing (the image agent holds it as a local commit on base/kit-play).
+- 2026-12-21T15:20Z Landed on main as 16fe7d76 (branch head c2217e27, desktop run 50823478012 green on its second attempt; the first failed one check the change does not reach, a GLES check that reads the close count right after asking for the close).
+  - Read by the coordinator: shell.rs's wait, the painter's and the layer surface's hooks, main.rs's end of run. Measured by the agent: READY=1 is 36 to 40 ms later with the strip and the painter, 0 ms with no shell process; no run reached the 2 s bound.
+  - Still to see: the image's third push with its pins here, and its G7 line.
+- 2026-12-21T15:39Z Main's desktop run on 16fe7d76 is green (50832497587). The image agent has the word for the third push with its pins there.
