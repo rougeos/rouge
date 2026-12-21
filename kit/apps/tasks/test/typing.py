@@ -5,8 +5,8 @@ tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (typing.
 
     apps/tasks/test/typing.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
 
-The keys go through the compositor, one `wtype` run a key; a key's time is the end of its run (the
-compositor has taken it by then). Each
+The keys go through the compositor, one `wtype` run a key; a key's time is the start of its run, so
+every delay here is an upper bound by wtype's own start (a few milliseconds). Each
 drawn frame is recorded by the inspect interface (`lists` with `record`; KIT_WATCH_NODES names the
 field, so every frame carries the field's text as the user's edits left it, `edited`). A key is
 drawn by the first frame whose field text holds it. KIT_TRACE logs each event as it reaches the
@@ -77,6 +77,7 @@ class Churn:
     and `burst` files at once every `every` seconds: the board on the day of the report."""
 
     def __init__(self, folder, rate=5.0, burst=100, every=4.0, avoid=()):
+        burst = int(os.environ.get("TYPING_BURST", burst))
         self.folder, self.rate, self.burst, self.every = folder, rate, burst, every
         self.files = sorted(f for f in os.listdir(folder) if re.match(r"T\d+-.*\.md$", f) and f not in avoid)
         self.stop_ = threading.Event()
@@ -115,9 +116,9 @@ class Churn:
 
 
 class Keyboard:
-    """Keys through the compositor, one `wtype` a key. A key reaches the window between the start
-    and the end of its run (wtype waits for the compositor to take it before it exits), so the
-    end is the key's time: a measurement from it is short by at most the compositor's hand-over."""
+    """Keys through the compositor, one `wtype` a key. A key reaches the window somewhere inside its
+    run (measured: before the run ends, by 6 to 12 ms), so times are taken from the run's start:
+    an upper bound, long by wtype's own start (a few milliseconds)."""
 
     def type(self, ch):
         t0 = now()
@@ -164,10 +165,10 @@ def analyse(rec, sent, base, inputs):
         if f is None:
             misses += 1
         else:
-            drawn.append(f["at"] - t)
+            drawn.append(f["at"] - t0)
             updates.append(f.get("update"))
             encodes.append(f.get("encode"))
-        answered.append(a - t if a else None)
+        answered.append(a - t0 if a else None)
     gaps = [b["at"] - a["at"] for a, b in zip(frames, frames[1:])]
     return {"keys": len(sent), "not_drawn": misses, "wtype_run_ms": spread(runs), "key_to_frame_ms": spread(drawn), "key_to_app_ms": spread(answered),
             "frame_update_ms": spread(updates), "frame_encode_ms": spread(encodes), "frames": len(frames),
