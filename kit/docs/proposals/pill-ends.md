@@ -151,3 +151,13 @@ high (the one-digit badge) is held on its long axis only, so it is no longer a c
 new end: with s = 0.5 it is a rounded square, exponent 3 across and 2 down. If the end is to serve
 every pill, phase 2 has to decide what such shapes get (most likely today's end, or the end
 scaled evenly on both axes).
+
+The entry's "Short pills" switch shows one answer, eased to a circle (its default): each shape's
+smoothing is held by its own proportion, s_eff = min(s, long side / short side - 1), with the
+length and the exponent brought down together. A square then keeps a true circle (length 1,
+exponent 2), a pill twice as long as high or longer gets the full value, and in between the end
+grows evenly with no jump. In the round this is done in the entry's stand-ins only: the backend
+(`kit/crates/backend-rune/src/paint.rs`) turns the style into the element's run and exponent before
+layout, so it does not know the element's size. The place that does is the renderer's own
+`continuous_radius(v, pill_end, w, h)`, which receives the size, so in phase 2 the easing is a few
+lines there, in the fork's patch.

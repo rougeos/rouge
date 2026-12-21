@@ -49,6 +49,11 @@ const SHOWS = [
   { value: "others", label: "Other pills" },
 ] as const;
 
+const SHORTS = [
+  { value: "eased", label: "Eased to a circle" },
+  { value: "given", label: "As given" },
+] as const;
+
 const PRESETS = [
   { name: "Half circle", smoothing: 0 },
   { name: "Moderate", smoothing: 0.5 },
@@ -100,6 +105,8 @@ interface StandInProps {
 interface OtherRowProps {
   readonly item: Other;
   readonly end: End;
+  // Short pills eased to a circle, or given the end as set.
+  readonly isEased: boolean;
   readonly testID: string;
 }
 
@@ -120,8 +127,10 @@ const Note = tiwi.text`
 `;
 
 const Knobs = tiwi(Row)`
+  flex-wrap
   items-end
   gap-6
+  w-[1240px]
 `;
 
 const Knob = tiwi(Column)`
@@ -347,19 +356,29 @@ const StandIn: FC<StandInProps> = props => {
 // One of the other pills: today's end and the new one at their size, both outlines over each other
 // at four times, and what the new end does on it.
 const OtherRow: FC<OtherRowProps> = props => {
-  const { item, end, testID } = props;
-  const smoothing = [end.run, end.exponent];
+  const { item, end, isEased, testID } = props;
+  // Eased: the smoothing is held by the shape's own proportion, s at most (long side / short
+  // side - 1), the length and the exponent brought down together; a square keeps a true circle.
+  // Done here for the round's stand-ins only (the backend does not know an element's size).
+  const room = item.w / item.h - 1;
+  const isHeld = isEased && end.run - 1 > room;
+  const given = isHeld ? { run: 1 + room, exponent: 2 + ((end.exponent - 2) * room) / (end.run - 1) } : end;
+  const smoothing = [given.run, given.exponent];
   const run = (end.run * item.h) / 2;
   const half = item.w / 2;
   const isClamped = run >= half;
   const straight = Math.max(0, item.w - 2 * run);
   const zw = item.w * OTHERS_ZOOM;
   const zh = item.h * OTHERS_ZOOM;
-  const reading = item.w === item.h
-    ? `as wide as high: the end is held to half the width, so the circle becomes a rounded square, longer across than down (exponent ${end.exponent.toFixed(1)} across, 2 down)`
-    : isClamped
-      ? `the end would run ${run.toFixed(1)} pt, more than half the width (${half} pt): held to ${half} pt, the two ends meet and no straight edge is left`
-      : `each end runs ${run.toFixed(1)} pt (today ${(item.h / 2).toFixed(0)}), leaving ${straight.toFixed(1)} pt of straight edge of ${item.w}`;
+  const reading = isHeld
+    ? item.w === item.h
+      ? `as wide as high: eased to a true circle (length 1, exponent 2)`
+      : `eased to length ${given.run.toFixed(2)} and exponent ${given.exponent.toFixed(2)}: the ends meet at the middle, no straight edge`
+    : item.w === item.h
+      ? `as wide as high: the end is held to half the width, so the circle becomes a rounded square, longer across than down (exponent ${end.exponent.toFixed(1)} across, 2 down)`
+      : isClamped
+        ? `the end would run ${run.toFixed(1)} pt, more than half the width (${half} pt): held to ${half} pt, the two ends meet and no straight edge is left`
+        : `each end runs ${run.toFixed(1)} pt (today ${(item.h / 2).toFixed(0)}), leaving ${straight.toFixed(1)} pt of straight edge of ${item.w}`;
 
   return (
     <Block>
@@ -409,6 +428,7 @@ const PillEndsPage: FC = () => {
     exponent: knob<number>(3),
     zoom: knob<string>("2", ZOOMS.map(z => z.value)),
     show: knob<string>("all", SHOWS.map(s => s.value)),
+    short: knob<string>("eased", SHORTS.map(s => s.value)),
   });
   const isLinked = k.mode === "linked";
   const end: End = isLinked ? { run: 1 + k.smoothing, exponent: 2 + 2 * k.smoothing } : { run: k.run, exponent: k.exponent };
@@ -450,6 +470,10 @@ const PillEndsPage: FC = () => {
           <Caption>Show</Caption>
           <SegmentedControl label="Show" options={[...SHOWS]} value={k.show} size="small" testID="pe-show" onChange={v => setKnobs({ show: v })} />
         </Knob>
+        <Knob>
+          <Caption>Short pills</Caption>
+          <SegmentedControl label="Short pills" options={[...SHORTS]} value={k.short} size="small" testID="pe-short" onChange={v => setKnobs({ short: v })} />
+        </Knob>
       </Knobs>
       {k.show !== "others" && SIZES.map((s, i) => (
         <Block key={s.name}>
@@ -461,8 +485,8 @@ const PillEndsPage: FC = () => {
         </Block>
       ))}
       {k.show !== "bar" && <Title>Other pills with this end</Title>}
-      {k.show !== "bar" && <Note>{`The library's other pill-shaped things, at their real sizes, with today's end and the new one, driven by the same controls. Each is a stand-in drawn here with the component's own size, fill and label (none of them yet takes the end from outside); the thumb is shown without its shadow. On a pill shorter than 1 + s times its height, the new end cannot run its full length: it is held to half the width, the two ends meet, and the shape becomes an oval with flatter sides rather than a pill. That is the switch's thumb from a smoothing of about 0.4, the three-digit badge from 0.75, the switch's track from 0.9; the one-digit badge, as wide as high, is never a circle under the new end. The search field and the segmented control are not pills today (their corners are 9 pt on 24), so they are not here.`}</Note>}
-      {k.show !== "bar" && OTHERS.map((o, i) => <OtherRow key={o.name} item={o} end={end} testID={`pe-other-${i}`} />)}
+      {k.show !== "bar" && <Note>{`The library's other pill-shaped things, at their real sizes, with today's end and the new one, driven by the same controls. Each is a stand-in drawn here with the component's own size, fill and label (none of them yet takes the end from outside); the thumb is shown without its shadow. Short pills, as given: on a pill shorter than 1 + s times its height the end is held to half the width, the two ends meet, and the shape becomes an oval with flatter sides (the thumb from a smoothing of about 0.4, the three-digit badge from 0.75, the track from 0.9), and the one-digit badge, as wide as high, becomes a rounded square. Eased to a circle: each shape's smoothing is held to its own long side over its short side, less one, so the one-digit badge stays a true circle, the thumb and the three-digit badge get a gentler end, and a pill twice as long as high or longer gets the full value. The search field and the segmented control are not pills today (their corners are 9 pt on 24), so they are not here.`}</Note>}
+      {k.show !== "bar" && OTHERS.map((o, i) => <OtherRow key={o.name} item={o} end={end} isEased={k.short === "eased"} testID={`pe-other-${i}`} />)}
     </Page>
   );
 };
