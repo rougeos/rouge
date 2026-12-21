@@ -11,8 +11,8 @@ its patch is taken off the fork. Linux, in the headless session:
   of its loop, before the compositor has shown it.
 - `patches.layer-only` ("Overlays: a layer surface or nothing"): the desktop's background
   (apps/shell-background) started as an ordinary client of our compositor, which offers
-  layer-shell to its own shell process only, exits 69 with its one line (`kit: no shell surface:
-  `), within 30 s. Without the patch the renderer falls back to an ordinary window and the
+  layer-shell to its own shell process only, exits 69 within 30 s, its last line kit's
+  (`kit: no shell surface: `; the renderer may say why on a line of its own before it). Without the patch the renderer falls back to an ordinary window and the
   process stays up. Needs our compositor (KIT_COMPOSITOR or target/compositor/rouge-compositor,
   as painter.py); without one an UNJUDGED line, except on main, where a missing one is a FAIL.
 
@@ -64,7 +64,7 @@ def layer_only():
             code, lines = p.returncode, [l for l in p.stderr.splitlines() if l.strip()]
         except subprocess.TimeoutExpired as e:
             code, lines = "still running after 30 s", [l for l in (e.stderr or b"").decode(errors="replace").splitlines() if l.strip()]
-        ok = code == 69 and len(lines) == 1 and lines[0].startswith("kit: no shell surface: ")
+        ok = code == 69 and bool(lines) and lines[-1].startswith("kit: no shell surface: ")
         check("patches.layer-only", ok, {"exit": code, "stderr": lines[:4]})
     finally:
         shape.stop(comp, log, log_path, "patches-layer-only.log")

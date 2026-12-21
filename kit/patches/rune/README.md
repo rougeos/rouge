@@ -34,7 +34,8 @@ the current base. Each move comes with a dated reading of upstream's direction i
    any reference moves.
 4. The accessibility tree: `a11y.tree-unchanged` (conformance group `assistive`) compares what
    an assistive client reads over AT-SPI from the demo's basics tab with
-   `tests/data/a11y/basics.txt`. A difference is listed and sorted like a picture; the stored
+   `tests/data/a11y/basics.txt` (one line an object: its AT-SPI role number, name, state bits
+   and interfaces; the same on arm64 and x86_64). A difference is listed and sorted like a picture; the stored
    tree moves only after that (`KIT_A11Y_RECORD=1 bash tests/conformance/run.sh --only
    assistive`). For the accessibility filter's patch, also compare the `.assistive` REPORT lines
    of the same group, old pin against new: the patch is kept only while they show the cost it
