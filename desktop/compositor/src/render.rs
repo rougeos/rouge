@@ -215,7 +215,7 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    filters(r, s.scale.fract() == 0.0 && whole_enlargements(s, s.scale));
+    filters(r, sharp(s, s.scale));
     let mut out = cursor(r, s, s.scale);
     out.extend(content(r, s, s.scale));
     out
@@ -236,6 +236,12 @@ fn filters<R: Renderer>(r: &mut R, sharp: bool) {
     if let Err(e) = r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         tracing::warn!("the renderer's filter: {e:?}");
     }
+}
+
+/// Whether a scene drawn at `scale` is enlarged sharp: a whole scale, and
+/// every surface shown enlarged by a whole number (`whole_enlargements`).
+fn sharp(s: &SceneInput<'_>, scale: f64) -> bool {
+    scale.fract() == 0.0 && whole_enlargements(s, scale)
 }
 
 /// Whether every client surface shown is enlarged, if at all, by a whole
@@ -588,7 +594,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
             cache.age = 0;
         }
         let mut tex = cache.gles.clone().ok_or("no picture")?;
-        filters(r, s.scale);
+        filters(r, sharp(s, s.scale));
         let inner = content(r, s, s.scale);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -601,7 +607,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
     })();
     match made {
         Ok((tex, states)) => {
-            filters(r, outer);
+            filters(r, sharp(s, outer));
             let mut elems = cursor(r, s, outer);
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None }
@@ -656,7 +662,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         //   again or dropped, so the pixels are neither freed nor drawn
         //   into while it lives.
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
-        filters(r, s.scale);
+        filters(r, sharp(s, s.scale));
         let inner = content(r, s, s.scale);
         let (damage, states) = {
             let mut img = image()?;
@@ -670,7 +676,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     })();
     match made {
         Ok((tex, states)) => {
-            filters(r, outer);
+            filters(r, sharp(s, outer));
             let mut elems = cursor(r, s, outer);
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None }
@@ -688,7 +694,7 @@ where
 {
     cache.clear();
     let outer = s.output.current_scale().fractional_scale();
-    filters(r, outer);
+    filters(r, sharp(s, outer));
     let mut elems = cursor(r, s, outer);
     elems.extend(content(r, s, outer));
     Composed { elems, inner: None, failed: Some(why) }
