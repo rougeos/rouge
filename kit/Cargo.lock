@@ -42,7 +42,7 @@ dependencies = [
 [[package]]
 name = "accesskit_consumer"
 version = "0.39.3"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "accesskit",
  "hashbrown",
@@ -1864,7 +1864,7 @@ dependencies = [
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -2332,7 +2332,7 @@ checksum = "9c4482d912d7671a7cd2089794f90ef3bb5f5f8c738230fb0fcd50fa020f0ed3"
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "fontique",
  "harfrust",
@@ -2535,7 +2535,7 @@ dependencies = [
 [[package]]
 name = "procwatch"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "libc",
 ]
@@ -2693,7 +2693,7 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -2766,7 +2766,7 @@ dependencies = [
 [[package]]
 name = "rune-accesskit-atspi-common"
 version = "0.21.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2779,7 +2779,7 @@ dependencies = [
 [[package]]
 name = "rune-accesskit-macos"
 version = "0.27.2"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2792,7 +2792,7 @@ dependencies = [
 [[package]]
 name = "rune-accesskit-unix"
 version = "0.24.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "accesskit",
  "async-channel",
@@ -2809,7 +2809,7 @@ dependencies = [
 [[package]]
 name = "rune-accesskit-windows"
 version = "0.35.2"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2822,7 +2822,7 @@ dependencies = [
 [[package]]
 name = "rune-core"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "js-sys",
  "libc",
@@ -2841,7 +2841,7 @@ dependencies = [
 [[package]]
 name = "rune-edit"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "js-sys",
  "parley",
@@ -2854,7 +2854,7 @@ dependencies = [
 [[package]]
 name = "rune-gpu"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "bytemuck",
  "libc",
@@ -2881,7 +2881,7 @@ dependencies = [
 [[package]]
 name = "rune-headless"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "rune",
 ]
@@ -2889,7 +2889,7 @@ dependencies = [
 [[package]]
 name = "rune-image"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "gif",
  "image-webp",
@@ -2911,12 +2911,12 @@ dependencies = [
 [[package]]
 name = "rune-justify"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 
 [[package]]
 name = "rune-kit-core"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "icu_normalizer",
  "procwatch",
@@ -2928,7 +2928,7 @@ dependencies = [
 [[package]]
 name = "rune-media"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "ash",
  "block2",
@@ -2961,12 +2961,12 @@ dependencies = [
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 
 [[package]]
 name = "rune-paint"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "bytemuck",
  "rune-core",
@@ -2976,7 +2976,7 @@ dependencies = [
 [[package]]
 name = "rune-present"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "bytemuck",
  "procwatch",
@@ -2989,7 +2989,7 @@ dependencies = [
 [[package]]
 name = "rune-preview"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "libc",
  "serde_json",
@@ -2998,7 +2998,7 @@ dependencies = [
 [[package]]
 name = "rune-render"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "bytemuck",
  "libc",
@@ -3022,7 +3022,7 @@ dependencies = [
 [[package]]
 name = "rune-resvg"
 version = "0.50.0"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "bytemuck",
  "gif",
@@ -3037,7 +3037,7 @@ dependencies = [
 [[package]]
 name = "rune-spell"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "block2",
  "js-sys",
@@ -3059,7 +3059,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "wgpu",
  "windows",
@@ -3068,7 +3068,7 @@ dependencies = [
 [[package]]
 name = "rune-taffy"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "libc",
  "procwatch",
@@ -3078,7 +3078,7 @@ dependencies = [
 [[package]]
 name = "rune-text"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -3112,7 +3112,7 @@ dependencies = [
 [[package]]
 name = "rune-tiny-skia-path"
 version = "0.11.4"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "arrayref",
  "bytemuck",
@@ -3121,7 +3121,7 @@ dependencies = [
 [[package]]
 name = "rune-transfer"
 version = "0.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "arboard",
  "block2",
@@ -3152,7 +3152,7 @@ dependencies = [
 [[package]]
 name = "rune-usvg"
 version = "0.50.0"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "data-url",
  "imagesize",
@@ -3285,7 +3285,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "sctk-adwaita"
 version = "0.10.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "ab_glyph",
  "log",
@@ -4215,7 +4215,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wgpu"
 version = "30.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "arrayvec",
  "bitflags",
@@ -4301,7 +4301,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -4599,7 +4599,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/rougeos/rune?rev=51400f37a7df901afdba8c1663a49b6d8ca5a451#51400f37a7df901afdba8c1663a49b6d8ca5a451"
+source = "git+https://github.com/rougeos/rune?rev=65c4b770016ed292190b165a4afa9fc15fce785d#65c4b770016ed292190b165a4afa9fc15fce785d"
 dependencies = [
  "ahash",
  "android-activity",

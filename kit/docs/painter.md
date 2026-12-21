@@ -67,8 +67,8 @@ which uses them), the bar is the divided layout's bar (its tone, the line under 
 hairline edge along its top and outer side), the shadow is the window's own token
 (`shadow-window`, `shadow-window-inactive`) cast by a box with the window's continuous corners,
 and the corner mask is that corner. It paints at whatever size it is asked: the geometry is the
-compositor's. `src/paint.tsx` answers each request; the app serves it, and the canvas entries
-"Window frame: pieces" (light and dark, 1x and 2x) show it, each piece beside the frame assembled
+compositor's. `src/paint.tsx` answers each request; the app serves it, and the canvas entries under
+"Desktop/Window frame" (light and dark, 1x and 2x) show it, each piece beside the frame assembled
 from them as the compositor assembles it, at the design's geometry, with a long title and a
 right-to-left one.
 
