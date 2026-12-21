@@ -287,7 +287,7 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
       undefined,
       (size) => (
         <SizeRow>
-          <TextInput label="Search" placeholder="Search" size={size} leading={search} />
+          <TextInput label="Search" placeholder="Search" size={size} spelling="off" leading={search} />
           <Button size={size} variant="primary">Find</Button>
         </SizeRow>
       ),
@@ -399,27 +399,28 @@ export const TextAreaSelection = entry("Text area: selection over several lines"
 ), { group: "Components/Text area", size: "content" });
 
 export const TextSpelling = entry("Text fields: spelling", () => {
-  const k = useKnobs({ isSpellChecked: true });
+  const k = useKnobs({ isSpellingOn: true });
+  const spelling = k.isSpellingOn ? undefined : "off";
 
   return (
     <Preview>
       <SpellingStack>
-        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A text area checks by default; a text input only when it is given isSpellChecked, for a field of prose (a title, a subject), so that no single-line field changes by itself. The switch turns checking off and on for the two fields above it; a right-click on a marked word does not offer suggestions yet. Below, the kinds that are never checked: a password, a search field, and a field of one token (an email address) left off as every text input is by default.</GrowNote>
-        <SpellingSwitch><Switch isChecked={k.isSpellChecked} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellChecked: isChecked })}>Check Spelling</Switch></SpellingSwitch>
+        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; until the correcting rule exists, correct marks exactly as check does. The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
+        <SpellingSwitch><Switch isChecked={k.isSpellingOn} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellingOn: isChecked })}>Check Spelling</Switch></SpellingSwitch>
         <SpellingRow>
           <SpellingCell>
             <Text $tone="secondary">Text Area</Text>
-            <TextArea label="Notes" defaultValue={"A text area marks a mispelled word once the caret has left it, and leaves the right ones alone."} isSpellChecked={k.isSpellChecked} minLines={3} maxLines={3} />
+            <TextArea label="Notes" defaultValue={"A text area marks a mispelled word once the caret has left it, and leaves the right ones alone."} spelling={spelling} minLines={3} maxLines={3} />
           </SpellingCell>
           <SpellingCell>
-            <Text $tone="secondary">Text Input, Prose</Text>
-            <TextInput label="Subject" defaultValue="Agenda for teh budget review" isSpellChecked={k.isSpellChecked} />
+            <Text $tone="secondary">Text Input</Text>
+            <TextInput label="Subject" defaultValue="Agenda for teh budget review" spelling={spelling} />
           </SpellingCell>
         </SpellingRow>
         <SpellingRow>
           <SpellingCell>
             <Text $tone="secondary">Password</Text>
-            <TextInput label="Password" placeholder="Password" isSecure isSpellChecked />
+            <TextInput label="Password" placeholder="Password" isSecure spelling="correct" />
           </SpellingCell>
           <SpellingCell>
             <Text $tone="secondary">Search Field</Text>
@@ -427,7 +428,7 @@ export const TextSpelling = entry("Text fields: spelling", () => {
           </SpellingCell>
           <SpellingCell>
             <Text $tone="secondary">Email Address</Text>
-            <TextInput label="Email" defaultValue="Team@exmaple.com" />
+            <TextInput label="Email" defaultValue="Team@exmaple.com" spelling="off" />
           </SpellingCell>
         </SpellingRow>
       </SpellingStack>

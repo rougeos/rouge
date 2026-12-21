@@ -311,7 +311,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.secure) w.secure = true;
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
-    if (p.spellCheck) w.spellcheck = true;
+    if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
     if (p.autoFocus) w.autofocus = true;
   }
   if (type === "icon") {

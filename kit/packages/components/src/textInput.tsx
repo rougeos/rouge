@@ -32,10 +32,13 @@ export interface TextInputProps {
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   readonly isSecure?: boolean;
-  /** Misspelled words are marked, by the platform's spell checker: for a field of prose (a
-   *  title, a subject). Off by default, for a field that holds one token (a name, an email
-   *  address, a URL, a number). A secure field is never checked, whatever it is given. */
-  readonly isSpellChecked?: boolean;
+  /** What the field does with misspelled words, with the platform's spell checker (D216):
+   *  nothing (`off`), mark them (`check`, the default), or also correct a typing slip when the
+   *  correction is near certain (`correct`, for a one-line field of prose such as a subject).
+   *  Until the correcting rule exists, `correct` marks exactly as `check` does. A field of one
+   *  token (an email address, a URL, a user name, a code) passes `off`. A secure field does
+   *  nothing, whatever it is given. */
+  readonly spelling?: "off" | "check" | "correct";
   readonly shouldAutoFocus?: boolean;
   /** An icon inside the field, before the text (a search glass). */
   readonly leading?: IconData;
@@ -187,7 +190,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, isSpellChecked, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const m = useMetrics(useControlSize(sizeGiven));
@@ -237,7 +240,7 @@ export const TextInput: FC<TextInputProps> = props => {
         }}
         disabled={isDisabled}
         secure={isSecure}
-        spellCheck={isSpellChecked && !isSecure}
+        spelling={spelling}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
         testID={testID}
