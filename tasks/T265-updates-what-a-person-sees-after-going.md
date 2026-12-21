@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T14:56Z
+updated: 2026-12-21T17:47Z
 ---
 
 ## Goal
@@ -85,3 +85,4 @@ Lean: 1
   - Also read in the kernel's source, not measured: a write error on the short directory entries an exchange rewrites is recorded on the block device, not on the file system, and is reported once to the first sync of the device, which may be another process's (the patch's header on base/bootc-sync).
 - 2026-12-21T14:56Z Coordinator: one more refusal for the update command, from T308. The updater does not use /boot: it finds the EFI partition by its identifier and mounts it itself, so staging, the finalize and a rollback still write to a partition whose check timed out or left errors (measured by T308's agent: a switch wrote a 110 MB boot file and the entries there after a failed check).
   - So the update command, before it stages or goes back, reads the state of the partition's check in this start (the check's unit failed, or /boot cannot be mounted) and refuses with a plain message: the boot partition could not be checked at this start; restart, and if it happens again the disk needs attention. The automatic finalize at shutdown of an update staged earlier in the same start is the one case left: decide there whether the hold unit refuses too
+- 2026-12-21T17:47Z Coordinator: from the reading of T262's round 2: with the real bootc, check what its helper processes do when rouge-update ends it (SIGTERM, then SIGKILL), since the staging's limit was tested with a stand-in; and a stop signal that arrives between the handlers and bootc's start

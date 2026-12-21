@@ -10,9 +10,9 @@ This is stage one of task T243. What is not built yet is listed at the end.
 
 | Folder | What | Who changes it |
 | --- | --- | --- |
-| `os/elements/variants/<name>/` | Your BuildStream elements: `kernel.bst` (if you bring a kernel), `relink-kit.bst` (with it), `stack.bst` (everything else you add) | You |
+| `os/elements/variants/<name>/` | Your BuildStream elements: `kernel.bst` (if you bring a kernel), `relink-kit.bst` (with it), `config.bst` (what the initramfs needs: `dracut.conf.d`, `modprobe.d`, etc.), `stack.bst` (everything else you add) | You |
 | `os/files/variants/<name>/` | Small files your elements install, and `allowed-paths`, the list of where your elements may install files | You |
-| `os/project.conf`, `os/elements/rouge/system.bst`, `rouge/firmware.bst`, `rouge/seal-tools.bst`, `oci/stack.bst`, `oci/image.bst`, `oci/test/image.bst` | One conditional line each that names your variant | The OS coordinator, with you |
+| `os/project.conf`, `os/elements/rouge/system.bst`, `rouge/firmware.bst`, `rouge/seal-tools.bst`, `rouge/initramfs.bst`, `oci/stack.bst`, `oci/image.bst`, `oci/test/image.bst` | One conditional line each that names your variant | The OS coordinator, with you |
 | Everything else under `os/` | The shared image | The OS coordinator |
 
 Your sources (kernel patches, your tools' source code) stay in your own repository. An element here fetches them by a pinned ref, the way every element fetches its upstream. They must be public: this repository and its CI are public, and a published kernel comes with its sources.
@@ -25,6 +25,7 @@ Where your name appears:
 
 - `rouge/system.bst` and `rouge/firmware.bst`: if you bring a kernel, add your name to the list in `variant not in [...]` on the two lines that take our kernel, and add a conditional `variant == "<name>"` that takes `variants/<name>/kernel.bst`. The firmware element keeps, from linux-firmware, what your kernel's drivers can ask for; it reads your kernel for that.
 - `rouge/seal-tools.bst`: the same for the relink kit (your `relink-kit.bst`), so that sealing can sign your kernel.
+- `rouge/initramfs.bst`: if you add `dracut.conf.d` or `modprobe.d` files the initramfs must see, a conditional `variant == "<name>"` that adds your one small config element (`variants/<name>/config.bst`, never `stack.bst`, so later service changes do not rebuild the initramfs) to `build-depends`.
 - `oci/stack.bst`: a conditional `variant == "<name>"` that adds `variants/<name>/stack.bst`.
 - `oci/image.bst` and `oci/test/image.bst`: your `variant-id` and `variant-name` (they go into `os-release`).
 
@@ -91,7 +92,7 @@ Each needs its own element in your folder, installing under the paths below, nam
 | Modprobe settings | `/usr/lib/modprobe.d/NN-rouge-<name>.conf` |
 | udev rules and hardware database | `/usr/lib/udev/rules.d/NN-rouge-<name>.rules`, `/usr/lib/udev/hwdb.d/NN-rouge-<name>.hwdb` |
 | Kernel command line, additions only | `/usr/lib/bootc/kargs.d/NN-rouge-<name>.toml` |
-| Drivers the initramfs must carry | `/usr/lib/dracut/dracut.conf.d/NN-rouge-<name>.conf` puts them in; `os/files/variants/<name>/initramfs-required` (not in the image) is the list the guard checks (below) |
+| Drivers the initramfs must carry | `/usr/lib/dracut/dracut.conf.d/NN-rouge-<name>.conf` (and any `modprobe.d` blacklist/options) live in one small element, `variants/<name>/config.bst`, which `rouge/initramfs.bst` depends on conditionally so both the unsealed initramfs and sealing's initramfs see them; `os/files/variants/<name>/initramfs-required` (not in the image) is the list the guard checks (below) |
 | Files and folders made at start | `/usr/lib/tmpfiles.d/NN-rouge-<name>.conf` |
 | PipeWire and WirePlumber settings | `/usr/share/pipewire/<part>.conf.d/NN-rouge-<name>.conf`, `/usr/share/wireplumber/wireplumber.conf.d/NN-rouge-<name>.conf` |
 | ALSA use-case files | `/usr/share/alsa/ucm2/<vendor>/**`, with the vendor folder named in your `allowed-paths` (for example `usr/share/alsa/ucm2/Apple/**`). Our images carry no `ucm2` today (freedesktop-sdk 26.08.6 has no alsa-ucm-conf element), so you add; you never replace |
