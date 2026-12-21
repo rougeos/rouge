@@ -924,6 +924,13 @@ impl Comp {
         if shell.send_ping(serial).is_err() {
             return;
         }
+        // Sent now, not at the end of this turn of the loop: the frame drawn
+        // after the press that caused it (an idle callback, before the
+        // turn's flush) can take longer than the delay, which would count
+        // against the client (T357: CI's GLES runs marked an answering
+        // client and lost its menu). Its pong, read before an expired
+        // timer is (calloop), then counts.
+        let _ = self.dh.flush_clients();
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
