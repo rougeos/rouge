@@ -147,6 +147,7 @@ const Note = tiwi.text`
   w-[960px]
   text-xs
   text-secondary
+  whitespace-normal
 `;
 
 const Grid = tiwi(Row)`
@@ -169,6 +170,7 @@ const CellWhat = tiwi.text`
   w-[300px]
   text-xs
   text-tertiary
+  whitespace-normal
 `;
 
 const Stage = tiwi.view`
@@ -186,6 +188,7 @@ const Readout = tiwi.text`
   w-[300px]
   text-xs
   text-secondary
+  whitespace-normal
 `;
 
 const LegendText = tiwi.text`
@@ -656,7 +659,7 @@ export const StandardSet = entry("Motion: the standard set (compare)", () => {
       </Grid>
     </Page>
   );
-}, { group: GROUP, size: [1300, 880], padding: 20, center: false });
+}, { group: GROUP, size: [1300, 920], padding: 20, center: false });
 
 export const Curves = entry("Motion: the curves, plotted (compare)", () => {
   const k = useKnobs({
