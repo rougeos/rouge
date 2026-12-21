@@ -959,6 +959,8 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # bootc's staged entries left by a power cut, removed at start (T270).
+        python3 -I os/tests/test_staged_entries.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done

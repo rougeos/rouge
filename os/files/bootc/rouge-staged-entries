@@ -1,0 +1,146 @@
+#!/usr/bin/python3 -I
+"""rouge-staged-entries: remove bootc's staged boot entries that a restart
+left behind on the EFI partition (task T270).
+
+THE FAULT. bootc 1.17.6 (composefs backend, systemd-boot) writes a staged
+deployment's entries into loader/entries.staged/ on the EFI partition, a FAT
+file system, with a write to a temporary file, a rename, and an fsync of the
+folder, but no fsync of the renamed file (crates/lib/src/bootc_composefs/
+boot.rs, write_type1_entries: atomic_write at lines 1849 and 1856, the
+folder's fsync at 1862). On FAT a rename's new size and first cluster reach
+the disk only with the file itself, so a power cut in the seconds after
+`bootc switch` or `bootc upgrade` leaves an empty .conf there (and the
+temporary file beside it). From then on every bootc command that lists the
+entries (status, switch, upgrade, rollback) fails with "Parsing bls config:
+Missing 'version' value", until someone removes the folder by hand.
+
+WHY THE FOLDER IS ALWAYS LEFT OVER AT START WHEN NOTHING IS STAGED (read in
+bootc 1.17.6's source, crates/lib/src/bootc_composefs/):
+  - Staging (boot.rs, write_type1_entries) writes the folder and records the
+    staged deployment in /run/composefs/staged-deployment (state.rs, 345).
+    bootc knows a staged deployment only from that file (status.rs, 959,
+    read_staged_deployment), and /run is empty at every start: a staged
+    deployment not finalized before a restart is forgotten, and its folder
+    is left over.
+  - Finalizing, at shutdown (finalize.rs, 209 and 217, through
+    rollback.rs, rename_exchange_bls_entries), exchanges the folder with
+    loader/entries and removes it: a cut in between leaves the previous
+    entries in it, unused.
+  - `bootc rollback` (rollback.rs, rollback_composefs_entries) removes,
+    writes, exchanges and removes the folder in one command; deleting a
+    staged deployment (delete.rs, 96 to 100) and a new update (update.rs,
+    117) remove it. A cut in any of these leaves a folder that no later
+    command reads as the truth: each writer removes or recreates it first.
+  - The renaming of older UKIs (backwards_compat/bcompat_boot.rs, 239 to
+    312), run by any bootc command, writes the folder, renames UKIs, then
+    exchanges. A cut after the renames and before the exchange leaves the
+    right names only in this folder, but systemd-boot never reads it and
+    bootc does not take it back; on a machine installed by this bootc, whose
+    UKIs carry the new names already, the renaming has nothing to do and
+    writes nothing.
+  So at start, before anything can stage an update, and with no
+  /run/composefs/staged-deployment, nothing will ever read this folder: it
+  is removed.
+
+WHAT IT DOES, at each start (rouge-staged-entries.service, ordered before
+any unit that runs bootc): if /run/composefs/staged-deployment exists,
+nothing. Otherwise, on the partition the boot loader started from (mounted
+in a mount namespace of its own), it removes each regular file in
+loader/entries.staged/ by name through a descriptor of the folder, then the
+folder, and logs each name and size; one line when there was nothing.
+Nothing else under loader/ and nothing under EFI/ is touched; no link is
+followed; anything other than a regular file in the folder is left, and
+then the folder too. A failure is logged and never stops the start (exit 0).
+
+Our bootc carries a patch (os/files/bootc/patches/0002) that syncs the
+partition after these writes, so a cut no longer leaves the folder torn;
+this stays for disks cut before they had it, and for a cut during the
+removal of an old set (both in T270's proposal).
+
+Not done: the staged UKI under EFI/Linux/bootc that the same cut leaves.
+"""
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+STAGED = "/run/composefs/staged-deployment"
+LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+
+
+def say(msg, level=6):
+    print(f"<{level}>rouge-staged-entries: {msg}", flush=True)
+
+
+def esp_device():
+    with open(f"/sys/firmware/efi/efivars/LoaderDevicePartUUID-{LOADER_GUID}", "rb") as f:
+        uuid = f.read()[4:].decode("utf-16-le").rstrip("\0")
+    if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
+        raise RuntimeError(f"LoaderDevicePartUUID is {uuid!r}")
+    return os.path.realpath(f"/dev/disk/by-partuuid/{uuid.lower()}")
+
+
+def clean(mnt):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    top = os.open(mnt, flags)
+    try:
+        loader = os.open("loader", flags, dir_fd=top)
+    finally:
+        os.close(top)
+    try:
+        try:
+            d = os.open("entries.staged", flags, dir_fd=loader)
+        except FileNotFoundError:
+            say("no loader/entries.staged: nothing to do")
+            return
+        left = []
+        try:
+            for name in sorted(os.listdir(d)):
+                st = os.stat(name, dir_fd=d, follow_symlinks=False)
+                if not stat.S_ISREG(st.st_mode):
+                    left.append(name)
+                    continue
+                os.unlink(name, dir_fd=d)
+                say(f"removed loader/entries.staged/{name} ({st.st_size} bytes)")
+            os.fsync(d)
+        finally:
+            os.close(d)
+        if left:
+            say(f"left loader/entries.staged: it holds {left}, which are not regular files", 4)
+        else:
+            os.rmdir("entries.staged", dir_fd=loader)
+            say("removed loader/entries.staged")
+        os.fsync(loader)
+        os.sync()
+    finally:
+        os.close(loader)
+
+
+def main():
+    if os.path.exists(STAGED):
+        say(f"an update is staged ({STAGED}): nothing done")
+        return 0
+    if os.environ.get("ROUGE_STAGED_ENTRIES_NS") != "1":
+        os.environ["ROUGE_STAGED_ENTRIES_NS"] = "1"
+        os.execvp("unshare", ["unshare", "--mount", "--propagation", "private", sys.executable, "-I", *sys.argv])
+    mnt = tempfile.mkdtemp(prefix="rouge-staged-entries.", dir="/run")
+    try:
+        subprocess.run(["mount", "-t", "vfat", "-o", "nodev,nosuid,noexec,fmask=0177,dmask=0077", esp_device(), mnt],
+                       check=True)
+        try:
+            clean(mnt)
+        finally:
+            subprocess.run(["umount", mnt], check=False)
+    finally:
+        os.rmdir(mnt)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:  # noqa: BLE001 - logged, never stops the start
+        say(f"failed: {e!r}", 3)
+        sys.exit(0)

@@ -1,0 +1,27 @@
+[Unit]
+Description=Remove bootc's staged boot entries left by a restart
+# The reasons are in the header of /usr/libexec/rouge/staged-entries (task
+# T270): a power cut soon after an update is staged can leave an empty entry
+# there, and every later bootc command then fails.
+DefaultDependencies=no
+# After the partition's own check at start (systemd-fsck, before /boot is
+# mounted), and before bootc's unit that stages updates, so that nothing can
+# stage one while this runs. Not before bootc's early units: one of them
+# (bootc-sysusers-shadow-sync) runs before local-fs.target, and ordering this
+# unit before it made a cycle that skipped the local mounts (seen in a trial).
+Wants=boot.mount
+After=local-fs.target boot.mount
+Before=basic.target
+Before=bootc-fetch-apply-updates.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/libexec/rouge/staged-entries
+TimeoutStartSec=1min
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target
