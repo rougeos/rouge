@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:49Z
+updated: 2026-12-21T13:44Z
 ---
 
 ## Goal
@@ -150,3 +150,14 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - every p3 check passes, B5 included; the whole check 1079 passes, no failure; 21 unit tests; clippy -D warnings clean; stuck, popup_grabs and first_place twice more, all green.
   - An earlier run had applied a stale patch: two runs uploading at once shared one file. The runner now uploads each run to its own file and checks the sum; the earlier runs printed their applied commit and stand.
   - main had moved (T329's shadows, f2016807): merged as 261a8bde. Two conflicts, both test requests added side by side (control.rs; the list of steps). TestShadow now asks at draw_scale, the scale the frame asks its shadow at in either way. Running the whole check on the merge now.
+- 2026-12-21T13:06Z The merge 261a8bde on the remote machine, both renderers: the whole check 1091 passes (28 of them main's shadow checks), no failure; 21 unit tests; clippy clean.
+  - Pushed kit/t292-scale at 261a8bde, this round's one push; desktop run 50806966383 started.
+- 2026-12-21T13:19Z T312 (cursors, 3b40a7a0) landed on main just after the push. Merged as faa14c16; done myself, as it was a few lines.
+  - git put main's cursor hunk into this branch's cursor helper on its own. cursor_prepare asks at draw_scale, the scale the helper draws at in both ways, so it needed no change.
+  - Two conflicts: the probe's imports and the list of steps, both sides kept.
+  - Running the whole check on it (cursors included) on the remote machine; it will be pushed when green.
+- 2026-12-21T13:25Z desktop run 50806966383 on 261a8bde: green (build, unit tests, clippy, the headless check on both renderers), 18 minutes.
+- 2026-12-21T13:37Z The cursor merge faa14c16 on the remote machine: 1146 passes, 22 unit tests, clippy clean, and one check that failed on both renderers, stage 1's pointer at 2.
+  - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
+  - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
+- 2026-12-21T13:44Z a939ea4d on the remote machine: the scale, cursor, way and review steps green on both renderers (239 checks), the pointer at 2 included. Pushed kit/t292-scale at a939ea4d (merges main c8c89a75 with T312's cursors); desktop run 50814006237.

@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:46Z
+updated: 2026-12-21T13:52Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -398,3 +398,18 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - Fixed in 68f7ed1b-era commit below: the variants one class a line, and the two live entries declared moving: true (as the lock screen's entry is).
   - main merged in (9932921a, the renderer's pin fa381538 from main, no conflict); type check clean; pushed, run 50803775608 started 12:46Z.
 - 2026-12-21T12:46Z Correction to the entry above: the fixes are dd379172 (not "68f7ed1b-era"); the branch head is 9932921a.
+- 2026-12-21T13:21Z Run 50803775608 (9932921a): the fixes held (the fade's variants pass; the two live entries are skipped as moving), and two more faults showed.
+  - conformance, first-frame: the every-state and 1280 pt entries drew the bar's item fading in on a switch to them; its place entered with a blur fade on mount. It now enters only when something starts playing after nothing was (as CrossFade's first layer is drawn at rest).
+  - unit-pictures: the picture checks measured the desktop's windows under the 1280 pt strip's clip, outside its 200 pt picture (it failed the same way in the first run, hidden behind the structure failure). The strip shows only the bar, so its desktop draws no windows: a previews-only hasWindows on Desktop, as hasDock. Rendered off-screen: the bar, the menus, the item and the status as before, the wallpaper under it.
+  - aa7042e2 pushed; run 50809748309 started 13:20Z.
+- 2026-12-21T13:50Z Run 50809748309 (aa7042e2): all green but unit-pictures. Its picture checks reached T313's entries for the first time (earlier runs stopped before them): 60 failures in three kinds.
+  - Captions and the panel's times read as labels of the buttons beside them: each still is now a group named by its caption, the panel's position row a group (Position) holding the times. 7e84a2cf.
+  - The notch entry's notes ran 36 pt past its 1000 pt size: the entry is 1064 pt tall. 7e84a2cf.
+  - Screens shown as a strip (the notch entry, the 1280 pt strip) draw a whole desktop inside a clipping box, which the check's overflow rule does not honor (it honors a scroll view's clip only). Asked the coordinator whether the check should honor such a clip or the screens be made as short as what is shown (which changes the wallpaper's colors in the strip).
+- 2026-12-21T13:50Z Fourth verification run: everything green but the picture checks, which reached this task's entries for the first time: captions read as labels of neighbouring controls and a notes column past its size (the agent's, being fixed), and screens shown as a strip, whose desktop is taller than the strip and cut by its mask.
+  - Ruled by the coordinator on the third: not a shorter mask (it changes colors in entries the owner settled) and not every clipping box honoured (content cut by a box is usually a fault the check should catch), but a declared viewport: the screen's mask is a named group the check treats as a clip, as it does a scroll view, with a case proving an ordinary cut label still fails.
+- 2026-12-21T13:52Z Coordinator's ruling on the clipped screens: a declared viewport, not a wider rule and not shorter screens.
+  - ScreenMask is now a group named Screen with the test id viewport-screen, shown down to a new shownHeight; checks.mjs overflow() honours a node whose id starts with VIEWPORT_PREFIX (viewport-) as it does a scroll view, and judges the viewport itself against the stage.
+  - overflow.test.mjs: a viewport and a scroll view clip what they hold; an ordinary clipping box declares nothing, so what it cuts off is still reported; a cut label is reported; a viewport that reaches outside the stage is reported. Documented in the components README.
+  - The notch entry and the 1280 pt strip use shownHeight. Their pictures, and the other two now-playing entries', are byte for byte as before.
+  - 2d5fcb4e pushed; run started 13:52Z.

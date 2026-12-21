@@ -5,7 +5,8 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:39Z
+updated: 2026-12-21T13:41Z
+preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
 ## Goal
@@ -41,3 +42,22 @@ The round's preview now lets the owner compare the three. This task takes the an
   - The check: cross-fade.quick.latest-at-once failed on the old default (269 ms against 180, run 50795620831); .continues, .layers and .width judge the rest. The flood and every-frame checks now judge the default against the exit's bound.
   - A single change is drawn as before (same classes, same layer): the in-place, blur, resize, align and settled checks are unchanged.
   - Unit: 5 tests pass here (the wait test replaced by one change after another at once).
+- 2026-12-21T13:05Z Run 50802470086 on 66b778cc: the new default passes .latest-at-once (the last content drawn 152 ms after the first, changes 120 ms apart), .layers (at most 4 drawn, 3 seen) and .width; flood and every-frame pass against the exit's bound (most drawn 2 and 3).
+  - .continues failed on the check's own reading: a layer taken away while entering showed more in its first leaving frame than in the frame before (0.02 then 0.25), because its entrance went on until it was removed and that runner drew frames 30 to 40 ms apart. The check now calls a layer cut short when it drops (e28b9895).
+  - Seen, a renderer matter and not changed here: a layer taken away mid-entrance holds its opacity for two frames (40 to 70 ms) before it fades, the entrance's momentum carried into the exit. The hand-written fade in T313 went through the same path.
+  - conformance failed on canvas.switch (the Panning entry, 6.28 frames on its first visit), the timing line that failed the same way in T283's runs; nothing here touches it.
+  - Pushed e28b9895; a new run follows.
+- 2026-12-21T13:32Z Run 50807004783 on e28b9895: every arm64 job passed; the cross-fade part 20 PASS (quick: the latest drawn 152 ms after the first; flood: at most 2 drawn, every-frame: 3).
+  - Found in the same run: under a continuous flood (a change every 5 ms) at most one layer is ever above 5% opacity, so the box is near blank until the flood stops; held changes (wait) showed a readable layer every 250 ms. So wait has a use after all: a text that changes faster than its fade, without stop.
+  - Told the coordinator, with three options: accept it, keep a prop, or one rule that replaces the arriving content in place while it is young (never more than two layers, never blank). The owner's call; nothing built for it.
+  - f3cefde1 adds a measurement of how readable a stream is while it runs; its run is going.
+- 2026-12-21T13:34Z Measured (three changes 60 ms apart in a 250 ms fade): held, the latest content comes 269 ms after the first change and the change takes two fades; at once, 152 ms. Under a flood (a change every 5 ms) 'at once' is near blank until the flood stops, where 'held' showed a readable layer every 250 ms.
+  - Coordinator: neither is right alone. A third rule is built as a setting to compare, not as the default (a change while the arriving content is young replaces it in place; never more than two layers, never blank), and the three go to the owner as a design round.
+- 2026-12-21T13:40Z Coordinator's word (on the flood finding): build a third setting beside the two, not as the default; whileChanging stays until the owner chooses.
+  - cf45db7a: whileChanging is back (main's wait default untouched), with replace: a change while the arriving content is younger than youngMs (half the fade when absent) takes its place in the same layer; an older one starts at once.
+  - Canvas entry Blur cross-fade: the While changing switch reads Held / At once / At once, replacing a young arrival, with Young as a live slider (50% to start), and Three Quick and Every 5 ms buttons in the fast demo.
+  - cross_fade.py measures all three side by side (cf wait, cx interrupt, cr replace) on the three quick changes, the 5 ms flood and the 16 ms stream; unit tests 7 pass, tsc clean, picture looked at.
+  - Run 50813191742 for the numbers.
+- 2026-12-21T13:40Z preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
+- 2026-12-21T13:41Z Merged main (renderer pin b928a1ff) as 0e024fcf, so the preview reuses main's native module with no build (checked: addon-inputs matches main's stamp; the entry rendered off screen with KIT_ADDON_REUSE, light and dark, from that module).
+  - Run 50813432837 replaces the cancelled 50813191742 and measures the three settings.

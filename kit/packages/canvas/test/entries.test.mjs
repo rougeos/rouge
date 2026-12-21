@@ -54,6 +54,18 @@ test("the filter does not find a hidden entry unless Show hidden is on", () => {
   assert.deepEqual(filterItems(loaded.items, "").map((i) => i.title), ["Button"]);
 });
 
+test("the filter finds an entry by one of its keywords, in any case (T337)", async () => {
+  const l = await loadEntries([{
+    file: "/x/menu.canvas.tsx", rel: "menu.canvas.tsx", group: "Menu",
+    load: async () => ({
+      M: entry("Menu", () => null, { group: "Components/Menu", keywords: ["dropdown"] }),
+      T: entry("Tooltip", () => null, { group: "Components/Tooltip" }),
+    }),
+  }]);
+  assert.deepEqual(filterItems(l.items, "Dropdown").map((i) => i.title), ["Menu"]);
+  assert.deepEqual(filterItems(l.items, "tool").map((i) => i.title), ["Tooltip"]);
+});
+
 test("a file deleted since the list was read leaves no entries and no failure", async () => {
   const kept = join(dir, "kept.canvas.tsx"), gone = join(dir, "gone.canvas.tsx"), broken = join(dir, "broken.canvas.tsx");
   writeFileSync(kept, ""); writeFileSync(broken, "");

@@ -29,7 +29,7 @@ wayland-scanner = "0.31"
 # compositor's binary.
 [dev-dependencies]
 wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 # KDE's server-decoration protocol, for the probe (already in the lock through Smithay).
 wayland-protocols-misc = { version = "0.3.12", features = ["client"] }

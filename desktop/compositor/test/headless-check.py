@@ -1314,7 +1314,9 @@ def painter(renderer, target, work):
     rt = os.path.join(work, renderer + "-painter")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    # The pointer starts off the output: its cursor is a piece on screen
+    # (T312), and these checks count the pieces shown.
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_POINTER": "off"}
     BLUE, RED, GREY, BACK = (0x33, 0x66, 0xcc), (0xcc, 0x33, 0x33), (0x80, 0x80, 0x80), (40, 46, 58)
     # The fallback made in code: a plain bar, a disc, no title.
     FALLBACK = [(0xd8, 0xd8, 0xd8), GREY, BACK]
@@ -3783,6 +3785,1251 @@ def modes(renderer, target, work):
             stop(*run["comp"])
 
 
+def scales(renderer, target, work):
+    """T292 stage 1: a scale per output. The default from the panel's
+    density, the start option, the control socket's `scale` and
+    `set_scale`; at 2 a client that draws at the scale it is told is shown
+    one for one, one that draws at 1 is enlarged with sharp edges, a frame's
+    pieces are asked at 2 (its 1 pt line is 2 device pixels), the pointer
+    lands where it is drawn; a change at run time leaves the pictures of a
+    fresh start at each scale. Each check names its point."""
+    rt = os.path.join(work, renderer + "-scale")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    GREEN, BLUE, WHITE, BLACK = (0x00, 0xff, 0x40), (0x33, 0x55, 0xaa), (255, 255, 255), (0, 0, 0)
+    seq = [0]
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    probe_bin = os.path.join(target, "examples", "probe-client")
+
+    def comp_at(args, painter=True, shell=False):
+        """A compositor; with `shell`, a probe among its shell processes
+        (layer-shell is offered there only), returned as the fifth."""
+        seq[0] += 1
+        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled --line") if painter else ()) + tuple(args)
+        listener = None
+        if shell:
+            sock = os.path.join(rt, f"probe{seq[0]}.sock")
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            extra += ("--shell", f"{probe_bin} --connect {sock}")
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-s{seq[0]}", env, extra)
+        if not shell:
+            return comp, ctl, cenv, log
+        try:
+            sh = ShellProbe(listener)
+        except OSError:
+            sh = lambda line, timeout=10: "(no shell probe)"
+            sh.close = lambda: None
+        finally:
+            listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def corner(ctl, scale):
+        """The pointer out of the way: the output's bottom-right corner."""
+        q(ctl, {"cmd": "test_motion", "x": (SIZE[0] - 20) / scale, "y": (SIZE[1] - 20) / scale})
+
+    def out(ctl):
+        a = q(ctl, {"cmd": "scale"})
+        return (a.get("outputs") or [{}])[0] if a.get("ok") else {}
+
+    def pic(ctl):
+        a = q(ctl, {"cmd": "picture"})
+        return png_rgba(a["png"])[2] if a.get("ok") else None
+
+    def win(ctl, before):
+        a = q(ctl, {"cmd": "windows"})
+        ws = [w for w in a.get("windows", []) if w["id"] not in before]
+        return ws[0] if ws else None
+
+    def ids(ctl):
+        return {w["id"] for w in q(ctl, {"cmd": "windows"}).get("windows", [])}
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = ids(ctl)
+        pr(line)
+        return pr, win(ctl, before)
+
+    def pattern_misses(rows, ox, oy, bw, bh, blue, block=1):
+        """Pixels of a pattern buffer (bw x bh) shown from device (ox, oy),
+        each buffer pixel a block x block square: how many differ."""
+        if rows is None:
+            return -1
+        miss = 0
+        for j in range(0, bh, 7):
+            for i in range(0, bw, 5):
+                for d in range(block):
+                    want = (i & 255, j & 255, blue)
+                    if pixel(rows, ox + i * block + d, oy + j * block + d) != want:
+                        miss += 1
+        return miss
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    # 1. The default, from the panel's density (D208), and the start option.
+    for args, want, what in (
+        (("--size", "2560x1600"), 1.0, "no physical size: 1"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal"), 2.0, "a 13-inch 2560x1600 laptop panel: 2"),
+        (("--size", "1920x1080", "--physical-size", "16x9"), 1.0, "an aspect ratio given as a size: 1"),
+        (("--size", "2560x1440", "--physical-size", "597x336"), 1.0, "a 27-inch 2560x1440 screen: 1"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "3"), 3.0, "the start option wins over the default: 3"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "auto"), 2.0, "--scale auto is the default: 2"),
+    ):
+        comp, ctl, cenv, log = comp_at(args, painter=False)
+        try:
+            o = out(ctl)
+            check(o.get("scale") == want and o.get("whole") == int(-(-want // 1)) and bool(o.get("why")),
+                  f"{name}: {what}: {o.get('scale')}, default {o.get('default')} ({o.get('why')}) (scale, default)")
+        finally:
+            stop(comp, log)
+
+    # 2. At 2 from the start.
+    comp, ctl, cenv, log, sh = comp_at(("--scale", "2"), shell=True)
+    probes = [sh]
+    try:
+        corner(ctl, 2)
+        o = out(ctl)
+        check(o.get("scale") == 2 and o.get("logical") == [SIZE[0] // 2, SIZE[1] // 2] and o.get("size") == list(SIZE),
+              f"{name}: at 2, the output is {SIZE[0]}x{SIZE[1]} pixels and half that in points: {o} (scale 2, output)")
+        # A client that draws at the scale it is told.
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 150 100 33aa55 whole")
+        told = pr("scale-told")
+        check(told.startswith("buffer 2 "), f"{name}: a client is told its preferred buffer scale, 2: {told} (scale 2, told)")
+        rows = wait_for(lambda: (r := pic(ctl)) and pattern_misses(r, 2 * w["x"], 2 * w["y"], 300, 200, 0x33) == 0 and r, 5) if w else None
+        miss = pattern_misses(rows or pic(ctl), 2 * w["x"], 2 * w["y"], 300, 200, 0x33) if w else -1
+        check(miss == 0, f"{name}: its 300x200 buffer at 2 is shown one for one: {miss} pixels of the pattern differ (scale 2, one for one)")
+        pr.close()
+        probes.remove(pr)
+        # One that draws at the fractional scale it is told, through a viewport.
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55 fractional")
+        told = pr("scale-told")
+        check(told.endswith("fractional 240"), f"{name}: a fractional-scale client is told 240 (120ths): {told} (scale 2, fractional)")
+        rows = wait_for(lambda: (r := pic(ctl)) and pattern_misses(r, 2 * w["x"], 2 * w["y"], 200, 120, 0x33) == 0 and r, 5) if w else None
+        miss = pattern_misses(rows or pic(ctl), 2 * w["x"], 2 * w["y"], 200, 120, 0x33) if w else -1
+        check(miss == 0, f"{name}: its 200x120 buffer for 100x60 points is shown one for one: {miss} differ (scale 2, fractional one for one)")
+        pr.close()
+        probes.remove(pr)
+        # One that draws at 1 only: enlarged, each pixel an exact 2x2 block.
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 150 100 55aa33 pattern")
+        rows = wait_for(lambda: (r := pic(ctl)) and pattern_misses(r, 2 * w["x"], 2 * w["y"], 150, 100, 0x55, 2) == 0 and r, 5) if w else None
+        rows = rows or pic(ctl)
+        miss = pattern_misses(rows, 2 * w["x"], 2 * w["y"], 150, 100, 0x55, 2) if w else -1
+        edge = (pixel(rows, 2 * w["x"] + 299, 2 * w["y"] + 199), pixel(rows, 2 * w["x"] + 300, 2 * w["y"] + 100)) if w and rows else None
+        check(miss == 0 and edge and edge[0] == (149, 99, 0x55) and close(edge[1], BG),
+              f"{name}: a client that draws at 1 is enlarged to 300x200 pixels, each of its pixels a sharp 2x2 block: {miss} differ, edge {edge} (scale 2, at 1 enlarged)")
+        pr.close()
+        probes.remove(pr)
+        # A frame's pieces at 2: its 1 pt line is 2 device pixels.
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa")
+        pr("decoration server")
+        pr("frame 500")
+        w = next((v for v in q(ctl, {"cmd": "windows"}).get("windows", []) if w and v["id"] == w["id"]), w)
+        x, y = 2 * w["x"] + 100, 2 * w["y"]
+        rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x, y - 1) == GREEN and r, 5) or pic(ctl)
+        n = 0
+        while rows and n < 10 and pixel(rows, x, y - 1 - n) == GREEN:
+            n += 1
+        check(n == 2 and rows and close(pixel(rows, x, y), BLUE),
+              f"{name}: a frame's pieces are asked at 2: the bar's 1 pt line is {n} device pixels, then the window (scale 2, frame line)")
+        # The pointer lands where it is drawn. A painter runs here, so the
+        # cursor is ours (T312): the test painter's stand-in for "default",
+        # its hot spot one white pixel, its name's color below and right,
+        # nothing of it above and left. Without a painter it would be the
+        # built-in arrow, black at its tip (p3-A2 and cursors check that).
+        px, py = w["x"] + 37, w["y"] + 21
+        q(ctl, {"cmd": "test_motion", "x": px, "y": py})
+        at = pr("pointer")
+        rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, 2 * px, 2 * py) == WHITE and r, 3) or pic(ctl)
+        drawn = (pixel(rows, 2 * px, 2 * py), pixel(rows, 2 * px + 1, 2 * py + 1), pixel(rows, 2 * px + 2, 2 * py + 4), pixel(rows, 2 * px - 1, 2 * py - 1)) if rows else None
+        ours = tuple(cursor_color("default"))
+        check(at.endswith("at 37 21") and drawn and drawn[0] == WHITE and all(close(d, ours, 3) for d in drawn[1:3]) and close(drawn[3], BLUE),
+              f"{name}: at 2, the pointer at ({px}, {py}) points is at (37, 21) in the window ({at}) and our cursor's hot spot is drawn at ({2 * px}, {2 * py}), 2 pixels a point: {drawn}, ours {ours} (scale 2, pointer)")
+        pr.close()
+        probes.remove(pr)
+        # What a client may send about scale, at 2: a buffer its scale
+        # does not divide, a buffer scale of 0, a huge viewport. The
+        # compositor stays up and keeps drawing.
+        said = []
+        for line, then in (("toplevel 100 60 33aa55 whole", "buffer 151 101"), ("toplevel 100 60 33aa55 whole", "buffer-scale 0"),
+                           ("toplevel 100 60 33aa55 whole", "buffer-scale -3"), ("toplevel 100 60 33aa55 fractional", "viewport 2000000000 2000000000"),
+                           ("toplevel 100 60 33aa55 fractional", "viewport 0 0"), ("toplevel 100 60 33aa55 fractional", "viewport -5 7")):
+            pr, w = open_probe(ctl, cenv, probes, line)
+            said.append(pr(then))
+            # Drawn and listed while the window is there, at the scale's
+            # bounds too; a pointer over it.
+            for sc in (0.25, 8, 2):
+                q(ctl, {"cmd": "set_scale", "scale": sc})
+            q(ctl, {"cmd": "test_motion", "x": 200, "y": 150})
+            said[-1] += f", drawn {pic(ctl) is not None}, listed {bool(q(ctl, {'cmd': 'windows'}).get('ok'))}"
+            corner(ctl, 2)
+            pr.close()
+            probes.remove(pr)
+        drawn = pic(ctl) is not None and q(ctl, {"cmd": "windows"}).get("ok") and all(x.endswith("drawn True, listed True") for x in said)
+        check(comp.poll() is None and drawn, f"{name}: at 2, an undivided buffer, a buffer scale of 0 or below and viewports huge, empty or negative leave the compositor up and drawing, through changes to 0.25 and 8 and back: {said} (scale 2, what a client may send)")
+        # A layer surface (the shell's background) is laid out in points.
+        got = sh("layer bg background 0 0 202020 anchor=tblr")
+        check(got == f"configured {SIZE[0] // 2} {SIZE[1] // 2}", f"{name}: at 2, a background layer is configured to the output in points: {got} (scale 2, layer)")
+    finally:
+        finish(comp, log, probes)
+
+    # 3. A change at run time, against fresh starts.
+    def scene(ctl, cenv, probes, bg):
+        bg("layer bg background 0 0 202020 anchor=tblr")
+        a, wa = open_probe(ctl, cenv, probes, "toplevel 200 120 3355aa whole")
+        a("decoration server")
+        a("frame 500")
+        b, wb = open_probe(ctl, cenv, probes, "toplevel 120 80 aa5533 whole")
+        return bg, a, b
+
+    def settled(ctl, scale, want=None):
+        """The picture once the frame's pieces at this scale have come (the
+        line under the first window's bar): equal to `want` if given."""
+        def ok():
+            r = pic(ctl)
+            if r is None:
+                return None
+            ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
+            if not ws:
+                return None
+            # The bar's start (the title is in its middle).
+            x, y = int((ws[0]["x"] + 4) * scale), int(ws[0]["y"] * scale)
+            if pixel(r, x, y - 1) != GREEN:
+                return None
+            return r if want is None or r == want else None
+        return wait_for(ok, 8, 0.2)
+
+    def differ(a, b):
+        """How many pixels differ, and where (their bounding box, the first
+        few with both values)."""
+        if a is None or b is None:
+            return -1
+        n, box, some = 0, None, []
+        for y, (ra, rb) in enumerate(zip(a, b)):
+            for i in range(0, len(ra), 4):
+                if ra[i:i + 3] != rb[i:i + 3]:
+                    n += 1
+                    x = i // 4
+                    box = (min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)) if box else (x, y, x, y)
+                    if len(some) < 4 or n % 5000 == 0:
+                        some.append(((x, y), tuple(ra[i:i + 3]), tuple(rb[i:i + 3])))
+        return f"{n} in {box}, e.g. {some[:8]}" if n else 0
+
+    fresh = {}
+    for scale in (1, 2):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", str(scale)), shell=True)
+        probes = [sh]
+        try:
+            scene(ctl, cenv, probes, sh)
+            corner(ctl, scale)
+            fresh[scale] = settled(ctl, scale)
+            ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
+            r = pic(ctl)
+            seen = [(w["id"], w["x"], w["y"], w["width"], w.get("decorated"), pixel(r, int((w["x"] + 4) * scale), int(w["y"] * scale) - 1) if r else None) for w in ws]
+            print("   windows fresh:", [(w[0], w[1], w[2], w[3]) for w in seen], flush=True)
+            check(fresh[scale] is not None, f"{name}: a fresh start at {scale} shows its scene with the frame's pieces at {scale}: {seen} (live change, fresh {scale})")
+        finally:
+            finish(comp, log, probes)
+
+    comp, ctl, cenv, log, sh = comp_at((), shell=True)
+    probes = [sh]
+    try:
+        bg, a, b = scene(ctl, cenv, probes, sh)
+        mx = Probe(target, cenv)
+        probes.append(mx)
+        corner(ctl, 1)
+        settled(ctl, 1)
+        before = frames(ctl) if q(ctl, {"cmd": "frames"}).get("ok") else 0
+        for scale, back in ((2, False), (1, True)):
+            got = q(ctl, {"cmd": "set_scale", "scale": scale})
+            check(got.get("ok") and got.get("scale") == scale and (got.get("output") or {}).get("logical") == [SIZE[0] // scale, SIZE[1] // scale],
+                  f"{name}: set_scale {scale} at run time answers the new scale and size in points: {got} (live change, set_scale {scale})")
+            told = a("scale-told")
+            check(told.startswith(f"buffer {scale} "), f"{name}: after the change, a client is told {scale}: {told} (live change, told {scale})")
+            a("redraw")
+            b("redraw")
+            pic_now = settled(ctl, scale, fresh.get(scale))
+            n = differ(pic_now or pic(ctl), fresh.get(scale))
+            if pic_now is None:
+                print("   windows now:", [(w["id"], w["x"], w["y"], w["width"], w["height"]) for w in q(ctl, {"cmd": "windows"}).get("windows", [])], flush=True)
+            check(pic_now is not None, f"{name}: changed to {scale} at run time{' and back' if back else ''}, the picture is a fresh start's at {scale}: {n} pixels differ (live change, picture at {scale})")
+        after = frames(ctl) if q(ctl, {"cmd": "frames"}).get("ok") else 0
+        check(after > before, f"{name}: a change of scale draws the output again: {before} to {after} frames (live change, damage)")
+        # A maximized window fills the output in points at each scale.
+        mx("toplevel 200 100 777777 maximized")
+        sizes = [mx("states")]
+        for scale in (2, 1):
+            q(ctl, {"cmd": "set_scale", "scale": scale})
+            sizes.append(mx("states"))
+        want = [f"size {SIZE[0]} {SIZE[1]}", f"size {SIZE[0] // 2} {SIZE[1] // 2}", f"size {SIZE[0]} {SIZE[1]}"]
+        check(all(s.endswith(w) for s, w in zip(sizes, want)), f"{name}: a maximized window is configured to the output in points at each scale: {sizes} (live change, maximized)")
+        got = bg("layer-size")
+        check(got == f"size {SIZE[0]} {SIZE[1]}", f"{name}: the background layer is laid out again at each change: {got} (live change, layer)")
+        # What a control client cannot do: a scale out of bounds, not a
+        # number, or another output.
+        bad = []
+        for v in (0, -1, 100, 0.1, "x", None, 1e308, [], "nan"):
+            got = q(ctl, {"cmd": "set_scale", "scale": v})
+            if got.get("ok"):
+                bad.append(v)
+        got = q(ctl, {"cmd": "set_scale", "scale": 2, "output": "nothing"})
+        check(not bad and not got.get("ok") and comp.poll() is None and out(ctl).get("scale") == 1,
+              f"{name}: set_scale refuses scales out of bounds, values that are not numbers and other outputs, and nothing changes: accepted {bad} (set_scale, refusals)")
+        got = q(ctl, {"cmd": "set_scale", "scale": "default"})
+        check(got.get("ok") and got.get("scale") == 1, f"{name}: set_scale \"default\" goes back to the default, 1 here: {got} (set_scale, default)")
+    finally:
+        finish(comp, log, probes)
+
+
+def scale_ways(renderer, target, work):
+    """T292 stage 2: the scales between 1 and 2, drawn the exact way and the
+    shrink way (scale.rs), on a 1200x900 output (1.5 is 800x600 points; 1.75
+    is nudged to 5/3, 720x540). Each check names its point."""
+    rt = os.path.join(work, renderer + "-ways")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    PX = (1200, 900)
+    GREEN, BLUE = (0x00, 0xff, 0x40), (0x33, 0x55, 0xaa)
+    seq = [0]
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    def comp_at(args, shell=False):
+        seq[0] += 1
+        extra = ("--no-shell-folders", "--size", f"{PX[0]}x{PX[1]}", "--shell", f"{tp} --set s --styled --line") + tuple(args)
+        listener = None
+        if shell:
+            sock = os.path.join(rt, f"probe{seq[0]}.sock")
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            extra += ("--shell", f"{probe_bin} --connect {sock}")
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-w{seq[0]}", env, extra)
+        sh = None
+        if shell:
+            try:
+                sh = ShellProbe(listener)
+            except OSError:
+                sh = lambda line, timeout=10: "(no shell probe)"
+                sh.close = lambda: None
+            finally:
+                listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def out(ctl):
+        a = q(ctl, {"cmd": "scale"})
+        return (a.get("outputs") or [{}])[0] if a.get("ok") else {}
+
+    def pic(ctl):
+        a = q(ctl, {"cmd": "picture"})
+        return png_rgba(a["png"])[2] if a.get("ok") else None
+
+    def ids(ctl):
+        return {w["id"] for w in q(ctl, {"cmd": "windows"}).get("windows", [])}
+
+    def byid(ctl, i):
+        return next((w for w in q(ctl, {"cmd": "windows"}).get("windows", []) if w["id"] == i), None)
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = ids(ctl)
+        pr(line)
+        new = [w for w in q(ctl, {"cmd": "windows"}).get("windows", []) if w["id"] not in before]
+        return pr, (new[0] if new else None)
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    def corner(ctl, scale):
+        q(ctl, {"cmd": "test_motion", "x": (PX[0] - 20) / scale, "y": (PX[1] - 20) / scale})
+
+    def misses(rows, ox, oy, bw, bh, blue):
+        if rows is None:
+            return -1
+        n = 0
+        for j in range(0, bh, 3):
+            for i in range(0, bw, 3):
+                if pixel(rows, ox + i, oy + j) != (i & 255, j & 255, blue):
+                    n += 1
+        return n
+
+    def stable(ctl, want=None, timeout=8):
+        """The picture once it stops changing (or equal to `want`)."""
+        last = [None]
+
+        def ok():
+            r = pic(ctl)
+            if r is None:
+                return None
+            if want is not None:
+                return r if r == want else None
+            same = r == last[0]
+            last[0] = r
+            return r if same else None
+        return wait_for(ok, timeout, 0.4)
+
+    def mod_drag(ctl, x, y, dx, dy):
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+
+    # The scales: asked, and nudged where the screen does not divide.
+    STEPS = ((1.25, 1.25), (1.5, 1.5), (1.75, 5 / 3))
+
+    # 1. The exact way, at each scale.
+    for step, scale in STEPS:
+        comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+        probes = []
+        try:
+            got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
+            o = out(ctl)
+            check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+            corner(ctl, scale)
+            # A fractional-scale client: told the exact scale, shown one for one.
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
+            told = pr("scale-told")
+            want120 = round(scale * 120)
+            bw, bh = int(101 * scale + 0.5), int(61 * scale + 0.5)
+            ox, oy = (int(w["x"] * scale + 0.5), int(w["y"] * scale + 0.5)) if w else (0, 0)
+            rows = wait_for(lambda: (r := pic(ctl)) and misses(r, ox, oy, bw, bh, 0x33) == 0 and r, 5) or pic(ctl)
+            n = misses(rows, ox, oy, bw, bh, 0x33) if w else -1
+            check(told.endswith(f"fractional {want120}") and n == 0,
+                  f"{name}: at {scale:.4f} exact, a fractional-scale client is told {want120} ({told}) and its {bw}x{bh} buffer is shown one for one at ({ox}, {oy}): {n} differ (exact {step}, one for one)")
+            # A client that knows only whole scales: told 2.
+            pr2, w2 = open_probe(ctl, cenv, probes, "toplevel 80 50 aa3355 whole")
+            told = pr2("scale-told")
+            check(told.startswith("buffer 2 "), f"{name}: at {scale:.4f} exact, a whole-scale client is told 2 and shrunk: {told} (exact {step}, whole client)")
+            pr.close(); pr2.close()
+            probes.clear()
+            # A frame's 1 pt line: the nearest whole number of pixels (D205),
+            # unbroken across the bar's pieces, the content on the next row.
+            pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+            pc("decoration server")
+            pc("frame 500")
+            c = byid(ctl, c["id"]) if c else None
+            if c:
+                x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+                n = 0
+                while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                    n += 1
+                broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+                # The content: the probe's pattern, whose blue is 0x33.
+                content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
+                check(n == round_half_up(scale) and not broken and content,
+                      f"{name}: at {scale:.4f} exact, a frame's 1 pt line is {n} pixels (want {round_half_up(scale)}), broken at {broken[:5]}, then the content on the next row: {content} (exact {step}, frame line)")
+        finally:
+            finish(comp, log, probes)
+
+    # 2. Neighbours at 1.5 exact: a window's frame (bar, its line, its
+    # content), and two windows side by side at odd points, meet with no gap
+    # and no overlap.
+    comp, ctl, cenv, log, _ = comp_at(("--scale", "1.5"))
+    probes = []
+    try:
+        corner(ctl, 1.5)
+        pa, a = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
+        pb, b = open_probe(ctl, cenv, probes, "toplevel 75 61 55aa33 fractional")
+        if a and b:
+            # B to the right of A, at A's top: A at an odd point so that the
+            # meeting falls on half a pixel.
+            mod_drag(ctl, b["x"] + 10, b["y"] + 10, a["x"] + a["width"] - b["x"], a["y"] - b["y"])
+            b = byid(ctl, b["id"]) or b
+        at = (a["x"] + a["width"], a["y"]) if a else None
+        check(a and b and (b["x"], b["y"]) == at, f"{name}: the second window is placed at the first's right edge, {at}: {b and (b['x'], b['y'])} (neighbours 1.5, placed)")
+        meet = round_half_up(at[0] * 1.5) if at else 0
+        top = round_half_up(a["y"] * 1.5) if a else 0
+        rows = stable(ctl)
+        if rows and a and b:
+            bwa = round_half_up(101 * 1.5)
+            left = [pixel(rows, meet - 1, top + j) for j in range(0, 60, 7)]
+            right = [pixel(rows, meet, top + j) for j in range(0, 60, 7)]
+            # The first window's buffer is round(151.5) = 152 pixels from
+            # round(523.5) = 524: its last column may sit under the
+            # second's first (an overlap of one pixel, never a gap).
+            want_l = [[((bwa - k) & 255, j & 255, 0x33) for j in range(0, 60, 7)] for k in (1, 2)]
+            want_r = [(0, j & 255, 0x55) for j in range(0, 60, 7)]
+            ok = left in want_l and right == want_r
+        else:
+            ok, left, right = False, None, None
+        check(ok, f"{name}: at 1.5, two fractional windows side by side meet at pixel {meet}: the first's last column and the second's first, unblended, no gap: {left and left[:3]} | {right and right[:3]} (neighbours 1.5, no gap or blur)")
+        pa.close(); pb.close()
+        probes.clear()
+        # A framed window: its bar's 1 pt line is 2 pixels (1.5 rounded,
+        # D205), unbroken across the bar's three pieces, and the content
+        # starts on the next row.
+        pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("decoration server")
+        pc("frame 500")
+        c = byid(ctl, c["id"]) if c else None
+        if c:
+            x0, x1, y = round_half_up(c["x"] * 1.5), round_half_up((c["x"] + c["width"]) * 1.5), round_half_up(c["y"] * 1.5)
+            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+            n = 0
+            while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                n += 1
+            # The line's rows across the whole bar (the corners aside).
+            broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if rows and pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+            content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
+            check(n == 2 and not broken and content,
+                  f"{name}: at 1.5, a frame's 1 pt line is {n} pixels, broken at {broken[:5]}, then the content on the next row: {content} (neighbours 1.5, frame)")
+        else:
+            check(False, f"{name}: at 1.5, a framed window opens (neighbours 1.5, frame)")
+    finally:
+        finish(comp, log, probes)
+
+    # 3. Each way at each scale gives a picture, and the shrink way tells
+    # every client 2.
+    for step, scale in STEPS:
+        comp, ctl, cenv, log, _ = comp_at(("--scale", "1", "--scale-way", "shrink"))
+        probes = []
+        try:
+            q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True})
+            o = out(ctl)
+            corner(ctl, scale)
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa fractional")
+            told = pr("scale-told")
+            rows = stable(ctl)
+            mid = pixel(rows, int((w["x"] + 60) * scale), int((w["y"] + 40) * scale)) if rows and w else None
+            check(o.get("way") == "shrink" and o.get("drawn_at") == 2 and told == "buffer 2 fractional 240" and rows is not None and len(rows) == PX[1],
+                  f"{name}: at {scale:.4f} the shrink way, every client is told 2 ({told}), composed at {o.get('drawn_at')} and shrunk to a {PX[0]}x{PX[1]} picture (shrink {step}, picture)")
+            pr.close()
+            probes.clear()
+            # A plain window: its color where it is, the picture shrunk.
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa whole")
+            rows = stable(ctl)
+            mid = pixel(rows, int((w["x"] + 60) * scale), int((w["y"] + 40) * scale)) if rows and w else None
+            found = None
+            if rows:
+                pts = [(x, y) for y in range(0, PX[1], 4) for x in range(0, PX[0], 4) if pixel(rows, x, y)[2] == 0x33]
+                found = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)) if pts else None
+            want = (w["x"] * scale, w["y"] * scale, (w["x"] + 120) * scale, (w["y"] + 80) * scale) if w else None
+            check(mid is not None and mid[2] == 0x33, f"{name}: at {scale:.4f} the shrink way, a window is drawn where it is: {mid}; its color found in {found}, expected about {want} (shrink {step}, window)")
+        finally:
+            finish(comp, log, probes)
+
+    # 4. The switch between the ways at run time, against fresh starts.
+    def scene(ctl, cenv, probes, bg):
+        bg("layer bg background 0 0 202020 anchor=tblr")
+        a, _ = open_probe(ctl, cenv, probes, "toplevel 200 120 3355aa fractional")
+        a("decoration server")
+        a("frame 500")
+        b, _ = open_probe(ctl, cenv, probes, "toplevel 120 80 aa5533 whole")
+        return a, b
+
+    def differ(x, y):
+        if x is None or y is None:
+            return -1
+        return sum(1 for ra, rb in zip(x, y) for i in range(0, len(ra), 4) if ra[i:i + 3] != rb[i:i + 3])
+
+    fresh = {}
+    for way in ("exact", "shrink"):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", "1.5", "--scale-way", way), shell=True)
+        probes = [sh]
+        try:
+            scene(ctl, cenv, probes, sh)
+            corner(ctl, 1.5)
+            time.sleep(1.0)
+            fresh[way] = stable(ctl)
+            check(fresh[way] is not None, f"{name}: a fresh start at 1.5 the {way} way shows its scene (switch, fresh {way})")
+        finally:
+            finish(comp, log, probes)
+    if fresh.get("exact") and fresh.get("shrink"):
+        check(differ(fresh["exact"], fresh["shrink"]) > 0, f"{name}: the two ways' pictures at 1.5 differ: {differ(fresh['exact'], fresh['shrink'])} pixels (switch, two pictures)")
+    comp, ctl, cenv, log, sh = comp_at(("--scale", "1.5"), shell=True)
+    probes = [sh]
+    try:
+        a, b = scene(ctl, cenv, probes, sh)
+        corner(ctl, 1.5)
+        time.sleep(1.0)
+        stable(ctl)
+        for way, told_a, told_b in (("shrink", "buffer 2 fractional 240", "buffer 2 "), ("exact", "buffer 2 fractional 180", "buffer 2 ")):
+            got = q(ctl, {"cmd": "set_scale", "way": way})
+            ta, tb = a("scale-told"), b("scale-told")
+            a("redraw")
+            b("redraw")
+            now = stable(ctl, fresh.get(way))
+            n = differ(now or pic(ctl), fresh.get(way))
+            check(got.get("ok") and out(ctl).get("way") == way and ta == told_a and tb.startswith(told_b) and now is not None,
+                  f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
+        got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
+        check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+        got = q(ctl, {"cmd": "set_scale", "scale": 0.75, "way": "shrink"})
+        o = out(ctl)
+        check(got.get("ok") and o.get("drawn_at") == 0.75 and pic(ctl) is not None,
+              f"{name}: below 1 the shrink way composes at the scale itself (no picture larger than the screen): drawn at {o.get('drawn_at')} (switch, below 1)")
+    finally:
+        finish(comp, log, probes)
+
+
+def scale_cost(renderer, target, work):
+    """T292 stage 2: what the shrink way costs, measured and not judged
+    (MEASURE lines): the time to draw a whole frame with two windows, one
+    framed, at 2560x1600 and 3840x2160, scale 1.5 (nudged to 1.6 on the
+    first), each way; and the composed picture's size."""
+    rt = os.path.join(work, renderer + "-cost")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    n = 0
+    for size in ((2560, 1600), (3840, 2160)):
+        for way in ("exact", "shrink"):
+            n += 1
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-c{n}", env,
+                                         ("--no-shell-folders", "--size", f"{size[0]}x{size[1]}", "--shell", f"{tp} --set s --styled", "--scale-way", way))
+            probes = []
+            try:
+                got = ask(ctl, {"cmd": "set_scale", "scale": 1.5, "nudge": True})
+                o = got.get("output") or {}
+                for line in ("toplevel 900 600 3355aa", "toplevel 600 400 aa5533 whole"):
+                    pr = Probe(target, cenv)
+                    probes.append(pr)
+                    pr(line)
+                    if "whole" not in line:
+                        pr("decoration server")
+                        pr("frame 500")
+                time.sleep(1.0)
+                ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+                ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=300).get("ms") or [0])
+                logical = o.get("logical") or [0, 0]
+                drawn = o.get("drawn_at") or 0
+                inner = (round(logical[0] * drawn), round(logical[1] * drawn))
+                mb = inner[0] * inner[1] * 4 / 1e6 if way == "shrink" and drawn != o.get("scale") else 0
+                print(f"MEASURE {renderer}: {size[0]}x{size[1]} at {o.get('scale', 0):.4f} the {way} way: a whole frame p50 {ms[len(ms) // 2]:.1f} ms, "
+                      f"p95 {ms[int(len(ms) * 0.95) - 1]:.1f} ms; composed picture {inner[0]}x{inner[1]} ({mb:.0f} MB more)" if way == "shrink" else
+                      f"MEASURE {renderer}: {size[0]}x{size[1]} at {o.get('scale', 0):.4f} the {way} way: a whole frame p50 {ms[len(ms) // 2]:.1f} ms, p95 {ms[int(len(ms) * 0.95) - 1]:.1f} ms", flush=True)
+            except Exception as e:
+                print(f"MEASURE {renderer}: {size[0]}x{size[1]} the {way} way: not measured ({e})", flush=True)
+            finally:
+                for pr in probes:
+                    pr.close()
+                stop(comp, log)
+
+
+def scale_review(renderer, target, work):
+    """T292, the outside reading's findings (numbered as the coordinator's
+    rulings): each check names its number. Written before the fixes and
+    seen to fail at the head they were found on."""
+    rt = os.path.join(work, renderer + "-scale-review")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    seq = [0]
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    def comp_at(size, args, shell=False, painter=False):
+        seq[0] += 1
+        extra = ("--no-shell-folders", "--size", f"{size[0]}x{size[1]}") + (("--shell", f"{tp} --set s --styled --line") if painter else ()) + tuple(args)
+        listener = None
+        if shell:
+            sock = os.path.join(rt, f"probe{seq[0]}.sock")
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            extra += ("--shell", f"{probe_bin} --connect {sock}")
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-r{seq[0]}", env, extra)
+        sh = None
+        if shell:
+            try:
+                sh = ShellProbe(listener)
+            except OSError:
+                sh = lambda line, timeout=10: "(no shell probe)"
+                sh.close = lambda: None
+            finally:
+                listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def out(ctl):
+        a = q(ctl, {"cmd": "scale"})
+        return (a.get("outputs") or [{}])[0] if a.get("ok") else {}
+
+    def pic(ctl):
+        a = q(ctl, {"cmd": "picture"})
+        return png_rgba(a["png"])[2] if a.get("ok") else None
+
+    def wins(ctl):
+        return sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
+
+    def byid(ctl, i):
+        return next((w for w in wins(ctl) if w["id"] == i), None)
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in wins(ctl)}
+        pr(line)
+        new = [w for w in wins(ctl) if w["id"] not in before]
+        return pr, (new[0] if new else None)
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    def mod_drag(ctl, x, y, dx, dy):
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+
+    def drawn(ctl):
+        return frames(ctl) if q(ctl, {"cmd": "frames"}).get("ok") else -1
+
+    # 1 and 2. Frame callbacks and presentation feedback at the output's
+    # rate, and a commit with nothing new draws nothing, in each way.
+    for way in ("exact", "shrink"):
+        comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5", "--scale-way", way))
+        probes = []
+        try:
+            q(ctl, {"cmd": "test_motion", "x": 790, "y": 590})
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa whole")
+            got = pr("paced 30 4000", 10)
+            parts = got.split()
+            d, p, ms = (int(parts[1]), int(parts[3]), int(parts[5])) if len(parts) == 6 else (0, 0, 0)
+            check(d == 30 and p >= 28 and ms < 3000,
+                  f"{name}: at 1.5 the {way} way, a client paced by frame callbacks gets them at the output's rate, each frame's feedback presented: {got} (review 1, {way})")
+            time.sleep(0.5)
+            before = drawn(ctl)
+            pr("still 20")
+            time.sleep(0.6)
+            after = drawn(ctl)
+            check(before >= 0 and after == before,
+                  f"{name}: at 1.5 the {way} way, 20 commits with nothing new draw no frame: {before} to {after} (review 2, {way})")
+        finally:
+            finish(comp, log, probes)
+
+    # 3. A cursor surface not shown at the change, and a drag's icon, are
+    # told the new scale.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 200 150 3355aa whole")
+        cx, cy = w["x"] + 100, w["y"] + 75
+        q(ctl, {"cmd": "test_motion", "x": cx, "y": cy})
+        pr("cursor 00ff00")
+        q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        w = byid(ctl, w["id"]) or w
+        q(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 40})
+        got = pr("cursor-told")
+        check(got == "buffer 2", f"{name}: a cursor surface not shown at a change of scale is told the new scale when it is shown again: {got} (review 3, cursor)")
+        q(ctl, {"cmd": "test_button", "x": w["x"] + 50, "y": w["y"] + 40, "state": "press"})
+        pr("serial")
+        pr("drag-icon")
+        before = pr("icon-told")
+        q(ctl, {"cmd": "set_scale", "scale": 1})
+        got = pr("icon-told")
+        q(ctl, {"cmd": "test_button", "x": 5, "y": 5, "state": "release"})
+        check(got == "buffer 1", f"{name}: a drag's icon is told the scale at a change during the drag: {before}, then {got} (review 3, drag icon)")
+    finally:
+        finish(comp, log, probes)
+
+    # 4. On a change, the scale before any configure; a maximized window
+    # configured once.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 200 150 3355aa fractional")
+        mx, _ = open_probe(ctl, cenv, probes, "toplevel 200 100 777777 maximized")
+        pr("scale-order")
+        mx("scale-order")
+        n0 = mx("configures")
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        got = pr("scale-order").split()
+        first = (got.index("scale") if "scale" in got else 99, got.index("configure") if "configure" in got else 99)
+        n1 = mx("configures")
+        check(first[0] < first[1], f"{name}: at a change of scale a window is told its scale before its configure: {' '.join(got)} (review 4, order)")
+        c0, c1 = int(n0.split()[1]), int(n1.split()[1])
+        check(c1 - c0 == 1, f"{name}: at a change of scale a maximized window is configured once: {n0}, then {n1} (review 4, one configure)")
+    finally:
+        finish(comp, log, probes)
+
+    # 5. A move in flight at a change: ended before anything is moved; a
+    # motion after the change moves nothing.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 200 150 3355aa whole")
+        x, y = w["x"] + 100, w["y"] + 75
+        q(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        pr("serial")
+        pr("move")
+        q(ctl, {"cmd": "test_motion", "x": x + 40, "y": y + 30})
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        at = byid(ctl, w["id"])
+        q(ctl, {"cmd": "test_motion", "x": 100, "y": 100})
+        later = byid(ctl, w["id"])
+        q(ctl, {"cmd": "test_button", "x": 100, "y": 100, "state": "release"})
+        check(at and later and (at["x"], at["y"]) == (later["x"], later["y"]),
+              f"{name}: a move held through a change of scale ends at the change: the window at {at and (at['x'], at['y'])}, after a motion {later and (later['x'], later['y'])} (review 5)")
+    finally:
+        finish(comp, log, probes)
+
+    # 6. Placement: the cascade on the output at any scale, fresh or
+    # changed; a moved window stays moved through changes; the bar counted
+    # as it is now.
+    def inside(ws, lw, lh):
+        return [(w["x"], w["y"]) for w in ws if not (w["x"] >= 0 and w["y"] >= 0 and w["x"] + w["width"] <= lw and w["y"] + w["height"] <= lh)]
+
+    for start_at, then in ((8, None), (1, 8)):
+        comp, ctl, cenv, log, _ = comp_at((1280, 800), ("--scale", str(start_at)))
+        probes = []
+        try:
+            for i in range(6):
+                open_probe(ctl, cenv, probes, "toplevel 100 80 3355aa")
+            if then:
+                q(ctl, {"cmd": "set_scale", "scale": then})
+            ws = wins(ctl)
+            bad = inside(ws, 160, 100)
+            check(len(ws) == 6 and not bad, f"{name}: six windows of 100x80 on 1280x800 at 8 ({'fresh' if not then else 'changed from 1'}) are all on the output: outside {bad} (review 6, cascade {'fresh' if not then else 'changed'})")
+        finally:
+            finish(comp, log, probes)
+
+    comp, ctl, cenv, log, _ = comp_at((1920, 1080), ("--scale", "2",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 480 270 3355aa")
+        placed = (w["x"], w["y"]) if w else None
+        if w:
+            mod_drag(ctl, w["x"] + 10, w["y"] + 10, 80 - w["x"], 45 - w["y"])
+        moved = byid(ctl, w["id"]) if w else None
+        q(ctl, {"cmd": "set_scale", "scale": 1})
+        mid = byid(ctl, w["id"]) if w else None
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        back = byid(ctl, w["id"]) if w else None
+        check(moved and back and (moved["x"], moved["y"]) == (80, 45) and (back["x"], back["y"]) == (80, 45),
+              f"{name}: a window placed at {placed} and moved to (80, 45) is where it was moved after 2 -> 1 -> 2: {mid and (mid['x'], mid['y'])}, then {back and (back['x'], back['y'])} (review 6, moved)")
+    finally:
+        finish(comp, log, probes)
+
+    # The bar: a window decorated after it was placed, at a scale where it
+    # fills the height.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",), painter=True)
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 296 3355aa")
+        pr("decoration server")
+        pr("frame 500")
+        q(ctl, {"cmd": "set_scale", "scale": 3})
+        now = byid(ctl, w["id"]) if w else None
+        fresh = None
+        c2, ctl2, cenv2, log2, _ = comp_at((1200, 900), ("--scale", "3",), painter=True)
+        probes2 = []
+        try:
+            p2, w2 = open_probe(ctl2, cenv2, probes2, "toplevel 300 296 3355aa")
+            p2("decoration server")
+            p2("frame 500")
+            fresh = byid(ctl2, w2["id"]) if w2 else None
+        finally:
+            finish(c2, log2, probes2)
+        check(now and fresh and now["y"] > 0 and (now["x"], now["y"]) == (fresh["x"], fresh["y"]),
+              f"{name}: a window decorated after its placement, changed to 3 where it fills the height, keeps its bar on the output, where a fresh start puts it: {now and (now['x'], now['y'])} against {fresh and (fresh['x'], fresh['y'])} (review 6, bar)")
+    finally:
+        finish(comp, log, probes)
+
+    # 7. A window that overhung the edge keeps its place, kept in reach.
+    comp, ctl, cenv, log, _ = comp_at((1280, 800), ("--scale", "2",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 639 300 3355aa")
+        if w:
+            mod_drag(ctl, w["x"] + 10, w["y"] + 10, 100 - w["x"], 50 - w["y"])
+        moved = byid(ctl, w["id"]) if w else None
+        q(ctl, {"cmd": "set_scale", "scale": 1})
+        now = byid(ctl, w["id"]) if w else None
+        check(moved and now and (moved["x"], moved["y"]) == (100, 50) and 0 <= now["x"] <= 1280 - 639 + 100,
+              f"{name}: a 639-point window moved to {moved and (moved['x'], moved['y'])} on a 640-point output, changed from 2 to 1, is at {now and (now['x'], now['y'])}, not flung away (review 7)")
+    finally:
+        finish(comp, log, probes)
+
+    # 9. The renderer's own limit: the shrink way refused over it, and, if
+    # its picture cannot be made when drawing, the exact way for real.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        lim = q(ctl, {"cmd": "test_max_texture", "size": 1000})
+        got = q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "shrink"})
+        o = out(ctl)
+        check(lim.get("ok") and not got.get("ok") and o.get("way") == "exact" and o.get("scale") == 1,
+              f"{name}: with a renderer limit of 1000 pixels, the shrink way at 1.5 (1600x1200) is refused: {got} (review 9, refused)")
+        q(ctl, {"cmd": "test_max_texture", "size": 16384})
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "shrink"})
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55 fractional")
+        told0 = pr("scale-told")
+        q(ctl, {"cmd": "test_max_texture", "size": 1000})
+        q(ctl, {"cmd": "test_motion", "x": 300, "y": 300})
+        time.sleep(0.5)
+        o = out(ctl)
+        told = pr("scale-told")
+        f0 = drawn(ctl)
+        time.sleep(0.5)
+        check(o.get("way") == "exact" and o.get("drawn_at") == 1.5 and bool(o.get("way_note")) and told.endswith("fractional 180"),
+              f"{name}: the shrink way's picture over the renderer's limit at drawing: the way becomes exact for real ({o.get('way')}, drawn at {o.get('drawn_at')}, {o.get('way_note')}), the client told it: {told0}, then {told} (review 9, at drawing)")
+    finally:
+        finish(comp, log, probes)
+
+    # 10. Started in the shrink way over the bound: what is in effect is
+    # stored, and the same scale can be asked again.
+    comp, ctl, cenv, log, _ = comp_at((7680, 4320), ("--scale", str(121 / 120), "--scale-way", "shrink"))
+    try:
+        o = out(ctl)
+        got = q(ctl, {"cmd": "set_scale", "scale": 121 / 120})
+        check(o.get("way") == "exact" and bool(o.get("way_note")) and got.get("ok"),
+              f"{name}: started in the shrink way at 121/120 on 7680x4320 (a picture over the bound): the way in effect is {o.get('way')} ({o.get('way_note')}), and set_scale of the same scale answers {got.get('ok')} (review 10)")
+    finally:
+        stop(comp, log)
+
+    # 11. Popups are dismissed at a change of scale.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        pr("popup 80 60 aa0000")
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        got = pr("popup-done")
+        check(got.startswith("done 1"), f"{name}: a popup is dismissed at a change of scale: {got} (review 11)")
+    finally:
+        finish(comp, log, probes)
+
+    # 16. The pointer keeps its device pixel at the far edges.
+    comp, ctl, cenv, log, _ = comp_at((1280, 800), ("--scale", "1",))
+    try:
+        q(ctl, {"cmd": "test_motion", "x": 1279, "y": 799})
+        q(ctl, {"cmd": "set_scale", "scale": 8})
+        p = out(ctl).get("pointer")
+        check(p and abs(p[0] - 159.875) < 1e-6 and abs(p[1] - 99.875) < 1e-6,
+              f"{name}: the pointer at device pixel (1279, 799) at 1 is at (159.875, 99.875) at 8: {p} (review 16)")
+    finally:
+        stop(comp, log)
+
+    # 18. A framed window's popup, at 1.375, rounded once: at the device
+    # pixel of its place in points.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.375",), painter=True)
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        pr("decoration server")
+        pr("frame 500")
+        w = byid(ctl, w["id"]) if w else None
+        if w:
+            mod_drag(ctl, w["x"] + 150, w["y"] + 100, 100 - w["x"], 200 - w["y"])
+        w = byid(ctl, w["id"]) if w else None
+        pr("popup 80 60 aa0000")
+        q(ctl, {"cmd": "test_motion", "x": 860, "y": 640})
+        time.sleep(0.5)
+        rows = pic(ctl)
+        # The probe's popup is centred on (10, 10) of the window: its 80x60
+        # from (-30, -20).
+        want = round_half_up((w["x"] - 30) * 1.375) if w else 0
+        row = round_half_up((w["y"] + 10) * 1.375) if w else 0
+        # Red over what is under it (pixman's filter leaves the popup's
+        # first column a blend: tinted, not pure).
+        red = lambda c: c[0] - max(c[1], c[2]) > 40
+        cols = [x for x in range(want - 4, want + 5) if rows and red(pixel(rows, x, row))]
+        near = [pixel(rows, x, row) for x in (want - 1, want, want + 1)] if rows else None
+        check(w and (w["x"], w["y"]) == (100, 200) and cols and cols[0] == want,
+              f"{name}: at 1.375 a framed window's popup at {w and (w['x'] - 30)} points starts at pixel {want}: its first red column {cols[:1]}, around it {near} (review 18)")
+    finally:
+        finish(comp, log, probes)
+
+    # The second reader's pass on the shrink path (numbered as the
+    # coordinator's rulings of that pass, "p2").
+    GREEN, BLACK = (0x00, 0xff, 0x40), (0, 0, 0)
+
+    # p2-2 and p2-3. The check's timing with the picture over the
+    # renderer's limit: the way becomes exact for real (not tried once a
+    # frame); then set_scale of the same scale, no way asked, keeps the way
+    # in effect and why.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5", "--scale-way", "shrink"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55 fractional")
+        time.sleep(0.5)
+        q(ctl, {"cmd": "test_max_texture", "size": 1000})
+        b = q(ctl, {"cmd": "bench", "frames": 3}, 60)
+        o = out(ctl)
+        told = pr("scale-told")
+        check(not b.get("ok") and o.get("way") == "exact" and bool(o.get("way_note")) and told.endswith("fractional 180"),
+              f"{name}: the check's timing over the renderer's limit: the shrink way exact for real ({b}; {o.get('way')}, {o.get('way_note')}), the client told it: {told} (p2-2, bench)")
+        again = q(ctl, {"cmd": "set_scale", "scale": 1.5})
+        o2 = out(ctl)
+        check(again.get("ok") and o2.get("way") == "exact" and o2.get("way_note") == o.get("way_note") and bool(o2.get("way_note")),
+              f"{name}: set_scale of the same scale, no way asked, keeps the way in effect and why: {o2.get('way')}, {o2.get('way_note')} (p2-3, same scale)")
+    finally:
+        finish(comp, log, probes)
+
+    # p2-a. After the shrink way fails when drawing, the frame's pieces are
+    # asked again at the exact scale: the bar's 1 pt line is 2 pixels of
+    # its colour at 1.5, sharp (in the shrink way it would be 1.5, blended).
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5", "--scale-way", "shrink"), painter=True)
+    probes = []
+    try:
+        pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("decoration server")
+        pc("frame 500")
+        q(ctl, {"cmd": "test_max_texture", "size": 1000})
+        q(ctl, {"cmd": "test_motion", "x": 790, "y": 590})
+        time.sleep(0.3)
+        pc("frame 500")
+        c = byid(ctl, c["id"]) if c else None
+        n, broken, way = 0, ["no window"], out(ctl).get("way")
+        if c:
+            x0, y = round_half_up(c["x"] * 1.5), round_half_up(c["y"] * 1.5)
+            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+            while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                n += 1
+            broken = [x for x in range(x0 + 2, x0 + 40) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+        check(way == "exact" and n == 2 and not broken,
+              f"{name}: after the shrink way fails when drawing, the frame is asked again at 1.5: the bar's 1 pt line {n} pixels of its colour, broken at {broken[:5]} ({way}) (p2-a)")
+    finally:
+        finish(comp, log, probes)
+
+    # p2-4. A cursor surface whose subsurfaces are far apart, or whose
+    # hotspot is at the end of an i32: refused before any sum (no panic in
+    # the checked build, whose sums are checked), the default arrow shown.
+    for what, line in (("subsurfaces 3,000,000,000 points apart", "cursor-tree 00ffff 0 0 -1500000000 0 1500000000 0"),
+                       ("a hotspot at (i32::MIN, i32::MIN)", "cursor-tree 00ffff -2147483648 -2147483648 8 8")):
+        comp, ctl, cenv, log, _ = comp_at((800, 600), ("--scale", "1",))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+            if w:
+                px, py = w["x"] + 150, w["y"] + 100
+                q(ctl, {"cmd": "test_click", "x": px, "y": py})
+                pr("pointer")
+                pr(line)
+                q(ctl, {"cmd": "test_motion", "x": px + 1, "y": py + 1})
+                q(ctl, {"cmd": "test_motion", "x": px, "y": py})
+                time.sleep(0.3)
+                rows = pic(ctl)
+                tip = pixel(rows, px, py) if rows else None
+            else:
+                tip = None
+            up = comp.poll() is None and q(ctl, {"cmd": "info"}).get("ok")
+            check(up and tip == BLACK,
+                  f"{name}: a cursor with {what}: the compositor up ({up}) and the default arrow's tip drawn at the pointer: {tip} (p2-4)")
+        finally:
+            finish(comp, log, probes)
+
+    # The outside review of 6a0b0542 (numbered as the coordinator's
+    # rulings of that round, "p3").
+
+    # p3-A2. A cursor of more surfaces than the bound (32): refused like an
+    # oversized one, the default arrow shown; its tree is not walked past
+    # the bound.
+    comp, ctl, cenv, log, _ = comp_at((800, 600), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        tip = None
+        if w:
+            px, py = w["x"] + 150, w["y"] + 100
+            q(ctl, {"cmd": "test_click", "x": px, "y": py})
+            pr("pointer")
+            pr("cursor-tree 00ffff 0 0" + " 0 0" * 100)
+            q(ctl, {"cmd": "test_motion", "x": px + 1, "y": py + 1})
+            q(ctl, {"cmd": "test_motion", "x": px, "y": py})
+            time.sleep(0.3)
+            rows = pic(ctl)
+            tip = pixel(rows, px, py) if rows else None
+        up = comp.poll() is None and q(ctl, {"cmd": "info"}).get("ok")
+        check(up and tip == BLACK,
+              f"{name}: a cursor of a hundred and one surfaces: the compositor up ({up}) and the default arrow's tip drawn at the pointer: {tip} (p3-A2)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-A4. A scale that makes the output larger than 8192 points a side
+    # (the renderer's limit, if lower) is refused with the reason, at the
+    # start (the scale is then 1) and through set_scale; 0.5 on the same
+    # screen (7680x4320 points) is taken.
+    comp, ctl, cenv, log, _ = comp_at((3840, 2160), ("--scale", "0.25"))
+    probes = []
+    try:
+        o0 = out(ctl)
+        r = q(ctl, {"cmd": "set_scale", "scale": 0.25})
+        o1 = out(ctl)
+        r2 = q(ctl, {"cmd": "set_scale", "scale": 0.5})
+        o2 = out(ctl)
+        check(o0.get("scale") == 1 and not r.get("ok") and "8192" in str(r.get("error")) and o1.get("scale") == 1
+              and r2.get("ok") and o2.get("scale") == 0.5 and o2.get("logical") == [7680, 4320],
+              f"{name}: 0.25 on a 3840x2160 screen (15360x8640 points): at the start {o0.get('scale')}; set_scale {r}, then {o1.get('scale')}; "
+              f"0.5: {r2}, {o2.get('scale')} {o2.get('logical')} (p3-A4)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B1. The shrink way's picture: admitted and drawn by one
+    # calculation (2688x1512 at 1.4 with the renderer's limit at 3840: the
+    # picture is 3840x2160 exactly, so it is taken and stays), shown on
+    # exactly the screen's pixels, a window's edge where 1.4 puts it.
+    comp, ctl, cenv, log, _ = comp_at((2688, 1512), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        q(ctl, {"cmd": "test_max_texture", "size": 3840})
+        r = q(ctl, {"cmd": "set_scale", "scale": 1.4, "way": "shrink"})
+        time.sleep(0.3)
+        a = q(ctl, {"cmd": "picture"})
+        size, rows = (png_rgba(a["png"])[:2], png_rgba(a["png"])[2]) if a.get("ok") else (None, None)
+        o = out(ctl)
+        w = w and byid(ctl, w["id"])
+        edge = None
+        if rows and w:
+            row = int((w["y"] + 100) * 1.4)
+            want = round(w["x"] * 1.4)
+            cols = [x for x in range(want - 3, want + 4) if pixel(rows, x, row) == (0x33, 0x55, 0xaa)]
+            edge = (want, cols[:1])
+        check(r.get("ok") and o.get("way") == "shrink" and not o.get("way_note") and tuple(size or ()) == (2688, 1512)
+              and edge and edge[1] and edge[1][0] - edge[0] in (0, 1),
+              f"{name}: 2688x1512 at 1.4 the shrink way, limit 3840: set_scale {r}; after a frame {o.get('way')} ({o.get('way_note')}); "
+              f"picture {size}; the window's left edge at pixel {edge and edge[0]}, its first full column {edge and edge[1]} (p3-B1)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B2. A change of scale while a popup grab is open: the pointer's
+    # and the keyboard's grabs end at once (the client keeps its popup:
+    # nothing is left to its answer to popup_done), the keyboard back on
+    # the popup's window.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        q(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+        r = pr("popup 100 60 22aa22 grab last")
+        g0 = q(ctl, {"cmd": "info"}).get("grabs")
+        kf0 = pr("kfocus")
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        g1 = q(ctl, {"cmd": "info"}).get("grabs")
+        kf1 = pr("kfocus")
+        check(r == "ok done 0" and g0 == {"pointer": True, "keyboard": True} and g1 == {"pointer": False, "keyboard": False} and kf1 == "kfocus main",
+              f"{name}: a change of scale under a popup grab ({r}; grabs {g0}, {kf0}): the grabs after it {g1}, {kf1} (p3-B2)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B3. A change of way tells an open popup its scale (at 1.5 the
+    # exact way says 1.5, the shrink way 2). Not a fault at our pin: it
+    # passed before any change, as Smithay's `with_surfaces` of a window
+    # and of a layer surface walks their popups; kept as a guard.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa fractional")
+        pr("popup 100 60 22aa22 fractional")
+        t0 = pr("popup-told")
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "shrink"})
+        t1 = pr("popup-told")
+        check(t0 == "fractional 180" and t1 == "fractional 240",
+              f"{name}: an open popup told its scale at a change of way: {t0}, then {t1} (p3-B3)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B4. A maximized window is not marked as resized by its client at a
+    # change of scale: back to its placed size, it is still untouched.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pa, wa = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        pb, wb = open_probe(ctl, cenv, probes, "toplevel 300 200 aa5533")
+        u0 = byid(ctl, wb["id"]).get("untouched")
+        pb("maximize")
+        pb("frame 300")
+        m = byid(ctl, wb["id"])
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        pb("frame 300")
+        pb("unmaximize")
+        pb("frame 300")
+        b = byid(ctl, wb["id"])
+        check(u0 is True and m.get("maximized") and b and not b.get("maximized") and (b["width"], b["height"]) == (300, 200) and b.get("untouched") is True,
+              f"{name}: a window maximized ({m.get('width')}x{m.get('height')}) across a change of scale, then back to {b and (b['width'], b['height'])}: untouched {u0}, then {b and b.get('untouched')} (p3-B4)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B5. A change of decoration while the first fitted size is pending
+    # keeps that size as the one placed: when the client takes it, the
+    # window is still untouched.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 1000 3355aa nobuffer")
+        pr("noack on")
+        pr("buffer 300 1000")
+        time.sleep(0.2)
+        st = pr("states")
+        pr("decoration server")
+        pr("noack off")
+        pr("ack-last")
+        pr("frame 300")
+        b = byid(ctl, w["id"])
+        check(b and b["height"] < 1000 and b.get("untouched") is True,
+              f"{name}: a window asked for a fitted size ({st}), its decoration changed before it took it, then {b and (b['width'], b['height'])}: untouched {b and b.get('untouched')} (p3-B5)")
+    finally:
+        finish(comp, log, probes)
+
+    # a. A scale that does not divide the screen (1920 at 361/120 is 638.2
+    # points): the output is 639 points (Smithay's space rounds up), and the
+    # shrink way's picture reaches the right and bottom edges (a fullscreen
+    # window, which fills the output's size in points). A background layer
+    # is laid out by Smithay's layer map on the size rounded (638): said
+    # here, in both ways, not judged.
+    for way in ("shrink", "exact"):
+        comp, ctl, cenv, log, sh = comp_at((1920, 1080), ("--scale", str(361 / 120), "--scale-way", way), shell=True)
+        probes = [sh] if sh else []
+        try:
+            sh("layer bg background 0 0 202020 anchor=tblr")
+            q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+            time.sleep(0.5)
+            rows = pic(ctl)
+            o = out(ctl)
+            layer = [pixel(rows, 1919, 500), pixel(rows, 900, 1079)] if rows else None
+            print(f"    NOTE {name}: at 361/120 the {way} way, a background layer at the right and bottom edges: {layer}, its size {sh('layer-size')}", flush=True)
+            if way == "shrink":
+                pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa fullscreen")
+                q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+                time.sleep(0.5)
+                rows = pic(ctl)
+                edge = [pixel(rows, 1919, y) for y in (0, 500, 1079)] + [pixel(rows, x, 1079) for x in (0, 900)] if rows else None
+                check(edge and all(c[2] > 0x80 and not close(c, BG, 8) for c in edge) and o.get("logical") == [639, 360],
+                      f"{name}: at 361/120 the shrink way (drawn at {o.get('drawn_at')}, {o.get('logical')} points), a fullscreen window reaches the right and bottom edges: {edge} (review a)")
+        finally:
+            finish(comp, log, probes)
+
+def round_half_up(v):
+    return int(v + 0.5)
+
+
 def lesser(renderer, target, work):
     """T303: the lesser findings left from the outside readings of the
     window's mode (T263) and of the stuck state (D202). Each check names its
@@ -4207,6 +5454,177 @@ def first_click(renderer, target, work):
     finally:
         for pr in probes:
             pr.close()
+        stop(comp, log)
+
+
+def cursor_color(name):
+    """The test painter's stand-in color for a cursor (examples/test-painter.rs)."""
+    h = 0x811c9dc5
+    for b in name.encode():
+        h = ((h ^ b) * 0x01000193) & 0xffffffff
+    return (64 + (h & 0x7f), 64 + ((h >> 8) & 0x7f), 64 + ((h >> 16) & 0x7f))
+
+
+def cursors(renderer, target, work):
+    """T312 (D83): the compositor draws our cursors, asked of the painter by
+    name at the output's scale and placed by their hot spot: the arrow over
+    nothing, a standard shape a client names (and the near names that share
+    one of ours, and a name with none, which shows the arrow), the edge of a
+    resize grab and the arrow of a move, the spinner cursors turning; and
+    with no painter, still a pointer (the built-in arrow). Against the test
+    painter's stand-ins: a box in the name's color, its hot spot a quarter of
+    the way in, marked by one white pixel."""
+    rt = os.path.join(work, renderer + "-cursors")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    WHITE = (255, 255, 255)
+    # Our set's boxes, in points (kit/design/cursors/ours).
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40)}
+
+    def near(a, b, tol=3):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    for scale in (1, 2):
+        tag = f"{renderer}-cursors{scale}"
+        more = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", "2") if scale == 2 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, tag, env, more)
+        probes = []
+        at = f"{name} at {scale}x"
+        lw, lh = SIZE[0] // scale, SIZE[1] // scale
+
+        def pic():
+            return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def move(x, y):
+            ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+        def shows(cursor, x, y, settle=True):
+            """Whether the stand-in of `cursor` is drawn with its hot spot at
+            the pointer (x, y), in points: the white pixel under it, its
+            color beside it, nothing of it left of the pointer (the stand-in
+            is clear there), and its box's right edge where its size and hot
+            spot put it. Returns (ok, what was seen)."""
+            if settle:
+                time.sleep(0.25)
+            rows = pic()
+            px, py = int(x * scale), int(y * scale)
+            bw = BOX.get(cursor, (24, 24))[0] * scale
+            hx = bw // 4
+            c = cursor_color(cursor)
+            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
+            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:3]) and not near(got[3], c) and not near(got[4], c)
+            return ok, got
+
+        try:
+            # The arrow over nothing.
+            move(lw // 2, lh // 2)
+            ok = wait_for(lambda: shows("default", lw // 2, lh // 2)[0], 3)
+            check(ok, f"{at}: over nothing, our arrow, its hot spot at the pointer: {shows('default', lw // 2, lh // 2)[1]}")
+            # A client names a shape (cursor-shape-v1).
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr("toplevel 300 200 3355aa")
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "default")):
+                r = pr(f"cursor-shape {asked}")
+                ok = r == "ok" and wait_for(lambda: shows(ours, mx, my)[0], 3)
+                check(ok, f"{at}: a client asks for {asked}: ours, {ours}: {shows(ours, mx, my, False)[1]}")
+            # A resize grab shows its edge's shape, wherever the pointer is;
+            # a move shows the arrow.
+            pr("cursor-shape text")
+            b0 = int(pr("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": mx, "y": my, "state": "press", "still": True})
+            wait_for(lambda: int(pr("pointer").split()[3]) > b0, 2)
+            pr("resize 8")
+            move(mx + 20, my + 10)
+            ok = wait_for(lambda: shows("ew-resize", mx + 20, my + 10)[0], 3)
+            check(ok, f"{at}: during a resize from the right edge, its shape: {shows('ew-resize', mx + 20, my + 10, False)[1]}")
+            ask(ctl, {"cmd": "test_button", "x": mx + 20, "y": my + 10, "state": "release", "still": True})
+            w = window(ctl)
+            mx, my = w["x"] + 100, w["y"] + 100
+            move(mx, my)
+            b0 = int(pr("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": mx, "y": my, "state": "press", "still": True})
+            wait_for(lambda: int(pr("pointer").split()[3]) > b0, 2)
+            pr("move")
+            move(mx + 15, my + 5)
+            ok = wait_for(lambda: shows("default", mx + 15, my + 5)[0], 3)
+            check(ok, f"{at}: during a move, the arrow (D63): {shows('default', mx + 15, my + 5, False)[1]}")
+            ask(ctl, {"cmd": "test_button", "x": mx + 15, "y": my + 5, "state": "release", "still": True})
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            # The spinner cursors turn, from the painter's sheet; nothing
+            # turns once the cursor is another.
+            pr("cursor-shape wait")
+            time.sleep(0.4)
+            px, py = int(mx * scale), int(my * scale)
+            # Round the middle of the arc's band (the test painter's arc is
+            # from a fifth of the cell's side to its edge: 5.6 to 14 points).
+            ring = lambda rows: [pixel(rows, px + int(10 * scale * math.cos(k * math.tau / 24)), py + int(10 * scale * math.sin(k * math.tau / 24))) for k in range(24)]
+            # Several pictures at uneven times: two taken a whole turn
+            # apart (960 ms; reading a picture takes a while) look the same.
+            rings = []
+            for pause in (0.13, 0.21, 0.08, 0.17):
+                rings.append(tuple(ring(pic())))
+                time.sleep(pause)
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            centre = pixel(pic(), px, py)
+            check(len(set(rings)) > 1 and n1 - n0 >= 10 and near(centre, (0x20, 0x20, 0x20)),
+                  f"{at}: wait: the painter's spinner centered on the pointer, turning ({len(set(rings))} different of 4 pictures, {n1 - n0} frames in 0.5 s, the centre {centre})")
+            pr("cursor-shape progress")
+            time.sleep(0.3)
+            ok, got = shows("progress", mx, my, False)
+            rows = pic()
+            hx, hy = 28 * scale // 4, 40 * scale // 4
+            disc = pixel(rows, px - hx + 15 * scale, py - hy + 25 * scale)
+            check(ok and near(disc, (0x20, 0x20, 0x20)), f"{at}: progress: its picture, and the spinner over its disc: {got}, the disc's centre {disc}")
+            pr("cursor-shape text")
+            time.sleep(0.3)
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            check(n1 - n0 <= 2, f"{at}: back to text: nothing turns ({n1 - n0} frames in 0.5 s)")
+            # The client's shape is the client's: off its surface, over
+            # nothing, the arrow again.
+            move(lw - 30, lh - 30)
+            ok = wait_for(lambda: shows("default", lw - 30, lh - 30)[0], 3)
+            check(ok, f"{at}: the client asked for text; off its window, over nothing: the arrow: {shows('default', lw - 30, lh - 30, False)[1]}")
+            # Our frame's edges show their resize shape before any press.
+            pr("decoration server")
+            pr("frame 300")
+            f = wait_for(lambda: (window(ctl) or {}).get("frame"), 3) or {}
+            if f:
+                ex, ey = f["x"] - 3, f["y"] + f["height"] // 2
+                move(ex, ey)
+                ok = wait_for(lambda: shows("ew-resize", ex, ey)[0], 3)
+                check(ok, f"{at}: over our frame's left edge: ew-resize: {shows('ew-resize', ex, ey, False)[1]}")
+                cx, cy = f["x"] - 3, f["y"] + f["height"] + 3
+                move(cx, cy)
+                ok = wait_for(lambda: shows("nesw-resize", cx, cy)[0], 3)
+                check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
+            else:
+                check(False, f"{at}: a server frame for the edges' check: {window(ctl)}")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    # With no painter, a pointer all the same: the built-in arrow.
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-cursors-none", env)
+    try:
+        ask(ctl, {"cmd": "test_motion", "x": 400, "y": 300})
+        time.sleep(0.25)
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        around = [pixel(rows, 400 + dx, 300 + dy) for dx in range(0, 8) for dy in range(0, 12)]
+        check(any(not close(p, BG, 8) for p in around), f"{name}: with no painter, the pointer is still drawn (the built-in arrow)")
+    finally:
         stop(comp, log)
 
 
@@ -5044,7 +6462,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

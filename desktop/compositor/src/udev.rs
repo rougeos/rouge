@@ -62,7 +62,7 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
-    render::{BG, OutElem, scene},
+    render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     state::Comp,
 };
@@ -119,6 +119,8 @@ pub struct Udev {
     resume_tries: u32,
     /// The session is active: we hold the screen.
     pub active: bool,
+    /// The shrink way's picture (render.rs).
+    pub shrink: ShrinkCache,
 }
 
 /// What `open` finds before the compositor's state exists.
@@ -137,6 +139,9 @@ pub struct UdevOpen {
     drm_mode: smithay::reexports::drm::control::Mode,
     pub mode: Mode,
     pub connector_name: String,
+    /// The panel's pixels, physical size (from the EDID, through the
+    /// kernel) and kind, for the default scale (scale.rs).
+    pub panel: crate::scale::Panel,
 }
 
 /// GL_RENDERER of a GLES renderer ("llvmpipe (LLVM ...)", a GPU's name).
@@ -269,6 +274,11 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let drm_mode =
         info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).copied().unwrap_or(info.modes()[0]);
     let connector_name = format!("{}-{}", info.interface().as_str(), info.interface_id());
+    // A laptop's own panel: eDP, LVDS or DSI (D208's two densities).
+    let internal = matches!(info.interface(), connector::Interface::EmbeddedDisplayPort | connector::Interface::LVDS | connector::Interface::DSI);
+    let (w, h) = drm_mode.size();
+    let panel = crate::scale::Panel { px: (w as i32, h as i32), mm: info.size(), internal };
+    tracing::info!(connector = %connector_name, mm = ?info.size(), internal, "the panel");
     tracing::info!(connector = %connector_name, mode = ?drm_mode, renderer = %renderer_desc, "the screen");
 
     Ok(UdevOpen {
@@ -286,6 +296,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         drm_mode,
         mode: Mode::from(drm_mode),
         connector_name,
+        panel,
     })
 }
 
@@ -395,7 +406,16 @@ impl UdevOpen {
             // Started on another VT, the session is not ours yet: its
             // activation draws the first frame.
             active,
+            shrink: ShrinkCache::default(),
         })
+    }
+}
+
+impl Udev {
+    /// The next frame drawn in full (a change of scale).
+    pub fn redraw_all(&mut self) {
+        on_screen!(&mut self.screen, |_m, o| o.reset_buffers());
+        self.shrink.reset();
     }
 }
 
@@ -428,11 +448,14 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
+        let mut failed = None;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
-                let elems = scene(r, &input);
+                let mut c = compose_gles(r, &input, &mut u.shrink);
+                failed = c.failed.take();
+                let inner = c.inner.take();
                 output
-                    .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
+                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
                     .map(|f| {
                         // Without usable fences, the frame must be finished
                         // before it is queued for scan-out.
@@ -442,19 +465,34 @@ impl Comp {
                         {
                             tracing::warn!("waiting for the frame's rendering was interrupted");
                         }
-                        (!f.is_empty, f.states)
+                        (!f.is_empty, crate::render::merged(f.states, inner))
                     })
                     .map_err(|e| format!("{e:?}"))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
-                let elems = scene(r, &input);
+                // SAFETY: `c` lives only in this arm: its elements go to this
+                // frame's `render_frame`, which keeps no texture of them
+                // (the picture's element has no storage to scan out; the
+                // damage tracker keeps ids and commits), and it is dropped
+                // before `u.shrink` is used again.
+                let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink) };
+                failed = c.failed.take();
+                let inner = c.inner.take();
                 output
-                    .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, f.states))
+                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
+                    .map(|f| (!f.is_empty, crate::render::merged(f.states, inner)))
                     .map_err(|e| format!("{e:?}"))
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
+        if let Some(why) = failed {
+            self.shrink_failed(why);
+            // The next frame, at the exact scale; a failed frame's own retry
+            // keeps its backoff (frame_failed).
+            if result.is_ok() {
+                self.schedule_redraw();
+            }
+        }
         let (drawn, states) = match result {
             Ok(v) => v,
             Err(e) => {
@@ -589,6 +627,9 @@ impl Comp {
             Err(e) => Err(e.to_string()),
         });
         if input && screen.is_ok() {
+            // The shrink way's picture drawn whole at the first frame back,
+            // as the screen's buffers are.
+            u.shrink.reset();
             u.active = true;
             u.resume_tries = 0;
             u.flip_pending = false;

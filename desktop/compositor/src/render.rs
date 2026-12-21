@@ -14,10 +14,14 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture,
+            Bind, ContextId, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
+            utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
+            gles::{GlesRenderer, GlesTexture},
+            pixman::{PixmanRenderer, PixmanTexture},
             element::{
-                AsRenderElements, Kind, RenderElementStates,
+                AsRenderElements, Element, Id, Kind, RenderElement, RenderElementStates,
+                texture::TextureRenderElement,
                 solid::SolidColorRenderElement,
                 utils::CropRenderElement,
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
@@ -40,6 +44,8 @@ use smithay::{
     wayland::compositor::{SurfaceAttributes, SurfaceData, with_states},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
 };
+
+use smithay::reexports::pixman;
 
 use crate::state::Comp;
 
@@ -64,6 +70,8 @@ smithay::backend::renderer::element::render_elements! {
     Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
+    /// The shrink way's picture, composed at the next whole scale (scale.rs).
+    Shrunk=ShrunkElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -74,9 +82,17 @@ pub type OutElem<R> = OutElems<R>;
 pub struct SceneInput<'a> {
     pub space: &'a Space<Window>,
     pub output: &'a Output,
+    /// The scale the scene is composed at (`Comp::draw_scale`): the
+    /// output's, or in the shrink way its next whole number.
+    pub scale: f64,
+    /// The largest picture side the shrink way may compose into: the
+    /// renderer's own limit, within scale.rs's bound.
+    pub max_side: i32,
     pub pointer: Option<Point<f64, Logical>>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
+    /// Our cursor this frame, when the painter has drawn it (cursor.rs).
+    pub ours: &'a crate::cursor::Draw,
     /// The painter's pieces to draw, with where (painter.rs).
     pub pieces: &'a [crate::painter::Ready],
     /// Framed windows' shadows and corners, by window id (frames.rs).
@@ -92,11 +108,14 @@ macro_rules! scene_input {
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
+            scale: $c.draw_scale(),
+            max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
             arrow: &$c.cursor_arrow,
+            ours: &$c.cursor_draw,
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
         }
@@ -109,13 +128,81 @@ macro_rules! scene_input {
 /// dead) ones show the default arrow instead.
 pub const CURSOR_MAX: i32 = 256;
 
+/// The most surfaces a cursor (or a drag's icon) may be made of; one of
+/// more is not drawn (the default arrow instead), and its tree is never
+/// walked past this many (A2 of the outside review).
+pub const CURSOR_NODES: usize = 32;
+
+/// How far from the cursor's surface its hotspot and its subsurfaces may be,
+/// in points: anything farther is refused before any sum (a client chooses
+/// them all, up to the limits of an i32).
+const CURSOR_REACH: i64 = 4 * CURSOR_MAX as i64;
+
+/// Whether a cursor surface is drawn: alive, at most `CURSOR_NODES`
+/// surfaces, its hotspot and every subsurface within `CURSOR_REACH`, and
+/// the whole tree within `CURSOR_MAX` a side. Summed in i64, sizes through `sane_rect`, so that
+/// nothing a client sends overflows (Smithay's bounding box sums in i32).
 pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
-    use smithay::utils::IsAlive;
+    use smithay::{
+        backend::renderer::utils::RendererSurfaceStateUserData,
+        utils::IsAlive,
+        wayland::compositor::{TraversalAction, with_surface_tree_downward},
+    };
     if !surface.alive() {
         return false;
     }
-    let bbox = smithay::desktop::utils::bbox_from_surface_tree(surface, (0, 0));
-    bbox.size.w <= CURSOR_MAX && bbox.size.h <= CURSOR_MAX
+    let hotspot = with_states(surface, |st| {
+        st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
+    });
+    let near = |v: i64| (-CURSOR_REACH..=CURSOR_REACH).contains(&v);
+    if !near(hotspot.x as i64) || !near(hotspot.y as i64) {
+        return false;
+    }
+    let mut ok = true;
+    let mut nodes = 0usize;
+    let (mut x0, mut y0, mut x1, mut y1) = (0i64, 0i64, 0i64, 0i64);
+    with_surface_tree_downward(
+        surface,
+        (0i64, 0i64),
+        |_, states, &(x, y)| {
+            nodes += 1;
+            if nodes > CURSOR_NODES {
+                ok = false;
+                return TraversalAction::Break;
+            }
+            let view = states.data_map.get::<RendererSurfaceStateUserData>().and_then(|d| d.lock().unwrap().view());
+            let Some(v) = view else { return TraversalAction::SkipChildren };
+            let (x, y) = (x + v.offset.x as i64, y + v.offset.y as i64);
+            if !near(x) || !near(y) {
+                ok = false;
+                return TraversalAction::Break;
+            }
+            let size = crate::shape::sane_rect(Rectangle::new((0, 0).into(), v.dst)).size;
+            (x0, y0) = (x0.min(x), y0.min(y));
+            (x1, y1) = (x1.max(x + size.w as i64), y1.max(y + size.h as i64));
+            TraversalAction::DoChildren((x, y))
+        },
+        |_, _, _| {},
+        |_, _, _| true,
+    );
+    ok && x1 - x0 <= CURSOR_MAX as i64 && y1 - y0 <= CURSOR_MAX as i64
+}
+
+/// `f` for a cursor's or a drag icon's surface and its subsurfaces, the
+/// first `CURSOR_NODES` of them only (a cursor of more is not drawn).
+pub fn each_in_cursor_tree(surface: &WlSurface, mut f: impl FnMut(&WlSurface, &SurfaceData)) {
+    use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
+    let mut nodes = 0usize;
+    with_surface_tree_downward(
+        surface,
+        (),
+        |_, _, _| {
+            nodes += 1;
+            if nodes > CURSOR_NODES { TraversalAction::Break } else { TraversalAction::DoChildren(()) }
+        },
+        |s, d, _| f(s, d),
+        |_, _, _| true,
+    );
 }
 
 pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
@@ -123,9 +210,413 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let scale = s.output.current_scale().fractional_scale();
+    filters(r, s.scale);
+    let mut out = cursor(r, s, s.scale);
+    out.extend(content(r, s, s.scale));
+    out
+}
+
+/// A buffer drawn at a lower scale than the one composed at is enlarged:
+/// at a whole scale by repeating its pixels (each becomes an exact block,
+/// so it stays sharp-edged and nothing is gained by smoothing), at a
+/// fractional one smoothed (a pixel cannot become a block of 1.5).
+/// Shrinking is always smoothed, linear (scale.rs; the proposal, section 6).
+fn filters<R: Renderer>(r: &mut R, scale: f64) {
+    let up = if scale.fract() == 0.0 { TextureFilter::Nearest } else { TextureFilter::Linear };
+    if let Err(e) = r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
+        tracing::warn!("the renderer's filter: {e:?}");
+    }
+}
+
+/// The shrink way's picture, kept between frames with its own damage
+/// tracker: a pass in which nothing changed draws nothing into it and
+/// leaves the element that shows it unchanged (its id and its commit), so
+/// that the output's pass is empty, as in the exact way. On OpenGL ES it is
+/// a texture; on pixman, pixels of our own (`PixmanPixels`) that an image is
+/// made over for each pass (no allocation a frame).
+///
+/// Smithay at our pin has no pixman picture that is both a target and a
+/// texture: its renderer binds an `Image` but takes a texture only by
+/// consuming one (`PixmanTexture::from`), and cannot bind a texture. So the
+/// pixman way keeps the pixels and makes two images over them in turn,
+/// which needs `unsafe` (`compose_pixman`).
+pub struct ShrinkCache {
+    gles: Option<GlesTexture>,
+    pixels: Option<PixmanPixels>,
+    size: Size<i32, BufferCoords>,
+    scale: f64,
+    tracker: Option<OutputDamageTracker>,
+    age: usize,
+    id: Id,
+    bag: DamageBag<i32, BufferCoords>,
+}
+
+impl Default for ShrinkCache {
+    fn default() -> Self {
+        ShrinkCache {
+            gles: None,
+            pixels: None,
+            size: Size::default(),
+            scale: 0.0,
+            tracker: None,
+            age: 0,
+            id: Id::new(),
+            bag: DamageBag::default(),
+        }
+    }
+}
+
+/// The pixman picture's pixels: an allocation the cache owns through a
+/// raw pointer, not a `Box` or `Vec` that a later borrow of the cache would
+/// cover; zeroed when made, freed in `Drop`. No Rust reference to the
+/// pixels is ever formed: only pixman reads and writes them, through the
+/// images `compose_pixman` makes over `ptr`.
+struct PixmanPixels {
+    ptr: std::ptr::NonNull<u32>,
+    layout: std::alloc::Layout,
+}
+
+impl PixmanPixels {
+    /// `len` pixels, or why not: an allocation that fails is an error (the
+    /// way becomes exact), never an abort.
+    fn new(len: usize) -> Result<Self, String> {
+        let layout = std::alloc::Layout::array::<u32>(len.max(1)).map_err(|e| format!("its picture's size: {e}"))?;
+        // SAFETY: the layout's size is not zero (at least one pixel).
+        let raw = unsafe { std::alloc::alloc_zeroed(layout) };
+        let ptr = std::ptr::NonNull::new(raw.cast::<u32>()).ok_or_else(|| format!("its picture's {} bytes could not be allocated", layout.size()))?;
+        Ok(PixmanPixels { ptr, layout })
+    }
+}
+
+impl Drop for PixmanPixels {
+    fn drop(&mut self) {
+        // SAFETY: allocated in `new` with this layout, freed only here.
+        unsafe { std::alloc::dealloc(self.ptr.as_ptr().cast::<u8>(), self.layout) };
+    }
+}
+
+impl ShrinkCache {
+    /// The next pass draws the whole picture (a change of scale, the
+    /// check's timing).
+    pub fn reset(&mut self) {
+        self.age = 0;
+    }
+
+    fn clear(&mut self) {
+        self.gles = None;
+        self.pixels = None;
+        self.tracker = None;
+        self.size = Size::default();
+    }
+
+    /// Ready for a picture of `size` composed at `scale`: true when its
+    /// target is to be made again (and the picture is a new element).
+    fn prepare(&mut self, size: Size<i32, BufferCoords>, scale: f64) -> bool {
+        if self.tracker.is_some() && self.size == size && self.scale == scale {
+            return false;
+        }
+        self.gles = None;
+        self.pixels = None;
+        self.size = size;
+        self.scale = scale;
+        self.tracker = Some(OutputDamageTracker::new((size.w, size.h), scale, Transform::Normal));
+        self.id = Id::new();
+        self.bag = DamageBag::default();
+        self.age = 0;
+        true
+    }
+
+    /// After a pass into the picture: what it drew is the picture's damage
+    /// (none: the element is unchanged).
+    fn drawn(&mut self, damage: Option<Vec<Rectangle<i32, Physical>>>) {
+        self.age = 1;
+        if let Some(d) = damage.filter(|d| !d.is_empty()) {
+            self.bag.add(d.into_iter().map(|r| Rectangle::<i32, BufferCoords>::new((r.loc.x, r.loc.y).into(), (r.size.w, r.size.h).into())));
+        }
+    }
+
+    /// The element that shows the picture: the part the screen shows
+    /// (`plan.shown`), on exactly the screen's pixels, opaque.
+    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> ShrunkElement<T> {
+        let shown = Rectangle::from_size(plan.shown.into());
+        let damage = self.bag.snapshot();
+        let inner = TextureRenderElement::from_texture_with_damage(
+            self.id.clone(),
+            context,
+            (0.0, 0.0),
+            tex,
+            1,
+            Transform::Normal,
+            None,
+            None,
+            None,
+            None,
+            damage.clone(),
+            Kind::Unspecified,
+        );
+        ShrunkElement { inner, screen: plan.screen.into(), shown, damage }
+    }
+}
+
+/// The shrink way's picture on the screen (B1 of the outside review): the
+/// part of the picture the screen shows, drawn onto exactly the screen's
+/// pixels, whatever the output's size in points rounds to (Smithay's
+/// space rounds it up; an element sized in whole points would land a
+/// pixel or more past the screen, or short of it). The picture's pixel x
+/// is at x × screen / shown on the screen: its scale over the whole
+/// number, exactly. Its damage is the picture's, so mapped, a pixel wider
+/// each way (the filter reads the pixels beside an edge).
+pub struct ShrunkElement<T: Texture> {
+    inner: TextureRenderElement<T>,
+    screen: Size<i32, Physical>,
+    shown: Rectangle<f64, BufferCoords>,
+    damage: DamageSnapshot<i32, BufferCoords>,
+}
+
+impl<T: Texture> Element for ShrunkElement<T> {
+    fn id(&self) -> &Id {
+        self.inner.id()
+    }
+
+    fn current_commit(&self) -> CommitCounter {
+        self.damage.current_commit()
+    }
+
+    fn src(&self) -> Rectangle<f64, BufferCoords> {
+        self.shown
+    }
+
+    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
+        Rectangle::from_size(self.screen)
+    }
+
+    fn damage_since(&self, _scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
+        let whole = Rectangle::from_size(self.screen);
+        let Some(d) = self.damage.damage_since(commit) else { return DamageSet::from_slice(&[whole]) };
+        let (rx, ry) = (self.screen.w as f64 / self.shown.size.w, self.screen.h as f64 / self.shown.size.h);
+        d.iter()
+            .filter_map(|r| {
+                let x0 = (r.loc.x as f64 * rx).floor() as i32 - 1;
+                let y0 = (r.loc.y as f64 * ry).floor() as i32 - 1;
+                let x1 = ((r.loc.x as f64 + r.size.w as f64) * rx).ceil() as i32 + 1;
+                let y1 = ((r.loc.y as f64 + r.size.h as f64) * ry).ceil() as i32 + 1;
+                Rectangle::<i32, Physical>::new((x0, y0).into(), (x1 - x0, y1 - y0).into()).intersection(whole)
+            })
+            .collect()
+    }
+
+    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
+        OpaqueRegions::from_slice(&[Rectangle::from_size(self.screen)])
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Unspecified
+    }
+}
+
+impl<R, T> RenderElement<R> for ShrunkElement<T>
+where
+    R: Renderer<TextureId = T>,
+    T: Texture,
+{
+    fn draw(
+        &self,
+        frame: &mut R::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), R::Error> {
+        RenderElement::<R>::draw(&self.inner, frame, src, dst, damage, opaque_regions, cache)
+    }
+}
+
+/// A frame's elements, as the output's way composes them: with the inner
+/// pass's states in the shrink way (which surfaces were shown, for frame
+/// callbacks and presentation feedback), and why the shrink way's picture
+/// could not be made, if it could not (the way then becomes exact: scale.rs).
+pub struct Composed<R: Renderer> {
+    pub elems: Vec<OutElem<R>>,
+    pub inner: Option<RenderElementStates>,
+    pub failed: Option<String>,
+}
+
+/// The output's pass's states with the inner pass's (the shrink way).
+pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>) -> RenderElementStates {
+    if let Some(inner) = inner {
+        outer.states.extend(inner.states);
+    }
+    outer
+}
+
+/// The scene for a renderer, composed as the output's way says: at the
+/// output's scale; or in the shrink way composed at the next whole scale
+/// into the picture (`ShrinkCache`), which is drawn shrunk to the screen
+/// (linear filter), the pointer over it at the screen's resolution.
+pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Composed<GlesRenderer> {
+    let (outer, plan) = match shrink_sizes(s) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            cache.clear();
+            return Composed { elems: scene(r, s), inner: None, failed: None };
+        }
+        Err(e) => return fallback(r, s, cache, e),
+    };
+    let inner_size: Size<i32, BufferCoords> = plan.picture.into();
+    let made = (|| -> Result<(GlesTexture, RenderElementStates), String> {
+        if cache.prepare(inner_size, s.scale) || cache.gles.is_none() {
+            cache.gles = Some(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, inner_size).map_err(|e| format!("{e:?}"))?);
+            cache.age = 0;
+        }
+        let mut tex = cache.gles.clone().ok_or("no picture")?;
+        filters(r, s.scale);
+        let inner = content(r, s, s.scale);
+        let (damage, states) = {
+            let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
+            let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
+            let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
+            (res.damage.cloned(), res.states)
+        };
+        cache.drawn(damage);
+        Ok((tex, states))
+    })();
+    match made {
+        Ok((tex, states)) => {
+            filters(r, outer);
+            let mut elems = cursor(r, s, outer);
+            elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            Composed { elems, inner: Some(states), failed: None }
+        }
+        Err(e) => fallback(r, s, cache, e),
+    }
+}
+
+/// `compose_gles` for pixman.
+///
+/// # Safety
+///
+/// In the shrink way the returned elements hold a texture over `cache`'s
+/// pixels, which the texture does not keep alive. The caller drops the
+/// returned `Composed`, and every element and texture taken from it,
+/// before it uses `cache` again (another compose, `reset`, a move) or
+/// drops it.
+pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Composed<PixmanRenderer> {
+    let (outer, plan) = match shrink_sizes(s) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            cache.clear();
+            return Composed { elems: scene(r, s), inner: None, failed: None };
+        }
+        Err(e) => return fallback(r, s, cache, e),
+    };
+    let inner_size: Size<i32, BufferCoords> = plan.picture.into();
+    let made = (|| -> Result<(PixmanTexture, RenderElementStates), String> {
+        let (w, h) = (inner_size.w as usize, inner_size.h as usize);
+        if cache.prepare(inner_size, s.scale) || cache.pixels.is_none() {
+            // The old pixels freed before the new are asked for.
+            cache.pixels = None;
+            cache.pixels = Some(PixmanPixels::new(w * h)?);
+            cache.age = 0;
+        }
+        let bits = cache.pixels.as_ref().ok_or("no picture")?.ptr.as_ptr();
+        let format = pixman::FormatCode::try_from(Fourcc::Abgr8888).map_err(|_| "pixman: no format".to_string())?;
+        // SAFETY:
+        // - `bits` is `w * h` pixels of 4 bytes (`scale::shrink_plan`, by
+        //   way of `shrink_sizes`, bounds both sides to 1..=16384 whatever
+        //   limit it is given, and the product to 64 << 20), rows of
+        //   `w * 4` bytes, 4-aligned: an allocation of `PixmanPixels`,
+        //   which the cache owns through a raw pointer and frees only when
+        //   it is dropped (a new size or scale, `clear`, the cache dropped).
+        //   No Rust reference to the pixels is formed, here or anywhere:
+        //   the borrows of `cache` below (`drawn`, `element`) cover the
+        //   pointer, not the pixels.
+        // - The target image is dropped at the end of its block, before
+        //   the texture's image is made: the two are never alive together.
+        // - The texture outlives this function. This function's contract
+        //   (`# Safety`) has the caller drop it before `cache` is used
+        //   again or dropped, so the pixels are neither freed nor drawn
+        //   into while it lives.
+        let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
+        filters(r, s.scale);
+        let inner = content(r, s, s.scale);
+        let (damage, states) = {
+            let mut img = image()?;
+            let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
+            let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
+            let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
+            (res.damage.cloned(), res.states)
+        };
+        cache.drawn(damage);
+        Ok((PixmanTexture::from(image()?), states))
+    })();
+    match made {
+        Ok((tex, states)) => {
+            filters(r, outer);
+            let mut elems = cursor(r, s, outer);
+            elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            Composed { elems, inner: Some(states), failed: None }
+        }
+        Err(e) => fallback(r, s, cache, e),
+    }
+}
+
+/// The shrink way's picture could not be made: this frame composed at the
+/// output's own scale, and the reason given back (the way becomes exact).
+fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String) -> Composed<R>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    cache.clear();
+    let outer = s.output.current_scale().fractional_scale();
+    filters(r, outer);
+    let mut elems = cursor(r, s, outer);
+    elems.extend(content(r, s, outer));
+    Composed { elems, inner: None, failed: Some(why) }
+}
+
+/// None: not the shrink way. Else the output's own scale and the
+/// picture's plan, from the one calculation that also admits the way
+/// (`scale::shrink_plan`: the bounds on the picture are its own, whatever
+/// `max_side` says). An error: the shrink way, but its picture cannot be
+/// made (no output size, over the limits).
+fn shrink_sizes(s: &SceneInput<'_>) -> Result<Option<(f64, crate::scale::ShrinkPlan)>, String> {
+    let outer = s.output.current_scale().fractional_scale();
+    if s.scale == outer {
+        return Ok(None);
+    }
+    let px = crate::scale::mode_px(s.output).ok_or("the output has no size")?;
+    let plan = crate::scale::shrink_plan(px, outer, s.max_side as i64).ok_or_else(|| {
+        format!("its picture is over the limit ({} pixels a side, {} pixels)", s.max_side, crate::scale::SHRINK_MAX_PIXELS)
+    })?;
+    if plan.at as f64 != s.scale {
+        return Err(format!("composed at {}, not at its plan's {}", s.scale, plan.at));
+    }
+    Ok(Some((outer, plan)))
+}
+
+/// The pointer, at a scale.
+fn cursor<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     let mut out = Vec::new();
-    if let Some(pos) = s.pointer {
+    if let Some(pos) = s.pointer
+        && (s.ours.piece.is_some() || s.ours.cell.is_some())
+    {
+        // Ours, front to back: a spinner cursor's turning cell, then the
+        // piece; each at the pointer less its hot spot, in whole pixels.
+        let at = pos.to_physical(scale).to_i32_round();
+        for (buf, corner, (w, h), (pw, ph)) in s.ours.cell.iter().chain(s.ours.piece.iter()) {
+            let src = Rectangle::from_size((*pw as f64, *ph as f64).into());
+            match MemoryRenderBufferRenderElement::from_buffer(r, (at + *corner).to_f64(), buf, None, Some(src), Some((*w, *h).into()), Kind::Cursor) {
+                Ok(e) => out.push(OutElems::Memory(e)),
+                Err(e) => tracing::warn!("cursor: {e:?}"),
+            }
+        }
+    } else if let Some(pos) = s.pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {
@@ -154,6 +645,16 @@ where
             }
         }
     }
+    out
+}
+
+/// Everything but the pointer, front to back, at a scale.
+fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut out = Vec::new();
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.
@@ -206,7 +707,7 @@ where
         let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
         match frame.filter(|f| f.draws()) {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, render_loc, out_geo.loc, scale),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale),
         }
     }
     if front_full {
@@ -228,7 +729,7 @@ fn window_framed<R>(
     out: &mut Vec<OutElem<R>>,
     w: &Window,
     f: &crate::frames::Frame,
-    render_loc: Point<i32, Physical>,
+    rel: Point<i32, Logical>,
     origin: Point<i32, Logical>,
     scale: f64,
 ) where
@@ -237,11 +738,13 @@ fn window_framed<R>(
 {
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
+    // The window's surfaces' origin on the output, in points, and in
+    // pixels; a popup's place is summed in points and rounded once.
+    let render_loc = rel.to_physical_precise_round(scale);
     for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let at = render_loc
-            + (crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
-                - crate::shape::sane_rect(popup.geometry()).loc)
-                .to_physical_precise_round(scale);
+        let at = (rel + crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
+            - crate::shape::sane_rect(popup.geometry()).loc)
+            .to_physical_precise_round(scale);
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );

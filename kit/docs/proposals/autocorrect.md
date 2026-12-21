@@ -527,6 +527,9 @@ at. The confidence rule of section 2 is then ours on our OS only, where we own t
 
 ## 6. Data and licenses
 
+> Measured since (T343, [autocorrect-data.md](autocorrect-data.md)): Google Books Ngram (CC BY 3.0)
+> is not worse than the CC BY-SA list measured here; Leipzig's terms still cannot be read.
+
 What the rule needs beyond the dictionaries, per language:
 
 | Data | Why | Size per language | Where it can come from |
