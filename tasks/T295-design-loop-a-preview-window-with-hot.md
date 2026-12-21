@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:52Z
+updated: 2026-12-21T11:07Z
 ---
 
 ## Goal
@@ -115,3 +115,4 @@ What is missing:
 - 2026-12-21T09:36Z The owner, in T283's thread: 'When you say "waiting for", are you waiting for me, or waiting for something to compile?' An iteration's last line now starts 'your turn:' (docs on main, 74cff986; the four rounds' agents told).
 - 2026-12-21T09:51Z A cost of each round, seen 2026-12-21: the off-screen picture tool in a fresh worktree does not reuse the main checkout's native module even when the worktree changed no Rust, and compiles the workspace again (about four minutes at low priority, and a build folder of its own each time). To fix in the tool: reuse a module built from the same Rust inputs (a hash of the crates, the lock file and the pin), whichever worktree built it.
 - 2026-12-21T09:52Z A second cost of the rounds, from the lock screen's agent (2026-12-21): the native build's lock is taken on the shared build folder, not on the worktree's own, so one worktree's build made another worktree's picture wait three minutes though they share nothing. With the first (no reuse of a module built from the same Rust inputs), both to fix in the build script.
+- 2026-12-21T11:07Z Tool gap seen in a new round (T337): a fresh worktree has no node_modules, so the agent can neither type-check nor draw its entry before the owner's first Open Preview (which installs them). The agent ran the JavaScript half of build-mac itself (npm ci in its own worktree, under nice, with the same lock stamp), announced first; allowed for a round, since the preview does the same. To fix in the tools: a documented 'prepare' step for a round's worktree (the JavaScript install only, shared across worktrees where the lock file is the same).

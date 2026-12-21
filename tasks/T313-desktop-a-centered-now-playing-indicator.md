@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:04Z
+updated: 2026-12-21T11:10Z
 waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
@@ -91,6 +91,22 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The panel now goes back 90 ms after the pointer has left the item and the panel, just enough to cross the 8 pt gap (it was 250 ms, and the whole middle of the bar kept it out).
   - The stills entries show these moments held. The 8 and 10 pt moves, 0.2 s and 90 ms are proposals.
   - your turn: does the notch's change and the panel's way in and out feel right now?
+- 2026-12-21T11:07Z owner: For the notch, on previous next: expand first, then switch the track title/art.
+  - For the hover: keep the area in the menu bar + the space between the menu bar and pill as active hover trigger in addition to the pill. The margins in the pill need to be reworked a little so that the elements appear to be more in the center of the corner radius circles.
+- 2026-12-21T11:07Z agent, state: seen
+- 2026-12-21T11:07Z agent: working on it: the notch expands before the track switches, the bar and the gap keep the panel out, the panel's margins around its corners
+- 2026-12-21T11:10Z agent, iteration 7: Iteration 7, after your fifth note (commit fa5ffbd0, no rebuild: it reloads by itself, or close and reopen the preview).
+  - Notch, Previous or Next:
+  - The pill first comes out with the song that was playing.
+  - Only once it is nearly out (0.3 s) does the artwork flip and the title change with a blur fade. Its width then follows the new title on the same spring.
+  - Hover, bar and notch:
+  - While the panel is out, the bar above it and the 8 pt between the bar and the panel keep it out too, besides the item and the panel. It still goes back 90 ms after the pointer has left all of them.
+  - The panel's margins, so what is in its corners sits on the corners' 22 pt circles:
+  - The artwork is 14 pt in, so its 8 pt corner turns around the same middle as the panel's.
+  - Next and the two times are centered across on their corners' circles (8 pt from the sides). The times are also centered down on them (16 pt from the bottom).
+  - The panel is 4 pt taller for it: 320 by 90.
+  - The 0.3 s and the margins are proposals.
+  - your turn: does the switch after the expand read right, and are the panel's margins what you meant?
 
 ## Done when
 
@@ -146,3 +162,11 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - For the hover: we need better animations.
   - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor."
 - 2026-12-21T11:04Z Iteration 6 (be3867a6, local): notch pill hugs its content, its inside curves travel and fade with it, bar art and level move down and blur-fade into the pill; the bar item moves down and blur-fades into the panel and back; close after 90 ms (was 250). tsc clean; snapshots at scale 2, light and dark, looked at.
+- 2026-12-21T11:07Z Owner, 2026-12-21 11:07Z, in the thread:
+  - "For the notch, on previous next: expand first, then switch the track title/art."
+  - "For the hover: keep the area in the menu bar + the space between the menu bar and pill as active hover trigger in addition to the pill. The margins in the pill need to be reworked a little so that the elements appear to be more in the center of the corner radius circles."
+- 2026-12-21T11:10Z Iteration 7 (fa5ffbd0, local):
+  - notch pill expands with the old song, then switches at 0.3 s
+  - the bar above the panel and the 8 pt gap keep it out while it is out
+  - panel corners: artwork 14 pt in (concentric), next and times centered on the corner circles, panel 320 by 90
+  - tsc clean; snapshots at scale 2, light and dark, looked at

@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:06Z
-waiting: the owner
+updated: 2026-12-21T11:10Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -100,6 +99,15 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the '+n' is now a ringed circle the size of a picture (choose Eight people to see '+4')
   - still coming: battery and ethernet for desktops, the sign-in zoom with blur, the GNOME review
   - your turn: these two
+- 2026-12-21T11:07Z agent, iteration 13: Desktops: a new knob, machine (laptop or desktop). On a desktop the bar has no battery, and the Wi-Fi menu is replaced by a plain wired-network icon that opens nothing, in the battery's place (12 pt before it, 4 after)
+  - also in the entry 'one person, a bar at the top right': a desktop's bar under the laptop's
+  - still coming: the sign-in zoom with blur, then the GNOME review
+  - your turn: the desktop bar
+- 2026-12-21T11:09Z owner: I don't see the laptop/desktop choice?
+  - Also, I think a new version of the animatedtext component was shipped on main, can you pull it?
+- 2026-12-21T11:09Z agent, state: seen
+- 2026-12-21T11:10Z agent, state: working on it: the laptop/desktop switch where you can see it, and pulling main's new animated text
+- 2026-12-21T11:10Z agent, state: main merged (the new animated text came with Rust changes): rebuilding the native module, a few minutes; I'll say when to close and reopen the preview
 
 ## Done when
 
@@ -142,3 +150,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The crossfade component: the person and field move to it once it exists (not built here).
 - 2026-12-21T10:35Z Iteration 11 (68a95cc7): main merged (CrossFade on main, a9c54312, D214); the chosen person crosses with CrossFade (contentKey the person's id, 300 ms) in place of the hand-written keyed fade. 'Signed in' under the field still appears and leaves with its own blur fade.
   - Owner, 09:53Z, in the thread: 'That's pretty good! Are we using standard dropdown components for the power menu? The icon placement looks off.' Answered: it is the library's Menu, drawn off screen identical to the File menu; asked what looks off.
+- 2026-12-21T11:10Z Owner, 2026-12-21 11:04Z, in the thread: 'When we remove the "signed in", it moves to the right as part of the animation and looks glitchy. Might be a problem with the underlying component? investigate. / Also, the +X pill to overflow avatars could be a circle with the same size as an avatar. / Battery needs to be optional for desktops, and wifi could be replaced with just an non-clickable ethernet icon. / Also: do a review of the gnome code for their login screen and see if we're forgetting some cases. / For the animation on sign in, it's not just the flakes, but everthing that should zoom in. Also, let's add some blur to that zoom in fade in/out.'
+  - 'Signed in' sliding: the line under the field re-centered as its text left; made as wide as the field. Iteration 12 (b970e409).
+  - '+n' as a ringed circle the size of a picture: iteration 12 (b82cbcd9).
+  - Desktop bar (no battery, a plain wired icon): iteration 13 (c1252f75).

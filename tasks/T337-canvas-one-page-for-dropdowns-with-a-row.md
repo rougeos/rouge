@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:03Z
+updated: 2026-12-21T11:07Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -30,3 +30,7 @@ One page, found under the word the owner uses, that shows every kind of dropdown
 
 - 2026-12-21T11:02Z preview: canvas kit/t337-dropdowns: Dropdowns
 - 2026-12-21T11:03Z started
+- 2026-12-21T11:07Z Branch kit/t337-dropdowns from origin/main, in the agent's worktree.
+  - Where today's numbers live: menuList.tsx, one Row for every menu, context menu, submenu, menu bar menu and select list. Row start padding ps-2.5 (10 pt), 4 pt from the surface (mx-1); leading icon slot the size's icon (14 pt at regular, MENU_SIZE), me-2 (8 pt) to the label; the check is a trailing slot 14 pt wide, 12 pt (ms-3) after the shortcut; a row without an icon in a menu with icons keeps an empty slot, so labels line up. select.tsx keeps its label over the trigger with LABEL_INSET (0.5 + 4 + 10).
+  - The round's way in: menu-row-tuning.ts in the components (a React context, not exported from the package), read by menuList.tsx and by select.tsx for the inset. Empty everywhere but the Dropdowns page, so every other entry draws as on main. In phase 2 the settled values become the rows' own and the file goes.
+  - Entry 'Dropdowns' (Components/Menu, overlays.canvas.tsx): seven dropdowns open at once and five knobs (useKnobs, so kit-canvas knobs sets them too). Type check clean.

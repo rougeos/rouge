@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:02Z
+updated: 2026-12-21T11:10Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
   - Plan: a command answer.send (Mod+Enter) whose handler the answer's form registers, enabled exactly when Send is; the field keeps its own Command-Return through onSubmit, which the field consumes, so the window does not see that press (to be proven by a check).
   - New Task gets a modal command scope while open, so that Command-Return in the dialog never sends the answer behind it.
 - 2026-12-21T11:02Z Pushed ee419804 to kit/t336-cmd-return ([skip ci]); type check, native module and the Tasks suite started on the remote build machine.
+- 2026-12-21T11:10Z Remote run on ee419804 passed: the type check, and the whole Tasks suite, 0 failures, with the seven new checks:
+  - shortcut.not-sent-when-empty, shortcut.sent-from-option (focus on the group), shortcut.disabled-once-answered
+  - shortcut.send-tooltip (Send Answer, Ctrl+Enter), shortcut.sent-from-field-once
+  - shortcut.not-from-new-task, shortcut.thread-field-unchanged, shortcut.sent-reply-once
+  - Next: mutant runs, to see each check fail without the part it guards.
