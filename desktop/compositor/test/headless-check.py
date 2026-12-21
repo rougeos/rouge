@@ -901,6 +901,148 @@ def cascade(renderer, target, work):
         stop(comp, log)
 
 
+def session_ready(renderer, target, work):
+    """T351: under systemd (NOTIFY_SOCKET), READY=1 is sent once every shell
+    process is in (its first layer surface's first state committed, so its
+    exclusive zone counts, or the painter's global bound), or at the bound
+    (2 s from the compositor's start), whichever comes first. A window
+    opened at READY is placed above a shell's zone. Here NOTIFY_SOCKET is a
+    socket of the check's, and `systemctl` a stand-in that writes down what
+    it is asked."""
+    rt = os.path.join(work, renderer + "-ready")
+    os.mkdir(rt, 0o700)
+    bindir = os.path.join(rt, "bin")
+    os.mkdir(bindir)
+    calls = os.path.join(rt, "systemctl.calls")
+    with open(os.path.join(bindir, "systemctl"), "w") as f:
+        f.write(f'#!/bin/sh\necho "$*" >> {calls}\n')
+    os.chmod(os.path.join(bindir, "systemctl"), 0o755)
+    probe = os.path.join(target, "examples", "probe-client")
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    BOUND, ZONE = 2.0, 32
+
+    def case(name, shells, body):
+        ns = os.path.join(rt, name + ".notify")
+        note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        note.bind(ns)
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
+                   ROUGE_COMPOSITOR_TEST_INPUT="1")
+        env.pop("WAYLAND_DISPLAY", None)
+        args = ["--no-shell-folders"]
+        for s in shells:
+            args += ["--shell", s]
+        log = open(os.path.join(rt, name + ".log"), "w")
+        t0 = time.monotonic()
+        comp = subprocess.Popen(
+            [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
+             "--renderer", renderer, "--socket", name, "--control", *args],
+            env=env, stdout=log, stderr=subprocess.STDOUT)
+
+        def ready(timeout):
+            """The seconds from the compositor's start to READY=1, or None."""
+            r, _, _ = select.select([note], [], [], max(timeout, 0))
+            if not r:
+                return None
+            msg = note.recv(4096).decode(errors="replace")
+            return time.monotonic() - t0 if "READY=1" in msg.split("\n") else None
+
+        def lines(*words):
+            text = open(os.path.join(rt, name + ".log"), errors="replace").read().splitlines()
+            return [l for l in text if all(w in l for w in words)]
+
+        ctl = os.path.join(rt, name + ".control")
+        cenv = dict(env, WAYLAND_DISPLAY=name)
+        cenv.pop("NOTIFY_SOCKET")
+        try:
+            body(ready, lines, ctl, cenv, t0, name)
+        finally:
+            stop(comp, log)
+            note.close()
+
+    # (a) A shell process gives its zone late: READY only after its first
+    # commit; a window opened at READY is placed above the zone.
+    def late(ready, lines, ctl, cenv, t0, name):
+        sock = os.path.join(rt, "late.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(1)
+        sh = pr = None
+
+        def open_window():
+            nonlocal pr
+            pr = Probe(target, cenv)
+            pr(f"toplevel 300 {SIZE[1] - 40} 3355aa")
+
+        try:
+            sh = ShellProbe(listener)
+            check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the late shell process is connected (T351)")
+            early = ready(0.4 - (time.monotonic() - t0))
+            check(early is None, f"{renderer}: no READY=1 while a shell process has not committed its layer surface: READY at {early} s (T351 a)")
+            if early is not None:
+                # READY came first: the window is opened at READY, as the
+                # session's units do, before the zone.
+                open_window()
+            time.sleep(max(0.0, 0.4 - (time.monotonic() - t0)))
+            before = time.monotonic() - t0
+            r = sh(f"layer strip bottom 0 {ZONE} cc0000 anchor=blr exclusive={ZONE}")
+            got = early if early is not None else ready(1.5)
+            check(got is not None and before <= got < before + 1.0,
+                  f"{renderer}: READY=1 comes with the shell's first commit: layer asked at {before:.2f} s ({r}), READY at {got} (T351 a)")
+            if pr is None:
+                open_window()
+            w = window(ctl)
+            bottom = w and w["y"] + w["height"]
+            check(w is not None and bottom <= SIZE[1] - ZONE,
+                  f"{renderer}: a window opened at READY lies above the shell's zone: bottom {bottom}, zone from {SIZE[1] - ZONE} (T351 a)")
+            calls_text = open(calls).read() if os.path.exists(calls) else ""
+            check(f"set-environment WAYLAND_DISPLAY={name}" in calls_text,
+                  f"{renderer}: WAYLAND_DISPLAY is in the manager's environment by READY: {calls_text.strip()!r} (T351 a)")
+        finally:
+            if pr:
+                pr.close()
+            if sh:
+                sh.close()
+            listener.close()
+
+    case("ready-late", [f"{probe} --connect {os.path.join(rt, 'late.sock')}"], late)
+
+    # (b) A shell process that never makes a surface: READY at the bound,
+    # not before and not much after, with a warning naming it.
+    def never(ready, lines, ctl, cenv, t0, name):
+        early = ready(BOUND - 0.15 - (time.monotonic() - t0))
+        check(early is None, f"{renderer}: no READY=1 before the bound while a shell process makes nothing: READY at {early} s (T351 b)")
+        got = early if early is not None else ready(1.5)
+        check(got is not None and BOUND - 0.15 <= got < BOUND + 0.6, f"{renderer}: READY=1 at the bound ({BOUND} s): at {got} s (T351 b)")
+        warned = wait_for(lambda: lines("WARN", "not waited for", "sleep 30"), 2)
+        check(warned, f"{renderer}: a warning names the shell process not waited for: {lines('not waited for')} (T351 b)")
+
+    case("ready-never", ["sleep 30"], never)
+
+    # (c) No shell process: READY at once, as before.
+    def none(ready, lines, ctl, cenv, t0, name):
+        got = ready(1.5)
+        check(got is not None and got < 0.5, f"{renderer}: with no shell process READY=1 comes at once: at {got} s (T351 c)")
+
+    case("ready-none", [], none)
+
+    # (d) The painter's rule: a piece that only binds the painter's global
+    # (it makes no surface) does not hold READY to the bound.
+    def painter_only(ready, lines, ctl, cenv, t0, name):
+        got = ready(BOUND + 1)
+        check(got is not None and got < BOUND - 0.5, f"{renderer}: a painter (no surface, the painter's global bound) does not hold READY=1 to the bound: at {got} s (T351 d)")
+        check(not lines("not waited for"), f"{renderer}: no shell process left unwaited with a painter: {lines('not waited for')} (T351 d)")
+
+    case("ready-painter", [f"{tp} --set a --color 3366cc"], painter_only)
+
+    # (e) A shell process left stopped (it asks not to be started again) is
+    # no longer waited for: READY before the bound.
+    def stopped(ready, lines, ctl, cenv, t0, name):
+        got = ready(BOUND + 1)
+        check(got is not None and got < BOUND - 0.5, f"{renderer}: a shell process left stopped does not hold READY=1 to the bound: at {got} s (T351 e)")
+
+    case("ready-stopped", ["sh -c 'exit 69'"], stopped)
+
+
 def pieces(renderer, target, work):
     """T253: the shell's pieces from folders (README, "The shell's pieces
     from folders"). Each piece is the probe, which connects to our socket;
@@ -6664,7 +6806,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

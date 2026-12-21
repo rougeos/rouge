@@ -284,6 +284,12 @@ pub struct Comp {
     pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
+    /// The session's READY=1 while it waits for the shell's processes
+    /// (shell.rs, `wait_ready`; T351).
+    pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// A failure found inside the loop that ends the compositor (READY=1
+    /// could not be sent): `run` returns it once the loop has stopped.
+    pub failure: Option<String>,
     /// The painter's global and the pieces it hands over (painter.rs).
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
@@ -424,6 +430,8 @@ impl Comp {
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
             shell: Vec::new(),
+            ready_wait: None,
+            failure: None,
             painter,
             shape_global,
             frame_draws: Default::default(),
@@ -1667,6 +1675,11 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         }
         drop(map);
         state.layers_changed();
+        // Its first state is in the layout (its exclusive zone included,
+        // with or without a buffer): its process no longer holds READY=1.
+        if !sent && let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
+            crate::shell::ready_in(state, i, "its first layer surface is in");
+        }
     }
 }
 

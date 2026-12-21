@@ -1,6 +1,7 @@
 // The desktop prototype's English strings (D75: strings live here, not in the components).
 export const strings = {
   desktop: "Desktop",
+  screen: "Screen",
   menuBar: "Menu Bar",
   dock: "Dock",
   taskbar: "Taskbar",
@@ -145,5 +146,18 @@ export const strings = {
     battery: "82%, 4:10 left",
     batteryTitle: "Battery",
     batterySettings: "Battery Settings…",
+  },
+  /** The now-playing indicator in the middle of the black bar (T313; nowPlaying.ts). */
+  nowPlaying: {
+    nowPlaying: "Now Playing",
+    playing: (title: string, artist: string) => `Now Playing: ${title}, ${artist}`,
+    paused: (title: string, artist: string) => `Paused: ${title}, ${artist}`,
+    artwork: (album: string) => `Artwork: ${album}`,
+    previous: "Previous",
+    next: "Next",
+    play: "Play",
+    pause: "Pause",
+    position: "Position",
+    from: (app: string) => `From ${app}`,
   },
 };

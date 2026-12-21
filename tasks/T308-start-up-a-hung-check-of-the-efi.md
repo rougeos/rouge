@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T13:26Z
+updated: 2026-12-21T14:56Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ What is wanted: a bound, so that a machine whose EFI partition cannot be checked
 
 ## Done when
 
-- [ ] A start with the partition's check made to hang reaches login within a stated time, on both architectures, as an integrity test
-- [ ] The start's time on a healthy disk is unchanged (S1's figures)
+- [x] A start with the partition's check made to hang reaches login within a stated time, on both architectures, as an integrity test
+- [x] The start's time on a healthy disk is unchanged (S1's figures)
 
 ## Log
 
@@ -49,3 +49,15 @@ What is wanted: a bound, so that a machine whose EFI partition cannot be checked
   - with the drop-in (given as a credential, standing in for the image's copy): S2 PASS (login 55 s, one start of the check, ENODEV in 5 ms), S3 PASS (login 14 s), S4 PASS (dirty bit removed, /boot mounted, marker kept)
   - Healthy start, 4 starts each, alternating, same VM: userspace without 3.66-4.13 s, with 3.70-3.97 s; login 15.2-16.2 s vs 15.2-15.7 s; the check itself 17-65 ms either way.
 - 2026-12-21T13:26Z Pushed base/esp-check: 8d4e440a (drop-in, element, tests S2/S3/S4, README), merge of main ee066b33, cc3a7fc4 (branch added to base.yml's push trigger, [integrity:boot] [lint]). Run 50810699013 started; waiting for it until about 15:20Z (usual length plus ten minutes).
+- 2026-12-21T14:08Z Run 50810699013 on cc3a7fc4 ([integrity:boot] [lint]): green, 41 min. Boot group on x86_64 with the image's own drop-in: S2 pass (login 55 s, check started once, critical line, ENODEV in 5 ms), S3 pass (login 14 s), S4 pass (dirty bit 01 before the reset, removed by the check, marker kept), S2-S4 took 114 s
+  - S1 userspace on this run 4.79, 3.63, 3.74, 3.58 s; on main's run 50781808702 5.76, 4.47, 4.48, 4.58 s (other runners; not slower)
+  - Full run pushed next (no word), for the merge.
+- 2026-12-21T14:09Z Full run 50818605622 on 5a8aa16d (no word) started; waiting for it until about 15:35Z. VM and scratch disks removed (build/esp-check now holds only logs and scripts).
+- 2026-12-21T14:55Z Full run 50818605622 on 5a8aa16d (no word): green, every job, 44.5 min (both images, both lints, all integrity groups, updates, accounts). Work done; the report goes to the coordinator.
+  - Open for the coordinator: bootc writes the ESP through its own unchecked mount even when the check did not succeed (switch, finalize, rollback all measured), so the bound gives a login but does not make updates refuse.
+- 2026-12-21T14:55Z checked: A start with the partition's check made to hang reaches login within a stated time, on both architectures, as an integrity test
+- 2026-12-21T14:55Z checked: The start's time on a healthy disk is unchanged (S1's figures)
+- 2026-12-21T14:56Z Coordinator: the agent's report, the drop-in, the element's line and the three tests read. Full run 50818605622 (5a8aa16d, no job named) green, every job, 44.5 min; S2, S3, S4 in its boot group.
+  - Merged to main with main's trigger line. 30 s stands as the limit: a check of this partition takes 17 to 65 ms, and the limit only decides how long a broken disk delays the login.
+  - The first Done-when item says both architectures as an integrity test: CI runs the integrity tests on x86_64 only; aarch64 was run by the agent in a VM with the same test. Accepted as that.
+  - The finding on the updater (it mounts the partition itself and writes to it after a failed check) goes to T265: our update command refuses when the partition's check did not succeed in this start

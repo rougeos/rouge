@@ -436,7 +436,24 @@ shares no build with the renderer.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
-    WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer. Then it sends `READY=1`.
+    WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
+    pieces from folders and `--shell`).
+  - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
+    `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
+    `graphical-session.target` start, and with it the units that open the session's first
+    windows. A window is placed against the layer surfaces' exclusive zones as they are when it
+    first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
+    listened, the play image's first two windows were placed before the strip had its zone and
+    sat partly behind it.
+  - A shell process is in when its first layer surface's first state is committed (its exclusive
+    zone then counts, before any buffer), or when it binds the painter's global (the painter has
+    no surface of its own). One that is left stopped (it asked not to be started again, or ended
+    too often) is no longer waited for. At the bound, a warning names each process still waited
+    for. A future piece that makes neither a layer surface nor binds the painter's global would
+    hold every session's start to the bound; it would need a key in its piece file that says
+    not to wait for it (there is none yet).
+  - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
+    and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
     the seat is released, and the Wayland socket, its lock and the control socket are removed.
@@ -755,6 +772,13 @@ menu bar's space is held through the restarts (a window maximized in the gap goe
 nothing moves when the bar is back) and released when the process is left stopped; a shell
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
+
+Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
+the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process
+that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
+`READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
+less and not much more, with a warning naming it; with no shell process, with only a painter, and
+with one left stopped (it exits 69), `READY=1` comes at once.
 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten

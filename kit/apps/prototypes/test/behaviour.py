@@ -2722,6 +2722,99 @@ def liquid():
         a.stop()
 
 
+def now_playing_checks(a):
+    """The now-playing indicator in the black bar (desktop/nowPlayingIndicator.tsx, T313), with the
+    settled motion (NOW_PLAYING_GROW, the owner, 2026-12-21: "Ok. Let's ship it in the canvas like
+    that."): the item is a button named with what is playing, centered in the bar; a press brings
+    the panel out (a group named Now Playing; the item, faded out, leaves the tree) to its place,
+    centered 8 pt under the 28 pt bar, 320 by 90; Next in the panel changes the track, and a quick
+    second Next ends on the track after it with only its title in the panel; the pointer leaving
+    lets it go back and the item returns, named with the last track; the pointer coming over the
+    item brings it out again, its shape starting as a pill around the item (the bar's height, 6 pt
+    each side) and coming to rest on its spring (0.3 s, a bounce of 0.15) with its last step under
+    half a point and nothing past it by more than one. The shape itself has no role, so it is read
+    in the drawn frames; the panel, which fills it at rest, is read in the tree."""
+    rest = [340, 36, 320, 90]
+    item = node(a, "np-item")
+    ib = item.get("bounds") or [0, 0, 0, 0]
+    check("np.item", item.get("role") == "button" and item.get("label") == "Now Playing: Salt and Cedar, The Long Field"
+          and abs(ib[0] + ib[2] / 2 - 500) < 1 and ib[1] >= 0 and ib[1] + ib[3] <= 28 and not node(a, "np-expanded-panel"),
+          [item.get("role"), item.get("label"), ib, bool(node(a, "np-expanded-panel"))])
+
+    # A press (a keyboard, a touch) brings it out.
+    a.inspect.act("np-item", "focus")
+    time.sleep(0.2)
+    key("space")
+    panel = wait_for(lambda: node(a, "np-expanded-panel"))
+    check("np.press-opens", bool(panel) and panel.get("role") == "group" and panel.get("label") == "Now Playing",
+          [panel and panel.get("role"), panel and panel.get("label")])
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    b = [round(v) for v in (bounds(a, "np-expanded-panel") or [0, 0, 0, 0])]
+    check("np.rest-place", b == rest, b)
+
+    # Next in the panel: the next track; two quick presses end on the one after, its title alone.
+    texts = lambda: [n.get("label") for n in walk(node(a, "np-expanded-panel") or {}) if n.get("label")]
+    click(a, "np-expanded-panel-next")
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    check("np.next", "Tidewater" in texts() and "Salt and Cedar" not in texts(), texts())
+    # The pointer is still over Next.
+    pointer("click")
+    time.sleep(0.05)
+    pointer("click")
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    now = texts()
+    check("np.quick-next-ends-on-the-last", "Orchard in March" in now and not any(t in now for t in ("Salt and Cedar", "Tidewater", "Night Ferry")), now)
+
+    # The pointer leaving: it goes back (90 ms, then its spring), and the item is back, named with
+    # the last track.
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + 500), int(o["y"] + 300))
+    gone = wait_for(lambda: not node(a, "np-expanded-panel"))
+    back = wait_for(lambda: (node(a, "np-item") or {}).get("label"))
+    check("np.leaves", bool(gone) and back == "Now Playing: Orchard in March, Juno Hale", [bool(gone), back])
+
+    # The pointer over the item, frame by frame: the shape starts as a pill around the item and
+    # comes to rest at the panel's place.
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    ib = node(a, "np-item").get("bounds") or [0, 0, 0, 0]
+    a.inspect.call("lists", record=True)
+    pointer("move", int(o["x"] + ib[0] + ib[2] / 2), int(o["y"] + ib[1] + ib[3] / 2))
+    time.sleep(0.9)
+    a.inspect.idle(5)
+    frames = [(f.get("at"), (f.get("nodes") or {}).get("np-expanded-shape")) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+    rects = [(t, n["rect"]) for t, n in frames if n and n.get("rect")]
+    first = rects[0][1] if rects else None
+    # The pill around the item: the Place that holds it is the item's width (its padding included).
+    want_w = ib[2] + 12
+    check("np.starts-as-a-pill-around-the-item", bool(first) and abs(first[2] - want_w) < 1.5 and abs(first[3] - 28) < 0.5 and abs(first[1]) < 0.5
+          and abs(first[0] + first[2] / 2 - 500) < 1, {"first": first, "item": ib, "want width": want_w})
+    last = rects[-1][1] if rects else None
+    steps = [max(abs(r1[i] - r0[i]) for i in range(4)) for (_, r0), (_, r1) in zip(rects, rects[1:])]
+    moving = [s for s in steps if s > 0.01]
+    past = max((r[2] - rest[2] for _, r in rects), default=0), max((r[3] - rest[3] for _, r in rects), default=0)
+    check("np.comes-to-rest", bool(last) and all(abs(last[i] - rest[i]) < 0.5 for i in range(4)) and len(moving) >= 4
+          and moving[-1] <= 0.5 and max(past) <= 1.0,
+          {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
+    pointer("move", int(o["x"] + 500), int(o["y"] + 300))
+    wait_for(lambda: not node(a, "np-expanded-panel"))
+
+
+def now_playing():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "nowPlaying.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "np-expanded-shape"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        now_playing_checks(a)
+    finally:
+        a.stop()
+
+
 def combined_checks(a):
     """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
     5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
@@ -2886,6 +2979,7 @@ def main():
     corners()
     overlay()
     liquid()
+    now_playing()
     app_grid()
     launcher()
     notifications()

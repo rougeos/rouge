@@ -5,7 +5,9 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:59Z
+updated: 2026-12-21T15:15Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,10 +22,31 @@ Before anything ships: a permissive source for the frequency list and the list o
 
 Later, each its own task: the mark and the bubble (a design round with the owner first), learned words and the switches (with the Settings app), macOS (Apple's correction).
 
+## Choice
+
+The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in?
+
+Shipped with the framework (about 1.4 MB):
+
+- Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike.
+- A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice.
+
+Test data only, never shipped (about 0.7 MB):
+
+- 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France.
+
+Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only.
+
+1. Yes to all three, with the notices as written
+2. Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only)
+3. Not yet: I want to read the notices and the licences first
+
+Lean: 1
+
 ## Done when
 
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
-- [ ] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
 
@@ -88,3 +111,37 @@ Later, each its own task: the mark and the bubble (a design round with the owner
   - The docs count needs the dictionary, so it is in the floors job, not the offline unit tests.
   - A correction takes 50 to 75 µs a word in a release build; a language loaded takes about 4 to 5 MB.
 - 2026-12-21T13:59Z Pushed kit/t343-autocorrect-rule at 39edec22 (the first push, 12f7a546, was replaced 3 minutes in by a tidy-up). Waiting for the run: arm64, x86_64, macOS, the painter's compositor and the new autocorrect floors job all run, since the branch changes Cargo.toml, the lock and the workflow.
+- 2026-12-21T14:27Z Run 50816744256 (39edec22): every job green but unit-pictures on both architectures, from one check. The canvas's examples test looks for the exact text 'cargo test -p kit-core -p kit-style-resolve -p kit-macros' in docs/ci.md, and I had put kit-autocorrect in the middle of it.
+  - The floors job passed in 57 s; cargo test of the crate (16 tests) and the hashes passed in the unit job.
+  - Fixed by putting the crate last in that command; pushed.
+- 2026-12-21T14:58Z Run 50822288846 on 3ce3864d: green, every job on arm64, x86_64 and macOS.
+  - autocorrect floors (arm64), 59 s: the four dictionaries fetched and matched; English 49.3% fixed, 98.6% right, 0.24 changes per 10,000; German 51.2%, 98.2%, 0.64; our docs 4.25 per 10,000. Same as in the build machine.
+  - The unit job: 16 tests of the crate and the data hashes passed.
+  - Stage 2 done on the branch; the fork patch is for the coordinator to read and push. Stage 3 waits for the coordinator's word.
+- 2026-12-21T14:58Z checked: The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- 2026-12-21T14:59Z Stage 2 read by the coordinator: head 3ce3864d, run 50822288846 green on arm64, x86_64 and macOS, with the floors job (English 49.3% of slips fixed, 98.6% of corrections right, 0.24 wrong changes per 10,000 words; German 51.2%, 98.2%, 0.64).
+  - The renderer patch (one added function that asks loaded dictionaries whether they accept words, never loading and never waiting) applies to the fork's head and matches its types; it is pushed with stage 3, which is the first thing to call it.
+  - Not landed: the branch holds the first files in the repository under a licence other than MIT, which is the owner's call (D122). The question is put to the owner with both notices.
+- 2026-12-21T14:59Z asked: The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in? Shipped with the framework (about 1.4 MB): - Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike. - A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice. Test data only, never shipped (about 0.7 MB): - 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France. Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only. (1: Yes to all three, with the notices as written; 2: Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only); 3: Not yet: I want to read the notices and the licences first)
+- 2026-12-21T15:00Z Stage 3 has the coordinator's word (2026-12-21 15:00): the fork patch is on patched as 87c72d6d (tag pin-2026-12-21k). Stage 3 on the same branch:
+  - first move kit's pin to 87c72d6d and the patch from proposed/ to its place, so that the first run compiles accepted_in on arm64, x86_64 and macOS;
+  - checks first and seen to fail; a canvas entry with a text area with autocorrect on and off, for the owner to type in;
+  - nothing lands until the owner answers on the non-MIT files.
+- 2026-12-21T15:05Z Stage 3, first push (53a5d41a, main merged in): kit's pin moved to 87c72d6d, the patch moved from proposed/ with its note, proving row and upstream row; the behaviour part autocorrect (second shard) written before the field corrects, expected to fail.
+  - Finding for the owner: 'teh ' is not corrected by the measured rule. 'teh' is among the Books list's top 300,000 known words, as are recieve, thier, beleive and goverment: the protection that keeps names and slang also keeps the most common typos. The checks use 'becasue' instead, and check that 'teh' is left alone. Done-when 3's example needs the owner's word on this.
+- 2026-12-21T15:06Z Finding by the agent, 2026-12-21: with the measured rule 'teh ' is not corrected, nor recieve, thier, beleive, goverment. Each is among the frequency list's 300,000 known words (common typos are frequent in print), and the rule never corrects a word the list knows, which is what protects names and slang.
+  - Slips that are less common are corrected: becasue, whcih, abotu, peopel, wierd, tommorow.
+  - The third Done-when item ('teh ' gives 'the ') does not hold with this rule. The coordinator asked for two variants to be measured on the same bench before the owner is asked: the protection lifted for a typed word the dictionary rejects when the candidate is far more frequent, and a short typo list of our own.
+- 2026-12-21T15:12Z Stage 3: the second fork patch is written, kit/patches/rune/proposed/edit-spelling-corrector.patch (not yet pushed on the branch).
+  - rune::edit::set_spelling_corrector: the edit model asks an installed corrector when a word ends (space, Return, closing punctuation; not an apostrophe), puts the answer in as its own undo step; never in a secure field, with several carets, in code, or during a composition.
+  - Backspace right after a correction gives the typed word back, keeping the space, and that word is not corrected again in that place.
+  - Applies with git apply --check on 87c72d6d and on the port's tip 43560130; cargo check -p rune-edit passes at 87c72d6d with it applied.
+  - Kit's side: kit-autocorrect gained correction_in (several languages: any dictionary that accepts the word keeps it; two rules that disagree correct nothing), with an offline test; 14 offline tests pass in the build machine.
+  - backend-rune's glue (src/autocorrect.rs) and the launcher's KIT_AUTOCORRECT_DIR are written; they need the edit patch in the pin to compile, so they wait for it.
+- 2026-12-21T15:15Z Measured variants A and B against the shipped rule on the same bench (coordinator's request; measurement only, no change to the rule).
+  - EN, wrong changes per 10,000 on news / web / wikipedia / tatoeba / our docs: shipped 0.41 / 1.47 / 0.65 / 0.22 / 4.25; A-1000 0.87 / 2.36 / 1.54 / 0.41 / 5.67; A-5000 1.58 / 3.14 / 2.41 / 0.52 / 11.46; A-20000 4.52 / 5.18 / 5.94 / 1.24 / 19.76; B-1000 0.73 / 2.29 / 1.43 / 0.34 / 5.12.
+  - Slips fixed: about 52% shipped, about 58% for every variant; precision falls from 98.1% to 97.0-97.5%.
+  - DE behaves the same way: news 0.74 shipped, 2.18 A-1000, 1.63 B-1000.
+  - Classics: the shipped rule fixes only definately. A-1000 and B-1000 add teh, thier, beleive, goverment, untill, adress and begining. seperate and occured need A-5000 or B-100. No variant fixes recieve (relieve is too close) or wich (with or which).
+  - The costs are words the dictionary does not know: wifi->wife, perf->per, musl->must, and in our docs renderer->rendered (264 times at A-5000). A-20000 also turns British spellings into American ones. The B lists also hold names and fragments (amd->and, couldn->could). They would need filtering before anyone could review them line by line.
+  - The scratch tool and the lists are in build/t343, untracked.
