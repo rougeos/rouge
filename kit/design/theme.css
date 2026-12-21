@@ -103,8 +103,7 @@
   --caret-width: 2px;
   --caret-radius: 1px;
   --caret-extent: 1;          /* the whole line box (T207); a smaller number is a share of it,
-                                 centred; 1.21em a height in em, centred; `font` hangs it from the
-                                 baseline, the font's ascender to descender (T048 to T207) */
+                                 centred; 1.21em a height in em, centred */
   --caret-on: 500ms;          /* solid */
   --caret-fade-out: 150ms;
   --caret-off: 200ms;         /* hidden */

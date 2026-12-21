@@ -17,9 +17,8 @@ pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
 }
 
 /// The core's caret as the renderer's caret style, for a field whose text is `t`: width, round
-/// ends, where it stands (a share of the line box, which the renderer centres it on: the whole
-/// box by the tokens; or, with `--caret-extent: font`, from the font's ascender to its
-/// descender, hung from the baseline the renderer draws the text on),
+/// ends, how tall it is (a share of the line box, which the renderer centres it on: the whole
+/// box by the tokens),
 /// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the system
 /// asks for no blinking or for reduced motion).
 pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
@@ -31,18 +30,12 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     // line (T181), is no longer asked for: the caret is the line box (T207). Over several lines
     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
     // to the text's edge, and only the shape's outer corners are rounded (T207).
-    let style = rune::CaretStyle::new()
+    rune::CaretStyle::new()
         .selection_one_shape()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
-    // The font the renderer draws `t` with: its ascender and descender per em.
-    let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
-    match around {
-        Some((above, below)) => style.baseline(above, below),
-        None => style,
-    }
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {

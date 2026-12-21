@@ -68,9 +68,10 @@ confirmed on screen); the values are AppKit's exact ones, so the cycle is 1.000 
 the caret is as tall as AppKit's at the same text size and stands where the line stands. The owner,
 after comparing our line heights with macOS's: "Could we match the macOS line heights at a same
 given font size?" and "ANd revert the carret/selection changes, so that they again match line
-height." The token is `--caret-extent: 1` (the whole line box); `font`, the caret hung from the
-baseline described below, still works and is no longer used. What follows in this section, down to
-"Selection", is the history of T048, when the caret was hung from the baseline on a taller line.
+height." The token is `--caret-extent: 1` (the whole line box). What follows in this section, down to
+"Selection", is the history of T048, when the caret was hung from the baseline on a taller line;
+that way of drawing it (`--caret-extent: font`, and the renderer's `CaretStyle::baseline` under
+it) was removed at the renderer's first rebase (T042), since nothing used it after T207.
 
 Measured on 2026-12-17 in the macOS test VM with `tests/bench/appkit/caret.swift` (a focused
 `NSTextField` per font and size, and `NSTextView`s; the insertion indicator's frame against the
@@ -96,14 +97,14 @@ whole points at every scale. In a text view whose paragraph line height is 18 (1
 15 above and 3 below: the extra height goes above. Our text area is compared with a text view at
 the font's own line height (13 above, 3 below).
 
-Kit draws it the same way (`--caret-extent: font`): the core holds the rule
+Kit drew it the same way from T048 to T207 (`--caret-extent: font`): the core holds the rule
 (`CaretExtent::around_baseline`), the backend gives it the ascender and descender of the font the
 renderer draws the field's text with (any size, Inter or Fira Code), and the renderer hangs the
 caret from the baseline its glyphs are drawn on (a change in our fork of it), each end
 rounded to a whole device pixel, so the gap between caret and text is the same at every display
 scale.
 
-The renderer's change: the caret's style may give its span as points above and below the baseline
+The renderer's change: the caret's style could give its span as points above and below the baseline
 (`CaretStyle::baseline`, kit/patches/rune/README.md, "Text caret: hung from the drawn baseline").
 The renderer takes the baseline of the caret's line, rounds it to the device pixel as it rounds
 the glyphs' baseline, and rounds each end of the caret to a whole device pixel from there. On an
