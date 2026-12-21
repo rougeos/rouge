@@ -23,8 +23,9 @@ sys.path.insert(0, HERE)
 from kitapp import App, find  # noqa: E402
 from behaviour import check, failures, walk  # noqa: E402
 
-# The controls of test/app/dialogs.tsx, by the suffix of their test ids.
-KINDS = ["button", "icon", "field", "select", "segments", "check", "radios", "switch", "slider", "area"]
+# The controls of test/app/dialogs.tsx, by the suffix of their test ids (a slider by its knob: the
+# slider's own box is not in the tree).
+KINDS = ["button", "icon", "field", "select", "segments", "check", "radios", "switch", "slider-knob", "area"]
 LONG_TITLE = "Move “Quarterly Report, Final Version, Reviewed by Finance and Legal.pdf” to the Trash?"
 
 

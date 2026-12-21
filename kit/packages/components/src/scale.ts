@@ -6,8 +6,10 @@
 // The metrics are applied as the element's own style (which wins over its classes).
 // test/checks.mjs measures every control's drawn height at every size against these tables, and
 // test/style-rules.test.mjs fails on a component that sets a control height of its own.
+//
+// A control given no size takes the size of where it is (`ControlSizeContext`): large in a
+// dialog, the window's toolbar size in a toolbar, regular in a popover and everywhere else.
 import { createContext, useContext } from "react";
-import { InToolbar } from "./toolbar-context.ts";
 
 export type ControlSize = "small" | "regular" | "large";
 export const CONTROL_SIZES: readonly ControlSize[] = ["small", "regular", "large"];
@@ -85,12 +87,19 @@ export const TOOLBAR_SIZE: ControlSize = "large";
  *  (`toolbarSize`, TOOLBAR_SIZE by default), which sizes its bar from it. */
 export const ToolbarSizeContext = createContext<ControlSize>(TOOLBAR_SIZE);
 
-/** A control's size: the one given, or the default for where it is (the window's toolbar size
- *  in a toolbar, DEFAULT_SIZE elsewhere). */
+/** The size of a control placed in a dialog when it is given none: large (the owner,
+ *  2026-12-21, T286: "in dialogs (not small popovers), let's use the large controls"). */
+export const DIALOG_SIZE: ControlSize = "large";
+
+/** The size a control takes here when it is given none. Set by Toolbar (the window's toolbar
+ *  size), Dialog (DIALOG_SIZE) and Popover (DEFAULT_SIZE, so a popover opened inside a dialog
+ *  keeps the regular size); DEFAULT_SIZE outside them. */
+export const ControlSizeContext = createContext<ControlSize>(DEFAULT_SIZE);
+
+/** A control's size: the one given, which always wins, or the size of where it is. */
 export function useControlSize(size?: ControlSize): ControlSize {
-  const inToolbar = useContext(InToolbar);
-  const toolbarSize = useContext(ToolbarSizeContext);
-  return size ?? (inToolbar ? toolbarSize : DEFAULT_SIZE);
+  const here = useContext(ControlSizeContext);
+  return size ?? here;
 }
 
 /** The metrics of a control of `size`. */
