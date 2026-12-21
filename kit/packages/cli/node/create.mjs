@@ -15,13 +15,13 @@
 // The app must be inside the framework's folder (kit/) for now: that is where its packages are
 // installed. The repository's own apps/ folder joins the same workspace in a later change
 // (kit/docs/making-an-app.md, "Where an app lives").
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appIdProblem, readDeclaration } from "./declaration.mjs";
 
 /** The framework's folder (kit/) and the template app in it. */
-export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+export const KIT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../.."));
 export const TEMPLATE = join(KIT, "apps", "template");
 
 /** What is not copied: what a build or an install makes. */
@@ -32,6 +32,18 @@ const TEXT = /\.(tsx?|mjs|css|json|py|md)$/;
 const NAME = /^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*$/;
 
 const posix = (p) => p.split(sep).join("/");
+
+/** A folder that does not exist yet, through the real path of its nearest existing parent (kit/
+ *  may be reached through a link, as in the build containers). */
+function realFolder(dir) {
+  const rest = [];
+  let at = dir;
+  while (!existsSync(at)) {
+    rest.unshift(basename(at));
+    at = dirname(at);
+  }
+  return join(realpathSync(at), ...rest);
+}
 
 /** The files of the template, relative to it, in a stable order. */
 function templateFiles(dir = TEMPLATE, out = []) {
@@ -66,8 +78,8 @@ function templateIdentifiers() {
  */
 export function createApp({ folder, id, name }) {
   if (!folder) throw new Error("name the folder to create: kit-react create <folder> --id <id> --name <Name>");
-  const dir = resolve(folder);
-  if (existsSync(dir)) throw new Error(`${folder} exists: an app is created in a new folder`);
+  if (existsSync(folder)) throw new Error(`${folder} exists: an app is created in a new folder`);
+  const dir = realFolder(resolve(folder));
   if (!dir.startsWith(KIT + sep) || dir === TEMPLATE || dir.startsWith(TEMPLATE + sep)) {
     throw new Error(`${folder} is not inside the framework's folder (${KIT}), where an app's packages are found for now (kit/docs/making-an-app.md)`);
   }
