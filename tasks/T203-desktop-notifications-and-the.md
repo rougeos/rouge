@@ -5,7 +5,9 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:32Z
+updated: 2026-12-21T07:35Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -22,36 +24,19 @@ Candidates with made-up notifications in the canvas, for the owner to choose; no
 
 ## Choice
 
-Where should notifications appear, and where are they kept?
+The column on black is on main, with your changes: real black and no boxes, each notice's close and actions as buttons under the pointer or the focus, Escape or a press on the desktop closes it, a softer end to the motion with the content revealed by a zoom and a fade.
 
-Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)':
+In your canvas: Prototypes / Desktop / "Desktop: notifications and controls on black (compare)".
 
-switches for the banner's place, the center, the close control and the time;
+One choice about the way in. The same column holds the Control Center at the top and the notifications under it. How is it opened?
 
-buttons post each kind of notice;
+If the look or the motion is still off, say what in your answer.
 
-the clock opens the center.
+1. Two ways in (as built): the clock opens it on the notifications, a Control Center icon before the clock opens it on the controls
+2. The clock alone opens it; no Control Center icon in the bar
+3. Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own
 
-Four more entries show every kind of banner, three at once, and the centers.
-
-The research is kit/design/notifications.md.
-
-Two uses of hover are proposed, each named there:
-
-the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it;
-
-the entry's switch shows the close control always visible instead.
-
-In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible.
-
-1. Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick)
-2. Top end, with the month and today's events in the clock's panel
-3. Top middle, as GNOME: banners under the clock, a middle panel with a calendar
-4. Bottom end, as Windows
-
-## Answer
-
-- 2026-12-21T03:59Z option 1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); I like the "on black" option. All controls show only on hover, but without dropdown like the macos notifications (too much clicks). For the "on black" exploration, a few tweaks: The zone to the right should have an actual black background. No need to keep the controls and notifications in grey boxes. That will let us use more of the space. Also, let's design better quick controls for action center. Let's maybe take some inspiration from Android for that. Also: the open/exit animation doesn't feel good. I want a softer end for the curve of the movement, and I want the control under to be revealed with a zoom + fade in. Also, let's have another agent work on standard animation curves that we can use throughout the system (and offer to apps) so that we stop re-inventing the wheel every time. Let's make sure to find reference and best practices online for this work.
+Lean: 1
 
 ## Done when
 
@@ -179,3 +164,9 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - Workflow run 50748400245 started by hand on 8b98456a (its head commit carries [skip ci]).
 - 2026-12-21T07:32Z Workflow run 50748400245 on 8b98456a (main merged, D212 conversion, Pressable isPressed) passed: build, macOS, unit-pictures, conformance, behaviour-1 and -2. Ready for the coordinator's review.
 - 2026-12-21T07:32Z On main as 933c831f (run 50748400245 read by the coordinator, 8 of 8; the framework changes and the two records D207 and D210 read). Next: the coordinator renders the entries from main and looks, then puts the choice of the way in (the clock alone, or the clock and a Control Center item) to the owner.
+- 2026-12-21T07:34Z Guard on onblack.edge-eases-into-rest (asked by the coordinator), branch kit/t203-guard off main at 43c27f36:
+  - The judgement is now edge_verdict(): a pair of steps whose frame intervals differ by more than half is not judged, and more than a third of such pairs after the peak makes it UNJUDGED; a rise between two evenly spaced frames still fails.
+  - Its own check, onblack.edge-judgement-itself, on made-up frames: a critically damped edge at an even 60 Hz passes, the same with one step 6 pt too long fails (292 to 604 pt/s on even frames), the same drawn at uneven times is UNJUDGED. Passed on the remote machine.
+  - The real frames' intervals are now printed with the speeds.
+  - Remote behaviour run and workflow run 50752325187 started.
+- 2026-12-21T07:35Z asked: The column on black is on main, with your changes: real black and no boxes, each notice's close and actions as buttons under the pointer or the focus, Escape or a press on the desktop closes it, a softer end to the motion with the content revealed by a zoom and a fade. In your canvas: Prototypes / Desktop / "Desktop: notifications and controls on black (compare)". One choice about the way in. The same column holds the Control Center at the top and the notifications under it. How is it opened? If the look or the motion is still off, say what in your answer. (1: Two ways in (as built): the clock opens it on the notifications, a Control Center icon before the clock opens it on the controls; 2: The clock alone opens it; no Control Center icon in the bar; 3: Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own)
