@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:57Z
+updated: 2026-12-21T12:04Z
 ---
 
 ## Goal
@@ -124,3 +124,6 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - C, second batch, on the remote: each of the four scroll bar patches fails its own scroll-bar checks, and the presence opt-in fails first-frame.entries (all 193 entries) and the settled.* checks.
   - The README's table now has no PENDING row.
   - The Part 1 branch merged main (pin d4eb1a3f) and runs all jobs; the a11y tree's walk now goes on past a method the application's root does not answer (seen on G).
+- 2026-12-21T12:04Z The port's first full compile: kit/t042-rebase builds on arm64 and x86_64 Linux (run 50794459437, tests running); the macOS compile fails on one missing feature name, fix ready. 40 of our commits ported in 38, 5 dropped, 2 partly given by upstream, 3 held, 1 parked.
+  - Ruled by the coordinator: the four unused features (web browser, web video, PDF preview, the JS bridge) are turned off; three others ride along with features we use. One remote slot for the size, time and memory measurement, only when nobody is queued.
+  - The Metal libraries (held patch): without regenerated libraries a changed shader is compiled at run time from the same translator (same picture, slower start; from upstream's source, not yet run). So the gate does not wait for them: the coordinator measures the start time on the Mac before and after, and the regeneration tool is written only if the cost is over about 100 ms. The renderer's own tests are not compiled for this, as everywhere.

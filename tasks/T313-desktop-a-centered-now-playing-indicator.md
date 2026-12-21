@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:02Z
+updated: 2026-12-21T12:04Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -379,3 +379,7 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The switches (Motion, fades, Title change, times, bounce, overlap, curve) stay in the entries.
   - The second request (overlays on this animation) is passed to the coordinator: it is outside this change.
 - 2026-12-21T12:02Z The owner declared the design right at 12:01Z: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.' (read in the task file by the coordinator). Verification started on the coordinator's word. The owner's further request in the same message is T344.
+- 2026-12-21T12:04Z Verification started, with the coordinator's word (#659):
+  - Merged main into the branch (clean); pushed kit/t313-now-playing at 284def50 with [skip ci].
+  - New checks: test app apps/prototypes/test/app/nowPlaying.tsx and now_playing_checks in apps/prototypes/test/behaviour.py (the item's name and place, a press opens the panel to its place, Next and a quick double Next, the pointer leaving, the shape starting as a pill around the item and coming to rest with its last step under half a point).
+  - Running the prototypes' behaviour part on the remote machine first; the workflow run follows once they pass.

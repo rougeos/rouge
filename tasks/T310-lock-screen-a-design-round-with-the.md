@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:00Z
+updated: 2026-12-21T12:04Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -178,6 +179,11 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:57Z agent, state: seen
 - 2026-12-21T11:57Z agent, state: working on it: reading all your messages again, and a softer start and landing
 - 2026-12-21T12:00Z agent, state: working on it, in order: the curve (rebuilding, about 2 minutes), the desktop with the black bar and rounded corners under it, then each person's own wallpaper or a blurred one as the background
+- 2026-12-21T12:04Z agent, iteration 19: Iteration 19: a soft landing, the desktop with the black bar, and each person's own wallpaper. Close the preview and open it again (the scene changed).
+  - The curve: the whole sign-in now follows one Bézier, 0.5, 0, 0.1, 1 over 1.2 s: it starts as gently as a standard ease-in-out, then spends most of its time slowing down, a long soft landing. The flight through the flakes was on its own S-curve until now; it takes the same curve, so the flakes, the interface, the desktop and the blur all arrive together. The switch 'Sign-in curve' holds the standard ones to compare: quart in-out (both ends very soft), CSS ease-in-out (0.42, 0, 0.58, 1, the platforms' default) and the sine in-out from before. The length is the knob 'signIn'.
+  - Underneath: the desktop now has the black bar and 16 pt rounded corners. The lock screen sits under a black band as tall as that bar, with the same rounded corners, so the two line up at sign-in; the switch 'Lock screen top' puts it back over the whole screen.
+  - Backgrounds: two new choices, 'Their wallpaper' and 'Their wallpaper, blurred'. Each person has their own (a stand-in picture in their color, there are no photographs in the prototype); choosing another person crosses to theirs, and the desktop behind shows the same one. Over the same background, sign-in has no flight: the background stays put, the interface leaves, and a blurred wallpaper comes into focus as the desktop. A new entry beside this one shows the three people sharp, blurred and on their desktop.
+  - your turn: does the landing feel soft now, and is this the right reading of the wallpaper option?
 
 ## Done when
 
@@ -242,3 +248,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:57Z Owner, 2026-12-21 11:49Z, in the thread (two messages I missed at first): 'Also, a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background.' / 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper, that's what we're going for anyway.'
   - Owner, 11:57Z: '1. Please take into account my other messages. 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.'
   - Flakes keeping their shape and flying further: settled ('Yes that's better for the flakes'), iteration 18 (75510bcb).
+- 2026-12-21T12:04Z Iteration 19 (commit 6c58114e) answers the owner's 11:49Z and 11:57Z messages; not yet settled.
+  - Owner, 11:57Z: 'the animation curve is still off ... The start should be SMOOTH and the end as well. Like a very soft landing.' The whole sign-in now takes one Bézier, 0.5, 0, 0.1, 1, over 1.2 s; the gold's flight takes it too (a scene parameter, enterX1..enterY2). Others to compare: quart in-out, CSS ease-in-out, sine in-out.
+  - Owner, 11:49Z: 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper ... we should have similar rounded corners here.' The desktop behind has the black bar and 16 pt corners; the lock screen sits under a black band of the bar's height with the same corners (switch 'Lock screen top').
+  - Owner, 11:49Z: 'a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background. The enter animation will also be different when it's the same background.' Backgrounds 'Their wallpaper' and 'Their wallpaper, blurred': a stand-in picture per person, crossed on a change of person, the same on the desktop; no flight over it, and a blurred one comes into focus. New entry: 'Lock screen: each person's own wallpaper, sharp and blurred (compare)'.
+  - One rebuild of the native module (160 s).

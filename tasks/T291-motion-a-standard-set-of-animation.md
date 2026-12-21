@@ -5,7 +5,8 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:02Z
+updated: 2026-12-21T12:04Z
+waiting: the owner
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
@@ -50,6 +51,17 @@ Lean: 1
 ## Answer
 
 - 2026-12-21T11:50Z wrote: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.
+
+## Thread
+
+- 2026-12-21T12:04Z agent, iteration 1: The preview is ready: press Open Preview on this task.
+  - Two entries, switched at the top: 'the standard set' plays seven real motions; 'the curves, plotted' draws them.
+  - The set menu (top left) picks A (springs, no bounce), B (curves on a duration scale), C (springs to move, curves to fade), today's values, or a reference (SwiftUI, Material, Fluent, Carbon).
+  - Tempo: quicker (x0.8), as proposed, calmer (x1.25). Slow motion (x5) to see the ends. Reduced motion shows what it becomes.
+  - Each motion has its own two buttons; press one again mid-way to see an interruption. All in / All out play them together. The card under the finger can be dragged and let go.
+  - Under each motion: its curve, when it is 90% there and at rest.
+  - Only change since you last saw it: the notes now wrap instead of running over each other.
+  - your turn: which set feels right, and what is off in any one motion (too slow, too fast, the end too soft or too abrupt)?
 
 ## Done when
 
@@ -114,3 +126,9 @@ Lean: 1
 - 2026-12-21T11:50Z answered: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.
 - 2026-12-21T12:02Z The owner answered the choice at 11:50Z: 'Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.' So the choice becomes a design round: a new agent sets up the preview on this task (branch kit/t291-round, the two compare entries) and posts iteration 1; the owner iterates in the thread. The decision is recorded when the owner says the set is right.
 - 2026-12-21T12:02Z preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
+- 2026-12-21T12:04Z started
+- 2026-12-21T12:04Z Design round set up, on the owner's answer of 11:50Z (a preview to iterate on):
+  - branch kit/t291-round from main (9eecab9f), in an agent's own worktree; nothing pushed;
+  - the preview names the entries 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)';
+  - the native module's inputs match the main checkout's; the first off-screen snapshot still compiled the workspace's own crates once (86 s) because it ran without KIT_ADDON_REUSE=1; later snapshots reuse it;
+  - pictured off-screen: the notes and readouts ran on one line over each other (text is one line by default since the entries landed); they wrap again (2e5a9ab1), nothing else changed.
