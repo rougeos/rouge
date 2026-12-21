@@ -202,7 +202,11 @@ shares no build with the renderer.
   carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size as its bounds, less the bar when it asked
   for a server frame. It gets the keyboard (unless a menu
-  or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
+  or a move holds the input), and is raised and focused on click: a press on an inactive window's
+  own surface is sent to its app first, while the window is still inactive, and the window comes
+  forward at that button's release; at once if the app answers the press with a popup grab, a move
+  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
+  the app's drag region and the Control-Command chord raise at the press. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
@@ -767,6 +771,12 @@ as placed; a configure sent, or held back, before the client acknowledges the fi
 it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
+
+Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
+app before the window's keyboard enter and activation, and nothing is raised while it is held; at
+the release the window is raised and activated; a press on the active window brings nothing else;
+a popup grab and a move with the first press's serial raise and activate at once; a drag with it
+leaves the window behind and inactive through the drop.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
