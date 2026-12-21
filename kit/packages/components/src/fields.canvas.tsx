@@ -236,6 +236,18 @@ const SpellingSwitch = tiwi.view`
   w-[260px]
 `;
 
+// The autocorrect entry's note: short lines that wrap inside the stage.
+const AutocorrectNote = tiwi(Column)`
+  w-[640px]
+  gap-1
+`;
+
+const NoteLine = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
 // The autocorrect entry's choice of the rule's form: three labels side by side.
 const VariantChoice = tiwi.view`
   w-[440px]
@@ -466,7 +478,15 @@ export const TextAutocorrect = entry("Text fields: autocorrect", () => {
   return (
     <Preview>
       <SpellingStack>
-        <GrowNote>Type in both: a slip, then a space or a punctuation mark (try "becasue ", "whcih ", "abotu ", "peopel "). The text area on the left corrects, as a text area does by default (D216, T343): a slip is corrected when its word ends, only when one correction is near certain. Backspace right after gives back what was typed, and that word is then left alone in that place; Undo takes the correction back too. The one on the right is set to check: it only marks. A word the dictionary knows and a name are left alone. Which misspellings common in print are corrected is for you to choose, with the control: as measured leaves them all ("teh", "thier", "untill", "goverment" stay); common slips also corrects those that swap two letters or double or undouble one ("teh", "thier", "beleive", "untill", "adress", "begining", but not "goverment"); common typos corrects any of them whose word is among the thousand most frequent ("goverment" too), and with them some words people type on purpose ("wifi" becomes "wife", "util" becomes "until"). None corrects "recieve" or "wich". On our OS the rule asks the framework's checker which words it accepts; on this Mac the dictionary is stood in for by the English word list, which refuses some real words a dictionary knows, so it may correct a little more than our OS would. Outside this entry nothing is corrected on a Mac today: the system's own correction there is not built yet (D216 names it).</GrowNote>
+        <AutocorrectNote>
+          <NoteLine>Type a slip, then a space, in both: becasue, whcih, abotu.</NoteLine>
+          <NoteLine>The left one corrects (a text area's default, D216), only when one fix is near certain; Backspace or Undo right after gives back what you typed. The right one only marks.</NoteLine>
+          <NoteLine>As Measured: misspellings common in print stay (teh, untill).</NoteLine>
+          <NoteLine>Common Slips Too: also swapped or doubled letters (teh → the, untill → until).</NoteLine>
+          <NoteLine>Common Typos Too: also any slip into the thousand commonest words (goverment → government), even on purpose (wifi → wife).</NoteLine>
+          <NoteLine>On this Mac the English word list stands in for the dictionary, so it may correct a little more than our OS.</NoteLine>
+          <NoteLine>Outside this entry nothing is corrected on a Mac yet: the system's own correction is not built (D216).</NoteLine>
+        </AutocorrectNote>
         <VariantChoice><SegmentedControl label="Corrects" options={AUTOCORRECT_VARIANTS} value={k.variant} size="small" testID="autocorrect-variant" onChange={(v) => setKnobs({ variant: v })} /></VariantChoice>
         <SpellingRow>
           <SpellingCell>
