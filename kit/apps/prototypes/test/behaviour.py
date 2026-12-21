@@ -2726,36 +2726,39 @@ def now_playing_checks(a):
     """The now-playing indicator in the black bar (desktop/nowPlayingIndicator.tsx, T313), with the
     settled motion (NOW_PLAYING_GROW, the owner, 2026-12-21: "Ok. Let's ship it in the canvas like
     that."): the item is a button named with what is playing, centered in the bar; a press brings
-    the panel out (a group named Now Playing, the item marked expanded) to its place, centered 8 pt
-    under the 28 pt bar, 320 by 90; Next in the panel changes the track, and a quick second Next
-    ends on the track after it with only its title in the panel; the pointer leaving lets it go
-    back; the pointer coming over the item brings it out again, its shape starting as a pill
-    around the item (the bar's height, 6 pt each side) and coming to rest on its spring (0.3 s, a
-    bounce of 0.15) with its last step under half a point and nothing past it by more than one."""
+    the panel out (a group named Now Playing; the item, faded out, leaves the tree) to its place,
+    centered 8 pt under the 28 pt bar, 320 by 90; Next in the panel changes the track, and a quick
+    second Next ends on the track after it with only its title in the panel; the pointer leaving
+    lets it go back and the item returns, named with the last track; the pointer coming over the
+    item brings it out again, its shape starting as a pill around the item (the bar's height, 6 pt
+    each side) and coming to rest on its spring (0.3 s, a bounce of 0.15) with its last step under
+    half a point and nothing past it by more than one. The shape itself has no role, so it is read
+    in the drawn frames; the panel, which fills it at rest, is read in the tree."""
     rest = [340, 36, 320, 90]
     item = node(a, "np-item")
     ib = item.get("bounds") or [0, 0, 0, 0]
     check("np.item", item.get("role") == "button" and item.get("label") == "Now Playing: Salt and Cedar, The Long Field"
-          and abs(ib[0] + ib[2] / 2 - 500) < 1 and ib[1] >= 0 and ib[1] + ib[3] <= 28 and not node(a, "np-expanded-shape"),
-          [item.get("role"), item.get("label"), ib, bool(node(a, "np-expanded-shape"))])
+          and abs(ib[0] + ib[2] / 2 - 500) < 1 and ib[1] >= 0 and ib[1] + ib[3] <= 28 and not node(a, "np-expanded-panel"),
+          [item.get("role"), item.get("label"), ib, bool(node(a, "np-expanded-panel"))])
 
     # A press (a keyboard, a touch) brings it out.
     a.inspect.act("np-item", "focus")
     time.sleep(0.2)
     key("space")
     panel = wait_for(lambda: node(a, "np-expanded-panel"))
-    check("np.press-opens", bool(panel) and panel.get("role") == "group" and panel.get("label") == "Now Playing"
-          and "expanded" in (node(a, "np-item").get("states") or []),
-          [panel and panel.get("role"), panel and panel.get("label"), node(a, "np-item").get("states")])
+    check("np.press-opens", bool(panel) and panel.get("role") == "group" and panel.get("label") == "Now Playing",
+          [panel and panel.get("role"), panel and panel.get("label")])
     a.inspect.idle(5)
     time.sleep(0.6)
-    b = [round(v) for v in (bounds(a, "np-expanded-shape") or [0, 0, 0, 0])]
+    b = [round(v) for v in (bounds(a, "np-expanded-panel") or [0, 0, 0, 0])]
     check("np.rest-place", b == rest, b)
 
     # Next in the panel: the next track; two quick presses end on the one after, its title alone.
-    texts = lambda: [n.get("label") for n in walk(node(a, "np-expanded-panel")) if n.get("label")]
+    texts = lambda: [n.get("label") for n in walk(node(a, "np-expanded-panel") or {}) if n.get("label")]
     click(a, "np-expanded-panel-next")
-    check("np.next", wait_for(lambda: node(a, "np-item").get("label") == "Now Playing: Tidewater, The Long Field"), node(a, "np-item").get("label"))
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    check("np.next", "Tidewater" in texts() and "Salt and Cedar" not in texts(), texts())
     # The pointer is still over Next.
     pointer("click")
     time.sleep(0.05)
@@ -2763,14 +2766,15 @@ def now_playing_checks(a):
     a.inspect.idle(5)
     time.sleep(0.6)
     now = texts()
-    check("np.quick-next-ends-on-the-last", node(a, "np-item").get("label") == "Now Playing: Orchard in March, Juno Hale"
-          and "Orchard in March" in now and not any(t in now for t in ("Salt and Cedar", "Tidewater", "Night Ferry")),
-          [node(a, "np-item").get("label"), now])
+    check("np.quick-next-ends-on-the-last", "Orchard in March" in now and not any(t in now for t in ("Salt and Cedar", "Tidewater", "Night Ferry")), now)
 
-    # The pointer leaving: it goes back (90 ms, then its spring).
+    # The pointer leaving: it goes back (90 ms, then its spring), and the item is back, named with
+    # the last track.
     o = window_rect(a.p.pid)
     pointer("move", int(o["x"] + 500), int(o["y"] + 300))
-    check("np.leaves", wait_for(lambda: not node(a, "np-expanded-shape")), bool(node(a, "np-expanded-shape")))
+    gone = wait_for(lambda: not node(a, "np-expanded-panel"))
+    back = wait_for(lambda: (node(a, "np-item") or {}).get("label"))
+    check("np.leaves", bool(gone) and back == "Now Playing: Orchard in March, Juno Hale", [bool(gone), back])
 
     # The pointer over the item, frame by frame: the shape starts as a pill around the item and
     # comes to rest at the panel's place.
@@ -2796,7 +2800,7 @@ def now_playing_checks(a):
           and moving[-1] <= 0.5 and max(past) <= 1.0,
           {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
     pointer("move", int(o["x"] + 500), int(o["y"] + 300))
-    wait_for(lambda: not node(a, "np-expanded-shape"))
+    wait_for(lambda: not node(a, "np-expanded-panel"))
 
 
 def now_playing():
