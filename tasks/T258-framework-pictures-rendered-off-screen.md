@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:04Z
+updated: 2026-12-21T05:55Z
 ---
 
 ## Goal
@@ -176,3 +176,8 @@ Nothing of the renderer or of the protocol in what the app writes.
   - the patches README keeps both notes;
   - behaviour parts and shard 2 keep shape plus main's animated-number and dialogs (shards.py check: 26 parts in 2 shards).
   - Pushed; reading the run.
+- 2026-12-21T05:31Z Shape: run 50732326188 on the first merge (59c6fdd1) passed every job, arm64, x86_64 and the macOS compile. Merged origin/main again for the fullscreen work (54089050): main's pin kept, behaviour lists keep shape plus main's motion-set (shards.py check: 27 parts in 2 shards). Pushed; reading the run.
+- 2026-12-21T05:55Z Shape: limit (c), the search field's hole, looked at.
+  - The hole was already the field's own rectangle: the test id is on the field itself, and nothing around it takes presses. The field was 452 points wide because the check's test window gave it the bar's free space; the toolbar's canvas and the apps give it 180.
+  - So no change in how a hole is taken. The check's app (appWindow.tsx) now gives its search field 180 points, as an app does, and shape.py checks that the field's hole is no wider and that the bar between the title and the field is in the region (search-room). On the earlier run's numbers (452 wide, about 70 points of room) that check fails.
+  - Second merge of origin/main for the fullscreen work (4cbf5bf0), then this (c1366db9). Run 50738227845 in progress.

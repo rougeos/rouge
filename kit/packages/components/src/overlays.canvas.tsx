@@ -9,9 +9,9 @@ import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Button } from "./button.tsx";
 import { IconButton } from "./iconButton.tsx";
-import { pressable } from "./pressable.ts";
+import { usePressable } from "./usePressable.ts";
 import { ContextMenu } from "./contextMenu.tsx";
-import { Menu, type MenuTriggerProps } from "./menu.tsx";
+import { Menu } from "./menu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { MenuBar } from "./menuBar.tsx";
 import { Select } from "./select.tsx";
@@ -20,7 +20,7 @@ import { Popover } from "./popover.tsx";
 import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Checkbox } from "./checkbox.tsx";
-import { Preview, useForced } from "./preview.tsx";
+import { Preview } from "./preview.tsx";
 
 
 //
@@ -129,7 +129,6 @@ interface StageProps {
 
 interface BarTitleButtonProps {
   readonly label: string;
-  readonly t: MenuTriggerProps;
 }
 
 interface DialogDemoProps {
@@ -311,8 +310,9 @@ const Stage: FC<StageProps> = props => {
 };
 
 const BarTitleButton: FC<BarTitleButtonProps> = props => {
-  const { label, t } = props;
-  return <BarTitle {...pressable({ ...t, label }, useForced(undefined))}><Text>{label}</Text></BarTitle>;
+  const { label } = props;
+  const host = usePressable({ label });
+  return <BarTitle {...host}><Text>{label}</Text></BarTitle>;
 };
 
 const PopoverDemo: FC = () => {
@@ -376,7 +376,7 @@ export const MenuEntryOpen = entry("Menu", () => (
     <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
-        trigger={(t) => <Button {...t}>File</Button>} />
+        trigger={<Button>File</Button>} />
     </Line4>
     <MenuRoom />
   </Stage>
@@ -387,7 +387,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     <Note>{SUBMENU_NOTE}</Note>
     <Line4>
       <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="arrange"
-        trigger={(t) => <Button {...t}>Arrange</Button>} />
+        trigger={<Button>Arrange</Button>} />
     </Line4>
     <SubmenuRoom />
   </Stage>
@@ -398,7 +398,7 @@ export const MenuBarOpen = entry("Menu bar", () => (
     <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. A menu can also be used in one gesture, as on a Mac: press a title, drag into its menu with the button held (onto another title, that title's menu opens in its place), and release on an item to choose it; a release on the menu but on no item, back on a title, or after a click leaves the menu open; anywhere else it closes. To try: press File, drag to Close, release; then press, drag across to View, release on As Icons.</Note>
     <BarRow role="group" aria-label="Menu Bar">
       <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
-        title={(m, t) => <BarTitleButton label={m.title} t={t} />} />
+        title={(m) => <BarTitleButton label={m.title} />} />
     </BarRow>
     <BarRoom />
   </Stage>

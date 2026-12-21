@@ -40,75 +40,76 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 18. Values come before handlers, general before specific; call sites follow the interface's order with `key` first. [component-style](component-style.md#props)
 19. `undefined`, not `null`, for an absent value. [component-style](component-style.md#props)
 20. A starting value the component then keeps is `default…`; a starting boolean is `isInitially…`. [component-style](component-style.md#props)
-21. No spreading of props (the two exceptions in component-style are open with the owner). **(check)** [component-style](component-style.md#props)
-22. A wrapper names its own props and maps them; it does not re-export the wrapped component's. [component-style](component-style.md#props)
+21. No spreading of props; the one exception is a library control's own element taking what `usePressable` returned. **(check)** [component-style](component-style.md#props)
+22. What a parent gives a pressable control (a menu's trigger, a menu bar's title) goes through `PressableContext`; a trigger is one pressable control given as an element; an app's own pressable element starts from `Pressable`. [component-style](component-style.md#props)
+23. A wrapper names its own props and maps them; it does not re-export the wrapped component's. [component-style](component-style.md#props)
 
 ## Style
 
-23. Every element's look is a named Tiwi component in the Style section; no class strings in JSX, `className` only for one adjustment on another module's component. **(check)** [component-style](component-style.md#style)
-24. One utility a line in a template; variants last, as `$` props whose keys are style words. **(check)** [component-style](component-style.md#style)
-25. An arranging element starts from `Row` or `Column`. [component-style](component-style.md#style)
-26. Inline `style` only for values computed at run time; no style piece exported. [component-style](component-style.md#style)
-27. Classes say start and end, never left and right. **(check, in the components)** [style README](../packages/style/README.md) and [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
-28. Every color, layer and duration is a token; fills, lines and text are black or white at an opacity, never a fixed gray. [design](../design/README.md#principles-we-can-infer)
-29. Every rounded shape sets `corner-continuous`, true circles aside. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-30. Controls take their height, radius, text and padding from the one control scale. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-31. Letter spacing is never set and text is never upper-cased; figures are tabular only in columns of numbers. [tokens](../design/tokens.md#scale), [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+24. Every element's look is a named Tiwi component in the Style section; no class strings in JSX, `className` only for one adjustment on another module's component. **(check)** [component-style](component-style.md#style)
+25. One utility a line in a template; variants last, as `$` props whose keys are style words. **(check)** [component-style](component-style.md#style)
+26. An arranging element starts from `Row` or `Column`. [component-style](component-style.md#style)
+27. Inline `style` only for values computed at run time; no style piece exported. [component-style](component-style.md#style)
+28. Classes say start and end, never left and right. **(check, in the components)** [style README](../packages/style/README.md) and [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
+29. Every color, layer and duration is a token; fills, lines and text are black or white at an opacity, never a fixed gray. [design](../design/README.md#principles-we-can-infer)
+30. Every rounded shape sets `corner-continuous`, true circles aside. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+31. Controls take their height, radius, text and padding from the one control scale. **(check, in the components)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+32. Letter spacing is never set and text is never upper-cased; figures are tabular only in columns of numbers. [tokens](../design/tokens.md#scale), [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 
 ## Behavior
 
-32. It behaves as the classic macOS interface guidelines say (before Liquid Glass): usability before effect. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-33. No control and no row changes under the pointer; nothing appears only on hover. **(check)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-34. A press changes the fill (and the ink where the design says so), never the size or the place, and is not animated. [components README](../packages/components/README.md#states)
-35. Nothing animates in or out: an element, a list row, an overlay is whole in its first frame. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [overlays](overlays.md#no-motion), [lists](lists.md#motion)
-36. Focus uses the one ring, from the keyboard only (text inputs aside); only a list, a table or a sidebar turns it off. **(check, in the components, but for "the keyboard only")** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-37. Tab reaches every control but the window controls and a field's accessories. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-38. The cursor is the arrow everywhere but in text fields (and a link's hand). [tokens](../design/tokens.md#cursor-selection-and-focus)
-39. An icon-only control has a label, its accessible name and its tooltip; an icon is otherwise decorative. [design](../design/README.md#principles-we-can-infer), [components](../design/components.md#03-icon)
-40. A dialog is modal and controlled, traps focus, and puts Cancel before OK; an overlay never closes itself. [components](../design/components.md#13-dialog), [overlays](overlays.md#what-the-components-need)
-41. A switch applies at once; a checkbox is in a form that is submitted. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+33. It behaves as the classic macOS interface guidelines say (before Liquid Glass): usability before effect. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+34. No control and no row changes under the pointer; nothing appears only on hover. **(check)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+35. A press changes the fill (and the ink where the design says so), never the size or the place, and is not animated. [components README](../packages/components/README.md#states)
+36. Nothing animates in or out: an element, a list row, an overlay is whole in its first frame. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [overlays](overlays.md#no-motion), [lists](lists.md#motion)
+37. Focus uses the one ring, from the keyboard only (text inputs aside); only a list, a table or a sidebar turns it off. **(check, in the components, but for "the keyboard only")** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+38. Tab reaches every control but the window controls and a field's accessories. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
+39. The cursor is the arrow everywhere but in text fields (and a link's hand). [tokens](../design/tokens.md#cursor-selection-and-focus)
+40. An icon-only control has a label, its accessible name and its tooltip; an icon is otherwise decorative. [design](../design/README.md#principles-we-can-infer), [components](../design/components.md#03-icon)
+41. A dialog is modal and controlled, traps focus, and puts Cancel before OK; an overlay never closes itself. [components](../design/components.md#13-dialog), [overlays](overlays.md#what-the-components-need)
+42. A switch applies at once; a checkbox is in a form that is submitted. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 
 ## Text
 
-42. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components)
-43. Buttons and settings are in title case; a button's label is one line and may truncate, never wrap. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [components](../design/components.md#2-button)
-44. Text in the chrome is not selectable unless the design opts it in. [components](../design/components.md#02-text)
+43. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components)
+44. Buttons and settings are in title case; a button's label is one line and may truncate, never wrap. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [components](../design/components.md#2-button)
+45. Text in the chrome is not selectable unless the design opts it in. [components](../design/components.md#02-text)
 
 ## App logic
 
-45. Everything that reaches outside the screen (data, writes, commands' effects, operations in flight) is in a controller hook declared with `controller()`. [app-structure](app-structure.md#the-rule)
-46. The component calls its controller directly; the controller is not a prop. [app-structure](app-structure.md#the-rule)
-47. A controller returns one `…Controller` object of values then handlers, with no JSX and no words. [app-structure](app-structure.md#the-rule)
-48. A controller is `export const useName = controller(function useName(…) { … })`, alone in `useName.ts` beside its component. **(check)** [app-structure](app-structure.md#naming-and-files)
-49. UI state (selection, typing, open, filter, layout, wording) is in the component, not the controller. [app-structure](app-structure.md#what-goes-where)
-50. A new app component does not import `@rouge-kit/live-query`. [app-structure](app-structure.md#how-it-meets-the-other-rules)
-51. A writer that changes something outside comes from the app's root, so the canvas cannot write. [app-structure](app-structure.md#how-fakes-are-supplied)
-52. A long or user-data list is a `TemplateList` (from `List`, `Table` or `Sidebar` where they fit); its data is there before it mounts, with no placeholder rows, and changes in one update. [lists](lists.md#choosing-a-list), [lists](lists.md#no-asynchronous-loading-the-rule-for-apps)
-53. A scrolling element sets a scroll-bar inset only for corners a frame draws round it. [scrolling](scrolling.md#insets)
+46. Everything that reaches outside the screen (data, writes, commands' effects, operations in flight) is in a controller hook declared with `controller()`. [app-structure](app-structure.md#the-rule)
+47. The component calls its controller directly; the controller is not a prop. [app-structure](app-structure.md#the-rule)
+48. A controller returns one `…Controller` object of values then handlers, with no JSX and no words. [app-structure](app-structure.md#the-rule)
+49. A controller is `export const useName = controller(function useName(…) { … })`, alone in `useName.ts` beside its component. **(check)** [app-structure](app-structure.md#naming-and-files)
+50. UI state (selection, typing, open, filter, layout, wording) is in the component, not the controller. [app-structure](app-structure.md#what-goes-where)
+51. A new app component does not import `@rouge-kit/live-query`. [app-structure](app-structure.md#how-it-meets-the-other-rules)
+52. A writer that changes something outside comes from the app's root, so the canvas cannot write. [app-structure](app-structure.md#how-fakes-are-supplied)
+53. A long or user-data list is a `TemplateList` (from `List`, `Table` or `Sidebar` where they fit); its data is there before it mounts, with no placeholder rows, and changes in one update. [lists](lists.md#choosing-a-list), [lists](lists.md#no-asynchronous-loading-the-rule-for-apps)
+54. A scrolling element sets a scroll-bar inset only for corners a frame draws round it. [scrolling](scrolling.md#insets)
 
 ## Commands
 
-54. A command's id is lower case, dotted, of two parts or more, with a title. [commands](commands.md#what-a-developer-writes-tsx)
-55. Every command has a shortcut entry, `"none"` for one with an input. [commands](commands.md#what-a-developer-writes-tsx)
-56. A command that cannot run is drawn disabled, never hidden. [commands](commands.md#resolution)
-57. A control of the app's own reads a command through `useCommand`. [commands](commands.md#controls-and-menus)
+55. A command's id is lower case, dotted, of two parts or more, with a title. [commands](commands.md#what-a-developer-writes-tsx)
+56. Every command has a shortcut entry, `"none"` for one with an input. [commands](commands.md#what-a-developer-writes-tsx)
+57. A command that cannot run is drawn disabled, never hidden. [commands](commands.md#resolution)
+58. A control of the app's own reads a command through `useCommand`. [commands](commands.md#controls-and-menus)
 
 ## Canvas entries
 
-58. Every component has entries for each variant, size and state, in light and dark, in a `*.canvas.tsx` beside it. [components README](../packages/components/README.md)
-59. An entry is in the first top-level group that fits, as `Group/Subgroup`; a component's subgroup is named after it; fixtures for checks are in Lab and `hidden`. [canvas](../apps/canvas/README.md#where-an-entry-goes)
-60. Titles are in sentence case; "(compare)" only while the owner's question is open. [canvas](../apps/canvas/README.md#where-an-entry-goes)
-61. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
-62. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
-63. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
+59. Every component has entries for each variant, size and state, in light and dark, in a `*.canvas.tsx` beside it. [components README](../packages/components/README.md)
+60. An entry is in the first top-level group that fits, as `Group/Subgroup`; a component's subgroup is named after it; fixtures for checks are in Lab and `hidden`. [canvas](../apps/canvas/README.md#where-an-entry-goes)
+61. Titles are in sentence case; "(compare)" only while the owner's question is open. [canvas](../apps/canvas/README.md#where-an-entry-goes)
+62. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
+63. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
+64. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
 
 ## What the checks cover
 
 - `packages/components/test/component-structure.test.mjs` (`component-structure.mjs` states each
-  rule exactly) answers lines 7, 8, 10, 17 (props only), 21, 23, 24 and 48 for every `.tsx` file
+  rule exactly) answers lines 7, 8, 10, 17 (props only), 21, 24, 25 and 49 for every `.tsx` file
   and every controller of `kit/`, its measured exceptions named in the file.
-- `packages/components/test/style-rules.test.mjs` answers 27, 29, 30, 36 (the one ring, and no
-  ring turned off outside the lists) and 42 for the library's components, and 33 for the
+- `packages/components/test/style-rules.test.mjs` answers 28, 30, 31, 37 (the one ring, and no
+  ring turned off outside the lists) and 43 for the library's components, and 34 for the
   components and the apps.
 - `packages/components/test/spelling.test.mjs` answers 6 for exported names.
 - The style compiler fails the build on a class it cannot draw exactly, a class with no effect,

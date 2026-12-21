@@ -24,6 +24,13 @@
 #                  its element, its files, our cargo-vendor source plugin,
 #                  the source aliases and the freedesktop-sdk hash; like
 #                  Node, not the rest of os/
+#   KIT_TOOLS_KEY  the framework's build tools (kit/tools/*.bst, T257: the
+#                  parser's binding, esbuild, the npm packages as text): their
+#                  elements and files, the cargo-vendor plugin, the plugin
+#                  junctions, the aliases and the freedesktop-sdk hash. Its
+#                  prefix, own-ARCH-kitbuild-, does not begin like the
+#                  module's (own-ARCH-kit-), so a restore or a prune of one
+#                  never takes the other
 #   VARIANT_KERNEL_KEY  with VARIANT (not generic): the hardware variant's
 #                  kernel, keyed on what KERNEL_KEY reads and the variant's
 #                  two folders (os/docs/hardware-variant.md). Its prefix,
@@ -69,6 +76,7 @@ echo "FDSDK_KEY=fdsdk-${arch}-${f}"
 echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
 echo "NODE_KEY=own-${arch}-node-$({ git ls-files -s os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 echo "KIT_KEY=own-${arch}-kit-$({ git ls-files -s os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ git ls-files -s os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 if [ "${variant}" != generic ]; then
   [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }
   echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "os/elements/variants/${variant}" "os/files/variants/${variant}")"

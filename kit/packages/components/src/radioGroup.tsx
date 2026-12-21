@@ -8,7 +8,7 @@
 // A row is the pressable (its label is part of the target), so it is a group and the circle
 // inside it shows the row's press (`group-active:`).
 import { tiwi } from "@rouge-kit/style";
-import { pressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
@@ -122,11 +122,14 @@ export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
   const size = useControlSize(sizeGiven);
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
 
+  // A group is not one control: what a parent gives a pressable reaches none of its options.
   return (
     <Layout role="radiogroup" aria-label={label} focusGroup focusFollows testID={testID}>
-      {options.map((o) => (
-        <RadioRow key={o.value} option={o} isChecked={selected === o.value} isDisabled={isDisabled || o.isDisabled} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
-      ))}
+      <PressableContext.Provider value={undefined}>
+        {options.map((o) => (
+          <RadioRow key={o.value} option={o} isChecked={selected === o.value} isDisabled={isDisabled || o.isDisabled} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+        ))}
+      </PressableContext.Provider>
     </Layout>
   );
 }
@@ -134,6 +137,7 @@ export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
 function RadioRow<V extends string>(props: RadioRowProps<V>) {
   const { option, isChecked, isDisabled, size, force, testID, onPick } = props;
   const forced = useForced(force);
+  const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
   // One line sits where a control's label does (centred in the row's height, moved by `lower`);
@@ -141,7 +145,7 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
   const pad = (m.height - m.line) / 2;
 
   return (
-    <OptionRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...pressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={isChecked}>
+    <OptionRow style={{ min_h: m.height, radius: m.radius, size: m.text, lh: m.line, gap: m.gap }} {...host} forceState={undefined} aria-checked={isChecked}>
       <CircleLine style={{ h: m.height }} role="none">
         <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
           {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}

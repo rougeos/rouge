@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:23Z
+updated: 2026-12-21T05:58Z
 ---
 
 ## Goal
@@ -32,3 +32,12 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T04:12Z assigned: coordinator
 - 2026-12-21T05:23Z started
 - 2026-12-21T05:23Z assigned: display scale agent
+- 2026-12-21T05:50Z Stage 1 under way on kit/t292-scale (from main at 54089050).
+  - Found: --scale already existed, but no surface was ever told its scale: wl_compositor was offered at version 5 (no preferred_buffer_scale), the fractional scale was sent once, the headless damage tracker kept the start scale, and nothing could change the scale at run time.
+  - Written: src/scale.rs (the default from the panel's density, D208, scale 1 when the size is missing or absurd; set_scale at run time), --scale auto, --physical-size WxH, --internal, control requests scale and set_scale, wl_compositor v6, the upscale filter (nearest at whole scales, linear otherwise).
+  - Checks: a new step, scales, in test/headless-check.py, with new probe modes (whole, fractional, pattern, scale-told, redraw, layer-size) and the test painter's --line. All pass on the remote build machine for both renderers; next, the same checks against the compositor at 54089050.
+- 2026-12-21T05:58Z Stage 1 checks against the compositor at main's 54089050 (new probe and painter, old src), remote build machine: 36 of the step's checks fail there (both renderers).
+  - Fail at head: the scale and set_scale requests; the default from the density; a client told its preferred buffer scale (none was ever sent) and its buffer shown one for one; a client drawing at 1 enlarged as sharp 2x2 blocks (pixman blurred it; GLES already sharp); the frame's 1 pt line as 2 pixels (pixman blurred it; GLES passed); every live-change check.
+  - Already passed at head (kept as coverage): a fractional-scale client one for one at a start scale of 2, the pointer at 2, a layer configured in points at 2, the fresh starts.
+  - With the change: all pass, both renderers. Added after: what a client may send about scale (undivided buffer, buffer scale 0 or below, viewport 2e9, empty, negative), through changes to 0.25 and 8: the compositor stays up.
+  - Pushed as 1def0bfb; the desktop workflow run is 50739138876.

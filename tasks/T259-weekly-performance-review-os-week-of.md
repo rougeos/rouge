@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T05:15Z
+updated: 2026-12-21T05:49Z
 ---
 
 ## Goal
@@ -82,3 +82,7 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
   - today it opens en_US only.
   - So whatever is cut keeps /usr/share/hunspell, its links and en_US at least
 - 2026-12-21T05:15Z Coordinator: the fallback restore-key (00511e19) is seen working: on the desktop's branch, run 50729951239, the aarch64 image job passed 33 minutes after the push with the branch's own module rebuilt cold, against 112 minutes of freedesktop-sdk compiles in the run before it. Left for this review: bound the entry's growth, narrow the other names, and a way to read a running Build step
+- 2026-12-21T05:49Z Coordinator: a fourth cause of red runs that is not our code, found on the desktop's branch run 50729951239: a test job died in 15 s, before any test, because apt-get update exits 100 when packages.microsoft.com (a source the runner image lists, and from which we install nothing) answers 403
+  - fixed: os/tools/ci-apt-update sets aside every package source that is not Ubuntu's and tries three times; used by the OS workflows and ci-prepare; tried in an Ubuntu 24.04 container with a broken extra source
+  - the desktop's and the framework's workflows have the same line (desktop.yml, kit.yml): told their coordinator
+  - main is serial: one merge, one run of about 40 minutes, and six branches are heading for it. Branches each green on their own are landed together in one push from now on, and split only if that run fails

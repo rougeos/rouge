@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:20Z
+updated: 2026-12-21T05:28Z
 ---
 
 ## Goal
@@ -150,3 +150,14 @@ Lean: 1
   - Other toolkits' apps (GTK, Qt, Electron) cannot be told to wait: there, every click acts, whatever we choose. The full table: desktop/compositor/docs/proposals/first-click.md, section 10.
   - (1: As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward; 2: Every click acts, in every app (Windows, GNOME, and what we have today); 3: Only the window's buttons and toolbar act; a click in the content only brings the window forward (my earlier recommendation); 4: The first click never acts, it only brings the window forward (classic Mac OS))
 - 2026-12-21T05:20Z answered: option 1 (As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward); Ok for this. But I guess then that means some of it will be in framework (text and destructive button) and some will be up to the apps (terminal/browser).
+- 2026-12-21T05:27Z D213 drafted and the build plan written; pushed on kit/t275-macos at df21ad96 (docs only, [skip ci], main merged).
+  - D213 checked free on main and on t161-pressable (D212), t203-notifications (D207, D210) and kit-build-tools (D211).
+  - The record: decisions/D213-the-first-click-acts-as-macos-does-today.md, with its rows in decisions/README.md and specs/open-questions.md.
+  - The proposal's status line, sections 1, 8 and 9 now say what was chosen; section 11 is the plan, in stages.
+  - Compositor: C1 the press before the activation, the window forward at the release (none for a drag); C2 close and minimize behind; C3 scrolling as today; C4 Command alone acts behind, Control-Command keeps the move and the way out of fullscreen; C5 later, Command's meaning for our apps behind a window.
+  - Framework: F1 the activating mark on a press (waits on C1 on Linux; on macOS a patch to the fork's windowing layer); F2 text keeps caret, selection and focus, a selection is kept where macOS collapses it; F3 a destructive button waits (after T161).
+  - Apps: A1 the web view drops the activating press; A2 a terminal of ours drops it in one line.
+  - Spec lines for other specs are proposed in the report, not edited.
+- 2026-12-21T05:28Z D213 and the staged build plan (section 11 of the proposal) are on main, read by the coordinator: the record gives the owner's words, says the owner gave no reason beyond choosing after the trial, and marks the side rules as the coordinator's proposal that the owner did not change.
+  - The plan: the compositor sends the press before activating the window (C1), the framework marks that press as activating (F1), text ignores it (F2), a destructive button waits (F3), the web view drops it (A1); close and minimize behind (C2), Command behind (C4).
+  - Placed in the desktop plan after the first image to play with (T299).

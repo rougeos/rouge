@@ -1,25 +1,14 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
-import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC, type ReactNode } from "react";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
+import { PressableContext } from "./usePressable.ts";
 
 //
 // Props.
 //
-
-/** What a menu's trigger (or a menu bar's title) is given: spread on a pressable control. Its
- *  names are those of the pressable control's props (pressable.ts, PressableProps). */
-export interface MenuTriggerProps {
-  readonly isOpen: boolean;
-  readonly popup: "menu";
-  readonly testID: string;
-  readonly onPress: () => void;
-  /** Opens the menu on the press and follows the held pointer into it (useHold). */
-  readonly onTrack: (e: TrackEvent) => void;
-}
 
 export interface MenuProps {
   /** The popup's accessible name (usually the trigger's). */
@@ -32,8 +21,10 @@ export interface MenuProps {
   /** Previews only: open, with this item's submenu showing. */
   readonly defaultSubmenu?: string;
   readonly testID?: string;
-  /** The trigger: given the props that open the menu, it renders a button with them. */
-  readonly trigger: (props: MenuTriggerProps) => ReactNode;
+  /** The trigger: a pressable control (a Button, an IconButton, or a control that calls
+   *  usePressable), which takes the press that opens the menu, its open state and its key from
+   *  the menu by itself (PressableContext). */
+  readonly trigger: ReactNode;
   readonly onAction: (value: string) => void;
 }
 
@@ -61,7 +52,9 @@ export const Menu: FC<MenuProps> = props => {
   return (
     <>
       <TriggerBox ref={box} measure role="none">
-        {trigger({ onPress: () => { if (!hold.isOurs()) setIsOpen(true); }, onTrack: hold.onTrack, isOpen, popup: "menu", testID: key })}
+        <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, onPress: () => { if (!hold.isOurs()) setIsOpen(true); }, onTrack: hold.onTrack }}>
+          {trigger}
+        </PressableContext.Provider>
       </TriggerBox>
       {isOpen ? (
         <MenuList

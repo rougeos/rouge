@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:20Z
+updated: 2026-12-21T05:49Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 
 - 2026-12-21T04:30Z assigned: coordinator
 - 2026-12-21T05:20Z Add to this task: rebalance the shards. Since the motion part landed (T291), the second behaviour shard takes about 19 minutes against 12 for conformance, so it sets the length of every run (measured on run 50731240791). A third shard, or parts moved, so that no job is longer than conformance.
+- 2026-12-21T05:49Z Add to this task, from the base system's coordinator (2026-12-21): desktop.yml line 43 and kit.yml line 260 run a bare apt-get update, which fails a job when any source the runner image lists answers badly (it failed one of the image branch's jobs today on a 403). Its os/tools/ci-apt-update (sets aside every source that is not Ubuntu's, three tries) lands with its next push to main; call it in place of those lines.

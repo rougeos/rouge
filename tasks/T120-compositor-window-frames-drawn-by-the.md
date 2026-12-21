@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:25Z
+updated: 2026-12-21T05:59Z
 ---
 
 ## Goal
@@ -256,3 +256,11 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - The spinner is the system's ring-and-arc, one turn over 960 ms, about 116 phases stepped by frame time, a 4 MiB cap for the set.
   - The bounds: bar ends 256x320, middle 1024x320, title 5120x320, button 256, corner mask 256; the shadow is asked at a capped density of at most 1024 px.
   - The hairline: proposed as a whole ring outside, in the shadow piece, with an edge bit for server frames only.
+- 2026-12-21T05:29Z The window modes and the way out of fullscreen are on main (54089050, T263). Left on this task: what minimize does before a dock exists (with the owner), the real painter on the image (T258, then T299).
+- 2026-12-21T05:34Z The compositor agent's next work, on kit/t120-d202: the D202 queue (the modifier drag out of user-facing text; the not-answering look with move-from-anywhere; minimize drawn disabled; the hung-client drag-region check), before T303 and before the first-click stages, because it is what the owner sees on the first image (T299). Files split with the display scale agent (T292) by agentcom.
+- 2026-12-21T05:35Z D202 point 1, on kit/t120-d202: the modifier drag is out of the compositor README's description (a window is moved from its frame and its declared drag region, with no chord). It is described once, in a developer note, as the interim way to reach the take-out.
+- 2026-12-21T05:59Z D202 point 2 on kit/t120-d202: a window whose app is not answering.
+  - Checks first: a new step, stuck, with 12 checks. 9 failed on the compositor before the change; the other 3 guard behavior that already held. Committed as their own commit, with the painter protocol's new spinner kind and the test painter.
+  - The change: a black layer at 35% over the content, with the corners darkened too; a server frame's bar stays live. The ring-and-arc spinner turns from the painter's sheet of 116 phases (under 4 MiB), or shows a still ring drawn in code. A press anywhere in the window moves it (when maximized, it is taken out; when fullscreen, nothing happens). The pointer and scrolling reach nobody; keys still queue to the app.
+  - Measured on pixman with one window spinning: 0.10 ms a frame (median), so the rate is not cut.
+  - Pixman full suite: 0 failed. GLES suite running.

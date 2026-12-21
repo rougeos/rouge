@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:23Z
+updated: 2026-12-21T05:56Z
 ---
 
 ## Goal
@@ -88,3 +88,7 @@ What is missing:
   - Native build measured on the laptop: a worktree's first build after the main checkout's took 202 s (the workspace's own crates; nice 15). A clone of the shared target's release folder (18 GB, about 15,800 files) takes 6 s and no space.
 - 2026-12-21T05:23Z checked: A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
 - 2026-12-21T05:23Z checked: One command opens a preview canvas from an agent's worktree on a named entry, and closes it
+- 2026-12-21T05:56Z Parts (a) to (e) pushed on kit/t295-design-loop (head 4c2cdc6c). Run 50734850294 passed on f068dd48 (arm64: build, unit and pictures, conformance, both behaviour shards); 4c2cdc6c only moves two canvas entries onto Row and Column and keeps the Tasks app's environment out of the preview window.
+  - Reported to the coordinator: the commands, the measurements, and that bringing the open window forward does not work on macOS 27.
+  - Also reported: land the tools/task commit first, because main's validate rejects the preview field; and that a target folder per worktree is worth it only for a branch that changed Rust.
+  - Waiting on the coordinator's own trial on the lock screen's branch.
