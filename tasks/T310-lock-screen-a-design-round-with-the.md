@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:10Z
+updated: 2026-12-21T11:14Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -108,6 +109,28 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:09Z agent, state: seen
 - 2026-12-21T11:10Z agent, state: working on it: the laptop/desktop switch where you can see it, and pulling main's new animated text
 - 2026-12-21T11:10Z agent, state: main merged (the new animated text came with Rust changes): rebuilding the native module, a few minutes; I'll say when to close and reopen the preview
+- 2026-12-21T11:14Z agent, iteration 14: Close the preview and open it again (main's new animated text came with Rust changes; the module is rebuilt, so it opens at once)
+  - the laptop/desktop choice is now a switch beside the screen, Machine: Laptop / Desktop (it was a knob in the knob panel, which you could not see)
+  - signing in: the whole screen, not only the flakes, now grows (to 1.1) and blurs (to 8 pt) as it fades, and the desktop comes in from the same blur to sharp as it settles. Knobs zoom (none, 1.05, 1.1, 1.2, 1.4) and blur (none, 4, 8, 12, 20 pt); hold at lets you stop it at a moment; reduced motion keeps the plain fade
+  - your turn: the sign-in zoom and blur, and the Machine switch
+- 2026-12-21T11:14Z agent: The GNOME login and lock screen review (gnome-shell's main branch, read file by file). What they handle that our design does not, most important first:
+  - 1. Sign-in that asks more than one password: codes, a password that has expired and must be changed now, the questions in sequence with a Back button.
+  - 2. Messages from the system shown as text (account locked, expired, attempts left), each kept up long enough to read.
+  - 3. An account with no password: ours could never get in (an empty field does nothing).
+  - 4. The sign-in service failing: an 'Authentication error' state.
+  - 5. Escape during the check cancels it and counts as a failure, so it cannot be used to dodge the limit.
+  - 6. Left unattended for 2 minutes, the screen drops back and throws away a half-typed password.
+  - 7. After too many failures: our 60 s lockout carries over when another person is chosen; per person or per machine is not decided.
+  - 8. Other ways in: fingerprint ('or place finger on reader'), smartcard, a code from a phone.
+  - 9. A fuller accessibility menu: high contrast, zoom, large text, screen reader, screen keyboard, sticky/slow/bounce keys.
+  - 10. Locking itself: a dim first, a grace period, locking before sleep. We only designed the leaving.
+  - 11. Wi-Fi on the lock screen: a network that needs a password asks for it there; ours lists unknown networks with no way to join.
+  - 12. Power menu rules: Restart and Shut Down hidden when others are signed in or when not allowed; a warning about unsaved work.
+  - 13. Several screens: the scene on each, the field on the main one.
+  - 14. A 'Switch user' policy (allowed or not); a hidden people list with a 'Not listed?' name field (for the sign-in screen).
+  - 15. Smaller: long names, show/hide the password, the clipboard cleared on lock, typing before the screen is ready kept, right-to-left.
+  - What we do that they do not: a countdown lockout, 'Signed in' as text, Left/Right between people, the person named in the field's accessible name, a background that stills on battery.
+  - your turn: which of these to design now (I'd suggest 2, 3, 6 and 7 for this round, as states in the entry), and which to leave for later
 
 ## Done when
 
@@ -154,3 +177,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - 'Signed in' sliding: the line under the field re-centered as its text left; made as wide as the field. Iteration 12 (b970e409).
   - '+n' as a ringed circle the size of a picture: iteration 12 (b82cbcd9).
   - Desktop bar (no battery, a plain wired icon): iteration 13 (c1252f75).
+- 2026-12-21T11:14Z Owner, 2026-12-21 11:09Z, in the thread: 'I don't see the laptop/desktop choice? Also, I think a new version of the animatedtext component was shipped on main, can you pull it?'
+  - The choice was a knob; now a Machine switch beside the screen. Main merged (f6685701), the module rebuilt in the worktree (178 s).
+  - Sign-in zoom and blur (11:04Z remark): the whole screen grows to 1.1 and blurs to 8 pt as it fades; the desktop comes in from the same blur. Iteration 14 (d5b1b60d).
+  - GNOME login/lock screen review posted in the thread: 15 cases ranked; asked which to design now.

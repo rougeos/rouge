@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:10Z
+updated: 2026-12-21T11:16Z
 ---
 
 ## Goal
@@ -36,3 +36,7 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
   - shortcut.send-tooltip (Send Answer, Ctrl+Enter), shortcut.sent-from-field-once
   - shortcut.not-from-new-task, shortcut.thread-field-unchanged, shortcut.sent-reply-once
   - Next: mutant runs, to see each check fail without the part it guards.
+- 2026-12-21T11:16Z Mutant runs on the remote machine (the code changed in the run's container only):
+  - Without the field's onSubmit: shortcut.sent-from-field-once fails, nothing is sent. So a multi-line field keeps Command-Return whether or not it submits, and the window's command never sees a press made in the field: one press, one send.
+  - With the command never enabled: shortcut.sent-from-option fails.
+  - The New Task check pressed the key in a multi-line field, which keeps it, so it could not fail; it now presses it from the dialog's Area menu (7ec92fc7). Rerunning with the dialog not modal, and comparing the Tasks canvas pictures with main's.

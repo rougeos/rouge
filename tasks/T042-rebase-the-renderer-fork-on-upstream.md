@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:06Z
+updated: 2026-12-21T11:17Z
 ---
 
 ## Goal
@@ -77,3 +77,17 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - New check on kit/t042-patch-checks: a11y.tree-unchanged in the conformance group assistive (the AT-SPI tree of the demo's basics tab against a stored one), asked by the coordinator; the stored tree is being recorded on the remote.
   - Proposed for the board: the upstream Wayland dead-display fix (f61b535cf4) backported to today's base as kit/patches/rune/proposed/wayland-dead-display.patch (the renderer's test files left out).
 - 2026-12-21T11:06Z Waiting: the remote machine's two slots are taken (probe C's ablations, about 30 minutes, and another task's job). The recording of the stored accessibility tree has been queued there since 10:53. Probe runs A and B are in their test jobs on the workflow.
+- 2026-12-21T11:13Z port: state at fork tip b3806dcfa2 (branch patched-2026-12-21, pushed).
+  - Ported: 23 of the 43 patches on 3c837460 (24 commits; one is a fix-up of the presence blur for upstream's transition cache). Ported by hand where upstream moved the code: presence opt-in, Space press, pointer place, caret cycle and baseline, CPU layer blur and blur keep, continuous corners.
+  - Dropped: a1be6a52 (any-thread flag; upstream never reads it on Linux).
+  - Held: 5c1ddd2d, the Metal libraries, cannot be regenerated here; macOS compiles the WGSL at run time (metal-wgsl-compiler), to be checked on a Mac. The accesskit pair, d68e238b and bb1be371, waits on the drop measurement.
+  - Still to port: 94b58ee9, 752c5e70, 64c5dbfc and 30d8d9a9, the scroll family of 12 (78297903 and 6b310427 are drop candidates), then c1e61dbb last.
+  - Nothing stuck so far. Space press note: upstream added an opt-in Space-release activation that also reports the press; ours is kept because it presses on key-down.
+  - Compile against kit: a remote run on the tip from before the presence fix-up stopped at one rune-el error (sized_blur in the transition cache), now fixed; the next run is queued.
+- 2026-12-21T11:16Z port: 752c5e70 (backdrop blur through fading layers, about 800 lines in rune-render) is parked, not ported: upstream split rune-render into rune-render-core and rune-render-fx, and the patch wires into both (14 conflicts, items now across a crate boundary). Nothing of kit's Linux checks or interfaces depends on it (only a doc line in El); it is proven by hand on macOS only. Proposal: port it as its own step once the rest compiles, checked in the macOS VM. Its diff is kept under the gitignored build folder.
+- 2026-12-21T11:17Z Probe C (remote, kit-side ablations), first batch: every ablation fails its checks.
+  - Physics preset (1a2b6c35, c10f12dc, 6e3aa6d1) off: 38 of 103 scroll checks fail (scroll.replay.*, scroll.mac-list.*, scroll.launch.default, scroll.lift.stays, pan.free).
+  - 6e3aa6d1's parts: cubic glide, rubber length, release average and the 20,000 pt/s limit each fail scroll.mac-list.* (flick, pull, past-the-limit).
+  - d210d68b off: pan.list-diagonal.locked and .free. 65f15ce8's minimum lift off: scroll.lift.stays. 5132c7ee off: pan.free-curve*, pan.live.free, pan.margin-diagonal. 97a83b24 off: bounce.always, bounce.always.lists.
+  - Baseline at the pin: 102 PASS, one KNOWN (T098).
+  - Second batch started: the four scroll bar patches and presence opt-in.

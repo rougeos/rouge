@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:13Z
+updated: 2026-12-21T11:16Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -111,6 +111,20 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:12Z agent, state: seen
 - 2026-12-21T11:12Z agent: working on it: back to showing the new song at once under the notch; the bar's items come back at the end of the panel's way back
 - 2026-12-21T11:13Z owner: Also, in addition to just slide down, I think the pill could scale up during entrance.
+- 2026-12-21T11:13Z owner: The text with the times (left and right) are too close to the sides of the pill.
+- 2026-12-21T11:14Z agent, iteration 8: Iteration 8, after your sixth note (commit 89eca1a2, no rebuild).
+  - Notch:
+  - Back to showing the new song at once: the two steps are gone. The pill comes out with the new artwork, title and level, as in iteration 6.
+  - Hover panel's way back, bar and notch:
+  - The items in the bar now come back on the trailing edge, as they leave on the leading edge of the way out.
+  - The panel goes back in 0.32 s. The items wait 0.12 s, then come up and in with a blur over the last 0.2 s, so they are back as the black meets the bar.
+  - The stills entry shows it held at 50% of the way back: the panel's content gone, the item only starting to come back.
+  - your turn: do the items now come back at the right moment?
+- 2026-12-21T11:15Z owner: Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island.
+- 2026-12-21T11:15Z agent, state: seen
+- 2026-12-21T11:16Z agent: working on it: the item in the bar grows into the panel, its content blur-cross-fading into the panel's
+- 2026-12-21T11:16Z owner: Also, the space of the notch itself should count as hover (the real notch doesn't affect the software space here).
+- 2026-12-21T11:16Z owner: Oh I guess that's already the case.
 
 ## Done when
 
@@ -177,3 +191,9 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:12Z Owner, 2026-12-21 11:12Z, in the thread:
   - "The two step notch thing looks glitchy. Let's go back to just showing the new song."
   - "For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit."
+- 2026-12-21T11:14Z Iteration 8 (89eca1a2, local):
+  - notch back to showing the new song at once (the two-step switch removed)
+  - the bar's items come back over the last 0.2 s of the panel's 0.32 s way back
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:16Z Owner, 2026-12-21 11:15Z, in the thread:
+  - "Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island."

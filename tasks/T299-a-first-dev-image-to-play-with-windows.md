@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
+updated: 2026-12-21T11:15Z
 ---
 
 ## Goal
@@ -163,3 +163,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T10:35Z G7's new check written (local commit, not pushed): a Messages window asking 980x1400 on the 1280x800 screen must be listed within 60 s shorter than 1400, its top at 0 or below it and its bottom at or above the strip's top line, read from G7-play.png; picture G7-fitted.
   - The strip's top read by the same scan on the saved G7-play.png and G7-opened.png: row 767 of 800 (strip 38,38,38, its line 60,60,60).
   - On G7-opened.png Messages reaches row 800, so at 54089050 this check fails; it is meant for the compositor at main's head.
+- 2026-12-21T11:14Z Base run 50780190681 green (46.9 min; G7 seven of seven). The pin push is held for the shadow fix (T329, pushed, runs in progress): the first image the owner meets should have window shadows. By-hand VM checks on the green image go ahead meanwhile.
+- 2026-12-21T11:15Z Run 50780190681 (base/kit-play at cfa11d38): green, every job, accounts O included, 46.9 min. G7 passed its seven checks.
+  - Image jobs with the play set and the painter cached: x86_64 21.4 min, aarch64 19.9. The cold run (50766574972) was 50.6 and 32.4, of which node-host at the new pin 18m08s and 13m16s; launcher, play and painter 4 to 8 s each.
+  - TEST image against main's run 50771433539: +1.85 MB x86_64, +1.94 MB aarch64 (uncompressed tar). Product images the same size to the byte.
+  - The report os-coordinator asked for (#430) is sent: the opener's launch line, the failing-unit case, absence by name and by file, the costs, the pictures.
+  - The pin push is held for T329's shadow fix, by the kit coordinator's ruling.
