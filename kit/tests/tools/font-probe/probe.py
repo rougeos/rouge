@@ -37,14 +37,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-LINES = json.load(open(os.path.join(HERE, "lines.json"), encoding="utf-8"))
+PROBE = json.load(open(os.path.join(HERE, "lines.json"), encoding="utf-8"))
+LINES, FORMS = PROBE["lines"], PROBE["forms"]
 WEIGHTS = (400, 500, 600)
 # The language the renderer shapes and falls back in for each line when the app sets none
 # (rune-text fonts/language.rs: of_text).
 LANG = {"ja": "ja", "zh-hans": "zh-CN", "zh-hant": "zh-CN", "ko": "ko"}
 # Characters no font is asked for (joiners, variation selectors): left out of the coverage query.
 NO_FONT = {0x200D, 0xFE0E, 0xFE0F}
-SIZE = "880x1060"
+SIZE = "900x1200"
 FAMILIES_SORTED = 4
 
 
@@ -115,6 +116,27 @@ class App:
             self.p.kill()
             self.p.wait()
         self.err.close()
+
+
+def han_forms(drawn):
+    """Which language's forms the Han line with no language is drawn in: the first three
+    characters of each fp-forms line (the same three, at the same place) compared pixel for
+    pixel with the line that has none."""
+    if "fp-forms-none" not in drawn:
+        return "Han forms: not drawn\n"
+    w, h, bpp, rows = drawn["fp-forms-none"]
+    x0, x1 = w, -1
+    for r in rows:
+        xs = [x for x in range(w) if r[x * bpp:x * bpp + bpp] != rows[0][:bpp]]
+        if xs:
+            x0, x1 = min(x0, xs[0]), max(x1, xs[-1])
+    def part(pic):
+        return b"".join(r[x0 * bpp:(x1 + 1) * bpp] for r in pic[3])
+    none = part(drawn["fp-forms-none"])
+    same = [f["key"] for f in FORMS[1:] if f"fp-forms-{f['key']}" in drawn and part(drawn[f"fp-forms-{f['key']}"]) == none]
+    other = [f["key"] for f in FORMS[1:] if f"fp-forms-{f['key']}" in drawn and f["key"] not in same]
+    return (f"Han with no language ({FORMS[0]['text']}): drawn in the forms of {', '.join(same) or 'none of ' + ', '.join(other)}"
+            f"{'; unlike ' + ', '.join(other) if same and other else ''} (the same characters beside kana, bopomofo, Hangul)\n")
 
 
 def find(node, id):
@@ -373,7 +395,7 @@ def main():
     try:
         first.ready()
         first.call("snapshot", path=os.path.join(out, "page.png"))
-        drawn = pictures(first, ids + [f"fp-mixed-{w}" for w in WEIGHTS], lines_dir)
+        drawn = pictures(first, ids + [f"fp-mixed-{w}" for w in WEIGHTS] + [f"fp-forms-{f['key']}" for f in FORMS], lines_dir)
     finally:
         first.stop()
     drawn_ink = {id: ink(p) for id, p in drawn.items()}
@@ -434,6 +456,7 @@ def main():
             rows.append((l["name"], str(w), drawn_in, how,
                          os.path.basename(face["file"]) + (f"#{face['index']}" if face["index"] else ""),
                          said[l["key"]]["first"].split("\t")[0], l["intended"], is_intended))
+    forms = han_forms(drawn)
     head = ("line", "weight", "drawn in", "how sure", "file", "fontconfig's first", "intended", "as intended")
     widths = [max(len(r[i]) for r in rows + [head]) for i in range(len(head))]
     text = "\n".join("  ".join(c.ljust(widths[i]) for i, c in enumerate(r)) for r in [head] + rows)
@@ -442,6 +465,7 @@ def main():
     for l in LINES:
         s = said[l["key"]]
         text += f"fontconfig, {l['key']} ({s['pattern'][:60]}...): {s['first']}; sorted: {', '.join(s['sorted'][:6])}\n"
+    text += forms
     open(os.path.join(out, "report.txt"), "w").write(text)
     json.dump({"rows": report, "faces_tried": len(candidates)}, open(os.path.join(out, "report.json"), "w"), indent=1)
     print(text, flush=True)

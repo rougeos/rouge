@@ -8,10 +8,13 @@
 //                      candidate is the interface font).
 //   fp-mixed-<weight>  Latin and Hebrew in one line, the case seen drawn bold (T042): for the
 //                      picture only.
+//   fp-forms-<key>     the same three Han characters, alone and then with a character that gives
+//                      the line a language (kana, bopomofo, Hangul): which regional forms Han is
+//                      drawn in when no language is known.
 import type { FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import LINES from "../../../../tests/tools/font-probe/lines.json";
+import PROBE from "../../../../tests/tools/font-probe/lines.json";
 
 //
 // Types.
@@ -75,7 +78,7 @@ const Sample = tiwi.text`
 
 const App: FC = () => (
   <Page>
-    {LINES.flatMap(line => WEIGHTS.map(([weight, value]) => (
+    {PROBE.lines.flatMap(line => WEIGHTS.map(([weight, value]) => (
       <Line key={`${line.key}-${value}`}>
         <Label>{`${line.name} ${value}`}</Label>
         <Sample $weight={weight} testID={`fp-${line.key}-${value}`}>{line.text}</Sample>
@@ -85,6 +88,12 @@ const App: FC = () => (
       <Line key={`mixed-${value}`}>
         <Label>{`Latin and Hebrew ${value}`}</Label>
         <Sample $weight={weight} testID={`fp-mixed-${value}`}>{"Title כותרת ארוכה"}</Sample>
+      </Line>
+    ))}
+    {PROBE.forms.map(form => (
+      <Line key={`forms-${form.key}`}>
+        <Label>{`Han, ${form.name}`}</Label>
+        <Sample $weight="normal" testID={`fp-forms-${form.key}`}>{form.text}</Sample>
       </Line>
     ))}
   </Page>
