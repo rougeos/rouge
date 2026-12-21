@@ -256,6 +256,12 @@ python3 -I "${here}/initramfs-check" \
   --modules-dep "${root}/usr/lib/modules/${kver}/modules.dep" \
   "${work}/out/${kver}.efi" \
   || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }
+# 4c. A hardware variant's boot pieces on the EFI partition (T261): the
+#     manifest and its files, checked as the machine's own copy of
+#     rouge-esp-pieces will read them; each piece goes into the summary.
+pieces=$(python3 -I "${here}/../files/bootc/rouge-esp-pieces" check "${root}") \
+  || { echo "seal-image: the image's boot pieces are refused" >&2; exit 1; }
+if [ -n "${pieces}" ]; then echo "${pieces}"; fi
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
 if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
 
@@ -329,6 +335,8 @@ if [ -n "${out}" ]; then
     echo "initramfs_sha256=$(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
     echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
     echo "layers=${layers}"
+    # esp_piece=<path on the ESP> image <sha256> <size> <variant> | machine
+    if [ -n "${pieces}" ]; then echo "${pieces}"; fi
   } > "${out}/seal-summary.txt"
   # The image's version and the config and manifest written with the labels
   # (the manifest before any push compresses its layers; the config stays).

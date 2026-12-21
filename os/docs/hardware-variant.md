@@ -102,6 +102,7 @@ Each needs its own element in your folder, installing under the paths below, nam
 | Services of your own | `/usr/lib/systemd/system/rouge-<name>-*`, presets `NN-rouge-<name>.preset`, programs under `/usr/libexec/rouge/variants/<name>/` |
 | The user of a service of your own | `/usr/lib/sysusers.d/rouge-<name>-<service>.conf`: one user, `rouge-<name>-<service>`, with a number the OS coordinator registers in `os/files/services/users` (its element there is yours, `variants/<name>/<service>.bst`), no home folder and no login shell. Its unit is `rouge-<name>-<service>.service`. The variant job runs `os/tools/service-check users` on your image: the number, and every `rouge-*` unit covered by the register (the units you run as root by one `reserved rouge-<name>` line). The unit's hardening is not checked by a tool for a variant: write it to [service.md](service.md), "The unit", and it is read at the merge |
 | Data | `/usr/lib/rouge/variants/<name>/`, `/usr/share/rouge/variants/<name>/` |
+| Boot pieces for the EFI partition | `/usr/lib/rouge/variants/<name>/esp/`, with its `manifest.toml` (below, "Boot pieces on the EFI partition"); never under `/usr/share` |
 | Licences | `/usr/share/licenses/<thing>/` |
 
 An element of yours carries no integration command other than `depmod`: what integration commands write belongs to no element, so the check cannot see it.
@@ -115,7 +116,7 @@ An element of yours carries no integration command other than `depmod`: what int
 - Our kernel arguments: you may add, not remove (sealing refuses a command line that makes verity optional).
 - The account service, the machine area, sign-in and its PAM configuration, the session (spec 34), users and groups, presets of units that are not yours.
 
-A sign-in method such as a fingerprint reader in PAM crosses this line and waits for a seam of ours, not a file of yours. A keeper of the machine's secret other than the TPM has its seam: see "Your keeper of the machine's secret" below. Boot pieces that must be copied to the EFI partition at install and update also wait for one. Talk to the OS coordinator.
+A sign-in method such as a fingerprint reader in PAM crosses this line and waits for a seam of ours, not a file of yours. A keeper of the machine's secret other than the TPM has its seam: see "Your keeper of the machine's secret" below. Talk to the OS coordinator. Boot pieces on the EFI partition have their seam: see "Boot pieces on the EFI partition" below.
 
 ## Your keeper of the machine's secret
 
@@ -153,6 +154,50 @@ Rules that hold whatever the hardware:
 - **An area made by another keeper does not open with yours.** The machine chooses the keeper, never the disk: an area made by `tpm2` (or by the TEST image's stand-in, `none`) on a machine where your keeper now answers stays closed, and the start says `made by tpm2; <name> answers now`. Moving an area from one keeper to another is not built.
 
 The TEST/dev image proves the hook with integrity test MS2: a test keeper put at run time where yours would go, chosen first, an area made with it and opened again, the account service waiting for its late answer; a keeper that is here but broken, that gives no key after answering its probe, or whose describe fails, each stopping the start. Integrity test MS3 crashes a test keeper while it holds a marker: through `machine-secret` nothing of it is kept, while the same keeper started by hand leaves a dump that holds it.
+
+## Boot pieces on the EFI partition
+
+Some machine families run a chain of their own before our systemd-boot, and that chain reads files at fixed paths on the EFI partition: on Apple Silicon, `/m1n1/boot.bin`, which carries the device trees of the kernel. You declare such files in your image; our tool, `/usr/libexec/rouge/esp-pieces` (its source, `os/files/bootc/rouge-esp-pieces`, starts with its contract), copies them and keeps them in step with the image that starts. Nothing of yours is run to do it, at any moment: your manifest and your pieces are data, checked before anything is written.
+
+**The manifest**, `/usr/lib/rouge/variants/<name>/esp/manifest.toml`, beside the pieces' files:
+
+```toml
+format = 1
+
+[[piece]]
+path = "m1n1/boot.bin"          # where on the EFI partition
+class = "image"                 # built with the image, kept in step with it
+file = "boot.bin"               # in esp/, beside this manifest
+size = 14680064
+sha256 = "<64 lowercase hex digits>"
+
+[[piece]]
+path = "vendorfw/firmware.cpio" # the machine's own
+class = "machine"
+```
+
+**The two classes.** An `image` piece is built with the image, deterministically, and changes with it: our tool writes it. A `machine` piece belongs to the machine (made by your installer from that machine's own firmware, for example): our tool never writes, moves or removes it, and only logs whether it is there.
+
+**The rules**, checked by `os/tools/variant-check` (paths), by sealing (`seal-image` runs `esp-pieces check`; each piece's hash goes into the seal summary as `esp_piece=` lines), and again by the tool on the machine before each write:
+
+- At most 16 pieces; the manifest at most 64 KiB; the `image` pieces at most **32 MiB together**.
+- A path on the partition is relative, 2 to 4 parts of `[A-Za-z0-9._-]` (no part starting with a dot), never ending in `.new`, never under `EFI/BOOT`, `EFI/systemd`, `EFI/Linux` or `loader` (compared without case, as FAT does). One piece per folder: a piece lives in a folder of its own.
+- A `file` is under `esp/`, with no link anywhere on the way; its size and sha256 must be the manifest's.
+- Unknown keys are refused, and a `machine` piece has only `path` and `class`.
+
+**When the pieces are written.** The pieces on the partition are those of the image that starts next, or, between a write and the restart, of a newer one:
+
+- At shutdown, before bootc's own last step of an update: if an update is staged, its pieces are written first; if that write fails, the update is held back for this restart (bootc's "download only" state), and the machine starts its current image again, on its current pieces. With nothing staged, the pieces of the entry that will start are written (this covers `bootc rollback`).
+- At start: if the running image is the one that will start next and the partition does not hold its pieces, they are written. This puts the right pieces back after a power cut or after the machine went back to the previous image by itself.
+- A piece whose hash is already on the partition is not written again.
+
+**Your promise: the pieces of image N start the kernel of image N-1.** There is a moment, after the write at shutdown and before the update's last step, when a power cut leaves the new pieces in front of the old image; and when a new image fails and the machine goes back, it goes back on the new pieces until the start check puts the old ones back. So your device trees and loader must start the previous kernel too: changes to device trees that only add, and a start of kernel N-1 with piece N on real hardware before you publish. If you break the promise, a machine can stop before any of our code runs, where nothing of ours can bring it back; a person at the machine must then start it another way. Nothing in this design can catch that; your check before publishing is the only one.
+
+**The first-entry rule.** The piece must be the first entry of its folder on the partition, and nothing else may be in that folder. On FAT, a replacement is not atomic; with the piece first in its folder and the partition written synchronously, a power cut during a write leaves the old or the new piece whole (cut trials, T261), and a check of the partition at start does not cut it short. So your installer makes the folder, and the piece first in it; if the folder is missing or empty, our tool makes the folder, then the piece. If something else comes first, the tool writes nothing and says so.
+
+**Room on the partition.** The tool checks the free space before it writes and, if it is short, says what may be removed. Count, for a partition of your machines: two UKIs (ours are about 110 MB each on aarch64), a third while an update is staged, your `image` pieces twice (the piece and its `.new` during a write), your `machine` pieces, systemd-boot, and the room for one more UKI that a power cut while an update is staged can leave behind. On a 500 MiB partition with a 14 MiB piece and 40 MiB of machine firmware that is about 395 MiB before that last UKI: too tight. Ours is 1 GiB.
+
+**Not covered.** Files that a check of the partition recovers (`FSCK*.REC`) and a UKI that a power cut leaves behind are not cleaned by this tool. A deleted entry before the piece in its folder cannot be seen by the first-entry check. Pieces outside the signed UKI are not covered by Secure Boot or measured by our chain: what starts them is your loader's business. Writing the pieces at installation, and the first use on a Mac, are not built yet.
 
 ## The check: `os/tools/variant-check`
 
@@ -230,5 +275,6 @@ Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our
 
 - Builds on push, and the variant in every run on `main`.
 - Publishing a variant image (no image is published to a registry yet).
-- Boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
+- A replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
+- Boot pieces at installation (`machine` pieces, and the first write of the `image` pieces by the installer): the seam above covers updates, rollbacks and starts.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

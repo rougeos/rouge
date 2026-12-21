@@ -60,22 +60,32 @@ and the pieces are data, and may be wrong.
                variables, a manifest) writes nothing, and says why.
 
   The write    put(): the ESP mounted in this process's own mount namespace,
-               its superblock synchronous (`sync`, set by a remount and
+               its superblock made synchronous (`sync`, set by a remount and
                checked: it orders a rename's directory writes as dirsync
-               does, and unlike dirsync can be set on a partition that is
-               already mounted, which /boot often is);
-               the piece must be the first entry of its folder (an empty or
-               missing folder gets the folder, then an empty piece, then
-               the content); a leftover "<piece>.new" is removed; free
-               space is checked before the first write; then
-               "<piece>.new" written and fsynced, renamed over the piece,
-               the piece and its folder fsynced, the file system synced,
-               and the piece read back and compared with the manifest's
-               hash. On FAT no replacement is atomic: with synchronous
-               directory updates and the piece first in its folder, a power cut leaves the old or the
-               new piece whole (T261: 0 of 7 cuts lost it, against 6 of 6
-               for a rename without dirsync), but this is not proven for
-               every instant (build/esp-pieces/proposal.md, section 4).
+               does, and unlike dirsync can be set by a remount, which is
+               needed because /boot is often mounted already and shares the
+               superblock); the piece must be the first entry of its folder
+               (an empty or missing folder gets the folder, then an empty
+               piece, then the content); a leftover "<piece>.new" is
+               removed; free space is checked before the first write; then
+               "<piece>.new" written in one call and fsynced, renamed over
+               the piece, the piece and its folder fsynced, the file system
+               synced, and the piece read back and compared with the
+               manifest's hash. On FAT no replacement is atomic: with
+               synchronous directory updates and the piece first in its
+               folder, a power cut leaves the old or the new piece whole
+               (T261: no piece lost in 11 cuts by hand and those of the
+               updates test, part E, against 6 of 6 lost by a rename
+               without it), but this is not proven for every instant.
+               Time: a 14 MiB piece took 0.46 to 0.79 s (six writes, a VM
+               on an SSD, T261); the run's log line gives it each time.
+               While the flag is set, every write to the partition is
+               synchronous, whoever makes it: at shutdown nobody else
+               writes (bootc's finalize runs after this tool has ended); at
+               start, an update staged in the same second is slower, not
+               wrong. The flag is put back on every way out, a failure or a
+               SIGTERM/SIGINT/SIGHUP included; after a SIGKILL, by the next
+               run (a mark in /run says the flag is ours).
 
   Not done     The `machine` pieces are never written, moved or removed;
                their presence is logged. Orphans (FSCK*.REC, bootc's UKIs)
@@ -84,7 +94,7 @@ and the pieces are data, and may be wrong.
 Commands (root):
     rouge-esp-pieces start | shutdown
     rouge-esp-pieces put SOURCE ESP_PATH [SHA256]    one piece, for tests
-    rouge-esp-pieces check DIR                       a manifest and its files
+    rouge-esp-pieces check ROOT        the pieces an image root declares, checked
 Exit status 0 on success or nothing to do, 1 on a failure, 2 on a usage
 error. Every line it prints goes to the journal through its unit.
 """
@@ -95,9 +105,11 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
+import time
 import tempfile
 import tomllib
 
@@ -111,6 +123,7 @@ EFIVARS = "/sys/firmware/efi/efivars"
 STAGED = "/run/composefs/staged-deployment"
 VERITY = r"[0-9a-f]{128}"
 LOCK = "/run/rouge-esp-pieces.lock"
+SYNC_MARK = "/run/rouge-esp-pieces.sync-set"
 
 
 def say(msg, level=6):
@@ -120,6 +133,16 @@ def say(msg, level=6):
 
 class Refused(Exception):
     pass
+
+
+class Interrupted(Refused):
+    pass
+
+
+def on_signal(signum, frame):
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+    raise Interrupted(f"stopped by signal {signal.Signals(signum).name}")
 
 
 # The declaration.
@@ -269,6 +292,8 @@ def load(esp_dir_fd, where):
 def tree_pieces(root):
     """(variant name, [(piece, data)]) of the image whose root is ROOT, or
     (None, []) when it declares none."""
+    if glob.glob(os.path.join(root, "usr/share/rouge/variants/*/esp")):
+        raise Refused("boot pieces under /usr/share/rouge/variants/<name>/esp: they belong under /usr/lib")
     found = sorted(glob.glob(os.path.join(root, "usr/lib/rouge/variants/*/esp/manifest.toml")))
     if not found:
         return None, []
@@ -333,21 +358,33 @@ def esp_mounted(for_writing=True):
     /boot automount), this mount shares its superblock, and so its flags:
     `dirsync` cannot be set by a remount (Linux leaves it out of what a
     remount may change), `sync` can, and makes directory updates
-    synchronous as dirsync does (IS_DIRSYNC). The superblock is put back
-    to asynchronous after, unless it was synchronous before."""
+    synchronous as dirsync does (IS_DIRSYNC). The flag is put back on every
+    way out (a failure, a signal: see main); SYNC_MARK, in /run, says that
+    we set it, so that a run killed outright (SIGKILL) is put right by the
+    next run, at the latest at the next start."""
     dev = esp_device()
     mnt = tempfile.mkdtemp(prefix="rouge-esp.", dir="/run")
     subprocess.run(["mount", "-t", "vfat", "-o", "nodev,nosuid,noexec,fmask=0177,dmask=0077", dev, mnt], check=True)
-    was_sync = "sync" in super_options(mnt)
+    ours = False
     try:
-        if for_writing and not was_sync:
+        if os.path.exists(SYNC_MARK):
+            subprocess.run(["mount", "-o", "remount,async", mnt], check=True)
+            os.unlink(SYNC_MARK)
+            say("put the EFI partition back to asynchronous: an earlier run was stopped before it could", 4)
+        if for_writing and "sync" not in super_options(mnt):
+            with open(SYNC_MARK, "w"):
+                pass
+            ours = True
             subprocess.run(["mount", "-o", "remount,sync", mnt], check=True)
             if "sync" not in super_options(mnt):
                 raise Refused("the ESP's superblock is not synchronous, even after a remount")
         yield mnt
     finally:
-        if for_writing and not was_sync:
-            subprocess.run(["mount", "-o", "remount,async", mnt], check=False)
+        if ours:
+            if subprocess.run(["mount", "-o", "remount,async", mnt]).returncode == 0:
+                os.unlink(SYNC_MARK)
+            else:
+                say("could not put the EFI partition back to asynchronous; the next run will", 3)
         subprocess.run(["umount", mnt], check=False)
         os.rmdir(mnt)
 
@@ -473,8 +510,10 @@ def sync_pieces(verity, root):
                           "(left by a power cut while an update was staged), and FSCK*.REC files at its top "
                           "(clusters a file system check recovered)")
         for p, data in todo:
+            t0 = time.monotonic()
             put(mnt, p["path"], data, p["sha256"])
-            say(f"{p['path']}: wrote image {verity[:12]}'s piece ({p['sha256'][:12]}, {len(data)} bytes) of variant {name}")
+            say(f"{p['path']}: wrote image {verity[:12]}'s piece ({p['sha256'][:12]}, {len(data)} bytes) "
+                f"of variant {name} in {time.monotonic() - t0:.2f} s")
     return True
 
 
@@ -617,20 +656,22 @@ def cmd_put(src, path, sha=None):
     h = hashlib.sha256(data).hexdigest()
     if sha and sha != h:
         raise Refused(f"{src}: sha256 {h}, not {sha}")
+    t0 = time.monotonic()
     with esp_mounted() as mnt:
         put(mnt, path, data, h)
-    say(f"{path}: wrote {len(data)} bytes ({h[:12]})")
+    say(f"{path}: wrote {len(data)} bytes ({h[:12]}) in {time.monotonic() - t0:.2f} s")
     return 0
 
 
-def cmd_check(d):
-    fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        pieces = load(fd, d)
-    finally:
-        os.close(fd)
+def cmd_check(root):
+    """The pieces an image declares, checked as start and shutdown read
+    them: for seal-image, one line a piece."""
+    name, pieces = tree_pieces(root)
     for p, data in pieces:
-        print(f"{p['class']:8} {p['path']}" + (f"  {p['sha256']}  {p['size']}" if data is not None else ""))
+        if data is None:
+            print(f"esp_piece={p['path']} machine")
+        else:
+            print(f"esp_piece={p['path']} image {p['sha256']} {p['size']} {name}")
     return 0
 
 
@@ -654,6 +695,8 @@ def main(argv):
             print(f"rouge-esp-pieces: {e}", file=sys.stderr)
             return 1
     private_namespace()
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, on_signal)
     with open(LOCK, "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         try:

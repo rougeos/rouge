@@ -274,5 +274,66 @@ class Put(unittest.TestCase):
                 E.staged()
 
 
+class Check(unittest.TestCase):
+    """`check ROOT`, as seal-image runs it: one line a piece."""
+
+    def test_lines(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as t:
+            Load().esp(t + "/usr/lib/rouge/variants/demo/esp", Load().manifest(), {"boot.bin": b"piece"})
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(E.cmd_check(t), 0)
+            h = hashlib.sha256(b"piece").hexdigest()
+            self.assertEqual(out.getvalue().splitlines(),
+                             [f"esp_piece=m1n1/boot.bin image {h} 5 demo", "esp_piece=vendorfw/firmware.cpio machine"])
+
+    def test_share_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            Load().esp(t + "/usr/share/rouge/variants/demo/esp", Load().manifest(), {"boot.bin": b"piece"})
+            with self.assertRaises(E.Refused):
+                E.cmd_check(t)
+
+
+class VariantCheck(unittest.TestCase):
+    """os/tools/variant-check's rule 4, on owners maps made here."""
+
+    def run_check(self, files):
+        import contextlib
+        import io
+        import json
+        vc_loader = importlib.machinery.SourceFileLoader(
+            "variant_check", os.path.join(os.path.dirname(TOOL), "..", "..", "tools", "variant-check"))
+        vc = importlib.util.module_from_spec(importlib.util.spec_from_loader("variant_check", vc_loader))
+        vc_loader.exec_module(vc)
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(t + "/os/files/variants/demo")
+            with open(t + "/os/files/variants/demo/allowed-paths", "w") as f:
+                f.write("usr/lib/rouge/variants/demo/**\nusr/share/rouge/variants/demo/**\n")
+            vc.REPO = t
+            g = {"version": 1, "elements": ["rouge:x.bst"], "files": [["usr/bin/x", 0, "d"]]}
+            v = {"version": 1, "elements": ["rouge:x.bst", "rouge:variants/demo/esp.bst"],
+                 "files": [["usr/bin/x", 0, "d"]] + [[p, 1, "e"] for p in files]}
+            for n, d in (("g", g), ("v", v)):
+                with open(f"{t}/{n}.json", "w") as f:
+                    json.dump(d, f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = vc.main(["variant-check", "demo", t + "/g.json", t + "/v.json"])
+            return rc, out.getvalue()
+
+    def test_rule_4(self):
+        lib = "usr/lib/rouge/variants/demo/esp/"
+        self.assertEqual(self.run_check([lib + "manifest.toml", lib + "boot.bin"])[0], 0)
+        rc, out = self.run_check([lib + "boot.bin"])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("no manifest.toml", out)
+        rc, out = self.run_check(["usr/share/rouge/variants/demo/esp/manifest.toml"])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("not under /usr/share", out)
+        self.assertEqual(self.run_check(["usr/share/rouge/variants/demo/other.txt"])[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
