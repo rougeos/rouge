@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T10:17Z
+updated: 2026-12-21T10:29Z
 ---
 
 ## Goal
@@ -60,3 +60,23 @@ D155 already says a system update that needs more than the reserve gets it when 
   - Every round: the two 1 GiB files and every file the writer had logged as written read back identical (9, 14 and 23 files), scrub clean, device error counters 0, rule_gap 0, what the open folder holds on the partition equal to its image (no leak).
   - Not caught: a cut between the shrink's commit and its punch (the window is milliseconds); by the design it leaves the tail allocated until the next shrink, as round 1 left the whole image.
   - So: a folder can be made smaller while its owner is signed in and writing, at about 1 to 3 s per 1.5 to 2 GiB here, with writes delayed to at most 0.5 s and none refused, and a cut in the middle leaves it consistent at one size or the other. Building on it.
+- 2026-12-21T10:18Z Measured: what bootc requires against what it fetches and writes (same VM, dev signed out so that the update could pass; bootc switch from main's image of run 50765496408, sealed with the VM's own throwaway keys, to ghcr.io/rougeos/rouge-dev:latest, which differs from it in its two sealed layers).
+  - Required by bootc's check: 2,137,320,344 B free (the sum of all 103 layers of the target's arm64 manifest, compressed).
+  - Fetched: 213,588,781 B received on the VM's network card, in 14 s.
+  - Written on the partition: 484,589,568 B (df used before and after, each after a sync); of it 423,029,101 B in /sysroot/composefs (du). Plus the new UKI on the ESP, which is a separate partition.
+  - So it asks for 4.4 times what it writes here. The other way round for an update that changes everything: the image's store takes about 4.4 GB on disk (/sysroot/composefs before the update: 4,407,570,921 B) against 2.1 GB compressed, so the check does not even cover a full update; the reserve and the take-back carry that.
+  - For the owner (third Done-when item): asking bootc to check only what it will fetch, or what it will write, is an upstream question; nothing filed.
+- 2026-12-21T10:23Z Built (not pushed yet): the room request in the account service, tried in the VM with the service binary of the branch put over the image's (a bind mount, the VM only).
+  - room 3,500,000,000 B with dev signed in (folder 7520 MiB, 2.7 GB of files): answered in 0.02 s, the folder shrunk to 6061 MiB, the partition at 3,564,220,416 B free; held 20 s, nothing grew into it.
+  - What the person sees: their folder's free space went from 5.18 GB to 3.65 GB while the floor was held, and was back (7540 MiB, 5.20 GB free) 4 s after the connection closed (the service's next tick).
+  - room 14,000,000,000 B: refused at once, nothing held: 'NoRoom: ... the partition has 2016522240 free, and the open folders can give back 4391436288 while each keeps 804257792 free'.
+  - As dev: the socket refuses the connection (Permission denied); the request also checks the caller's user ID from the socket (SO_PEERCRED) and takes only 0.
+  - Headroom for the coordinator's point: a take-back for an update leaves each folder at least min(5 % of the partition, 2 GiB) free, and never less than min_free (256 MiB): the 'warning' level of spec 31 section 3, so an update never puts a signed-in person into a warning. 804 MB on the 16 GiB disk. While a floor is held, the loop's own take-backs keep that headroom too.
+  - Unit tests: room_for_an_update_leaves_each_folder_its_headroom, a_held_floor_is_kept_from_the_folders_until_it_is_dropped (cargo test on the build machine, pass).
+  - Next: rouge-update, its unit and timer, the guide, then the update tests at 16 GiB.
+- 2026-12-21T10:26Z rouge-update tried end to end in the VM (the branch's service binary and command put over the image's): booted on rouge-dev:latest, 16 GiB disk, dev signed in, 2,037,493,760 B free.
+  - First the failing form again on this state: bootc switch to rouge-dev:304bb097...-aarch64 refused, 'available: 2.0 GB required: 2.1 GB'.
+  - Then rouge-update --to the same image: it asked for 2,405,758,683 B (2,137,323,227 for the layers, 256 MiB kept above); the service took 415 MiB back from dev's folder (7520 to 7105 MiB) and answered; bootc staged the image (digest sha256:ee57dd51...), exit 0, 14 s in all.
+  - During the fetch the loop took 271 MiB more as bootc wrote (7105 to 6834 MiB); the floor was released when the command ended, and the folder grew back within a second (to 7070 MiB: the new version's files now take their part of the disk).
+  - dev's free space during: 4.74 then 4.46 GB, against 5.18 GB before; after: 4.70 GB.
+- 2026-12-21T10:29Z Pushed base/update-room at 7ef9b5a4: rouge-update (os/files/update, element rouge/update.bst in the product), the room request (os/accounts), the update test's disk at 16 GiB with R1 to R3 in part MS (--room ours,kernel,kernel), I2 and lab/update.sh through rouge-update, the install guide's section 7. Waiting for its base run (ends by 65 minutes, then one question to the coordinator).

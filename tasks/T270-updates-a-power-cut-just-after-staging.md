@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:08Z
+updated: 2026-12-21T10:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -276,3 +276,13 @@ Lean: 1
   - A sync before the removal of staged add-ons at rollback and at delete, as for the staged entries.
   - B5, the header: a write error that clears is listed as not covered, with the sequence and T265 as where it is handled; the claim that a later command's sync narrows it is gone; 'a cut inside a sync leaves the step before it' became 'a sync that returned has put the step before it on the disk, on a drive that honours flushes'.
   - The second reader's 7a, read in Linux v7.3.8 within the ten minutes, not measured: the short directory entries an exchange rewrites are plain block-device buffers (__fat_write_inode), so an error on them is recorded on the device's mapping, not on the file system's s_wb_err, and is reported once, by sync_blockdev's check, to the first sync of the device, possibly another process's. Errors on the FAT and on folder slots do reach s_wb_err. The header and esp_fd's comment say this.
+- 2026-12-21T10:23Z B1 to B3 with v5, the same traces (bootc v5 bound over the image's, aarch64 VM):
+  - B2, rm_staged_type1_ent whole: 'unlinkat x3, syncfs, its writes to the FAT and the partition, fsync, flush' right after the removal (v4: no syncfs there).
+  - B3, rm_staged_type1_ent failing part way after two entries were unlinked: the trace ends 'unlinkat x3, syncfs, writes, fsync, flush', then bootc exits with 'Removing staged bootloader entry: Device or resource busy' (v4: exit right after the unlinks).
+  - B3, write_type1_entries: the removal failed at once this time (the mount point came first in the folder; nothing unlinked), and a sync followed before the exit (v4: none). So the code path is shown, a part-way failure there is not.
+  - Traces and logs kept under the build folder (esp-pieces/r4).
+  - Pushed to base/bootc-sync, three commits on 4cc1ea05:
+  - fc3f4d4d the cleaner leaves the branch, P-a without it, the doc
+  - f36451b6 patch 0002 v5
+  - e15757e0 merge of origin/main (one conflict, base.yml's push trigger: main's paths kept, with the branch line of 9fe80ca2)
+  - Run 50779423441 started about 10:23Z. Waiting until 11:28Z (65 minutes), then one question to the coordinator.
