@@ -207,6 +207,17 @@ def phases(recs):
     return out
 
 
+def seen(coll):
+    """What the collector got, by span name and action: to tell no timing from no key edits."""
+    with coll.lock:
+        spans = list(coll.spans)
+    names = {}
+    for sp in spans:
+        k = sp["name"] + ":" + str(Collector.attrs(sp).get("rune.action", ""))
+        names[k] = names.get(k, 0) + 1
+    return names
+
+
 class Keyboard:
     """Keys through the compositor, one `wtype` a key. A key reaches the window somewhere inside its
     run (measured: before the run ends, by 6 to 12 ms), so times are taken from the run's start:
@@ -325,6 +336,7 @@ def type_case(a, kb, keys, gap_ms, coll=None):
     r = analyse(rec, sent, "", app_inputs(a, since))
     if coll:
         r["renderer"] = phases(coll.take(since))
+        r["renderer"]["seen"] = seen(coll)
     return r
 
 
