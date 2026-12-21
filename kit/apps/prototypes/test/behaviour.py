@@ -2235,6 +2235,73 @@ def lock():
         a.stop()
 
 
+def lock_bar_checks(a):
+    """The lock screen's layout D (lock-screen/lockScreen.tsx, T232, a trial for T205) with eight
+    people: the chosen person alone in the middle, no row of people; one bar at the top right named
+    "System" that holds the other people, the network, the battery and the menus, and nothing at
+    the bottom; the other people are buttons named by the person, the chosen one not among them,
+    four shown and a menu named for the other three; Left and Right in the field go through
+    everyone, a press on a picture makes that person the one in the middle, and Escape goes back to
+    the first person."""
+    def named():
+        return node(a, "lock-secret-group").get("label")
+
+    def wait_label(want, tries=16):
+        for _ in range(tries):
+            if named() == want:
+                return True
+            time.sleep(0.15)
+        return False
+
+    def others():
+        g = node(a, "lock-others")
+        return [(x.get("id"), x.get("role"), x.get("label")) for x in walk(g)[1:] if x.get("role") == "button"] if g else None
+
+    for _ in range(14):
+        if "lock-field" in focused(a):
+            break
+        time.sleep(0.15)
+    check("lock-bar.field-named", wait_label("Password for Ada Brennan"), named())
+    bar = node(a, "lock-controls")
+    inside = [x.get("id") for x in walk(bar)] if bar else []
+    check("lock-bar.one-bar", bool(bar) and bar.get("role") == "toolbar" and bar.get("label") == "System"
+          and "lock-others" in inside and "lock-power" in inside and "lock-layout" in inside and "lock-accessibility" in inside
+          and not node(a, "lock-status") and not node(a, "lock-users"),
+          [bar and bar.get("role"), bar and bar.get("label"), inside, bool(node(a, "lock-status")), bool(node(a, "lock-users"))])
+    b = bounds(a, "lock-controls") or [0, 0, 0, 0]
+    check("lock-bar.top-right", b[1] < 60 and b[0] + b[2] > 1380, b)
+    g = node(a, "lock-others")
+    check("lock-bar.others-group", bool(g) and g.get("role") == "group" and g.get("label") == "Other People", [g and g.get("role"), g and g.get("label")])
+    want = [("lock-other-tomas", "button", "Tomás Ruiz"), ("lock-other-mei", "button", "Mei Tanaka, signed in"),
+            ("lock-other-olu", "button", "Olu Adeyemi"), ("lock-other-ines", "button", "Inès Laurent"),
+            ("lock-others-more", "button", "3 more people")]
+    check("lock-bar.others-named", others() == want, others())
+    # Right chooses the next person: Tomás is in the middle, Ada among the others.
+    click(a, "lock-field")
+    key("Right")
+    check("lock-bar.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
+          and bool(node(a, "lock-other-ada")) and not node(a, "lock-other-tomas"), [named(), focused(a), others()])
+    # A press on a picture makes that person the one in the middle.
+    click(a, "lock-other-mei")
+    check("lock-bar.press-chooses", wait_label("Password for Mei Tanaka") and not node(a, "lock-other-mei"), [named(), others()])
+    # Escape with the field empty goes back to the first person.
+    click(a, "lock-field")
+    key("Escape")
+    check("lock-bar.escape-first", wait_label("Password for Ada Brennan"), named())
+
+
+def lock_bar():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        lock_bar_checks(a)
+    finally:
+        a.stop()
+
+
 def liquid_checks(a):
     """The overlay that comes out of the black bar (desktop/liquidOverlay.tsx, T226): a change
     brings a status (a polite live region) named with the value, while the focus stays on the
@@ -2448,6 +2515,7 @@ def main():
     notifications()
     on_black()
     lock()
+    lock_bar()
     combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

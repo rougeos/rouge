@@ -32,7 +32,7 @@ import { USERS, usersOf, type LockUser } from "./users.ts";
 // Types.
 //
 
-type People = "1" | "3" | "12";
+type People = "1" | "3" | "8" | "12";
 
 interface FieldCase {
   readonly label: string;
@@ -54,6 +54,10 @@ const DESIGNS: { value: LockDesign; label: string }[] = [
   { value: "b", label: "B: clock first" },
   { value: "c", label: "C: one person first" },
 ];
+
+/** The live entry's switch: the trial of T232 first (one person, a bar at the top right), then the
+ *  three the other entries show. */
+const LIVE_DESIGNS: { value: LockDesign; label: string }[] = [{ value: "d", label: "D: one person, a bar" }, ...DESIGNS];
 
 const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
   { value: "dust", label: "Dust" },
@@ -90,6 +94,9 @@ const PEOPLE: { value: People; label: string }[] = [
   { value: "12", label: "Twelve" },
 ];
 
+/** The live entry's switch: eight too, where layout D's bar first folds people into its menu. */
+const LIVE_PEOPLE: { value: People; label: string }[] = [...PEOPLE.slice(0, 2), { value: "8", label: "Eight" }, PEOPLE[2]!];
+
 /** The backgrounds' colors: the chosen person's (undefined), the accent, two of ours. */
 const COLORS: Record<string, string | undefined> = { person: undefined, accent: "#f0b100", blue: "#3b6fd1", rose: "#c43b6e", teal: "#1f9c94" };
 
@@ -107,6 +114,7 @@ const NOTES = [
   "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
   "The dust (T223), drawn by our own GPU code on the renderer's device: tens of thousands of grains in depth on a slow wind and a smooth swirl, with depth of field and a soft shaft of light. Knobs: depth of field, brightness, density, speed, color. Without a GPU, a still picture.",
   "The gold (T232), in the chosen person's color: tumbling flakes of metal that flare in dusty air lit by one light from beyond the upper left, through gaps in something (the light knob: broad shafts through a window's frame, fine shafts through leaves, one wide beam); the same light makes the shafts, lights the flakes and lights the time, which stands in the scene with flakes passing behind and in front of it. A few motes near the lens cross as large soft discs. Signing in moves through them as the desktop scales in. Knobs: rays (the light's strength), light, shine, the sign-in's length, travel, start, hold, reduce motion.",
+  "D, one person and a bar (the owner's trial, T232): the chosen person alone in the middle with the field; at the top right one bar holds the other people as small pictures (28 pt; up to five, beyond five four and a \"+n\" menu of the rest), then the network, the battery, accessibility, the keyboard layout and power; nothing at the bottom. A press on a picture makes that person the one in the middle, and the scene takes their color; Left and Right in the field go through everyone.",
   "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
   "The light bands (T205): crests of light, threads, glows (the glows knob) and particles drifting over 29 to 59 s. Dunes: ridges of hills in parallax, a moon, stars. Speed \"still\" is the static picture, for reduced motion and battery.",
   "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). Power (sleep, restart, shut down), accessibility and the keyboard layout sit at the bottom end in every state; the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
@@ -263,7 +271,7 @@ const Crop: FC<CropProps> = props => {
 };
 
 const Live: FC = () => {
-  const [design, setDesign] = useState<LockDesign>("a");
+  const [design, setDesign] = useState<LockDesign>("d");
   const [background, setBackground] = useState<LockBackgroundKind>("gold");
   const [people, setPeople] = useState<People>("3");
   const k = useKnobs({
@@ -347,7 +355,7 @@ const Live: FC = () => {
       <Side>
         <Control>
           <ControlLabel>Design</ControlLabel>
-          <SegmentedControl label="Design" options={DESIGNS} value={design} size="small" testID="lock-design" onChange={setDesign} />
+          <SegmentedControl label="Design" options={LIVE_DESIGNS} value={design} size="small" testID="lock-design" onChange={setDesign} />
         </Control>
         <Control>
           <ControlLabel>Background</ControlLabel>
@@ -355,7 +363,7 @@ const Live: FC = () => {
         </Control>
         <Control>
           <ControlLabel>People</ControlLabel>
-          <SegmentedControl label="People" options={PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
+          <SegmentedControl label="People" options={LIVE_PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
         </Control>
         {phase === "locked" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
@@ -547,6 +555,34 @@ export const LockScreenPeople = entry("Lock screen: one, three and twelve people
   </Grid>
 ), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
 
+/** Layout D's bar at full size: its top right corner. */
+const BAR_CROP = { x: 760, y: 0, w: 680, h: 96 };
+
+export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top right (compare)", () => (
+  <Grid>
+    <GridRow>
+      {[1, 3].map(n => (
+        <Shrunk key={n} scale={0.5} caption={n === 1 ? "One person" : `${n} people`}>
+          {screenOf("d", "gold", usersOf(n), false)}
+        </Shrunk>
+      ))}
+    </GridRow>
+    <GridRow>
+      <Shrunk scale={0.5} caption="8 people: four pictures and a menu of the other three">
+        {screenOf("d", "gold", usersOf(8), false)}
+      </Shrunk>
+      <Cell>
+        <Caption>The bar with 8 people, at full size</Caption>
+        <Box style={{ w: BAR_CROP.w, h: BAR_CROP.h }}>
+          <Inner role="none" style={{ abs: [-BAR_CROP.x, -BAR_CROP.y], w: W, h: H }}>
+            {screenOf("d", "gold", usersOf(8), false)}
+          </Inner>
+        </Box>
+      </Cell>
+    </GridRow>
+  </Grid>
+), { group: GROUP, size: [1520, 1010], padding: 24, background: "sunken" });
+
 export const LockScreenStates = entry("Lock screen: the field, the people and the controls (compare)", () => (
   <Grid>
     <CasesNote>The field's states under the chosen person, the tiles of people signed in and not (chosen, not chosen, the row before anyone is chosen), the clock alone of B, and the controls at the edges. Light and dark follow the canvas's appearance: the field and the controls change, the white text does not. No shaking on a refusal.</CasesNote>
@@ -582,7 +618,7 @@ export const LockScreenStates = entry("Lock screen: the field, the people and th
         {screenOf("a", "bands", usersOf(3), true)}
       </Shrunk>
       <Crop w={560} h={360} caption="The controls at the edges">
-        <LockControls inset={24} />
+        <LockControls inset={24} isOneBar={false} />
       </Crop>
     </GridRow>
   </Grid>
