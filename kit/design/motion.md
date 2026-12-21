@@ -141,7 +141,7 @@ Every curve, spring and duration in the tokens, the core's defaults, the compone
 | core theme.rs | a bound value's smoothing; a shared-element morph | 0.35 s; 0.4 s | bounce 0 | one-offs | |
 | renderer | reduced motion's fade | at most 180 ms | ease-in-out | the renderer's | |
 | demo app | a dragged card's return | 0.55 s | bounce 0.4 | one-off | |
-| animated number (T283, branch) | digits rolling, places moving | 0.35 s | spring-settle | token; changes within 350 ms swap at once (one-off) | |
+| animated number (T283) | digits rolling, places moving | 0.35 s | spring-settle | token; a change while a place rolls waits 120 ms into that roll (one-off) | "New queuing logic is great." |
 | windows (T146) | window open / close, five kinds | 0.16 to 0.32 s open, 0.16 to 0.26 s close | springs, bounce 0 to 0.1; fades on CSS curves; reduced fade 150 ms | one-offs (six) | T146: chosen to try; T183's controls |
 | overlay pill (T226) | the pill out of the bar, and back | 0.72 s out, 0.5 s back | its own closed form, drawn by the scene; the content's fade 100 ms ease-out | one-offs (three) | "Animation needs to be faster, with less bounce, and a smooth end" |
 | notifications on black (T225, T203) | the area's edge, the column's content | 0.22 s; provisionally 0.45 s; the content 60 ms behind | spring, bounce 0 | one-offs (three) | "I want a softer end for the curve of the movement" (of the 0.22 s spring) |
@@ -199,6 +199,8 @@ What it cannot run today, and where it would go:
 | radius = an eighth of the element's smaller side, at least 2 pt and at most 12 pt | a 13 pt line of digits: 2 pt; a 34 pt row: 4 pt; a 100 pt popover: 12 pt (capped) |
 
 No reference publishes a radius: SwiftUI has a blur-replace transition, but its radius is not stated *(not stated)*. Under reduced motion the blur goes and the fade stays, as Apple's guidance says ("Avoiding animating into and out of blurs"). The framework has it as `blur-fade` (T283): with it, every entrance and exit of an element that fades (`enter-*`, `exit-*`, `exit-children-*`, a roll included) blurs by this radius by size, or by a radius in points (`blur-fade-1` to `blur-fade-12`), and `blur-fade-none` fades alone; `enter-blur` and `exit-blur` are a fade with the blur by size (before T283 they were a fixed blur that the renderer capped at 4 pt and dropped on anything that travels). The canvas shows it in Foundations/Motion, "Blur fade".
+
+The blur can **trail** the fade: `blur-trail-N` (1 to 4) draws the blur at the radius × (1 − the fade's progress)^N, so the element has mostly faded before it blurs wide. The owner, 2026-12-21, on the animated number: "We need it to fade out before the blur is too wide. Otherwise it looks a little like a puff of smoke.", then "I still see a little too much of the blur." The animated number and CrossFade use 3 (at half opacity, an eighth of the radius), with the digits' radius by the text's size (`blur-fade-text`: two thirds of the font size, 2 to 12 pt; "Let's ship like this. We might tweak further later."). Every other blur fade stays in step (1), the default; whether all of them trail is open.
 
 What has **no motion**, in every set: the ordinary controls' state where macOS has none (buttons, menu rows: D62), hover, an app's first frame, rows a list brings in while scrolling, the appearance switch. Loops (spinner, shimmer) stay as they are, outside the set.
 

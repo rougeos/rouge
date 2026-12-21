@@ -38,10 +38,11 @@ pub const MIN_MOTION_DURATION: f32 = 0.05;
 /// How an element with an `enter` style and no motion of its own appears: the design's dialog
 /// entrance, 150 ms ease-out (kit/design/tokens.md, "Motion").
 /// How a blur fade's blur trails its fade when the style does not say ([`crate::style::Style::blur_trail`]):
-/// the blur is the radius × (1 − progress)³, so at half opacity it is an eighth of the radius (a
-/// proposal, T283: the owner, 2026-12-21, "We need it to fade out before the blur is too wide.",
-/// then "I still see a little too much of the blur.").
-pub const BLUR_TRAIL: f32 = 3.0;
+/// in step, the blur is the radius × (1 − progress). The animated number and CrossFade trail by 3
+/// (`blur-trail-3`: an eighth of the radius at half opacity; T283, the owner, 2026-12-21: "We need
+/// it to fade out before the blur is too wide."); whether every blur fade trails is the owner's to
+/// say.
+pub const BLUR_TRAIL: f32 = 1.0;
 
 pub const ENTER_CURVE: Curve = Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] };
 /// How an element with an `exit` style and no motion of its own leaves: 120 ms ease-in.

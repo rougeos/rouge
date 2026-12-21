@@ -17,10 +17,12 @@
 // render, and a hot reload, draw the value at rest: a digit enters on a roll only when a change
 // made it. As a digit rolls it fades with a blur (`blur-fade-text`, by the text's size unless
 // `blurFade` says otherwise): the leaving one blurs as it fades out, the entering one sharpens as
-// it comes in (the owner, 2026-12-21: "It should blur fade and not just fade"). Under reduced
+// it comes in (the owner, 2026-12-21: "It should blur fade and not just fade"), the blur trailing
+// the fade (`blur-trail-3`; "We need it to fade out before the blur is too wide."). Under reduced
 // motion the roll drops its travel and its blur and keeps a short fade (kit/docs/backend.md).
 // Each place rolls on its own: changes to different digits run together, and a place that
-// changes again while it rolls retargets its roll or queues the latest digit (`whileRolling`).
+// changes again while it rolls queues the latest digit (the default) or retargets its roll
+// (`whileRolling`).
 //
 // The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
 // owner to judge in the canvas.
@@ -92,10 +94,6 @@ export interface AnimatedNumberProps {
    *  default: two thirds of its font size, 2 to 12 points), by the digit's box (an eighth of its
    *  smaller side, at least 2 points), a radius in points, or `none` for a plain fade. */
   readonly blurFade?: "byText" | "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
-  /** How the blur trails the fade (a design round's knob, T283): 1 in step with it, then later
-   *  and later (3 is the framework's default), so that a digit has mostly faded before it blurs
-   *  wide. */
-  readonly blurTrail?: 1 | 2 | 3 | 4;
   /** Clip the roll to the line: a digit is seen only inside the text's bounds. Off, the digits
    *  roll and blur beyond the line, over what is around it, which does not move. */
   readonly isClipped?: boolean;
@@ -111,18 +109,13 @@ export interface AnimatedNumberProps {
 const Layout = tiwi(Row)`
   shrink-0
   spring-settle
+  blur-trail-3
 
   ${{
     clip: `overflow-hidden`,
     roll: {
       up: `exit-children-roll-up`,
       down: `exit-children-roll-down`,
-    },
-    trail: {
-      t1: `blur-trail-1`,
-      t2: `blur-trail-2`,
-      t3: `blur-trail-3`,
-      t4: `blur-trail-4`,
     },
     blur: {
       byText: `blur-fade-text`,
@@ -161,17 +154,12 @@ const Layout = tiwi(Row)`
 const Digit = tiwi.text`
   shrink-0
   spring-settle
+  blur-trail-3
 
   ${{
     enter: {
       up: `enter-roll-up`,
       down: `enter-roll-down`,
-    },
-    trail: {
-      t1: `blur-trail-1`,
-      t2: `blur-trail-2`,
-      t3: `blur-trail-3`,
-      t4: `blur-trail-4`,
     },
     blur: {
       byText: `blur-fade-text`,
@@ -199,10 +187,9 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "queue", blurFade = "byText", blurTrail, isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "queue", blurFade = "byText", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
-  const trail = blurTrail && (`t${blurTrail}` as const);
   const cells = numberCells(text);
   // What was last drawn, place by place: read here, written once the change is committed, so a
   // render React throws away changes nothing.
@@ -255,11 +242,11 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   });
 
   return (
-    <Layout $roll={roll} $clip={isClipped} $blur={blur} $trail={trail} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+    <Layout $roll={roll} $clip={isClipped} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => {
         const place = places.get(c.key);
         return place
-          ? <Digit key={`${c.key}-r${place.id}`} $enter={place.enter} $blur={blur} $trail={trail} role="none" testID={testID && `${testID}-${c.key}-r${place.id}`}>{place.digit}</Digit>
+          ? <Digit key={`${c.key}-r${place.id}`} $enter={place.enter} $blur={blur} role="none" testID={testID && `${testID}-${c.key}-r${place.id}`}>{place.digit}</Digit>
           : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>;
       })}
     </Layout>
