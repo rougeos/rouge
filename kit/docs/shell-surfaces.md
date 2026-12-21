@@ -157,6 +157,9 @@ Declared once, in the `kit` section of the app's `package.json`:
 - **`name`**: the app's name as people read it, and the window's title unless `KIT_TITLE` says
   otherwise.
 - **`hasWindow`**: `false` for a piece of the desktop; the default is `true`.
+- **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
+  desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
+  loop, so that the connection the shell hands it stays the script's own. The default is `true`.
 - **On macOS** nothing is set: an app run by `node` has no bundle.
 
 ## Limits today

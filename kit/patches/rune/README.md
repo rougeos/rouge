@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and one scrolling path for every view (T220, below).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
 
 ## Moving to a newer upstream
 
@@ -733,10 +733,47 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
   `kit-backend-rune`'s `picture.rs` (T258).
 
-### Scrolling: one path for every view, and when a lift glides (proposed)
+### Text selection: a field's selection over several lines as one shape
 
-- **What**: in `proposed/one-scroll-path.patch`, against the pin 51400f37; not on the fork yet.
-  A pan locked to one axis and a free pan let go, glide, stop and return through the same
+- **What**: `CaretStyle::selection_one_shape()`, an opt-in setting beside `selection_follows`.
+  With it, a field's selection over several lines is drawn as AppKit draws it in a text view:
+  every line the selection runs past the end of is highlighted to the text's edge on the side the
+  line ends (the right for a left-to-right paragraph, the left for a right-to-left one), every
+  line after the first from the edge it starts on, so a line in the middle, blank or not, spans
+  the text's width, and the last line stops at its last selected character unless its line break
+  is selected. Only the shape's outer corners are rounded: a box's top corners when no box on the
+  line above meets it, its bottom ones when none on the line below does, so the joins are square
+  and a selection within one line keeps its four rounded corners. The lines' boxes are the ones
+  the renderer drew before, on whole device pixels, so they touch without a gap or a doubled row.
+  About 140 lines in `runtime/selection/selectable/runs.rs` (`push_field_selection` and two
+  helpers, `one_shape` and `paragraph_at`), `el/selection_style.rs`,
+  `runtime/paint/content/text/field.rs` (the field's text edges passed in) and
+  `runtime/paint/helpers.rs`, and a changelog entry.
+- **Why**: the owner, on T207's question ("a selection over several lines has rounded corners on
+  every line (macOS squares the joins), and a selected line's highlight stops at its last
+  character (macOS runs it to the field's edge)"): "Round only at first and last line. Extend
+  hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
+  notches and the right side was ragged (kit/docs/caret.md, "Selection").
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
+  whose selection spans lines (text areas, multi-line fields) changes.
+- **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
+  Selectable text that is not a field (`push_selection`, which joins words flowed as separate
+  texts) does not read it.
+- **Tests**: none in the renderer (type-checked by building; its test literals use
+  `..CaretStyle::DEFAULT`, and the one full literal, `highlight_caret_style`, gains the field).
+  Checked on drawn pixels in the framework: `packages/components/test/selection_shape.py` at
+  scale 1 and 2, light and dark (three lines, a blank line, one line, right-to-left paragraphs, a
+  paragraph that wraps, Select All over a trailing line break).
+- **To drop it**: take `.selection_one_shape()` out of `paint::caret_style`; the renderer's
+  default is the earlier drawing.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin** since 2026-12-21: 64c5dbfc (tag pin-2026-12-21b), on 51400f37. The tag
+  pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
+  as pushed): do not use it.
+
+### Scrolling: one path for every view, and when a lift glides
+
+- **What**: a pan locked to one axis and a free pan let go, glide, stop and return through the same
   functions. (1) `scroll_touch::lift_speed`, used by `TouchEffect::Fling`, `free_pan_end` and
   `trackpad_release_catch`, is the speed an axis goes on with when fingers let it go; it holds
   `through_entry` (moved from `free_pan.rs`), so a flick back out of a stretch glides on into the
@@ -760,12 +797,14 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Defaults**: (1) to (4) change every view under trackpad fingers as described; touchscreens
   and `Tx::fling` keep their 10 pt/s stop; (5) only under `APPKIT_NATIVE`.
 - **Tests**: none in the renderer. In the framework: `scroll.same.*`, `pan.fits.*`
-  (`tests/lib/pan_same.py`) and `scroll.lift.*` (`tests/lib/scroll_lift.py`) print KNOWN with
-  the pin and pass with the patch; `scroll-replay`, `mac-list` (its headless part) and the
-  earlier `pan-both` checks pass unchanged with it (remote build machine, a path override).
+  (`tests/lib/pan_same.py`) and `scroll.lift.*` (`tests/lib/scroll_lift.py`) printed KNOWN with
+  the earlier pin and pass with the patch; `scroll-replay`, `mac-list` (its headless part) and
+  the earlier `pan-both` checks pass unchanged with it.
 - **Upstream**: ours.
-- **To carry it**: apply it to the fork's `patched` branch, then move the pin in `kit/Cargo.toml`
-  and remove the `PATCH` marks in `tests/lib/pan_same.py` and `tests/lib/scroll_lift.py`.
+- **In the pin** since 2026-12-21: 65f15ce8 (tag pin-2026-12-21d), on 65c4b770 (tag
+  pin-2026-12-21c, a Linux-only `wayland_toplevel` patch), which is on 64c5dbfc (tag
+  pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
+  there.
 
 ## Open
 

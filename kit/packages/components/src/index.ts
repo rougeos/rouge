@@ -19,6 +19,8 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
+export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
+export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
 export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
 export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
