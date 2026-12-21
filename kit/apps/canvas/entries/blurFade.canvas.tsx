@@ -10,6 +10,15 @@ import { Button, Column, Icon, Row, SegmentedControl, Slider } from "@rouge-kit/
 import { bellCheck } from "@rouge-kit/icons";
 
 //
+// Types.
+//
+
+// A variant of `Appearing`: by size, none, or a radius in points.
+type Radius = "bySize" | "none" | `pt${Exclude<(typeof RADII)[number], "bySize">}`;
+
+type Duration = (typeof DURATIONS)[number]["value"];
+
+//
 // Constants.
 //
 
@@ -31,15 +40,6 @@ const DURATIONS = [
 ] as const;
 
 const ROWS = ["Inbox", "Drafts", "Sent"] as const;
-
-//
-// Types.
-//
-
-// A variant of `Appearing`: by size, none, or a radius in points.
-type Radius = "bySize" | "none" | `pt${Exclude<(typeof RADII)[number], "bySize">}`;
-
-type Duration = (typeof DURATIONS)[number]["value"];
 
 //
 // Props.
