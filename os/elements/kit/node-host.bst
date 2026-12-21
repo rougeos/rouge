@@ -86,6 +86,15 @@ config:
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
+  # The commit of our repository this module was built from (the git_repo
+  # source stages it as .git), so that kit/launcher.bst, whose bundles talk
+  # to this module, can refuse to build from another one (task T257).
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    [ ${#h} -eq 40 ] || { echo "source-commit: cannot read the commit ($h)"; exit 1; }
+    printf '%s\n' "$h" > source-commit
+    install -Dm644 source-commit "%{install-root}%{kitdir}/source-commit"
   - install -Dm644 kit/fonts/files/InterVariable.ttf "%{install-root}%{kitdir}/fonts/InterVariable.ttf"
   - install -Dm644 kit/fonts/files/InterVariable-Italic.ttf "%{install-root}%{kitdir}/fonts/InterVariable-Italic.ttf"
   - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
