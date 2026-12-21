@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:52Z
+updated: 2026-12-21T11:12Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ A shell surface follows the system's appearance, at start and when it changes.
 ## Log
 
 - 2026-12-21T10:52Z started
+- 2026-12-21T11:12Z Where the appearance comes from (renderer at the pin, read): - A window takes it at creation from the Settings portal's color-scheme, else winit's own theme for the window, and follows changes (the portal worker redraws the windows it follows; winit sends ThemeChanged). - A shell surface is a renderer overlay on a raw layer surface: no winit window. It starts dark (overlay init), reads the portal once when shown (refresh_preferences_for_show: no answer keeps dark), and on Linux never hears a later answer or a change (the portal worker only redraws winit windows; the overlay's redraw path rechecks only on macOS and Windows). - So a strip shown before the portal answers, or with no answer at all, stays dark while windows beside it are light.
+- 2026-12-21T11:12Z Reproduction in the headless session (remote): a shell bar and a window with bg-white dark:bg-black, no appearance set, with the session's bus and with no bus at all: both draw light there. The session's fallback answers light, so the image's case (no answer, or a late one) is not reproduced yet. - Asked the image agent what the portal answers on the image and whether it starts before the shell.

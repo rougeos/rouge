@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:07Z
+updated: 2026-12-21T11:11Z
 ---
 
 ## Goal
@@ -116,3 +116,9 @@ What is missing:
 - 2026-12-21T09:51Z A cost of each round, seen 2026-12-21: the off-screen picture tool in a fresh worktree does not reuse the main checkout's native module even when the worktree changed no Rust, and compiles the workspace again (about four minutes at low priority, and a build folder of its own each time). To fix in the tool: reuse a module built from the same Rust inputs (a hash of the crates, the lock file and the pin), whichever worktree built it.
 - 2026-12-21T09:52Z A second cost of the rounds, from the lock screen's agent (2026-12-21): the native build's lock is taken on the shared build folder, not on the worktree's own, so one worktree's build made another worktree's picture wait three minutes though they share nothing. With the first (no reuse of a module built from the same Rust inputs), both to fix in the build script.
 - 2026-12-21T11:07Z Tool gap seen in a new round (T337): a fresh worktree has no node_modules, so the agent can neither type-check nor draw its entry before the owner's first Open Preview (which installs them). The agent ran the JavaScript half of build-mac itself (npm ci in its own worktree, under nice, with the same lock stamp), announced first; allowed for a round, since the preview does the same. To fix in the tools: a documented 'prepare' step for a round's worktree (the JavaScript install only, shared across worktrees where the lock file is the same).
+- 2026-12-21T11:11Z Fault found and fixed (6672807a): a preview started from the Tasks app inherited the main checkout's build folders (the app exports them to what it starts), so the branch's canvas took target-main/addon-main for its own.
+  - Each Open Preview replaced the main checkout's native module and its stamp with the branch's (seen: main's module was the lock screen branch's, from before the fade truncation landed), and a preview that had to build would have built the branch's Rust into the main checkout's target folder.
+  - Found by the dropdowns agent's premise check (its worktree, equal to main, matched no module).
+  - The launcher now clears those variables before it starts the branch's canvas; the main checkout's module is put back from its own 10:43Z build with a true stamp; each open round's saved settings are copied to its worktree's state folder.
+  - A preview's sockets are from now on under the worktree's own run folder (build/kit-mac/run-<worktree>/p-<task>.i and .c), no longer under the main checkout's.
+  - Not yet seen with a real press: the next Open Preview is the proof.

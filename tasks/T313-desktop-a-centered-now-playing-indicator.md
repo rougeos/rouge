@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:10Z
-waiting: the owner
+updated: 2026-12-21T11:13Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -107,6 +106,11 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The panel is 4 pt taller for it: 320 by 90.
   - The 0.3 s and the margins are proposals.
   - your turn: does the switch after the expand read right, and are the panel's margins what you meant?
+- 2026-12-21T11:12Z owner: The two step notch thing looks glitchy. Let's go back to just showing the new song.
+  - For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit.
+- 2026-12-21T11:12Z agent, state: seen
+- 2026-12-21T11:12Z agent: working on it: back to showing the new song at once under the notch; the bar's items come back at the end of the panel's way back
+- 2026-12-21T11:13Z owner: Also, in addition to just slide down, I think the pill could scale up during entrance.
 
 ## Done when
 
@@ -170,3 +174,6 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - the bar above the panel and the 8 pt gap keep it out while it is out
   - panel corners: artwork 14 pt in (concentric), next and times centered on the corner circles, panel 320 by 90
   - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:12Z Owner, 2026-12-21 11:12Z, in the thread:
+  - "The two step notch thing looks glitchy. Let's go back to just showing the new song."
+  - "For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit."

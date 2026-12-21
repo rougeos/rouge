@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:34Z
+updated: 2026-12-21T11:11Z
 ---
 
 ## Goal
@@ -65,3 +65,8 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
   - wait turning on the pointer, and progress with its spinner.
   - Two pass on main and are kept as guards: nothing turns once the cursor is text again, and with no painter a pointer is still drawn.
 - 2026-12-21T10:34Z Paused for T329 (asked ahead of this). The compositor's side is written and its checks pass locally on pixman (23 of the step's, at 1x and 2x); two more checks added since, the edges of our frame showing their resize shape on hover, seen failing, the change for them built but not run yet. Set aside in a local commit on the branch; nothing pushed.
+- 2026-12-21T11:11Z Back on T312 while T329's runs go (T329 pushed).
+  - Compositor: two more checks, seen failing, now passing: over our frame's left edge and bottom-left corner the resize shape (before any press). Over no client's surface the cursor is ours (the frame's edge shape or the arrow), not the client's last.
+  - Kit half written: kit/apps/shell-painter/scripts/cursors.mjs makes src/cursorSet.ts from the set's SVGs (boxes, hot spots from data-hot or metadata.json, layers of path data with rotations and <use> applied; --check says whether the file agrees); src/cursorPiece.tsx draws a cursor as icons, one a layer; paint.tsx answers a cursor by name, its hot spot in points from the set. kit's pictures cannot hold an <image> yet (docs/pictures.md), so the SVG is not drawn as an image.
+  - painter.py: our arrow under the pointer at 1x and 2x (black inside, white edge, the tip at the pointer), and a cursor shown by name painted.
+  - The hardware cursor plane, what would tell (not seen yet; for the OS coordinator's PC once the image carries this): drm_info, or /sys/kernel/debug/dri/0/state as root, while the pointer stands over a still desktop: the cursor plane listed with a framebuffer at the pointer's place. Our pointer's elements are Kind::Cursor and the output is made by DrmOutputManager with the GBM device, so Smithay may already use it when the picture fits the plane (commonly 64x64: a 24-point cursor at 2x fits, a 28x40 one does not).
