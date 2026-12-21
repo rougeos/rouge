@@ -318,24 +318,13 @@ pub fn whole(scale: f64) -> i32 {
 /// surfaces and their popups, the cursor's surface, a drag's icon (those
 /// two to `CURSOR_NODES` surfaces).
 fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData)) {
-    let mut roots: Vec<WlSurface> = Vec::new();
+    // Smithay's `with_surfaces` of a window and of a layer surface walks
+    // its subsurfaces and its popups.
     for w in c.space.elements().chain(c.unmapped.iter()) {
         w.with_surfaces(&mut f);
-        if let Some(tl) = w.toplevel() {
-            roots.push(tl.wl_surface().clone());
-        }
     }
-    let layers = layer_map_for_output(&c.output);
-    for l in layers.layers() {
+    for l in layer_map_for_output(&c.output).layers() {
         l.with_surfaces(&mut f);
-        roots.push(l.wl_surface().clone());
-    }
-    drop(layers);
-    // Smithay's `with_surfaces` walks subsurfaces, not popups (B3).
-    for root in &roots {
-        for (p, _) in PopupManager::popups_for_surface(root) {
-            smithay::desktop::utils::with_surfaces_surface_tree(p.wl_surface(), &mut f);
-        }
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
         crate::render::each_in_cursor_tree(s, &mut f);

@@ -4933,7 +4933,9 @@ def scale_review(renderer, target, work):
         finish(comp, log, probes)
 
     # p3-B3. A change of way tells an open popup its scale (at 1.5 the
-    # exact way says 1.5, the shrink way 2).
+    # exact way says 1.5, the shrink way 2). Not a fault at our pin: it
+    # passed before any change, as Smithay's `with_surfaces` of a window
+    # and of a layer surface walks their popups; kept as a guard.
     comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5",))
     probes = []
     try:
@@ -4974,9 +4976,14 @@ def scale_review(renderer, target, work):
     comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
     probes = []
     try:
-        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 1000 3355aa")
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 1000 3355aa nobuffer")
+        pr("noack on")
+        pr("buffer 300 1000")
+        time.sleep(0.2)
         st = pr("states")
         pr("decoration server")
+        pr("noack off")
+        pr("ack-last")
         pr("frame 300")
         b = byid(ctl, w["id"])
         check(b and b["height"] < 1000 and b.get("untouched") is True,
