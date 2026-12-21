@@ -14,7 +14,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
   track: rouge-apple-7.3.9
-  ref: rouge-apple-7.3.9-rev6h-0-gf1f019cef37a1ac71a213a99541a2902682869f0
+  ref: rouge-apple-7.3.9-rev6i-0-g900f007a9e1bf3d7d9ccecf958e67ed7e3f74f80
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
@@ -59,5 +59,8 @@ config:
       grep -qx 'CONFIG_GPIO_SHARED_PROXY=y' "${cfg}"
       grep -qx 'CONFIG_NVME_APPLE=y' "${cfg}"
       grep -qx 'CONFIG_PCIE_APPLE=y' "${cfg}"
+      grep -qx 'CONFIG_DRM_ASAHI=m' "${cfg}"
+      grep -qx 'CONFIG_APPLE_SEP=m' "${cfg}"
+      grep -qx 'CONFIG_APPLE_AOP=y' "${cfg}"
       case "${rel}" in *-rouge-apple) ;; *) echo "release ${rel} lacks -rouge-apple" >&2; exit 1;; esac
-      echo "kernel ${rel}: 16 KiB pages, ADVISE_SYSCALLS, NO_HZ_IDLE, GPIO_SHARED_PROXY, NVME_APPLE, PCIE_APPLE"
+      echo "kernel ${rel}: 16 KiB pages, ADVISE_SYSCALLS, NO_HZ_IDLE, GPIO_SHARED_PROXY, NVME_APPLE, PCIE_APPLE, DRM_ASAHI, APPLE_SEP, APPLE_AOP"
