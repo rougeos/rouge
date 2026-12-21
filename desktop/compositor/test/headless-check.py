@@ -3978,13 +3978,117 @@ def stuck(renderer, target, work):
     run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
 
 
+def first_place(renderer, target, work):
+    """A new window's first place (T299, found on the first image): its
+    whole frame, bar included, inside the usable area when it fits, and a
+    window that fits is not resized; one too big for it is configured down
+    to the usable area less 8 points a side before it is shown, and shown
+    after a second anyway, its bar at the usable area's top, when its app
+    does not draw the size asked."""
+    rt = os.path.join(work, renderer + "-place")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(2)
+    probe = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-place", env, ("--no-shell-folders", "--shell", f"{probe} --connect {sock}"))
+    probes = []
+    BAR, STRIP, MARGIN = 28, 60, 8
+    UH = SIZE[1] - STRIP
+
+    def wins():
+        # Shown windows only (one waiting for its first size is listed too).
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
+
+    def top(w):
+        return w["y"] - (BAR if w.get("decorated") else 0)
+
+    def inside(w):
+        return w["x"] >= 0 and top(w) >= 0 and w["x"] + w["width"] <= SIZE[0] and w["y"] + w["height"] <= UH
+
+    def new(w, h, flags=""):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {x["id"] for x in wins()}
+        pr(f"toplevel {w} {h} 3355aa {flags}".strip())
+        # What is on the screen when the app has drawn only its own size.
+        shown = [x for x in wins() if x["id"] not in before]
+        return pr, before, shown
+
+    def newest(before):
+        return next((x for x in wins() if x["id"] not in before), None)
+
+    try:
+        sh = ShellProbe(listener)
+        r = sh(f"layer dock bottom 0 {STRIP} 00aa00 anchor=blr exclusive={STRIP}")
+        check(r == f"configured {SIZE[0]} {STRIP}", f"{name}: a bottom strip with an exclusive zone: {r} (place)")
+
+        # Windows that fit: never resized, their frames inside the area,
+        # however far the cascade has gone.
+        fit = []
+        for k in range(4):
+            pr, before, _ = new(300, 480)
+            fit.append(newest(before))
+        pr, before, _ = new(300, 440, "server")
+        pr("frame 500")
+        fit.append(newest(before))
+        check(all(w and (w["width"], w["height"]) == (300, 480) for w in fit[:4]) and fit[4] and (fit[4]["width"], fit[4]["height"]) == (300, 440),
+              f"{name}: a window that fits is not resized: {[(w['width'], w['height']) if w else None for w in fit]} (place)")
+        check(all(w and inside(w) for w in fit),
+              f"{name}: each new window's whole frame, bar included, is inside the usable area (0,0 {SIZE[0]}x{UH}) as the cascade goes on: "
+              f"{[(w['x'], top(w), w['width'], w['y'] + w['height']) if w else None for w in fit]} (place)")
+        for p in probes:
+            p.close()
+        probes.clear()
+        wait_for(lambda: not wins(), 3)
+
+        # Too tall: configured down before it is shown.
+        pr, before, shown = new(300, 700)
+        check(all(inside(w) for w in shown), f"{name}: a window taller than the usable area is not shown at its own size: {shown} (place)")
+        pr("frame 500")
+        w = newest(before)
+        want = UH - 2 * MARGIN
+        check(w is not None and w["height"] == want and w["width"] == 300 and inside(w),
+              f"{name}: it is configured down to the usable area less {MARGIN} points a side and shown inside it: {w and (w['x'], w['y'], w['width'], w['height'])}, height {want} wanted (place)")
+        # Too tall with a server frame: the bar counts.
+        pr, before, shown = new(300, 700, "server")
+        pr("frame 500")
+        w = newest(before)
+        want = UH - 2 * MARGIN - BAR
+        check(w is not None and w["height"] == want and inside(w),
+              f"{name}: with a server frame, the bar counts: {w and (w['x'], top(w), w['width'], w['height'])}, height {want} wanted (place)")
+        # Too wide as well.
+        pr, before, shown = new(900, 300)
+        pr("frame 500")
+        w = newest(before)
+        check(w is not None and w["width"] == SIZE[0] - 2 * MARGIN and inside(w) and all(inside(x) for x in shown),
+              f"{name}: a window wider than the area is configured down too: {w and (w['x'], w['y'], w['width'], w['height'])} (place)")
+        # An app that does not draw the size asked: shown after a second
+        # anyway, at its own size, its top at the area's top.
+        pr, before, shown = new(300, 700, "server")
+        t0 = time.monotonic()
+        late = wait_for(lambda: newest(before), 3)
+        took = time.monotonic() - t0
+        check(late is not None and late["height"] == 700 and top(late) == 0 and 0.5 <= took <= 2.0,
+              f"{name}: an app that does not draw the size asked is shown after about a second at its own size, its bar at the top: "
+              f"{late and (late['x'], top(late), late['width'], late['height'])} after {took:.1f} s (place)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+        listener.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
