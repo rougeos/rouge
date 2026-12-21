@@ -18,6 +18,8 @@ type Radius = "bySize" | "none" | `pt${Exclude<(typeof RADII)[number], "bySize">
 
 type Duration = (typeof DURATIONS)[number]["value"];
 
+type Trail = (typeof TRAILS)[number]["value"];
+
 //
 // Constants.
 //
@@ -39,6 +41,14 @@ const DURATIONS = [
   { value: "ms1000", label: "1 s" },
 ] as const;
 
+// How the blur trails the fade: the blur is the radius × (1 − the fade's progress)^n.
+const TRAILS = [
+  { value: "t1", label: "In step" },
+  { value: "t2", label: "2" },
+  { value: "t3", label: "3" },
+  { value: "t4", label: "4" },
+] as const;
+
 const ROWS = ["Inbox", "Drafts", "Sent"] as const;
 
 //
@@ -49,6 +59,7 @@ interface ItemProps {
   readonly name: string;
   readonly radius: Radius;
   readonly duration: Duration;
+  readonly trail: Trail;
   readonly isShown: boolean;
   readonly testID: string;
   readonly children: ReactNode;
@@ -138,6 +149,12 @@ const Appearing = tiwi(Column)`
       pt8: `blur-fade-8`,
       pt12: `blur-fade-12`,
     },
+    trail: {
+      t1: `blur-trail-1`,
+      t2: `blur-trail-2`,
+      t3: `blur-trail-3`,
+      t4: `blur-trail-4`,
+    },
     duration: {
       default: ``,
       ms300: `
@@ -206,12 +223,12 @@ const RowName = tiwi.text`
 //
 
 const Item: FC<ItemProps> = props => {
-  const { name, radius, duration, isShown, testID, children } = props;
+  const { name, radius, duration, trail, isShown, testID, children } = props;
 
   return (
     <Cell>
       <Caption>{name}</Caption>
-      {isShown && <Appearing $blur={radius} $duration={duration} testID={testID}>{children}</Appearing>}
+      {isShown && <Appearing $blur={radius} $duration={duration} $trail={trail} testID={testID}>{children}</Appearing>}
     </Cell>
   );
 };
@@ -221,6 +238,7 @@ const BlurFadePage: FC = () => {
     fade: knob<"blur" | "plain">("blur", ["blur", "plain"]),
     radius: knob<number>(0),
     duration: knob<Duration>("default", DURATIONS.map((d) => d.value)),
+    trail: knob<Trail>("t1", TRAILS.map((t) => t.value)),
     cycle: knob<"on" | "off">("on", ["on", "off"]),
   });
   const radius = RADII[Math.round(k.radius)] ?? "bySize";
@@ -238,7 +256,7 @@ const BlurFadePage: FC = () => {
 
   return (
     <Page>
-      <Note>What to look at: each item blurs as it fades out and sharpens as it fades in, on the fade's own curve, so it is never seen sharp and half transparent. By size, the radius is an eighth of the element's smaller side, at least 2 points and at most 12: the word and the icon blur by 2 to 3, the row by 4, the panel by 12. Proposals to judge: that rule, and the blur fade as the fade wherever something appears or leaves. With reduced motion nothing blurs: the fade stays.</Note>
+      <Note>What to look at: each item blurs as it fades out and sharpens as it fades in, on the fade's own curve, so it is never seen sharp and half transparent. By size, the radius is an eighth of the element's smaller side, at least 2 points and at most 12: the word and the icon blur by 2 to 3, the row by 4, the panel by 12. Proposals to judge: that rule, and the blur fade as the fade wherever something appears or leaves. With reduced motion nothing blurs: the fade stays. Blur trail: the blur is the radius × (1 − the fade's progress)^n; in step (n = 1) is the default, and the animated number and CrossFade use 3 (an eighth of the radius at half opacity).</Note>
       <Knobs>
         <Knob>
           <Caption>Fade</Caption>
@@ -253,18 +271,22 @@ const BlurFadePage: FC = () => {
           <SegmentedControl label="Duration" options={[...DURATIONS]} value={k.duration} size="small" testID="bf-duration" onChange={(v) => setKnobs({ duration: v })} />
         </Knob>
         <Knob>
+          <Caption>Blur trail</Caption>
+          <SegmentedControl label="Blur trail" options={[...TRAILS]} value={k.trail} size="small" isDisabled={k.fade === "plain"} testID="bf-trail" onChange={(v) => setKnobs({ trail: v })} />
+        </Knob>
+        <Knob>
           <Caption>Every 1.6 s</Caption>
           <Button testID="bf-toggle" onPress={() => { setKnobs({ cycle: "off" }); setShown((s) => !s); }}>{isShown ? "Hide" : "Show"}</Button>
         </Knob>
       </Knobs>
       <Items>
         <Place $size="small">
-          <Item name="A text" radius={blur} duration={k.duration} isShown={isShown} testID="bf-text">
+          <Item name="A text" radius={blur} duration={k.duration} trail={k.trail} isShown={isShown} testID="bf-text">
             <Word>Saved</Word>
           </Item>
         </Place>
         <Place $size="small">
-          <Item name="An icon" radius={blur} duration={k.duration} isShown={isShown} testID="bf-icon">
+          <Item name="An icon" radius={blur} duration={k.duration} trail={k.trail} isShown={isShown} testID="bf-icon">
             <Icon icon={bellCheck} size={24} label="Done" />
           </Item>
         </Place>
@@ -283,7 +305,7 @@ const BlurFadePage: FC = () => {
           </Cell>
         </Place>
         <Place $size="panel">
-          <Item name="A 300 pt panel" radius={blur} duration={k.duration} isShown={isShown} testID="bf-panel">
+          <Item name="A 300 pt panel" radius={blur} duration={k.duration} trail={k.trail} isShown={isShown} testID="bf-panel">
             <Panel>
               <PanelTitle>Share</PanelTitle>
               <PanelText>A panel 300 points wide and 200 high: by size it blurs by 12 points, the most a blur fade takes.</PanelText>
