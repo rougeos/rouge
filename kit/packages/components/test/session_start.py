@@ -67,7 +67,7 @@ def wait_for(pred, timeout=10.0, step=0.1):
 
 def usable(line):
     """(x, y, w, h) from a log line that names the usable area, or None."""
-    m = re.search(r"usable area (-?\d+),(-?\d+) (\d+)x(\d+)", line)
+    m = re.search(r"usable area (?:is now )?(-?\d+),(-?\d+) (\d+)x(\d+)", line)
     return tuple(int(v) for v in m.groups()) if m else None
 
 
