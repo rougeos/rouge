@@ -138,8 +138,6 @@ pub struct Comp {
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
-    /// The default pointer, over no client's surface.
-    pub cursor_default: CursorImageStatus,
     pub cursor_arrow: MemoryRenderBuffer,
     pub backend: Backend,
     pub frames: FrameLog,
@@ -160,7 +158,7 @@ pub struct Comp {
     pub callbacks_timer: Option<RegistrationToken>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
-    pub overdue_timer: Option<RegistrationToken>,
+    pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -292,7 +290,6 @@ impl Comp {
             cursor_shape_state,
             seat,
             cursor_status: CursorImageStatus::default_named(),
-            cursor_default: CursorImageStatus::default_named(),
             cursor_arrow: crate::cursor::arrow(scale),
             backend,
             frames: FrameLog::default(),

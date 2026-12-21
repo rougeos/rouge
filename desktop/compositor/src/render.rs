@@ -46,6 +46,10 @@ use crate::state::Comp;
 /// How often a surface shown nowhere gets its frame callbacks.
 const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 
+/// When a surface's frame callbacks were last sent (time since start).
+#[derive(Clone, Copy)]
+struct LastFrame(Duration);
+
 /// The output's background where nothing is drawn (the desktop's own scene,
 /// a kit app on the background layer, is a later stage).
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
@@ -446,60 +450,84 @@ impl Comp {
         }
     }
 
+    /// Frame callbacks: every surface shown on the output gets its own at
+    /// each frame (Smithay's, without its throttle); a surface shown nowhere
+    /// (covered) gets its pending ones once a second (`FRAME_THROTTLE`)
+    /// after its last, here, even when nothing is drawn: a client waiting
+    /// on one would otherwise wait for ever on an idle screen. The wake-up
+    /// is at the earliest such deadline.
     pub fn send_frame_callbacks(&mut self) {
         let time = self.start.elapsed();
-        let throttle = Some(FRAME_THROTTLE);
         let output = self.output.clone();
         for w in self.space.elements() {
-            w.send_frame(&output, time, throttle, surface_primary_scanout_output);
+            w.send_frame(&output, time, None, surface_primary_scanout_output);
         }
         for l in layer_map_for_output(&output).layers() {
-            l.send_frame(&output, time, throttle, surface_primary_scanout_output);
+            l.send_frame(&output, time, None, surface_primary_scanout_output);
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
-            smithay::desktop::utils::send_frames_surface_tree(s, &output, time, throttle, surface_primary_scanout_output);
+            smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), surface_primary_scanout_output);
+        }
+        // The covered ones.
+        let mut next: Option<Duration> = None;
+        let mut covered = |surface: &WlSurface, states: &SurfaceData| {
+            states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
+            let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
+            if surface_primary_scanout_output(surface, states).is_some_and(|o| o == output) {
+                // Smithay sent them (or there were none): counted from now.
+                last.set(Some(LastFrame(time)));
+                return;
+            }
+            let mut attrs = states.cached_state.get::<SurfaceAttributes>();
+            let pending = &mut attrs.current().frame_callbacks;
+            if pending.is_empty() {
+                return;
+            }
+            let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+            if time >= due {
+                for cb in pending.drain(..) {
+                    cb.done(time.as_millis() as u32);
+                }
+                last.set(Some(LastFrame(time)));
+                next = Some(next.map_or(time + FRAME_THROTTLE, |n| n.min(time + FRAME_THROTTLE)));
+            } else {
+                next = Some(next.map_or(due, |n| n.min(due)));
+            }
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(&mut covered);
+        }
+        for l in layer_map_for_output(&output).layers() {
+            l.with_surfaces(&mut covered);
         }
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
         let _ = self.dh.flush_clients();
-        self.arm_overdue();
+        if let Some(at) = next {
+            self.arm_overdue(at);
+        }
     }
 
-    /// A surface shown nowhere (covered by others) gets its frame callbacks
-    /// only once they are overdue, and only when callbacks are sent: on an
-    /// idle screen nothing would send them, and a client waiting on one
-    /// would wait for ever. So while such a surface has one pending, wake
-    /// once the throttle has passed and send them.
-    fn arm_overdue(&mut self) {
-        if self.overdue_timer.is_some() {
-            return;
-        }
-        let output = self.output.clone();
-        let mut waiting = false;
-        let mut look = |surface: &WlSurface, states: &SurfaceData| {
-            if !waiting
-                && surface_primary_scanout_output(surface, states).is_none_or(|o| o != output)
-                && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty()
-            {
-                waiting = true;
+    /// Wake at `at` (time since start) to send overdue callbacks, unless a
+    /// wake-up is already set at or before it. A failed registration is
+    /// logged; the next frame pass tries again.
+    fn arm_overdue(&mut self, at: Duration) {
+        if let Some((token, when)) = self.overdue_timer {
+            if when <= at {
+                return;
             }
-        };
-        for w in self.space.elements() {
-            w.with_surfaces(&mut look);
+            self.handle.remove(token);
+            self.overdue_timer = None;
         }
-        for l in layer_map_for_output(&output).layers() {
-            l.with_surfaces(&mut look);
-        }
-        if waiting {
-            self.overdue_timer = self
-                .handle
-                .insert_source(Timer::from_duration(FRAME_THROTTLE), |_, _, state| {
-                    state.overdue_timer = None;
-                    state.send_frame_callbacks();
-                    TimeoutAction::Drop
-                })
-                .ok();
+        let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
+        match self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
+            state.overdue_timer = None;
+            state.send_frame_callbacks();
+            TimeoutAction::Drop
+        }) {
+            Ok(token) => self.overdue_timer = Some((token, at)),
+            Err(e) => tracing::warn!("frame callbacks: the wake-up for covered surfaces could not be set ({e}); tried again at the next frame"),
         }
     }
 
