@@ -38,9 +38,11 @@
 /* A blur fade: the element blurs as it fades, in every entrance and exit above that fades (a
    roll included, and how its removed children leave): fully blurred when invisible, sharp when
    whole, on the opacity's curve. blur-fade blurs by the element's size (an eighth of its
-   smaller side, 2 to 12 points); blur-fade-N by N points; blur-fade-none fades alone (and turns
+   smaller side, 2 to 12 points); blur-fade-text by its font size (two thirds of it, 2 to 12
+   points: for text); blur-fade-N by N points; blur-fade-none fades alone (and turns
    off enter-blur's blur). Reduced motion drops the blur and keeps the fade. */
 @utility blur-fade { --ui-blur-fade: auto; }
+@utility blur-fade-text { --ui-blur-fade: text; }
 @utility blur-fade-none { --ui-blur-fade: none; }
 @utility blur-fade-1 { --ui-blur-fade: 1; }
 @utility blur-fade-2 { --ui-blur-fade: 2; }
@@ -49,6 +51,13 @@
 @utility blur-fade-6 { --ui-blur-fade: 6; }
 @utility blur-fade-8 { --ui-blur-fade: 8; }
 @utility blur-fade-12 { --ui-blur-fade: 12; }
+/* How the blur trails the fade: the blur is the radius x (1 - the fade's progress)^N, so the
+   element has mostly faded before it blurs wide. blur-trail-1, in step, is the default; the
+   animated number and CrossFade use blur-trail-3. */
+@utility blur-trail-1 { --ui-blur-trail: 1; }
+@utility blur-trail-2 { --ui-blur-trail: 2; }
+@utility blur-trail-3 { --ui-blur-trail: 3; }
+@utility blur-trail-4 { --ui-blur-trail: 4; }
 
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the

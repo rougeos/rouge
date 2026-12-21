@@ -5,7 +5,9 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:59Z
+updated: 2026-12-21T14:43Z
+waiting: the owner
+preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
 ## Goal
@@ -15,6 +17,24 @@ The owner, 2026-12-21T11:44Z, in the now-playing round (T313), on a title that c
 The agent's reading of the code, not verified live: CrossFade's default, whileChanging="wait", holds a second change until the first fade has ended, so under quick presses the text lags behind what changed with it. The hand-written fade it replaced let the new content enter at once while the old one left from where it was (what the control calls "interrupt").
 
 The round's preview now lets the owner compare the three. This task takes the answer to the control: its default under quick changes, and whether "wait" should exist at all.
+
+## Thread
+
+- 2026-12-21T14:18Z agent, iteration 1: The Blur cross-fade entry now compares three ways to handle a change that comes while a cross-fade plays (While changing switch, beside the controls you know).
+  - Held (today's default): waits for the fade in progress, then goes to the latest.
+  - At once: every change starts at once; what was arriving leaves from where it is.
+  - At once, replacing a young arrival: while the arriving text is young (the Young slider, 10% to 100% of the fade, 50% to start), the new text takes its place and goes on fading in; after that, as At once.
+  - The blur now trails the fade (T283's rule, on main).
+  - What to try: Three Quick (three changes in 120 ms, like quick presses), Every 5 ms and Every Frame (a stream), and Next Title pressed fast.
+  - Measured on the build machine (250 ms fade):
+  - Three quick changes: Held shows the latest 260 ms after the first change, as two fades back to back, and skips the middle one. At once shows it at 126 ms, with up to 4 layers drawn in one frame. Replacing shows it at about 150 ms with one arriving layer only, at most 2 seen.
+  - A stream (every 5 ms or every frame): Held stays readable (no frame where the text is under half its opacity; median 0.91). At once is near blank while it runs (53 of 68 frames under half; median 0.03). Replacing stays readable (3 of 68 frames under half; median 0.72), with up to 3 layers seen at Young 50%.
+  - With replacing, the arriving text's box springs from the old text's width to the new one (it is the same layer): a longer text may look revealed rather than faded. Watch for it on Three Quick.
+  - your turn: which of the three should be CrossFade's one behaviour (and, if replacing, where Young should sit)?
+- 2026-12-21T14:43Z agent: One more measurement, with Young at 100% (the arriving text replaced until it is fully in):
+  - Three quick changes: the latest at about 150 ms, one arriving layer, at most 2 seen (as at 50%).
+  - A stream: as readable as Held (no frame under half opacity; median 0.91), at most 2 layers seen, and fewer texts shown (5 in a second against 9 at 50%).
+  - So at 100% it is Held's calm under a stream with At once's speed on quick presses.
 
 ## Done when
 
@@ -31,3 +51,42 @@ The round's preview now lets the owner compare the three. This task takes the an
 - 2026-12-21T11:59Z Started on branch kit/t342-cross-fade-quick from main (9eecab9f).
   - Measurement written into the behaviour check (cross_fade.py, quick): three changes 60 ms apart inside one 250 ms fade, every frame printed for the default (wait), interrupt and wait boxes; checks .latest-at-once (the last content drawn within 180 ms of the first change's), .continues (a leaving layer goes on from its opacity, never brightens or comes back to full), .width (ends at the last content's width), judged on the default.
   - The remote machine was busy (one run, one queued): measuring through a workflow run on the branch instead.
+- 2026-12-21T12:37Z Measured (workflow run 50795620831, behaviour-2, frame recorder on the software painter): three changes 60 ms apart inside one 250 ms fade, 'Quick one', 'Quick two, a longer one', 'Quick three'.
+  - Wait (today's default): the second and third changes are held. 'Quick one' fades in alone; 'Quick three' is first drawn 269 ms after it, once the first fade has ended, and the change takes about 590 ms in two cross-fades one after the other. The box grows to 'Quick one' (45 to 83 pt), stops, then grows again to 96 pt. 'Quick two' is never shown. Read as a glitch: the text lags behind the press that changed it, and a second fade starts just as the first one settles. The new check cross-fade.quick.latest-at-once fails on it (269 ms against 180).
+  - Interrupt: 'Quick three' is drawn 141 ms after 'Quick one' (the changes are 120 ms apart), the whole change over by about 450 ms. A layer cut short leaves from the opacity it had (0.37, then 0.44: no jump back to full, no cut), holds it for about two frames and brightens by 0.02 once before fading, as any exit starts. Up to four layers are drawn in a frame and three are seen (over 5% opacity) for about 60 ms: 'Quick one' at 0.18, 'Quick two' at 0.44, 'Quick three' coming in. The box follows each content on its spring, so it swings out to 'Quick two' (up to 122 pt) and back to 'Quick three' (96 pt).
+  - Blur: no restart in either; a layer's blur follows its opacity both ways.
+  - The hand-written fade in T313 (918824a9 and before) was this interrupt behaviour in a box that did not animate its size.
+- 2026-12-21T12:39Z Change (66b778cc, pushed): CrossFade starts every change at once, also one during a cross-fade; whileChanging is removed (proposed: one way to do it).
+  - Why not keep wait: its one use is a text that changes faster than its fade without stop; under every-change-at-once that is bounded by the exit (a 5 ms flood drew 12 to 13 layers a frame against a bound of 55, measured in T318) and ends on the latest, and a text that changes that fast is not one to cross-fade.
+  - The check: cross-fade.quick.latest-at-once failed on the old default (269 ms against 180, run 50795620831); .continues, .layers and .width judge the rest. The flood and every-frame checks now judge the default against the exit's bound.
+  - A single change is drawn as before (same classes, same layer): the in-place, blur, resize, align and settled checks are unchanged.
+  - Unit: 5 tests pass here (the wait test replaced by one change after another at once).
+- 2026-12-21T13:05Z Run 50802470086 on 66b778cc: the new default passes .latest-at-once (the last content drawn 152 ms after the first, changes 120 ms apart), .layers (at most 4 drawn, 3 seen) and .width; flood and every-frame pass against the exit's bound (most drawn 2 and 3).
+  - .continues failed on the check's own reading: a layer taken away while entering showed more in its first leaving frame than in the frame before (0.02 then 0.25), because its entrance went on until it was removed and that runner drew frames 30 to 40 ms apart. The check now calls a layer cut short when it drops (e28b9895).
+  - Seen, a renderer matter and not changed here: a layer taken away mid-entrance holds its opacity for two frames (40 to 70 ms) before it fades, the entrance's momentum carried into the exit. The hand-written fade in T313 went through the same path.
+  - conformance failed on canvas.switch (the Panning entry, 6.28 frames on its first visit), the timing line that failed the same way in T283's runs; nothing here touches it.
+  - Pushed e28b9895; a new run follows.
+- 2026-12-21T13:32Z Run 50807004783 on e28b9895: every arm64 job passed; the cross-fade part 20 PASS (quick: the latest drawn 152 ms after the first; flood: at most 2 drawn, every-frame: 3).
+  - Found in the same run: under a continuous flood (a change every 5 ms) at most one layer is ever above 5% opacity, so the box is near blank until the flood stops; held changes (wait) showed a readable layer every 250 ms. So wait has a use after all: a text that changes faster than its fade, without stop.
+  - Told the coordinator, with three options: accept it, keep a prop, or one rule that replaces the arriving content in place while it is young (never more than two layers, never blank). The owner's call; nothing built for it.
+  - f3cefde1 adds a measurement of how readable a stream is while it runs; its run is going.
+- 2026-12-21T13:34Z Measured (three changes 60 ms apart in a 250 ms fade): held, the latest content comes 269 ms after the first change and the change takes two fades; at once, 152 ms. Under a flood (a change every 5 ms) 'at once' is near blank until the flood stops, where 'held' showed a readable layer every 250 ms.
+  - Coordinator: neither is right alone. A third rule is built as a setting to compare, not as the default (a change while the arriving content is young replaces it in place; never more than two layers, never blank), and the three go to the owner as a design round.
+- 2026-12-21T13:40Z Coordinator's word (on the flood finding): build a third setting beside the two, not as the default; whileChanging stays until the owner chooses.
+  - cf45db7a: whileChanging is back (main's wait default untouched), with replace: a change while the arriving content is younger than youngMs (half the fade when absent) takes its place in the same layer; an older one starts at once.
+  - Canvas entry Blur cross-fade: the While changing switch reads Held / At once / At once, replacing a young arrival, with Young as a live slider (50% to start), and Three Quick and Every 5 ms buttons in the fast demo.
+  - cross_fade.py measures all three side by side (cf wait, cx interrupt, cr replace) on the three quick changes, the 5 ms flood and the 16 ms stream; unit tests 7 pass, tsc clean, picture looked at.
+  - Run 50813191742 for the numbers.
+- 2026-12-21T13:40Z preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
+- 2026-12-21T13:41Z Merged main (renderer pin b928a1ff) as 0e024fcf, so the preview reuses main's native module with no build (checked: addon-inputs matches main's stamp; the entry rendered off screen with KIT_ADDON_REUSE, light and dark, from that module).
+  - Run 50813432837 replaces the cancelled 50813191742 and measures the three settings.
+- 2026-12-21T14:18Z Iteration 1 posted. Numbers from run 50815150125 (main with the blur trail; head 537327b4):
+  - Three changes 60 ms apart: Held, the latest at 260 ms after the first, 2 seen. At once, 126 ms, 4 drawn in one frame. Replace (Young 50%), 1 layer made, the latest about 150 ms (read from frames: the same layer's width springs, so the check's width-based read said 408 ms and failed; corrected in f831796e).
+  - 5 ms flood / 16 ms stream, frames under half opacity while running: Held 0 of 74 / 0 of 76 (median 0.91). At once 53 of 69 / 53 of 68 (median 0.02 to 0.03). Replace 3 of 65 / 3 of 68 (median 0.72), up to 3 seen.
+  - Blur trail measured: opacity 0.23 blur 1.21, 0.53 blur 0.28, 0.77 blur 0.03 (radius 2.6 by size).
+  - Run 50820240669 adds replace with Young at the whole fade.
+- 2026-12-21T14:43Z Run 50820240669 (f831796e): all arm64 jobs green, 38 cross-fade checks pass.
+  - Replace with Young at the whole fade: three quick changes, latest at 152 ms, at most 2 seen; streams 0 frames under half opacity (median 0.91), at most 2 seen, 5 layers in a second.
+  - Replace at Young 50%: 152 ms; streams 5 of 63 / 5 of 66 under half (median 0.71 / 0.69), up to 3 seen.
+  - The new read gave wait and interrupt wrong times (0 and 63 ms); 1e37cf1f keeps their earlier read (260 and 126 ms in 50815150125), the heading read for replace only.
+  - Posted to the thread as a note (no new question).

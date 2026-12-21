@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:29Z
+updated: 2026-12-21T13:54Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -208,6 +208,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Over a wallpaper: the wallpaper and the bar stay put; the bar comes down as a crop over the wallpaper, which does not move. The windows zoom in as they do over the gold, from where they end up, so they no longer slide down with the bar.
   - The time: the new animated number is in, taken from its branch (not on main yet). The roll is no longer clipped to the line: digits roll and blur past it. Wait for the next minute to see it.
   - your turn: the corners, the wallpaper crop, and the time's roll
+- 2026-12-21T13:54Z agent: The animated number has landed on main, and this round now runs on main itself, not on its branch. Nothing you see changes; if the preview is open, close it and open it again to pick up the rebuilt module.
 
 ## Done when
 
@@ -283,3 +284,4 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Commit 80650885: over the gold the whole desktop zooms, bar included; over a wallpaper the windows zoom and stay in place while the bar crops down; the gold rounds its own corners (scene parameter cornerRadius; the black corners drawn over it in iteration 20 did not cover a GPU scene).
   - The animated number (T283) is not on main yet; on the coordinator's word, its branch kit/t283-round3 is merged into this round's branch (renderer pin moved), and the time is unclipped by the component's default. One rebuild for both.
 - 2026-12-21T12:29Z Iteration 21 posted: commit 80650885 plus the merge 8adc30e3 of kit/t283-round3 (the coordinator's word: for the round only). Rebuild 419 s (renderer pin moved). Checked on a render: all four corners black over the gold; the wallpaper entry's desktops have their windows at the same place at the start and the end of the bar's move.
+- 2026-12-21T13:51Z Merged origin/main (4c329684, T283 landed as 03880564) in place of the preview-only merge of kit/t283-round3, on the coordinator's word, while the round was quiet. Conflicts were only in T283's own files; main's side taken. Against main the branch now differs only in the lock screen's files, the desktop prototype and the gold scene. Rebuilding the module at main's renderer pin.

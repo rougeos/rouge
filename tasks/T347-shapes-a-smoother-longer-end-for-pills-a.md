@@ -5,7 +5,9 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:30Z
+updated: 2026-12-21T13:04Z
+waiting: the owner
+preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
 ## Goal
@@ -20,10 +22,16 @@ To do: find the smallest change that lets an element's rounded end run further a
 
 It needs a change to the renderer, as a commit on our fork. The liquid pill's own shape is kept in step.
 
+## Thread
+
+- 2026-12-21T12:58Z agent, iteration 1: Pill ends: today's end beside a longer, smoother one, on the overlay's pill (232 × 44) and the now-playing pill in the bar (200 × 28), at 1× and at 2× (or 4×), with both outlines drawn over each other (today grey, new blue).
+  - Look at where each end leaves the straight edge. The new end starts at smoothing 0.5: it runs 1.5 times the half height along the edge (33 pt instead of 22 on the overlay's pill) and its curvature grows from nothing there, while the tip stays as round as a half circle. Smoothing moves both together (length 1 + s, exponent 2 + 2s); switch Controls to 'Length and exponent apart' to set the length and how gently it leaves the edge on their own. Presets: Half circle, Moderate (0.5), Strong (1.0). Every knob is live, no rebuild; light and dark from the canvas's switch.
+  - your turn: which end looks right (a preset, or the values you settle on with the knobs), or what to change
+
 ## Done when
 
 - [x] A short note: how corners are drawn today (where, with which exponents), what the established models are for a smoother, longer corner, and the smallest change proposed, with its cost
-- [ ] A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
+- [x] A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
 - [ ] The owner has chosen the values; their words are in the log
 - [ ] After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
 
@@ -40,3 +48,33 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - The tagged radius is accepted for the round only, marked not final; for phase 2 the note weighs an explicit carrier and reads upstream's head.
   - Before the first iteration: off-screen pictures of entries with continuous corners and pills from this worktree's module and from main's, compared byte for byte.
   - No Metal library is regenerated.
+- 2026-12-21T12:36Z Renderer change written in a local clone of the fork (not pushed): the decode in every copy of the corner function, the El's pill_end, the paint sites for fill, border, crisp shadow and the rounded clips.
+  - Kit: cornerSmoothing in kit-core's style (a number s, or [run, exponent] for the round), passed to the renderer in backend-rune only.
+  - Building this worktree's native module against the local clone with build-mac's KIT_RUNE_PATCH (a Cargo path override for that build only; Cargo.lock is put back after, nothing of it is committed).
+- 2026-12-21T12:51Z The study's note is written (kit/docs/proposals/pill-ends.md on the branch): today's end is nearly a circle, its curvature rising to full within the last few percent; proposed, one corner smoothing value for pills (a longer run along the edge, curvature falling to zero where it meets it).
+  - The round's renderer patch (20 files, not final) is read by the coordinator and pushed to the fork on a branch of its own (round-pill-ends, d3689185, tag round-pill-ends-1), never under the commits main pins. Its carrier (the value held inside a tagged radius) is accepted for the round only; an explicit carrier is weighed before phase 2.
+- 2026-12-21T12:52Z The coordinator pushed the round's renderer commit on a branch of the fork of its own (round-pill-ends, d3689185, tag round-pill-ends-1); kit/t347-pill-ends is pinned to it (85037ed5), the local path override dropped.
+  - The build-mac fix (a local renderer override now patches every renderer crate kit pins) is its own commit, d736d759.
+  - Building the module from the pin alone, the way Open Preview does (about 8 minutes).
+- 2026-12-21T12:58Z preview: canvas kit/t347-pill-ends: Pill ends (compare)
+- 2026-12-21T12:58Z Checked before iteration 1:
+  - The module builds from the pin alone, the way Open Preview does (KIT_ADDON_REUSE=1 build-mac: 4 min 49 s), and a second run reports it current.
+  - Absent, nothing moves: 11 entries with continuous corners, pills and shadows (Corners, Shadow tokens, Switch, Switch in a settings list, Slider sizes, the window frame's four, Window shadows, Windows on a desktop), light and dark, drawn off screen with this branch's module and with main's module at the same JS: 22 of 22 pictures byte-identical at scale 2, and 22 of 22 at scale 1.
+  - The entry Pill ends (compare) draws off screen in light and dark at scale 2 (looked at: the new end runs 33 pt on the overlay's pill against today's 22, its outline over today's shows the longer, gentler start).
+  - The entry shows fills, borders and outlines only: nothing that needs what the round's patch leaves to phase 2 (focus rings, backdrop blur, materials, composites).
+- 2026-12-21T12:58Z checked: A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
+- 2026-12-21T13:02Z The entry's second section, Other pills with this end (d2a295c3, local), on the coordinator's word:
+  - stand-ins of the pill button (regular, large), the switch's track and thumb, the slider's track, the list badge (one and three digits) and a 40 by 16 pt short pill, at their real sizes, today's end beside the new one, outlines at 4x;
+  - a Show switch (All, the bar's pills, other pills);
+  - checked off screen at 2x, light and dark: every stand-in draws; a pill shorter than 1 + s times its height loses its straight edge, and the one-digit badge is no longer a circle under the new end.
+  - Waiting for the owner's reaction to iteration 1 before posting it as iteration 2.
+- 2026-12-21T13:03Z Iteration 1 posted (12:58Z): the entry 'Pill ends (compare)' with live controls; existing corners byte-identical with the value absent (22 of 22 pictures at 1x and 2x).
+  - Ready for iteration 2: the library's other pills at their real sizes with both ends (stand-ins: no component takes a style where its shape is drawn).
+  - Found there: the end's run is held to half the width, so a short pill loses its straight edge, and a square badge stops being a circle (a rounded square).
+  - Coordinator: a switch is added, kit side only, that holds a short pill's smoothing by its own shape, so a square stays a circle and the value grows evenly up to a pill twice as long as tall.
+  - The question for the owner in that iteration: this end for every pill, or only the bar's.
+- 2026-12-21T13:04Z The Short pills switch, on the coordinator's word (41d3b676, local):
+  - eased to a circle, the default: a shape's smoothing is held by its own proportion, s_eff = min(s, long side / short side - 1), with the length and the exponent brought down together;
+  - as given: the end as set, held to half the width;
+  - done in the entry's stand-ins only for the round: the backend does not know an element's size where it sets the end; the renderer's continuous_radius does, so phase 2 would ease there;
+  - checked off screen at 2x: eased, the one-digit badge is a true circle and the thumb gets length 1.38 and exponent 2.75 at s = 0.5.

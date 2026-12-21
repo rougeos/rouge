@@ -3,8 +3,9 @@
 # production bundle, starts a headless session at scale 1, runs tests/conformance/run.py with
 # any arguments given, and stops the session.
 #   tests/conformance/run.sh [--only GROUP,...]
-# The groups are the keys of TESTS at the end of run.py; without --only, all but `single` run
-# (`accessibility` runs inside `assistive`).
+# The groups are the keys of TESTS at the end of run.py; without --only, all of them run
+# (`accessibility` runs inside `assistive`; `single`, the single-context variant, since T042:
+# it is the check of the renderer patch that variant needs).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"

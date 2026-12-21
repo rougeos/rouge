@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:27Z
+updated: 2026-12-21T12:46Z
 preview: canvas kit/t344-overlays-motion: Desktop: overlay with the now-playing motion (compare)
 ---
 
@@ -104,3 +104,9 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - go.another-kind-keeps-the-pill (volume to brightness: the name changes, the pill stays at rest within half a point; written on what is seen, not on CrossFade's waiting).
   - go.leaves.
   - Running on the remote machine (20261221-122700-a721); the workflow waits for T313 to land.
+- 2026-12-21T12:46Z Remote run of the prototypes' checks on 94517007: all 9 new go checks and the 8 np checks pass, 0 failures.
+  - go.starts-at-half: the first drawn shape [442, 3, 116, 22].
+  - go.comes-to-rest: 26 moving frames, the last steps 0.09, 0.09, 0.06, 0.03, 0.03, 0.03 pt; at most 0.72 pt past rest; ends at [384, 36, 232, 44].
+  - go.content-moves-with-the-pill: 37 frames, the middles at most 0.016 pt apart.
+  - go.another-kind-keeps-the-pill: 33 frames during volume to brightness, the pill 0.0 pt off rest.
+  - T313's fixes (the fade's variants one class a line, the live entries declared moving) come in when T313 lands and main is merged here; then the workflow.

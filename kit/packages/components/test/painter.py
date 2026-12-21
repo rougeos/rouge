@@ -21,8 +21,10 @@ has ink; a corner mask is painted; its shadows, asked exactly as the compositor 
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
 app's, with no "could not paint" (T329: the active one reaches 104 points in light, and a limit
-of 48 had refused it on the image); a shadow asked larger is painted dark under the box; cursors
-are answered as not in its set. Its resident
+of 48 had refused it on the image); a shadow asked larger is painted dark under the box; our
+cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
+pointer, black inside with its white edge (the compositor's built-in arrow is the other way
+round), and a cursor shown by name is painted. Its resident
 size is reported with the C library's defaults and with MALLOC_MMAP_THRESHOLD_ set (stage 4's
 memory decision).
 
@@ -305,6 +307,23 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
             check(f"{t}.names-its-set", bool(named), (named or lines("shell process") or text().splitlines()[-8:])[:8])
         if not named:
             return
+
+        # Our arrow under the pointer (T312): the set's `default`, its hot spot (6, 4 in its
+        # 24-point box) at the pointer: black inside the arrow, its white edge left of it, the
+        # ground above-left of the tip. Then the pointer goes to a corner where nothing is judged.
+        if judge:
+            px, py = 100, 150
+            ask(ctl, {"cmd": "test_motion", "x": px, "y": py})
+
+            def arrow():
+                rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+                got = {"inside": at(rows, px + 2.5, py + 5.5), "tip": at(rows, px + 0.5, py + 3.5), "edge": at(rows, px - 0.5, py + 5.5),
+                       "above-left": at(rows, px - 3, py - 3), "ground": at(rows, px + 60, py + 40)}
+                ok = max(got["inside"]) < 40 and max(got["tip"]) < 80 and min(got["edge"]) > 215 and near(got["above-left"], got["ground"], 6)
+                return (ok, got)
+            seen = wait_for(lambda: (lambda r: r if r[0] else None)(arrow()), 10) or arrow()
+            check(f"{t}.cursor-under-pointer", seen[0], seen[1])
+            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
         for p in [APP_BAR, APP_BAR_INACTIVE, *APP_BUTTONS, APP_TITLE, APP_MASK]:
             r = show(ctl, p)
             if judge and not r.get("ok"):
@@ -363,11 +382,15 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         errors = lines("protocol error")
         check(f"{t}.shadows-accepted", all(a.get("painted") for a in got.values()) and not refused and not errors and comp.poll() is None,
               {"asked": got, "refused": refused[:4], "protocol errors": errors[:3]})
-        # A cursor, answered as not in the set (cursors are T312's), leaves the painter running.
+        # A cursor shown by name is painted (T312): black inside the arrow, nothing refused.
+        before = len(lines("could not paint"))
         asked = show(ctl, APP_CURSOR)
-        refused = wait_for(lambda: lines("could not paint", "not in this set"), 10)
-        check(f"{t}.cursor-refused", asked.get("ok") and bool(refused) and not lines("protocol error") and comp.poll() is None,
-              {"asked": asked, "refused": (refused or [])[:2]})
+        cx, cy = APP_CURSOR[5], APP_CURSOR[6]
+        inside = lambda: at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), cx + 8.5, cy + 9.5)
+        painted = wait_for(lambda: max(inside()) < 40, 10)
+        check(f"{t}.cursor-painted", asked.get("ok") and bool(painted) and not lines("could not paint")[before:] and not lines("protocol error")
+              and comp.poll() is None,
+              {"asked": asked, "inside the arrow": inside(), "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:][:2]})
 
         # Asked large enough for the token's reach (2 × (104 + 18) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.
@@ -455,6 +478,10 @@ def main():
     try:
         for scale in (1, 2):
             run(scale, work)
+        # The painter's cursors are derived from the set's SVGs (T312): the derived file agrees.
+        node = shutil.which("node") or "node"
+        agrees = subprocess.run([node, os.path.join(APP, "scripts", "cursors.mjs"), "--check"], capture_output=True, text=True)
+        check("painter.app.cursor-set", agrees.returncode == 0, (agrees.stdout + agrees.stderr).strip()[:300])
         if not os.path.exists(APP_BUNDLE):
             check("painter.app", False, f"no bundle at {os.path.relpath(APP_BUNDLE, KIT)} (behaviour.sh builds it)")
         else:

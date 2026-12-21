@@ -134,6 +134,9 @@ impl Frame {
 #[derive(Default)]
 pub struct Spin {
     copy: Option<SpinCopy>,
+    /// The pointer's own cell (a spinner cursor's; cursor.rs), apart from
+    /// the windows' so that neither size replaces the other each frame.
+    cursor_copy: Option<SpinCopy>,
     /// The phase of the frame being prepared (read once a frame).
     phase: u32,
     pub timer: bool,
@@ -192,7 +195,7 @@ impl Comp {
     /// frame; asks the painter for what is missing).
     pub fn frames_prepare(&mut self) {
         self.frame_draws.clear();
-        let scale = self.output.current_scale().fractional_scale();
+        let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         let mut spinning = false;
@@ -234,6 +237,8 @@ impl Comp {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
+        // The pointer's cursor: its piece, and a spinner cursor's cell.
+        spinning |= self.cursor_prepare(scale, s120);
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
@@ -300,7 +305,7 @@ impl Comp {
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
         let turning = !self.reduced_motion && self.output_rect().overlaps(shown);
-        let Some((buf, sheet)) = self.spinner_cell(side, s120) else { return false };
+        let Some((buf, sheet)) = self.spinner_cell(false, side, s120) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
         let src = Rectangle::<f64, Logical>::new(
@@ -315,17 +320,20 @@ impl Comp {
     /// the sheet when the frame's phase or the sheet changes, so once a
     /// frame at most; the still ring when there is no sheet. True with it:
     /// whether a sheet is drawn.
-    fn spinner_cell(&mut self, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
+    /// `pointer`: the pointer's own cell, not the windows'.
+    pub(crate) fn spinner_cell(&mut self, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
         let phase = self.spin.phase;
         let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
         self.painter.want(&key);
         let n = side as i32;
-        if self.spin.copy.as_ref().is_none_or(|(_, s, _)| *s != n) {
-            self.spin.copy = Some((MemoryRenderBuffer::new(Fourcc::Argb8888, (n, n), 1, Transform::Normal, None), n, None));
+        let slot = if pointer { &mut self.spin.cursor_copy } else { &mut self.spin.copy };
+        if slot.as_ref().is_none_or(|(_, s, _)| *s != n) {
+            *slot = Some((MemoryRenderBuffer::new(Fourcc::Argb8888, (n, n), 1, Transform::Normal, None), n, None));
         }
         let sheet = self.painter.current(&key).and_then(|p| Some((p.number, p.px()?)));
         let want = sheet.map(|(number, _)| (number, phase));
-        let (buf, _, holds) = self.spin.copy.as_mut()?;
+        let slot = if pointer { &mut self.spin.cursor_copy } else { &mut self.spin.copy };
+        let (buf, _, holds) = slot.as_mut()?;
         // Tried once a frame at most, whether the copy is made or fails.
         if holds.is_none_or(|(tried, _)| tried != want) {
             let mut copied = false;

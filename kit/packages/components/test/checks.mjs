@@ -185,7 +185,9 @@ export function sliderCentring(pic, box, bg) {
   return null;
 }
 
-function nodes(tree) {
+/** The controls and rows of a tree that the picture checks measure; `.hidden` on the result
+ *  counts those a declared viewport hides. */
+export function nodes(tree) {
   const out = [];
   // A node a scroll view clips (wholly or in part) is not measured: not all of it is drawn.
   const inside = ([x, y, w, h], [cx, cy, cw, ch]) => x >= cx - 0.5 && y >= cy - 0.5 && x + w <= cx + cw + 0.5 && y + h <= cy + ch + 0.5;
@@ -199,13 +201,25 @@ function nodes(tree) {
     if (kids.some((c) => (c.states ?? []).includes("expanded"))) for (const c of kids) if ((c.states ?? []).includes("collapsed")) beside.add(c);
     for (const c of kids) sib(c);
   })(tree);
-  (function walk(n, clip) {
+  // A control that a declared viewport hides (wholly outside its box: nothing of it is drawn) is
+  // not measured either, and counted, so that a mistake that hides half an entry shows in the
+  // summary; one the viewport only cuts is measured as any control.
+  let hidden = 0;
+  (function walk(n, clip, viewport) {
     if (clip && !inside(n.bounds, clip)) return;
+    if (hiddenByViewport(n.bounds, viewport)) {
+      hidden += [n, ...allBelow(n)].filter((x) => ROLES.has(x.role)).length;
+      return;
+    }
     if (ROLES.has(n.role) && !beside.has(n)) out.push(n);
-    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
-  })(tree, null);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip, isViewport(n) ? n.bounds : viewport);
+  })(tree, null, null);
+  out.hidden = hidden;
   return out;
 }
+
+/** Every node under `n`. */
+const allBelow = (n) => (n.children ?? []).flatMap((c) => [c, ...allBelow(c)]);
 
 const CONTROLS = new Set(["button", "switch", "checkbox", "radio", "radiogroup", "textbox", "slider"]);
 const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasControl);
@@ -218,24 +232,45 @@ const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasCon
  */
 export const VIEWPORT_PREFIX = "viewport-";
 
+/** Whether `n` is a declared viewport (VIEWPORT_PREFIX). */
+export const isViewport = (n) => (n.id ?? "").startsWith(VIEWPORT_PREFIX);
+
+/**
+ * Whether a box is hidden by the declared viewport it lies in (`viewport`, that viewport's box,
+ * or null when it lies in none): wholly outside the viewport's box, so nothing of it is drawn.
+ * One the viewport only cuts is not hidden. The one rule for both the overflow check and the
+ * measurement of controls.
+ */
+export const hiddenByViewport = ([x, y, w, h], viewport) => {
+  if (!viewport) return false;
+  const [vx, vy, vw, vh] = viewport;
+  return x >= vx + vw || x + w <= vx || y >= vy + vh || y + h <= vy;
+};
+
 /**
  * Nodes that reach outside the stage (the tree's root box): the picture would clip them. What a
- * scroll view or a declared viewport (VIEWPORT_PREFIX) holds beyond its edges is clipped by it, so
- * not judged; the scroll view or viewport itself is judged against the stage like any node.
+ * scroll view holds beyond its edges is clipped by it, so not judged. In a declared viewport
+ * (VIEWPORT_PREFIX), what it hides is not judged and what it cuts is judged by its drawn part
+ * (the part inside the viewport); the scroll view or viewport itself is judged like any node.
  */
 export function overflow(tree, tol = 0.5) {
   const [fx, fy, fw, fh] = tree.bounds, out = [];
   const outside = ([x, y, w, h], [cx, cy, cw, ch]) => x < cx - tol || y < cy - tol || x + w > cx + cw + tol || y + h > cy + ch + tol;
-  const clips = (n) => n.role === "scroll" || (n.id ?? "").startsWith(VIEWPORT_PREFIX);
-  (function walk(n, clip) {
+  const within = ([x, y, w, h], [vx, vy, vw, vh]) => {
+    const x0 = Math.max(x, vx), y0 = Math.max(y, vy);
+    return [x0, y0, Math.min(x + w, vx + vw) - x0, Math.min(y + h, vy + vh) - y0];
+  };
+  (function walk(n, clip, viewport) {
     // What a scroll view holds beyond its edges is clipped by it (a list's rows built ahead of
-    // the scroll position): not drawn, so not reaching outside the stage. The same for a
-    // declared viewport (a strip of a taller screen).
+    // the scroll position): not drawn, so not reaching outside the stage.
     if (clip && outside(n.bounds, clip)) return;
+    // What a declared viewport (a strip of a taller screen) hides is not drawn either.
+    if (hiddenByViewport(n.bounds, viewport)) return;
+    const drawn = viewport ? within(n.bounds, viewport) : n.bounds;
     const [, , w, h] = n.bounds;
-    if (w > 0 && h > 0 && outside(n.bounds, tree.bounds)) out.push(n);
-    for (const c of n.children ?? []) walk(c, clips(n) ? n.bounds : clip);
-  })(tree, null);
+    if (w > 0 && h > 0 && outside(drawn, tree.bounds)) out.push(n);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip, isViewport(n) ? n.bounds : viewport);
+  })(tree, null, null);
   return out;
 }
 
@@ -349,6 +384,8 @@ export function multilineFields(tree) {
 
 export function checkFolder(dir) {
   const rows = [], failures = [];
+  // Controls hidden by a declared viewport, not measured: printed in the summary line.
+  let hidden = 0;
   // The snapshot's scale (its index.json); pictures are in device pixels at that scale.
   const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
@@ -360,6 +397,7 @@ export function checkFolder(dir) {
     const proto = slug.startsWith("prototypes-");
     const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
     const [ox, oy] = tree.bounds;
+    hidden += nodes(tree).hidden;
     for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
     if (slug === "foundations-layout--control-sizes") {
       // Every control at every size of the scale in use is that scale's height (a checkbox or
@@ -531,11 +569,11 @@ export function checkFolder(dir) {
   // Measured and printed, not held, each for the reason given (to fix, then remove from here).
   const held = [], notes = [];
   for (const f of failures) (NOT_HELD.find(([re]) => re.test(f)) ? notes : held).push(f);
-  return { rows, failures: held, notes };
+  return { rows, failures: held, notes, hidden };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
-  const { rows, failures, notes } = checkFolder(process.argv[2]);
+  const { rows, failures, notes, hidden } = checkFolder(process.argv[2]);
   for (const r of rows) {
     const parts = [];
     if (r.label) parts.push(`label dy ${r.label.dy} sides ${r.label.left}/${r.label.right}`);
@@ -546,7 +584,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
-  console.log(failures.length ? `\n${failures.length} failures:\n  ${failures.join("\n  ")}` : "\nall checks pass");
+  const skipped = `${hidden} control${hidden === 1 ? "" : "s"} hidden by a declared viewport, not measured`;
+  console.log(failures.length ? `\n${failures.length} failures (${skipped}):\n  ${failures.join("\n  ")}` : `\nall checks pass (${skipped})`);
   // One line per failure that starts with FAIL, as the other suites print, so that summaries
   // (tests/ci/summary.py, tools/ci status) show them: checks.<entry>: what failed.
   for (const f of failures) console.log(`FAIL checks.${f.split(/[ :]/)[0]}: ${f}`);
