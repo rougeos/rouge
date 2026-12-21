@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:50Z
+updated: 2026-12-21T13:52Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -408,3 +408,8 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - Screens shown as a strip (the notch entry, the 1280 pt strip) draw a whole desktop inside a clipping box, which the check's overflow rule does not honor (it honors a scroll view's clip only). Asked the coordinator whether the check should honor such a clip or the screens be made as short as what is shown (which changes the wallpaper's colors in the strip).
 - 2026-12-21T13:50Z Fourth verification run: everything green but the picture checks, which reached this task's entries for the first time: captions read as labels of neighbouring controls and a notes column past its size (the agent's, being fixed), and screens shown as a strip, whose desktop is taller than the strip and cut by its mask.
   - Ruled by the coordinator on the third: not a shorter mask (it changes colors in entries the owner settled) and not every clipping box honoured (content cut by a box is usually a fault the check should catch), but a declared viewport: the screen's mask is a named group the check treats as a clip, as it does a scroll view, with a case proving an ordinary cut label still fails.
+- 2026-12-21T13:52Z Coordinator's ruling on the clipped screens: a declared viewport, not a wider rule and not shorter screens.
+  - ScreenMask is now a group named Screen with the test id viewport-screen, shown down to a new shownHeight; checks.mjs overflow() honours a node whose id starts with VIEWPORT_PREFIX (viewport-) as it does a scroll view, and judges the viewport itself against the stage.
+  - overflow.test.mjs: a viewport and a scroll view clip what they hold; an ordinary clipping box declares nothing, so what it cuts off is still reported; a cut label is reported; a viewport that reaches outside the stage is reported. Documented in the components README.
+  - The notch entry and the 1280 pt strip use shownHeight. Their pictures, and the other two now-playing entries', are byte for byte as before.
+  - 2d5fcb4e pushed; run started 13:52Z.

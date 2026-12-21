@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:45Z
+updated: 2026-12-21T13:56Z
 ---
 
 ## Goal
@@ -20,11 +20,15 @@ The coordinator's design: kit always passes a minimum of its own. The app's decl
 
 ## Done when
 
-- [ ] A behaviour check, written first: a window asking for less than the default minimum, with none declared, opens at the size it asked for and is not made smaller by a resize; a window with a declared smallest size keeps it; seen to pass on today's pin, and at the port's pin by the port agent
-- [ ] The rule is in kit's backend with the default named in kit, and in the docs where minSize is described
+- [x] A behaviour check, written first: a window asking for less than the default minimum, with none declared, opens at the size it asked for and is not made smaller by a resize; a window with a declared smallest size keeps it; seen to pass on today's pin, and at the port's pin by the port agent
+- [x] The rule is in kit's backend with the default named in kit, and in the docs where minSize is described
 - [ ] Landed on main; the port needs no special case for it
 
 ## Log
 
 - 2026-12-21T13:41Z started
 - 2026-12-21T13:45Z The check (part min-size, kit/t350-min-size at 4f2f6f30) at today's pin, without the kit change (remote run 20261221-134210-5e76): - The opening half passes in all three cases (400x300, 600x500, 400x300). - The resize half fails in all three: sway's resize set to 200x150 gives 200x150, even with a declared 360x280 that the renderer is given. - At the port's pin (the port agent's run): small opens at 420x400, and the resize half fails the same way. - Reading: resize set is the compositor's own command, and sway applies it without the client's minimum (only its own floating minimum). Kit has no call by which an app resizes its own window. Trying a user resize by pointer next, which sway holds to the client's minimum.
+- 2026-12-21T13:53Z The check now resizes as a person does: the logo key held and the pointer dragged, which sway holds to the window's stated minimum. A compositor's own resize set is held by no client's minimum, on any pin, and an app has no call to resize its own window. - Today's pin, without the kit change (remote 20261221-135125-d770): small FAILS on the resize half (opens 400x300, a user resize grows it to 420x400, the renderer's default); default and declared PASS. - With the kit change (remote 20261221-135145-eb7e): all three PASS; kit-core's min-size unit test passes. - The change: kit_core::backend::DEFAULT_MIN_SIZE (420x400) and window_min_size(declared, opens_at); backend-rune always gives the renderer that minimum. Docs: shell-surfaces.md, environment.md, the launcher's declaration comment. - kit/t350-min-size at 07255a49, workflow run 50815610157. The port agent is asked to run the check at the port's pin.
+- 2026-12-21T13:56Z At the port's pin 43560130 (the port agent, remote 20261221-135255-8b9e): - the check alone (e4ed9f3c): small FAILS on both halves (opens 420x400 and stays there); default and declared PASS; - with the kit change (1ea120ad): all three PASS.
+- 2026-12-21T13:56Z checked: A behaviour check, written first: a window asking for less than the default minimum, with none declared, opens at the size it asked for and is not made smaller by a resize; a window with a declared smallest size keeps it; seen to pass on today's pin, and at the port's pin by the port agent
+- 2026-12-21T13:56Z checked: The rule is in kit's backend with the default named in kit, and in the docs where minSize is described

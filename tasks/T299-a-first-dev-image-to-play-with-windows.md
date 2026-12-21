@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:33Z
+updated: 2026-12-21T14:03Z
 ---
 
 ## Goal
@@ -206,3 +206,11 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T13:33Z The first push's run (50795208818, attempt 2 after a hung download) ended red on one check the branch does not touch: G1's four test clients together under the example compositor, where the shm client's window was covered by the others. G2 to G7 passed, G7 in full: the play set, the too-tall window fitted, the shadow under the active window, no could-not-paint line.
   - Coordinator's reading: no rerun; this run's image is used for the by-hand checks and the coordinator's own boot; the merge rides on the second push's run, which names no job. The OS coordinator decides the merge.
 - 2026-12-21T13:33Z OS coordinator: the red job of run 50795208818 (attempt 2) is G1's part with four clients at once, and the fault is the check's: anvil places new windows at random, so one may lie under the others (402 of 49280 pixels of the first showing, all four drawing). The check is changed to ask for 5 frames from each and one colour over half a window; it rides on the branch's second push as its own commit. No rerun; the merge is judged on that push's run
+- 2026-12-21T13:58Z Main's kit and desktop runs on 3b40a7a0 are green and read by the coordinator, so the second push may go: the five elements pinned to 3b40a7a0 (the strip's appearance, spell checking, our cursors), three new checks on the image, and the OS coordinator's fix to its own check.
+- 2026-12-21T13:59Z Second push on base/kit-play: 343aeba4, run 50816662621, naming no job (the five pins at main 3b40a7a0; G7's strip colour, spelling and cursor lines; the OS coordinator's G1 commit). Waiter bounded at 100 minutes (the elements rebuild cold).
+  - First image's VM disk made from run 50795208818 (third try: the first two hit the loop-node race fixed on main; main's make-disk-subvol was used for the make only). Offered to the kit coordinator to boot first.
+- 2026-12-21T14:03Z Seen by the coordinator: the first image (run 50795208818, the pins at f2016807) started in a VM with no window, the session started as documented (rouge-session start dev).
+  - What shows: the background, the strip at the bottom (light, as the windows), Tasks with its sample folder (16 tasks) in front and Demo behind, each with its shadow; window buttons in the accent color, minimize off; no failed unit; warnings only of Bluetooth and two portals without a backend; 1.0 GB of 3.9 in use.
+  - Tried through the VM's own pointer: dragging Tasks by its bar moves it; pressing Files in the strip opens it in front, focused, above the strip.
+  - One fault: the two windows opened at the session's start are placed against the whole screen and sit 24 and 26 points behind the strip (T351).
+  - Not in this image, by its pins: our cursors and the strip's appearance fix (they are in the second push).
