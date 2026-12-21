@@ -15,6 +15,7 @@ The look of our framework's component library, written for someone who will neve
 | [notifications.md](notifications.md) | Notifications and where they are kept: what macOS, GNOME, Windows 11, KDE, iOS and Android do, three banner places and three centers in the canvas, each use of hover named; a proposal for the owner (T203) |
 | [lock-screen.md](lock-screen.md) | The lock and sign-in screen: choosing a person, the password field and its states, three layouts and two animated backgrounds in the canvas with their frame cost, what the base system must give before sign-in; a proposal for the owner (T205) |
 | [launcher.md](launcher.md) | The quick launcher: how the main systems and launchers do it, measured and described; three candidates, the rule on late answers, the speed targets; a proposal for the owner (T143) |
+| [app-icons.md](app-icons.md) | The apps' own icons (dock, app grid, launcher): the style (a white symbol with depth on a tile of the app's color), the tile's color rule and palette, the small-size rules, the SVG features allowed (T224) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |
 
