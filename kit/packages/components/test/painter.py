@@ -17,12 +17,14 @@ at scale 1 and 2:
 Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
 and 2: it names its set; its bar has the frame's hairline edge above the bar's tone and the line
 below it; the three controls are the accent, each a step darker, and grey when inactive; a title
-has ink; a corner mask is painted; its shadow is the window token's own: the active one reaches
-104 points in light, further than the compositor on main allows (48), so it is refused on our side
-(`badNumbers`) until the compositor's reach is raised, while the inactive one (22) is painted, and
-the active one too when asked large enough; our cursors (T312): over nothing the pointer is the
-set's arrow, its tip (the hot spot) at the pointer, black inside with its white edge (the
-compositor's built-in arrow is the other way round), and a cursor shown by name is painted. Its resident
+has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
+window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
+here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
+app's, with no "could not paint" (T329: the active one reaches 104 points in light, and a limit
+of 48 had refused it on the image); a shadow asked larger is painted dark under the box; our
+cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
+pointer, black inside with its white edge (the compositor's built-in arrow is the other way
+round), and a cursor shown by name is painted. Its resident
 size is reported with the C library's defaults and with MALLOC_MMAP_THRESHOLD_ set (stage 4's
 memory decision).
 
@@ -277,11 +279,8 @@ SPINNER_CELL, SPINNER_COLUMNS, SPINNER_PHASES, SPINNER_BOUND = 32, 11, 116, 1012
 SPINNER_TRACK = 5.875 * 32 / 28
 
 
-def app_shadow(inactive):
-    """A shadow about as the compositor on main asks it: a square of 2 × (reach max + radius) + 1
-    (the reach max 48 points, the radius 18; the control socket takes whole points)."""
-    side = 2 * (48 + 18) + 1
-    return (4, (18 << 1) | int(inactive), side, side, "", 240, 100, False)
+# The radii a window's shadow is asked for: our frame's (decorations.rs) and a kit app's window.
+SHADOW_RADII = (10, 18)
 
 
 def run_app(scale, work, tag, extra_env=None, judge=True):
@@ -367,18 +366,31 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         unpainted = lines("could not paint")
         check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
 
-        # The token's shadow, refused on our side while the compositor's reach is 48, leaves the
-        # painter running; a cursor shown by name is painted (T312): black at the arrow's inside.
-        asked = [show(ctl, app_shadow(False)), show(ctl, app_shadow(True)), show(ctl, APP_CURSOR)]
-        # Active, the light token reaches 104 points: refused. Inactive it reaches 22: painted.
-        refused = wait_for(lambda: len(lines("could not paint", "badNumbers")) == 1, 10)
-        cx, cy = APP_CURSOR[5], APP_CURSOR[6]
-        painted = wait_for(lambda: max(at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), cx + 8.5, cy + 9.5)) < 40, 10)
+        # The window's shadows as the compositor asks them (its own size for the radius and the
+        # scale), for the design's tokens: each painted, none refused (T329).
+        before = len(lines("could not paint"))
+        got = {}
+        for dark in (False, True):
+            for active in (True, False):
+                for radius in SHADOW_RADII:
+                    ask(ctl, {"cmd": "test_piece_clear"})
+                    req = {"cmd": "test_shadow", "radius": radius, "active": active, "dark": dark, "x": 240, "y": 100}
+                    answer = wait_for(lambda: (lambda a: a if a.get("painted") or not a.get("ok") or lines("could not paint")[before:] else None)(ask(ctl, req)), 10)
+                    got[f"{'dark' if dark else 'light'} {'active' if active else 'inactive'} r{radius}"] = answer or ask(ctl, req)
+        ask(ctl, {"cmd": "test_piece_clear"})
+        refused = [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]
         errors = lines("protocol error")
-        check(f"{t}.shadow-refused-cursor-painted", all(a.get("ok") for a in asked) and bool(refused) and bool(painted) and not lines("could not paint", "cursor")
-              and not errors and comp.poll() is None,
-              {"refused": [l.split("could not paint")[1][:150] for l in lines("could not paint")][:4], "asked": asked, "protocol errors": errors[:3],
-               "inside the cursor": at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), cx + 8.5, cy + 9.5)})
+        check(f"{t}.shadows-accepted", all(a.get("painted") for a in got.values()) and not refused and not errors and comp.poll() is None,
+              {"asked": got, "refused": refused[:4], "protocol errors": errors[:3]})
+        # A cursor shown by name is painted (T312): black inside the arrow, nothing refused.
+        before = len(lines("could not paint"))
+        asked = show(ctl, APP_CURSOR)
+        cx, cy = APP_CURSOR[5], APP_CURSOR[6]
+        inside = lambda: at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), cx + 8.5, cy + 9.5)
+        painted = wait_for(lambda: max(inside()) < 40, 10)
+        check(f"{t}.cursor-painted", asked.get("ok") and bool(painted) and not lines("could not paint")[before:] and not lines("protocol error")
+              and comp.poll() is None,
+              {"asked": asked, "inside the arrow": inside(), "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:][:2]})
 
         # Asked large enough for the token's reach (2 × (104 + 18) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.

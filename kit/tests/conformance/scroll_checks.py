@@ -223,14 +223,17 @@ def t_scroll_bar():
 def t_mac_list():
     """Our scrolling, with a native Mac list's physics (the default): headless against the
     formulas it is made from, and drawn in the canvas's "Glide and stretch"
-    (tests/conformance/mac_list.py; kit/docs/scrolling.md, "As a native Mac list"), and when a
-    lift glides (tests/lib/scroll_lift.py)."""
+    (tests/conformance/mac_list.py; kit/docs/scrolling.md, "As a native Mac list"), when a lift
+    glides (tests/lib/scroll_lift.py), and a lift past an end against a native list's
+    (tests/lib/scroll_edge.py)."""
     import mac_list
+    import scroll_edge
     import scroll_lift
     kit = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
     mac_list.run(check, tool, kit)
     scroll_lift.run(check, tool, kit)
+    scroll_edge.run(check, tool, kit)
     mac_list.drawn(check)
 
 

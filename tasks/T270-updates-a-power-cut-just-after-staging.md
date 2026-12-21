@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:51Z
+updated: 2026-12-21T11:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -262,3 +262,30 @@ Lean: 1
   - P-a now stands without the cleaner: after each cut the machine runs the image it ran (the update not applied), bootc status works, the partition's check finds nothing, and the staged entries left on the partition are whole (read directly, sizes); after the last cut, the next bootc switch works and stages whole entries in their place. The second cut's switch already goes through bootc's own removal of the leftover folder.
   - the doc says what a person meets after a cut just after staging until T265: the update not applied, and the next update removes what was left; for an empty staged entry, the exact message and the one command that clears it (rm -rf /boot/loader/entries.staged, seen to work after each of 10 cuts in run 50719866113).
   - logged on T265: what the cleaner proves, the eight open findings, and both readers' sequence for the marker.
+- 2026-12-21T10:00Z B1 to B3, the checks seen to fail first (block traces in an aarch64 VM, a new case of the trial harness, bootc with patch v4 bound over the image's; no cut):
+  - B2/B3 reach bootc's removal of a staged folder in rm_staged_type1_ent the way a cut does: an update staged, its marker in /run removed (a cut loses /run), then a switch to the same image, whose stream is still in the repository.
+  - v4, that removal whole: 'syncfs, flush, unlinkat x3, then writes with no sync of bootc's before its next steps'.
+  - v4, that removal failing part way (a tmpfs mounted inside the folder, so its last rmdir gets EBUSY after the entries are unlinked): the trace ends 'syncfs, writes, fsync, flush, unlinkat x4' and bootc exits with 'Removing staged bootloader entry: Device or resource busy': nothing put on the disk after the removal.
+  - v4, the removal in write_type1_entries failing the same way (switch to an image not pulled): ends 'syncfs, writes, fsync, flush, unlinkat x3', exit with 'Removing loader/entries.staged: Device or resource busy'; no sync after.
+  - B1 (the exists() guard) cannot be shown failing without a fault in stat or a second process racing it; not tried.
+  - Same B3 change added to the two other removals of a found staged folder (write_type1_entries and rollback): sync after, also on a failure, first error returned.
+  - v5 build running (bst, aarch64); the same traces with it next.
+- 2026-12-21T10:08Z B4 and B5 written (patch 0002 v5; compiled once for aarch64 with bst, 18 min, before the last two syncs were added; the final form is building):
+  - B4: the descriptor is now opened before the first change in write_type1_entries, delete_type1_conf_file and around the finalize's garbage collection, and kept to the sync after; the finalize's add-ons step opens loader/, their parent, not the partition's root (the second reader's 7b, one line).
+  - B3 also covers the garbage collection at the finalize and the add-ons' removal: the sync runs, then the first error is returned.
+  - A sync before the removal of staged add-ons at rollback and at delete, as for the staged entries.
+  - B5, the header: a write error that clears is listed as not covered, with the sequence and T265 as where it is handled; the claim that a later command's sync narrows it is gone; 'a cut inside a sync leaves the step before it' became 'a sync that returned has put the step before it on the disk, on a drive that honours flushes'.
+  - The second reader's 7a, read in Linux v7.3.8 within the ten minutes, not measured: the short directory entries an exchange rewrites are plain block-device buffers (__fat_write_inode), so an error on them is recorded on the device's mapping, not on the file system's s_wb_err, and is reported once, by sync_blockdev's check, to the first sync of the device, possibly another process's. Errors on the FAT and on folder slots do reach s_wb_err. The header and esp_fd's comment say this.
+- 2026-12-21T10:23Z B1 to B3 with v5, the same traces (bootc v5 bound over the image's, aarch64 VM):
+  - B2, rm_staged_type1_ent whole: 'unlinkat x3, syncfs, its writes to the FAT and the partition, fsync, flush' right after the removal (v4: no syncfs there).
+  - B3, rm_staged_type1_ent failing part way after two entries were unlinked: the trace ends 'unlinkat x3, syncfs, writes, fsync, flush', then bootc exits with 'Removing staged bootloader entry: Device or resource busy' (v4: exit right after the unlinks).
+  - B3, write_type1_entries: the removal failed at once this time (the mount point came first in the folder; nothing unlinked), and a sync followed before the exit (v4: none). So the code path is shown, a part-way failure there is not.
+  - Traces and logs kept under the build folder (esp-pieces/r4).
+  - Pushed to base/bootc-sync, three commits on 4cc1ea05:
+  - fc3f4d4d the cleaner leaves the branch, P-a without it, the doc
+  - f36451b6 patch 0002 v5
+  - e15757e0 merge of origin/main (one conflict, base.yml's push trigger: main's paths kept, with the branch line of 9fe80ca2)
+  - Run 50779423441 started about 10:23Z. Waiting until 11:28Z (65 minutes), then one question to the coordinator.
+- 2026-12-21T11:26Z 11:26Z: the 65-minute wait for run 50779423441 ended with the run still going. Images (x86_64 and aarch64, so patch v5 builds on both) and lint are green; the updates jobs (F, I, MS, P), integrity and accounts are still running. Asked the coordinator once whether to keep waiting (about 12:10Z) or leave the reading to it.
+- 2026-12-21T11:26Z Run 50779423441's reading is the coordinator's (its waiter reads every job when the run ends); I have stopped waiting and am done unless called. Scratch under build/esp-pieces is kept for the coordinator's clean-up after the merge.
+- 2026-12-21T11:43Z Coordinator: run 50779423441 on e15757e0 read: green, every job, 79.8 min (the images 54 and 42 min, the updater rebuilt). Updates P: P-b pass (3 cuts after a rollback), P-c pass (3 resets inside the finalize), P-a pass (2 cuts after a switch, then the next update); 3 results, 0 failed. Merged to main with no further outside round, as ruled. With the merge: os/tools/make-disk-subvol accepts a partition node that udev made in between, and the kernel's required options gain the system calls a slimmed kernel can drop

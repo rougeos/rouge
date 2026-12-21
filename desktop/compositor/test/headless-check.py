@@ -4383,6 +4383,73 @@ def cursors(renderer, target, work):
         stop(comp, log)
 
 
+def shadow_reach(renderer, target, work):
+    """T329: the design's window shadow is accepted, and a shadow refused or
+    missing still leaves one. The test painter answers a band reaching
+    `--shadow-reach` points (black, clear inside); at scale 1 and 2:
+    - the design's largest reach (104 points, the active window's token in
+      light) is accepted and drawn all the way;
+    - a reach over the compositor's limit is refused (a "could not paint"
+      line), and the window has the shadow made in code all the same;
+    - with no painter, the shadow made in code; it reaches no further than
+      its own reach."""
+    rt = os.path.join(work, renderer + "-shadow-reach")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BACK, BLACK, R = (40, 46, 58), (0, 0, 0), 12
+
+    def case(name, scale, shell, body):
+        args = ("--no-shell-folders",) + (("--shell", shell) if shell else ()) + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-{name}-{scale}", env, args)
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 120 80 3355aa")
+            w = window(ctl)
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 60, "y": w["y"] + 40})
+            ask(ctl, {"cmd": "test_radius", "id": w["id"], "radius": R})
+            w = window(ctl)
+            lw = SIZE[0] // scale
+            # Toward the side with room for the reach.
+            left = w["x"] >= lw - (w["x"] + w["width"])
+            edge = w["x"] if left else w["x"] + w["width"] - 1
+            out = (lambda d: edge - d) if left else (lambda d: edge + d)
+            my = w["y"] + w["height"] // 2
+
+            def at(d, rows=None):
+                rows = rows or png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+                return pixel(rows, int(out(d) * scale), int(my * scale))
+            body(f"{renderer} at {scale}x", at, log)
+        finally:
+            pr.close()
+            stop(comp, log)
+
+    def text(log):
+        log.flush()
+        return open(log.name, errors="replace").read()
+
+    def accepted(what, at, log):
+        ok = wait_for(lambda: close(at(100), BLACK), 5)
+        got = (at(100), at(106))
+        check(ok and close(got[1], BACK) and "could not paint" not in text(log),
+              f"{what}: the design's shadow reach (104 points) is accepted and drawn: 100 points out {got[0]}, 106 out {got[1]} (T329)")
+
+    def made_in_code(why):
+        def body(what, at, log):
+            dark = lambda c: sum(c) < sum(BACK) - 15
+            ok = wait_for(lambda: dark(at(3)), 5)
+            got = (at(3), at(40))
+            refused = "could not paint" in text(log)
+            check(ok and close(got[1], BACK) and (refused or why == "no painter"),
+                  f"{what}: {why}: the window has the shadow made in code: 3 points out {got[0]}, 40 out {got[1]}{', refused in the log' if refused else ''} (T329)")
+        return body
+
+    for scale in (1, 2):
+        case("design", scale, f"{tp} --set a --shadow-reach 104", accepted)
+        case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
+        case("none", scale, None, made_in_code("no painter"))
+
+
 def stuck(renderer, target, work):
     """D202 point 2: a window whose app is not answering is darkened, with a
     spinner, and moves from anywhere in it (not fullscreen); with the styled
@@ -5150,7 +5217,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, cursors, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

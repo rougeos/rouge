@@ -7,10 +7,12 @@
 # 4266df9 (2026-12-11). Changes: dependencies limited to freedesktop-sdk, and the
 # filesystem tools bootc install needs.
 #
-# One patch of ours (os/files/bootc/patches), applied before the build: an
-# update back to an image the machine ran before failed on a dropped
-# deployment's leftover state directory (spec 08 section 10.1). Drop it
-# when upstream fixes this.
+# Two patches of ours (os/files/bootc/patches), applied before the build:
+# 0001, an update back to an image the machine ran before failed on a
+# dropped deployment's leftover state directory (spec 08 section 10.1);
+# 0002, a power cut soon after a switch, a rollback or a finalize could
+# leave the EFI partition with an unreadable or freed boot entry (T270).
+# Drop each when upstream fixes it.
 kind: make
 
 sources:
@@ -1767,6 +1769,7 @@ depends:
 config:
   configure-commands:
   - patch -p1 --no-backup-if-mismatch -i rouge-patches/0001-composefs-remove-stale-state-dir.patch
+  - patch -p1 --no-backup-if-mismatch -i rouge-patches/0002-composefs-sync-esp-around-renames.patch
 
 variables:
   make-install-args: >-

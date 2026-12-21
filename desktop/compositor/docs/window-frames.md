@@ -235,11 +235,11 @@ machine with stage (ii).
   into a picture of its own at once and releases it, so nothing on screen depends on the painter's
   memory or its life. dmabuf is not needed: the pieces are small and painted rarely.
 - **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
-  512 a side), and the right size for its request. Only so many requests are outstanding at once.
+  512 a side: the design's reach of 104 points at scale 2 around a radius up to 23 points; T329), and the right size for its request. Only so many requests are outstanding at once.
   Late answers are not waited for: the compositor never waits on the painter.
 - **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
-  plain bar in one color, three plain discs for the buttons, no title, square corners and no
-  shadow. Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
+  plain bar in one color, three plain discs for the buttons, no title, square corners and a plain
+  shadow (T329: also when a shadow piece is refused). Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
   When the painter dies, every piece already copied stays: only new or changed titles wait for its
   restart.
 
