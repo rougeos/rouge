@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T07:54Z
+updated: 2026-12-21T08:13Z
 ---
 
 ## Goal
@@ -208,3 +208,4 @@ Nothing of the renderer or of the protocol in what the app writes.
   - The painter part has 38 passes: spinner-sheet and spinner-bound pass at scale 1 and 2.
   - The run was started with ci painter: a push touching only desktop/compositor starts no kit run.
   - Reported to the coordinator. It lands after kit/t120-d202.
+- 2026-12-21T08:13Z Spinner: kit/t120-d202 moved to 1bc3fe9e (its last fix round; the protocol XML and kit are unchanged). Merged once as 72c6a148 and pushed; the painter run was started with ci painter.

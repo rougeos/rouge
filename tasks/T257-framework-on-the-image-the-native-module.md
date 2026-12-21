@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T08:04Z
+updated: 2026-12-21T08:06Z
 ---
 
 ## Goal
@@ -429,3 +429,7 @@ Lean: 1
 - 2026-12-21T08:04Z Stage 4: main (bd70f9ac, T301) merged into base/kit-background-piece as 3032313d. The framework's pin does not move.
   - With T301, G6 became anvil's test, so the background's check moved into G3 (ours, the default).
   - The files under os/ were sent to the OS coordinator; the push follows in a few minutes unless they object.
+- 2026-12-21T08:06Z Stage 4 pushed: base/kit-background-piece at 4a05dc52, base run 50756805729, with a waiter bounded at 150 minutes.
+  - For the OS coordinator's reading: kit-react decides a --bundle on its resolved path (links followed, inside the app's resolved folder).
+  - G5 follows the background across a kill: new check (h), one process before and one new one after, the new compositor's child. After the third death and after a stop it finds no background process and nothing in the compositor's cgroup.
+  - base.yml carries the branch line until the merge.
