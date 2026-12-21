@@ -22,8 +22,47 @@ behind upstream.
    `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
    what is new.
 3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
-   the canvas on macOS, before the pin lands on `main`.
-4. Update "Upstream base today" below.
+   the canvas on macOS, before the pin lands on `main`. "What proves each patch" below names the
+   check that fails when each patch is lost: read each of them in the run, and where a patch was
+   reworked or dropped, its check is what says the behaviour survived. Changed pictures are
+   sorted (noise within the tolerance, upstream's change, a break of ours) and listed before
+   any reference moves.
+4. The accessibility tree: `a11y.tree-unchanged` (conformance group `assistive`) compares what
+   an assistive client reads over AT-SPI from the demo's basics tab with
+   `tests/data/a11y/basics.txt`. A difference is listed and sorted like a picture; the stored
+   tree moves only after that (`KIT_A11Y_RECORD=1 bash tests/conformance/run.sh --only
+   assistive`). For the accessibility filter's patch, also compare the `.assistive` REPORT lines
+   of the same group, old pin against new: the patch is kept only while they show the cost it
+   removes.
+5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
+   - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
+     page of translucent colour swatches; passes when each swatch matches the browser's own
+     drawing of the page within one level in 255. Needs the GPU painter and the Embedded
+     Framework's prebuilt binaries (`crates/web-cef/fetch.sh`); no script does it yet.
+   - **Backdrop blur through fading layers** (`752c5e70`): `node
+     apps/prototypes/test/window-motion.mjs --live` on the prototypes' canvas
+     (`kit-canvas dev apps/prototypes`, `RUNE_CPU_FIRST=off`); passes when the `blurred-*`
+     checks pass. Needs the GPU painter: on the software painter they are known gaps.
+   - **Metal libraries** (`5c1ddd2d`): a stale library is not drawn wrong, because the renderer
+     compiles the WGSL at run time when a library's source hash is unknown (`rune-gpu`'s
+     `metal/shader.rs`), so no picture can fail. What passes: the source hash of each shader
+     the corners patch changes is in the libraries' tables (`builtin_table.rs`,
+     `metal_table.rs`, `metallib_hash.rs`), after regenerating them as in the corners patch's
+     note. Needs Xcode's Metal compiler on a Mac.
+   - **Trackpad release from the events' own times** (`e1d0b2a4`): only a window on macOS
+     stamps events with the system's time; headless and on Linux the two clocks are the same.
+     The live comparison of docs/scrolling.md ("The same gestures posted through the system"),
+     with the gesture tools as they were before commit `6c78c4d1` (`tests/bench/appkit/
+     gplay.swift`, `gestures.py`, `tests/bench/scrollref`), while a busy frame queues the
+     events; passes when the resting places match AppKit's as in that table. Synthetic input,
+     in the VM only; no script runs it as one command yet.
+6. A reading of upstream's direction, written to `kit/docs/renderer-upstream/YYYY-MM-DD.md`
+   (the first: `2026-12-21.md`). The owner, 2026-12-21: "Let's also be critical of what they've
+   changed. If it goes in directions that conflict with the project, we might decide to fork at
+   some point." It says what the range did (by commits, files and the people who wrote them),
+   what it changed in what we use, its licences, its security posture, what a fork would cost,
+   and a verdict, with commit ids for each claim.
+7. Update "Upstream base today" below.
 
 Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 

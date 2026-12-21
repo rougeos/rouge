@@ -85,21 +85,23 @@ def _gdbus(address, dest, path, method, *args):
 def _a11y_tree(pid):
     """The tree an assistive client reads from the process `pid` over AT-SPI, one line an object,
     depth-first: its role, name, state set and interfaces (no extents: the pictures judge layout).
-    None while the process has no application on the bus."""
+    LookupError while the process has no application on the bus."""
     import re
     bus = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
                           "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True, timeout=10)
     address = re.search(r"'([^']+)'", bus.stdout).group(1)
     refs = lambda s: re.findall(r"\('([^']+)', (?:objectpath )?'([^']+)'\)", s)
-    app = None
+    app, seen = None, []
     for dest, path in refs(_gdbus(address, "org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root",
                                   "org.a11y.atspi.Accessible.GetChildren")):
         owner = _gdbus(address, "org.freedesktop.DBus", "/org/freedesktop/DBus",
                        "org.freedesktop.DBus.GetConnectionUnixProcessID", dest)
-        if int(re.search(r"(\d+)", owner).group(1)) == pid:
+        found = int(re.search(r"uint32 (\d+)", owner).group(1))
+        seen.append(found)
+        if found == pid:
             app = (dest, path)
     if app is None:
-        return None
+        raise LookupError(f"no application of process {pid} on the accessibility bus (processes there: {seen})")
     lines = []
 
     def walk(dest, path, depth):
@@ -131,13 +133,17 @@ def t_accessibility_tree():
         a.wait_sockets()
         light(a)
         a.inspect.idle(5)
-        lines, end = None, time.time() + 10
-        while time.time() < end and not lines:
-            lines = _a11y_tree(a.p.pid)
-            if not lines:
+        lines, error, end = [], None, time.time() + 10
+        while time.time() < end:
+            try:
+                lines, error = _a11y_tree(a.p.pid), None
+                break
+            except (LookupError, RuntimeError, AttributeError) as e:
+                error = str(e)
                 time.sleep(0.5)
-        time.sleep(1.0)
-        lines = _a11y_tree(a.p.pid) or []
+        if not error:
+            time.sleep(1.0)
+            lines = _a11y_tree(a.p.pid)
         out = os.path.join(RESULTS, "a11y-basics.txt")
         with open(out, "w") as f:
             f.write("\n".join(lines) + "\n")
@@ -148,8 +154,9 @@ def t_accessibility_tree():
         want = open(A11Y_TREE).read().splitlines() if os.path.exists(A11Y_TREE) else []
         import difflib
         diff = list(difflib.unified_diff(want, lines, "stored", "now", n=1, lineterm=""))
-        check("a11y.tree-unchanged", bool(lines) and not diff,
-              {"objects": len(lines), "stored": len(want), "diff": diff[:40], "now": "tests/results/a11y-basics.txt"})
+        check("a11y.tree-unchanged", bool(lines) and bool(want) and not diff,
+              {"error": error, "objects": len(lines), "stored": len(want), "diff": diff[:40],
+               "now": "tests/results/a11y-basics.txt"})
     finally:
         a.stop()
 
