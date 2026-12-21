@@ -90,13 +90,17 @@ const HELLOS_MAX: usize = 4;
 const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once (more are drawn by the fallback).
 pub const WANTED_MAX: usize = 48;
-/// The largest piece, in bytes: a shadow of 512x512 or a title of 2048x128.
+/// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
+/// or a title of 2048x128.
 const PIECE_MAX: usize = 1024 * 1024;
+/// The spinner's sheet at its bound (1012x1012, under 4 MiB): one is shown
+/// at a time, at most two sizes kept while the scale changes.
+const SPINNER_MAX: usize = 1012 * 1012 * 4;
 /// The store, both sets together. Its worst case: a shown set and a coming
-/// one, each of `WANTED_MAX` pieces of `PIECE_MAX` bytes (96 MiB); what a
-/// desktop uses is a few MiB (a shadow and a mask a radius, a title a
-/// window).
-const STORE_MAX: usize = 2 * WANTED_MAX * PIECE_MAX;
+/// one, each of `WANTED_MAX` pieces of `PIECE_MAX` bytes and a spinner's
+/// sheet (about 104 MiB); what a desktop uses is a few MiB (a shadow and a
+/// mask a radius, a title a window, a sheet while a window is stuck).
+const STORE_MAX: usize = 2 * (WANTED_MAX * PIECE_MAX + SPINNER_MAX);
 /// Pieces stored, both sets together.
 const STORED_MAX: usize = 4 * WANTED_MAX;
 /// The fallback pictures kept, in bytes.
@@ -113,6 +117,14 @@ pub const SHADOW: u32 = Kind::Shadow as u32;
 pub const CORNER_MASK: u32 = Kind::CornerMask as u32;
 pub const TITLE: u32 = Kind::Title as u32;
 pub const CURSOR: u32 = Kind::Cursor as u32;
+pub const SPINNER: u32 = Kind::Spinner as u32;
+
+/// The spinner's phases in a sheet (one turn), and its cells a row.
+pub const SPINNER_PHASES: u32 = 116;
+pub const SPINNER_COLUMNS: u32 = 11;
+/// The largest cell asked, in pixels (32 points up to about 2.9 pixels a
+/// point; beyond, drawn scaled), so that a sheet stays under 4 MiB.
+pub const SPINNER_CELL_MAX: u32 = 92;
 
 /// The largest piece of a kind, in pixels; None: no such kind.
 fn bound(kind: u32) -> Option<(u32, u32)> {
@@ -123,6 +135,7 @@ fn bound(kind: u32) -> Option<(u32, u32)> {
         CURSOR => (256, 256),
         SHADOW => (512, 512),
         TITLE => (2048, 128),
+        SPINNER => (SPINNER_COLUMNS * SPINNER_CELL_MAX, SPINNER_COLUMNS * SPINNER_CELL_MAX),
         _ => return None,
     })
 }
@@ -135,6 +148,7 @@ fn state_ok(kind: u32, state: u32) -> bool {
         SHADOW => (1..=RADIUS_MAX).contains(&(state >> 1)),
         CORNER_MASK => (1..=RADIUS_MAX).contains(&state),
         CURSOR => state < 256,
+        SPINNER => state == 0,
         _ => false,
     }
 }
@@ -172,6 +186,9 @@ impl Key {
             return None;
         }
         if !text.is_empty() && kind != TITLE && kind != CURSOR {
+            return None;
+        }
+        if kind == SPINNER && (width != height || !width.is_multiple_of(SPINNER_COLUMNS)) {
             return None;
         }
         Some(Key { kind, state, width, height, scale, appearance, text: cut(text, TEXT_MAX).to_string() })

@@ -24,6 +24,7 @@
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
+//!   toplevel ... server                          ask for a server frame before the first commit
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   ack-last                                     acknowledge the last configure once: the configures that follow
@@ -263,6 +264,13 @@ fn main() {
                     toplevel.set_fullscreen(None);
                 }
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
+                // A server frame asked for before the first commit.
+                if flags.contains(&"server") {
+                    let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
+                    let d = m.get_toplevel_decoration(&wn.toplevel, &cx.qh, ());
+                    d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
+                    wn.decoration = Some(d);
+                }
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
                     wn.surface.commit();

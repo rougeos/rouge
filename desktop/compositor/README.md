@@ -44,7 +44,7 @@ shares no build with the renderer.
   shell's processes only (below, and "Security notes").
   - xdg-decoration answers client-side unless a client asks for server side: then it gets our
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
-    own (and keeps the modifier drag). Smithay at our pin sends the decoration's configure only
+    own. Smithay at our pin sends the decoration's configure only
     when the mode changes, so a second request for server side gets the toplevel's configure alone.
   - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
     default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
@@ -192,26 +192,31 @@ shares no build with the renderer.
 - **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
   output less the layer surfaces' exclusive zones, and later windows cascade from there by the
   first step no shown window holds (a closed window frees its step); one
-  opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
+  opened maximized fills that area. Its whole frame, bar included, is kept inside that area, the
+  cascade stopping at its edges; a window that fits is never resized for it. One whose first size
+  does not fit is not shown yet: it is asked to take the area less 8 points a side (its bar
+  counted), and shown when it has drawn that size, or acknowledged the size and kept its own, or a
+  second after the asking whatever it has drawn, its left edge and bar at the area's left and top
+  (T299). It is told that area's size as its bounds, gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
-- **A window handled without its app** (task T120, stage 1 of
-  [docs/window-frames.md](docs/window-frames.md)). With **Control and Command** held (Ctrl and
-  Logo, `window_modifiers` in `src/state.rs`, the one place to change them), a press anywhere in a
-  window moves it, and a press within 8 points of an edge (`EDGE_BAND`) resizes it from that edge,
-  or from the corner where two meet. The compositor does it itself, so it works on a window whose
-  app reads nothing; the press and its release go to no client. Without both keys every press
-  goes to the app as before (a Command-click arrives). A maximized window leaves the maximized
-  state when a modifier drag moves it, as a drag of its title bar would. The keys are a default
-  awaiting the owner's answer.
+- **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
+  A window is moved from its frame, and from the drag region its app declared, which the
+  compositor handles itself, so both work on a window whose app reads nothing. There is no key
+  chord for moving a window (D202). A window whose app is not answering (below) is darkened, with
+  a turning spinner over it (the painter's, or a still ring drawn in code), and a press anywhere
+  in it moves it (taken out at the first motion when maximized; nothing when fullscreen); our own
+  bar stays live, keys still queue to the app, and its content gets no pointer events until it
+  answers again. Reduced motion holds the spinner still; until the desktop's settings reach the
+  compositor it is read, for now, from `ROUGE_REDUCED_MOTION=1` in its environment (interim).
 - **Ping and pong.** The compositor pings a window's client when the person acts on it (a press,
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
-  pong unmarks it. Nothing is drawn for it yet (stage 5), and there is no minimize or window shade
-  yet.
+  pong unmarks it. Its look and its input are in "A window handled without its app" above; Force
+  Quit is stage 5.
 - **The painter** (task T120, stage 2 (i); the protocol in
   [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
   `src/painter.rs`). One of the shell's processes paints the small pictures that frames, shadows,
@@ -252,8 +257,9 @@ shares no build with the renderer.
     drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
     the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
     0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
-    nothing. Close asks the app to close; minimize does nothing yet (what it does before a dock
-    exists is an open question); zoom maximizes and back. The pointer over a frame is the
+    nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
+    disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
+    back. The pointer over a frame is the
     compositor's, so no window under it gets enter or motion.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
@@ -293,13 +299,12 @@ shares no build with the renderer.
   backdrop (the window's: presses there reach no client, the default pointer), and a too-large one
   is cropped (to the output, the usable area, or the saved size after leaving). A fullscreen window
   in front is above the top layer and below the overlay one; its popups are above it. The person
-  can always take a window out of fullscreen without the app: the modifier press, anywhere, acts at
-  the press whatever is under the pointer and whatever the client does or holds (a popup grab, an
-  unmap, a window above, leaving fullscreen as the keys arrive). It ends every grab, brings every
+  can always take a window out of fullscreen without the app (the way out, `mode::take_out`; for
+  now reached only by the interim gesture in "Developer notes"): it ends every grab, brings every
   fullscreen window out, and flags them with the windows under the pointer and with the keyboard:
   each is then refused fullscreen until the person presses in it, and for ten seconds no other
-  window may cover the screen unless the person has pressed in it since. A reserved key for the
-  same comes with the shortcuts.
+  window may cover the screen unless the person has pressed in it since. A reserved key for it
+  comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -434,6 +439,16 @@ What a client can and cannot do today:
   `Pool::with_data` is read again. Everything else that reads a client's buffer (the renderer's
   import of shared memory, cursor surfaces) is Smithay's own code, not ours; the shape protocol's
   regions are not shared memory.
+
+## Developer notes: the interim way out of fullscreen
+
+Not a feature, and not to be told to users (D202): until the reserved key exists, the only way to
+reach `mode::take_out` is a press with **Control and Command** held (Ctrl and Logo,
+`window_modifiers` in `src/state.rs`). Such a press goes to no client: it runs the way out, then
+moves the window under the pointer, or resizes it from an edge within 8 points (`EDGE_BAND`) if it
+was `Normal`. It exists only because the rule that an app can never trap the person needs a way
+out; when the reserved key comes, it calls `take_out` and this gesture is removed. The checks use
+it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 ## Not in it yet
 
@@ -589,7 +604,7 @@ compositor's clean exit its shell process ends.
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
 presses in half a second send one ping; a client that stops reading is marked not answering
-within the delay, in the log too, and unmarked by its pong; Control-Command-drag moves a window
+within the delay, in the log too, and unmarked by its pong; the interim Control-Command drag moves a window
 whose client reads nothing; that press and its release do not reach the app, while a plain press
 and a Command press without Control do; a modifier drag at the right edge and at the bottom-left
 corner resizes from them; `close ID` sends the polite close. The control socket's `test_drag`,
@@ -633,7 +648,8 @@ content (24 points and no further) and the frame's four corners rounded; the ina
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
 the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
-the zoom button zooms and back; the minimize button does nothing; a held button shows its
+the zoom button zooms and back; the minimize button is drawn disabled and a press on it shows
+nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
@@ -722,6 +738,20 @@ lifts the crop; a desynchronized subsurface's own commit lifts it; 200 popup rep
 acknowledged get 64 configures, then one; a take-out from the far corner keeps the point pressed on
 the window; a drag to each edge keeps 40 points of the window on the output.
 `--only STEP,...` runs some steps by name, for a quick local run.
+
+Then a window whose app is not answering (D202 point 2, `stuck`), with the styled test painter: a
+probe that stops reading, acted on, is darkened, and a spinner at its center turns (two pictures
+200 ms apart differ round it); a drag from anywhere in it moves it, the app sees no button but the
+press that pinged it, and the three keys typed meanwhile reach it; the layer and the spinner go
+within a second of its reading again. A server-framed one: its content darkened, its bar not, and
+the bar still moves it. A rounded one: its corners darkened as the rest. Maximized: a drag in it
+takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
+`ROUGE_REDUCED_MOTION=1`, one phase held. Then a new window's first place (T299, `first_place`),
+under a bottom strip with an exclusive zone: windows that fit are not resized, and each one's whole
+frame, bar included, is inside the usable area as the cascade goes on; one too tall or too wide is
+not shown at its own size, and is shown at the usable area less 8 points a side (its bar counted)
+when it has drawn that size; an app that does not draw it is shown after about a second at its own
+size, its bar at the area's top.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
