@@ -72,11 +72,12 @@ const SizeRow = tiwi.view`
 `;
 
 // The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
-// the ring only, and `shouldAutoFocus` applies in a dialog only, so the entry asks for a click; then the
-// caret blinks as it does in an app. The first entry has a field of each size and a text area, so
-// the caret's height against each text size can be compared; the second draws a field magnified
-// eight times, where the round ends and the caret's reach above and below the text can be seen;
-// the canvas's light and dark switch shows both appearances.
+// the ring only, and an entry is not a window that opens (`shouldAutoFocus` takes the focus only
+// when nothing in the window has it), so the entry asks for a click; then the caret blinks as it
+// does in an app. The first entry has a field of each size and a text area, so the caret's height
+// against each text size can be compared; the second draws a field magnified eight times, where the
+// round ends and the caret's reach above and below the text can be seen; the canvas's light and
+// dark switch shows both appearances.
 const CaretStage = tiwi.view`
   flex
   flex-col

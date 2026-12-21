@@ -68,7 +68,8 @@ export const AgentCanvas: FC<AgentCanvasProps> = props => {
   return (
     <Shell>
       {current ? (
-        <view style={isFitted ? { abs: [MARGIN, MARGIN] } : { abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
+        // An entry is a preview: its fields do not take the focus at start (T353).
+        <view ignoresAutoFocus style={isFitted ? { abs: [MARGIN, MARGIN] } : { abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
           <Frame key={current.id} item={current} settings={frameSettings} version={version} />
         </view>
       ) : (

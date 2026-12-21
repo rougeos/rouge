@@ -283,6 +283,7 @@ function batch2() {
         cut('m14.5 12.5l3-3m-6 0l3-3m-6 0l3-3m6 12l3-3')],
     },
     shapes: { lucide: 'shapes', steps: [fill('M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z'), fill(rect(3, 14, 7, 7, 1)), fill(circle(17.5, 17.5, 3.5))] },
+    'skip-back': { lucide: 'skip-back', steps: [fill('M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z'), stroke('M3 20V4')] },
     'skip-forward': { lucide: 'skip-forward', steps: [fill('M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z'), stroke('M21 4v16')] },
     sparkles: {
       lucide: 'sparkles', note: 'The star and the dot are filled; the small plus stays a stroke.',

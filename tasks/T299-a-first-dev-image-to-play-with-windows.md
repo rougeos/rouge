@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:31Z
+updated: 2026-12-21T16:08Z
 ---
 
 ## Goal
@@ -230,3 +230,19 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T14:12Z Kit coordinator on the 8-point band: by design (a press there starts the window's resize; nothing showed it on the first image because its pointer is the built-in arrow). To check on the second image's disk: the pointer over the band shows the resize shape, 9 points above the edge over Demo's tab the arrow, and the tab takes the press.
 - 2026-12-21T14:27Z Third push of base/kit-play, queued: T352's session scale patch (the scale agent's, read by the OS coordinator with three changes asked); its G3 line needs the compositor's set_scale, on main from 23d8fd09, so the third push's pin must be at or after it. Waiting on run 50816662621 and the kit coordinator's target.
 - 2026-12-21T14:31Z Third push, prepared: the scale agent's revised T352 patch applied as local commit e9c4f001 (bash -n and ast parse pass); not pushed. Its pin moves to T351's landing when the kit coordinator names it.
+- 2026-12-21T14:38Z Run 50816662621: both images green (about 35 min); its test jobs queued for runners at 14:37. Making the VM disk from it now.
+  - Third push, prepared locally: T352's scale commit e9c4f001 and T351's G7 line 5f79be85 (start windows above the strip); pins to move to T351's landing when named.
+- 2026-12-21T14:54Z Second image (run 50816662621, pins at 3b40a7a0) in the Mac VM:
+  - The band: over Tasks' top band a resize shape, 9 points above it the arrow, and a press there switches Demo's tab and raises Demo at the release; over a left edge band an ew shape; over the desktop the arrow.
+  - The strip is light beside light windows; 'wrnog' is marked in Messages' field (picture and inspect tree); an I-beam over the field.
+  - Finding: Messages opens with no text field focused; typed keys go nowhere until a click (told the kit coordinator).
+  - My fault: the new G7 spelling line types without focusing, so it most likely fails in this run. Fixed locally in 8916c73b (G7 focuses messages-field through the inspect interface first; tried by hand), for the third push.
+- 2026-12-21T14:56Z Seen by the coordinator on the second image (run 50816662621's image, the pins at 3b40a7a0), in the VM with no window: our cursors (the arrow over content, the resize shape over a window's top band), the strip light, Messages opened from the strip in front and above the strip; no failed unit. Its message field has no focus at start (T353), and the session's first windows are still behind the strip, which T351 fixes.
+- 2026-12-21T15:04Z Run 50816662621 red in integrity graphics only:
+  - G7 red on the spelling line alone (typed without focus; fixed for the third push). Its strip-colour and cursor lines passed on the runner.
+  - G6 one check: our shm client drew 18 frames on a software anvil but the screen read showed none of its colour; nothing of G6 changed on this branch, and it passed on the two previous runs. Reported to the OS coordinator.
+  - No merge on this run, as both coordinators decided; the third push's run is the merge's.
+- 2026-12-21T15:05Z Third push, prepared locally: e9c4f001 (T352 scale), 5f79be85 (T351 G7 line), 8916c73b (G7 spelling focus), 64a478fa (the OS coordinator's G6 evidence on failure). Waits for the kit coordinator to name T351's landing for the pins.
+- 2026-12-21T15:21Z Third push prepared: pin commit aca5aaf1 moves the five elements to main 16fe7d76 (T351's landing); vendored inputs unchanged from 3b40a7a0; local source fetch of the five passes. Push waits for the kit coordinator's word on main's desktop run 50832497587.
+- 2026-12-21T15:40Z Third push on base/kit-play: aca5aaf1, run 50836546803, naming no job (the merge's run): pins at main 16fe7d76 (T351), T352's scale subcommand and G3 line, T351's G7 line, G7's focus fix, the G6 evidence commit. Waiter bounded at 100 minutes.
+- 2026-12-21T16:08Z Noted for the pin move after this merge (kit coordinator): T353 (a field that asks for focus at start gets it) is on main as 94a99040; with kit at or after it, G7 can type without focusing first, as a line proving T353 on the image.
