@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:15Z
+updated: 2026-12-21T03:25Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ The compositor's window frames, shadows, corner masks and pointer pictures are p
 - 2026-12-21T02:56Z Stage 3 pushed as c252d178 on kit/t258; workflow run 50717547181 (arm64, x86_64 and macOS jobs, and the compositor for the painter part). Locally in the build machine before the push: the painter part all PASS at scale 1 and 2 (test painter and the app), the pictures part all PASS with the new from-an-effect case, typecheck, structure, CLI and lock checks pass. Memory: the app's painter resident 108.5-109.9 MB with glibc defaults, 109.0 MB with MALLOC_MMAP_THRESHOLD_=65536 (no gain).
 - 2026-12-21T03:14Z Stage 3 run 50717547181 (c252d178) passed every job on arm64 and x86_64, macOS compile included. Painter part on arm64: the test painter's 22 checks and the app's 16 checks passed (scale 1 and 2), and the new pictures.from-an-effect checks passed. Painter resident size in CI: the test painter 97-98 MB; the app 101-102 MB with glibc defaults and 102.9 MB with MALLOC_MMAP_THRESHOLD_=65536, so the setting brings nothing. Reported to the coordinator.
 - 2026-12-21T03:15Z Stage 3 (the painter as an app, kit/apps/shell-painter; WindowControl and WindowTitle shared with the app frame; kit.hasSurfaces; painter.shadowReach; two faults fixed: unsent style ids from a read-only batch, a blank picture asked from an effect) is on main as a2c42b2a (kit/t258 at c252d178, run 50717547181 green on arm64, x86_64, macOS and the compositor job, read by the coordinator; the reconciler, picture and launcher changes read). Measured by the agent: the largest shadow is the light active one, reach 104 pt (489 px square at scale 2), so a reach limit of 112 covers all and the 512 px bound holds scale 2. Memory: 101 to 102 MB resident for the real painter; the malloc threshold brings nothing.
+- 2026-12-21T03:19Z Stage 4 (the painter's memory) deferred by the coordinator: about 100 MB resident for a painter that stays is accepted for now (CI: test painter 97-98 MB, the app 101-102 MB; MALLOC_MMAP_THRESHOLD_=65536 brings nothing, 102.9 MB); a painter that exits when idle and is started on demand (about 34 MB, 9-18 ms a start) is noted for the weekly performance review, not built, since it only makes an existing brick better.
+- 2026-12-21T03:25Z Shape protocol, framework half (branch kit/t258-shape): plan approved by the coordinator. Renderer patch rune::wayland_toplevel() written (kit/patches/rune/proposed/wayland-toplevel.patch, 17 lines); type-checking it on Linux against the fork's 64c5dbfc before it is pushed. Canvas entries regrouped under Desktop/Window frame.

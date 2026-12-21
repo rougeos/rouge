@@ -5,9 +5,7 @@ status: in-progress
 owner: app skeleton agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T03:25Z
 ---
 
 ## Goal
@@ -16,35 +14,30 @@ Brick 4 of the desktop part's plan, the piece with no task yet: the written path
 
 ## Choice
 
-Four choices about how our apps are built and delivered, so the apps coordinator has a path on its first day.
-The proposal is kit/docs/proposals/app-skeleton.md (branch kit/t244); the OS coordinator has read the recommendation and agrees with it.
-Pick the first option to take all four as recommended, or answer any of them in a note.
+Recorded from your answer: our apps live in this repository; installed apps share one framework Flatpak that we deliver and sign; the desktop and Settings ship in the OS image; permission reasons are shown when an app provides one. Two things in your third point need your word before I plan on them.
 
-(1) WHERE OUR APPS' CODE LIVES.
-Recommended: in this repository, in a new top-level 'apps' folder next to the framework, so an app and the framework change together while the framework has no releases.
-The alternative is a repository per app.
+(1) Files and the app store. You named the OS, Settings and the desktop for the image, and not these two. The proposal had both in the image.
+(a) Both in the image, like Settings: Files is tied to the desktop (its preloading, later the file dialogs), and the store has to be there to install anything else.
+(b) Files in the image, the store as an installed app.
+(c) Both as installed apps.
+Recommended: (a).
 
-(2) HOW INSTALLED APPS GET THE FRAMEWORK.
-An app needs Node and our drawing engine: about 200 MB on disk, 45 to 70 MB to download.
-An app itself is a third of a megabyte.
-Recommended: one shared copy that apps install with them, delivered and signed by us (ten apps cost about 200 MB, not 2 GB, and a framework fix reaches every app at once).
-Not recommended: the framework inside every app, or apps using the OS's built-in copy (that weakens the sandbox and ties apps to OS updates).
-Only the direction is asked here; its exact form comes later from the OS coordinator with numbers.
+(2) Pure Rust for everything in the image, so the image carries no Node. It fits what you decided before (the desktop is written in Rust eventually and may be prototyped in TypeScript). What it costs, measured today: the Rust interface for writing apps is not built yet. Only its style macro exists. The component library is 43 components, all in TSX. So a Node-free image needs the Rust interface and the components those pieces use: the largest piece of work not yet started. What it saves: Node and the JavaScript side in the image (about 200 MB on disk) and memory in every desktop process (the frame painter is about 100 MB resident on Node today; the Rust figure is not measured).
+The question is the order.
+(a) Keep designing in TSX on the canvas, where you judge things, and let the test image carry Node meanwhile. Start the Rust interface now as its own track, design proposal first. Each built-in piece is rewritten in Rust once its design has settled, and Node leaves the image with the last one.
+(b) Rust interface first: no new built-in piece is written in TSX, and the first desktop on the image comes later.
+(c) Keep TSX for the built-in pieces and Node in the image; no pure Rust.
+Recommended: (a).
 
-(3) WHICH APPS ARE PART OF THE OS.
-Recommended: the desktop's own pieces (menu bar, dock, notifications, launcher), Files, Settings and the app store are built into the OS image: always there, updated with the OS, not sandboxed.
-Everything else of ours (Mail and Calendar, Messages, Photos, Notes, the video player, passwords, the browser) is an installed app from the store, sandboxed, updated on its own.
-This also answers your earlier idea of delivering the desktop as a Flatpak so it updates apart from the base image: the recommendation is no.
-The desktop's pieces are tied to the compositor and the session they were tested with; the trade is that the desktop updates only with the OS, whose updates are atomic, download only what changed, and can be rolled back.
-The OS coordinator's conditions for unsandboxed Files and Settings: they hold no privilege of their own, and anything that reads content the user did not write (thumbnails, previews, archives) runs in a sandboxed helper, never inside the app.
+1. As recommended: Files and the store in the image (1a); design in TSX now, Rust interface started as its own track (2a)
+2. 1a, but Rust interface first (2b)
+3. Something else (I'll write it)
 
-(4) PERMISSION REASONS.
-Should the first-launch permission dialog show a short reason written by the app next to each permission ('Camera: to scan a document')?
-Recommended: yes, shown as the app's own words, and the dialog still works without one.
+Lean: 1
 
-1. All four as recommended
-2. As recommended, except what I write in the note
-3. Let's talk first: questions in the note
+## Answer
+
+- 2026-12-21T03:25Z wrote: 1. Files yes. Store I'm not sure. We will be bundling some flatpaks in the image anyway. I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck. 2. I think we'll move the core components to Rust anyway, so that shouldn't be a problem. And Node will end up in the image as the flatpak shared layer, but if we can avoid having 2 copies of it it's probably for the better. But yes, let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence.
 
 ## Done when
 
@@ -65,3 +58,9 @@ Recommended: yes, shown as the app's own words, and the dialog still works witho
 - 2026-12-19T05:50Z Folded in the base system's points at 72205f64 on kit/t244: option (a) now one shared copy of the framework with its form open as two sub-options (a whole runtime from our pin, or an extension over the stock Freedesktop Platform; form, name, remote and signing the base system's, T245); one Node element (T231) for the image and the shared piece; apps run from the image's copy in the dev image, unsandboxed, until it exists; three conditions for system apps that are not sandboxed and why the shell ships with the image; one placeholder namespace. Waiting for the owner's answers
 - 2026-12-19T10:14Z For the store's and Settings' design (from the base system's trial of how the session is assembled, its T255, 2026-12-19): (1) a per-user Flatpak override is applied after the system's reset, so with one an app can be given the person's config folder or the runtime folder; the store and Settings write only restrictions into per-user overrides, never a grant outside the person's visible folder; the base system's coordinator was asked to enforce this and not rely on it. (2) Flatpak's exports folder is first on the session's list of data folders: anything that searches that list trusts what apps export; one look in the store's design.
 - 2026-12-21T02:07Z reworded: Four choices about how our apps are built and delivered, so the apps coordinator has a path on its first day. The proposal is kit/docs/proposals/app-skeleton.md (branch kit/t244); the OS coordinator has read the recommendation and agrees with it. Pick the first option to take all four as recommended, or answer any of them in a note. (1) WHERE OUR APPS' CODE LIVES. Recommended: in this repository, in a new top-level 'apps' folder next to the framework, so an app and the framework change together while the framework has no releases. The alternative is a repository per app. (2) HOW INSTALLED APPS GET THE FRAMEWORK. An app needs Node and our drawing engine: about 200 MB on disk, 45 to 70 MB to download. An app itself is a third of a megabyte. Recommended: one shared copy that apps install with them, delivered and signed by us (ten apps cost about 200 MB, not 2 GB, and a framework fix reaches every app at once). Not recommended: the framework inside every app, or apps using the OS's built-in copy (that weakens the sandbox and ties apps to OS updates). Only the direction is asked here; its exact form comes later from the OS coordinator with numbers. (3) WHICH APPS ARE PART OF THE OS. Recommended: the desktop's own pieces (menu bar, dock, notifications, launcher), Files, Settings and the app store are built into the OS image: always there, updated with the OS, not sandboxed. Everything else of ours (Mail and Calendar, Messages, Photos, Notes, the video player, passwords, the browser) is an installed app from the store, sandboxed, updated on its own. This also answers your earlier idea of delivering the desktop as a Flatpak so it updates apart from the base image: the recommendation is no. The desktop's pieces are tied to the compositor and the session they were tested with; the trade is that the desktop updates only with the OS, whose updates are atomic, download only what changed, and can be rolled back. The OS coordinator's conditions for unsandboxed Files and Settings: they hold no privilege of their own, and anything that reads content the user did not write (thumbnails, previews, archives) runs in a sandboxed helper, never inside the app. (4) PERMISSION REASONS. Should the first-launch permission dialog show a short reason written by the app next to each permission ('Camera: to scan a document')? Recommended: yes, shown as the app's own words, and the dialog still works without one. (1: All four as recommended; 2: As recommended, except what I write in the note; 3: Let's talk first: questions in the note)
+- 2026-12-21T03:20Z answered: 1. Yes. 2. Yes, we can have a core framework flatpak that apps depend on and share. 3. I think it makes sense for OS + Settings + DE to be shipped with the desktop. We can also make these in pure Rust so that we don't need a copy of Node outside of flatpak deps. 4. Yes, when provided.
+- 2026-12-21T03:22Z asked: Recorded from your answer: our apps live in this repository; installed apps share one framework Flatpak that we deliver and sign; the desktop and Settings ship in the OS image; permission reasons are shown when an app provides one. Two things in your third point need your word before I plan on them. (1) Files and the app store. You named the OS, Settings and the desktop for the image, and not these two. The proposal had both in the image. (a) Both in the image, like Settings: Files is tied to the desktop (its preloading, later the file dialogs), and the store has to be there to install anything else. (b) Files in the image, the store as an installed app. (c) Both as installed apps. Recommended: (a). (2) Pure Rust for everything in the image, so the image carries no Node. It fits what you decided before (the desktop is written in Rust eventually and may be prototyped in TypeScript). What it costs, measured today: the Rust interface for writing apps is not built yet. Only its style macro exists. The component library is 43 components, all in TSX. So a Node-free image needs the Rust interface and the components those pieces use: the largest piece of work not yet started. What it saves: Node and the JavaScript side in the image (about 200 MB on disk) and memory in every desktop process (the frame painter is about 100 MB resident on Node today; the Rust figure is not measured). The question is the order. (a) Keep designing in TSX on the canvas, where you judge things, and let the test image carry Node meanwhile. Start the Rust interface now as its own track, design proposal first. Each built-in piece is rewritten in Rust once its design has settled, and Node leaves the image with the last one. (b) Rust interface first: no new built-in piece is written in TSX, and the first desktop on the image comes later. (c) Keep TSX for the built-in pieces and Node in the image; no pure Rust. Recommended: (a). (1: As recommended: Files and the store in the image (1a); design in TSX now, Rust interface started as its own track (2a); 2: 1a, but Rust interface first (2b); 3: Something else (I'll write it))
+- 2026-12-21T03:22Z The owner, 2026-12-21: (1) apps in this repository: yes. (2) 'Yes, we can have a core framework flatpak that apps depend on and share.' (3) 'I think it makes sense for OS + Settings + DE to be shipped with the desktop. We can also make these in pure Rust so that we don't need a copy of Node outside of flatpak deps.' (4) 'Yes, when provided.' Asked back on two points of (3): whether Files and the store are in the image, and the order for pure Rust (the Rust interface is a README and a style macro today; the library is 43 TSX components).
+- 2026-12-21T03:23Z Preparing the landing of the owner's answers on kit/t244 (merged main): marking the proposal, drafting the decision records (next free ids from D203) and the spec changes
+- 2026-12-21T03:25Z Landing prepared on kit/t244 at 6da04b76 (main merged): D203 (our apps in this repository; one framework Flatpak for installed apps; the desktop and Settings in the image, pure Rust as the direction; refines D21, D73) and D204 (a reason per permission when given; refines D143, answers Q141 (e)); specs 03, 13, 17 and both indexes; Q212 (Files and the store) and Q213 (the order for pure Rust) added as open; the proposal marked with the owner's words. For the coordinator to read
+- 2026-12-21T03:25Z answered: 1. Files yes. Store I'm not sure. We will be bundling some flatpaks in the image anyway. I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck. 2. I think we'll move the core components to Rust anyway, so that shouldn't be a problem. And Node will end up in the image as the flatpak shared layer, but if we can avoid having 2 copies of it it's probably for the better. But yes, let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence.
