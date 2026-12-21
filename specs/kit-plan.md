@@ -49,6 +49,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **Tools of the design loop (T295), fixed as found:** a preview started from the Tasks app replaced the main checkout's native module (fixed); a round's fresh worktree has no JavaScript packages until its first preview.
 - **Queued, a framework fault:** an element that leaves with a fade slides when its parent lays out again during the fade (T338; worked around in the lock screen).
 - **Autocorrect, decided (D216):** spell checking lands first with the one `spelling` prop (T317); then the rule and the field's correction with Undo and Backspace, as commits on the fork (the task that builds the rule); the mark and the bubble after a design round; learned words and the switches with the Settings app; macOS last. A permissive source for the frequency data is found and measured before anything ships.
+- **Design rounds the owner opened on 2026-12-21, beside the bricks:** the standard motion set as a round in the focused canvas (T291), the system overlays with the now-playing motion (T344), CrossFade under quick changes (T342), and a real ease-in-out for moves (T339, queued until a settled design needs it). Our own portal backend (T340) waits behind the bar, dock and Settings app.
 - **Queued behind the session's bar, dock and settings:** input methods through the compositor's text-input protocol (T332; the base system keeps the IBus portal off its Flatpak ceiling on that ground).
 
 ## Waiting
