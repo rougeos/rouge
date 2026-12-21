@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:44Z
+updated: 2026-12-21T15:51Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ What the outside review of the display scale work (T292) left, and what the owne
 - 2026-12-21T15:42Z checked: Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
 - 2026-12-21T15:44Z Read by the coordinator: head ecb5dca1, desktop run 50833197224 green (both renderers). The filter chosen per frame and not per surface is accepted: at our Smithay pin a frame takes one filter. Left open by the agent: two windows side by side can overlap by one pixel at 1.5, which needs windows placed on whole pixels.
   - Not landed yet: the compositor is reachable by any local program, so the change is with both outside readers first (started 15:47Z from an empty folder outside the repository, the diff alone with the project's names and task ids stripped; the first lines of both read: no instructions file loaded).
+- 2026-12-21T15:51Z Both outside readings are back (the texts are kept under the gitignored build/t352/; the scratch folder they ran in is emptied). The first gave ten faults of correctness and declined the part about inputs that crash. The second found no way for a client to panic the compositor in the change, two unchecked i32 sums that depend on bounds set elsewhere, and confirmed the first's main faults independently (the repaint element does not force a redraw behind opaque windows nor on two changes running; the viewport's source is ignored; a piece that straddles the origin is stretched by a pixel; the backdrop one row short; cursor surfaces told the wrong scale), adding three: popups are not counted in the filter choice, a subsurface's far edge is rounded by Smithay's own rule, and the repaint rectangle ignores a rotated output.
+  - Rulings sent to the agent for each; each one taken gets its check first, seen to fail.

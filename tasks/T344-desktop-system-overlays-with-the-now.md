@@ -120,3 +120,4 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - The picture checks count 82 controls hidden by a declared viewport on the prototypes (T313's 20 plus 31 under each of T344's two strips).
   - The pill's end stays with T347.
 - 2026-12-21T15:47Z Landed on main as 1a4bb9a1 (branch head 269a0b3e, run 50832557451 green on every arm64 job; the owner's word in the thread: 'That's pretty good! Let's go with this for now.'). The pill's ends, which the owner asked to be longer and smoother in the same message, are T347's.
+- 2026-12-21T15:47Z On main as 1a4bb9a1 (the coordinator's landing of 269a0b3e). My leftover build folders in my worktree removed.

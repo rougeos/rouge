@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:41Z
+updated: 2026-12-21T15:51Z
 ---
 
 ## Goal
@@ -46,3 +46,13 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - canvas.switch: as logged above.
   - inline-text.mjs at scale 2 'did not end within 60 s': 7 times, not once (x86_64 6, arm64 1, every one on main), always that one script at scale 2, and each time after it had printed all nine of its checks. So it stalls after its work, at exit, not in a slow step.
   - Fade truncation sampled 120 fresh starts on the remote machine (18 cores, unloaded): 0 bad. Now 60 more with the canvas held to two cores beside three busy loops, as a loaded 4-core runner, and inline-text.mjs 300 times in a loop with its threads read if it stalls (remote 20261221-154129-d073).
+- 2026-12-21T15:50Z 1, Fade truncation, reproduced on the remote machine (20261221-154129-d073):
+  - Unloaded, 18 cores: 0 bad of 120 fresh starts.
+  - With the canvas held to two cores beside three busy loops (a loaded runner): 3 bad of the first 34 starts, each frame 1 at about 100 ms, each the same box and the same 3,064 pixels as on CI.
+  - The crops of bad against settled show the Hebrew row as missing-glyph boxes in the bad frame and in the Hebrew font when settled, in both columns; nothing else differs.
+  - 3, inline-text.mjs, reproduced: 2 stalls in 300 runs of it alone on one set of scale-2 pictures. Every other run took 212 ms.
+  - Each stalled run had printed all nine checks. Its process held three threads, the main thread, one V8 worker and the inspector's signal thread, all waiting on a futex.
+  - So it is Node 26.15.0 locking up in its own teardown after process.exit, about once in 150 runs of this script. It is not a slow step. Measuring now which change avoids it.
+- 2026-12-21T15:51Z Item 1, the agent's finding: not the fade. Frame 1 draws the entry's Hebrew row as missing-glyph boxes and frame 2 in the Hebrew font. In a live window the renderer loads a system fallback font it has not used yet on a background thread, draws at once without it and lays out again when it arrives; headless runs and snapshots load it at once, so pictures never show it. Reproduced on the remote machine: 0 bad starts of 120 unloaded, 3 of 34 with the canvas held to 2 busy cores, the same box and 3,064 pixels as on CI. The same code is at upstream's head.
+  - Ruling by the coordinator: a fork option that makes a live window load a needed fallback before drawing (kit sets it), since D70 says the first frame is the final one; with its cost measured before it lands (the frame that first needs a new script, cold and warm, and in the middle of a scroll).
+  - Item 3, the agent's finding: inline-text.mjs is not slow; Node locks up after process.exit in 2 of 300 runs of the script alone, every check already printed, three threads waiting.
