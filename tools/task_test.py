@@ -852,8 +852,13 @@ class TaskToolTest(unittest.TestCase):
         self.ok("preview", tid, "--branch", "kit/x", "--entry", "A")
         with open(self.store()) as f:
             self.assertEqual(json.load(f), {})
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout), {"id": tid, "title": "Scroll bar insets", "kind": "canvas", "branch": "kit/x", "entries": ["A"]})
         self.ok("preview", tid, "--page", "P", "--url", "https://example.com/p")
+        r = self.ok("preview", tid, "--print")
+        self.assertEqual(json.loads(r.stdout)["url"], "https://example.com/p")
         self.ok("preview", tid, "--clear")
+        self.fails("preview", tid, "--print")
         self.assertNotIn("preview:", self.read(path).split("## Log")[0])
         with open(self.store()) as f:
             self.assertEqual(json.load(f), {})

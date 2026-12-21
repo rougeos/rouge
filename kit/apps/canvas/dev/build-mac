@@ -25,6 +25,32 @@ if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
   echo "$want" > "$stamp"
 fi
 
+# A preview (KIT_ADDON_REUSE=1, dev/focus-mac) uses a native module already built from the same
+# Rust inputs instead of building: this checkout's own when its inputs have not changed since, or
+# another checkout's (the main checkout's first), cloned into place. Every build stamps what it was
+# built from beside the module (dev/addon-inputs). Without it, a branch that changed no Rust would
+# still build the workspace's own crates again (below) before its first preview.
+if [[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} ]]; then
+  top=$(git rev-parse --show-toplevel)
+  if [[ -f $KIT_ADDON && -f $KIT_ADDON.inputs ]] && "$CANVAS_DEV/addon-inputs" match "$top" "$KIT_ADDON.inputs"; then
+    mlog "native module current (its Rust inputs are unchanged): $KIT_ADDON"
+    exit 0
+  fi
+  for stamp in "$CARGO_TARGET_DIR/addon-main/kit_node_host.node.inputs" "$CARGO_TARGET_DIR"/addon-*/kit_node_host.node.inputs; do
+    [[ -f $stamp && -f ${stamp%.inputs} && $stamp != "$KIT_ADDON.inputs" ]] || continue
+    if "$CANVAS_DEV/addon-inputs" match "$top" "$stamp"; then
+      mkdir -p "$(dirname "$KIT_ADDON")"
+      # A clone on APFS (no copy of the bytes), moved into place: a running app keeps its file.
+      cp -c "${stamp%.inputs}" "$KIT_ADDON.new.$$" 2>/dev/null || cp "${stamp%.inputs}" "$KIT_ADDON.new.$$"
+      cp "$stamp" "$KIT_ADDON.inputs.new.$$"
+      mv -f "$KIT_ADDON.new.$$" "$KIT_ADDON"
+      mv -f "$KIT_ADDON.inputs.new.$$" "$KIT_ADDON.inputs"
+      mlog "native module from $(basename "$(dirname "$stamp")") (the same Rust inputs): $KIT_ADDON"
+      exit 0
+    fi
+  done
+fi
+
 # The worktrees share the target folder, and Cargo judges one of the workspace's own crates fresh
 # by file times alone, under a name that is the same in every checkout. So a checkout whose
 # sources are older than what another checkout built last would link that other checkout's crates
@@ -62,7 +88,13 @@ if [[ -n ${KIT_RUNE_PATCH:-} ]]; then
   # Copied aside and moved into place: a canvas that has the old file loaded keeps it.
   cp "$CARGO_TARGET_DIR/release/libkit_node_host.dylib" "$KIT_ADDON.new.$$"
   mv -f "$KIT_ADDON.new.$$" "$KIT_ADDON"
+  # Not the pinned renderer: nothing may reuse it.
+  rm -f "$KIT_ADDON.inputs"
 else
   crates/node-host/build-addon.sh >/dev/null
+  # What it was built from, for a preview's reuse (above). A stamp that cannot be written only
+  # means the next preview builds.
+  rm -f "$KIT_ADDON.inputs"
+  "$CANVAS_DEV/addon-inputs" stamp "$here" "$CARGO_TARGET_DIR/release/libkit_node_host.d" "$KIT_ADDON.inputs" || true
 fi
 mlog "native module ready in $(( $(date +%s) - t0 )) s: $KIT_ADDON"

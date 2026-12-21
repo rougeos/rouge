@@ -96,7 +96,7 @@ A task in a design round may also have a `## Thread` section, after `Answer` (be
 
 Proposed in T295 (not yet a decision): the way a visual change is designed with the owner in a loop of seconds before it is checked and landed (owner, 2026-12-21: "I want the ability to have an agent work on something, see the result maybe in a new window through HMR, and have changes land in a matter of seconds, without needing CI/main/merge/etc."; "That way we can validate the design and only THEN do the verification work."). The way of working is in `kit/docs/design-rounds.md`.
 
-**The preview** is what the button in the task's details opens. It is a target of a known kind, never a command: a task file can be written by any agent and is public, so pressing a button never runs a string a file holds. The app maps each kind to one fixed action with checked arguments (`kit/apps/tasks/src/previewTarget.ts`):
+**The preview** is what the button in the task's details opens. It is a target of a known kind, never a command: a task file can be written by any agent and is public, so pressing a button never runs a string a file holds. The app maps each kind to one fixed action with checked arguments (`kit/apps/tasks/src/preview.ts`):
 
 | Kind | In the task file | What the button does |
 | --- | --- | --- |

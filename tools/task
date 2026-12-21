@@ -1108,6 +1108,27 @@ def check_url(url):
 
 
 def cmd_preview(folder, args):
+    if args.print:
+        # For the preview script: the task's target as JSON (a page with its address, from the
+        # untracked store), or an error when it has none.
+        import json
+        if args.branch or args.page or args.clear or args.entry or args.url:
+            raise TaskError("--print takes no other option")
+        t = read_task(find_task(folder, args.id))
+        value = t.get("preview")
+        if value is None:
+            raise TaskError(f"{t.get('id') or t.name} has no preview")
+        parts = preview_parts(value)
+        if isinstance(parts, str):
+            raise TaskError(parts)
+        out = {"id": t.get("id"), "title": t.get("title"), "kind": parts[0]}
+        if parts[0] == "canvas":
+            out.update(branch=parts[1], entries=parts[2])
+        else:
+            url = read_store(preview_store(folder)).get(t.get("id"), {}).get("url")
+            out.update(name=parts[1], url=check_url(url) if url else None)
+        print(json.dumps(out))
+        return 0
     kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
     if kinds != 1:
         raise TaskError("give --branch with --entry (a canvas), --page with --url (a web page), or --clear")
@@ -1713,6 +1734,7 @@ def main(argv=None):
     s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
     s.add_argument("--url", help="the page's https address (kept off the task file)")
     s.add_argument("--clear", action="store_true", help="remove the preview")
+    s.add_argument("--print", action="store_true", help="print the target as JSON (for the preview script)")
 
     s = sub.add_parser("thread", help="the design round's back and forth with the owner (say, state, iteration, wait, show)",
                        formatter_class=argparse.RawDescriptionHelpFormatter,
