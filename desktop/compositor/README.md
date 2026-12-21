@@ -239,9 +239,10 @@ shares no build with the renderer.
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
   window as the painter says: each is asked with room for the design's largest reach,
-  `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329). Without
-  a shadow piece (none yet, no painter, or one refused), a plain shadow made in code, 16 points
-  deep: a window is never left without one. The corners: the window's surfaces are drawn cut to three
+  `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
+  protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
+  yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
+  16 points deep: a window is never left without one. The corners: the window's surfaces are drawn cut to three
   rectangles, and each corner from a copy of the client's pixels there multiplied by the
   painter's corner mask, remade when the window commits (neither renderer here can clip by a
   picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
@@ -436,8 +437,8 @@ What a client can and cannot do today:
   hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
   memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
   The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
-  most 117 MiB (its worst case: two sets of 48 pieces of 1.13 MiB, a shadow at its bound, and a
-  spinner's sheet each; a desktop uses a few MiB), pieces
+  most 104 MiB (its worst case: two sets of 48 pieces of 1 MiB and a spinner's sheet each; a
+  desktop uses a few MiB), pieces
   not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
   logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 - Reading a client's shared memory. Our code reads a client's pool in two places, both through

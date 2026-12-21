@@ -90,19 +90,20 @@ const HELLOS_MAX: usize = 4;
 const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once (more are drawn by the fallback).
 pub const WANTED_MAX: usize = 48;
-/// The largest shadow piece, in pixels a side: the largest radius with the
-/// design's reach at scale 2 (545; a radius or a scale beyond it has the
-/// shadow made in code, frames.rs).
-pub const SHADOW_SIDE_MAX: u32 = 2 * 2 * (crate::frames::SHADOW_REACH_MAX + RADIUS_MAX) + 1;
-/// The largest piece but the spinner's sheet, in bytes: a shadow at its
-/// bound (about 1.13 MiB), more than a title of 2048x128 (1 MiB).
-const PIECE_MAX: usize = (SHADOW_SIDE_MAX * SHADOW_SIDE_MAX * 4) as usize;
+/// The largest shadow piece, in pixels a side (the protocol's bound): the
+/// design's reach at scale 2 fits a radius up to 23 points (489 pixels at
+/// 18, a kit app's); a larger radius at that scale, or a larger scale, has
+/// the shadow made in code (frames.rs).
+pub const SHADOW_SIDE_MAX: u32 = 512;
+/// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
+/// or a title of 2048x128.
+const PIECE_MAX: usize = 1024 * 1024;
 /// The spinner's sheet at its bound (1012x1012, under 4 MiB): one is shown
 /// at a time, at most two sizes kept while the scale changes.
 const SPINNER_MAX: usize = 1012 * 1012 * 4;
 /// The store, both sets together. Its worst case: a shown set and a coming
 /// one, each of `WANTED_MAX` pieces of `PIECE_MAX` bytes and a spinner's
-/// sheet (about 117 MiB); what a desktop uses is a few MiB (a shadow and a
+/// sheet (about 104 MiB); what a desktop uses is a few MiB (a shadow and a
 /// mask a radius, a title a window, a sheet while a window is stuck).
 const STORE_MAX: usize = 2 * (WANTED_MAX * PIECE_MAX + SPINNER_MAX);
 /// Pieces stored, both sets together.
