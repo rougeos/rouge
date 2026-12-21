@@ -29,7 +29,8 @@
 // Dragging the window by the toolbar's empty areas is the core's to provide (a region that moves
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
 import { tiwi } from "@rouge-kit/style";
-import type { FC, ReactNode } from "react";
+import { useContext, type FC, type ReactNode } from "react";
+import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
 import { InToolbar } from "./toolbar-context.ts";
 
 //
@@ -100,9 +101,12 @@ const Space = tiwi.view`
 /** The toolbar's row: groups, a title, spaces and fields, 10 pt apart. */
 export const Toolbar: FC<ToolbarProps> = props => {
   const { label, testID, children } = props;
+  const size = useContext(ToolbarSizeContext);
   return (
     <InToolbar.Provider value={true}>
-      <Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar>
+      <ControlSizeContext.Provider value={size}>
+        <Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar>
+      </ControlSizeContext.Provider>
     </InToolbar.Provider>
   );
 };

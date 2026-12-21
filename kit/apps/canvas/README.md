@@ -296,14 +296,16 @@ KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. The script reports each gesture:
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. Other scrolling elements are recorded by their testIDs in `KIT_SCROLL_RECORD_KEYS` (comma-separated testIDs; the default, `scroll-long,scroll-short,canvas-list`, is the two lists and the sidebar's list; adding `canvas-stage` records the stage as well).
+
+The script reports each gesture:
 
 - the delay from the event to the window and to the drawn frame;
 - the finger's travel and its speed at lift;
 - the glide after lift, as drawn and as the system's momentum would have made it;
 - the stretch past an end.
 
-With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings.
+With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings; `kit/tests/bench/scroll_lift_fixture.py` makes a fixture of the lifts in such recordings, with whether macOS sent momentum after each (kit/docs/scrolling.md, "When a lift glides").
 
 ## Fonts
 

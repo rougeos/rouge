@@ -189,8 +189,7 @@ jobs:
         key: ${{ env.OWN_KEY }}
         restore-keys: own-${{ matrix.arch }}-${{ env.KERNEL }}-
     # freedesktop-sdk artifacts its public cache lists but can no longer
-    # serve, built by an earlier run (spec 08 section 4.3). Exact key only:
-    # the entry holds what that run had to build.
+    # serve, built by an earlier run (spec 08 section 4.3).
     - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: fdsdk-cache
@@ -205,7 +204,16 @@ jobs:
         # key, and never a newer one (seen 2026-12-18: every run built the
         # same 71 elements again).
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}-run-
+        # Else the newest entry of the architecture, whatever its hash, as
+        # for the entry below: a stale artifact is harmless (BuildStream's
+        # keys), and the hash moves with any line added to project.conf or
+        # to the plugins, which moves none of freedesktop-sdk's own keys. A
+        # branch that added two source aliases compiled 174 freedesktop-sdk
+        # elements again, 112 minutes, while main's entry held them all
+        # (base run 50711493999, 2026-12-21, task T259).
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-${{ matrix.arch }}-
     # Every freedesktop-sdk artifact this build used, which it would
     # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
     # about 3 minutes, on 2026-12-17; task T084). Saved when nothing for
@@ -717,7 +725,10 @@ jobs:
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}-run-
+        # With the image job's fallback, and for its reason.
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-aarch64-
     - name: Restore freedesktop-sdk's artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -886,6 +897,9 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # rouge-install's decisions on each case, with no disk (task T214).
+    - name: Unit tests of rouge-install
+      run: python3 os/tests/rouge-install-unit.py
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -963,6 +977,13 @@ jobs:
           fi
           echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
+        # The install command (task T214, os/docs/install.md): it erases a
+        # disk by design, so it is in the TEST/dev image only. Its absence
+        # from the product images is os/files/product-absent's (by element,
+        # checked before the build); here, that the TEST image has it.
+        out=$(sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/bin/rouge-install && echo PRESENT || echo ABSENT')
+        [ "$out" = PRESENT ] || { echo "the TEST image has no executable rouge-install ($out)" >&2; exit 1; }
+        echo "install_command_in_rouge-test=yes" | tee -a out/image-${{ matrix.arch }}.txt
         # Credentials from outside the signed image (task T218): the kernel
         # arguments bootc puts on the command line, read from each image's
         # kargs.d by os/tools/kargs.py the way bootc 1.17.6 joins them (TOML,

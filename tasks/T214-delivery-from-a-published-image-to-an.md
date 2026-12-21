@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:16Z
+updated: 2026-12-21T04:40Z
 ---
 
 ## Goal
@@ -265,3 +265,7 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - I3 then started that disk with Secure Boot off and passed. Integrity machine (U3, re-quieted after each restart) passed.
   - Done; reporting to the coordinator. Kept: VM A's disk (5.9 GB, stopped); the trial disk of this round is deleted.
 - 2026-12-21T04:16Z Coordinator: publishing is decided by the owner (D189, T254): the TEST/dev image as ghcr.io/rougeos/rouge-dev for both architectures and the installer disk in a rolling Release. It is this task's third piece, after the install command's merge
+- 2026-12-21T04:17Z Next piece taken: publishing rouge-dev and the installer disk (D189). Reading first, plan in this log; no branch until the coordinator says main has the merge.
+- 2026-12-21T04:23Z Reading for the publishing piece: x86_64's TEST image is sealed and pushed only by lab.yml (lab key, lab-signing environment); aarch64's TEST image is uploaded unsealed and sealed only by its users with throwaway keys (mac-vm, tests), so no arm64 image exists that could be published. rouge-kit-box was created public by the workflow's own token (T136), rouge-lab is public. The lab's compressed disk is 2,143 MB, 4 MB under a Release's 2 GiB a file: measuring stronger compression now.
+- 2026-12-21T04:26Z Plan facts so far: arm64 has no boot test in CI (lint and the initramfs check only; integrity, updates and accounts are x86_64), so on arm64 'every test passed' means those checks; the x86_64 image under test is sealed with throwaway keys and the published one with the lab key, the same as rouge-lab today. rouge-lab holds 44 versions, about 1.9 GiB of layers an image, 65 to 74 MiB new per commit (measured between three consecutive commits).
+- 2026-12-21T04:40Z Coordinator: the install command merged into main (base/delivery-install at 534f39ec): its last round read line by line, run 50720606520 green with I1 to I3 passing, unit tests 0 failed on the merged tree; the guide's two sentences on machines without a TPM corrected at the merge. With it: a fallback restore-key for the freedesktop-sdk entry in base.yml (T259)

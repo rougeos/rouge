@@ -7,3 +7,4 @@ rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the background app (T257): TEST/dev image only for now
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
+test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only

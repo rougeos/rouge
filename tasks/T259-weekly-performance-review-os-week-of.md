@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T03:46Z
+updated: 2026-12-21T04:31Z
 ---
 
 ## Goal
@@ -67,3 +67,13 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
   - In this run the freeze of the service had failed (noted by the test itself as info-freeze-failed), the change was still under way, and the old password opened, which is a correct outcome.
   - Fixed: the new password is required only when the guest saw the change answered done before the cut; check written first and seen to fail (os/tests/test_harness.py).
   - Third cause of a random red run found this week, after the console's prompt sequence (U3) and the extension test (T269, open)
+- 2026-12-21T04:24Z Coordinator: a measured bottleneck for this review, from the cancelled run 50711493999 (the desktop's branch base/kit-build-tools, arm64 image job, log read whole). The branch adds two source aliases and one source plugin to the two project-wide files; the name of the cache entry that holds the freedesktop-sdk artifacts its public cache does not serve (fdsdk-<arch>-<hash>) takes those files in, and its restore step has no fallback to another hash, unlike fdsdk-all's
+  - cost: 174 freedesktop-sdk elements compiled from source, 02:27 to 04:19Z, about 112 minutes (mesa 14m46, glycin 10m27, systemd-base 5m57, gstreamer-plugins-rs 5m40); main's entry of 1972 MiB held them
+  - my first reading (the kernel compiled again, about an hour) was wrong: the kernel restored by prefix. From that wrong number I gave the desktop's coordinator a time after which to cancel; it cancelled at 04:21Z, with the job on its last element, one to three minutes from the end of Build, and a cancelled run saves nothing
+  - fix now: a fallback restore-key fdsdk-<arch>- on that step, pushed to main with the install command's merge
+  - to do in this review: bound that entry (with a fallback it carries old versions' artifacts along for ever: keep only keys the build lists); narrow the other names the same way; and find a way to read a Build step's progress while it runs (the desktop's coordinator cancelled blind because a running job's log cannot be read through the API)
+- 2026-12-21T04:31Z Coordinator: for the product part of this review (image size), found by the desktop's coordinator in the booted TEST image from main: the product and TEST images carry freedesktop-sdk's components/dictionaries.bst (hunspell, hyphen, mythes): 63 language folders, 327 dictionaries, about 280 MB under /usr/share/locale/<lang>/hunspell
+  - to find out: which element of ours pulls it in, and what reads it today (the desktop's spell checker will; its coordinator says which dictionaries and from which path)
+  - which languages the product carries is a product choice: put to the owner from this review with the sizes per language, not before
+  - the notices are mixed per language (GPL, LGPL, MPL, BSD, MIT, Apache, CC-BY-SA, LPPL, public domain); no notice folder was found for Odia (checked by a keyword search per folder, not per file): a gap to confirm, in freedesktop-sdk's element, not ours
+  - not a D122 question: D122 is about the files of our repository

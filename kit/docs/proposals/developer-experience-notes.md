@@ -184,7 +184,7 @@ ordinary text, and use it in the docs.
 ### 8. Overlays: rendered while open, or opened by a prop
 
 ```tsx
-{open ? <Dialog title="Delete “Report”?" onConfirm={...} onCancel={() => setOpen(false)} /> : null}
+{open ? <Dialog title="Delete File?" description="“Report” will be deleted." onConfirm={...} onCancel={() => setOpen(false)} /> : null}
 ```
 
 A dialog is rendered while open; a menu and a select open themselves; a tooltip opens itself; a

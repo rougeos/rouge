@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T03:48Z
+updated: 2026-12-21T04:31Z
 ---
 
 ## Goal
@@ -91,3 +91,7 @@ Fix on our side:
   - a (cut 0-5 s after switch returned) 9 cuts, all start, bootc status fails in 9 of 9 until entries.staged is removed by hand (one later switch failed too; fsck reclaims the 110 MB staged UKI each time);
   - c (finalizing restart, cut 0.8-3 s after the finalize unit began to stop) 5 valid cuts, all start on the new image, all fine (harness fault: the other 5 tried to switch back to the rollback image, which bootc refuses; fixed, c to run again with a 0-1.5 s window);
   - d (first start, cut 4-34 s) 10, all fine. Patched table running now
+- 2026-12-21T04:17Z Case c redone with the cut from inside the guest (the host console lags too much to time it): a drop-in replaces the finalize unit's stop command by bootc's finalize in the background and, 0-2 s after it began, sysrq b (an immediate reset, no sync, no unmount). As-is aarch64, first 3 rows: finalize already finished at the cut (0.23-1.64 s), and the machine does NOT start (firmware menu). So an ordinary update's finalizing restart strands the machine if power is lost in the seconds after bootc's finalize, before the shutdown unmounts /boot. The earlier host-timed c rows all started because the cut landed after the unmount. aarch64 patched table done (b, a, r, d): every row started, bootc worked in all; patched c running
+- 2026-12-21T04:26Z aarch64, bootc as in the image, case c from inside (reset 0.15-1.9 s after the finalize began, /boot mounted): 10 cuts; 9 came after the finalize had finished and in all 9 the machine does not start; 1 came during it and the machine started on the old image. Running next: case b with /boot unmounted before the rollback (bootc's own mount then ends with bootc), to see whether the window depends on the automount
+- 2026-12-21T04:29Z aarch64 table as it stands (10 cuts per row, /boot mounted before each operation). As in the image: a (0-5 s after switch) 9 valid cuts, all start, bootc status fails 9/9 until entries.staged removed; b (0-5 s after rollback) 10/10 do not start; c (reset 0.1-2 s after the finalize began, from inside) 9 after the finalize ended: 9/9 do not start, 1 during it: starts on the old image; r (control, plain restart after rollback) 10/10 fine; d (first start) 10/10 fine. Patched (0002, three syncfs): a 10/10 fine; b 10/10 start on the rollback target; c 10/10 start (9 on the new image, 1 during: old image); r 10/10; d 10/10. Coordinator: add the fourth site (finalize.rs, staged global UKI add-ons) as a separate hunk; land later on a clean branch base/bootc-sync from main after the install command's merge, with a permanent test
+- 2026-12-21T04:31Z Safety net tried on a copy of the stranded aarch64 disk (loader/entries unreadable, I/O error): with one UKI copied to the top of EFI/Linux (a Type 2 entry), systemd-boot found it and the machine started to a login on that image (composefs.digest of A). bootc then fails on the unreadable entries (Getting sorted Type1 boot entries: Input/output error), so a repair step would still be needed, but no person. Without that file nothing on the partition can start the machine (systemd-boot does not look in EFI/Linux/bootc/). Patch v2 (with the add-ons hunk) drafted: 20 lines in three files

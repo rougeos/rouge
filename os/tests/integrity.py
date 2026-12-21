@@ -735,8 +735,7 @@ def t_transient():
                    "no login after reboot\n" + tail(v))
             return
         time.sleep(2)
-        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-        time.sleep(1)
+        quiet(v)
         survived, kept = [], []
         for w in writes:
             rc, _ = v.run(f"test -e {w}")
@@ -1143,8 +1142,7 @@ def t_update():
             ev.append("no login after reboot into B\n" + tail(v))
         else:
             time.sleep(2)
-            v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-            time.sleep(1)
+            quiet(v)
             _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
                           f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
@@ -1159,8 +1157,7 @@ def t_update():
                 ev.append("no login after rollback reboot\n" + tail(v))
             else:
                 time.sleep(2)
-                v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-                time.sleep(1)
+                quiet(v)
                 _, s3 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -30; "
                               f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
                 ev.append(f"after rollback reboot:\n{s3}")
@@ -1256,13 +1253,10 @@ def banner(v):
                 + (f"; upstream name seen: {upstream[:2]}" if upstream else ""))
 
 
-def relogin(v, since, timeout=300):
-    """After a restart in the same QEMU: wait for the automatic login that
-    follows `since`, then make the shell quiet as VM.login does."""
-    p, _ = v.wait([LOGIN], timeout, since=since)
-    if p is None:
-        return False
-    time.sleep(2)
+def quiet(v):
+    """Make the logged-in console shell quiet as VM.login does: no echo, no
+    kernel messages, and no prompt hook (systemd's would print an OSC
+    sequence onto the line a command's result is read from)."""
     for _ in range(20):
         m = v.mark()
         v.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
@@ -1270,6 +1264,16 @@ def relogin(v, since, timeout=300):
         if p:
             return True
     return False
+
+
+def relogin(v, since, timeout=300):
+    """After a restart in the same QEMU: wait for the automatic login that
+    follows `since`, then make the shell quiet."""
+    p, _ = v.wait([LOGIN], timeout, since=since)
+    if p is None:
+        return False
+    time.sleep(2)
+    return quiet(v)
 
 
 def screendump(qsock, name):
@@ -2939,8 +2943,7 @@ def t_update_from_old():
             ev.append(f"no login after {what}\n" + tail(v))
             return False
         time.sleep(2)
-        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-        time.sleep(1)
+        quiet(v)
         return True
 
     ev, ok = [], True

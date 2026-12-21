@@ -771,6 +771,41 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
   as pushed): do not use it.
 
+### Scrolling: one path for every view, and when a lift glides
+
+- **What**: a pan locked to one axis and a free pan let go, glide, stop and return through the same
+  functions. (1) `scroll_touch::lift_speed`, used by `TouchEffect::Fling`, `free_pan_end` and
+  `trackpad_release_catch`, is the speed an axis goes on with when fingers let it go; it holds
+  `through_entry` (moved from `free_pan.rs`), so a flick back out of a stretch glides on into the
+  content on every view, not only on a free pan. (2) `TouchEffect::Coast` calls
+  `scroll_fling::step_elastic_coast` instead of its own copy; a new `CoastBrake::Trackpad` stops a
+  glide that trackpad fingers let go at `DEFAULT_END_COAST_VEL` (1 pt/s) on both paths, where a
+  free pan's stopped at the touchscreen's 10 (`ScrollState::coast_trackpad` says which).
+  (3) A return caught by fingers and let go without moving starts with the shaped return's kick,
+  as a free pan's and any still hold's do. (4) A free pan stretches horizontally only when the
+  content is wider than the view (or with `El::always_bounce_x`), vertically always
+  (`free_pan_stretches`). (5) `ScrollPhysics::min_lift_speed`: a trackpad lift whose last
+  movement is slower starts no glide; 100 pt/s in `APPKIT_NATIVE`, 0 in the other presets
+  (`VelocityTrack::release_for`, `last_speed`). About 160 lines changed in `touch.rs`,
+  `free_pan.rs`, `fling.rs`, `trackpad.rs`, `scroll_physics.rs`, `types.rs`, `x/overflow.rs`,
+  `motion/tracks/scrolling.rs`, and a changelog entry.
+- **Why**: the owner, 2026-12-21: the same behavior and the same values for a view that scrolls
+  one way and one that pans both ways, content that fits stretching "only vertically" as macOS,
+  and a list that "still feels a little bit off" (T220; kit/docs/scrolling.md, "One behavior, one
+  way or both", "When a lift glides").
+- **Used by**: `kit-backend-rune`, every scrolling element.
+- **Defaults**: (1) to (4) change every view under trackpad fingers as described; touchscreens
+  and `Tx::fling` keep their 10 pt/s stop; (5) only under `APPKIT_NATIVE`.
+- **Tests**: none in the renderer. In the framework: `scroll.same.*`, `pan.fits.*`
+  (`tests/lib/pan_same.py`) and `scroll.lift.*` (`tests/lib/scroll_lift.py`) printed KNOWN with
+  the earlier pin and pass with the patch; `scroll-replay`, `mac-list` (its headless part) and
+  the earlier `pan-both` checks pass unchanged with it.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: 65f15ce8 (tag pin-2026-12-21d), on 65c4b770 (tag
+  pin-2026-12-21c, a Linux-only `wayland_toplevel` patch), which is on 64c5dbfc (tag
+  pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
+  there.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
