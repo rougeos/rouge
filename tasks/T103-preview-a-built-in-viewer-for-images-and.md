@@ -31,4 +31,5 @@ Created by the OS coordinator from the owner's message; the apps coordinator own
 
 - 2026-12-17T23:27Z assigned: kit coordinator
 - 2026-12-17T23:27Z Taken by the kit coordinator, who coordinates apps for now; queued, not started. It shares its rendering of each kind of file with Quick Look (T102).
-- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator." This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
+- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
+  - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.

@@ -28,12 +28,15 @@ The tool's half of the owner's vision (D78, spec 14 "Areas, coordinators and the
 ## Log
 
 - 2026-12-17T00:59Z started
-- 2026-12-17T01:05Z commit fda27a9: areas.md, assign, waiting field, ask/answer for choices and open questions, watch --area, list --waiting, done --by coordinator; 19 tool tests pass on macOS and the VM; the real board validates
+- 2026-12-17T01:05Z commit fda27a9: areas.md, assign, waiting field, ask/answer for choices and open questions, watch --area, list --waiting, done --by coordinator; 19 tool tests pass on macOS and the VM;
+  - the real board validates
 - 2026-12-17T01:10Z second commit bfc71d3: ask again once the last question is answered; asked: carries the options; 19 tool tests pass (macOS and VM)
 - 2026-12-17T01:22Z checked: tasks/areas.md with os, kit and apps; new and validate refuse an area that is not listed (existing files still read).
 - 2026-12-17T01:22Z checked: assign, ask, answer and the waiting field, with tests; choose kept as ask with options.
 - 2026-12-17T01:22Z checked: watch --area prints a task once when it needs the coordinator, at start and as files change, with a test.
-- 2026-12-17T01:22Z fda27a9 and the app's first commit (3e0f001) checked by the coordinator (19 tool tests on the Mac; the app's 54 behaviour checks on Linux with the new tool) and on main; tasks/areas.md added and the board migrated; the app reopened on the owner's Mac and shows the 11 waiting tasks with their forms. Still to come: ask again after an answer
+- 2026-12-17T01:22Z fda27a9 and the app's first commit (3e0f001) checked by the coordinator (19 tool tests on the Mac; the app's 54 behaviour checks on Linux with the new tool) and on main;
+  - tasks/areas.md added and the board migrated; the app reopened on the owner's Mac and shows the 11 waiting tasks with their forms.
+  - Still to come: ask again after an answer
 - 2026-12-17T01:28Z checked: tasks/areas.md with os, kit and apps; new and validate refuse an area that is not listed (existing files still read).
 - 2026-12-17T01:28Z checked: assign, ask, answer and the waiting field, with tests; choose kept as ask with options.
 - 2026-12-17T01:28Z checked: watch --area prints a task once when it needs the coordinator, at start and as files change, with a test.

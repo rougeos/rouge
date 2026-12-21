@@ -43,7 +43,9 @@ How far do we go?
 
 ## Log
 
-- 2026-12-17T22:00Z asked: When an assistive client reads a window (a screen reader, or an agent tool reading the interface), a first visit to a heavy screen pays about 12 ms for the accessibility update; about 8 ms of that is one slow walk inside the accessibility library the renderer uses (AccessKit). Your canvas is not affected today (nothing reads it). How far do we go? (1: 1: Fix the walk in a patched copy of that library carried in our renderer fork: same thread, same tree, about 8 of the 12 ms saved, a small patch with its own test (recommended); 2: 2: Do 1, and also move the update to a worker thread so the frame never waits for it (larger change; a client may lag by one update); 3: 3: Leave it for now: it only matters once something reads the windows; 4: 1, and also let me draft a report to the library's maintainers for you to send)
+- 2026-12-17T22:00Z asked: When an assistive client reads a window (a screen reader, or an agent tool reading the interface), a first visit to a heavy screen pays about 12 ms for the accessibility update;
+  - about 8 ms of that is one slow walk inside the accessibility library the renderer uses (AccessKit). Your canvas is not affected today (nothing reads it).
+  - How far do we go? (1: 1: Fix the walk in a patched copy of that library carried in our renderer fork: same thread, same tree, about 8 of the 12 ms saved, a small patch with its own test (recommended); 2: 2: Do 1, and also move the update to a worker thread so the frame never waits for it (larger change; a client may lag by one update); 3: 3: Leave it for now: it only matters once something reads the windows; 4: 1, and also let me draft a report to the library's maintainers for you to send)
 - 2026-12-17T22:03Z answered: option 1 (1: Fix the walk in a patched copy of that library carried in our renderer fork: same thread, same tree, about 8 of the 12 ms saved, a small patch with its own test (recommended))
 - 2026-12-17T22:04Z done
 - 2026-12-17T22:04Z checked: The owner has chosen.

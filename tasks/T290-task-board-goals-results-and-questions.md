@@ -5,7 +5,7 @@ status: in-progress
 owner: board agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:02Z
+updated: 2026-12-21T04:07Z
 ---
 
 ## Goal
@@ -32,7 +32,15 @@ To do:
 ## Log
 
 - 2026-12-21T03:50Z started: reading the tool, the app's Markdown and Choice parsing
-- 2026-12-21T03:53Z tools/task reflow ID --section Goal|Result|Choice (text on standard input, --dry-run): same words in the same order or refused; a bullet '- ' is the one marker a goal or a result may gain, a question none; no log line, updated kept; done keeps a result's lines. 27 tool tests pass (5 new)
+- 2026-12-21T03:53Z tools/task reflow ID --section Goal|Result|Choice (text on standard input, --dry-run): same words in the same order or refused;
+  - a bullet '- ' is the one marker a goal or a result may gain, a question none; no log line, updated kept;
+  - done keeps a result's lines. 27 tool tests pass (5 new)
 - 2026-12-21T03:53Z checked: The tool lays a section out again and refuses a change of words, with tests
-- 2026-12-21T03:56Z laid out the waiting and in-progress tasks' long goals and questions (about 50 sections in 40 tasks) with tools/task reflow from branch kit/t290-board; validate passes; three examples sent to the coordinator: T135, T257, T074
-- 2026-12-21T04:02Z The owner looked and did not see it fixed ('I just need more newlines in the .md files'). Measured: the goals of tasks in progress are laid out, but 730 Log lines over 300 characters remain in the open kit tasks, with long paragraphs the first pass left alone. The agent's scope is widened to the Log, Done-when items and Answers, with a lower bar (200 characters).
+- 2026-12-21T03:56Z laid out the waiting and in-progress tasks' long goals and questions (about 50 sections in 40 tasks) with tools/task reflow from branch kit/t290-board;
+  - validate passes; three examples sent to the coordinator: T135, T257, T074
+- 2026-12-21T04:02Z The owner looked and did not see it fixed ('I just need more newlines in the .md files').
+  - Measured: the goals of tasks in progress are laid out, but 730 Log lines over 300 characters remain in the open kit tasks, with long paragraphs the first pass left alone.
+  - The agent's scope is widened to the Log, Done-when items and Answers, with a lower bar (200 characters).
+- 2026-12-21T04:07Z pushed 59ec1e27: a log entry or Done-when item of several lines (indented ' - ' items under it), reflow --section Log and 'Done when', log with several lines;
+  - 29 tool tests pass; app unit tests added for the forms; Answers not split (choice.ts would drop the form).
+  - Waiting Choices (13) and Goals (7) of every area laid out by sentence at a 200-character bar.

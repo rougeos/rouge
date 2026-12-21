@@ -31,7 +31,8 @@ In the canvas, under Prototypes/Desktop, two entries show the desktop shell with
 
 ## Log
 
-- 2026-12-17T21:28Z asked: In the canvas, under Prototypes/Desktop, two entries show the desktop shell with Files and Messages open. Which layout do we take forward? (1: A: a global menu bar at the top of the screen and a dock at the bottom; window controls at the top start (as on a Mac); 2: B: each window carries its own menus, with a taskbar at the bottom; window controls at the top end; 3: Neither yet: I have comments first)
+- 2026-12-17T21:28Z asked: In the canvas, under Prototypes/Desktop, two entries show the desktop shell with Files and Messages open. Which layout do we take forward?
+  - (1: A: a global menu bar at the top of the screen and a dock at the bottom; window controls at the top start (as on a Mac); 2: B: each window carries its own menus, with a taskbar at the bottom; window controls at the top end; 3: Neither yet: I have comments first)
 - 2026-12-17T21:32Z answered: option 1 (A: a global menu bar at the top of the screen and a dock at the bottom; window controls at the top start (as on a Mac))
 - 2026-12-17T21:34Z done
 

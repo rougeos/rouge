@@ -34,7 +34,8 @@ Lean: 2
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: Should a typed key wait for the app before it is drawn? (Q87)
-- 2026-12-17T01:48Z answered: Could text inputs have a controlled and non-controlled mode to choose that behavior depending on the situation? There are cases where we might want app logic to run sync so that it prevents some characters, but in the default case like a large textbox for a messaging app, we want to be as responsive as possible.
+- 2026-12-17T01:48Z answered: Could text inputs have a controlled and non-controlled mode to choose that behavior depending on the situation?
+  - There are cases where we might want app logic to run sync so that it prevents some characters, but in the default case like a large textbox for a messaging app, we want to be as responsive as possible.
 - 2026-12-17T01:49Z done
 
 ## Result

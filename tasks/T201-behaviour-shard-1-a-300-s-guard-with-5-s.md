@@ -24,6 +24,7 @@ The guard is there to stop a hang, not to budget the checks. Raise it, and say w
 ## Log
 
 - 2026-12-18T19:02Z started
-- 2026-12-18T19:02Z The guard raised from 300 s to 900 s on main as bfef74d2, committed by the coordinator directly (one line, test tooling; main's own run is its proof). The other guards read from the same failed log: the prototypes' run took 183 s of its 300.
+- 2026-12-18T19:02Z The guard raised from 300 s to 900 s on main as bfef74d2, committed by the coordinator directly (one line, test tooling; main's own run is its proof).
+  - The other guards read from the same failed log: the prototypes' run took 183 s of its 300.
 - 2026-12-18T19:42Z checked: The guard is raised; a run on main passes with it
 - 2026-12-18T19:42Z Main's run 50367476540 (on 6c78c4d1, with the guard at 900 s) passed, both architectures. Left for the weekly performance review: where the 295 s of that run go.

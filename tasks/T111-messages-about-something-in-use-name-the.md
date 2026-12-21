@@ -30,6 +30,9 @@ For when the shell and the file manager are built; the design can come earlier.
 
 ## Log
 
-- 2026-12-18T00:25Z The owner, 2026-12-17: "For D88, I meant this more as an OS principle than a kit principle." The principle and the system's answer to who holds a thing go to the OS coordinator (T113). This task is narrowed to kit's part: the framework's way to ask who holds a file, a port or a device, and its standard error dialog saying it, built on what the base system provides; the first Done-when item (the design put to the owner) moves to T113.
+- 2026-12-18T00:25Z The owner, 2026-12-17: "For D88, I meant this more as an OS principle than a kit principle." The principle and the system's answer to who holds a thing go to the OS coordinator (T113).
+  - This task is narrowed to kit's part: the framework's way to ask who holds a file, a port or a device, and its standard error dialog saying it, built on what the base system provides;
+  - the first Done-when item (the design put to the owner) moves to T113.
 - 2026-12-18T00:26Z The same holds for the other guarantees (D84 to D87): handed to the OS coordinator as T114.
-- 2026-12-18T02:43Z From the OS coordinator (D173, 2026-12-18): apps learn no more about who holds a thing than Linux allows today; the system knows and names the holder in its own errors and dialogs. So the framework gets no app-facing call for "who holds this": the message naming the holder is the system's to show.
+- 2026-12-18T02:43Z From the OS coordinator (D173, 2026-12-18): apps learn no more about who holds a thing than Linux allows today; the system knows and names the holder in its own errors and dialogs.
+  - So the framework gets no app-facing call for "who holds this": the message naming the holder is the system's to show.

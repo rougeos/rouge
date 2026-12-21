@@ -35,4 +35,5 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 ## Log
 
 - 2026-12-18T00:23Z assigned: kit coordinator
-- 2026-12-18T00:23Z Taken by the kit coordinator, queued: for the long-term vision, not for now (D170). It leans on D85 (an app updated in the background is still shown) and on the framework's state restoration, which does not exist yet.
+- 2026-12-18T00:23Z Taken by the kit coordinator, queued: for the long-term vision, not for now (D170).
+  - It leans on D85 (an app updated in the background is still shown) and on the framework's state restoration, which does not exist yet.

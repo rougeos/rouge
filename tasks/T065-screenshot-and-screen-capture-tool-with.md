@@ -24,4 +24,5 @@ Open points are in tracker Q158.
 
 ## Log
 
-- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator." This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
+- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
+  - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.

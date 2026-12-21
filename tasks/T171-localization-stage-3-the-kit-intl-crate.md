@@ -23,4 +23,6 @@ It can be built beside stage 1. Waits on the owner's choice of the message synta
 
 ## Log
 
-- 2026-12-18T07:36Z Requirements added by the OS coordinator, now section 9.4 of the proposal: values are inert (plain text, bidi isolates, with a test); a missing domain shows a generic line and is logged, English never crosses the boundary; English with no catalog on disk; the formatting data as one shared file or compiled in, to settle with the OS coordinator.
+- 2026-12-18T07:36Z Requirements added by the OS coordinator, now section 9.4 of the proposal: values are inert (plain text, bidi isolates, with a test);
+  - a missing domain shows a generic line and is logged, English never crosses the boundary; English with no catalog on disk;
+  - the formatting data as one shared file or compiled in, to settle with the OS coordinator.

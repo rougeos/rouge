@@ -34,4 +34,5 @@ The references the owner named are to be studied first; the coordinator has not 
 
 ## Log
 
-- 2026-12-18T01:09Z The owner, 2026-12-17: "i think we should let the user decide whether the agent can also reply with voice, in addition to taking actions on screen. Or just provide feedback through the overlay." Added to D89 as a refinement and to Q204: the design says where the user chooses and what the default is.
+- 2026-12-18T01:09Z The owner, 2026-12-17: "i think we should let the user decide whether the agent can also reply with voice, in addition to taking actions on screen. Or just provide feedback through the overlay."
+  - Added to D89 as a refinement and to Q204: the design says where the user chooses and what the default is.

@@ -27,4 +27,5 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 
 ## Log
 
-- 2026-12-17T22:37Z coordinator: for the rebase: the fork's vendored accessibility crates (the three adapters and, since 2026-12-17, the consumer) are carried as published, which is without licence files; add AccessKit's licence texts (MIT OR Apache-2.0) to them in the fork.
+- 2026-12-17T22:37Z coordinator: for the rebase: the fork's vendored accessibility crates (the three adapters and, since 2026-12-17, the consumer) are carried as published, which is without licence files;
+  - add AccessKit's licence texts (MIT OR Apache-2.0) to them in the fork.

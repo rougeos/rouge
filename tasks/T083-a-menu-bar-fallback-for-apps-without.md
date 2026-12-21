@@ -33,4 +33,6 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 ## Log
 
 - 2026-12-17T21:45Z assigned: kit coordinator
-- 2026-12-17T21:45Z kit coordinator: taken. Kept queued and not started: for the future, by the owner's own words. It belongs with the design of how apps publish their menus to the shell's global menu bar, which D80 (the desktop starts with a Mac layout) made necessary; the fallback is the case of an app that publishes nothing. To be designed together with that interface, not before it.
+- 2026-12-17T21:45Z kit coordinator: taken. Kept queued and not started: for the future, by the owner's own words.
+  - It belongs with the design of how apps publish their menus to the shell's global menu bar, which D80 (the desktop starts with a Mac layout) made necessary;
+  - the fallback is the case of an app that publishes nothing. To be designed together with that interface, not before it.

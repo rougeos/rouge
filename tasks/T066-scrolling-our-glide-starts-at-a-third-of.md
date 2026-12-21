@@ -32,12 +32,21 @@ Find why our release speed is that low, fit it to macOS's on real recordings (sp
 ## Log
 
 - 2026-12-17T05:29Z started
-- 2026-12-17T05:48Z Cause: the release was a least-squares slope over the finger's last 60 ms with no gain, capped at 8000 pt/s. On a quick flick the finger speeds up to the lift, so that slope is about its mean speed over the window (0.53 of macOS's start in replay; 0.33 read from the live list), and macOS itself starts at about 1.75 times an average of the last finger events (1.6 times the fastest), measured on 842 flicks of the owner's trackpad. No estimator from 60/s finger events predicts a single flick better than about a quarter either way, so the fit is on the median. The flick that did not glide was not over a list: nothing moved during its finger events either. Fix: renderer ScrollPhysics::release_gain (renderer commit 6b3104277 on top of the fork head 6e3aa6d15, type-checked through the kit build only); kit: release = average of movement speeds (newest 0.8) x 1.9, max 20000 (commit 477738a, branch t066-glide). Replayed (48 flicks of the owner's evening): start 0.53 -> 1.06 of macOS's, distance 0.48 -> 0.95, time to slow 0.81 -> 1.16, speed at 0.25 s 0.41 -> 0.82. New check scroll.replay.owner-flicks fails before, passes after; the other 8 replay fixtures pass.
+- 2026-12-17T05:48Z Cause: the release was a least-squares slope over the finger's last 60 ms with no gain, capped at 8000 pt/s.
+  - On a quick flick the finger speeds up to the lift, so that slope is about its mean speed over the window (0.53 of macOS's start in replay; 0.33 read from the live list), and macOS itself starts at about 1.75 times an average of the last finger events (1.6 times the fastest), measured on 842 flicks of the owner's trackpad.
+  - No estimator from 60/s finger events predicts a single flick better than about a quarter either way, so the fit is on the median.
+  - The flick that did not glide was not over a list: nothing moved during its finger events either.
+  - Fix: renderer ScrollPhysics::release_gain (renderer commit 6b3104277 on top of the fork head 6e3aa6d15, type-checked through the kit build only);
+  - kit: release = average of movement speeds (newest 0.8) x 1.9, max 20000 (commit 477738a, branch t066-glide).
+  - Replayed (48 flicks of the owner's evening): start 0.53 -> 1.06 of macOS's, distance 0.48 -> 0.95, time to slow 0.81 -> 1.16, speed at 0.25 s 0.41 -> 0.82.
+  - New check scroll.replay.owner-flicks fails before, passes after; the other 8 replay fixtures pass.
 - 2026-12-17T05:48Z checked: The cause of the low release speed, stated with the numbers.
 - 2026-12-17T05:48Z checked: On the owner's recording replayed through our physics, each flick's start speed, distance and time to rest are within a stated small margin of macOS's own momentum; a check holds it.
 - 2026-12-17T05:48Z checked: The flick that did not glide at all is explained and fixed.
-- 2026-12-17T05:50Z coordinator: read both commits. Renderer 6b3104277 pushed to the fork's patched branch (tag pin-2026-12-17a). The kit change is stacked for the next landing with the pin move, the freeze fix (T062) and the native-Mac-list candidate (T019); my full check of that tree is running.
-- 2026-12-17T06:15Z coordinator: on main (c52d592) and in the owner's canvas since the restart of 2026-12-17; list A of "Scrolling: compare" has it, with a native AppKit list in a window beside it (kit/apps/canvas/dev/open-appkit-ref). Waiting for the owner's word on the feel.
+- 2026-12-17T05:50Z coordinator: read both commits. Renderer 6b3104277 pushed to the fork's patched branch (tag pin-2026-12-17a).
+  - The kit change is stacked for the next landing with the pin move, the freeze fix (T062) and the native-Mac-list candidate (T019); my full check of that tree is running.
+- 2026-12-17T06:15Z coordinator: on main (c52d592) and in the owner's canvas since the restart of 2026-12-17;
+  - list A of "Scrolling: compare" has it, with a native AppKit list in a window beside it (kit/apps/canvas/dev/open-appkit-ref). Waiting for the owner's word on the feel.
 - 2026-12-17T21:32Z done
 
 ## Result

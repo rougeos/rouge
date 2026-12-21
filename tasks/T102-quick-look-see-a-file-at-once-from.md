@@ -32,4 +32,5 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 ## Log
 
 - 2026-12-17T23:27Z assigned: kit coordinator
-- 2026-12-17T23:27Z Taken by the kit coordinator; queued for the vision, not started (the owner: for the DE vision, not for now). It leans on the Files prototype and on a sandbox for previewers, neither of which is there yet.
+- 2026-12-17T23:27Z Taken by the kit coordinator; queued for the vision, not started (the owner: for the DE vision, not for now).
+  - It leans on the Files prototype and on a sandbox for previewers, neither of which is there yet.
