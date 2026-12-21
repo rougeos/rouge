@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:59Z
+updated: 2026-12-21T14:27Z
 ---
 
 ## Goal
@@ -88,3 +88,6 @@ Later, each its own task: the mark and the bubble (a design round with the owner
   - The docs count needs the dictionary, so it is in the floors job, not the offline unit tests.
   - A correction takes 50 to 75 µs a word in a release build; a language loaded takes about 4 to 5 MB.
 - 2026-12-21T13:59Z Pushed kit/t343-autocorrect-rule at 39edec22 (the first push, 12f7a546, was replaced 3 minutes in by a tidy-up). Waiting for the run: arm64, x86_64, macOS, the painter's compositor and the new autocorrect floors job all run, since the branch changes Cargo.toml, the lock and the workflow.
+- 2026-12-21T14:27Z Run 50816744256 (39edec22): every job green but unit-pictures on both architectures, from one check. The canvas's examples test looks for the exact text 'cargo test -p kit-core -p kit-style-resolve -p kit-macros' in docs/ci.md, and I had put kit-autocorrect in the middle of it.
+  - The floors job passed in 57 s; cargo test of the crate (16 tests) and the hashes passed in the unit job.
+  - Fixed by putting the crate last in that command; pushed.
