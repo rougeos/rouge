@@ -98,8 +98,8 @@ keeps it under the main checkout's `build/kit-mac/`):
 - **The canvas** (`kit/apps/canvas/dev/open-mac`) shows every entry under `kit/`, the app's under
   `Apps/<name>`, with hot reload. This is where screens are designed and reviewed.
 - **The app's own window**: there is no generic opener yet. The Tasks app's
-  `apps/tasks/dev/open-mac` is the pattern (build with the canvas's `build-mac`, bundle, then
-  `kit-react start --app <folder>` with the Mac environment); an app copies it into its own
+  `apps/tasks/dev/open-mac` is the pattern (the canvas's `build-mac`, then the app's bundle, then
+  `kit-react start` with the Mac environment and the app's inspect socket); an app copies it into its own
   `dev/` until a generic `open-mac <folder>` exists (missing, below). Not tried with an app made
   by `create`.
 
