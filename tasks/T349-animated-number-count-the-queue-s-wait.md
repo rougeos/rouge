@@ -5,7 +5,7 @@ status: queued
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:22Z
+updated: 2026-12-21T13:49Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ What it takes: the component (or a hook under it) learns when a roll was actuall
 ## Done when
 
 - [ ] The queue's wait is counted from when the previous roll was first drawn; the burst check passes judged on a runner that draws late, with no timing precondition
+
+## Log
+
+- 2026-12-21T13:49Z What it takes, from the animated number's agent: the backend already knows when a committed batch is first drawn (its frame callback). The core would send the app a 'drawn' notice carrying the commit's sequence number, as an event or a promise per commit, and the queue would wait from that notice. Nothing specific to the renderer shows in the interface: only 'this commit is on screen'.

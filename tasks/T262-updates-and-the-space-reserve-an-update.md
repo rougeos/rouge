@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T12:54Z
+updated: 2026-12-21T13:59Z
 ---
 
 ## Goal
@@ -143,3 +143,9 @@ D155 already says a system update that needs more than the reserve gets it when 
   - F3, what it does not reach: r4 got 147 MB, not min_free (256 MiB), because a sign-in reads its folder's free space from the superblock, which said more than statfs did. That estimate is the first reader's finding 3, older than this change, left to its own task by the rulings.
   - F13: rouge-update --to '' is a usage error (exit 2).
 - 2026-12-21T12:54Z Round 1 pushed: 513b5698 (the fixes, R1 checking F1 and F2, a new R4 for F3, install.md), then origin/main merged (ab497115, naming [updates] [accounts] [lint]: a selective run). Run 50805086923; waited for with an end of 65 minutes.
+- 2026-12-21T13:41Z Run 50805086923: the x86_64 image took about 46 minutes (13:00 to about 13:40 in its build step; 17 to 22 minutes in this branch's earlier runs), so the tests started at 13:40 and end after the 65-minute mark (13:59).
+  - The wait goes on to the tests' end (about 14:05); the cause of the slow build is to be read from the job's log once the run ends.
+- 2026-12-21T13:59Z Why run 50805086923's x86_64 image took 45 minutes (read from its job log): bootc.bst was built again, 20 minutes, twice the usual image.
+  - The 'own elements' cache entry restored was own-x86_64-rouge-own-10e594cd (by prefix), which did not hold bootc as main patched it for T270 (e7d151f4, merged in with origin/main).
+  - So the first run of a branch after merging a main that changed bootc pays for bootc once; the next run of this branch should restore its own entry.
+  - Not mine to change; noted for the coordinator's list of bottlenecks.

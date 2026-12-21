@@ -302,6 +302,9 @@ blur-fade
 blur-fade-none
 enter-blur blur-fade-3
 enter-roll-up exit-children-roll-up blur-fade-12
+enter-roll-down exit-children-roll-down blur-fade-text blur-trail-3
+exit-fade blur-fade blur-trail-1
+enter-fade blur-fade-4 blur-trail-4
 loop-pulse
 loop-ping
 loop-bounce

@@ -11,8 +11,8 @@
 // - `hasSurfaces`: with `hasWindow: false`, false for a piece that draws nothing on screen at all
 //   (the desktop's painter, docs/painter.md): the launcher then runs its script with no drawing
 //   loop, so that the connection the shell hands it stays the script's own.
-// - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: the
-//   platform's default. Only for an app with a window.
+// - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
+//   default (420 by 400), lowered to the window's size. Only for an app with a window.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 

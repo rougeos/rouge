@@ -127,6 +127,26 @@ The proposal's reasons, the coordinator's and not the owner's:
   right on one of them. An app switched to the compositor's scaling is blurry.
 - **The default's targets are not measured** on people; they may move once real screens are tried.
 
+## What is built (2026-12-21)
+
+The compositor's first two stages (task T292) are on `main`. This section says what they do
+against the decision; it changes nothing of it.
+
+- **Both ways, behind a switch.** A scale between whole numbers is drawn exactly, or composed at
+  the next whole number and shrunk to the screen, switched without a restart, so that the owner
+  can compare them on a real screen. That comparison has not been made yet.
+- **The default is in whole steps for now** (1, 2 or 3), from the same two targets: the Mac
+  laptops' own panels get 2 (when the screen reports its physical size; 1 when it does not), a
+  27-inch 4K screen 2, 1080p screens 1, and a 15.6-inch 1080p laptop 1. The quarter steps of this
+  decision would give about 1.75, 1.5, 1 and 1.25 there. The whole steps are the coordinator's
+  interim choice, taken so that no fractional scale is anyone's default before the two ways have
+  been compared; they are not a change of the decision.
+- **The scales offered in Settings** and **the switch for X11 apps** are not built: there is no
+  Settings app, and the compositor does not run X11 apps yet. A scale is given at the session's
+  start or over the compositor's development socket.
+- **Bounds added by review:** a scale that would make a screen larger than 8192 points a side is
+  refused, and the shrunk picture is bounded in size.
+
 ## Links
 
 - [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md), which this refines.
