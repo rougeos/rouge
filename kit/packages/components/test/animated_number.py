@@ -574,7 +574,8 @@ def main():
         for name, button in (("burst", "b-burst"), ("every-frame", "b-frames")):
             set_to(a, "b-thousand")
             before = record(a, lambda: None, 0.1)
-            frames = record(a, lambda: press(a, button), 1.8)
+            timed = record_timed(a, lambda: press(a, button), 1.8)
+            frames, times = [f for _, f in timed], [t for t, _ in timed]
             at_rest = before[-1] if before else {}
             ids_before = {(p, e) for p, e, v in elements(at_rest, "an")}
             shown_before = sorted((p, v.get("label")) for p, e, v in elements(at_rest, "an") if not v["exiting"])
@@ -585,7 +586,7 @@ def main():
                   {"label": label_of(a, "an"), "before": shown_before, "after": shown_after, "leaving": leaving})
             # Each element's first frame, the place's ink in every frame, the glyphs with ink.
             firsts, least, most, step, prev, rows, dips = {}, 1.0, 0, 0.0, {}, [], []
-            for at, f in [(i, f) for i, f in enumerate(frames)]:
+            for at, f in enumerate(frames):
                 r = f.get("an", {}).get("rect")
                 ink, glyphs = {}, {}
                 for p, e, v in elements(f, "an"):
@@ -598,7 +599,7 @@ def main():
                 if ink:
                     rows.append(min(ink.values()))
                     if min(ink.values()) < 0.3:
-                        dips.append([at, {p: [[round(v["opacity"], 2), bool(v["exiting"]), round(v["rect"][1] - r[1], 1) if r else None] for pp, e, v in elements(f, "an") if pp == p] for p, i in ink.items() if i < 0.3}])
+                        dips.append([at, round(times[at] - times[0], 1) if times else None, {p: [[e, round(v["opacity"], 2), bool(v["exiting"]), round(v["rect"][1] - r[1], 1) if r else None] for pp, e, v in elements(f, "an") if pp == p] for p, i in ink.items() if i < 0.3}])
                 most = max([most] + list(glyphs.values()))
                 prev = {(p, e): v for p, e, v in elements(f, "an")}
             least = min(rows, default=0)
@@ -609,7 +610,7 @@ def main():
                 longest = max(longest, run)
             swapped = [v for v in firsts.values() if v[1] >= 0.5 and v[2] is not None and v[2] < 1]
             print(f"MEASURE animated-number.{name}: frames {len(frames)}, digits that came in {len(firsts)}, least ink a place had {least:.2f}, frames in a row with a place under 0.2 ink {longest}, most glyphs with ink in one place {most}, largest vertical step {step:.2f} pt", flush=True)
-            print(f"MEASURE animated-number.{name}.dips: frames where a place has under 0.3 ink, [frame, {{place: [[opacity, leaving, offset from the row]]}}] {json.dumps(dips[:40])}", flush=True)
+            print(f"MEASURE animated-number.{name}.dips: frames where a place has under 0.3 ink, [frame, ms, {{place: [[element, opacity, leaving, offset from the row]]}}] {json.dumps(dips[:40])}", flush=True)
             check(f"animated-number.{name}.rolls", bool(firsts) and not swapped, {"came in at rest": swapped[:6], "came in": len(firsts)})
             check(f"animated-number.{name}.never-blank", bool(rows) and longest <= 1 and most <= 3, {"least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most})
             settled_equals_fresh(a, name)

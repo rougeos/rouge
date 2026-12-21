@@ -231,7 +231,12 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   }));
 
   useLayoutEffect(() => {
-    drawn.current = { value, roll, seq, places };
+    // A roll starts when it is committed, not when it was rendered: on a busy machine React may
+    // commit a render tens of milliseconds after it ran, and a place's next roll measured from the
+    // render would cut the roll before it while that one has hardly been drawn.
+    const committed = performance.now();
+    const started = new Map([...places].map(([k, p]): [string, Place] => [k, p.startedAt === now ? { ...p, startedAt: committed } : p]));
+    drawn.current = { value, roll, seq, places: started };
   });
   useEffect(() => {
     if (wakeAt === Infinity) {
