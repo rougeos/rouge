@@ -466,6 +466,10 @@ def main():
     try:
         for scale in (1, 2):
             run(scale, work)
+        # The painter's cursors are derived from the set's SVGs (T312): the derived file agrees.
+        node = shutil.which("node") or "node"
+        agrees = subprocess.run([node, os.path.join(APP, "scripts", "cursors.mjs"), "--check"], capture_output=True, text=True)
+        check("painter.app.cursor-set", agrees.returncode == 0, (agrees.stdout + agrees.stderr).strip()[:300])
         if not os.path.exists(APP_BUNDLE):
             check("painter.app", False, f"no bundle at {os.path.relpath(APP_BUNDLE, KIT)} (behaviour.sh builds it)")
         else:
