@@ -84,3 +84,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Each app runs as app-<id>@<random>.service in app.slice, a child of the user manager, with nothing passed from the strip.
   - Seen in the pictures: our own apps carry the compositor's stand-in bar above their own toolbar, until our apps state their shape (T258) and the real painter is on the image; the strip's buttons are hard to read (told to the agent).
   - Faults found: the demo's database in its read-only folder gave a blank window with no log (fixed for the set; the silent blank window is T305); a new window taller than the usable area goes under the strip (given to the compositor agent).
+- 2026-12-21T06:04Z Correction: the task for the silent blank window is T306, not T305 as the entry above says.
