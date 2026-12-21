@@ -5,7 +5,7 @@ status: in-progress
 owner: dialogs agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:59Z
+updated: 2026-12-21T04:30Z
 ---
 
 ## Goal
@@ -57,3 +57,5 @@ Made the library's default, written in the design notes, and applied to every di
   - Ready for the coordinator's reading; branch kit/t286-dialogs, not merged with main (main has since moved on with T258 stage 3).
 - 2026-12-21T03:59Z Merged origin/main into kit/t286-dialogs (20d2d7e9; no rebase): behaviour.sh and the shard table conflicted with canvas-reload;
   - kept every part, dialogs and canvas-reload both in shard 2 (behaviour.sh --list and the table agree). Run 50724756416 started.
+- 2026-12-21T04:29Z Run 50724756416 on the merge 20d2d7e9 passed on arm64 (build, unit-pictures, conformance, both behaviour shards, the shard check that every part runs once); the dialogs checks pass in shard 2. x86_64 and macOS not added by the plan (the branch's diff against main has no architecture or Rust change).
+- 2026-12-21T04:30Z Landed on main (signed, ec8275fd) from 20d2d7e9; run 50724756416 read by the coordinator: green on arm64. The lists of behaviour parts conflicted again with the day's landings; both sides kept, the partition check passes (25 parts in 2 shards).

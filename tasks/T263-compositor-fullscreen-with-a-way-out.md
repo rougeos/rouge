@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:25Z
+updated: 2026-12-21T04:29Z
 ---
 
 ## Goal
@@ -173,3 +173,7 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
 - 2026-12-21T04:25Z Outside reading 3 started: the take-out rule (chord press, flag, quiet time) at 20171926 of the compositor branch, by two outside harnesses, each started from an empty folder in the session's scratch folder with the sources inlined.
 - 2026-12-21T04:25Z Rulings 1 and 2 are pushed and green on kit/t120 (20171926, run 50725900124, as reported by the compositor agent; the coordinator has not read the run yet). Its two extensions are confirmed: every other fullscreen window is brought out at a take-out, and the chord takes a maximized window out at the press.
   - A narrow outside reading of the take-out rule alone is started (both harnesses, from an empty folder outside the repository).
+- 2026-12-21T04:27Z Outside reading 3: prompt of 177 KB (the diff, mode.rs, grabs.rs and state.rs whole, three excerpts), project and task names scrubbed and grepped to zero. Both harnesses started at the same time from empty folders in the session's scratch folder, input closed. First harness's first lines clean: its working folder is the scratch folder, no instructions file loaded.
+- 2026-12-21T04:27Z Outside reading 3, first harness: done in about a minute. It declined the adversarial reading, in its words: "I can't conduct the hostile-client vulnerability search or provide attack sequences for defeating input protections or causing compositor failures." and "I did not undertake the adversarial bypass or denial-of-service assessment." Not worked around. It gave one correctness finding (a take-out places the window under the pointer, not at its saved place; low, matches the documented behaviour).
+- 2026-12-21T04:28Z Outside reading 3, second harness: its print mode writes nothing until the end, so its own log was read at once instead: workspace is the scratch folder, model Gemini Neon (High), no instructions file loaded. Running; bounded wait 25 minutes.
+- 2026-12-21T04:29Z Rulings 3 to 5 committed (c5d09348 checks, 12c47f59 the change and the design text). Full pixman suite: 361 passed; 4 failed, all timing under load from other work (load 14): A5's timer and three frame-time p95s (12.6, 22.5, 13.8 ms against 5 ms). Every functional check passes, the 13 new ones included. GLES running; the timing steps re-run when the machine is quieter. Note on pool_read: read in the IR of a small sample (rustc 1.100 on the build machine), black_box(()) also gave the memory-clobber barrier and the guard was read after it, so the earlier code was not a hole; the comment was wrong. The code now does what the comment said.

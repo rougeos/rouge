@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:24Z
+updated: 2026-12-21T04:29Z
 ---
 
 ## Goal
@@ -381,3 +381,5 @@ Lean: 1
   - So the second attempt, started by the coordinator two minutes earlier, is cancelled (nothing built yet): without the fallback it would be 112 minutes again.
   - Next: when the fallback is on main, merge main into base/kit-build-tools and push; expected 40 to 50 minutes. A slow run is not cancelled: the base system's coordinator reads its log while it runs.
 - 2026-12-21T04:24Z Owner, 2026-12-21: option 1, 'Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now'. The image agent prepares turning the checker back on in the image's build with the MPL's conditions met, lists the dictionaries the image carries with their licenses, and drafts the record D211.
+- 2026-12-21T04:29Z Spell checker on (owner's option 1, prepared locally, not pushed): kit/node-host.bst builds with --no-default-features --features hunspell; the licence step lets spellbook-0.4.2 (MPL-2.0) through by name and licence and still refuses any other MPL or GPL-family crate (seen: the step fails naming spellbook when told another name), and installs its LICENSE and a SOURCE note (crates.io archive, its SHA-256 from Cargo.lock, its project) under /usr/share/licenses/rouge-kit/crates/spellbook-0.4.2. Run against a real cargo vendor of cfbc1682: 290 compiled crates (289 before), spellbook the only MPL. Found and fixed on the way: a failed cargo tree inside the pipe left the step passing with 0 crates; it now writes to a file first and fails on an empty list (seen failing with exit 101, then passing).
+- 2026-12-21T04:29Z Dictionaries, checked in the booted TEST image (main's CI image): the product and TEST stacks both already carry freedesktop-sdk's components/dictionaries.bst (with hunspell, hyphen and mythes): 63 language folders under /usr/share/locale/*/hunspell, linked from /usr/share/hunspell (/usr/share/myspell links there), 327 dictionaries, about 285 MB; their notices are under /usr/share/licenses/freedesktop-sdk/dictionaries. A keyword pass over those notices finds GPL, LGPL, MPL, BSD, MIT, Apache, CC-BY-SA, LPPL and public-domain texts, mixed with the hyphenation and thesaurus notices; not a reading per file. The module adds no dictionary.
