@@ -5,7 +5,7 @@ status: in-progress
 owner: board agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:10Z
+updated: 2026-12-21T04:15Z
 ---
 
 ## Goal
@@ -50,3 +50,10 @@ To do:
   - validate passes with the branch's tool.
   - Answers not split: the app's choice parser reads any other line there as a broken choice.
   - Rule text for the spec and AGENTS.md committed on the branch (148906d6), not yet pushed: waiting for the branch run so as not to cancel it.
+- 2026-12-21T04:14Z Merged main twice (no rebase); pushed bd9fabf2: the rule for the spec and AGENTS.md (both of the owner's sentences quoted) for the coordinator to read.
+  - Second pass over what was still over 300 characters (build/t290/long.py, every area, open tasks first): cut at colons and semicolons outside parentheses and code, echoed option lists '(1: ...; 2: ...)' at each option, a piece still over 300 at a comma or ' and ' near its middle; 162 sections laid out through reflow, none refused; validate passes.
+  - Lines still over 300: Log 549 -> 146, Goal 19 -> 4, Done when 13 -> 1, Choice 3 -> 2 (both are option lines, byte for byte by rule), Result 2 -> 0, Answer 17 (one line by the app's format).
+  - What is left is one long parenthetical or an owner's quote line with no cut outside parentheses.
+- 2026-12-21T04:15Z Landed on main: the tool (8924970c: reflow for Goal, Result, Choice, Log and Done when; a log entry, a Done-when item and a result keep several lines; 29 tests) and the rule in the spec and AGENTS.md (3d43c51b).
+  - The coordinator ran a mechanical pass over every task of every area (sentence ends, then semicolons and colon lists), and the agent a second one for what remained: lines over 300 characters went from about 2,400 to about 170, each of those one long parenthetical or an option line kept byte for byte.
+  - Answers are left as typed (the form cannot carry lines without an app change; not worth it now).

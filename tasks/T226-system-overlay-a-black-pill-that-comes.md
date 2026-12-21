@@ -5,7 +5,7 @@ status: in-progress
 owner: liquid overlay agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:06Z
+updated: 2026-12-21T04:15Z
 parent: T194
 ---
 
@@ -165,3 +165,4 @@ What to tell me, in a note or by picking:
 - 2026-12-21T04:06Z Coordinator approved the three framework points (shapeOf on the liquid, a shared value the scene publishes and an ordinary bind, the bound-offset fix in view.rs), with conditions:
   - a check for the view.rs fix alone, the gold's pictures and checks unchanged, the plain form checked to be the pill at rest with nothing else drawn, and the shared value and shapeOf written in docs/protocol.md.
   - Building it.
+- 2026-12-21T04:15Z Built on kit/t226-pill (f8cce11f, [skip ci]): core motion rewritten (quartic ease-out 0.4 s, no stretch, neck breaking at 60%, ease-in-out 0.32 s back, no ringing), the pill an ordinary black element with continuous corners holding the content and moved by the scene through a shared value and a bind, the scene drawing only the neck and bar's edge around the pill's drawn place with superellipse ends (n = 2^1.1), the bound-offset fix in view.rs, docs (scenes.md, protocol.md, notifications.md section 12), the canvas entry (Content at knob, notes, magnified end comparison), behaviour checks (content follows, plain form is the pill alone, bind starts at its source). Remote: core tests and backend lint running; Mac snapshots building.

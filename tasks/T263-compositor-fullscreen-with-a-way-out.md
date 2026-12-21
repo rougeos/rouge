@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:08Z
+updated: 2026-12-21T04:14Z
 ---
 
 ## Goal
@@ -168,3 +168,4 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - Full suite on the build machine: pixman 353 passed, GLES 353 passed with frame times inside bounds (quiet machine: six windows mean 4.96 ms, server-framed 5.48, shaped 5.44, one fullscreen 1.18).
   - Unit tests 9 passed. Workflow run 50725900124 started; one waiter.
   - Starting rulings 3 to 5, checks first.
+- 2026-12-21T04:14Z Rulings 3 to 5, checks first: 13 new checks in the modes step (client move and resize refused on a maximized window; the client maximizing during the person's resize; a left-edge resize's last commit after fullscreen; an unmap during a resize; a held final resize configure; maximize after a take-out clears the crop and a press anywhere counts; a commit before the restore is acknowledged lifts no crop; an outward resize lifts the crop; a desync subsurface's own commit lifts it; 200 popup repositions bounded at 64; a take-out from the far corner keeps the pressed point inside; a drag to each edge keeps 40 points on the output). Seen failing before the change: 12 of 13; the far-corner one passed by reading the client's size from the report, rewritten to read the window's (its crop) and seen failing in the next run.
