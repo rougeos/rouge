@@ -511,6 +511,26 @@ def leftover(v):
     return empty, " ".join(out.split())[-300:]
 
 
+# The partition's mount is not part of the start (T270, C4): boot.mount
+# began, if at all, after local-fs.target was reached. With a unit that
+# required it, the mount and its check were in the start-up transaction and
+# local-fs.target waited for them (seen in a trial: boot.mount began 7 ms
+# before the target, which became active with it).
+BOOT_MOUNT_CMD = ("echo lfs=$(systemctl show -P ActiveEnterTimestampMonotonic local-fs.target) "
+                  "bm=$(systemctl show -P InactiveExitTimestampMonotonic boot.mount)")
+
+
+def mount_late(v):
+    """(True when boot.mount did not begin before local-fs.target was
+    reached, what was read)."""
+    _, out = v.run(BOOT_MOUNT_CMD)
+    m = re.search(r"lfs=(\d+) bm=(\d*)", out)
+    if not m:
+        return False, "not read: " + " ".join(out.split())[-120:]
+    lfs, bm = int(m.group(1)), int(m.group(2) or 0)
+    return lfs > 0 and (bm == 0 or bm > lfs), f"local-fs.target at {lfs} us, boot.mount began at {bm or 'never'} us"
+
+
 def no_cycle(v):
     _, out = v.run("journalctl -b -o cat --no-pager | grep -c 'Ordering cycle'; true")
     n = re.findall(r"^\s*(\d+)\s*$", out, re.M)
@@ -683,10 +703,12 @@ def t_clean():
     v = m.start()
     try:
         v.login(300)
+        late, when = mount_late(v)
         a = booted_digest(v)
         cyc = no_cycle(v)
-        ok &= cyc
-        ev.append(f"start log: {'no ordering cycle' if cyc else 'ORDERING CYCLE'}")
+        ok &= cyc and late
+        ev.append(f"start log: {'no ordering cycle' if cyc else 'ORDERING CYCLE'}; "
+                  f"{'/boot not mounted before local-fs.target' if late else '/boot MOUNTED BEFORE local-fs.target'} ({when})")
         # What a cut after `bootc switch` left before the patch: an empty
         # entry and the temporary file beside it.
         v.run("ls /boot >/dev/null && mkdir -p /boot/loader/entries.staged && : > /boot/loader/entries.staged/bootc_t270.conf "
@@ -699,14 +721,17 @@ def t_clean():
         v, note = started(m, v, since=mk)
         if v is None:
             raise RuntimeError(f"no start after the plant: {note}")
+        late, when = mount_late(v)
         _, log = leftover(v)
         _, ls = v.run("ls /boot >/dev/null; test -e /boot/loader/entries.staged && echo STILL-THERE || echo GONE")
         works, err = bootc_ok(v)
         cyc = no_cycle(v)
-        good = "GONE" in ls and works and "removed loader/entries.staged" in log and cyc
+        good = "GONE" in ls and works and "removed loader/entries.staged" in log and cyc and late
         ok &= good
         ev.append(f"next start: entries.staged {'gone' if 'GONE' in ls else 'STILL THERE'}; bootc status "
-                  f"{'works' if works else 'FAILS: ' + err}; {'no ordering cycle' if cyc else 'ORDERING CYCLE'}; cleaner: {log}")
+                  f"{'works' if works else 'FAILS: ' + err}; {'no ordering cycle' if cyc else 'ORDERING CYCLE'}; "
+                  f"{'/boot not mounted before local-fs.target' if late else '/boot MOUNTED BEFORE local-fs.target'} ({when}); "
+                  f"cleaner: {log}")
         # A real staged update: the cleaner, run again, must leave it, and it
         # must be the image that runs after the restart.
         v.run(INSECURE)
@@ -741,7 +766,7 @@ def t_clean():
     record(tid, "Staged entries left by a cut are removed at start; a real staged update is left alone",
            "A planted empty entries.staged (bootc status fails) is gone at the next start and bootc works; with an "
            "update staged, the cleaner does nothing and the update runs after the restart; no 'Ordering cycle' in "
-           "the start log",
+           "the start log; at the first two starts boot.mount began, if at all, after local-fs.target was reached",
            "pass" if ok else "fail", "\n".join(ev))
 
 

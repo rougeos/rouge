@@ -117,8 +117,8 @@ That second case was seen in every such cut in VMs (x86_64 and aarch64), and the
 
 What changed:
 
-- Our bootc carries a patch (`os/files/bootc/patches/0002-…`). It puts the partition on the disk after the staged entries are written, before the exchange of the old and new entries, after it (before the old ones are removed), and after each removal. Each time it calls syncfs and then fsync: on vfat syncfs writes everything but sends no cache flush to the drive, and the fsync does. Its cost was a few milliseconds in a VM.
-- `rouge-staged-entries` runs once at each start, after `/boot` is mounted and checked, off the way to the login, and before bootc's unit that stages updates. It removes a `loader/entries.staged` that a cut left behind, and logs what it removed (`journalctl -u rouge-staged-entries`). This is for disks cut before they had the patch. It removes nothing when in doubt: unless every current entry names an existing, non-empty UKI, and unless `entries.staged` is shown not to be the same folder as `entries` (a cut inside the exchange can leave both names on one folder). It also does nothing while an update is staged or a bootc command is running.
+- Our bootc carries a patch (`os/files/bootc/patches/0002-…`). It puts the partition on the disk after the staged entries are written, before the exchange of the old and new entries, after it (before the old ones are removed), after each removal, and before it removes a staged folder that an earlier command left. Each time it calls syncfs and then fsync: on vfat syncfs writes everything but sends no cache flush to the drive, and the fsync does. Its cost was a few milliseconds in a VM.
+- `rouge-staged-entries` runs once at each start, off the way to the login, and before bootc's unit that stages updates. It does not put the partition in the start: the program opens `/boot` itself, which mounts it after its check, and does nothing unless that mount is a writable vfat; nothing waits for the program, and a one-minute limit stops it. It removes a `loader/entries.staged` that a cut left behind, and logs what it removed (`journalctl -u rouge-staged-entries`). This is for disks cut before they had the patch. It removes nothing when in doubt: unless every current entry names an existing, non-empty file, and unless `entries.staged` is shown not to be the same folder as `entries` (a cut inside the exchange can leave both names on one folder; the program compares the files, and relies on the partition's check at start for the folders). It puts the partition on the disk before it removes anything, so that it never frees what the disk still names the current entries. It does nothing while an update is staged or a bootc command is running.
 
 What remains:
 
@@ -126,6 +126,9 @@ What remains:
 - A cut in the middle of one of the syncs leaves the step before it on the disk. A drive that tears a sector or ignores flushes may still leave both sets of entries unreadable.
 - A disk already stranded by the earlier bootc is not repaired by anything on it, since nothing of ours runs. It needs a person.
 - The staged UKI that a cut after staging leaves under `EFI/Linux/bootc` stays there (whole now, empty before the patch) until bootc's own clean-up.
+- A check of the partition at start that hangs stops the start, with or without this program: systemd's own `systemd-boot-update` and `systemd-boot-random-seed` read the partition before `sysinit.target` (measured in a VM with the check made to hang; not changed by T270).
+- Two bootc commands run at once are not made safe: our update command is the only caller and runs them one at a time.
+- The exchange of the two entry folders rewrites one directory entry of each in `loader/`. Where the two lie in different sectors of the folder, a cut between the two writes leaves both names on one folder (measured on our disks: see the patch's header).
 
 How long the partition's last writes take to reach the disk, on a given machine (as root, with an update staged so that the hold on `/boot` is in place):
 
@@ -167,4 +170,4 @@ Updates tests P (`os/tests/updates.py --cuts 2,3,3`, workflow `updates`, x86_64 
 - P-b: 3 power cuts 2 to 5 s after `bootc rollback`. Each time the machine starts on the image the rollback chose, and `bootc status` works.
 - P-c: 3 resets from inside the machine, 0.3 to 1.5 s after bootc's finalize began at an update restart. Each time the machine starts, on the new image when the cut came after the finalize, and `bootc status` works.
 - P-a: 2 power cuts 1 to 5 s after `bootc switch`. Each time the machine starts and `bootc status` works. The partition's check at start must find no file without its name and no freed cluster, and the staged entry left behind must be whole.
-- P-clean: a planted empty `loader/entries.staged` is gone at the next start, and bootc works. With a real update staged, the cleaner does nothing and the update runs after the restart. The start log has no ordering cycle.
+- P-clean: a planted empty `loader/entries.staged` is gone at the next start, and bootc works. With a real update staged, the cleaner does nothing and the update runs after the restart. The start log has no ordering cycle, and at each start `/boot` was not mounted before `local-fs.target` was reached.

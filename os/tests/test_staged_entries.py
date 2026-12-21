@@ -10,9 +10,11 @@ same rule is checked with two folders holding the same files.
     python3 -I os/tests/test_staged_entries.py
 """
 import errno
+import fcntl
 import importlib.machinery
 import importlib.util
 import os
+import struct
 import tempfile
 import unittest
 from unittest import mock
@@ -27,6 +29,16 @@ UKI = "EFI/Linux/bootc/bootc_composefs-aaaa.efi"
 # macOS alike).
 LINK_ERRNO = errno.ENOTDIR
 LIVE = f"title Rouge\nversion 1\nefi /{UKI}\n".encode()
+REAL_IOCTL = fcntl.ioctl
+
+
+def fibmap_by_inode(fd, req, arg, *rest):
+    """FIBMAP as on vfat, faked: each file starts on a block of its own (its
+    inode number); empty files on none (0). Other requests go through."""
+    if req != 1:
+        return REAL_IOCTL(fd, req, arg, *rest)
+    st = os.fstat(fd)
+    return struct.pack("i", (st.st_ino & 0x7FFFFFFF) or 1 if st.st_size else 0)
 
 
 def touch(path, data=b""):
@@ -45,7 +57,8 @@ def tree(t):
             if os.path.islink(p):
                 out[rel] = f"LINK -> {os.readlink(p)}".encode()
             elif os.path.isfile(p):
-                out[rel] = open(p, "rb").read()
+                with open(p, "rb") as f:
+                    out[rel] = f.read()
     return out
 
 
@@ -57,6 +70,7 @@ class Base(unittest.TestCase):
         touch(f"{self.t}/loader/entries/bootc_rouge-1.conf", LIVE)
         touch(f"{self.t}/loader/loader.conf", b"timeout 3\n")
         self.sync = mock.patch.object(S, "sync_partition").start()
+        self.ioctl = mock.patch.object(S.fcntl, "ioctl", side_effect=fibmap_by_inode).start()
         self.addCleanup(mock.patch.stopall)
 
     def clean(self):
@@ -81,7 +95,30 @@ class Removes(Base):
         self.clean()
         self.assertFalse(os.path.lexists(f"{self.t}/loader/entries.staged"))
         self.kept(before, but=("loader/entries.staged",))
-        self.sync.assert_called_once()
+        self.assertEqual(self.sync.call_count, 2)
+
+    def test_the_partition_is_synced_before_the_first_removal(self):
+        # C1: what was decided on is what is on the disk before anything is
+        # freed: a sync, then the removals, then a sync.
+        touch(f"{self.t}/loader/entries.staged/bootc_rouge-2.conf", b"title Rouge\nversion 2\n")
+        events = []
+        self.sync.side_effect = lambda fd: events.append("sync")
+        unlink, rmdir = os.unlink, os.rmdir
+        with mock.patch.object(S.os, "unlink", side_effect=lambda *a, **k: (events.append("unlink"), unlink(*a, **k))), \
+                mock.patch.object(S.os, "rmdir", side_effect=lambda *a, **k: (events.append("rmdir"), rmdir(*a, **k))):
+            self.clean()
+        self.assertEqual(events, ["sync", "unlink", "rmdir", "sync"])
+
+    def test_a_live_conf_named_in_capitals(self):
+        # C5: a .conf is matched without regard to case, as systemd-boot does.
+        # Removed and made again, not renamed: a rename that changes only
+        # the case is a no-op on a folder that ignores case.
+        os.unlink(f"{self.t}/loader/entries/bootc_rouge-1.conf")
+        touch(f"{self.t}/loader/entries/BOOTC_ROUGE-1.CONF", LIVE)
+        self.assertEqual(os.listdir(f"{self.t}/loader/entries"), ["BOOTC_ROUGE-1.CONF"])
+        touch(f"{self.t}/loader/entries.staged/bootc_rouge-2.conf", b"title Rouge\nversion 2\n")
+        self.clean()
+        self.assertFalse(os.path.lexists(f"{self.t}/loader/entries.staged"))
 
     def test_an_empty_staged_folder(self):
         os.makedirs(f"{self.t}/loader/entries.staged")
@@ -126,8 +163,31 @@ class Leaves(Base):
         with mock.patch.object(S, "first_block", return_value=2838):
             self.leaves("starts on a block")
 
+    def test_a_failed_sync_before_the_removal(self):
+        # C1: when the partition cannot be synced first, nothing is removed.
+        self.staged()
+        self.sync.side_effect = OSError(errno.EIO, "Input/output error")
+        before = tree(self.t)
+        with self.assertRaises(S.Leave) as cm:
+            self.clean()
+        self.assertIn("could not sync", str(cm.exception))
+        self.kept(before)
+
+    def test_a_file_whose_first_block_cannot_be_read(self):
+        # C3: FIBMAP failing on a file that is not empty is a doubt, not a pass.
+        self.staged()
+        self.ioctl.side_effect = OSError(errno.EINVAL, "Invalid argument")
+        self.leaves("first block")
+
+    def test_a_file_that_is_not_empty_on_no_block(self):
+        # C3: FIBMAP answering 0 for a file that is not empty: the same.
+        self.staged()
+        self.ioctl.side_effect = lambda fd, req, arg, *r: struct.pack("i", 0)
+        self.leaves("first block")
+
     def test_the_staged_folder_cannot_be_opened(self):
-        # As a folder truncated by fsck.fat -a: opening it gives EIO.
+        # Any error opening it but "not found" (EIO was seen on a name whose
+        # folder fsck.fat -a had cut).
         self.staged()
         real = os.open
 
@@ -213,17 +273,66 @@ class Main(unittest.TestCase):
         self.clean = mock.patch.object(S, "clean").start()
         self.addCleanup(mock.patch.stopall)
 
+    def paths(self):
+        """STAGED, REPO and BOOT in the test's folder; the mount check passes."""
+        repo, boot = f"{self.t}/composefs", f"{self.t}/boot"
+        os.makedirs(repo, exist_ok=True)
+        os.makedirs(boot, exist_ok=True)
+        for k, v in (("STAGED", f"{self.t}/staged-deployment"), ("REPO", repo), ("BOOT", boot)):
+            mock.patch.object(S, k, v).start()
+        self.mount = mock.patch.object(S, "boot_mount", return_value=(True, "")).start()
+        mock.patch.object(S, "mount_id", return_value=40, create=True).start()
+        return repo
+
     def test_an_update_is_staged(self):
-        marker = f"{self.t}/staged-deployment"
-        touch(marker, b'{"deployment": "x"}')
-        touch(f"{self.t}/esp/loader/entries.staged/bootc_rouge-2.conf", b"staged")
+        self.paths()
+        touch(S.STAGED, b'{"deployment": "x"}')
+        touch(f"{self.t}/boot/loader/entries.staged/bootc_rouge-2.conf", b"staged")
         before = tree(self.t)
-        mount = mock.patch.object(S, "boot_mount").start()
-        with mock.patch.object(S, "STAGED", marker):
+        self.assertEqual(S.main(), 0)
+        self.clean.assert_not_called()
+        self.mount.assert_not_called()
+        self.assertEqual(tree(self.t), before)
+
+    def test_an_update_staged_while_the_lock_was_awaited(self):
+        # C2: the marker is read once the lock is held; one written by a bootc
+        # command that ended just before is seen.
+        self.paths()
+        real = fcntl.flock
+
+        def flock(fd, op):
+            touch(S.STAGED, b'{"deployment": "x"}')
+            return real(fd, op)
+        with mock.patch.object(S.fcntl, "flock", side_effect=flock):
             self.assertEqual(S.main(), 0)
         self.clean.assert_not_called()
-        mount.assert_not_called()
-        self.assertEqual(tree(self.t), before)
+
+    def test_the_marker_cannot_be_read(self):
+        # C2: any error but "not found" on the marker: nothing done.
+        self.paths()
+        real = os.stat
+
+        def stat(path, *a, **k):
+            if path == S.STAGED:
+                raise PermissionError(errno.EACCES, "Permission denied", path)
+            return real(path, *a, **k)
+        with mock.patch.object(S.os, "stat", side_effect=stat), mock.patch.object(S.os.path, "exists", return_value=False):
+            self.assertEqual(S.main(), 0)
+        self.clean.assert_not_called()
+
+    def test_boot_is_checked_through_the_opened_folder(self):
+        # C4: /boot is opened after the lock is held, and the mount checked is
+        # the one that descriptor is on (by its mount id), not a line found
+        # by path.
+        self.paths()
+        order = []
+        real = fcntl.flock
+        S.mount_id.side_effect = lambda fd: (order.append(("mount_id", os.fstat(fd).st_ino)), 40)[1]
+        self.mount.side_effect = lambda mnt_id, *a: (order.append(("boot_mount", mnt_id)), (True, ""))[1]
+        with mock.patch.object(S.fcntl, "flock", side_effect=lambda fd, op: (order.append(("flock",)), real(fd, op))[1]):
+            self.assertEqual(S.main(), 0)
+        self.assertEqual(order, [("flock",), ("mount_id", os.stat(S.BOOT).st_ino), ("boot_mount", 40)])
+        self.clean.assert_called_once()
 
     def mountinfo(self, line):
         p = f"{self.t}/mountinfo"
@@ -231,57 +340,62 @@ class Main(unittest.TestCase):
         return p
 
     def test_boot_mount(self):
-        rw = "40 22 252:1 / /boot rw,nosuid,nodev,noexec - vfat /dev/vda1 rw,fmask=0077\n"
-        ro = "40 22 252:1 / /boot ro,nosuid,nodev,noexec - vfat /dev/vda1 ro,fmask=0077\n"
-        ext = "40 22 252:1 / /boot rw - ext4 /dev/vda1 rw\n"
-        self.assertEqual(S.boot_mount(self.mountinfo(rw)), (True, ""))
-        self.assertFalse(S.boot_mount(self.mountinfo(ro))[0])
-        self.assertFalse(S.boot_mount(self.mountinfo(ext))[0])
-        self.assertFalse(S.boot_mount(self.mountinfo(""))[0])
-        # An autofs mount under the real one: the last one listed is on top.
+        rw = "40 39 252:1 / /boot rw,nosuid,nodev,noexec - vfat /dev/vda1 rw,fmask=0077\n"
+        ro = "40 39 252:1 / /boot ro,nosuid,nodev,noexec - vfat /dev/vda1 ro,fmask=0077\n"
+        # C4: remounted read-only by the kernel after an error: the mount's
+        # options still say rw, the file system's do not.
+        sb_ro = "40 39 252:1 / /boot rw,nosuid,nodev,noexec - vfat /dev/vda1 ro,fmask=0077\n"
+        ext = "40 39 252:1 / /boot rw - ext4 /dev/vda1 rw\n"
         auto = "39 22 0:40 / /boot rw - autofs systemd-1 rw\n"
-        self.assertEqual(S.boot_mount(self.mountinfo(auto + rw)), (True, ""))
-        self.assertFalse(S.boot_mount(self.mountinfo(auto))[0])
+        self.assertEqual(S.boot_mount(40, self.mountinfo(auto + rw)), (True, ""))
+        self.assertFalse(S.boot_mount(40, self.mountinfo(auto + ro))[0])
+        self.assertFalse(S.boot_mount(40, self.mountinfo(auto + sb_ro))[0])
+        self.assertFalse(S.boot_mount(40, self.mountinfo(auto + ext))[0])
+        self.assertFalse(S.boot_mount(40, self.mountinfo(auto))[0])
+        # The descriptor's own mount, wherever it is listed: the autofs one
+        # (the folder was opened before anything was mounted) is refused even
+        # with a writable vfat listed after it.
+        self.assertFalse(S.boot_mount(39, self.mountinfo(auto + rw))[0])
+        later = "41 39 252:2 / /boot rw - vfat /dev/vda2 ro\n"
+        self.assertEqual(S.boot_mount(40, self.mountinfo(auto + rw + later)), (True, ""))
+
+    def test_mount_id(self):
+        # Linux only: the id read from /proc/self/fdinfo is the one
+        # /proc/self/mountinfo lists for the folder's mount.
+        if not os.path.exists("/proc/self/fdinfo"):
+            self.skipTest("no /proc/self/fdinfo here")
+        fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            ids = [int(line.split()[0]) for line in open("/proc/self/mountinfo") if line.split()[4] == "/"]
+            self.assertIn(S.mount_id(fd), ids)
+        finally:
+            os.close(fd)
 
     def test_not_mounted(self):
-        with mock.patch.object(S, "STAGED", f"{self.t}/none"), \
-                mock.patch.object(S, "boot_mount", return_value=(False, "/boot is not mounted")):
-            self.assertEqual(S.main(), 0)
+        self.paths()
+        self.mount.return_value = (False, "/boot is not a vfat mount")
+        self.assertEqual(S.main(), 0)
         self.clean.assert_not_called()
 
     def test_a_bootc_command_holds_the_repository(self):
-        import fcntl
-        repo = f"{self.t}/composefs"
-        os.makedirs(repo)
+        repo = self.paths()
         held = os.open(repo, os.O_RDONLY | os.O_DIRECTORY)
         fcntl.flock(held, fcntl.LOCK_SH)
         try:
-            with mock.patch.object(S, "STAGED", f"{self.t}/none"), mock.patch.object(S, "REPO", repo), \
-                    mock.patch.object(S, "boot_mount", return_value=(True, "")):
-                self.assertEqual(S.main(), 0)
+            self.assertEqual(S.main(), 0)
         finally:
             os.close(held)
         self.clean.assert_not_called()
 
     def test_the_repository_free(self):
-        repo = f"{self.t}/composefs"
-        os.makedirs(repo)
-        os.makedirs(f"{self.t}/boot")
-        with mock.patch.object(S, "STAGED", f"{self.t}/none"), mock.patch.object(S, "REPO", repo), \
-                mock.patch.object(S, "BOOT", f"{self.t}/boot"), \
-                mock.patch.object(S, "boot_mount", return_value=(True, "")):
-            self.assertEqual(S.main(), 0)
+        self.paths()
+        self.assertEqual(S.main(), 0)
         self.clean.assert_called_once()
 
     def test_a_leave_is_logged_and_never_fails(self):
-        repo = f"{self.t}/composefs"
-        os.makedirs(repo)
-        os.makedirs(f"{self.t}/boot")
+        self.paths()
         self.clean.side_effect = S.Leave("doubt")
-        with mock.patch.object(S, "STAGED", f"{self.t}/none"), mock.patch.object(S, "REPO", repo), \
-                mock.patch.object(S, "BOOT", f"{self.t}/boot"), \
-                mock.patch.object(S, "boot_mount", return_value=(True, "")), \
-                mock.patch.object(S, "say") as say:
+        with mock.patch.object(S, "say") as say:
             self.assertEqual(S.main(), 0)
         say.assert_called_with("left loader/entries.staged as it is: doubt", 3)
 
