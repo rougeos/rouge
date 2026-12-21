@@ -189,7 +189,7 @@ fn ray(uv: vec2f) -> vec3f {
 // Henyey-Greenstein: dust scatters light mostly forward, so the air is brightest looking toward
 // the light. Scaled to 1 at a right angle.
 fn phase(c: f32) -> f32 {
-    let g = 0.55;
+    let g = 0.4;
     let k = 1.0 + g * g;
     return pow(k / (k - 2.0 * g * c), 1.5);
 }
@@ -516,7 +516,7 @@ fn ground_at(uv: vec2f) -> vec3f {
 }
 
 // How strong the shafts are drawn, for one unit of scattered light.
-const SHAFT: f32 = 0.16;
+const SHAFT: f32 = 0.02;
 
 fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
