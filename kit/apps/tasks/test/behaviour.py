@@ -874,7 +874,7 @@ def unbracketed(text, corpus, defaults):
         text = rest
     out = []
     for piece in re.split(r"\0| · |, ", text):
-        piece = piece.strip(" ,·:;()")
+        piece = " ".join(piece.split()).strip(" ,·:;()")
         if piece and not piece.isdigit() and piece not in corpus and not any(d.match(piece) for d in defaults):
             out.append(piece)
     return out
@@ -885,7 +885,8 @@ def pseudo_checks(folder):
     a message, so every text it draws or announces is bracketed, accented and longer; what is not
     is the folder's own (titles, owners, the files' text). A text written outside a message shows
     here, in the app's English."""
-    corpus = "\n".join(open(os.path.join(folder, f)).read() for f in os.listdir(folder) if f.endswith(".md"))
+    # The files' text with its lines joined, as a paragraph is drawn.
+    corpus = " ".join(" ".join(open(os.path.join(folder, f)).read().split()) for f in os.listdir(folder) if f.endswith(".md"))
     defaults = library_defaults()
     a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
     seen, bracketed, bad = set(), 0, {}
@@ -918,6 +919,9 @@ def pseudo_checks(folder):
                 break
             time.sleep(0.02)
         read("new task")
+        for where, texts in bad.items():
+            for id, k, v, miss in texts[:20]:
+                print(f"  not bracketed ({where}, {id}, {k}): {miss}", flush=True)
         check("pseudo.every-text-bracketed", not bad and bracketed >= 40,
               {"bracketed": bracketed, "not bracketed": {w: v[:8] for w, v in bad.items()}})
     finally:
