@@ -110,20 +110,6 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
 
 /// `row_root`: the element is the root of a list's row (rows::row_root).
 fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
-    if std::env::var_os("KIT_T293_PROFILE").is_some() {
-        let t0 = Instant::now();
-        let e = build_inner2(h, id, inh, env, flow, row_root);
-        let us = t0.elapsed().as_secs_f64() * 1e6;
-        if us > 300.0 {
-            let n = &h.tree.nodes[&id];
-            eprintln!("t293-build {} {:?} children={} us={:.0}", n.key, n.kind, n.children.len(), us);
-        }
-        return e;
-    }
-    build_inner2(h, id, inh, env, flow, row_root)
-}
-
-fn build_inner2(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
