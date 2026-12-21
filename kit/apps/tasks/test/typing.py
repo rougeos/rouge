@@ -60,7 +60,7 @@ def prepare(folder):
     long_ = tool(folder, "new", "Bench: a long question", "--owner", "bench agent", "--area", "kit", "--goal", "A goal.").split()[0]
     para = ("This paragraph of the question is long enough to wrap over several lines in the details pane, "
             "as the questions on the board do when an agent explains its options, its measurements and its reasons.")
-    tool(folder, "ask", long_, "\n\n".join(f"{i + 1}. {para}" for i in range(40)))
+    tool(folder, "ask", long_, "\n\n".join(f"Paragraph {i + 1}: {para}" for i in range(40)))
     path = tool(folder, "path", long_).strip()
     text = open(path).read()
     entry = "- 2026-12-20T10:{:02d}Z A log entry of a busy task, with a few words about what was done, found or measured\n  - and a second line under it, as tools/task writes text of several lines\n"
