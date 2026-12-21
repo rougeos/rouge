@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Typing in the Tasks app's answer field (T293): from each key sent to the first drawn frame that
+shows it, and to the first frame whose tree holds the app's answer to it, over a copy of the real
+tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (typing.sh starts one).
+
+    apps/tasks/test/typing.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
+
+The keys go through one virtual keyboard that stays (`wtype -` fed a key at a time), so each key's
+time is taken when it is handed to the compositor and no keyboard map is sent again per key. Each
+drawn frame is recorded by the inspect interface (`lists` with `record`; KIT_WATCH_NODES names the
+field, so every frame carries the field's text as the user's edits left it, `edited`, and the
+field's node as the last batch left it, `watched`). A key is drawn by the first frame whose field
+text holds it; the app has answered it when the tree holds the field's value with it (the `v` op
+the controlled field sends back).
+
+Cases:
+- quiet: a task with a short question selected, no file changing;
+- long: a task with a long question (40 paragraphs) and 400 log entries selected;
+- busy: the short question, while a script rewrites task files (5 a second, and a burst of 100
+  every 4 s), as on the day of the report;
+- busy-long: the long question on the busy board;
+- fast: the short question, keys 40 ms apart (25 a second) instead of 80 ms;
+- repeat: a key held for 2 s (the client's own repeat): the gaps between the characters drawn.
+
+Prints one JSON object: per case, the key-to-frame and key-to-answer spread (median, p95, worst),
+the frames' update and encode times, and the app's log lines about files read.
+"""
+import argparse, json, os, random, re, shutil, subprocess, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App, RUN, centre, pointer, loadavg, find  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
+TOOL = os.environ.get("TASK_TOOL") or os.path.join(KIT, "..", "tools", "task")
+SOURCE = os.environ.get("TYPING_TASKS") or os.path.join(KIT, "..", "tasks")
+FIELD = "tasks-details-choice-text"
+TEXT = "the quick brown fox jumps over the lazy dog and keeps on running "
+
+
+def now():
+    return time.time() * 1000
+
+
+def tool(folder, *args):
+    r = subprocess.run([sys.executable, TOOL, "--dir", folder, *args], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(f"tools/task {args}: {r.stderr}")
+    return r.stdout
+
+
+def prepare(folder):
+    """A copy of the real board, with two tasks waiting on the owner: a short question and a long
+    one with a long log. Returns their file names."""
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(SOURCE, folder)
+    short = tool(folder, "new", "Bench: a short question", "--owner", "bench agent", "--area", "kit", "--goal", "A goal.").split()[0]
+    tool(folder, "ask", short, "Which one do you prefer?\n\nA second paragraph.")
+    long_ = tool(folder, "new", "Bench: a long question", "--owner", "bench agent", "--area", "kit", "--goal", "A goal.").split()[0]
+    para = ("This paragraph of the question is long enough to wrap over several lines in the details pane, "
+            "as the questions on the board do when an agent explains its options, its measurements and its reasons.")
+    tool(folder, "ask", long_, "\n\n".join(f"{i + 1}. {para}" for i in range(40)))
+    path = tool(folder, "path", long_).strip()
+    text = open(path).read()
+    entry = "- 2026-12-20T10:{:02d}Z A log entry of a busy task, with a few words about what was done, found or measured\n  - and a second line under it, as tools/task writes text of several lines\n"
+    text = text.rstrip("\n") + "\n" + "".join(entry.format(i % 60) for i in range(400))
+    open(path, "w").write(text)
+    names = {}
+    for tid in (short, long_):
+        names[tid] = os.path.basename(tool(folder, "path", tid).strip())
+    return names[short], names[long_]
+
+
+class Churn:
+    """Rewrites task files the way tools/task does (a new file renamed into place), `rate` a second,
+    and `burst` files at once every `every` seconds: the board on the day of the report."""
+
+    def __init__(self, folder, rate=5.0, burst=100, every=4.0, avoid=()):
+        self.folder, self.rate, self.burst, self.every = folder, rate, burst, every
+        self.files = sorted(f for f in os.listdir(folder) if re.match(r"T\d+-.*\.md$", f) and f not in avoid)
+        self.stop_ = threading.Event()
+        self.written = 0
+        self.t = threading.Thread(target=self.run, daemon=True)
+
+    def touch(self, f):
+        p = os.path.join(self.folder, f)
+        text = open(p).read()
+        stamp = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())
+        text = re.sub(r"^updated: .*$", f"updated: {stamp}", text, count=1, flags=re.M)
+        text = text.rstrip("\n") + f"\n- {stamp} churn {self.written}\n"
+        tmp = p + ".tmp"
+        open(tmp, "w").write(text)
+        os.replace(tmp, p)
+        self.written += 1
+
+    def run(self):
+        rnd = random.Random(293)
+        next_burst = time.time() + 1.0
+        while not self.stop_.is_set():
+            self.touch(rnd.choice(self.files))
+            if time.time() >= next_burst:
+                for f in rnd.sample(self.files, min(self.burst, len(self.files))):
+                    self.touch(f)
+                next_burst = time.time() + self.every
+            self.stop_.wait(1.0 / self.rate)
+
+    def __enter__(self):
+        self.t.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop_.set()
+        self.t.join()
+
+
+class Keyboard:
+    """One virtual keyboard for the whole run: `wtype -` types what it reads as it reads it."""
+
+    def __init__(self):
+        self.p = subprocess.Popen(["wtype", "-"], stdin=subprocess.PIPE)
+
+    def type(self, ch):
+        t = now()
+        self.p.stdin.write(ch.encode())
+        self.p.stdin.flush()
+        return t
+
+    def close(self):
+        try:
+            self.p.stdin.close()
+            self.p.wait(5)
+        except Exception:  # noqa: BLE001
+            self.p.kill()
+
+
+def spread(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    return {"n": len(xs), "median": round(xs[len(xs) // 2], 1), "p95": round(xs[min(len(xs) - 1, int(len(xs) * 0.95))], 1),
+            "worst": round(xs[-1], 1)}
+
+
+def field_text(fr):
+    ed = fr.get("edited") or {}
+    return next(iter(ed.values()))["v"] if ed else None
+
+
+def app_value(fr):
+    w = (fr.get("watched") or {}).get(FIELD)
+    if not isinstance(w, dict):
+        return None
+    v = w.get("value")
+    return v if isinstance(v, str) else None
+
+
+def analyse(rec, sent, base):
+    frames = sorted(rec["frames"], key=lambda f: f["at"])
+    drawn, answered, updates, encodes, misses = [], [], [], [], 0
+    for i, (t, _) in enumerate(sent):
+        n = len(base) + i + 1
+        f = next((f for f in frames if f["at"] >= t - 1 and (field_text(f) or "") and len(field_text(f)) >= n), None)
+        a = next((f for f in frames if f["at"] >= t - 1 and app_value(f) is not None and len(app_value(f)) >= n), None)
+        if f is None:
+            misses += 1
+        else:
+            drawn.append(f["at"] - t)
+            updates.append(f.get("update"))
+            encodes.append(f.get("encode"))
+        answered.append(a["at"] - t if a else None)
+    gaps = [b["at"] - a["at"] for a, b in zip(frames, frames[1:])]
+    return {"keys": len(sent), "not_drawn": misses, "key_to_frame_ms": spread(drawn), "key_to_answer_ms": spread(answered),
+            "frame_update_ms": spread(updates), "frame_encode_ms": spread(encodes), "frames": len(frames),
+            "frame_gap_ms": spread(gaps)}
+
+
+def analyse_repeat(rec, t0):
+    """A held key: when each new character was first drawn, and the gaps between them."""
+    frames = sorted(rec["frames"], key=lambda f: f["at"])
+    seen, firsts = 0, []
+    for f in frames:
+        v = field_text(f)
+        if v is not None and len(v) > seen:
+            firsts.append((f["at"], len(v) - seen))
+            seen = len(v)
+    gaps = [b[0] - a[0] for a, b in zip(firsts, firsts[1:])]
+    return {"chars": seen, "first_after_press_ms": round(firsts[0][0] - t0, 1) if firsts else None,
+            "frames_with_new_chars": len(firsts), "more_than_one_new_char": sum(1 for _, k in firsts if k > 1),
+            "gap_ms": spread(gaps), "frame_update_ms": spread([f.get("update") for f in frames])}
+
+
+def clear_field(kb):
+    subprocess.run(["wtype", "-M", "ctrl", "-k", "a", "-m", "ctrl", "-k", "BackSpace"], timeout=10)
+    time.sleep(0.4)
+
+
+def select(a, file):
+    """Shows the task in the details pane and puts the keyboard in its answer field."""
+    x, y = centre(a, f"tasks-list-{file}")
+    pointer("move", int(x), int(y))
+    pointer("click")
+    for _ in range(100):
+        if find(a.tree(), FIELD):
+            break
+        time.sleep(0.05)
+    time.sleep(0.4)
+    x, y = centre(a, FIELD)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.4)
+
+
+def type_case(a, kb, keys, gap_ms):
+    clear_field(kb)
+    time.sleep(0.3)
+    a.inspect.call("lists", record=True)
+    sent = []
+    for i in range(keys):
+        ch = TEXT[i % len(TEXT)]
+        sent.append((kb.type(ch), ch))
+        time.sleep(gap_ms / 1000)
+    time.sleep(1.5)
+    rec = a.inspect.call("lists", record=False)
+    return analyse(rec, sent, "")
+
+
+def repeat_case(a, kb):
+    clear_field(kb)
+    time.sleep(0.3)
+    a.inspect.call("lists", record=True)
+    t0 = now()
+    subprocess.run(["wtype", "-P", "x", "-s", "2000", "-p", "x"], timeout=10)
+    time.sleep(1.0)
+    rec = a.inspect.call("lists", record=False)
+    return analyse_repeat(rec, t0)
+
+
+def log_counts(a):
+    text = open(a.err_path, errors="replace").read()
+    reads = re.findall(r"\[tasks\] ((?:[+-]\S+ ?)+)", text)
+    return {"batches_read": len(reads), "files_read": sum(len(r.split()) for r in reads)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cases", default="quiet,long,busy,busy-long,fast,repeat")
+    ap.add_argument("--keys", type=int, default=40)
+    ap.add_argument("--out")
+    args = ap.parse_args()
+    folder = os.path.join(RUN, "typing-tasks")
+    short, long_ = prepare(folder)
+    out = {"load_before": loadavg(), "board_files": len(os.listdir(folder))}
+    a = App(bundle=BUNDLE, size="1100x760", n=7, cwd=os.path.join(HERE, ".."),
+            env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), "KIT_WATCH_NODES": FIELD})
+    kb = None
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        x, y = centre(a, "tasks-sidebar-inbox")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.5)
+        kb = Keyboard()
+        for case in args.cases.split(","):
+            file = long_ if "long" in case else short
+            select(a, file)
+            before = log_counts(a)
+            t0 = time.time()
+            if case.startswith("busy"):
+                with Churn(folder, avoid=(short, long_)) as c:
+                    time.sleep(1.5)
+                    r = type_case(a, kb, args.keys, 80)
+                    r["files_rewritten"] = c.written
+            elif case == "fast":
+                r = type_case(a, kb, args.keys, 40)
+            elif case == "repeat":
+                r = repeat_case(a, kb)
+            else:
+                r = type_case(a, kb, args.keys, 80)
+            after = log_counts(a)
+            r["app_read"] = {k: after[k] - before[k] for k in after}
+            r["seconds"] = round(time.time() - t0, 1)
+            r["load"] = loadavg()
+            out[case] = r
+            print(json.dumps({case: r}), flush=True)
+            time.sleep(1.0)
+    finally:
+        if kb:
+            kb.close()
+        a.stop()
+    s = json.dumps(out, indent=1)
+    if args.out:
+        open(args.out, "w").write(s)
+    print(s)
+
+
+if __name__ == "__main__":
+    main()
