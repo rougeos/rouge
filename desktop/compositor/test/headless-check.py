@@ -1723,8 +1723,9 @@ def server_frames(renderer, target, work):
         rows = pic(ctl)
         q = points(w1)
         got = {k: at(rows, scale, *v) for k, v in q.items()}
-        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": BUTTON, "zoom": BUTTON, "title": TITLE, "above": BACK}
-        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces: {got} (bar)")
+        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": DIMMED, "zoom": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces, "
+              f"minimize drawn disabled (its inactive piece) on the active window: {got} (bar; D202 3)")
         x2, y2 = w2["x"], w2["y"]
         check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
 
@@ -1828,9 +1829,14 @@ def server_frames(renderer, target, work):
         ask(ctl, {"cmd": "test_drag", "x": d["x"] + 150, "y": d["y"] + 100, "to_x": z2["x"] + 150, "to_y": z2["y"] + 100})
         ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
         ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
-        ask(ctl, {"cmd": "test_click", "x": points(z2)["minimize"][0], "y": points(z2)["minimize"][1]})
+        mx_, my_ = points(z2)["minimize"]
+        ask(ctl, {"cmd": "test_button", "x": mx_, "y": my_, "state": "press"})
+        time.sleep(0.2)
+        held_mn = at(pic(ctl), scale, mx_ - 4, my_ - 4)
+        ask(ctl, {"cmd": "test_button", "x": mx_, "y": my_, "state": "release"})
         mn = byid(ctl, id1)
-        check((mn["x"], mn["y"], mn.get("maximized")) == (z2["x"], z2["y"], False), f"{name}: the minimize button does nothing yet (minimize)")
+        check((mn["x"], mn["y"], mn.get("maximized")) == (z2["x"], z2["y"], False) and close(held_mn, DIMMED),
+              f"{name}: the minimize button is disabled: a press on it shows no pressed piece ({held_mn}) and does nothing (minimize; D202 3)")
         cx, cy = points(z2)["close"]
         ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
         # Read up and left of the pointer, whose arrow is drawn at it.
@@ -1954,7 +1960,7 @@ def shapes(renderer, target, work):
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
-    BACK, C1, BUTTON, ACTIVE = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x33, 0x66, 0xcc)
+    BACK, C1, BUTTON, ACTIVE, DIMMED = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x33, 0x66, 0xcc), (0x99, 0x99, 0x99)
     extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-shape", env, extra)
     logname = os.path.join(rt, renderer + "-shape.log")
@@ -2004,7 +2010,8 @@ def shapes(renderer, target, work):
         rows = pic()
         corners = [pixel(rows, x, y), pixel(rows, x + 299, y + 199)]
         btn = [pixel(rows, x + 10 + 3 + 20 * i, y + 20) for i in range(3)]
-        check(ok and all(close(c, BUTTON) for c in btn), f"{name}: the three buttons at the place asked: {btn} (controls)")
+        check(ok and close(btn[0], BUTTON) and close(btn[1], DIMMED) and close(btn[2], BUTTON),
+              f"{name}: the three buttons at the place asked, minimize drawn disabled: {btn} (controls; D202 3)")
         check(not any(close(c, C1) for c in corners) and close(pixel(rows, x - 20, y + 100), (0, 0, 0)),
               f"{name}: the corners cut and the painter's shadow around: {corners} (radius)")
 
@@ -2049,6 +2056,12 @@ def shapes(renderer, target, work):
         p1("freeze")
         click(x + 150, y + 100)
         wait_for(lambda: byid(id1).get("answering") is False, 3)
+        # Its declared drag region still moves it.
+        drag(x + 150, y + 30, 20, 10)
+        hd = byid(id1)
+        check((hd["x"] - x, hd["y"] - y) == (20, 10),
+              f"{name}: a client that has stopped reading: a press in its declared drag region still moves its window by {(hd['x'] - x, hd['y'] - y)} (drag; D202 3)")
+        x, y = hd["x"], hd["y"]
         click(x + 10 + 3 + 40, y + 20)
         z = byid(id1)
         click(z["x"] + 10 + 3, z["y"] + 20)
