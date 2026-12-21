@@ -1312,9 +1312,11 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
-            "socket; given the socket's folder, it makes a real Count() call with the service's own client and is "
-            "refused as a sandbox of that app (the reply and the service's log line); given the whole host, it reaches "
-            "the socket and the service logs it as a sandbox of that app; the app and its remote removed after"),
+            "socket; given the socket's folder (the flag on the command line and, since the Flatpak ceiling of T277, "
+            "a grant file of that app's that allows it: a flag alone no longer widens a sandbox), it makes a real "
+            "Count() call with the service's own client and is refused as a sandbox of that app (the reply and the "
+            "service's log line); given the whole host (flag and grant), it reaches the socket and the service logs "
+            "it as a sandbox of that app; the app and its remote removed after"),
     "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
              "and never signed in (no folder): their manager, started by root, runs the per-user half, which fails "
              "with 238 (STATE_DIRECTORY), and the folder is as it was, hidden names included (absent stays absent); a "
