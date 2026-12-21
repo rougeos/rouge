@@ -74,3 +74,25 @@ test("markers that do not close, snake_case and escapes stay as text", () => {
 test("plain text for search", () => {
   assert.equal(plainText(parseMarkdown("## Goal\n\n**Bold** `x`\n\n- [ ] y")), "Goal\nBold x\ny");
 });
+
+test("a long entry of the log or of Done when goes on as items under it, which keep their own lines", () => {
+  const src = "## Done when\n\n- [ ] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.\n\n"
+    + "## Log\n\n- 2026-12-16T15:41Z measured: 12 px.\n  - The bar sits inside.\n  - 2026-12-16T15:42Z is text here.\n- 2026-12-16T16:02Z next\n";
+  const out = withLogTimes(parseMarkdown(src), (s) => `T${s}`);
+  const at = Date.parse("2026-12-16T15:41:00Z") / 1000;
+  assert.deepEqual(out.filter((b) => b.kind === "item").map((b) => [b.depth, b.checked, b.runs.map((r) => r.text).join("")]), [
+    [0, false, "Measured on the Mac."],
+    [1, null, "And on Linux, twice."],
+    [0, true, "On main."],
+    [0, null, `T${at} measured: 12 px.`],
+    [1, null, "The bar sits inside."],
+    [1, null, "2026-12-16T15:42Z is text here."],
+    [0, null, `T${at + 21 * 60} next`],
+  ]);
+});
+
+test("a paragraph, then a list right under it, then a paragraph after an empty line: three blocks", () => {
+  assert.deepEqual(parseMarkdown("To do:\n- a tool;\n- the texts.\n\nNot in this task.").map((b) => [b.kind, b.runs.map((r) => r.text).join("")]), [
+    ["paragraph", "To do:"], ["item", "a tool;"], ["item", "the texts."], ["paragraph", "Not in this task."],
+  ]);
+});
