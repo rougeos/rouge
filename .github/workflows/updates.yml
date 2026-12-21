@@ -10,13 +10,16 @@
 #      after each step (spec 08 section 10.1);
 #   I  rouge-install, from the TEST image run as an installer, onto blank
 #      NVMe disks, typed at its console, and the installed machines started
-#      alone, one updating by its name and going back (task T214).
+#      alone, one updating by its name and going back (task T214);
+#   P  power cuts on bootc's writes to the EFI partition: 3 seconds after
+#      `bootc rollback`, 3 inside the finalize of an update restart, 2 after
+#      `bootc switch` and the update after them (task T270).
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
-# Three jobs side by side, each on its own overlays of its own disk A: F (the
-# images that do not boot), MS (measurements and sequences) and I (the
-# install command); each seals
+# Four jobs side by side, each on its own overlays of its own disk A: F (the
+# images that do not boot), MS (measurements and sequences), I (the install
+# command) and P (power cuts); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
 # has no result, or if a job failed.
@@ -69,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","MS","I"]' || '["MS","I"]') }}
+        part: ${{ fromJSON((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","MS","I","P"]' || '["MS","I","P"]') }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -122,7 +125,7 @@ jobs:
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
         mkdir -p /var/tmp/oci/a && zstd -d -c in/rouge-test-x86_64.oci.tar.zst | tar -C /var/tmp/oci/a -xf -
         rm -rf in
-        if [ "$PART" = MS ]; then
+        if [ "$PART" = MS ] || [ "$PART" = P ]; then
           # One small file of one of our own elements (rouge/bootc-config.bst).
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# update-test variant\n' | tee out/variant-ours.txt
@@ -168,6 +171,8 @@ jobs:
         if [ "$PART" = MS ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
+        elif [ "$PART" = P ]; then
+          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
         elif [ "$PART" = I ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
@@ -220,6 +225,10 @@ jobs:
         elif [ "$PART" = I ]; then
           # rouge-install (task T214): A run as the installer.
           args=(--install)
+        elif [ "$PART" = P ]; then
+          # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3
+          # inside the finalize.
+          args=(--cuts 2,3,3)
         else
           args=()
           [ "$MEASURE" = true ] && args+=(--measure ours,kernel)
@@ -268,7 +277,7 @@ jobs:
       run: |
         mkdir -p out/results out/parts
         for d in parts/report-updates-x86_64-*; do cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"; done
-        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3"
+        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         set +e

@@ -30,6 +30,23 @@ fn decodes_what_the_compiler_emits() {
 }
 
 #[test]
+fn decodes_the_truncation_modes() {
+    // `true` and `false` as before, and the fade (T315), with its length in points.
+    assert_eq!(style(json!({"truncate": true})).truncate, Some(Truncate::Ellipsis));
+    assert_eq!(style(json!({"truncate": false})).truncate, Some(Truncate::Off));
+    let f = style(json!({"truncate": "fade", "truncate_fade": 24}));
+    assert_eq!((f.truncate, f.truncate_fade), (Some(Truncate::Fade), Some(24.0)));
+    assert!(serde_json::from_value::<Style>(json!({"truncate": "middle"})).is_err());
+    // Later wins between the modes: `truncate truncate-fade` fades, `truncate-fade text-ellipsis`
+    // ends with an ellipsis.
+    let mut a = style(json!({"truncate": true}));
+    a.merge(&style(json!({"truncate": "fade"})));
+    assert_eq!(a.truncate, Some(Truncate::Fade));
+    a.merge(&style(json!({"truncate": true})));
+    assert_eq!(a.truncate, Some(Truncate::Ellipsis));
+}
+
+#[test]
 fn decodes_rolls_and_how_removed_children_leave() {
     let s = style(json!({"enter": "roll-up", "exit": "roll-down", "child_exit": "roll-down"}));
     assert_eq!((s.enter, s.exit, s.child_exit), (Some(Transition::RollUp), Some(Transition::RollDown), Some(Transition::RollDown)));

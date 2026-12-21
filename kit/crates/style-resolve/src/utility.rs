@@ -213,6 +213,7 @@ impl Resolver {
                     }
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
+                    "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -336,6 +337,11 @@ impl Resolver {
                 let px = self.spacing(v).ok_or_else(bad)?;
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
+        }
+        // A text cut to one line that fades at its end (utilities.css): its fade's length.
+        if let Some(v) = after("truncate-fade-") {
+            let px = self.spacing(v).ok_or_else(bad)?;
+            return Ok(vec![Set("truncate", json!("fade")), Set("truncate_fade", n(px))]);
         }
         // The edge fade of a scrolling element (utilities.css): any of these turns it on.
         // `scroll-fade-[12%]` is the full fade's share of the scroller's length.
