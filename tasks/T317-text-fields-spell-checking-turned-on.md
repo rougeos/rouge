@@ -5,7 +5,7 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:12Z
+updated: 2026-12-21T11:52Z
 ---
 
 ## Goal
@@ -68,3 +68,4 @@ A field says whether it is checked with a prop; the default follows the kind of 
 - 2026-12-21T11:12Z Green: workflow run 50783468270 on kit/t317-spell-check at 31ad7dbd, every arm64 job and the macOS compile passed (x86_64 not run: nothing architecture-specific changed). Ready for the coordinator's reading; landing held, by the coordinator, for the owner's answer on T314's prop shape.
   - Not verified: macOS at run time (the system's checker; only compiled in CI), and the image's module with the image's dictionaries.
   - A note for D70: the marks come from the checker's own thread, a frame or a few after a field is first drawn. In CI there is no dictionary, so no entry's first frame changes; on macOS and on the image, an entry whose text area holds a word the checker rejects will draw its mark shortly after its first frame.
+- 2026-12-21T11:52Z The owner answered T314 (D216): the prop is one prop, spelling, with off, check or correct (TextArea correct, TextInput check, search off, a secure field always off). The agent reworks the boolean into it, checks first, merges main, one push; landed on that run.

@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:50Z
-waiting: the owner
+updated: 2026-12-21T11:54Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -208,6 +207,11 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - CrossFade, at once: the same control told to start each change at once, like As before.
   - If CrossFade, at once feels like As before on quick presses, the standard control's default is what felt glitchy, and that gets fixed in the control, not here.
   - your turn: same questions as in 13, plus how the three Title change positions compare on quick Next presses.
+- 2026-12-21T11:53Z owner: Transition feels good now (0.3s timing).
+  - Still off:
+  - We need to be able to use the standard crossfade control.
+  - When expanded, the pill layout looks kind of bad. Let's try having only one font size, and the tiiming texts are too close to the edges (I already said that).
+- 2026-12-21T11:53Z agent, state: seen
 
 ## Done when
 
@@ -326,3 +330,8 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - the title's blur fade is the hand-written one again; a Title change switch tries the library's CrossFade
   - tsc clean; snapshots at scale 2, light and dark, looked at
 - 2026-12-21T11:50Z Iteration 14 (7012fa00, local), after the coordinator's #647: the Title change switch is three-way (the prototype's own keyed fade / CrossFade as shipped, waiting / CrossFade with whileChanging interrupt), so the comparison tells whether the control's default is the cause; tsc clean, snapshots looked at.
+- 2026-12-21T11:54Z Owner, 2026-12-21 11:53Z, in the thread:
+  - "Transition feels good now (0.3s timing)."
+  - "Still off:"
+  - "We need to be able to use the standard crossfade control."
+  - "When expanded, the pill layout looks kind of bad. Let's try having only one font size, and the tiiming texts are too close to the edges (I already said that)."
