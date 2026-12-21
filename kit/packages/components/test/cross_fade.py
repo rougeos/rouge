@@ -166,9 +166,10 @@ def quick(pre, frames, box, mode):
     `whileChanging` is `mode`. Prints every frame, and checks what a reader must see:
     `.latest-at-once` (interrupt, replace): the last content is drawn within 180 ms of the first
     change (the two after it come 60 and 120 ms later), not held until a fade ends; read as the
-    first frame from which the newest layer heads for the last content's width and stays on its
-    way there (a new layer is drawn at its own width at once; with replace the content is put in
-    the arriving layer, whose width then springs from the content before, measured in T342);
+    first frame that draws the last layer at the last content's width (a new layer is drawn at its
+    own width at once); with replace, where the content is put in the arriving layer and its width
+    springs from the content before (measured in T342), the first frame from which that layer heads
+    for the last content's width and stays on its way there;
     `.continues`: a layer that leaves is not cut short (it does not drop below what it showed),
     never brightens while it leaves, and no layer comes back to full opacity once it has faded;
     `.layers`: interrupt draws no more layers in a frame than the changes made, plus the one before;
@@ -194,7 +195,10 @@ def quick(pre, frames, box, mode):
     widths = [(t, f[newest(f)]["rect"][2]) for t, f in frames if newest(f)]
     def heading(n):
         return all(abs(b - final_w) <= abs(a - final_w) + 0.05 for (_, a), (_, b) in zip(widths[n:], widths[n + 1:]))
-    shown_at = next((widths[n][0] for n in range(len(widths)) if heading(n)), None)
+    if mode.startswith("replace"):
+        shown_at = next((widths[n][0] for n in range(len(widths)) if heading(n)), None)
+    else:
+        shown_at = next((t for t, f in frames if new_ids[-1] in f and abs(f[new_ids[-1]]["rect"][2] - final_w) <= 0.5), None)
     gap = (shown_at - first) if shown_at is not None else None
     most = max(len(seen_layers(f, box)) for _, f in frames)
     most_drawn = max(len(inked(f, box)) for _, f in frames)
