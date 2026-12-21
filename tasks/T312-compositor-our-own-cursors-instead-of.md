@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:09Z
+updated: 2026-12-21T12:43Z
 ---
 
 ## Goal
@@ -79,3 +79,4 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
 - 2026-12-21T12:09Z Merged main (T329) into the branch: conflicts in the README, the suite's step list and painter.py, kept both sides (painter.py: T329's shadows-accepted, and our cursor painted where its cursor-refused was).
   - Locally after the merge: clippy, 13 unit tests, full suite pixman 0 failed and GLES 0 failed.
   - Pushed kit/t312-cursors at 0d06fadd (per the coordinator: not waiting on T292). Runs: desktop 50797329982, kit 50797330127 (with the painter's job).
+- 2026-12-21T12:43Z Runs on 0d06fadd: desktop 50797329982 success. kit 50797330127: every painter check passed (cursor-set agrees; cursor-under-pointer, shadows-accepted and cursor-painted at 1x and 2x). One failure, in behaviour-2: shape.probe.answered.closed-before-window, events [0.037 1 open] [0.038 2 open] [0.038 1 closed]. That is the kit app's own probe connection closing after its window connection opened, within a millisecond. It is in the app's process, not in what T312 changed, as far as I can tell. Re-running the failed jobs once to see whether it repeats.

@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:30Z
+updated: 2026-12-21T12:51Z
 ---
 
 ## Goal
@@ -40,3 +40,8 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - The tagged radius is accepted for the round only, marked not final; for phase 2 the note weighs an explicit carrier and reads upstream's head.
   - Before the first iteration: off-screen pictures of entries with continuous corners and pills from this worktree's module and from main's, compared byte for byte.
   - No Metal library is regenerated.
+- 2026-12-21T12:36Z Renderer change written in a local clone of the fork (not pushed): the decode in every copy of the corner function, the El's pill_end, the paint sites for fill, border, crisp shadow and the rounded clips.
+  - Kit: cornerSmoothing in kit-core's style (a number s, or [run, exponent] for the round), passed to the renderer in backend-rune only.
+  - Building this worktree's native module against the local clone with build-mac's KIT_RUNE_PATCH (a Cargo path override for that build only; Cargo.lock is put back after, nothing of it is committed).
+- 2026-12-21T12:51Z The study's note is written (kit/docs/proposals/pill-ends.md on the branch): today's end is nearly a circle, its curvature rising to full within the last few percent; proposed, one corner smoothing value for pills (a longer run along the edge, curvature falling to zero where it meets it).
+  - The round's renderer patch (20 files, not final) is read by the coordinator and pushed to the fork on a branch of its own (round-pill-ends, d3689185, tag round-pill-ends-1), never under the commits main pins. Its carrier (the value held inside a tagged radius) is accepted for the round only; an explicit carrier is weighed before phase 2.
