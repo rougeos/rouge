@@ -251,6 +251,9 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)`; a
+  `child_exit` style is `El::child_exit` with the same mapping, set on every build of the
+  element (the renderer uses it for the children removed in that commit).
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
   `press_offset` only when the style asks), with `press_motion(Anim::INSTANT, Anim::INSTANT)`: a
   press lands and lifts in the frame it happens in. Rune's own press curves (a 0.1 s spring down,

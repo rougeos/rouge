@@ -120,7 +120,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
   every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
-  `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
+  `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
+  removes leave (a counter's roll), `loop-*` repeats (the last five are ours,
   `utilities.css`). Property-scoped transitions are errors.
 - 3D turns, one-axis scales and the transform origin are inline style properties for now, not
   classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`

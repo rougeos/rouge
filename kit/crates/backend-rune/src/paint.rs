@@ -133,6 +133,9 @@ pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
         Transition::SlideRight => rune::Transition::offset(-24.0, 0.0),
         Transition::Push => rune::Transition::push(rune::Edge::Trailing),
         Transition::Blur => rune::Transition::blur(8.0),
+        // In from the bottom edge, out through the top; and the reverse.
+        Transition::RollUp => rune::Transition::roll(rune::Edge::Bottom),
+        Transition::RollDown => rune::Transition::roll(rune::Edge::Top),
         Transition::Unknown => return None,
     })
 }

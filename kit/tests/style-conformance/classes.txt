@@ -276,6 +276,12 @@ exit-scale
 exit-blur
 exit-push
 exit-slide-down
+enter-roll-up
+enter-roll-down
+exit-roll-up
+exit-roll-down
+exit-children-roll-up
+exit-children-roll-down
 loop-pulse
 loop-ping
 loop-bounce
