@@ -123,7 +123,7 @@ export const NoteCommands: FC = () => {
   return (
     <CommandWindow registry={registry}>
       <Layout>
-        <CommandMenuBar registry={registry} testID="notes-bar" title={(m, props) => <Button {...props}>{m.title}</Button>} />
+        <CommandMenuBar registry={registry} testID="notes-bar" title={(m) => <Button>{m.title}</Button>} />
         <Notes />
       </Layout>
     </CommandWindow>

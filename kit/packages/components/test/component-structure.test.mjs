@@ -131,13 +131,9 @@ test("each rule catches what it names", () => {
   const generic = GOOD + "\nfunction SwitchRowListBody<T>(props: { readonly items: T[] }) { return <Label />; }\n";
   assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody) as typeof SwitchRowListBody;\n"), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody);\n"), ["shape"]);
-  // A menu bar's title props may be spread where they are given (until the menu bar provides
-  // them through PressableContext, T161), and only there; a menu's trigger takes nothing to spread.
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><MenuBar title={(t) => <Button {...t}>A</Button>} />")), []);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><MenuBar title={(t) => <Button>A</Button>} /><Button {...t}>B</Button>")), ["spreads"]);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><MenuBar title={(t) => <Button {...t} {...other}>A</Button>} />")), ["spreads"]);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><MenuBar title={(t) => <Row><Button {...t}>A</Button><Button {...t}>B</Button></Row>} />")), ["spreads"]);
+  // Nothing a menu or a menu bar gives is spread: their triggers and titles take it by themselves.
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t}>A</Button>} />")), ["spreads"]);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><MenuBar title={(m, t) => <Button {...t}>A</Button>} />")), ["spreads"]);
   // What usePressable returns may be spread, in the library's packages only: as the call, as a
   // const holding it, or as a props field typed PressableHost.
   const hook = GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = usePressable(p);").replace("<Layout>", "<Layout {...host}>");
@@ -149,9 +145,8 @@ test("each rule catches what it names", () => {
   assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", field), []);
   assert.deepEqual(rulesOf("apps/x/switchRow.tsx", field), ["spreads"]);
   assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", field.replace("readonly host: PressableHost;", "readonly host: Record<string, unknown>;")), ["spreads"]);
-  // The pressable helper's host props may be spread (open for the owner).
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);
+  // The helper usePressable replaced is spread nowhere.
+  assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), ["spreads"]);
 });
 
 // Controllers (kit/docs/app-structure.md): one a file, declared one way, in the file named after it.

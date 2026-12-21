@@ -18,7 +18,7 @@ import { useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode, KeyDownEvent } from "@rouge-kit/react";
 import { x } from "@rouge-kit/icons";
-import { Button, Column, Icon, IconButton, Row, TextInput, pressable, useForced } from "@rouge-kit/components";
+import { Button, Column, Icon, IconButton, Row, TextInput, usePressable } from "@rouge-kit/components";
 import { CRITICAL_ICON, SOURCES, type Notice } from "./notifications.ts";
 import { strings } from "./strings.ts";
 import { Poster } from "../materials/poster.tsx";
@@ -231,8 +231,8 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const [hasKeyboard, setHasKeyboard] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
   const [reply, setReply] = useState("");
-  const forced = useForced(undefined);
   const source = SOURCES[notice.source];
+  const host = usePressable({ onPress: onOpen, label: S.open(source.name, notice.title), testID: `${testID}-open` });
   const name = S.named(source.name, notice.title);
   const role = !isAnnounced ? "listitem" : notice.isCritical ? "alert" : "status";
   const isCloseShown = close === "always" || isOver || hasKeyboard;
@@ -256,7 +256,16 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
     >
       <Main
         ref={focusRef}
-        {...pressable({ onPress: onOpen, label: S.open(source.name, notice.title), testID: `${testID}-open` }, forced)}
+        role={host.role}
+        aria-label={host["aria-label"]}
+        aria-expanded={host["aria-expanded"]}
+        aria-haspopup={host["aria-haspopup"]}
+        disabled={host.disabled}
+        focusable={host.focusable}
+        forceState={host.forceState}
+        testID={host.testID}
+        onPress={host.onPress}
+        onTrack={host.onTrack}
         keys={place === "banner" ? ["Escape", "Delete", "Backspace"] : ["Delete", "Backspace"]}
         onKeyDown={onMainKey}
       >

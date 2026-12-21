@@ -5,7 +5,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, pressable, useForced, type MenuEntry, type MenuTriggerProps } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, usePressable, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -68,7 +68,6 @@ interface OutProps {
 
 interface TitleProps {
   readonly label: string;
-  readonly t: MenuTriggerProps;
 }
 
 //
@@ -155,9 +154,10 @@ const Out: FC<OutProps> = props => {
 };
 
 const Title: FC<TitleProps> = props => {
-  const { label, t } = props;
+  const { label } = props;
+  const host = usePressable({ label });
   return (
-    <TitleBox {...pressable({ ...t, label }, useForced(undefined))}>
+    <TitleBox {...host}>
       <text>{label}</text>
     </TitleBox>
   );
@@ -175,7 +175,7 @@ const App: FC = () => {
   return (
     <Page>
       <BarRow testID="bar" role="group" aria-label="Menu Bar">
-        <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m, t) => <Title label={m.title} t={t} />} />
+        <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m) => <Title label={m.title} />} />
         <Spacer />
         <Select testID="top" label="Top" options={MANY} value={top} onChange={setTop} width={120} />
       </BarRow>

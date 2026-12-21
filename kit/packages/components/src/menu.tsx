@@ -1,5 +1,4 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
-import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC, type ReactNode } from "react";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
@@ -10,18 +9,6 @@ import { PressableContext } from "./pressable.ts";
 //
 // Props.
 //
-
-/** What a menu bar's title is given: spread on a pressable control. Its names are those of the
- *  pressable control's props (pressable.ts, PressableProps). A menu gives its trigger the same
- *  through PressableContext instead. */
-export interface MenuTriggerProps {
-  readonly isOpen: boolean;
-  readonly popup: "menu";
-  readonly testID: string;
-  readonly onPress: () => void;
-  /** Opens the menu on the press and follows the held pointer into it (useHold). */
-  readonly onTrack: (e: TrackEvent) => void;
-}
 
 export interface MenuProps {
   /** The popup's accessible name (usually the trigger's). */

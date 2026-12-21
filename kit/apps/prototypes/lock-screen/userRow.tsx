@@ -4,7 +4,7 @@
 // end the same way). A group named "Users"; each person a button (userTile.tsx).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { pressable, useForced } from "@rouge-kit/components";
+import { usePressable } from "@rouge-kit/components";
 import { UserTile } from "./userTile.tsx";
 import { AVATAR, TILE_W, type AvatarSize, type RowWindow } from "./metrics.ts";
 import type { LockUser } from "./users.ts";
@@ -72,11 +72,11 @@ const MoreText = tiwi.text`
 
 const MoreTile: FC<MoreTileProps> = props => {
   const { count, size, testID, onPress } = props;
-  const forced = useForced(undefined);
+  const host = usePressable({ label: strings.moreUsers(count), onPress, testID });
   const d = AVATAR[size].d;
 
   return (
-    <More {...pressable({ label: strings.moreUsers(count), onPress, testID }, forced)} focusable={false} style={{ w: TILE_W[size] }}>
+    <More role={host.role} aria-label={host["aria-label"]} aria-expanded={host["aria-expanded"]} aria-haspopup={host["aria-haspopup"]} disabled={host.disabled} focusable={false} forceState={host.forceState} testID={host.testID} onPress={host.onPress} onTrack={host.onTrack} style={{ w: TILE_W[size] }}>
       <MoreDisc role="none" style={{ w: d, h: d, mt: 4 }}>
         <MoreText role="none">{`+${count}`}</MoreText>
       </MoreDisc>

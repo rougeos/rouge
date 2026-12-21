@@ -31,7 +31,7 @@ export interface PressableProps {
   /** A command's shortcut, shown in its tooltip (tranche 2) and reported to assistive technology. */
   readonly shortcut?: string;
   /** Previews only: paint as pressed, keyboard focused or open (see preview.tsx). */
-  readonly forceState?: ForcedState[];
+  readonly forceState?: readonly ForcedState[];
   readonly testID?: string;
   /** Runs on release inside and on Space while focused (Return is the default button's, Escape the cancel button's). */
   readonly onPress?: () => void;
@@ -45,7 +45,7 @@ export interface PressableProps {
 export interface PressableInput extends PressableProps {
   readonly label?: string;
   readonly isPressed?: boolean;
-  readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab";
+  readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
 }
 
 /** What a parent gives the pressable control below it: the relationship between the two (a
@@ -135,25 +135,4 @@ export function usePressable(p: PressableInput): PressableHost {
 function both<A extends unknown[]>(first: ((...a: A) => void) | undefined, then: ((...a: A) => void) | undefined) {
   if (!first || !then) return first ?? then;
   return (...a: A) => { first(...a); then(...a); };
-}
-
-/** The host props of a pressable element, with nothing from a parent. Kept for the controls and
- *  apps not yet moved to `usePressable` (T161, the next stage), then removed. */
-export function pressable(p: PressableInput, forced: ReturnType<typeof useForced>) {
-  const isOpen = !!p.isOpen || forced.open;
-  return {
-    role: p.role ?? "button",
-    "aria-label": p.label,
-    "aria-pressed": p.isPressed,
-    "aria-expanded": p.popup || isOpen ? isOpen : undefined,
-    "aria-haspopup": p.popup,
-    disabled: p.isDisabled,
-    focusable: !p.isDisabled,
-    defaultAction: p.isDefault,
-    cancelAction: p.isCancel,
-    onPress: p.isDisabled ? undefined : p.onPress,
-    onTrack: p.isDisabled ? undefined : p.onTrack,
-    forceState: forced.forceState,
-    testID: p.testID,
-  } as const;
 }

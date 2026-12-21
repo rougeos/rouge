@@ -7,8 +7,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "./icon.tsx";
-import { pressable } from "./pressable.ts";
-import { useForced } from "./preview.tsx";
+import { PressableContext, usePressable } from "./pressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";
@@ -135,12 +134,15 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
 
+  // A group is not one control: what a parent gives a pressable reaches none of its segments.
   return (
     <SegBox>
       <SegTrack style={{ h: m.height, radius: m.radius }} $equal={hasEqualSegments} role="radiogroup" aria-label={label} focusGroup disabled={isDisabled} testID={testID}>
-        {options.map((o) => (
-          <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
-        ))}
+        <PressableContext.Provider value={undefined}>
+          {options.map((o) => (
+            <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+          ))}
+        </PressableContext.Provider>
       </SegTrack>
     </SegBox>
   );
@@ -148,12 +150,12 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
 
 function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const { option, isSelected, isDisabled, isOff, hasEqualSegments, size, force, testID, onPick } = props;
-  const forced = useForced(force);
   const isInToolbar = useInToolbar();
+  const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...pressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID }, forced)} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>
