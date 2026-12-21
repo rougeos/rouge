@@ -118,9 +118,19 @@ same day, second answer on T244:
 - **The app store** (Q212). The owner is not sure. Their doubt, in their words: "I'm just unsure
   about tying store updates to OS updates." Their idea, also theirs: some Flatpaks are bundled in
   the image and made non-removable, "Just hidable in the UI, like on iOS", "so that users can't
-  get stuck". Whether the store is such a bundled, non-removable Flatpak that updates on its own,
-  and whether the base system can provide bundled and non-removable Flatpaks, waits on the base
-  system's coordinator.
+  get stuck". Whether the store is such a bundled, non-removable Flatpak that updates on its own
+  waits on the base system's coordinator. Its first answer, an expectation and not a result
+  (2026-12-21; the trial is its task T288, not yet run): **very likely** a second Flatpak
+  installation whose files are in the image's read-only `/usr` gives bundled apps that are there
+  at first start with no network and that nothing can remove (hiding one is then a per-person
+  setting of the desktop's); a newer copy installs per person and is used first, removing it
+  brings the image's copy back, and an OS update or rollback changes the bundled copy and leaves
+  the per-person one. **Not yet known** until the trial: whether Flatpak works cleanly with an
+  installation on a read-only file system; the stale copy (precedence goes by installation, not
+  by version, so an older per-person copy would hide a newer bundled one: it needs a rule, and the
+  store's design depends on it); the graphics driver extension for a runtime of ours; the size
+  each bundled app adds to the image and to every OS update; and that the default block on
+  permissions (D184) holds for bundled apps too.
 - **How one copy of Node is reached** (the owner's aim above): not designed.
 - **When the image's pieces and the core components move to Rust:** later, not placed.
 - **The framework Flatpak's form**, name, remote and signing (T245).
