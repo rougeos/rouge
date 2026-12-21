@@ -1,7 +1,7 @@
 // What moves when the now-playing panel grows out of the item and back (T313): the shape, the
 // panel's content and the item each sit in one, so all three move together on the curve the owner
-// tries (NowPlayingGrow: its time and how strongly it eases in and out). Its place, size and
-// scale are its caller's style.
+// tries (NowPlayingGrow: a spring, or a time and how strongly it eases in and out). Its place,
+// size and scale are its caller's style.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { NowPlayingGrow } from "./nowPlaying.ts";
@@ -10,8 +10,8 @@ import type { NowPlayingGrow } from "./nowPlaying.ts";
 // Constants.
 //
 
-/** Each time's variant below. */
-const DURATIONS = { 200: "short", 300: "middle", 400: "long" } as const;
+/** Each eased time's variant below; another time is played as the middle one. */
+const DURATIONS: Record<number, "short" | "middle" | "long"> = { 200: "short", 300: "middle", 400: "long" };
 
 //
 // Props.
@@ -48,6 +48,10 @@ const Mover = tiwi.view`
   }}
 `;
 
+// Its spring is its `spring` prop, of the grow's time and bounce. A spring keeps its speed when it
+// is turned around half-way.
+const SpringMover = tiwi.view``;
+
 //
 // Component.
 //
@@ -55,8 +59,15 @@ const Mover = tiwi.view`
 export const NowPlayingMover: FC<NowPlayingMoverProps> = props => {
   const { grow, style, children } = props;
 
+  if (grow.curve === "spring") {
+    return (
+      <SpringMover role="none" spring={[grow.duration / 1000, grow.bounce]} style={style}>
+        {children}
+      </SpringMover>
+    );
+  }
   return (
-    <Mover role="none" $duration={DURATIONS[grow.duration]} $curve={grow.curve} style={style}>
+    <Mover role="none" $duration={DURATIONS[grow.duration] ?? "middle"} $curve={grow.curve} style={style}>
       {children}
     </Mover>
   );

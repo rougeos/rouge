@@ -105,13 +105,33 @@ export const nowPlayingSpectrum = (track: NowPlayingTrack, t: number): number[] 
 export const NOW_PLAYING_RATE = 20;
 export const NOW_PLAYING_RATES = [10, 15, 20, 30] as const;
 
-/** How the panel grows out of the item and back (the owner, 2026-12-21: "more snapping (shorter
- *  total time, and strong curve to ease in and out)"): its time in milliseconds, and how strongly
- *  it eases in and out. Proposals, with the choices to try. */
+/** How the panel grows out of the item and back, and how the item and the panel's content fade
+ *  into each other on the way. Proposals, with the choices to try. */
 export interface NowPlayingGrow {
-  readonly duration: (typeof NOW_PLAYING_GROW_DURATIONS)[number];
-  readonly curve: (typeof NOW_PLAYING_GROW_CURVES)[number];
+  /** Its time, in milliseconds: an eased curve's exact time, or a spring's. */
+  readonly duration: number;
+  /** An ease in and out of this strength, or a spring. */
+  readonly curve: (typeof NOW_PLAYING_GROW_CURVES)[number] | "spring";
+  /** A spring's bounce, 0 for none (unused by an eased curve). */
+  readonly bounce: number;
+  /** How long the item and the panel's content each take to fade, in milliseconds. */
+  readonly fade: 100 | 200;
+  /** When the one coming in starts to fade in, in milliseconds after the one leaving started. */
+  readonly secondFadeAt: number;
 }
+
+/** In the bar: a spring, as the island's motion is (the owner, 2026-12-21, after the eased curve:
+ *  "the curves are still not good. Look up the dynamic island curves online (and timing)"). Apple
+ *  publishes no values for the island; its springs are given, as ours are, by a time and a bounce,
+ *  and these are our guesses at it. The item and the content cross-fade half over each other (the
+ *  owner: "a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap"). */
+export const NOW_PLAYING_SPRING_DURATIONS = [300, 400, 500] as const;
+export const NOW_PLAYING_SPRING_BOUNCES = [0, 0.15, 0.3] as const;
+export const NOW_PLAYING_OVERLAPS = [0, 0.25, 0.5, 0.75] as const;
+export const NOW_PLAYING_GROW: NowPlayingGrow = { duration: 400, curve: "spring", bounce: 0.15, fade: 200, secondFadeAt: 100 };
+
+/** Around the notch, kept as the owner saw it (2026-12-21: "Notch version is pretty good for
+ *  now"): eased in and out strongly in 0.3 s, a fade to black between the two. */
 export const NOW_PLAYING_GROW_DURATIONS = [200, 300, 400] as const;
 export const NOW_PLAYING_GROW_CURVES = ["medium", "strong", "strongest"] as const;
-export const NOW_PLAYING_GROW: NowPlayingGrow = { duration: 300, curve: "strong" };
+export const NOW_PLAYING_NOTCH_GROW: NowPlayingGrow = { duration: 300, curve: "strong", bounce: 0, fade: 100, secondFadeAt: 150 };

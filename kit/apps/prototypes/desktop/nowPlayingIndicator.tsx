@@ -97,8 +97,13 @@ const Place = tiwi.view`
 
 const Fade = tiwi.view`
   transition
-  duration-100
   ease-out
+  ${{
+    time: {
+      quick: `duration-100`,
+      slow: `duration-200`,
+    },
+  }}
 `;
 
 const Item = tiwi(Pressable)`
@@ -141,8 +146,9 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
 
   // How far it has grown, 0 the item to 1 the panel: live, its end, which its curve moves it to;
   // in a picture, the held moment. The item grows toward the panel's middle and size; it fades
-  // out with a blur at the start of the way out and back in only from halfway back.
-  const p = hold ? nowPlayingGrown(hold) : isExpanded ? 1 : 0;
+  // out with a blur at the start of the way out, and back in as the panel's content fades on the
+  // way back (when, the grow says).
+  const p = hold ? nowPlayingGrown(hold, grow) : isExpanded ? 1 : 0;
   const shown = hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0;
   const moveStyle = {
     off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p],
@@ -175,7 +181,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
         {isShown ? (
           <Place ref={place} measure role="none" onHoverChange={onPlaceHover}>
             <NowPlayingMover grow={grow} style={moveStyle}>
-              <Fade role="none" style={{ opacity: shown, blur: AWAY_BLUR * (1 - shown) }}>
+              <Fade role="none" $time={grow.fade === 100 ? "quick" : "slow"} style={{ opacity: shown, blur: AWAY_BLUR * (1 - shown) }}>
                 <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                   <NowPlayingArtwork track={track} size={16} flip={change} />
                   <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />

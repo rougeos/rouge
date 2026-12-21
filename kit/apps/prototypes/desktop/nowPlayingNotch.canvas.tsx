@@ -14,9 +14,9 @@ import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingNotch } from "./nowPlayingNotch.tsx";
 import {
-  NOW_PLAYING_GROW,
   NOW_PLAYING_GROW_CURVES,
   NOW_PLAYING_GROW_DURATIONS,
+  NOW_PLAYING_NOTCH_GROW,
   NOW_PLAYING_RATE,
   NOW_PLAYING_RATES,
   NOW_PLAYING_TRACKS,
@@ -203,7 +203,7 @@ const Still: FC<StillProps> = props => {
           hasOutline
           isAnimated={false}
           rate={NOW_PLAYING_RATE}
-          grow={NOW_PLAYING_GROW}
+          grow={NOW_PLAYING_NOTCH_GROW}
           still={{ isShowingTitle: still.isShowingTitle ?? false, change: still.change, hold: still.hold }}
           testID="np-notch-still"
           onPrevious={noop}
@@ -220,9 +220,11 @@ const Notch: FC = () => {
     state: knob<NowPlayingState>("playing", ["playing", "paused", "none"]),
     outline: knob<string>("on", ["on", "off"]),
     rate: knob<string>(String(NOW_PLAYING_RATE), NOW_PLAYING_RATES.map(String)),
-    growTime: knob<string>(String(NOW_PLAYING_GROW.duration), NOW_PLAYING_GROW_DURATIONS.map(String)),
-    growCurve: knob<NowPlayingGrow["curve"]>(NOW_PLAYING_GROW.curve, [...NOW_PLAYING_GROW_CURVES]),
+    growTime: knob<string>(String(NOW_PLAYING_NOTCH_GROW.duration), NOW_PLAYING_GROW_DURATIONS.map(String)),
+    growCurve: knob<(typeof NOW_PLAYING_GROW_CURVES)[number]>("strong", [...NOW_PLAYING_GROW_CURVES]),
   });
+  // A fade to black: the panel's content comes in from halfway.
+  const grow: NowPlayingGrow = { ...NOW_PLAYING_NOTCH_GROW, duration: Number(k.growTime), curve: k.growCurve, secondFadeAt: Number(k.growTime) / 2 };
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(ELAPSED);
   const track = NOW_PLAYING_TRACKS[index % NOW_PLAYING_TRACKS.length];
@@ -270,7 +272,7 @@ const Notch: FC = () => {
               hasOutline={k.outline === "on"}
               isAnimated={isLive}
               rate={Number(k.rate)}
-              grow={{ duration: Number(k.growTime) as NowPlayingGrow["duration"], curve: k.growCurve }}
+              grow={grow}
               testID="np-notch"
               onPrevious={() => step(-1)}
               onPlayPause={playPause}

@@ -216,7 +216,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   // notch's middle, toward the panel's middle; they fade out with a blur at the start of the way
   // out and back in only from halfway back. While the pill shows a new title, they move down a
   // little into it and fade instead.
-  const p = hold ? nowPlayingGrown(hold) : isExpanded ? 1 : 0;
+  const p = hold ? nowPlayingGrown(hold, grow) : isExpanded ? 1 : 0;
   const s = 1 + (to.w / from.w - 1) * p;
   const dx = (to.x + to.w / 2 - mid) * p;
   const dy = (to.y + to.h / 2 - BAR / 2) * p;

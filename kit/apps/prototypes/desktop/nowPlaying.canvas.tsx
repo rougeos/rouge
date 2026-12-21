@@ -17,8 +17,9 @@ import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingIndicator } from "./nowPlayingIndicator.tsx";
 import {
   NOW_PLAYING_GROW,
-  NOW_PLAYING_GROW_CURVES,
-  NOW_PLAYING_GROW_DURATIONS,
+  NOW_PLAYING_OVERLAPS,
+  NOW_PLAYING_SPRING_BOUNCES,
+  NOW_PLAYING_SPRING_DURATIONS,
   NOW_PLAYING_LONG,
   NOW_PLAYING_RATE,
   NOW_PLAYING_RATES,
@@ -61,8 +62,9 @@ const ELAPSED = 72;
 const [SALT, , FERRY] = NOW_PLAYING_TRACKS;
 
 const RATES = NOW_PLAYING_RATES.map(r => ({ value: String(r), label: `${r} a second` }));
-const GROW_DURATIONS = NOW_PLAYING_GROW_DURATIONS.map(d => ({ value: String(d), label: `${d / 1000} s` }));
-const GROW_CURVES = NOW_PLAYING_GROW_CURVES.map(c => ({ value: c, label: c === "medium" ? "Medium in and out" : c === "strong" ? "Strong" : "Strongest" }));
+const SPRING_DURATIONS = NOW_PLAYING_SPRING_DURATIONS.map(d => ({ value: String(d), label: `${d / 1000} s` }));
+const SPRING_BOUNCES = NOW_PLAYING_SPRING_BOUNCES.map(b => ({ value: String(b), label: b === 0 ? "No bounce" : `Bounce ${b}` }));
+const OVERLAPS = NOW_PLAYING_OVERLAPS.map(o => ({ value: String(o), label: `${o * 100}% overlap` }));
 
 const STATES: { value: NowPlayingState; label: string }[] = [
   { value: "playing", label: "Playing" },
@@ -87,21 +89,21 @@ const BAR_STILLS: Still[] = [
   { caption: "A long title: the title and the artist each fade out at the end of their place", state: "playing", track: NOW_PLAYING_LONG },
 ];
 
-/** The item growing into the panel and back (0.3 s, eased in and out), at moments of it. */
+/** The item growing into the panel and back (a spring of 0.4 s), at moments of it. */
 const PANEL_STILLS: Still[] = [
-  { caption: "The pointer over the item: the item fading out with a blur as it starts to grow (10% of the way)", state: "playing", track: SALT, hold: { at: 0.1, isReturning: false } },
-  { caption: "25%: the item gone, only black, growing", state: "playing", track: SALT, hold: { at: 0.25, isReturning: false } },
-  { caption: "50%: halfway, only black; the panel's content comes in from here", state: "playing", track: SALT, hold: { at: 0.5, isReturning: false } },
+  { caption: "The pointer over the item, 40 ms in: the item starts to grow and to fade out with a blur", state: "playing", track: SALT, hold: { at: 0.1, isReturning: false } },
+  { caption: "100 ms: half grown, the item half faded; the panel's content starts to come in", state: "playing", track: SALT, hold: { at: 0.25, isReturning: false } },
+  { caption: "160 ms: nearly grown, the item's last and the panel's first over each other", state: "playing", track: SALT, hold: { at: 0.4, isReturning: false } },
   { caption: "At rest, 8 pt under the bar: the artwork, the title and the artist, previous, play or pause, next, and the position", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
-  { caption: "The pointer gone: halfway back, the panel's content gone, only black; the item comes back from here", state: "playing", track: SALT, hold: { at: 0.5, isReturning: true } },
+  { caption: "The pointer gone, 160 ms back: the panel's content leaving as the item comes back", state: "playing", track: SALT, hold: { at: 0.4, isReturning: true } },
   { caption: "Nothing playing: nothing in the middle of the bar", state: "none", track: SALT },
 ];
 
 
 const NOTES = [
   "For the owner (T313): what is playing, in the middle of the black bar, as you chose (A): an item like a menu title in the bar's own height, with the artwork small, the title, the artist in the quieter ink, and a tiny live level. The bar keeps its own things: the app's menus at the start, the status, the Control Center and the clock at the end; the item is never wider than what is free in the middle, also at 1280 pt (the third entry). B and C are gone.",
-  "Changed after your eighth note: a fade to black instead of a cross-fade. The item fades out with a blur in the first 0.1 s; the panel's content fades in with a blur only from halfway, so in between there is only black. On the way back, the panel's content fades first and the item comes back from halfway. The growth is snappier: 0.3 s, eased in and out strongly. The Panel switches try 0.2, 0.3 and 0.4 s and three strengths of the curve (proposals). The curve is a stand-in until the framework has a real ease-in-out for moves (T339): it does not keep its speed when turned around half-way, so a quick in-and-out of the pointer may jump.",
-  "From your seventh note, as the island: the item in the bar itself grows into the panel. A black shape starts as the item's own box in the bar and grows to the panel's place 8 pt under the bar, the item growing with it toward the panel's middle and the panel's content growing from the item's size; let go, it shrinks back into the item. The liquid motion is gone from this entry (it is kept in the branch's history).",
+  "Changed after your ninth note: a spring, as the island's motion is. Apple publishes no values for the island, but its springs are given by a time and a bounce, as ours are; this one is 0.4 s with a bounce of 0.15 (a guess: it overshoots by half a percent, about 2 pt, and settles). It leaves at speed rather than easing in, and keeps its speed when the pointer turns it around. The item and the panel's content each fade over 0.2 s, half over each other: the content starts 0.1 s in. The Panel switches try 0.3, 0.4 and 0.5 s, no bounce to 0.3, and an overlap from none to 75% (all proposals).",
+  "From your seventh and eighth notes, as the island: the item in the bar itself grows into the panel. A black shape starts as the item's own box in the bar and grows to the panel's place 8 pt under the bar, the item growing with it toward the panel's middle and the panel's content growing from the item's size; let go, it shrinks back into the item. The liquid motion is gone from this entry (it is kept in the branch's history).",
   "Kept from your fifth note: while the panel is out, the bar above it and the 8 pt between the bar and it keep it out too, besides the item and the panel; it goes back 90 ms after the pointer has left them. In the panel, what is in its corners sits on the corners' 22 pt circles: the artwork 14 pt in, next and the two times centered on their corners' circles; 320 by 90 pt.",
   "From your third note: the pointer over the item brings the panel out, and a press does the same, for a keyboard or a touch. The panel is tighter: one row with the artwork, the title over the artist and previous, play or pause, next, then the position with the times on either side; the app's name is gone. Its icons are filled (a filled previous was added to the icon set for it).",
   "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with a blur fade in place (0.3 s), now with the library's CrossFade, the standard control you asked for. A title or an artist too long for its place fades out over its last 16 pt.",
@@ -244,10 +246,17 @@ const Compare: FC = () => {
     width: knob<string>("1440", ["1440", "1280"]),
     title: knob<Title>("short", ["short", "long"]),
     rate: knob<string>(String(NOW_PLAYING_RATE), NOW_PLAYING_RATES.map(String)),
-    growTime: knob<string>(String(NOW_PLAYING_GROW.duration), NOW_PLAYING_GROW_DURATIONS.map(String)),
-    growCurve: knob<NowPlayingGrow["curve"]>(NOW_PLAYING_GROW.curve, [...NOW_PLAYING_GROW_CURVES]),
+    growTime: knob<string>(String(NOW_PLAYING_GROW.duration), NOW_PLAYING_SPRING_DURATIONS.map(String)),
+    bounce: knob<string>(String(NOW_PLAYING_GROW.bounce), NOW_PLAYING_SPRING_BOUNCES.map(String)),
+    overlap: knob<string>("0.5", NOW_PLAYING_OVERLAPS.map(String)),
   });
-  const grow: NowPlayingGrow = { duration: Number(k.growTime) as NowPlayingGrow["duration"], curve: k.growCurve };
+  // The panel's content starts to fade in this far into the item's fade.
+  const grow: NowPlayingGrow = {
+    ...NOW_PLAYING_GROW,
+    duration: Number(k.growTime),
+    bounce: Number(k.bounce),
+    secondFadeAt: NOW_PLAYING_GROW.fade * (1 - Number(k.overlap)),
+  };
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(ELAPSED);
   const screenW = Number(k.width);
@@ -281,8 +290,9 @@ const Compare: FC = () => {
         </Controls>
         <Controls>
           <ControlLabel>Panel</ControlLabel>
-          <SegmentedControl label="Panel's time" options={GROW_DURATIONS} value={k.growTime} size="small" testID="np-grow-time" onChange={v => setKnobs({ growTime: v })} />
-          <SegmentedControl label="Panel's curve" options={GROW_CURVES} value={k.growCurve} size="small" testID="np-grow-curve" onChange={v => setKnobs({ growCurve: v })} />
+          <SegmentedControl label="Panel's spring time" options={SPRING_DURATIONS} value={k.growTime} size="small" testID="np-grow-time" onChange={v => setKnobs({ growTime: v })} />
+          <SegmentedControl label="Panel's bounce" options={SPRING_BOUNCES} value={k.bounce} size="small" testID="np-grow-bounce" onChange={v => setKnobs({ bounce: v })} />
+          <SegmentedControl label="Cross-fade overlap" options={OVERLAPS} value={k.overlap} size="small" testID="np-grow-overlap" onChange={v => setKnobs({ overlap: v })} />
         </Controls>
         <Screen role="none" style={{ w: screenW, h: SCREEN_H }}>
           <ScreenMask corner="r16" w={screenW} h={SCREEN_H}>

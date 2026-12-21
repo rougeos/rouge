@@ -27,16 +27,16 @@ export const useNowPlayingHover = (grow: NowPlayingGrow) => {
   const [isItemShown, setItemShown] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // The item fades out as soon as the panel starts out, and back in only from halfway back, once
-  // the panel's content has faded: a fade to black between the two.
+  // The item fades out as soon as the panel starts out, and back in when the grow says, after the
+  // panel's content has started to fade on the way back.
   useEffect(() => {
     if (isHovered) {
       setItemShown(false);
       return undefined;
     }
-    const t = setTimeout(() => setItemShown(true), grow.duration / 2);
+    const t = setTimeout(() => setItemShown(true), grow.secondFadeAt);
     return () => clearTimeout(t);
-  }, [isHovered, grow.duration]);
+  }, [isHovered, grow.secondFadeAt]);
 
   const isOver = isOverItem || isOverGap || isOverPanel;
   useEffect(() => {
