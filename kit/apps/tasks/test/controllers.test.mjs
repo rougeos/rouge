@@ -99,18 +99,27 @@ function faked(props, values) {
   return draw(props, replaying, database(undefined));
 }
 
+// Each state, and words it must show: the trees compared are the window, not an empty one.
 const STATES = {
-  "the inbox, a choice waiting on the owner": { initialView: "inbox", start: "T010-choose-the-default-text-size.md" },
-  "all tasks, a task with a parent": { initialView: "all", start: "T008-shell-the-clock-and-the-status-area.md" },
-  "all tasks, a file that cannot be read": { initialView: "all", start: "T015-notes-from-the-review.md" },
-  "an area, a choice answered": { initialView: "area:kit", start: "T007-shell-the-dock.md" },
-  "a search with no matches": { initialView: "all", initialSearch: "zebra" },
+  "the inbox, a choice waiting on the owner": { props: { initialView: "inbox", start: "T010-choose-the-default-text-size.md" }, shows: ["Which size is body text?", "Send Answer"] },
+  "all tasks, a task with a parent": { props: { initialView: "all", start: "T008-shell-the-clock-and-the-status-area.md" }, shows: ["Shell: the clock and the status area", "T006 Desktop shell prototype"] },
+  "all tasks, a file that cannot be read": { props: { initialView: "all", start: "T015-notes-from-the-review.md" }, shows: ["T015-notes-from-the-review.md"] },
+  "an area, a choice answered": { props: { initialView: "area:kit", start: "T007-shell-the-dock.md" }, shows: ["Where does the dock sit?", "Change Answer"] },
+  "a search with no matches": { props: { initialView: "all", initialSearch: "zebra" }, shows: ["No Matches"] },
 };
 
-for (const [name, props] of Object.entries(STATES)) {
+const texts = (node, out = []) => {
+  if (typeof node === "string") out.push(node);
+  else if (Array.isArray(node)) node.forEach((n) => texts(n, out));
+  else if (node) texts(node.children, out);
+  return out;
+};
+
+for (const [name, { props, shows }] of Object.entries(STATES)) {
   test(`the same tree with fakes as with the real controllers: ${name}`, () => {
     const r = real(props);
-    assert.ok(r.values.size >= 4, `the controllers were called (${[...r.values.keys()].map((k) => k.split("[")[0]).join(", ")})`);
+    const words = texts(r.tree).join("\n");
+    for (const w of shows) assert.ok(words.includes(w), `the window shows "${w}"`);
     assert.deepStrictEqual(faked(props, r.values), r.tree);
   });
 }
