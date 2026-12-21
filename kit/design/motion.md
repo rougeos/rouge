@@ -175,6 +175,7 @@ What it cannot run today, and where it would go:
 | **A delay or a stagger** | the column's content "slightly behind the moving edge" (T225, today a timer in the page); list rows one after another | the protocol and the style resolvers (`delay-*` is an error today) |
 | **Knowing that reduced motion is on** | an app that draws its own motion (a scene, a page that steps a value) cannot honor it; nor can a test | the core's environment, as the appearance is |
 | **Purpose classes** | so that a developer writes `motion-move`, not numbers | `packages/style/utilities.css` and both resolvers (section 6) |
+| **A fault, found by this work's check:** an `instantly` commit that changes nothing leaves the next commit instant too, so the next motion jumps | any page or app that steps a value itself (the windows page, this one) can lose its next motion | `packages/react/src/reconciler.ts`: `flush` returns before it clears `pendingAnimate` when there are no ops; clearing it there is the fix (not made here) |
 | **A duration by distance** | the references scale durations with travel | not needed for springs: a spring's time does not depend on the distance, and its speed does |
 
 ## 5. The proposal

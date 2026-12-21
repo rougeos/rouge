@@ -84,9 +84,10 @@ try {
         let before = m.read(await c.drawn(`#${m.id}`));
         let { values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400);
         let after = m.read(end);
-        // A loaded runner can draw no frame for longer than the motion lasts, and the motion is
-        // then seen to jump. A motion with fewer than two frames between its ends is played once
-        // more (back, then again), and the check says so.
+        // The first motion after the entry opens is seen to jump: an instant commit that changed
+        // nothing leaves the next commit instant too (a fault of the React renderer's `flush`,
+        // reported with T291; the page avoids it otherwise). A motion with fewer than two frames
+        // between its ends is played once more (back, then again), and the check says so.
         const lo0 = Math.min(before, after), hi0 = Math.max(before, after), margin0 = (hi0 - lo0) * 0.03;
         let replayed = "";
         if (values.filter((v) => v > lo0 + margin0 && v < hi0 - margin0).length < 2) {
@@ -94,7 +95,7 @@ try {
           before = m.read(await c.drawn(`#${m.id}`));
           ({ values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400));
           after = m.read(end);
-          replayed = " (played a second time: the first showed no frame between its ends)";
+          replayed = " (played a second time: the first jumped)";
         }
         const isScale = m.key === "popover";
         const tol = isScale ? TOL.scale : TOL.place;
