@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:06Z
+updated: 2026-12-21T16:13Z
 ---
 
 ## Goal
@@ -64,3 +64,8 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - With the option the switch draws 2 frames instead of 3: the frame of boxes and the later relayout are gone.
   - Font files really do leave the page cache between starts: reading them takes 36.7 ms after eviction against 3.2 ms warm.
   - Now on the remote machine: the check's own rate (60 starts without the option, 60 with it), then 30 starts for each cost configuration (remote 20261261-160608-211d).
+- 2026-12-21T16:13Z 1, the check's own rate, measured on the remote machine (20261221-160608-211d; an earlier entry misprints this id):
+  - Without the renderer's option: 51 of 60 fresh starts showed a frame of boxes (85%), for Hebrew and Arabic alike, each at the second frame, about 15 ms after the press.
+  - With the option: 0 of 60.
+  - So the part runs 12 starts, about 40 s. Without the fix, all 12 pass with a probability of about 0.15^12, at the rate measured here.
+  - The canvas alone (Fade truncation, 3 of 60 starts) was a weaker trigger than this small test app on two loaded cores.

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:51Z
+updated: 2026-12-21T16:10Z
 ---
 
 ## Goal
@@ -60,3 +60,17 @@ What the outside review of the display scale work (T292) left, and what the owne
   - Not landed yet: the compositor is reachable by any local program, so the change is with both outside readers first (started 15:47Z from an empty folder outside the repository, the diff alone with the project's names and task ids stripped; the first lines of both read: no instructions file loaded).
 - 2026-12-21T15:51Z Both outside readings are back (the texts are kept under the gitignored build/t352/; the scratch folder they ran in is emptied). The first gave ten faults of correctness and declined the part about inputs that crash. The second found no way for a client to panic the compositor in the change, two unchecked i32 sums that depend on bounds set elsewhere, and confirmed the first's main faults independently (the repaint element does not force a redraw behind opaque windows nor on two changes running; the viewport's source is ignored; a piece that straddles the origin is stretched by a pixel; the backdrop one row short; cursor surfaces told the wrong scale), adding three: popups are not counted in the filter choice, a subsurface's far edge is rounded by Smithay's own rule, and the repaint rectangle ignores a rotated output.
   - Rulings sent to the agent for each; each one taken gets its check first, seen to fail.
+- 2026-12-21T16:10Z The two outside readings of the follow-up: checks written first (a new step, scale_follow_review, and three unit tests). Run before the fixes, on both renderers:
+  - Failed, as the faults say:
+  - 1, the filter changing on frames running: the still window left smoothed in the third frame.
+  - 2, behind an opaque fullscreen window: not redrawn smoothed.
+  - 3, a viewport's 60x60 source shown at 100x100: chosen sharp. 8, 100 shown at 101: sharp.
+  - 4: a hidden client cursor decided the frame (ours over the background), and the shrink way's picture (composed at 3 for 2.5).
+  - 9: a cursor surface told 240 in the shrink way at 1.5.
+  - 6: a popup on its window's right edge a pixel off it at 1.25 (gles and pixman).
+  - 7 and A: the unit tests (a piece across the origin one pixel long; sums at the numbers' ends panic).
+  - Held, kept as guards:
+  - B: popups are counted. Smithay's Window::with_surfaces at our pin walks them.
+  - 5: the backdrop reaches the last row and column at 1366x768 at 1.25 and 1440x900 at 1.75. The output's size in points is rounded up (615 and 515 points), so the window's rule cannot fall short. Not changed.
+  - The probe first had to attach a buffer with each change of scale or view: the renderer reads them from a commit that attaches one. The first form of the checks did not see the faults for that reason.
+  - Fixes committed; the run is under way.
