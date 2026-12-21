@@ -1,0 +1,41 @@
+---
+id: T329
+title: Compositor: windows on the image have no shadow (the painter's piece is refused, and the fallback draws nothing)
+status: in-progress
+owner: t253-shell-pieces
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T10:53Z
+---
+
+## Goal
+
+Seen in the first pictures of the play set on the image (2026-12-21): no window has a shadow. The compositor's log has one 'could not paint' line: it refused the painter's shadow piece, whose reach (104, the design's shadow token for a window) is over the compositor's own limit for a shadow's reach (48).
+
+Two faults: the limit and the design disagree, and nothing caught it before an image did (the painter's check runs against the compositor in the workflow and passed); and on a refusal the compositor is meant to draw its own plain shadow, and the picture shows none.
+
+Windows on the image have the design's shadow, and a refused piece still leaves a shadow.
+
+## Done when
+
+- [ ] The cause of each fault stated: why the limit is 48 and what the design's shadows need at scale 1 and 2, active and inactive; why the fallback drew nothing
+- [ ] The fix, with the memory a shadow piece costs at the new limit stated
+- [ ] A check that fails on today's main: the real painter's pieces for the real design tokens are accepted by the compositor's real limits (not a stand-in's), and a refused piece leaves the fallback shadow
+- [ ] Seen in a picture from the image
+
+## Log
+
+- 2026-12-21T10:34Z started
+- 2026-12-21T10:46Z Causes found.
+  - The limit: the compositor asks each window's shadow piece with room for a reach of 48 points (frames.rs, SHADOW_REACH_MAX, set in T120 before the design's tokens were sized against macOS's in T155). The design's active window shadow in light is 0 24px 80px, a reach of 104 points; kit's painter refuses a reach larger than the picture's corner (58 points at our radius 10), so the piece was answered failed (badNumbers) and the compositor logged 'could not paint'. Dark reaches 59, inactive 22 (light) and 24 (dark): only the active light one was over.
+  - The fallback: there was none for a shadow. By design since T120 the fallback was square corners and no shadow (frames.rs header, README), so a refused shadow left nothing; nothing was broken in the fallback, it did not exist.
+  - Why no check caught it: kit's painter check asked the shadow at a size copied by hand from the compositor (48 in painter.py's app_shadow) and expected the refusal ('refused on our side until the compositor's reach is raised'); the compositor's own suite uses a test painter reaching 24. Neither asked the real painter at the real compositor's own size.
+- 2026-12-21T10:46Z Checks first, seen failing on main (compositor suite, new step shadow_reach, pixman, 6 of 6 failed): at 1x and 2x, the design's reach of 104 accepted and drawn all the way; a refused shadow still leaves one; no painter still leaves one.
+  - kit's painter check (painter.py): shadows-accepted asks the real painter for every window shadow (light and dark, active and inactive, radius 10 and 18) through a new control command, test_shadow, which asks exactly as a frame does (frames::shadow_key), so no size is copied into the check. On main that command does not exist and the check fails; the real refusal on main is the badNumbers line its old check expected.
+- 2026-12-21T10:46Z The fix (local, passing on pixman; full suites running).
+  - SHADOW_REACH_MAX 48 to 104, the design's largest (said where it is defined).
+  - The shadow piece's bound from it: 545 pixels a side, the largest radius (32) at scale 2. A larger radius at a larger scale has no piece and gets the shadow made in code.
+  - Memory, one shadow piece: radius 10 at 1x 205 KiB (was 53), at 2x 816 KiB (was 212); radius 18 at 2x 934 KiB; the bound 1160 KiB. Each framed window keeps its own slices of it, about as large (the real painter's corner is the whole picture): about 0.8 MiB a window at 2x, was 0.2.
+  - The store's worst case: 117 MiB (was 104): two sets of 48 pieces at the shadow's bound, and a spinner sheet each. A desktop uses a few MiB.
+  - The shadow made in code: 16 points deep, black at 28% at the edge active (14% inactive), fading out; drawn whenever there is no piece (none yet, no painter, refused).
+- 2026-12-21T10:53Z From the framework agent, a correction: no shadow and square corners IS the compositor's documented fallback for a refused piece (the header of frames.rs), so the fallback is not broken. The one fault is the refusal: the compositor asks for a corner of 48 + radius = 58 pt (its limit for a shadow's reach is 48) and the painter answers with the design tokens' reach, 104 pt.

@@ -397,6 +397,9 @@ export const PROPS = {
     return r(a === "x" ? { bounce_x: true } : a === "y" ? { bounce_y: true } : { bounce_x: true, bounce_y: true });
   },
   "--ui-bar-corners": (v) => r({ bar_corners: v.trim() !== "none" }),
+  // A text cut to one line that fades at its end (utilities.css, truncate-fade).
+  "--ui-truncate": (v) => (v.trim() === "fade" ? r({ truncate: "fade" }) : no(`truncate ${v.trim()}`)),
+  "--ui-truncate-fade": spacing("truncate_fade"),
   // The edge fade of a scrolling element (utilities.css, scroll-fade-*).
   "--ui-fade": (v) => r({ fade: v.trim() !== "none" }),
   "--ui-fade-s": spacing("fade_s"), "--ui-fade-e": spacing("fade_e"),

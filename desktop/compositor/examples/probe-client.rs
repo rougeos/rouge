@@ -65,6 +65,9 @@
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
+//!   order                                        "order E1 E2 ...": the press, release, keyboard enter and
+//!                                                leave, and activated changes since the last `order`, in
+//!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
 //!   configures                                   "configures N": the toplevel's configures seen in all
@@ -213,6 +216,20 @@ struct State {
     /// takes it (`toplevel ... bounds`).
     bounds: Option<(i32, i32)>,
     use_bounds: bool,
+    /// The order of the events that tell an app about a press and its
+    /// window's activation (`order`): kenter, kleave, press, release,
+    /// active, inactive (the toplevel's activated state changing). At most
+    /// 64 kept.
+    order: Vec<&'static str>,
+    activated: bool,
+}
+
+impl State {
+    fn note(&mut self, what: &'static str) {
+        if self.order.len() < 64 {
+            self.order.push(what);
+        }
+    }
 }
 
 struct Win {
@@ -400,6 +417,12 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["order"] => {
+                // What came since the last `order`, in the order it came.
+                cx.dispatch_for(Duration::from_millis(50));
+                let o = std::mem::take(&mut cx.state.order);
+                format!("order {}", if o.is_empty() { "-".to_string() } else { o.join(" ") })
             }
             ["configures"] => {
                 cx.dispatch_for(Duration::from_millis(50));
@@ -1131,9 +1154,13 @@ impl Dispatch<WlKeyboard, ()> for State {
             }
             wl_keyboard::Event::Enter { surface, .. } => {
                 st.kb_enters += 1;
+                st.note("kenter");
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
             }
-            wl_keyboard::Event::Leave { .. } => st.kb_on = None,
+            wl_keyboard::Event::Leave { .. } => {
+                st.kb_on = None;
+                st.note("kleave");
+            }
             _ => {}
         }
     }
@@ -1154,7 +1181,9 @@ impl Dispatch<WlPointer, ()> for State {
                 st.buttons += 1;
                 if state == WEnum::Value(wl_pointer::ButtonState::Pressed) {
                     st.input_serial = serial;
+                    st.note("press");
                 } else {
+                    st.note("release");
                     st.release_serial = serial;
                 }
             }
@@ -1227,8 +1256,12 @@ impl Dispatch<XdgToplevel, ()> for State {
             xdg_toplevel::Event::Configure { width, height, states } => {
                 st.size = (width, height);
                 let has = |v: u32| states.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == v);
-                // xdg_toplevel.state: maximized 1, fullscreen 2.
+                // xdg_toplevel.state: maximized 1, fullscreen 2, activated 4.
                 st.last_states = (has(1), has(2));
+                if has(4) != st.activated {
+                    st.activated = has(4);
+                    st.note(if has(4) { "active" } else { "inactive" });
+                }
             }
             xdg_toplevel::Event::Close => st.closes += 1,
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),

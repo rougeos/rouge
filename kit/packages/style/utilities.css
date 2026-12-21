@@ -114,6 +114,14 @@
 @utility scroll-fade-inset-s-* { --ui-fade: on; --ui-fade-inset-s: calc(var(--spacing) * --value(number)); --ui-fade-inset-s: --value([length]); }
 @utility scroll-fade-inset-e-* { --ui-fade: on; --ui-fade-inset-e: calc(var(--spacing) * --value(number)); --ui-fade-inset-e: --value([length]); }
 
+/* A text cut to one line that fades out over its last stretch where it is cut, in place of an
+   ellipsis (packages/style/README.md, "Fade truncation"); a text that fits does not fade. The fade
+   is at the end of the text's own direction: the left of a Hebrew or Arabic line.
+   truncate-fade-N or -[24px] sets its length (spacing values; 1.5 times the text's size without).
+   truncate and text-ellipsis after it bring the ellipsis back, text-clip turns both off. */
+@utility truncate-fade { --ui-truncate: fade; }
+@utility truncate-fade-* { --ui-truncate: fade; --ui-truncate-fade: calc(var(--spacing) * --value(number)); --ui-truncate-fade: --value([length]); }
+
 /* A scrolling element whose content fits still stretches under a drag and springs back, as at
    the end of one that scrolls (UIKit's alwaysBounceVertical and alwaysBounceHorizontal): on
    the vertical axis, the horizontal, or both. Off by default. */

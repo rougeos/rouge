@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:57Z
+updated: 2026-12-21T10:35Z
 ---
 
 ## Goal
@@ -131,3 +131,35 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T09:57Z Followed the install guide (os/docs/install.md) in an aarch64 VM, from the release's download: it works end to end.
   - The download took 66 s and its checksum matched. rouge-install finished in 116 s. After the first start, rouge-session start dev shows ours with the background.
   - Four unclear places were sent to the OS coordinator: no VM command in section 8; whether --ssh-key may be omitted; the Release's notes and digest changing while its date stays; and install.md not saying how to start the desktop.
+- 2026-12-21T09:59Z From the base system's coordinator, 2026-12-21T09:59Z: the installed lab PC took main's next image (d3345665, with the background piece) by an upgrade in 4 s and a restart. There 'rouge-session start dev' shows our background on the RTX 5080: the compositor started the framework's background piece by itself (the React layer and the native module), ready in 457 ms, the gradient across the whole 2560x1440 screen with the pointer. It read the picture through the KVM. So the framework's first frame on real hardware and an Nvidia card is seen, by the base system's coordinator, not by this session (the lab machine is not ours to touch).
+- 2026-12-21T10:28Z First run of base/kit-play (50766574972, 76.7 min): both image jobs green, accounts, updates and the other integrity groups green. Two failures, both mine, now fixed in cfa11d38 (run 50780190681):
+  - lint: os/tools/service-check wants every rouge-* unit's name reserved in os/files/services/users; rouge-dev-apps added.
+  - G7: its pattern missed the compositor's 'painter: switched to set `rouge-1`' (backticks). Every other G7 check passed: Tasks and the demo opened by themselves, the strip and the painter ours' children, Files, Messages and GTK's dialog from the opener, a failing opener leaving the session up.
+  - The pictures G7-play.png and G7-opened.png show our apps with only their own toolbar and no compositor bar, and zenity framed by the painter.
+  - One painter refusal in the journal (a shadow's corner 58 with reach 104, badNumbers) went to the painter agent.
+- 2026-12-21T10:32Z The coordinator's reading of G7-opened.png (run 50766574972), answered:
+  - Tasks and the demo carry the compositor's frame (the painter's bar, title centered, controls gray). Cause: the play list started them with the title bar shown, the default; Files and Messages had --title-bar hidden. Tasks is made for a window without its title bar (TasksView is WindowFrame's isAppWindow; its own dev/open passes --title-bar hidden --size 1100x720), so its line in apps.list now carries those two options (local, pushed after run 50780190681 ends).
+  - The demo has no bar of its own (the conformance suite's app: tabs, no WindowFrame), so with its title bar hidden it would have no controls and nothing to move it by. It keeps the compositor's frame, like zenity; the coordinator rules whether it stays in the set.
+  - No shadow under any window: the painter's refusal (corner 58, reach 104) is the painter app's (it takes its reach from the shadow token, the compositor allows 48); the painter agent has passed it to the kit coordinator as a T258 follow-up. Not fixed at main's head: paint.tsx is unchanged there.
+  - Messages under the strip: at 54089050 a new window is centered in the usable area plus 32 points a step and never clamped; main's compositor source (b260992b, T120) fits a window too big and clamps it inside the area. But main's rouge/compositor.bst is still at 54089050, so only a move of that element to bac858f4 or later brings it.
+  - The strip is meant in the chrome tone (bg-chrome, ordinary buttons), so light beside light apps; it draws dark, so the appearance does not reach the shell surface as it reaches a window. Not yet traced further than the view's cx.system_dark().
+- 2026-12-21T10:32Z What can be run locally before a base push, and now is:
+  - os/tools/service-check users ROOT on a scratch root holding the play unit and its link (with a one-line etc/passwd and group): passes now; on the tree before cfa11d38 it names rouge-dev-apps.service as not covered by the reserved list, the first run's lint failure.
+  - A check's grep pattern against the producer's own format string: the compositor writes painter: switched to set with the name in backticks (desktop/compositor/src/painter.rs at 54089050); G7's pattern now matches it. The saved artifacts do not hold that journal line, so the source is the reference.
+  - The length of each workflow run block that holds expressions, dedented, against GitHub's 21,000: the refused version measures 21,208 (GitHub said 21,207); the lint step is 20,060 now, 940 to spare.
+  - integrity.py parsed with Python's ast.
+- 2026-12-21T10:34Z The coordinator opened G7-opened.png (first run) and ruled on what it shows:
+  - Tasks and Demo carried the compositor's bar because the play list started them with the title bar shown; Tasks now starts without it, as Files and Messages do. The demo keeps the compositor's frame: it has no controls of its own, and it shows one of our apps framed.
+  - No shadows: T329 (the painter's reach against the compositor's limit; the fallback drawing nothing).
+  - Messages under the strip: fixed in main's compositor since the image's pin; reaches the image when the compositor's element moves.
+  - The strip dark: T330 (the appearance does not reach shell surfaces).
+  - The pin: after the run in progress ends (it is not cancelled: a cancelled base run can leave an empty cache entry), the branch moves the compositor's and painter's pins to main's head, with the shadow fix if it has landed by then, in one push with the list's fix.
+- 2026-12-21T10:34Z Rulings of the kit coordinator (#539), in short:
+  - The demo stays in the set, framed by the compositor; Tasks without its bar (42516b57).
+  - Shadows are T329 (the compositor agent); the dark strip is T330 (the shell surfaces' owner).
+  - No push while run 50780190681 is in progress. When it is green, one push: 42516b57, the compositor and the painter at main's head (the kit pin with them), and G7 checks for what that pin makes checkable (a too-tall window fitted above the strip; a shadow once T329 is in).
+  - Then, by hand in the VM, the first click with a GTK window and one of ours.
+  - Found: neither Cargo input set moved since the pins, so only the git refs move; the commit to pin is asked of the kit coordinator.
+- 2026-12-21T10:35Z G7's new check written (local commit, not pushed): a Messages window asking 980x1400 on the 1280x800 screen must be listed within 60 s shorter than 1400, its top at 0 or below it and its bottom at or above the strip's top line, read from G7-play.png; picture G7-fitted.
+  - The strip's top read by the same scan on the saved G7-play.png and G7-opened.png: row 767 of 800 (strip 38,38,38, its line 60,60,60).
+  - On G7-opened.png Messages reaches row 800, so at 54089050 this check fails; it is meant for the compositor at main's head.

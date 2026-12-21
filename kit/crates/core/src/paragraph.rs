@@ -353,7 +353,7 @@ pub fn refused(st: &Style) -> Vec<&'static str> {
     f(st.motion.is_some() || st.enter.is_some() || st.exit.is_some() || st.child_exit.is_some() || st.blur_fade.is_some() || st.blur_trail.is_some() || st.loop_.is_some() || st.presence.is_some(), "motion");
     f(st.lh.is_some() || st.lhr.is_some(), "a line height (the paragraph's)");
     f(st.align.is_some(), "an alignment (the paragraph's)");
-    f(st.truncate.is_some() || st.lines.is_some() || st.wrap_text.is_some(), "truncation or wrapping (the paragraph's)");
+    f(st.truncate.is_some() || st.truncate_fade.is_some() || st.lines.is_some() || st.wrap_text.is_some(), "truncation or wrapping (the paragraph's)");
     f(st.select.is_some(), "selection (the paragraph's)");
     out
 }

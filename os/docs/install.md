@@ -34,7 +34,7 @@ Which key signs what (D189). The x86_64 image is the hardware lab's image under 
 
 ## 4. Make the stick
 
-1. Download the installer disk and its `.sha256` file (section 1; for x86_64, `curl -LO https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-x86_64.raw.zst` and the same with `.sha256`), and check it: `sha256sum -c rouge-dev-x86_64.raw.zst.sha256` (macOS: `shasum -a 256 -c`). Stop if it does not say OK.
+1. Download the installer disk and its `.sha256` file (the list at the top of this page; for x86_64, `curl -LO https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-x86_64.raw.zst` and the same with `.sha256`), and check it: `sha256sum -c rouge-dev-x86_64.raw.zst.sha256` (macOS: `shasum -a 256 -c`). Stop if it does not say OK.
 2. Find the stick. Plug it in, then list the disks: Linux `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,RM,MOUNTPOINTS`, macOS `diskutil list external`. The stick is the one of its size and model that appeared when you plugged it in (`TRAN` usb, `RM` 1); if in doubt, unplug it, list again, and see which one went away. Set a variable to its name, by its persistent name where there is one, and nothing else on the line:
    - Linux: `STICK=/dev/disk/by-id/usb-...` (the full name, from `ls -l /dev/disk/by-id/`), or `STICK=/dev/sdX` with the letter you found.
    - macOS: `STICK=diskN` with the number you found.
@@ -43,9 +43,11 @@ Which key signs what (D189). The x86_64 image is the hardware lab's image under 
    - macOS: `diskutil info "$STICK" | grep -E 'Device Location|Removable Media'` must say External and Removable; then `diskutil unmountDisk "$STICK"`.
 4. Write the image, checking that both steps succeed:
    - Linux (bash): `set -o pipefail; zstd -d -c rouge-dev-x86_64.raw.zst | sudo dd of="$STICK" bs=4M conv=fsync,nocreat status=progress`. `conv=nocreat` makes `dd` fail instead of creating a file when the name is not there; with `pipefail` the pipeline's status is that of both commands.
-   - macOS: `zstd -d rouge-dev-x86_64.raw.zst -o rouge-dev.raw`, then `[ -c "/dev/r$STICK" ] && sudo dd if=rouge-dev.raw of="/dev/r$STICK" bs=4m`, then `sync` and `diskutil eject "$STICK"`.
+   - macOS: `zstd -d rouge-dev-x86_64.raw.zst -o rouge-dev.raw`, then `[ -c "/dev/r$STICK" ] && sudo dd if=rouge-dev.raw of="/dev/r$STICK" bs=4m`, then `sync`. Do not eject it yet if you want a key on it (step 5); otherwise `diskutil eject "$STICK"`.
    - Windows: decompress it, then use a disk writer that writes a raw image to a whole disk.
 5. Put your SSH public key on the stick's ESP (its first partition, label `EFI-SYSTEM`) at `loader/credentials/rouge.dev.authorized_keys.cred`, one key a line. This is the simple way to have a key on the stick: the stick's system then accepts it over SSH, and the same file is what you give to `--ssh-key` in section 6. You can leave it out and use only the console, where root is logged in; section 6 says what the installed machine is then.
+   - Linux: `sudo mount "${STICK}1" /mnt` (`${STICK}p1` for a name that ends in a digit), `sudo mkdir -p /mnt/loader/credentials`, `sudo cp ~/.ssh/id_ed25519.pub /mnt/loader/credentials/rouge.dev.authorized_keys.cred`, `sudo umount /mnt`.
+   - macOS: the partition is not mounted by itself. `diskutil mount "${STICK}s1"`, `mkdir -p /Volumes/EFI-SYSTEM/loader/credentials`, `cp ~/.ssh/id_ed25519.pub /Volumes/EFI-SYSTEM/loader/credentials/rouge.dev.authorized_keys.cred`, then `diskutil eject "$STICK"`. These macOS commands were not run by us on a stick; on the disk file itself (for the VM of section 8), `hdiutil attach -imagekey diskimage-class=CRawDiskImage rouge-dev.raw` mounts the same partition, and that was run.
 
 ## 5. Start from the stick
 
@@ -67,7 +69,7 @@ rouge-install --follow ghcr.io/rougeos/rouge-dev:latest --ssh-key /root/my-key.p
 
 About the key file: on the stick's system the file from section 4, step 5 is at `/boot/loader/credentials/rouge.dev.authorized_keys.cred`; copy it (`cp /boot/loader/credentials/rouge.dev.authorized_keys.cred /root/my-key.pub`) and give the copy. `--ssh-key` may be left out. The installed machine then has no key: nothing can reach it over SSH, the account `dev` is not made (it is made only on a machine given a key, [dev-image.md](dev-image.md)), and you have root on its console and nothing else. A key can be added later, in the same file on the installed disk's ESP.
 
-- `--follow NAME`: the image the installed machine updates from: `ghcr.io/rougeos/rouge-dev:latest`, the same name on both architectures (section 1). The lab's machines follow `ghcr.io/rougeos/rouge-lab:lab`, the x86_64 half of the same images.
+- `--follow NAME`: the image the installed machine updates from: `ghcr.io/rougeos/rouge-dev:latest`, the same name on both architectures (the list at the top of this page). The lab's machines follow `ghcr.io/rougeos/rouge-lab:lab`, the x86_64 half of the same images.
 - Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`). Before anything is written, the name is resolved once to one digest (the image for this machine's architecture), and that image is checked to be a bootc image for this architecture; the digest is shown at the question, and the image is then copied by that digest, not by its name. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
 - `--ssh-key FILE`: a file of public keys, one a line (`type key [comment]`); give `--ssh-key` again for each further file. Each file must be a regular file of at most 64 KiB (a larger one is refused, never cut) and UTF-8 text, and each line a whole key whose type is the word before it; a line with options, a private key, or a key cut short is refused. They are read once, before the question, and written to the new disk's ESP: the installed machine's root accepts them over SSH, and the account `dev` is made and signed in at its first start ([dev-image.md](dev-image.md)). Copy your public key to the stick first (for example with `scp`).
 - `--proxy URL`: an HTTP proxy for the registry (`http://host:port`). Nothing is taken from the environment: the programs it runs get a fixed `PATH` and nothing else of yours.
@@ -164,7 +166,7 @@ qemu-system-aarch64 -accel hvf -machine virt -cpu host -smp 4 -m 4096 \
 
 `latest` moves only after a run of `main` in which every job passed: both images built and linted, the integrity, update and account tests, the lab's image, both installer disks made, and the aarch64 disk started (os/tools/lab-tag, profile `dev`). It never moves back to an older commit. The integrity, update and account tests boot x86_64 only. For aarch64 they are the lint and the initramfs checks, and one start of the downloaded installer disk under QEMU (job `dev start (aarch64)`, `os/tests/dev-start.py`): it must reach the automatic root login within 15 minutes (the arm64 runner has no KVM: emulated, it takes about 2.5 minutes), `bootc status` must succeed and show the image of `rouge-dev:latest` with the digest that was pushed, nothing staged and no rollback. The system's state after that start is reported, not judged. The x86_64 images are tested sealed with throwaway keys and published sealed with the lab's key; the aarch64 one tested at its start is the one published.
 
-Keeping the downloads: a Release file must be under 2 GiB, the job that makes the disks fails at 1.9 GiB, and past that limit the disks move to other hosting (D189, Q177).
+Keeping the downloads: a Release file must be under 2 GiB, the job that makes the disks fails at 1.9 GiB (2.04 GB), and past that limit the disks move to other hosting (D189, Q177). On 2026-12-21 the aarch64 disk was 1.87 GB (1.745 GiB), about 165 MB under that limit.
 
 ## How it is tested
 

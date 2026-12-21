@@ -217,6 +217,12 @@ Sending to the subnet's directed broadcast failed on the Mac ("No route to host"
 
 This is the first test of an update that changes the kernel (spec 08 section 10). It needed nothing special: the UKI carries the kernel, and bootc installs the new UKI like any other file.
 
+### Versions (D194, decided by the owner on 2026-12-21; not built yet, T325)
+
+A published build is numbered `1.<UTC date as YYYYMMDD>.<N>` (for example `1.20261221.482`), the scheme of the owner's reference app: the constant 1, the UTC date at which the build workflow's run started, and that workflow's run number. One workflow publishes every channel, so the numbers form one rising sequence and two channels never share a version. Versions are ordered by date, then by N.
+
+The version is carried by the image's version label (which the updater shows for what runs and what is staged), by a registry tag beside the tag per commit, and by the Release's title and notes. It is not written into the image's files: a date and a run number there would make two builds of one commit differ, against the goal of identical images, and would change the digest the signed kernel image checks.
+
 ## 7. Hardware: what works with our image
 
 Observed on our kernel (7.3.8) and the TEST image, Secure Boot off unless noted. Raw records: `lab/inventory.sh` output under `build/lab/results/` (not tracked).

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:49Z
+updated: 2026-12-21T10:44Z
 ---
 
 ## Goal
@@ -122,3 +122,8 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T09:40Z dc6af8c2's desktop run 50765731606 failed once on one GLES check of main's stuck step (S1, pass 2 fault 1): the popup was refused at its creation ('ok done 1'), before its client was made stuck. The same tree passed that step 3 of 3 on the remote machine (GLES), and the re-run of the failed job (attempt 2) passed. Read as intermittent in that check, not in this branch; the compositor's log does not reach the CI output, so the refusal's reason was not seen.
   - Then the coordinator asked for main at 2f9b9209 or later (T303): merged a06b80c6 (7b313021). Conflicts: decoration_changed (main's new shape kept: it returns whether a configure went, and fits modes of windows not yet shown; the untouched window's re-place fitted inside it) and the check's step list (both kept).
 - 2026-12-21T09:49Z Merged tree 7b313021 (main a06b80c6 with this branch) on the remote machine: build, 18 unit tests, clippy -D warnings, the whole headless check 1045 passes, 0 failures on both renderers. Pushed 7b313021.
+- 2026-12-21T10:24Z 7b313021's desktop run 50773801342 failed on the same GLES check (S1, pass 2 fault 1, the popup refused at creation): twice in three CI runs of this branch, so it is not ignored.
+  - Cause read from the code: the check gives a click through the control socket, then at once asks the probe for a popup grab on its last serial. The control answer is written while the compositor handles the request, but the click's events reach the client only at its next flush, so a probe on a loaded runner can take an older serial, and the compositor rightly refuses the grab.
+  - Fix in the probe (6a0b0542): a roundtrip before a popup grab takes its serial. Not reproduced on the remote machine, so the fix is shown only by the CI runs that follow.
+  - Merged main c1751eff (bac858f4, the first click) as 9204b421: the step list conflicted; the probe then had two 'order' commands (clippy: unreachable pattern, and my order check failed), so mine is now 'scale-order'.
+- 2026-12-21T10:44Z 6a0b0542 (main c1751eff merged, with the probe fixes) on the remote machine: 18 unit tests, clippy -D warnings, the whole headless check 1065 passes, 0 failures on both renderers; the stuck and popup grab steps 3 more times on GLES, all passing. Pushed 6a0b0542.
