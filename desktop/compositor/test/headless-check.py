@@ -3980,7 +3980,10 @@ def scales(renderer, target, work):
             scene(ctl, cenv, probes, sh)
             corner(ctl, scale)
             fresh[scale] = settled(ctl, scale)
-            check(fresh[scale] is not None, f"{name}: a fresh start at {scale} shows its scene with the frame's pieces at {scale} (live change, fresh {scale})")
+            ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
+            r = pic(ctl)
+            seen = [(w["id"], w["x"], w["y"], w["width"], w.get("decorated"), pixel(r, int((w["x"] + 100) * scale), int(w["y"] * scale) - 1) if r else None) for w in ws]
+            check(fresh[scale] is not None, f"{name}: a fresh start at {scale} shows its scene with the frame's pieces at {scale}: {seen} (live change, fresh {scale})")
         finally:
             finish(comp, log, probes)
 
