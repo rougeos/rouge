@@ -191,6 +191,10 @@ pub struct Style {
     pub child_exit: Option<Transition>,
     /// How much the element blurs as it fades in or out ([`BlurFade`]), in all three above.
     pub blur_fade: Option<BlurFade>,
+    /// How the blur trails the fade (`blur-trail-*`): the blur is the full radius × (1 − the
+    /// fade's progress)^this, so the element has mostly faded before it blurs wide; 1 follows the
+    /// fade in a straight line. [`crate::theme::BLUR_TRAIL`] when absent.
+    pub blur_trail: Option<f32>,
     #[serde(rename = "loop")]
     pub loop_: Option<Loop>,
     /// Descendants' `hover` states follow this element's hover (Tailwind's `group`).
@@ -263,7 +267,7 @@ impl Style {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular ul align truncate
-            wrap_text lines select caret ph sel motion presence enter exit child_exit blur_fade loop_ group ring_off);
+            wrap_text lines select caret ph sel motion presence enter exit child_exit blur_fade blur_trail loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }

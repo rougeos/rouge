@@ -200,6 +200,7 @@ impl Resolver {
                         "auto" | "none" | "text" => json!(v),
                         _ => json!(f(0, 0.0)),
                     })),
+                    "--ui-blur-trail" => out.push(Set("blur_trail", json!(f(0, 1.0)))),
                     "--ui-loop" => out.push(Set("loop", if parts[0] == "slide" {
                         json!({"k": "slide", "p": f(1, 3.0), "to": [f(2, 0.5), f(3, 0.0)]})
                     } else {

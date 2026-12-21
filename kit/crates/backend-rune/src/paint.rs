@@ -160,6 +160,7 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
                 // By the text's size is made points by the plan (Plan::with_text_size).
                 BlurFade::Points(_) | BlurFade::ByText => e.blur = b.radius(0.0, 0.0),
             }
+            e.blur_trail = p.blur_trail;
         }
     }
     Some(t)

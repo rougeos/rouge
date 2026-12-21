@@ -37,6 +37,11 @@ pub const BIND_SMOOTHING: (f32, f32) = (0.35, 0.0);
 pub const MIN_MOTION_DURATION: f32 = 0.05;
 /// How an element with an `enter` style and no motion of its own appears: the design's dialog
 /// entrance, 150 ms ease-out (kit/design/tokens.md, "Motion").
+/// How a blur fade's blur trails its fade when the style does not say ([`crate::style::Style::blur_trail`]):
+/// the blur is the radius × (1 − progress)², so at half opacity it is a quarter of the radius (a
+/// proposal, T283: the owner, 2026-12-21, "We need it to fade out before the blur is too wide.").
+pub const BLUR_TRAIL: f32 = 2.0;
+
 pub const ENTER_CURVE: Curve = Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] };
 /// How an element with an `exit` style and no motion of its own leaves: 120 ms ease-in.
 pub const EXIT_CURVE: Curve = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
