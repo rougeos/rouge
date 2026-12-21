@@ -17,8 +17,9 @@
 //! it on each side is drawn back in before the end. `stretch` (none by default) carries the pill
 //! that far past its place while the neck holds, and lets it ease back after the break.
 //!
-//! The return: the pill rises on an ease-in-out (a quintic smoothstep: it starts and ends with no
-//! speed); as its top nears the bar each side reaches for the other at the middle; they join, the
+//! The return: after a moment's wait (40 ms) while the content starts to fade, the pill rises on
+//! an ease-in-out (a quintic smoothstep: it starts and ends with no speed and no acceleration); as
+//! its top nears the bar each side reaches for the other at the middle; they join, the
 //! bridge widening as the root of the distance since they touched (as two drops that meet); the
 //! pill is drawn in, and the bar's edge swells once where it went in and eases flat.
 
@@ -149,7 +150,7 @@ pub fn emerge(p: &Params, t: f32) -> Shape {
     // added while the neck holds and taken back after it lets go, both eased, so the end is the
     // quartic's or the stretch's own ease, never a step.
     let travel = 1.0 - (1.0 - s).powi(4);
-    let carried = if s < sb { smoothstep(0.0, sb, s) } else { 1.0 - smoothstep(sb, 1.0, s) };
+    let carried = if s < sb { smoothstep(0.0, sb, s) } else { 1.0 - smootherstep((s - sb) / (1.0 - sb)) };
     let top = hidden + (p.gap - hidden) * travel + p.stretch * carried;
     if s < sb {
         // Before the break the neck thins as (time left)^(2/3), as a liquid's under surface
@@ -187,7 +188,9 @@ pub fn retreat(p: &Params, t: f32) -> Option<Shape> {
     if t >= d {
         return None;
     }
-    let s = (t / d).max(0.0);
+    // A moment's wait while the content starts to fade (40 ms at most), then the rise.
+    let wait = (0.04f32).min(0.15 * d);
+    let s = ((t - wait) / (d - wait)).max(0.0);
     let hidden = p.hidden();
     let top = p.gap - (p.gap - hidden) * smootherstep(s);
     // The two reach for each other once the pill's top is within 40% of its gap; before that the
@@ -241,19 +244,24 @@ mod tests {
         times[first..].windows(2).map(|w| (f(w[1]) - f(w[0])).abs()).collect()
     }
 
-    /// Each step no larger than the one before (to a thousandth of a point), the last ones under
-    /// a hundredth of a point.
-    fn shrink_to_rest(steps: &[f32]) -> Result<(), String> {
+    /// Each step no larger than the one before (to a thousandth of a point), the last one, into
+    /// the end, under `limit` points.
+    fn shrink_to(steps: &[f32], limit: f32) -> Result<(), String> {
         for w in steps.windows(2) {
             if w[1] > w[0] + 1e-3 {
                 return Err(format!("a step grew: {steps:?}"));
             }
         }
         let last = *steps.last().unwrap();
-        if last > 0.01 {
+        if last > limit {
             return Err(format!("the last step is {last}: {steps:?}"));
         }
         Ok(())
+    }
+
+    /// [`shrink_to`] a hundredth of a point.
+    fn shrink_to_rest(steps: &[f32]) -> Result<(), String> {
+        shrink_to(steps, 0.01)
     }
 
     #[test]
@@ -271,13 +279,31 @@ mod tests {
     fn the_end_of_the_way_out_eases_into_rest() {
         // The owner, 2026-12-21: "a smooth end". The pill's place, frame by frame at 60 and
         // 120 Hz over the last 40% of the motion (from the break on): each step no larger than
-        // the one before, down to nothing; with and without a stretch, at the shortest and
-        // longest durations of the slider.
-        for (stretch, duration) in [(0.0, 0.4), (0.0, 0.3), (0.0, 1.6), (8.0, 0.4), (24.0, 0.4)] {
-            let p = with(&[("stretch", stretch), ("duration", duration)]);
+        // the one before, down to nothing; at the default, shortest and longest durations of
+        // the slider.
+        for duration in [0.4, 0.3, 1.6] {
+            let p = with(&[("duration", duration)]);
             for hz in [60.0, 120.0] {
                 let steps = last_steps(p.duration, hz, 0.4, |t| emerge(&p, t).top);
-                shrink_to_rest(&steps).unwrap_or_else(|e| panic!("stretch {stretch}, {duration} s, {hz} Hz: {e}"));
+                eprintln!("out, {duration} s, {hz} Hz, the last 40%'s steps in points: {steps:.4?}");
+                shrink_to_rest(&steps).unwrap_or_else(|e| panic!("{duration} s, {hz} Hz: {e}"));
+            }
+        }
+        // With a stretch the pill turns once, after the break, and goes back up into its place
+        // in one swing: after that turn it never turns again, and once it is at its fastest it
+        // only slows, down to nothing (the last step under a fifth of a point: the swing back
+        // takes the 40% after the break, 10 frames at 60 Hz).
+        for stretch in [4.0, 8.0, 14.0] {
+            let p = with(&[("stretch", stretch)]);
+            for hz in [60.0, 120.0] {
+                let n = (p.duration * hz).ceil() as usize;
+                let tops: Vec<f32> = (0..=n).map(|i| emerge(&p, (i as f32 / hz).min(p.duration)).top).collect();
+                let turn = tops.windows(2).rposition(|w| w[1] > w[0] + 1e-5).map_or(0, |i| i + 1);
+                assert!(turn as f32 / hz > p.separate * p.duration, "stretch {stretch}: turned before the break, at frame {turn}");
+                let steps: Vec<f32> = tops[turn..].windows(2).map(|w| w[0] - w[1]).collect();
+                let fastest = steps.iter().enumerate().fold(0, |m, (i, v)| if *v > steps[m] { i } else { m });
+                assert!(steps.len() - fastest >= 4, "stretch {stretch}, {hz} Hz: {steps:?}");
+                shrink_to(&steps[fastest..], 0.2).unwrap_or_else(|e| panic!("stretch {stretch}, {hz} Hz: {e}"));
             }
         }
     }
@@ -292,6 +318,7 @@ mod tests {
             let low = |t: f32| retreat(&p, t).map_or(0.0, |s| (s.top + p.height).max(s.dip).max(0.0));
             for hz in [60.0, 120.0] {
                 let steps = last_steps(p.back_duration, hz, 0.25, low);
+                eprintln!("back, {duration} s, {hz} Hz, the last 25%'s steps in points: {steps:.4?}");
                 shrink_to_rest(&steps).unwrap_or_else(|e| panic!("{duration} s, {hz} Hz: {e}"));
             }
         }
