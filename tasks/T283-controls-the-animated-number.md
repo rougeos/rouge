@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:06Z
+updated: 2026-12-21T05:12Z
 ---
 
 ## Goal
@@ -50,3 +50,9 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The two list files conflicted with the day's other landings (each branch adds its part to the same line);
   - the coordinator kept both sides' parts and the partition check passes (24 parts in 2 shards, each in one). Main's own run is to be read.
   - Not yet in the owner's canvas: the core changed, so it comes with the Mac rebuild.
+- 2026-12-21T05:03Z Coordinator rendered 'Animated number' from main: the counter, the countdown and the price, each with steady width off and on, and the four proposals to judge listed in the entry.
+  - It is in the owner's canvas (Components / Animated number). The motion itself is for the owner's eye.
+- 2026-12-21T05:12Z Owner, 2026-12-21, after trying the entry: 'Animated number feedback: It should blur fade and not just fade. That will be the case for many animations, so let's make sure we support that. Also, it should also animate the exiting number.'
+  - Two things: a blur that fades with the opacity, as something the framework offers to every animation and not only to this component; and the digit that leaves must be seen to roll out (the owner saw only the entering one move).
+  - Given back to the agent that built the component, on a new branch kit/t283-blur.
+- 2026-12-21T05:12Z Owner feedback (2026-12-21): blur fade, and the exiting number should animate. Started branch kit/t283-blur from main; part 1 first: find why the leaving digit was not seen to animate on macOS.

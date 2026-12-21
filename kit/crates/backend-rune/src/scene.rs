@@ -21,8 +21,9 @@
 //! Scenes: `dust` (scene/dust.wgsl), `liquid` (scene/liquid.rs and liquid.wgsl: drawn in one
 //! pass with transparency, no target of its own) and `gold` (scene/gold.rs, scene/gold.wgsl). A scene may take
 //! the shape of another element (`shape`, its id): that element's instances are marked
-//! ([`SHAPE_MARK`]) so the compositor finds them in the frame, and the gold repaints it alone into
-//! a mask of its own (gold.rs).
+//! ([`SHAPE_MARK`], or `liquid::SHAPE_MARK` for a liquid's pill) so the compositor finds them in
+//! the frame; the gold repaints it alone into a mask of its own (gold.rs), and the liquid moves it
+//! and draws its neck to it (liquid.rs).
 
 mod gold;
 mod liquid;
@@ -170,12 +171,13 @@ fn learn(f: &PaintFrame<'_>) {
 }
 
 /// A scene's plain form, where scenes are not drawn: `dust`, a flat color near its own; `liquid`,
-/// its pill at rest while shown (scene/liquid.rs); `gold`, its ground's color, and its front layer
-/// (over a shape) nothing, so the shape (the clock) is as it always is; another, the flat color.
-/// A sign-in move has no plain form: what moves is the fade of the screen around it.
-fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
+/// nothing when the interface draws its pill (its shape), else its pill at rest while shown
+/// (scene/liquid.rs); `gold`, its ground's color, and its front layer (over a shape) nothing, so
+/// the shape (the clock) is as it always is; another, the flat color. A sign-in move has no plain
+/// form: what moves is the fade of the screen around it.
+fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     match scene {
-        Some("liquid") => liquid::plain(params),
+        Some("liquid") => liquid::plain(params, shape.is_some_and(|k| !k.is_empty())),
         Some("gold") => el().fill(Params::read(Kind::Gold, params).fallback()),
         _ => el().fill(Params::read(Kind::Dust, params).fallback()),
     }
@@ -185,10 +187,13 @@ fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String,
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     if DRAWN.load(std::sync::atomic::Ordering::Relaxed) != 1 {
-        return plain(scene, params);
+        return plain(scene, params, shape);
     }
     if scene == Some("liquid") {
-        return liquid::element(id, params);
+        if shape.is_some_and(|k| !k.is_empty()) {
+            ANY_SHAPE.store(true, Ordering::Relaxed);
+        }
+        return liquid::element(id, params, shape);
     }
     let kind = match scene {
         Some("dust") => Some(Kind::Dust),
@@ -223,9 +228,19 @@ pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections
     e.effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
 }
 
-/// Whether the element with this id is a shape some scene takes (it is then marked).
-pub fn is_shape(key: &str) -> bool {
-    ANY_SHAPE.load(Ordering::Relaxed) && REGISTRY.lock().unwrap().as_ref().is_some_and(|r| r.shape_keys.contains(key))
+/// The mark of the element with this id if it is a shape some scene takes: the gold's
+/// [`SHAPE_MARK`], or a liquid's pill's (`liquid::SHAPE_MARK`); `None` for any other element.
+pub fn shape_mark(key: &str) -> Option<u32> {
+    if !ANY_SHAPE.load(Ordering::Relaxed) {
+        return None;
+    }
+    if REGISTRY.lock().unwrap().as_ref().is_some_and(|r| r.shape_keys.contains(key)) {
+        Some(SHAPE_MARK)
+    } else if liquid::is_shape(key) {
+        Some(liquid::SHAPE_MARK)
+    } else {
+        None
+    }
 }
 
 fn params_of(handle: u32) -> Option<(Params, Option<String>)> {

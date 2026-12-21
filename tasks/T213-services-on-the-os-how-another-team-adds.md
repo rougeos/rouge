@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:36Z
+updated: 2026-12-21T04:55Z
 ---
 
 ## Goal
@@ -226,3 +226,20 @@ With a skeleton service that builds and passes.
   - merge main once it has the U3 fix, then one push;
   - show the user.rs decode test failing on the old code.
 - 2026-12-21T04:36Z user.rs decode test, seen failing first: with the old decode (types only), only_a_whole_reply_is_taken FAILS at the first out-of-format reply (user.rs:75; a mac of "ab"); with the new decode it passes.
+- 2026-12-21T04:40Z Slow stop, proof step (a), on the aarch64 VM (the branch image as it is):
+  - 30 user-manager starts each stopped 0.5 s later: 0 of 30 over 15 s, longest 0.3 s, no unit timed out;
+  - 15 more at each of 0, 0.05, 1 and 2 s after the start: 0 of 60 over 15 s, longest 0.2 s;
+  - mpris-proxy did start and stop in every one of those sessions (82 started, 82 stopped), and bluetoothd was never activated (no /sys/class/bluetooth);
+  - so it does not happen on aarch64 here, and (a) shows 0: per the coordinator, stopped before any drop-in or push; reported.
+- 2026-12-21T04:44Z Merged main 00511e19 locally (1acb1fca): product-absent keeps every line of both sides (6 elements, check passes on oci/image.bst, self-test passes); base.yml took main side cleanly, YAML parses. Not pushed: step (a) showed 0 slow stops on aarch64, so the drop-in waits on the coordinator.
+- 2026-12-21T04:45Z Coordinator: the slow stop could not be reproduced on aarch64 (0 of 90 quick stops over 15 s, longest 0.3 s; that VM has no Bluetooth and bluetoothd never starts), so it is seen on x86_64 CI only, three times. Decided: the drop-in goes in on the journal's evidence, and the x86_64 guest test gets a lasting loop of 30 start-then-stop pairs that prints how many took over 2 s and the longest: with the drop-in a hit shows as about 3 s, which gives the rate and shows the bound. One push, with the merge of main and PE's fix
+- 2026-12-21T04:49Z Slow stop reproduced on aarch64 after all: with the manager stopped at once after its start (no wait), 30 pairs with the drop-in in place gave 2 stops of 3.6 s, and the journal shows both were mpris-proxy.service: State stop-sigterm timed out, killed after 3 s (the bound holding). The same 30 without the drop-in in another run: 0 over 2 s. Running 90 more without it to count 90 s stops. Earlier tries waited 0 to 2 s via a blocking stop and saw none.
+- 2026-12-21T04:49Z Pushed base/services at 9863e1b6:
+  - the merge of main 00511e19;
+  - the mpris-proxy stop drop-in (presets element) and the quick-stops measure in SV10;
+  - the PE fix (8a538d68, T269);
+  - the D183 lines in os/docs/service.md.
+- 2026-12-21T04:55Z Slow stop rate on the aarch64 VM, manager stopped at once after its start:
+  - without the drop-in: 3 of 120 stops took 90.6 s (by run of 30: 0, 2, 0, 1); every other stop 0.6 s at most;
+  - with the drop-in: 2 of 30 hit it and took 3.6 s, both mpris-proxy stop-sigterm timed out and killed;
+  - so about 1 in 40 quick sign-outs on this VM; with a wait of 0.5 s or more before the stop, none in 90.

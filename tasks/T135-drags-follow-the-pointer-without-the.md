@@ -46,14 +46,30 @@ Drags: the two proposals you asked for are written. Four choices, each with my p
 (c) The interface thread alone, the app only told where it ended. A larger exception to the rule that the app's state decides.
 
 (4) App code on the interface thread?
-Finding: JavaScript functions are feasible and cheaper than I feared. While we draw, Node's own engine sits idle under the interface thread and can be called directly: 0.1 to 0.3 microseconds a call, and a runaway function can be stopped in about 5 ms. Measured on Linux arm64 only; macOS and x86_64 not yet.
+
+Finding: JavaScript functions are feasible and cheaper than I feared.
+
+While we draw, Node's own engine sits idle under the interface thread and can be called directly:
+
+0.1 to 0.3 microseconds a call, and a runaway function can be stopped in about 5 ms. Measured on Linux arm64 only;
+
+macOS and x86_64 not yet.
+
 (a) Declared constraints only for now; build JavaScript functions when the first case needs them (likely list or dock reorder), about four weeks then; my pick.
+
 (b) Build JavaScript functions right after the constraints, about four weeks.
+
 (c) A second, embedded engine (QuickJS), five to six weeks.
+
 (d) A restricted subset compiled to an expression tree, about five weeks.
+
 Rust functions come in every case once the Rust interface exists.
 
-The constraints themselves are about two weeks to build. Fourteen cases are written out with them (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others) in kit/docs/proposals/drag-constraints.md; the feasibility study is kit/docs/proposals/interface-thread-code.md.
+The constraints themselves are about two weeks to build.
+
+Fourteen cases are written out with them (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others) in kit/docs/proposals/drag-constraints.md;
+
+the feasibility study is kit/docs/proposals/interface-thread-code.md.
 
 You can answer with four letters, for example: a a a a.
 
@@ -269,7 +285,36 @@ You can answer with four letters, for example: a a a a.
   - a careless function making 2,000 objects a call, worst 2.7 ms, 593 minor collections of the main isolate a minute, longest 2.66 ms.
   - Node's vm timeout as the budget costs 50 us a call median, 8.7 ms worst: not usable per call. A function that never returns under a 5 ms vm timeout is stopped after 7.1 ms median, 17 ms worst.
   - A second part is running: a control with no call (the machine's own pauses) and a budget kept by V8's own TerminateExecution from a watchdog thread.
-- 2026-12-21T04:15Z Spike, second and third parts (remote runs 20261221-040342-80aa, 20261221-040714-2007): a budget kept by V8's own TerminateExecution from a watchdog thread costs nothing per call and stops a function that never returns in 4.7 to 6.0 ms at the median, 7.8 ms worst, with a 4 ms budget, the engine going on afterwards; a control with no call paused up to 0.73 ms on that machine; the snap function's rare 1 to 2.5 ms pauses stayed with V8's optimizing compilers off and are not the collector, so their cause is not established. Spike removed from the branch's head (kept at 9a582750).
-- 2026-12-21T04:15Z Done for review on kit/t135-constraints (head b7d3a7e8, docs only): kit/docs/proposals/drag-constraints.md (an ordered list of declared constraints after Floating UI, e.placed back to the app, fourteen cases, the migration of follow; options A1 to A4), kit/docs/proposals/interface-thread-code.md (our threads, others, five ways with costs, the spike; recommended: declared constraints now, JavaScript functions on the main thread's own engine when a case needs them, about four weeks), and a draft D206 with its rows in decisions/README.md and specs/open-questions.md, a note in spec 13 section 1, a line in the kit plan, and drags.md pointing at D206. D206 was free on origin/main, kit/t289-display-scale and kit/t244 (and every other remote branch).
-- 2026-12-21T04:17Z asked: Drags: the two proposals you asked for are written. Four choices, each with my pick first. (1) How are drag constraints written? (a) An ordered list of small named constraints, the same in Rust; my pick. Example: constraints = [axis('x'), stops(ticks), within('parent')]. The last one wins. (b) A builder chain. (c) Flat props on the element, as Motion does. (2) How does a constraint name another element? (a) By ref, plus the words 'siblings' and 'parent'; my pick. (b) By its test id, as the handle is named today. (c) Both. (3) Who places the dragged element? (a) The app, from the place the constraints gave it, so it stops repeating its limits; my pick. (b) The app, from the raw travel, as today. (c) The interface thread alone, the app only told where it ended. A larger exception to the rule that the app's state decides. (4) App code on the interface thread? Finding: JavaScript functions are feasible and cheaper than I feared. While we draw, Node's own engine sits idle under the interface thread and can be called directly: 0.1 to 0.3 microseconds a call, and a runaway function can be stopped in about 5 ms. Measured on Linux arm64 only; macOS and x86_64 not yet. (a) Declared constraints only for now; build JavaScript functions when the first case needs them (likely list or dock reorder), about four weeks then; my pick. (b) Build JavaScript functions right after the constraints, about four weeks. (c) A second, embedded engine (QuickJS), five to six weeks. (d) A restricted subset compiled to an expression tree, about five weeks. Rust functions come in every case once the Rust interface exists. The constraints themselves are about two weeks to build. Fourteen cases are written out with them (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others) in kit/docs/proposals/drag-constraints.md; the feasibility study is kit/docs/proposals/interface-thread-code.md. You can answer with four letters, for example: a a a a.
+- 2026-12-21T04:15Z Spike, second and third parts (remote runs 20261221-040342-80aa, 20261221-040714-2007):
+  - a budget kept by V8's own TerminateExecution from a watchdog thread costs nothing per call and stops a function that never returns in 4.7 to 6.0 ms at the median, 7.8 ms worst, with a 4 ms budget, the engine going on afterwards;
+  - a control with no call paused up to 0.73 ms on that machine;
+  - the snap function's rare 1 to 2.5 ms pauses stayed with V8's optimizing compilers off and are not the collector, so their cause is not established.
+  - Spike removed from the branch's head (kept at 9a582750).
+- 2026-12-21T04:15Z Done for review on kit/t135-constraints (head b7d3a7e8, docs only):
+  - kit/docs/proposals/drag-constraints.md (an ordered list of declared constraints after Floating UI, e.placed back to the app, fourteen cases, the migration of follow; options A1 to A4), kit/docs/proposals/interface-thread-code.md (our threads, others, five ways with costs, the spike; recommended: declared constraints now, JavaScript functions on the main thread's own engine when a case needs them, about four weeks), and a draft D206 with its rows in decisions/README.md and specs/open-questions.md, a note in spec 13 section 1, a line in the kit plan, and drags.md pointing at D206.
+  - D206 was free on origin/main, kit/t289-display-scale and kit/t244 (and every other remote branch).
+- 2026-12-21T04:17Z asked: Drags: the two proposals you asked for are written. Four choices, each with my pick first.
+  - (1) How are drag constraints written?
+  - (a) An ordered list of small named constraints, the same in Rust; my pick. Example: constraints = [axis('x'), stops(ticks), within('parent')]. The last one wins.
+  - (b) A builder chain.
+  - (c) Flat props on the element, as Motion does.
+  - (2) How does a constraint name another element?
+  - (a) By ref, plus the words 'siblings' and 'parent'; my pick.
+  - (b) By its test id, as the handle is named today.
+  - (c) Both.
+  - (3) Who places the dragged element?
+  - (a) The app, from the place the constraints gave it, so it stops repeating its limits; my pick.
+  - (b) The app, from the raw travel, as today.
+  - (c) The interface thread alone, the app only told where it ended. A larger exception to the rule that the app's state decides.
+  - (4) App code on the interface thread? Finding: JavaScript functions are feasible and cheaper than I feared.
+  - While we draw, Node's own engine sits idle under the interface thread and can be called directly:
+  - 0.1 to 0.3 microseconds a call, and a runaway function can be stopped in about 5 ms. Measured on Linux arm64 only;
+  - macOS and x86_64 not yet.
+  - (a) Declared constraints only for now; build JavaScript functions when the first case needs them (likely list or dock reorder), about four weeks then; my pick.
+  - (b) Build JavaScript functions right after the constraints, about four weeks.
+  - (c) A second, embedded engine (QuickJS), five to six weeks.
+  - (d) A restricted subset compiled to an expression tree, about five weeks. Rust functions come in every case once the Rust interface exists. The constraints themselves are about two weeks to build.
+  - Fourteen cases are written out with them (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others) in kit/docs/proposals/drag-constraints.md;
+  - the feasibility study is kit/docs/proposals/interface-thread-code.md.
+  - You can answer with four letters, for example: a a a a.
 - 2026-12-21T04:17Z D206 and the two proposals landed on main (b38a4f93, docs). The coordinator read the record: the owner's words quoted, the reading labeled as the coordinator's. The four choices are in the owner's inbox, inline.

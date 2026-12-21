@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:24Z
+updated: 2026-12-21T05:04Z
 ---
 
 ## Goal
@@ -163,4 +163,16 @@ Nothing of the renderer or of the protocol in what the app writes.
   - Type-checks on Linux; tsc and the components' unit tests pass. Waiting for the checks-only run (50721926266) to show the checks failing before pushing it.
 - 2026-12-21T04:01Z Shape: run 50721926266 (checks only, 99b101ff) shows every shape check failing on arm64 as expected (no shape declared, server frame kept, the stopped window not moved by its bar, no zoom, the app hung behind a silent first connection, no 'shaped' in the window report) and nothing else failing.
   - Implementation pushed (aa74...).
-- 2026-12-21T04:24Z Shape: run 50725122934 (8273451e): the stopped-window drags, zoom, re-declare on zoom, probe (silent and answered, closed before the window) and elsewhere checks pass at scale 1 and 2; failures were the check's own (the controls' element has no role so is not in the tree; it settled before the toolbar switch; 'framed' counts a shaped window's shadow), the probe waiting 299 ms of a 300 ms bound, and the Tasks check not knowing the report's new fields. Fixed and pushed.
+- 2026-12-21T04:24Z Shape: run 50725122934 (8273451e):
+  - the stopped-window drags, zoom, re-declare on zoom, probe (silent and answered, closed before the window) and elsewhere checks pass at scale 1 and 2;
+  - failures were the check's own (the controls' element has no role so is not in the tree; it settled before the toolbar switch; 'framed' counts a shaped window's shadow), the probe waiting 299 ms of a 300 ms bound, and the Tasks check not knowing the report's new fields.
+  - Fixed and pushed.
+- 2026-12-21T04:48Z Shape, framework half: run 50727849157 on kit/t258-shape (3f465f08) passed every job, arm64 and x86_64.
+  - Shape part on arm64:
+  - 41 PASS at scale 1 and 2 (no server frame; radius 18; controls 16/22 large and 14/20 regular with a 52-point element; region = bar less controls, button and search field; re-declared on toolbar size change and on zoom to 1000 points; the SIGSTOPped app moved by a drag in the region at once and after 3.5 s, not by a drag on its button; probe: a silent compositor gives one line after 300 ms and an unshaped window, the probe's connection closed before the window's in both modes; the session's compositor: unchanged).
+  - Ready for the coordinator's review; live scale change waits for a compositor test request.
+- 2026-12-21T05:04Z Shape: merged origin/main into kit/t258-shape (59c6fdd1, no rebase):
+  - main's renderer pin 65f15ce8 (pin-2026-12-21d) taken, with the two wayland deps added to main's lock (resolves with --locked);
+  - the patches README keeps both notes;
+  - behaviour parts and shard 2 keep shape plus main's animated-number and dialogs (shards.py check: 26 parts in 2 shards).
+  - Pushed; reading the run.

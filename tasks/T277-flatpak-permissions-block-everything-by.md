@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:20Z
+updated: 2026-12-21T04:48Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -31,61 +31,43 @@ And the mechanism: how 'everything blocked unless we allowed it' is enforced so 
 
 ## Choice
 
-The audit is done: 109 things an app can get on our image, in 12 groups, each measured where a VM without a desktop allows.
+Your rulings are recorded (D190). Five points are left. Each is short.
 
-Your ruling for each group: A keep Flatpak's behaviour, B keep with a change, C remove.
-My leans follow, with what each costs on Flathub (3,434 apps counted).
+P1. Other bus names (G2): what they are used for.
+A bus name is how an app talks to another program of the session. What Flathub's apps ask for most, in order:
+- the app menu in the menu bar (about 1,060 apps) and the tray icon (about 490);
+- settings of the KDE and GNOME desktops (about 930): useless on Rouge, harmless to drop;
+- notifications (390) and the keyring (230): both have a portal instead;
+- network folders through GNOME's file service (140): we have our own plan for SMB;
+- "do not sleep while I play a video" (110); "show this file in the file manager" (90);
+- media keys and "now playing" (about 30);
+- then a long tail of one desktop's own services (calendar, online accounts, phone link).
+My lean: a short list that we serve ourselves (app menu, tray, media keys, do-not-sleep, show-in-file-manager, portals) and nothing else. An app that names anything else starts and loses that one feature.
 
-G1. Leaving the sandbox (the whole session or system bus, running commands on the host, owning another program's bus name).
-Lean: C, never, for any app, ours included.
-Cost: 155 apps ask to run host commands; VS Code loses its host terminal and terminal apps do not work as store apps; development goes through dev environments.
+P2. X11 apps (G3). Yes: Xwayland is exactly the "B" I meant.
+The one choice: one Xwayland shared by all X11 apps, or one per app.
+Shared is simple, but X11 apps can then read each other's keys and windows (never those of Wayland apps).
+One per app closes that, and costs a process per X11 app and work in our compositor.
+My lean: one per app, by first release, as you said.
 
-G2. Other bus names.
-Lean: B, a short list of ours (tray, app menu, media keys, portals); the system bus C, replaced by read-only portals.
-Cost: about 600 apps name something outside the list and lose that feature.
+P3. Keys and cards (G6). I agree: no SSH agent, GPG agent or shared keyring for apps.
+Two things I would still keep:
+(a) the per-app secret store. It is inside the app's sandbox in effect: the system gives each app one key of its own, and the app encrypts its own passwords with it. Without it, apps store login tokens in plain files.
+(b) smart cards (51 apps, browsers first): identity cards and company cards. A card is hardware, so it cannot live in a sandbox. I would treat it as a device: allowed after a yes. Not for first release.
 
-G3. Display.
-Lean: Wayland A; X11 C for now.
-Cost: 710 apps are X11-only and would show no window (VLC, Krita, KiCad, FreeCAD), until we give each such app an isolated X server of its own, which I would plan as B later.
+P4. Portals (G11).
+The "settings" portal does not open Settings. It lets an app read the appearance: light or dark, accent colour, fonts. Without it apps cannot follow dark mode. My lean: given.
+Moving a file the app already has to the trash: my lean, given.
 
-G4. Graphics card and sound.
-Lean: graphics card A; sound playback without a question, recording only after a yes (B); the raw PipeWire socket C (camera and screen go through their portals).
+P5. The first-launch dialog (D143, your decision of 15 December).
+It shows every permission an app asks for, each with a switch, and you said: "everything defaults to yes for now".
+With "block everything" as the philosophy, do the switches still start on?
+My lean: they start on for what is in the dialog (user folder, notifications, network), except sound recording, which starts off.
+(D26 was your decision of 10 December that an app gets the whole user folder by default; your G9 answer, "on request (yes/no)", replaces it with the switch.)
 
-G5. Network.
-Lean: B, granted when declared and shown in the first-launch dialog.
-Later: no reach into services on this computer (today an app with network reaches them: measured).
-
-G6. SSH agent, GPG agent, smart cards, the keyring.
-Lean: B, only after a yes; secrets through the per-app portal.
-
-G7. Devices.
-Lean: "all devices" C, turned into the graphics card only (679 apps ask for it, Firefox, Chrome and Steam among them, and keep working that way).
-Game controllers, virtual machines, Bluetooth, USB: B, ask.
-
-G8. Debugging other processes and 32-bit code.
-Lean: B, ask, for developer tools and games; 32-bit only after a fault we found is fixed.
-
-G9. Files.
-Lean: as today (D26: the user folder; everything else through the file chooser).
-Cost: 847 apps ask for the whole home or host and get the user folder only.
-
-G10. What every app sees about the machine with no permission (network card address, machine model, disk list, the machine's ID; it can also write system log lines under any name).
-Lean: B, hide them, low priority.
-
-G11. Portals.
-Lean: B, a list of which answer without asking (notifications, settings, network status, trash) and which ask (camera, location, screenshot, screen recording, background, USB).
-
-G12. Our own apps and our shared framework are under the same limits as anyone's.
-Lean: yes.
-
-D26 is untouched.
-D143's "everything defaults to yes for now" means every B row above is granted at first launch unless the person says no; say if you want that changed too.
-
-The full table with the measurements is build/flatpak-audit/audit.md.
-
-1. All twelve as you lean
-2. As you lean, except the groups I name in my answer
-3. I will answer group by group, or let us discuss
+1. All five as you lean
+2. As you lean, except the points I name in my answer
+3. I will answer point by point
 
 Lean: 1
 
@@ -94,7 +76,7 @@ Lean: 1
 - [x] The list of permission kinds is complete against Flatpak's own documentation and source at our version, and against the portals in the image
 - [x] Each row measured on our image where it can be, and marked not measured where it cannot
 - [ ] The mechanism for the default block proposed and tried in a VM with three real apps from Flathub: what they get, what breaks
-- [ ] The table put to the owner in groups they can rule on, and their rulings recorded in spec 03
+- [x] The table put to the owner in groups they can rule on, and their rulings recorded in spec 03
 
 ## Log
 
@@ -179,3 +161,7 @@ Lean: 1
   - Next: the TEST image's ceiling against today's behaviour, then the CI part beside F8.
 - 2026-12-21T04:19Z The TEST image's ceiling (most kinds OPEN-ANY) against today's behaviour, all 28 one-permission audit apps on the patched Flatpak: every row as before except features=multiarch on aarch64, which the aarch64 list does not grant; other differences were the test machine's own (unique bus names, instance ids, a stand-in socket).
 - 2026-12-21T04:20Z Committed 2e429636 on base/flatpak-ceiling (signed) and pushed: patch 0003 (4 Flatpak files, 506 lines added), the TEST ceiling element and lists, os/tools/flatpak-ceiling-lint with its self-test in the lint job, F9 beside F8 in the accounts tests, os/docs/flatpak-ceiling.md. F9 tried alone in the VM: all 9 escapes and the 2 reader checks fail on the unpatched Flatpak, all pass with the patch. Waiting on the base run.
+- 2026-12-21T04:46Z answered: G1: Remove. G2: What is this usually used for? G3: Could X11-wayland be an option here? We'll probably have to do B from first release. But not a blocker right this second. G4: Yes for GPU. Sounds playback yes, sound recording with permission. Raw pipewire, no for now. Some audio apps might need later we'll see. G5: Yes for network access, but no permission to change network settings. G6: Things like that will be within dev environments, or within an app's sandbox. I don't think we should provide a system one, unless you have a clear use case for it? G7: GPU yeah. Specific input device: yes (but we'll have a dialog to approve devices, to prevent USB attacks, like macOS). Storage devices: through the picker/special permissions. G8: Debugging other processes: no. We'll see how we handle that as part of dev environments (we might let you link flatpak apps with a given dev env, and that app can then control what happens inside, including debugging processes). G9: User folder on request (yes/no), or through file picker. Apps will have the home within their sandbox. G10: Yeah, let's not expose what doesn't NEED to be exposed. G11: Notifications should require permission (as part of the initial app launch dialog, and through a one time dialog if not approved at first, like others). Settings: is it to open the settings? Otherwise no. Network status: sure. G12: We'll see. Some apps might need more. We'll also default allow everything our apps need. Not sure what D26 and D143 are. Ask me again more specifically.
+- 2026-12-21T04:48Z asked: Your rulings are recorded (D190). Five points are left. Each is short. P1. Other bus names (G2): what they are used for. A bus name is how an app talks to another program of the session. What Flathub's apps ask for most, in order: - the app menu in the menu bar (about 1,060 apps) and the tray icon (about 490); - settings of the KDE and GNOME desktops (about 930): useless on Rouge, harmless to drop; - notifications (390) and the keyring (230): both have a portal instead; - network folders through GNOME's file service (140): we have our own plan for SMB; - "do not sleep while I play a video" (110); "show this file in the file manager" (90); - media keys and "now playing" (about 30); - then a long tail of one desktop's own services (calendar, online accounts, phone link). My lean: a short list that we serve ourselves (app menu, tray, media keys, do-not-sleep, show-in-file-manager, portals) and nothing else. An app that names anything else starts and loses that one feature. P2. X11 apps (G3). Yes: Xwayland is exactly the "B" I meant. The one choice: one Xwayland shared by all X11 apps, or one per app. Shared is simple, but X11 apps can then read each other's keys and windows (never those of Wayland apps). One per app closes that, and costs a process per X11 app and work in our compositor. My lean: one per app, by first release, as you said. P3. Keys and cards (G6). I agree: no SSH agent, GPG agent or shared keyring for apps. Two things I would still keep: (a) the per-app secret store. It is inside the app's sandbox in effect: the system gives each app one key of its own, and the app encrypts its own passwords with it. Without it, apps store login tokens in plain files. (b) smart cards (51 apps, browsers first): identity cards and company cards. A card is hardware, so it cannot live in a sandbox. I would treat it as a device: allowed after a yes. Not for first release. P4. Portals (G11). The "settings" portal does not open Settings. It lets an app read the appearance: light or dark, accent colour, fonts. Without it apps cannot follow dark mode. My lean: given. Moving a file the app already has to the trash: my lean, given. P5. The first-launch dialog (D143, your decision of 15 December). It shows every permission an app asks for, each with a switch, and you said: "everything defaults to yes for now". With "block everything" as the philosophy, do the switches still start on? My lean: they start on for what is in the dialog (user folder, notifications, network), except sound recording, which starts off. (D26 was your decision of 10 December that an app gets the whole user folder by default; your G9 answer, "on request (yes/no)", replaces it with the switch.) (1: All five as you lean; 2: As you lean, except the points I name in my answer; 3: I will answer point by point)
+- 2026-12-21T04:48Z checked: The table put to the owner in groups they can rule on, and their rulings recorded in spec 03
+- 2026-12-21T04:48Z Coordinator: the owner's rulings on the groups recorded as D190 and in spec 03 section 5: G1 removed; G4, G5, G7, G8, G9, G10 and most of G11 ruled; X11 by the first release. Not ruled and so blocked: 32-bit code, virtual machines, Bluetooth, raw USB. New open question Q175: the system's dialog that approves a device before anything may use it. Five points asked again in plain words: other bus names (with what Flathub's apps ask for, counted from the audit's saved metadata), one X server or one per app, the per-app secret store and smart cards, the settings portal and the trash, and whether the first-launch dialog's switches start on

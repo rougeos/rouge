@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:31Z
+updated: 2026-12-21T05:15Z
 ---
 
 ## Goal
@@ -365,7 +365,8 @@ Lean: 1
   - The lines cannot go into an element's file:
   - aliases and plugin declarations are project-wide in BuildStream, and unaliased URLs are a fatal warning here. go_module alone could be dropped (git_repo into vendor/ plus a written vendor/modules.txt), but the two aliases would still change the names, so that buys nothing;
   - the lasting fix is the narrower names on the base system's coordinator's review. Waiter back on run 50711493999 until 04:25 UTC; nothing will be pushed while it runs.
-- 2026-12-21T04:20Z 04:20 UTC: run 50711493999's image jobs are still in their Build step on both architectures (since about 02:28 UTC, 112 minutes), past the 03:50-04:15 the base system's coordinator expected for the kernel's compile. Told the coordinator, who cancels on this; nothing pushed, the branch is at 1cc2559f.
+- 2026-12-21T04:20Z 04:20 UTC: run 50711493999's image jobs are still in their Build step on both architectures (since about 02:28 UTC, 112 minutes), past the 03:50-04:15 the base system's coordinator expected for the kernel's compile.
+  - Told the coordinator, who cancels on this; nothing pushed, the branch is at 1cc2559f.
 - 2026-12-21T04:21Z 04:21Z: the base run 50711493999 on base/kit-build-tools was still in its Build step on both architectures after 113 minutes, past the 04:15 the base system's coordinator expected for a kernel compiled from nothing.
   - Cancelled by the coordinator, as announced; a cancelled run saves nothing to the cache.
   - Next: read the Build step's log of the cancelled jobs to see what it was doing (the kernel, or one of the new elements), before anything is pushed again.
@@ -380,10 +381,29 @@ Lean: 1
 - 2026-12-21T04:24Z The base system's coordinator read the same log and reached the same cause; it adds a fallback restore-key to the freedesktop-sdk step in base.yml, to main about 04:45Z.
   - So the second attempt, started by the coordinator two minutes earlier, is cancelled (nothing built yet): without the fallback it would be 112 minutes again.
   - Next: when the fallback is on main, merge main into base/kit-build-tools and push; expected 40 to 50 minutes. A slow run is not cancelled: the base system's coordinator reads its log while it runs.
-- 2026-12-21T04:24Z Owner, 2026-12-21: option 1, 'Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now'. The image agent prepares turning the checker back on in the image's build with the MPL's conditions met, lists the dictionaries the image carries with their licenses, and drafts the record D211.
-- 2026-12-21T04:29Z Spell checker on (owner's option 1, prepared locally, not pushed): kit/node-host.bst builds with --no-default-features --features hunspell; the licence step lets spellbook-0.4.2 (MPL-2.0) through by name and licence and still refuses any other MPL or GPL-family crate (seen: the step fails naming spellbook when told another name), and installs its LICENSE and a SOURCE note (crates.io archive, its SHA-256 from Cargo.lock, its project) under /usr/share/licenses/rouge-kit/crates/spellbook-0.4.2. Run against a real cargo vendor of cfbc1682: 290 compiled crates (289 before), spellbook the only MPL. Found and fixed on the way: a failed cargo tree inside the pipe left the step passing with 0 crates; it now writes to a file first and fails on an empty list (seen failing with exit 101, then passing).
-- 2026-12-21T04:29Z Dictionaries, checked in the booted TEST image (main's CI image): the product and TEST stacks both already carry freedesktop-sdk's components/dictionaries.bst (with hunspell, hyphen and mythes): 63 language folders under /usr/share/locale/*/hunspell, linked from /usr/share/hunspell (/usr/share/myspell links there), 327 dictionaries, about 285 MB; their notices are under /usr/share/licenses/freedesktop-sdk/dictionaries. A keyword pass over those notices finds GPL, LGPL, MPL, BSD, MIT, Apache, CC-BY-SA, LPPL and public-domain texts, mixed with the hyphenation and thesaurus notices; not a reading per file. The module adds no dictionary.
-- 2026-12-21T04:30Z D211 drafted and committed on base/kit-build-tools (not pushed): decisions/D211-the-mpl-spell-checker-ships-unchanged-for-now.md, with rows in decisions/README.md and specs/open-questions.md; D211 was free on main and on both kit/t203 branches. Module change committed as 47d60bca; origin/main merged locally (fb160073: one conflict in os/files/product-absent, both lines kept). Waiting for the coordinator's word on main's fdsdk cache fallback before merging again and pushing.
+- 2026-12-21T04:24Z Owner, 2026-12-21: option 1, 'Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now'.
+  - The image agent prepares turning the checker back on in the image's build with the MPL's conditions met, lists the dictionaries the image carries with their licenses, and drafts the record D211.
+- 2026-12-21T04:29Z Spell checker on (owner's option 1, prepared locally, not pushed):
+  - kit/node-host.bst builds with --no-default-features --features hunspell;
+  - the licence step lets spellbook-0.4.2 (MPL-2.0) through by name and licence and still refuses any other MPL or GPL-family crate (seen: the step fails naming spellbook when told another name), and installs its LICENSE and a SOURCE note (crates.io archive, its SHA-256 from Cargo.lock, its project) under /usr/share/licenses/rouge-kit/crates/spellbook-0.4.2.
+  - Run against a real cargo vendor of cfbc1682: 290 compiled crates (289 before), spellbook the only MPL.
+  - Found and fixed on the way: a failed cargo tree inside the pipe left the step passing with 0 crates; it now writes to a file first and fails on an empty list (seen failing with exit 101, then passing).
+- 2026-12-21T04:29Z Dictionaries, checked in the booted TEST image (main's CI image): the product and TEST stacks both already carry freedesktop-sdk's components/dictionaries.bst (with hunspell, hyphen and mythes):
+  - 63 language folders under /usr/share/locale/*/hunspell, linked from /usr/share/hunspell (/usr/share/myspell links there), 327 dictionaries, about 285 MB;
+  - their notices are under /usr/share/licenses/freedesktop-sdk/dictionaries.
+  - A keyword pass over those notices finds GPL, LGPL, MPL, BSD, MIT, Apache, CC-BY-SA, LPPL and public-domain texts, mixed with the hyphenation and thesaurus notices; not a reading per file.
+  - The module adds no dictionary.
+- 2026-12-21T04:30Z D211 drafted and committed on base/kit-build-tools (not pushed):
+  - decisions/D211-the-mpl-spell-checker-ships-unchanged-for-now.md, with rows in decisions/README.md and specs/open-questions.md;
+  - D211 was free on main and on both kit/t203 branches.
+  - Module change committed as 47d60bca; origin/main merged locally (fb160073: one conflict in os/files/product-absent, both lines kept).
+  - Waiting for the coordinator's word on main's fdsdk cache fallback before merging again and pushing.
 - 2026-12-21T04:31Z The image agent prepared, locally and unpushed: the module built with its spell checker (the license step lets only that crate through under MPL-2.0 and now fails on an empty crate list), the MPL text and a SOURCE note in the image's license folder, and the draft record D211.
   - Found: the image already carries freedesktop-sdk's dictionaries (63 languages, 327 dictionaries, about 280 MB) with mixed licenses, GPL and LGPL among them; told to the base system's coordinator, and to be put to the owner as a product choice (which languages ship).
   - Waiting for the fallback restore-key on main before the branch merges main and pushes.
+- 2026-12-21T04:43Z Pushed f2a74d86 to base/kit-build-tools (merge of main at 00511e19, with the freedesktop-sdk cache fallback; spell checker on, D211 and its rows, and where the checker finds its dictionaries). Base run 50729951239, started 04:42Z; one waiter bounded at 60 minutes.
+  - Dictionaries the spell checker uses, from the renderer at the pinned commit (rune-spell linux.rs and lib.rs), written also in kit/node-host.bst's comment:
+  - search path: $DICPATH, $XDG_DATA_HOME/hunspell (or ~/.local/share/hunspell), each $XDG_DATA_DIRS/hunspell, /usr/local/share/hunspell, /usr/share/hunspell, /usr/share/myspell/dicts, /usr/share/myspell. On the TEST image only /usr/share/hunspell holds any: 160 .aff/.dic pairs (cap 256), mostly links into /usr/share/locale/<language>/hunspell/; en_US's are files there; /usr/share/myspell links to it.
+  - languages opened: one per language named by LANGUAGE, then LC_ALL, LC_MESSAGES, LANG (C and POSIX skipped), best match exact, then bare language, then any regional one; en_US is added when none is English. The image's locale is en_US.UTF-8, so today it opens en_US only. At most 8 dictionaries, 64 MB, at once.
+  - So removing /usr/share/hunspell, its links, the locale folders they point into, or en_US takes spell checking away.
+- 2026-12-21T05:15Z Base run 50729951239 on the merged branch: the aarch64 image job passed 33 minutes after the push, the module rebuilt cold with its spell checker; x86_64 exporting at 05:15Z; lint and the tests running. The fallback restore-key on main removed the 110 minutes of freedesktop-sdk compiles.

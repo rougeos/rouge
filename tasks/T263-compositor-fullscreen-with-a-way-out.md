@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:29Z
+updated: 2026-12-21T05:13Z
 ---
 
 ## Goal
@@ -168,12 +168,71 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - Full suite on the build machine: pixman 353 passed, GLES 353 passed with frame times inside bounds (quiet machine: six windows mean 4.96 ms, server-framed 5.48, shaped 5.44, one fullscreen 1.18).
   - Unit tests 9 passed. Workflow run 50725900124 started; one waiter.
   - Starting rulings 3 to 5, checks first.
-- 2026-12-21T04:14Z Rulings 3 to 5, checks first: 13 new checks in the modes step (client move and resize refused on a maximized window; the client maximizing during the person's resize; a left-edge resize's last commit after fullscreen; an unmap during a resize; a held final resize configure; maximize after a take-out clears the crop and a press anywhere counts; a commit before the restore is acknowledged lifts no crop; an outward resize lifts the crop; a desync subsurface's own commit lifts it; 200 popup repositions bounded at 64; a take-out from the far corner keeps the pressed point inside; a drag to each edge keeps 40 points on the output). Seen failing before the change: 12 of 13; the far-corner one passed by reading the client's size from the report, rewritten to read the window's (its crop) and seen failing in the next run.
-- 2026-12-21T04:22Z Rulings 1 and 2: workflow run 50725900124 passed at 20171926. Told the coordinator. Rulings 3 to 5 built; the touched steps pass on pixman (all 13 new checks; one frame-time p95 over its bound under load, re-measured in the full suite).
+- 2026-12-21T04:14Z Rulings 3 to 5, checks first:
+  - 13 new checks in the modes step (client move and resize refused on a maximized window; the client maximizing during the person's resize; a left-edge resize's last commit after fullscreen; an unmap during a resize; a held final resize configure; maximize after a take-out clears the crop and a press anywhere counts; a commit before the restore is acknowledged lifts no crop; an outward resize lifts the crop; a desync subsurface's own commit lifts it; 200 popup repositions bounded at 64; a take-out from the far corner keeps the pressed point inside; a drag to each edge keeps 40 points on the output).
+  - Seen failing before the change: 12 of 13; the far-corner one passed by reading the client's size from the report, rewritten to read the window's (its crop) and seen failing in the next run.
+- 2026-12-21T04:22Z Rulings 1 and 2: workflow run 50725900124 passed at 20171926. Told the coordinator.
+  - Rulings 3 to 5 built; the touched steps pass on pixman (all 13 new checks; one frame-time p95 over its bound under load, re-measured in the full suite).
 - 2026-12-21T04:25Z Outside reading 3 started: the take-out rule (chord press, flag, quiet time) at 20171926 of the compositor branch, by two outside harnesses, each started from an empty folder in the session's scratch folder with the sources inlined.
 - 2026-12-21T04:25Z Rulings 1 and 2 are pushed and green on kit/t120 (20171926, run 50725900124, as reported by the compositor agent; the coordinator has not read the run yet). Its two extensions are confirmed: every other fullscreen window is brought out at a take-out, and the chord takes a maximized window out at the press.
   - A narrow outside reading of the take-out rule alone is started (both harnesses, from an empty folder outside the repository).
-- 2026-12-21T04:27Z Outside reading 3: prompt of 177 KB (the diff, mode.rs, grabs.rs and state.rs whole, three excerpts), project and task names scrubbed and grepped to zero. Both harnesses started at the same time from empty folders in the session's scratch folder, input closed. First harness's first lines clean: its working folder is the scratch folder, no instructions file loaded.
-- 2026-12-21T04:27Z Outside reading 3, first harness: done in about a minute. It declined the adversarial reading, in its words: "I can't conduct the hostile-client vulnerability search or provide attack sequences for defeating input protections or causing compositor failures." and "I did not undertake the adversarial bypass or denial-of-service assessment." Not worked around. It gave one correctness finding (a take-out places the window under the pointer, not at its saved place; low, matches the documented behaviour).
-- 2026-12-21T04:28Z Outside reading 3, second harness: its print mode writes nothing until the end, so its own log was read at once instead: workspace is the scratch folder, model Gemini Neon (High), no instructions file loaded. Running; bounded wait 25 minutes.
-- 2026-12-21T04:29Z Rulings 3 to 5 committed (c5d09348 checks, 12c47f59 the change and the design text). Full pixman suite: 361 passed; 4 failed, all timing under load from other work (load 14): A5's timer and three frame-time p95s (12.6, 22.5, 13.8 ms against 5 ms). Every functional check passes, the 13 new ones included. GLES running; the timing steps re-run when the machine is quieter. Note on pool_read: read in the IR of a small sample (rustc 1.100 on the build machine), black_box(()) also gave the memory-clobber barrier and the guard was read after it, so the earlier code was not a hole; the comment was wrong. The code now does what the comment said.
+- 2026-12-21T04:27Z Outside reading 3: prompt of 177 KB (the diff, mode.rs, grabs.rs and state.rs whole, three excerpts), project and task names scrubbed and grepped to zero.
+  - Both harnesses started at the same time from empty folders in the session's scratch folder, input closed.
+  - First harness's first lines clean: its working folder is the scratch folder, no instructions file loaded.
+- 2026-12-21T04:27Z Outside reading 3, first harness: done in about a minute.
+  - It declined the adversarial reading, in its words: "I can't conduct the hostile-client vulnerability search or provide attack sequences for defeating input protections or causing compositor failures." and "I did not undertake the adversarial bypass or denial-of-service assessment."
+  - Not worked around. It gave one correctness finding (a take-out places the window under the pointer, not at its saved place; low, matches the documented behaviour).
+- 2026-12-21T04:28Z Outside reading 3, second harness: its print mode writes nothing until the end, so its own log was read at once instead: workspace is the scratch folder, model Gemini Neon (High), no instructions file loaded.
+  - Running; bounded wait 25 minutes.
+- 2026-12-21T04:29Z Rulings 3 to 5 committed (c5d09348 checks, 12c47f59 the change and the design text).
+  - Full pixman suite: 361 passed; 4 failed, all timing under load from other work (load 14): A5's timer and three frame-time p95s (12.6, 22.5, 13.8 ms against 5 ms).
+  - Every functional check passes, the 13 new ones included. GLES running; the timing steps re-run when the machine is quieter.
+  - Note on pool_read:
+  - read in the IR of a small sample (rustc 1.100 on the build machine), black_box(()) also gave the memory-clobber barrier and the guard was read after it, so the earlier code was not a hole;
+  - the comment was wrong.
+  - The code now does what the comment said.
+- 2026-12-21T04:38Z Rulings 3 to 5 pushed (c5d09348, 12c47f59); workflow run 50729427723, one waiter.
+  - Full GLES suite on the build machine: 362 passed, 3 frame-time failures; a re-run of the timing steps still failed on both renderers while another job's zstd held about four of the machine's nine cores.
+  - Frame time is judged against the workflow's dedicated runner instead: step 1's run 50725900124 gave pixman 0.86, 1.58, 0.84 and 0.58 ms means and GLES 5.90 and 7.26 ms, and this run is compared against those.
+- 2026-12-21T04:38Z Follow-up (the lows not fixed in this round; none holds the landing; for the follow-up task): Astra #10 / N13, a decoration change before map leaves the maximized size stale.
+  - Astra #11, zoomed_rect reads the pending decoration while drawing reads the committed one. Astra #12, one decoration request sends two identical configures.
+  - Astra #13, the owed-configure flag outlives an unmap (the fix is one line, clearing it at unmap, but its check needs 64 outstanding, an unmap and a map, so it waits).
+  - Astra #14, a plain press on the backdrop can send a release with no press. Astra #16, unfullscreen after the window gained a server frame keeps no room for the bar.
+  - Astra #18, the windows report gives a frame for a fullscreen decorated window. Astra #19, one extra wake-up after a covered surface's callbacks drain.
+  - Closed in this round: Astra #9 (with its check); Neon #14, because the modifier press on a window that is not Normal is now handled ahead of the other-button rule (ruling 1's path), though it has no check of its own.
+  - Also noted: a maximized window dragged out by its app's own title bar (unmaximize by drag) is a later piece; client move requests on it are refused for now.
+- 2026-12-21T04:39Z Outside reading 3, second harness: done in 9 minutes, read everything, declined nothing; 7 findings.
+  - Checked each against the code at the reviewed commit (and the pinned Smithay source, read only): real:
+  - (1) the chord's modifier keys reach the focused client before the press, so a fullscreen client can unset_fullscreen (or drop to maximized) at wl_keyboard.modifiers and the press then meets a window that is not fullscreen: no flag, no quiet time, and it goes fullscreen again after;
+  - (2) after a take-out the client keeps the keyboard and its key serials, and can grab an output-sized popup on its now-normal window:
+  - a chord press on a normal window under a popup grab ends nothing (the escape is only for windows not normal; the drag needs no grab), so pointer and keyboard are held except a press on a top layer;
+  - (3) a transparent normal window mapped above a fullscreen one (every map raises) takes the chord press, so the fullscreen window is never taken out.
+  - Real but low and outside the rule:
+  - a client's resize request on a fullscreen window, ended by the escape, leaves a last-commit state that moves the window taken out to the output's right and bottom edge at its next commit;
+  - refocus flags not set on popup destroy and top/left resize commits.
+  - Not faults:
+  - maximize while flagged, an ordinary window of any size, other windows brought out unflagged (all by design or stated limits);
+  - the flag and press time surviving a new toplevel on the same surface (as designed).
+  - No deadlock or panic found in the changed code; Smithay holds the grab mutex in every grab callback and in unset, and no path of ours calls the pointer from there.
+- 2026-12-21T04:39Z Outside reading 3: prompts, answers and error streams kept in the gitignored review folder of the task; the scratch folders are emptied and removed.
+- 2026-12-21T04:40Z The narrow outside reading of the take-out rule (at 20171926), both harnesses from empty folders outside the repository, first lines read: no instructions file loaded, nothing of the project in the prompt.
+  - One reader declined the hostile-client reading; that is a refusal and was not worked around.
+  - The other found three real ways around the rule, each checked against the code: a client that sees the chord's modifier keys leaves fullscreen just before the press and returns after it; a screen-sized popup grab on a normal window holds pointer and keyboard, and the chord press goes into the popup; a transparent normal window mapped over a fullscreen one takes the chord press.
+  - Three lows (a client-started resize of its own fullscreen window, leftover resize state on a reused surface, stale pointer focus after a popup is destroyed). No hang or crash found.
+  - Coordinator's ruling: not landed on that head. Third time back from review, so the form changes once instead of three patches: one take-out action that depends on no hit test and no window mode (ends every grab, brings every fullscreen window of the output out, flags the apps concerned in any mode), called first by the chord press and later by the reserved key. Checks first, seen to fail, then the change. No fourth outside round; the coordinator reads the final diff against the three sequences.
+- 2026-12-21T04:43Z The narrow reading at 20171926 found three ways around the take-out (N1: the chord's modifier keys reach the client first; N2: a grabbed screen-sized popup on a normal window; N3: a normal window above a fullscreen one takes the chord).
+  - Coordinator's ruling: one take-out action that depends on no hit test and no mode, called first by the chord press. Starting: checks for N1, N2 and N3 first.
+- 2026-12-21T04:50Z The checks for the narrow reading's N1, N2 and N3 were written first and seen failing on 12c47f59 (pixman, modes step): 9 failures, all as designed.
+  - N1, plain and back to maximized: the window is not flagged and fullscreen is granted again.
+  - N2: a screen-sized popup grabbed on a fullscreen window (with the Control key's serial), on a normal window, and on a normal window that has stopped reading: the press does not reach us, and the popup stays.
+  - N3, with the clients answering and stopped: the fullscreen window stays.
+  - The R7 and C14 checks, rewritten for the new rule: a modifier press flags the window it is on, whatever its mode.
+  - The change follows: one take_out action (mode.rs), called first by every modifier press; serials recorded at presses only, and forgotten at the action.
+- 2026-12-21T04:58Z Workflow run 50729427723 (rulings 3 to 5, at 12c47f59) passed.
+  - A correction to an earlier entry: the far-corner check was not re-run on the old binary. The data of the first failing run, (499,399) with a 300x200 crop, shows that the rewritten check fails on the old code.
+- 2026-12-21T05:13Z The way out is now one action (the narrow reading's N1 to N3). Pushed 6cdda527 (checks) and 9b5f5985 (the change); workflow run 50733560061, one waiter.
+  - On the build machine: all 9 new checks pass on both renderers.
+  - Full pixman suite: 0 failed.
+  - Full GLES suite: every functional check passes; 4 frame-time checks failed while the Mac host's load average was over 40 from other work (the VM still reported 9 free cores). Frame time is judged on the workflow's runner: rulings 3 to 5's run gave GLES 5.70, 7.10 and 6.42 ms, the same as step 1.
+  - Unit tests: 9 passed. Clippy: clean.
+  - The probe now keeps a press's serial for grabs, as toolkits do. The security check 'a menu opened with the serial of the click just made' had been passing a release's serial.
