@@ -160,7 +160,7 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
-ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\n'
+ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\n'
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"

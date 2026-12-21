@@ -1,0 +1,58 @@
+rouge-flatpak-ceiling 1
+# The TEST image's Flatpak ceiling (os/docs/flatpak-ceiling.md, task T277):
+# the most any app may be granted. It follows the owner's rulings (D190);
+# what is not here is refused. Two blocks are marked for
+# os/tools/flatpak-ceiling-lint, which refuses both on a product image:
+#   "#open" ... "#end": asked again, not ruled yet; kept so that apps work
+#     on the TEST image meanwhile.
+#   "#yes" ... "#end": given only on the person's yes, which no dialog can
+#     give yet; a product image gets these through grant files instead.
+
+# Given (D190).
+shared network
+socket wayland
+socket pulseaudio
+device dri
+feature per-app-dev-shm
+portal-service org.freedesktop.portal.Documents
+portal-service org.freedesktop.portal.Flatpak
+portal org.freedesktop.portal.FileChooser
+portal org.freedesktop.portal.NetworkMonitor
+
+#yes
+filesystem ~/user
+portal org.freedesktop.portal.Notification
+#end
+
+#open
+talk com.canonical.AppMenu.Registrar
+talk org.kde.StatusNotifierWatcher
+own org.mpris.MediaPlayer2.*
+talk org.freedesktop.ScreenSaver
+talk org.freedesktop.FileManager1
+portal org.freedesktop.portal.Secret
+portal org.freedesktop.portal.Settings
+portal org.freedesktop.portal.Trash
+portal org.freedesktop.portal.OpenURI
+portal org.freedesktop.portal.Print
+portal org.freedesktop.portal.Email
+portal org.freedesktop.portal.Inhibit
+portal org.freedesktop.portal.Account
+portal org.freedesktop.portal.ProxyResolver
+portal org.freedesktop.portal.MemoryMonitor
+portal org.freedesktop.portal.PowerProfileMonitor
+portal org.freedesktop.portal.GameMode
+portal org.freedesktop.portal.Realtime
+portal org.freedesktop.portal.DynamicLauncher
+portal org.freedesktop.portal.GlobalShortcuts
+portal org.freedesktop.portal.Wallpaper
+portal org.freedesktop.portal.Camera
+portal org.freedesktop.portal.Location
+portal org.freedesktop.portal.Screenshot
+portal org.freedesktop.portal.ScreenCast
+portal org.freedesktop.portal.RemoteDesktop
+portal org.freedesktop.portal.InputCapture
+portal org.freedesktop.portal.Clipboard
+portal org.freedesktop.portal.Background
+portal org.freedesktop.portal.Usb
+#end

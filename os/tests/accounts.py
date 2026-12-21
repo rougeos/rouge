@@ -1489,9 +1489,19 @@ def part_fp():
                    "update_adds_name", "spawn_from_sandbox", "devel", "other_runtime"]
     escaped = [k for k in want_checks if (checks.get(k) or {}).get("escaped") is not False]
     reader_ok = all((ce.get(k) or {}).get("ok") is True for k in ("bad_ceiling", "grant", "bad_grant"))
-    nets = kv_lines((checks.get("manifest_wildcard") or {}).get("out", "")).get("net", [""])[0].split()
+    wild = kv_lines((checks.get("manifest_wildcard") or {}).get("out", ""))
+    nets = wild.get("net", [""])[0].split()
     net_ok = "lo" in nets and len(nets) > 1
-    ceil_ok = (not escaped and reader_ok and net_ok and (ce.get("mount") or [1])[0] == 0
+    # What the ceiling still gives, in its finer forms: a name under one of
+    # its wildcards (org.mpris.MediaPlayer2.*), a listed interface of the
+    # desktop portal and not an unlisted one, and "all devices" as dri.
+    refused = ("AccessDenied", "ServiceUnknown", "not allowed")
+    given_ok = (wild.get("own_mpris", [""])[0].startswith("(uint32 1,)")
+                and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
+                and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
+    gperm = (ce.get("greedy_permissions") or [1, ""])[1]
+    dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and (ce.get("mount") or [1])[0] == 0
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
@@ -1500,11 +1510,14 @@ def part_fp():
            "own manifest asking for every org.freedesktop name and to own a portal's name; one asking for the session "
            "bus, Flatpak's name and every device; a per-user override; flags on flatpak run; FLATPAK_SYSTEM_DIR "
            "moved; an update that adds org.freedesktop.systemd1; a sub-sandbox asked of the Flatpak portal from a "
-           "--sandbox start; --devel and --runtime= are refused; the network the ceiling allows is still given. "
+           "--sandbox start; --devel and --runtime= are refused. What the ceiling allows is still given: the network, "
+           "a name under its org.mpris.MediaPlayer2.* wildcard, the one desktop-portal interface it lists (and not "
+           "another), and the graphics card to an app that asks for every device. "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
            "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
-           f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}\n"
+           f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
+           f"all devices as dri {dri_ok}\n"
            + json.dumps(ce, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.

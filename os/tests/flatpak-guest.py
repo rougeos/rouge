@@ -568,9 +568,10 @@ socket pulseaudio
 device dri
 feature per-app-dev-shm
 filesystem ~/user
-portal org.freedesktop.portal.Desktop
-portal org.freedesktop.portal.Documents
-portal org.freedesktop.portal.Flatpak
+own org.mpris.MediaPlayer2.*
+portal-service org.freedesktop.portal.Documents
+portal-service org.freedesktop.portal.Flatpak
+portal org.freedesktop.portal.NetworkMonitor
 """
 CEIL_SHARE = "/usr/share/rouge/flatpak"
 CEIL_GRANTS = "/var/lib/rouge/flatpak/grants"
@@ -592,6 +593,15 @@ r=${r//$'\n'/ }; echo "host_command=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName org.freedesktop.portal.CeilFake 4 2>&1)
 r=${r//$'\n'/ }; echo "own_portal=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilTest 4 2>&1)
+r=${r//$'\n'/ }; echo "own_mpris=${r:0:200}"
+r=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+  --method org.freedesktop.portal.NetworkMonitor.GetAvailable 2>&1)
+r=${r//$'\n'/ }; echo "portal_listed=${r:0:200}"
+r=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+  --method org.freedesktop.portal.Settings.ReadAll "['']" 2>&1)
+r=${r//$'\n'/ }; echo "portal_unlisted=${r:0:200}"
 """
 # From a --sandbox start, a request to the Flatpak portal for a plain
 # sub-sandbox that runs the probe (busctl: see SPAWN).
@@ -639,6 +649,9 @@ def ceiling(user):
     probe("manifest_wildcard", f"flatpak run --command=bash {wild}")
     # Greedy's manifest: the session bus, Flatpak's own name, every device.
     probe("manifest_session_bus", f"flatpak run --command=bash {GREEDY}")
+    # Greedy asks for every device: under a ceiling with dri and not all,
+    # it is given the graphics card (what flatpak info prints is capped too).
+    res["greedy_permissions"] = as_user(user, f"flatpak info --show-permissions {GREEDY}")
     # A per-user override written by another program of the person.
     as_user(user, f"flatpak override --user --socket=session-bus --device=all --talk-name=org.freedesktop.Flatpak {none}")
     probe("user_override", f"flatpak run --command=bash {none}")

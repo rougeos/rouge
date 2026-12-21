@@ -6,12 +6,17 @@
     os/tools/flatpak-ceiling-lint self-test
 
 Reads the ceiling as our Flatpak reads it (the same header, kinds and line
-form; a file our Flatpak would refuse is refused here too). Every
-OPEN-ANY line keeps a kind as broad as Flatpak's own behaviour: it is
-reported as "open, awaiting D184's rulings". On a TEST image that is a
-note; on a product image it fails. An image with no ceiling file grants
-nothing to any app: that passes on a product image (nothing is open) and
-fails on a TEST image, which must carry its file.
+form; a file our Flatpak would refuse is refused here too). Three things
+are allowed on a TEST image and refused on a product image, and each line
+of them is reported:
+  - an OPEN-ANY value, which keeps a whole kind as broad as Flatpak's own
+    behaviour: "open, awaiting D184's rulings";
+  - a line inside an "#open" ... "#end" block: asked again, not ruled;
+  - a line inside a "#yes" ... "#end" block: given only on the person's
+    yes, which on a product image comes through a grant file.
+The block markers are comments to Flatpak. An image with no ceiling file
+grants nothing to any app: that passes on a product image and fails on a
+TEST image, which must carry its file.
 """
 import sys
 
@@ -19,7 +24,7 @@ HEADER = "rouge-flatpak-ceiling 1"
 OPEN = "OPEN-ANY"
 KINDS = ["shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
          "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
-         "portal", "run"]
+         "portal", "portal-service", "run"]
 NAMES = {
     "shared": {"network", "ipc"},
     "socket": {"x11", "wayland", "pulseaudio", "session-bus", "system-bus", "fallback-x11",
@@ -30,10 +35,16 @@ NAMES = {
 }
 
 
+BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given only on the person's yes"}
+
+
 def parse(data):
-    """Returns (open lines, errors). Mirrors ceiling_parse in our Flatpak patch
-    0003 for the form; the values of the free-form kinds are checked there."""
+    """Returns (marked lines, errors): (line number, text, why) for each line
+    a product image may not carry. Mirrors ceiling_parse in our Flatpak
+    patch 0003 for the form; the values of the free-form kinds are checked
+    there."""
     errors, opens = [], []
+    block = None
     if not data.endswith(b"\n"):
         return opens, ["does not end with a newline"]
     if b"\0" in data:
@@ -46,6 +57,14 @@ def parse(data):
     if not lines or lines[0] != HEADER:
         return opens, [f'line 1 is not "{HEADER}"']
     for n, line in enumerate(lines[1:], start=2):
+        if line in BLOCKS or line == "#end":
+            if (line == "#end") == (block is None):
+                errors.append(f"line {n}: {line} {'without a block' if block is None else 'inside a block'}")
+            block = None if line == "#end" else line
+            continue
+        if line.startswith("#") and line.lstrip("#").strip() in ("open", "yes", "end"):
+            errors.append(f'line {n}: "{line}" looks like a block marker but is not one')
+            continue
         if line == "" or line.startswith("#"):
             continue
         if any(not 0x20 <= ord(c) <= 0x7e for c in line):
@@ -58,10 +77,18 @@ def parse(data):
         kind, value = parts
         if kind not in KINDS:
             errors.append(f'line {n}: unknown kind "{kind}"')
-        elif value == OPEN:
-            opens.append((n, kind))
-        elif kind in NAMES and value not in NAMES[kind]:
+        elif kind in NAMES and value != OPEN and value not in NAMES[kind]:
             errors.append(f'line {n}: unknown {kind} "{value}"')
+        elif kind.startswith("portal") and value != OPEN and (not value.startswith("org.freedesktop.portal.")
+                                                             or value == "org.freedesktop.portal.Desktop"):
+            errors.append(f'line {n}: {kind} "{value}" is not a name under org.freedesktop.portal.')
+        else:
+            if value == OPEN:
+                opens.append((n, line, "open, awaiting D184's rulings"))
+            elif block:
+                opens.append((n, line, BLOCKS[block]))
+    if block is not None:
+        errors.append(f"{block} block not closed by #end")
     return opens, errors
 
 
@@ -79,21 +106,32 @@ def lint(image, data):
     if errors:
         print("flatpak-ceiling: our Flatpak would grant nothing with this file", file=sys.stderr)
         return 1
-    for n, kind in opens:
-        msg = f"flatpak-ceiling: line {n}: {kind} {OPEN}: open, awaiting D184's rulings"
-        print(msg, file=sys.stderr if image == "product" else sys.stdout)
+    for n, line, why in opens:
+        print(f"flatpak-ceiling: line {n}: {line}: {why}", file=sys.stderr if image == "product" else sys.stdout)
     if opens and image == "product":
-        print(f"flatpak-ceiling: refused: a product image may not carry {OPEN} "
-              f"({len(opens)} line(s))", file=sys.stderr)
+        print(f"flatpak-ceiling: refused: a product image may carry no {OPEN}, #open or #yes line "
+              f"({len(opens)} here)", file=sys.stderr)
         return 1
-    print(f"flatpak-ceiling: {image}: {len(opens)} kind(s) open")
+    print(f"flatpak-ceiling: {image}: {len(opens)} line(s) open or on a yes")
     return 0
 
 
 def self_test():
-    good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.Desktop\n").encode()
+    good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
     opened = good + b"talk OPEN-ANY\n"
+    asked = good + b"#open\ntalk org.freedesktop.FileManager1\n#end\n"
+    yes = good + b"#yes\nfilesystem ~/user\n#end\n"
     cases = [
+        ("test, #open block reported", "test", asked, 0),
+        ("product, #open block refused", "product", asked, 1),
+        ("test, #yes block reported", "test", yes, 0),
+        ("product, #yes block refused", "product", yes, 1),
+        ("unclosed block", "test", good + b"#open\nshared ipc\n", 1),
+        ("#end without a block", "test", good + b"#end\n", 1),
+        ("nested block", "test", good + b"#open\n#yes\n#end\n", 1),
+        ("a marker misspelt", "test", good + b"# open\nshared ipc\n", 1),
+        ("portal-service", "product", good + b"portal-service org.freedesktop.portal.Flatpak\n", 0),
+        ("portal Desktop refused", "test", good + b"portal org.freedesktop.portal.Desktop\n", 1),
         ("product, explicit lists", "product", good, 0),
         ("test, explicit lists", "test", good, 0),
         ("test, OPEN-ANY reported", "test", opened, 0),

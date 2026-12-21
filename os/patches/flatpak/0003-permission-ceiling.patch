@@ -10,8 +10,12 @@ grant file under /var/lib/rouge/flatpak/grants, if any. It is applied
 after the command line in flatpak_run_app and in
 flatpak_context_load_for_deploy (flatpak info), so every start that goes
 through "flatpak run" is capped, the Flatpak portal's sub-sandboxes
-included. The bus proxy's call rules for org.freedesktop.portal.* are
-the ceiling's list of portals; --devel and a runtime other than the
+included. The bus proxy's rules for org.freedesktop.portal.* become
+the ceiling's list: whole portal services (Documents, Flatpak) and,
+one interface at a time, the desktop portal's (FileChooser,
+Notification, ...). A wildcard bus name in the ceiling covers the
+names under it. "All devices" asked for becomes the graphics card when
+the ceiling has dri and not all. --devel and a runtime other than the
 app's own need the ceiling's "run devel" and "run runtime".
 
 The files are read strictly: a file that cannot be opened, is reached
@@ -22,10 +26,10 @@ grants nothing more. The format is in os/docs/flatpak-ceiling.md of the
 Rouge repository. Against Flatpak 1.18.6, after 0002.
 
 diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
-index fcd17ba..73ed497 100644
+index fcd17ba..b6e64a4 100644
 --- a/common/flatpak-context-private.h
 +++ b/common/flatpak-context-private.h
-@@ -104,6 +104,11 @@ struct FlatpakContext
+@@ -104,6 +104,12 @@ struct FlatpakContext
    GHashTable            *generic_policy;
    GHashTable            *enumerable_usb_devices;
    GHashTable            *hidden_usb_devices;
@@ -33,11 +37,12 @@ index fcd17ba..73ed497 100644
 +   * the app reach. Until a ceiling is applied, none. */
 +  gboolean               ceiling_applied;
 +  gboolean               ceiling_portals_any;
-+  GStrv                  ceiling_portals;
++  GStrv                  ceiling_portals;          /* interfaces of org.freedesktop.portal.Desktop */
++  GStrv                  ceiling_portal_services;  /* portals' own bus names */
  };
  
  /* Gets a single condition as param and returns whether the condition is true. */
-@@ -195,6 +200,20 @@ gboolean flatpak_context_parse_env_fd (FlatpakContext *context,
+@@ -195,6 +201,20 @@ gboolean flatpak_context_parse_env_fd (FlatpakContext *context,
  
  G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakContext, flatpak_context_free)
  
@@ -59,7 +64,7 @@ index fcd17ba..73ed497 100644
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 878f305..c4fb0ba 100644
+index 878f305..a32205b 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -34,6 +34,9 @@
@@ -80,15 +85,16 @@ index 878f305..c4fb0ba 100644
  #include "flatpak-usb-private.h"
  #include "flatpak-utils-base-private.h"
  #include "flatpak-utils-private.h"
-@@ -1178,6 +1182,7 @@ flatpak_context_free (FlatpakContext *context)
+@@ -1178,6 +1182,8 @@ flatpak_context_free (FlatpakContext *context)
    g_hash_table_destroy (context->device_permissions);
    g_hash_table_destroy (context->socket_permissions);
    g_hash_table_destroy (context->features_permissions);
 +  g_strfreev (context->ceiling_portals);
++  g_strfreev (context->ceiling_portal_services);
    g_slice_free (FlatpakContext, context);
  }
  
-@@ -4623,3 +4628,437 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4629,479 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -111,14 +117,15 @@ index 878f305..c4fb0ba 100644
 +  CEILING_SHARED, CEILING_SOCKET, CEILING_DEVICE, CEILING_FEATURE,
 +  CEILING_FILESYSTEM, CEILING_SEE, CEILING_TALK, CEILING_OWN,
 +  CEILING_SYSTEM_SEE, CEILING_SYSTEM_TALK, CEILING_SYSTEM_OWN,
-+  CEILING_A11Y_OWN, CEILING_POLICY, CEILING_USB, CEILING_PORTAL, CEILING_RUN,
++  CEILING_A11Y_OWN, CEILING_POLICY, CEILING_USB, CEILING_PORTAL, CEILING_PORTAL_SERVICE,
++  CEILING_RUN,
 +  CEILING_N_KINDS
 +} CeilingKind;
 +
 +static const char *ceiling_kinds[] = {
 +  "shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
 +  "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
-+  "portal", "run", NULL
++  "portal", "portal-service", "run", NULL
 +};
 +
 +static const char *ceiling_run_values[] = { "devel", "runtime", NULL };
@@ -226,9 +233,13 @@ index 878f305..c4fb0ba 100644
 +      }
 +
 +    case CEILING_PORTAL:
++    case CEILING_PORTAL_SERVICE:
++      /* portal: an interface of org.freedesktop.portal.Desktop;
++       * portal-service: a portal's own bus name (Documents, Flatpak) */
 +      if (!g_str_has_prefix (value, "org.freedesktop.portal.") || !g_dbus_is_name (value) ||
-+          g_dbus_is_unique_name (value))
-+        return glnx_throw (error, "portal \"%s\" is not a name under org.freedesktop.portal.", value);
++          g_dbus_is_unique_name (value) || strcmp (value, "org.freedesktop.portal.Desktop") == 0)
++        return glnx_throw (error, "%s \"%s\" is not a name under org.freedesktop.portal.",
++                           ceiling_kinds[kind], value);
 +      break;
 +
 +    case CEILING_RUN:
@@ -433,6 +444,27 @@ index 878f305..c4fb0ba 100644
 +      flatpak_permission_set_not_allowed (value);
 +}
 +
++/* A bus name is covered by the same name in the ceiling, or by a wildcard
++ * of the ceiling's (org.example.*) that it falls under. */
++static gboolean
++ceiling_has_name (FlatpakCeiling *ceiling, CeilingKind kind, const char *name)
++{
++  GHashTableIter iter;
++  gpointer key;
++
++  if (ceiling_has (ceiling, kind, name))
++    return TRUE;
++  g_hash_table_iter_init (&iter, ceiling->values[kind]);
++  while (g_hash_table_iter_next (&iter, &key, NULL))
++    {
++      const char *k = key;
++      gsize len = strlen (k);
++      if (len > 2 && g_str_has_suffix (k, ".*") && strncmp (name, k, len - 1) == 0)
++        return TRUE;
++    }
++  return FALSE;
++}
++
 +static void
 +ceiling_cap_policy (FlatpakCeiling *ceiling, int see, int talk, int own, GHashTable *policy)
 +{
@@ -444,11 +476,11 @@ index 878f305..c4fb0ba 100644
 +    {
 +      FlatpakPolicy max = FLATPAK_POLICY_NONE;
 +
-+      if (ceiling_has (ceiling, own, key))
++      if (ceiling_has_name (ceiling, own, key))
 +        max = FLATPAK_POLICY_OWN;
-+      else if (talk >= 0 && ceiling_has (ceiling, talk, key))
++      else if (talk >= 0 && ceiling_has_name (ceiling, talk, key))
 +        max = FLATPAK_POLICY_TALK;
-+      else if (see >= 0 && ceiling_has (ceiling, see, key))
++      else if (see >= 0 && ceiling_has_name (ceiling, see, key))
 +        max = FLATPAK_POLICY_SEE;
 +
 +      /* A name capped to nothing is dropped, so that no proxy is set up for it */
@@ -464,6 +496,18 @@ index 878f305..c4fb0ba 100644
 +{
 +  GHashTableIter iter;
 +  gpointer key, value;
++
++  /* "All devices" becomes the graphics card when the ceiling has dri and
++   * not all (an app that asks for all would otherwise lose the GPU too). */
++  {
++    FlatpakPermission *all = g_hash_table_lookup (context->device_permissions, "all");
++    FlatpakPermission *dri = g_hash_table_lookup (context->device_permissions, "dri");
++
++    if (all != NULL && (all->allowed || (all->conditionals != NULL && all->conditionals->len > 0)) &&
++        !ceiling_has (ceiling, CEILING_DEVICE, "all") && ceiling_has (ceiling, CEILING_DEVICE, "dri") &&
++        (dri == NULL || !dri->allowed))
++      g_hash_table_insert (context->device_permissions, g_strdup ("dri"), flatpak_permission_dup (all));
++  }
 +
 +  ceiling_cap_permissions (ceiling, CEILING_SHARED, context->shares_permissions);
 +  ceiling_cap_permissions (ceiling, CEILING_SOCKET, context->socket_permissions);
@@ -520,17 +564,21 @@ index 878f305..c4fb0ba 100644
 +    }
 +
 +  context->ceiling_applied = TRUE;
-+  context->ceiling_portals_any = ceiling->any[CEILING_PORTAL];
++  context->ceiling_portals_any = ceiling->any[CEILING_PORTAL] || ceiling->any[CEILING_PORTAL_SERVICE];
 +  g_strfreev (context->ceiling_portals);
 +  context->ceiling_portals = (GStrv) g_hash_table_get_keys_as_array (ceiling->values[CEILING_PORTAL], NULL);
 +  for (int i = 0; context->ceiling_portals[i] != NULL; i++)
 +    context->ceiling_portals[i] = g_strdup (context->ceiling_portals[i]);
++  g_strfreev (context->ceiling_portal_services);
++  context->ceiling_portal_services = (GStrv) g_hash_table_get_keys_as_array (ceiling->values[CEILING_PORTAL_SERVICE], NULL);
++  for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
++    context->ceiling_portal_services[i] = g_strdup (context->ceiling_portal_services[i]);
 +}
 diff --git a/common/flatpak-run-dbus.c b/common/flatpak-run-dbus.c
-index 5d3c963..29e9d4d 100644
+index 5d3c963..19bfd6d 100644
 --- a/common/flatpak-run-dbus.c
 +++ b/common/flatpak-run-dbus.c
-@@ -292,11 +292,27 @@ flatpak_run_add_session_dbus_args (FlatpakBwrap          *app_bwrap,
+@@ -292,11 +292,55 @@ flatpak_run_add_session_dbus_args (FlatpakBwrap          *app_bwrap,
          {
            flatpak_context_add_bus_filters (context, app_id, FLATPAK_SESSION_BUS, flags & FLATPAK_RUN_FLAG_SANDBOX, proxy_arg_bwrap);
  
@@ -551,13 +599,41 @@ index 5d3c963..29e9d4d 100644
 +            }
 +          else if (context->ceiling_applied)
 +            {
-+              for (int i = 0; context->ceiling_portals[i] != NULL; i++)
++              const char *desktop = "org.freedesktop.portal.Desktop";
++
++              for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
 +                {
 +                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap, "--call=%s=*",
-+                                                context->ceiling_portals[i]);
++                                                context->ceiling_portal_services[i]);
 +                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
 +                                                "--broadcast=%s=@/org/freedesktop/portal/*",
-+                                                context->ceiling_portals[i]);
++                                                context->ceiling_portal_services[i]);
++                }
++              /* The desktop portal, one interface at a time, with what every
++               * portal call needs: its properties (version), and the request
++               * and session objects it answers through. */
++              for (int i = 0; context->ceiling_portals[i] != NULL; i++)
++                {
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap, "--call=%s=%s.*",
++                                                desktop, context->ceiling_portals[i]);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--broadcast=%s=%s.*@/org/freedesktop/portal/*",
++                                                desktop, context->ceiling_portals[i]);
++                }
++              if (context->ceiling_portals[0] != NULL)
++                {
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--call=%s=org.freedesktop.DBus.Properties.Get@/org/freedesktop/portal/desktop", desktop);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--call=%s=org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop", desktop);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--call=%s=org.freedesktop.portal.Request.*@/org/freedesktop/portal/desktop/*", desktop);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--call=%s=org.freedesktop.portal.Session.*@/org/freedesktop/portal/desktop/*", desktop);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--broadcast=%s=org.freedesktop.portal.Request.*@/org/freedesktop/portal/*", desktop);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--broadcast=%s=org.freedesktop.portal.Session.*@/org/freedesktop/portal/*", desktop);
 +                }
 +            }
          }
