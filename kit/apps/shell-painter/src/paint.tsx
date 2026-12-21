@@ -1,13 +1,13 @@
 // What the desktop's painter paints for each piece the compositor asks (docs/painter.md): the app
 // serves it (main.tsx), and the canvas shows it (WindowFramePieces.canvas.tsx), so that what is
 // judged there is what the compositor gets.
-//
-// Cursors are T106's: they are answered as not in this set, and the compositor keeps its own.
 import { painter, type PieceAnswer, type PieceRequest } from "@rouge-kit/react";
 import type { ReactElement } from "react";
 import { BarPiece } from "./barPiece.tsx";
 import { ButtonPiece } from "./buttonPiece.tsx";
 import { CornerMaskPiece } from "./cornerMaskPiece.tsx";
+import { CursorPiece } from "./cursorPiece.tsx";
+import { CURSORS } from "./cursorSet.ts";
 import { ShadowPiece } from "./shadowPiece.tsx";
 import { SpinnerPiece } from "./spinnerPiece.tsx";
 import { TitlePiece } from "./titlePiece.tsx";
@@ -31,7 +31,19 @@ export function paint(request: PieceRequest): ReactElement | PieceAnswer {
       const reach = painter.shadowReach(<ShadowPiece isActive={isActive} radius={radius} reach={0} />, request.appearance);
       return { element: <ShadowPiece isActive={isActive} radius={radius} reach={reach} />, corner, reach };
     }
-    case "cursor": throw new Error("not in this set: cursors are drawn by the compositor for now (T106)");
+    case "cursor": {
+      // Our set's drawing of the name asked (T312), at the box asked; its hot spot from the set's
+      // own data, in the box's points. The spinner cursors' turning disc is the spinner's sheet,
+      // which the compositor lays over this picture.
+      const name = request.cursor ?? "";
+      if (!Object.hasOwn(CURSORS, name)) throw new Error(`not in this set: no cursor named ${JSON.stringify(name.slice(0, 40))}`);
+      const drawing = CURSORS[name];
+      const unit = request.width / drawing.width;
+      return {
+        element: <CursorPiece drawing={drawing} width={request.width} />,
+        hotspot: { x: drawing.hotspot.x * unit, y: drawing.hotspot.y * unit },
+      };
+    }
     case "spinner": return <SpinnerPiece side={request.width} phases={request.phases ?? 116} columns={request.columns ?? 11} />;
   }
 }

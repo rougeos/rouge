@@ -77,6 +77,8 @@ pub struct SceneInput<'a> {
     pub pointer: Option<Point<f64, Logical>>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
+    /// Our cursor this frame, when the painter has drawn it (cursor.rs).
+    pub ours: &'a crate::cursor::Draw,
     /// The painter's pieces to draw, with where (painter.rs).
     pub pieces: &'a [crate::painter::Ready],
     /// Framed windows' shadows and corners, by window id (frames.rs).
@@ -97,6 +99,7 @@ macro_rules! scene_input {
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
             arrow: &$c.cursor_arrow,
+            ours: &$c.cursor_draw,
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
         }
@@ -125,7 +128,20 @@ where
 {
     let scale = s.output.current_scale().fractional_scale();
     let mut out = Vec::new();
-    if let Some(pos) = s.pointer {
+    if let Some(pos) = s.pointer
+        && (s.ours.piece.is_some() || s.ours.cell.is_some())
+    {
+        // Ours, front to back: a spinner cursor's turning cell, then the
+        // piece; each at the pointer less its hot spot, in whole pixels.
+        let at = pos.to_physical(scale).to_i32_round();
+        for (buf, corner, (w, h), (pw, ph)) in s.ours.cell.iter().chain(s.ours.piece.iter()) {
+            let src = Rectangle::from_size((*pw as f64, *ph as f64).into());
+            match MemoryRenderBufferRenderElement::from_buffer(r, (at + *corner).to_f64(), buf, None, Some(src), Some((*w, *h).into()), Kind::Cursor) {
+                Ok(e) => out.push(OutElems::Memory(e)),
+                Err(e) => tracing::warn!("cursor: {e:?}"),
+            }
+        }
+    } else if let Some(pos) = s.pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {

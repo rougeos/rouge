@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
-    "start": "kit-react start --bundle dist/app.mjs"
+    "start": "kit-react start --bundle dist/app.mjs",
+    "cursors": "node scripts/cursors.mjs"
   },
   "dependencies": {
     "@rouge-kit/components": "*",
