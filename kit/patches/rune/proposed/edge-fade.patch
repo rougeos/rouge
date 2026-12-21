@@ -343,7 +343,7 @@ index b2bab3e35..ebe797194 100644
              && !self.paint.is_snapshot()
              && self.paint.open_sfb_exempt.is_empty()
 diff --git a/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs b/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs
-index 280199987..a886d9eef 100644
+index 280199987..693b8b912 100644
 --- a/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs
 +++ b/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs
 @@ -184,7 +184,8 @@ impl RuntimeCore {
@@ -360,7 +360,7 @@ index 280199987..a886d9eef 100644
          };
          if own == [0.0; 4] && blur_spec.is_none() {
              *clip = next_clip;
-+            self.open_clip_bands(i, axes, box_rs, k, outer, *clip);
++            self.open_clip_bands(i, axes, box_rs, k, outer, (clip, fade, fade_origin));
              return own;
          }
          let mut isolated_mask = self.maybe_isolate_mixed_fade_layer(
@@ -368,7 +368,7 @@ index 280199987..a886d9eef 100644
          }
          *clip = resolve_clip(*clip, isolated_mask);
          inherit_fade(fade, fade_origin, *clip, origin, own);
-+        self.open_clip_bands(i, axes, box_rs, k, outer, *clip);
++        self.open_clip_bands(i, axes, box_rs, k, outer, (clip, fade, fade_origin));
          own
      }
  
@@ -387,32 +387,30 @@ index 5edecdfc1..85c16d506 100644
                  intersect(clip, r)
 diff --git a/crates/rune/src/runtime/paint/clip_band.rs b/crates/rune/src/runtime/paint/clip_band.rs
 new file mode 100644
-index 000000000..1c15b5bc2
+index 000000000..8b355e374
 --- /dev/null
 +++ b/crates/rune/src/runtime/paint/clip_band.rs
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,113 @@
 +//! A soft clip's inset and bands (`El::clip_inset`, `El::clip_band`).
 +//!
 +//! The inset moves the clip rectangle a node gives its subtree in from its box. A band limits a
-+//! side's fade and inset to part of the other axis: the node gives its whole subtree the inset,
-+//! faded clip as usual, and when the walk leaves the subtree each piece drawn outside the band
-+//! gets that side back as it would have been without the node's soft edge there, clipped hard at
-+//! the box. A piece is judged once, by its centre on the other axis, so a piece straddling the
-+//! band's edge is in or out whole. A side a descendant tightened is the descendant's and is left
-+//! alone.
++//! side's fade and inset to part of the other axis. On a side with a band the node gives its
++//! subtree the clip it would have without its soft edge there (clipped hard at the box), so that
++//! nothing past the inset is culled as it is drawn; when the walk leaves the subtree, each piece
++//! drawn within the band gets that side's inset clip and fade. A piece is judged once, by its
++//! centre on the other axis, so a piece straddling the band's edge is in or out whole. A side a
++//! descendant tightened past the inset is the descendant's and is left alone.
 +use super::*;
 +
-+/// What a piece drawn outside a band gets back on one side.
++/// What a piece drawn within a band gets on one side.
 +#[derive(Clone, Copy, Debug)]
 +pub(in crate::runtime) struct BandSide {
 +    /// The band on the other axis, device pixels.
 +    lo: f32,
 +    hi: f32,
-+    /// The side's clip edge the node gave its subtree.
++    /// The side's clip edge with the node's inset, and its fade packed against it: the 16-bit
++    /// width and the offset byte of `pack_fade`'s word for that side.
 +    inner: f32,
-+    /// The side's clip edge without the node's soft edge, and its fade packed against it: the
-+    /// 16-bit width and the offset byte of `pack_fade`'s word for that side.
-+    outer: f32,
 +    half: u32,
 +    byte: u32,
 +}
@@ -435,9 +433,11 @@ index 000000000..1c15b5bc2
 +        [x0, y0, (r[2] - inset[2] * k).max(x0), (r[3] - inset[3] * k).max(y0)]
 +    }
 +
-+    /// Opens node `i`'s bands, if it has any, over the instances its subtree draws from here on:
++    /// Opens node `i`'s bands, if it has any, over the instances its subtree draws from here on.
 +    /// `outer` is the clip, fade and fade origin before the node's own soft edge, `box_rs` its
-+    /// child clip rect before the inset, `inner` the clip it gives its subtree.
++    /// child clip rect before the inset; `inner` the clip, fade and origin the node gives its
++    /// subtree, which on each banded side are put back to what they would be without the node's
++    /// soft edge there.
 +    pub(in crate::runtime::paint) fn open_clip_bands(
 +        &mut self,
 +        i: usize,
@@ -445,12 +445,14 @@ index 000000000..1c15b5bc2
 +        box_rs: [f32; 4],
 +        k: f32,
 +        (outer_clip, outer_fade, outer_origin): ([f32; 4], [f32; 4], [f32; 4]),
-+        inner: [f32; 4],
++        (clip, fade, origin): (&mut [f32; 4], &mut [f32; 4], &mut [f32; 4]),
 +    ) {
++        // A frame snapshot records commands, not this frame's instances: the bands' sides keep
++        // the inset fade over the whole side there.
 +        if self.paint.is_snapshot() { return; }
 +        let Some(bands) = self.tree.nodes[i].vis.cold.get().and_then(|vc| vc.clip_bands) else { return };
 +        let plain = axes.intersect(outer_clip, box_rs);
-+        let packed = crate::render::pack_fade(outer_fade, outer_origin, plain);
++        let packed = crate::render::pack_fade(*fade, *origin, *clip);
 +        let mut sides = [None; 4];
 +        for (side, band) in bands.iter().enumerate() {
 +            let Some(band) = band else { continue };
@@ -460,9 +462,11 @@ index 000000000..1c15b5bc2
 +            let (lo, hi) = if band.from_end { (a1 - len, a1) } else { (a0, a0 + len) };
 +            let half = (packed[side / 2] >> ((side % 2) * 16)) & 0xffff;
 +            let byte = (packed[2] >> (side * 8)) & 0xff;
-+            sides[side] = Some(BandSide { lo, hi, inner: inner[side], outer: plain[side], half, byte });
++            sides[side] = Some(BandSide { lo, hi, inner: clip[side], half, byte });
++            clip[side] = plain[side];
++            fade[side] = outer_fade[side];
++            origin[side] = outer_origin[side];
 +        }
-+        if std::env::var_os("RUNE_DEBUG_BANDS").is_some() { eprintln!("OPEN node={} start={} inner={:?} box={:?}", i, self.instances.len(), inner, box_rs); }
 +        if sides.iter().any(Option::is_some) {
 +            let start = self.instances.len();
 +            self.paint.open_bands.push(OpenBand { node: i, start, sides });
@@ -485,18 +489,13 @@ index 000000000..1c15b5bc2
 +            }
 +            self.paint.open_bands.pop();
 +            let end = self.instances.len();
-+            if std::env::var_os("RUNE_DEBUG_BANDS").is_some() {
-+                eprintln!("BAND node={} start={} end={} sides={:?}", band.node, band.start, end, band.sides);
-+                for (j, inst) in self.instances[band.start.min(end)..].iter().enumerate() {
-+                    eprintln!("  inst {} rect={:?} clip={:?} fade={:?}", j, inst.rect, inst.clip, inst.fade);
-+                }
-+            }
 +            for inst in &mut self.instances[band.start.min(end)..] {
 +                for (side, b) in band.sides.iter().enumerate() {
 +                    let Some(b) = b else { continue };
 +                    let c = if side % 2 == 0 { inst.rect[1] + inst.rect[3] * 0.5 } else { inst.rect[0] + inst.rect[2] * 0.5 };
-+                    if (b.lo..=b.hi).contains(&c) || inst.clip[side] != b.inner { continue; }
-+                    inst.clip[side] = b.outer;
++                    let looser = if side < 2 { inst.clip[side] <= b.inner } else { inst.clip[side] >= b.inner };
++                    if !(b.lo..=b.hi).contains(&c) || !looser { continue; }
++                    inst.clip[side] = b.inner;
 +                    let shift = (side % 2) * 16;
 +                    inst.fade[side / 2] = (inst.fade[side / 2] & !(0xffff << shift)) | (b.half << shift);
 +                    inst.fade[2] = (inst.fade[2] & !(0xff << (side * 8))) | (b.byte << (side * 8));

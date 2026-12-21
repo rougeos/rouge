@@ -2,20 +2,21 @@
 """The edge fade (`edge-fade-*`; packages/style/README.md, "Edge fade"; T315), read from pictures of
 test/app/edgeFade.tsx's boxes, on an opaque ground and on a translucent one, in light and in dark.
 Each box sits in a slot padded 4 pt above and below: the padding gives the ground column by
-column, and a column's ink is how far the box's rows stray from it (so a color laid over the
-content in place of a fade shows as ink on the translucent ground).
+column. A bar's cover in a column is how far it moves a pixel from the ground toward the bar's
+color (black, or white in dark), 0 to 1: the alpha the fade left it, on either ground (a color
+laid over the content in place of a fade would show on the translucent one).
 
-- `ef.<ground>.<appearance>.end`: a bar with edge-fade-e-6 follows the eased ramp (smoothstep)
-  over its last 24 pt, within 0.03 of the bar's full ink, and is gone at the edge.
+- `ef.<ground>.<appearance>.end`: a bar with edge-fade-e-6 is whole, then its cover follows the
+  eased ramp (smoothstep) over its last 24 pt within 0.04, and is gone at the edge.
 - `....inset`: with edge-fade-inset-e-10 the last 40 pt show the ground, and the ramp ends there.
-- `....band`: with edge-fade-band-e-b-5 over three bars, the two above the band run to the edge at
-  full ink, the bottom one fades and is inset as `....inset`.
+- `....band`: with edge-fade-band-e-b-5 over three bars, the two above the band run whole to the
+  edge, the bottom one fades and is inset as `....inset`.
 - `....straddle`: the same classes over one bar 60 pt tall, whose centre is above the band: it is
   one piece and is not faded at all, down to its bottom rows, which lie within the band. This is
   the band's stated limit, kept in view.
-- `....text`: the notification case on a text: its first two lines are the same picture as the
-  text without the fade; its last line shows the ground over the last 40 pt and matches the plain
-  text before the fade.
+- `....text`: the notification case, three one-line texts: the first two are the same picture as
+  without the fade (clipped plainly at the box); the last shows the ground over the last 40 pt
+  and matches the plain one before the fade.
 - `ef.a11y.text`: the faded line's accessible name is its whole text.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/edge-fade/.
@@ -41,28 +42,51 @@ def picture(a, id, name):
     return C.read_png(p)
 
 
-def ink(pic, scale, y0=None, y1=None):
-    """Per column, the most the rows `y0..y1` (device px; the content between the padding by
-    default) stray from the ground (the padding's row above)."""
+def cover(pic, scale, bar, y0=None, y1=None):
+    """Per column, the bar's cover over rows `y0..y1` (device px; the content between the
+    padding by default): the most, over those rows, of how far a pixel lies from the ground
+    toward `bar`, on the channel where they differ most."""
     w, h, rows = pic
     pad = int(PAD_PT * scale)
     ground = rows[max(0, pad // 2)]
     lo, hi = (pad if y0 is None else y0), (h - pad if y1 is None else y1)
-    return [max(max(abs(rows[y][x][i] - ground[x][i]) for i in range(3)) for y in range(lo, hi)) for x in range(w)]
+    out = []
+    for x in range(w):
+        g = ground[x]
+        c = max(range(3), key=lambda i: abs(bar[i] - g[i]))
+        span = (bar[c] - g[c]) or 1
+        out.append(max(min(1.0, max(0.0, (rows[y][x][c] - g[c]) / span)) for y in range(lo, hi)))
+    return out
 
 
 def ramp(col, scale, end_px):
-    """How far a bar's ink strays from the eased ramp of FADE_PT ending at column `end_px`,
-    against its full ink (the median of its first quarter), over the ramp and a little before."""
-    w, fade = len(col), FADE_PT * scale
-    full = sorted(col[:w // 4])[w // 8] or 1
+    """How far a bar's cover strays from the eased ramp of FADE_PT ending at column `end_px`,
+    over the ramp and a little before."""
+    fade = FADE_PT * scale
     worst = 0.0
     for x in range(int(end_px - 1.3 * fade), int(end_px)):
         if x < 0:
             continue
         t = min(1.0, max(0.0, (end_px - x - 0.5) / fade))
-        worst = max(worst, abs(col[x] / full - t * t * (3 - 2 * t)))
-    return round(worst, 3), full
+        worst = max(worst, abs(col[x] - t * t * (3 - 2 * t)))
+    return round(worst, 3)
+
+
+def ink_bands(pic, scale):
+    """The bands of rows with ink (lines of text), as (first, past last) row."""
+    w, h, rows = pic
+    pad = int(PAD_PT * scale)
+    ground = rows[max(0, pad // 2)]
+    inked = [max(max(abs(rows[y][x][i] - ground[x][i]) for i in range(3)) for x in range(w)) > 60 for y in range(h)]
+    bands, y = [], 0
+    while y < h:
+        if inked[y]:
+            y0 = y
+            while y < h and inked[y]:
+                y += 1
+            bands.append((y0, y))
+        y += 1
+    return bands
 
 
 def same_rows(p, q, y0, y1):
@@ -77,40 +101,52 @@ def same_rows(p, q, y0, y1):
 def boxes(a, ground, look):
     sfx = "" if ground == "opaque" else "-glass"
     tag = f"{ground}.{look}"
+    bar = (255, 255, 255) if look == "dark" else (0, 0, 0)
     pics = {k: picture(a, f"ef-{k}{sfx}", f"{k}-{tag}") for k in ("end", "inset", "band", "straddle", "text", "text-plain")}
     scale = pics["end"][0] / BOX_PT
     w = pics["end"][0]
     pad, inset = int(PAD_PT * scale), INSET_PT * scale
 
-    col = ink(pics["end"], scale)
-    dev, full = ramp(col, scale, w)
-    check(f"ef.{tag}.end", dev <= 0.03 and col[-1] <= 0.05 * full, {"off_ramp": dev, "full_ink": full, "edge_ink": col[-1]})
+    col = cover(pics["end"], scale, bar)
+    check(f"ef.{tag}.end", ramp(col, scale, w) <= 0.04 and min(col[:w // 2]) >= 0.97 and col[-1] <= 0.05,
+          {"off_ramp": ramp(col, scale, w), "least_cover_first_half": round(min(col[:w // 2]), 3), "edge_cover": round(col[-1], 3)})
 
-    col = ink(pics["inset"], scale)
-    dev, full = ramp(col, scale, w - inset)
+    col = cover(pics["inset"], scale, bar)
     clear = max(col[int(w - inset):])
-    check(f"ef.{tag}.inset", dev <= 0.03 and clear <= 3, {"off_ramp": dev, "ink_in_inset": clear})
+    check(f"ef.{tag}.inset", ramp(col, scale, w - inset) <= 0.04 and clear <= 0.02,
+          {"off_ramp": ramp(col, scale, w - inset), "cover_in_inset": round(clear, 3)})
 
     band_top = pad + int((60 - BAND_PT) * scale)
-    above = ink(pics["band"], scale, pad, band_top - 1)
-    below = ink(pics["band"], scale, band_top + 1, pad + int(60 * scale))
-    dev, full = ramp(below, scale, w - inset)
-    check(f"ef.{tag}.band", min(above[-int(inset):]) >= 0.9 * max(above) and dev <= 0.03 and max(below[int(w - inset):]) <= 3,
-          {"above_ink_at_edge": min(above[-int(inset):]), "above_full": max(above), "band_off_ramp": dev, "band_ink_in_inset": max(below[int(w - inset):])})
+    above = cover(pics["band"], scale, bar, pad, band_top - 1)
+    below = cover(pics["band"], scale, bar, band_top + 1, pad + int(60 * scale))
+    check(f"ef.{tag}.band", min(above) >= 0.97 and ramp(below, scale, w - inset) <= 0.04 and max(below[int(w - inset):]) <= 0.02,
+          {"above_least_cover": round(min(above), 3), "band_off_ramp": ramp(below, scale, w - inset), "band_cover_in_inset": round(max(below[int(w - inset):]), 3)})
 
-    bottom = ink(pics["straddle"], scale, band_top + 1, pad + int(60 * scale))
-    check(f"ef.{tag}.straddle", min(bottom) >= 0.9 * max(bottom),
-          {"in_band_rows_least_ink": min(bottom), "most": max(bottom), "note": "one piece straddling the band's edge is judged by its centre"})
+    # One bar 60 pt tall whose bottom 20 pt lie in the band: judged by its centre, it is outside,
+    # so even its rows within the band run to the edge.
+    bottom = cover(pics["straddle"], scale, bar, band_top + 1, pad + int(60 * scale))
+    check(f"ef.{tag}.straddle", min(bottom) >= 0.97,
+          {"in_band_rows_least_cover": round(min(bottom), 3), "note": "one piece straddling the band's edge is judged by its centre"})
 
-    h = pics["text"][1]
-    line_top = h - pad - int(BAND_PT * scale)
-    upper = same_rows(pics["text"], pics["text-plain"], 0, line_top)
-    last = ink(pics["text"], scale, line_top, h - pad)
-    last_plain = ink(pics["text-plain"], scale, line_top, h - pad)
-    before = int(w - inset - 1.2 * FADE_PT * scale)
-    lead = max((abs(last[x] - last_plain[x]) for x in range(before)), default=999)
-    check(f"ef.{tag}.text", upper == 0 and max(last[int(w - inset):]) <= 3 and lead <= 8,
-          {"upper_lines_pixels_differing": upper, "last_line_ink_in_inset": max(last[int(w - inset):]), "last_line_diff_before_fade": lead})
+    lines = ink_bands(pics["text"], scale)
+    plain = ink_bands(pics["text-plain"], scale)
+    ok = len(lines) == 3 and lines == plain
+    if ok:
+        top = lines[2][0] - 1
+        upper = same_rows(pics["text"], pics["text-plain"], 0, top)
+        y0, y1 = lines[2]
+        def line_ink(pic):
+            gr = pic[2][max(0, pad // 2)]
+            return [max(max(abs(pic[2][y][x][i] - gr[x][i]) for i in range(3)) for y in range(y0, y1)) for x in range(w)]
+        last, last_plain = line_ink(pics["text"]), line_ink(pics["text-plain"])
+        before = int(w - inset - 1.2 * FADE_PT * scale)
+        lead = max(abs(last[x] - last_plain[x]) for x in range(before))
+        in_inset = max(last[int(w - inset):])
+        ok = upper == 0 and in_inset <= 3 and lead <= 8 and max(last_plain[int(w - inset):]) > 100
+        info = {"upper_lines_pixels_differing": upper, "last_line_ink_in_inset": in_inset, "last_line_diff_before_fade": lead}
+    else:
+        info = {"lines": lines, "plain_lines": plain}
+    check(f"ef.{tag}.text", ok, info)
 
 
 def main():
