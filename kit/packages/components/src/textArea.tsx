@@ -28,6 +28,9 @@ export interface TextAreaProps {
   /** Return calls `onSubmit`; Shift+Return or Option+Return starts a new line (a compose
    *  field). Without it Return starts a line and Command+Return submits. */
   readonly shouldReturnSubmit?: boolean;
+  /** Misspelled words are marked, by the platform's spell checker. On by default: a text area
+   *  holds prose; `false` for one that does not (code, a list of addresses). */
+  readonly isSpellChecked?: boolean;
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   readonly shouldAutoFocus?: boolean;
@@ -75,7 +78,7 @@ const Area = tiwi.input`
 //
 
 export const TextArea: FC<TextAreaProps> = props => {
-  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
+  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isSpellChecked = true, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
   const forced = useForced(forceState);
   const m = useMetrics(useControlSize(sizeGiven));
   // The size's line, the font's own (scale.ts `line`): the caret, each line's selection
@@ -93,6 +96,7 @@ export const TextArea: FC<TextAreaProps> = props => {
       aria-invalid={isInvalid}
       multiline
       returnSubmits={shouldReturnSubmit}
+      spellCheck={isSpellChecked}
       role="textbox"
       aria-label={label}
       value={value}

@@ -305,6 +305,9 @@ export interface InputProps extends BaseProps {
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** Mark misspelled words, with the platform's spell checker. Off unless given; a secure field
+   *  is never checked, whatever it is given. */
+  spellCheck?: boolean;
   autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;

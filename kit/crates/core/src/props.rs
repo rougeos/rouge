@@ -269,6 +269,9 @@ pub struct Props {
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// Asked to check spelling: the platform's checker marks misspelled words. Read through
+    /// [`Props::is_spell_checked`], which keeps a secure field out whatever it is given.
+    pub spellcheck: bool,
     pub autofocus: bool,
     // Motion that is not a style
     /// The spring for this node's layout and paint changes: duration, bounce.
@@ -398,6 +401,12 @@ impl Props {
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// Whether a text input's spelling is checked: asked for, and never in a secure field, so a
+    /// password is never handed to a spell checker (T317).
+    pub fn is_spell_checked(&self) -> bool {
+        self.spellcheck && !self.secure
     }
 
     /// The component states that select a style's state parts.

@@ -31,6 +31,10 @@ pub struct InspectNode {
     /// sorting its table says `ascending` or `descending`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<String>,
+    /// A text field's words marked as misspelled, in order, as the platform's checker marked
+    /// them (T317); none in a field that is not checked, and never in a secure field.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub misspelled: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<InspectNode>,
 }

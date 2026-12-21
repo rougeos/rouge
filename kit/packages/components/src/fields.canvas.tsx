@@ -1,9 +1,11 @@
 // Text fields and key shortcuts.
-import { entry, variants } from "@rouge-kit/canvas";
+import { entry, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
+import { SearchField } from "./searchField.tsx";
+import { Switch } from "./switch.tsx";
 import { Button } from "./button.tsx";
 import { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
@@ -214,6 +216,24 @@ const AreaMagnifier = tiwi.view`
   scale-300
 `;
 
+// Spelling (T317): the switch, then a row of the fields it turns on and off, then a row of the
+// kinds that are never checked.
+const SpellingStack = tiwi(Column)`
+  gap-4
+`;
+
+const SpellingRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+`;
+
+const SpellingCell = tiwi(Column)`
+  w-[260px]
+  gap-1
+`;
+
 const Pair = tiwi.view`
   flex
   flex-row
@@ -372,6 +392,43 @@ export const TextAreaSelection = entry("Text area: selection over several lines"
     </GrowStack>
   </Preview>
 ), { group: "Components/Text area", size: "content" });
+
+export const TextSpelling = entry("Text fields: spelling", () => {
+  const k = useKnobs({ isSpellChecked: true });
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A text area checks by default; a text input only when it is given isSpellChecked, for a field of prose (a title, a subject), so that no single-line field changes by itself. The switch turns checking off and on for the two fields above it; a right-click on a marked word does not offer suggestions yet. Below, the kinds that are never checked: a password, a search field, and a field of one token (an email address) left off as every text input is by default.</GrowNote>
+        <Switch isChecked={k.isSpellChecked} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellChecked: isChecked })}>Check Spelling</Switch>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Text Area</Text>
+            <TextArea label="Notes" defaultValue={"A text area marks a mispelled word once the caret has left it, and leaves the right ones alone."} isSpellChecked={k.isSpellChecked} minLines={3} maxLines={3} />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Text Input, Prose</Text>
+            <TextInput label="Subject" defaultValue="Agenda for teh budget review" isSpellChecked={k.isSpellChecked} />
+          </SpellingCell>
+        </SpellingRow>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Password</Text>
+            <TextInput label="Password" defaultValue="mispelled" isSecure isSpellChecked />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Search Field</Text>
+            <SearchField defaultValue="recieved invoices" />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Email Address</Text>
+            <TextInput label="Email" defaultValue="someone@exmaple.com" />
+          </SpellingCell>
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text input", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>

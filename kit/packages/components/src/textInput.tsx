@@ -32,6 +32,10 @@ export interface TextInputProps {
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   readonly isSecure?: boolean;
+  /** Misspelled words are marked, by the platform's spell checker: for a field of prose (a
+   *  title, a subject). Off by default, for a field that holds one token (a name, an email
+   *  address, a URL, a number). A secure field is never checked, whatever it is given. */
+  readonly isSpellChecked?: boolean;
   readonly shouldAutoFocus?: boolean;
   /** An icon inside the field, before the text (a search glass). */
   readonly leading?: IconData;
@@ -183,7 +187,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, isSpellChecked, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const m = useMetrics(useControlSize(sizeGiven));
@@ -233,6 +237,7 @@ export const TextInput: FC<TextInputProps> = props => {
         }}
         disabled={isDisabled}
         secure={isSecure}
+        spellCheck={isSpellChecked && !isSecure}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
         testID={testID}
