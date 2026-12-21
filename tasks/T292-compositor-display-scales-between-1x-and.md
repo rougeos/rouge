@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:58Z
+updated: 2026-12-21T06:14Z
 ---
 
 ## Goal
@@ -41,3 +41,10 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - Already passed at head (kept as coverage): a fractional-scale client one for one at a start scale of 2, the pointer at 2, a layer configured in points at 2, the fresh starts.
   - With the change: all pass, both renderers. Added after: what a client may send about scale (undivided buffer, buffer scale 0 or below, viewport 2e9, empty, negative), through changes to 0.25 and 8: the compositor stays up.
   - Pushed as 1def0bfb; the desktop workflow run is 50739138876.
+- 2026-12-21T06:08Z The remote build machine cannot be reached since about 06:06 (twice); stage 2's checks wait for the stage-1 workflow run (50739138876, its headless check in progress) to end, then go to the workflow.
+- 2026-12-21T06:13Z Stage 1 green on the desktop workflow: run 50739138876 at 1def0bfb (build, unit tests, clippy, the whole headless check, both renderers).
+  - Stage 2 pushed as f3cd496f (the two ways, the switch, nudging, checks scale_ways and scale_cost); its run is 50741184335.
+- 2026-12-21T06:14Z Stage 1 reported green by the agent (1def0bfb, desktop run 50739138876): a scale per output chosen from the panel's density (whole steps for now: a 13 inch 2560x1600 panel gets 2), --scale and --physical-size, and scale and set_scale on the control socket; a live change re-lays out with pictures equal to a fresh start's.
+  - Found and fixed: no surface was ever told its scale (wl_compositor was offered at version 5); the headless damage tracker kept the start scale.
+  - 36 of the new step's checks fail on main's compositor and pass with the change.
+  - Ruled: the default stays on whole steps until the owner has compared the two ways on a real panel; stages 1 and 2 land together after one outside reading by both harnesses, shared with the compositor agent's branch.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:04Z
+updated: 2026-12-21T06:11Z
 ---
 
 ## Goal
@@ -85,3 +85,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Seen in the pictures: our own apps carry the compositor's stand-in bar above their own toolbar, until our apps state their shape (T258) and the real painter is on the image; the strip's buttons are hard to read (told to the agent).
   - Faults found: the demo's database in its read-only folder gave a blank window with no log (fixed for the set; the silent blank window is T305); a new window taller than the usable area goes under the strip (given to the compositor agent).
 - 2026-12-21T06:04Z Correction: the task for the silent blank window is T306, not T305 as the entry above says.
+- 2026-12-21T06:06Z The strip made legible (the coordinator's first point): the window chrome's colour, a 1 px separator above it, ordinary buttons, the caption in secondary text (kit/t299-dev-strip 2806f12c). Seen in the VM (vm-play8.png): readable; the Demo opened at session start now draws (DEMO_DB). Not to ship in the first image without (the coordinator's second point): our apps carry the compositor's stand-in bar and their own title bar both, until our apps state their shape (kit/t258-shape) and the real painter is a piece on the image; not worked around here.
+- 2026-12-21T06:11Z What the real painter as a piece needs from the image (from the framework agent): the module's element at a main commit after the shape branch lands; the compositor's element at 54089050 or later; an element for the painter like the background's (kit/apps/shell-painter installed under /usr/lib/rouge/apps/painter, its .shell declaration generated at build time, order 5, TEST-only); at run time the design fonts, Vulkan with a driver and the shell folders read. About 100 MB resident. Given to the image agent as its step after stage 4.
+- 2026-12-21T06:11Z Next after stage 4, as its own small step (the coordinator's word, the framework agent's needs): kit/painter element like the background's: builds kit/apps/shell-painter (io.rouge.Painter, hasWindow false, hasSurfaces false), installs it under /usr/lib/rouge/apps/painter/, writes /usr/share/rouge/shell.d/painter.shell (order 5, 0644) with kit-react shell-piece, from the same pinned commit as the launcher and the module, in product-absent. Waits for: node-host and launcher moved to a main commit after kit/t258-shape (painter client and shape code), and the compositor at 54089050 or later (the base system's T301). To check then: a Vulkan driver in the VM (lavapipe) and the painter's ~100 MB; the check is the GTK dialog framed by our painter, and our apps with no compositor bar.

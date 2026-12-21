@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:55Z
+updated: 2026-12-21T06:11Z
 ---
 
 ## Goal
@@ -181,3 +181,4 @@ Nothing of the renderer or of the protocol in what the app writes.
   - The hole was already the field's own rectangle: the test id is on the field itself, and nothing around it takes presses. The field was 452 points wide because the check's test window gave it the bar's free space; the toolbar's canvas and the apps give it 180.
   - So no change in how a hole is taken. The check's app (appWindow.tsx) now gives its search field 180 points, as an app does, and shape.py checks that the field's hole is no wider and that the bar between the title and the field is in the region (search-room). On the earlier run's numbers (452 wide, about 70 points of room) that check fails.
   - Second merge of origin/main for the fullscreen work (4cbf5bf0), then this (c1366db9). Run 50738227845 in progress.
+- 2026-12-21T06:11Z Shape: main moved again (f46c7f43); merged clean as 6ce5d8d1 and pushed, replacing run 50738227845. Head 6ce5d8d1 sent to the coordinator; reading its run.

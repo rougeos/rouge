@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T05:59Z
+updated: 2026-12-21T06:08Z
 ---
 
 ## Goal
@@ -264,3 +264,7 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - The change: a black layer at 35% over the content, with the corners darkened too; a server frame's bar stays live. The ring-and-arc spinner turns from the painter's sheet of 116 phases (under 4 MiB), or shows a still ring drawn in code. A press anywhere in the window moves it (when maximized, it is taken out; when fullscreen, nothing happens). The pointer and scrolling reach nobody; keys still queue to the app.
   - Measured on pixman with one window spinning: 0.10 ms a frame (median), so the rate is not cut.
   - Pixman full suite: 0 failed. GLES suite running.
+- 2026-12-21T06:08Z D202 point 3 on kit/t120-d202: minimize is drawn disabled and takes no press. A check covers a hung client's declared drag region, which still moves its window.
+  - Checks first: 3 of 4 failed before the change. The drag region check guards behavior that already held.
+  - Pushed: kit/t120-d202 at 94139710 (points 1 to 3). The desktop run is 50740500079 and the kit run is 50740500106.
+  - Next: the first-place item from the coordinator. A new window's frame stays inside the usable area, and a window too tall for it is configured down before it is shown.
