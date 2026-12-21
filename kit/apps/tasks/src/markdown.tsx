@@ -80,14 +80,15 @@ const P = tiwi.text`
   text-primary
 `;
 
-// A run of a paragraph in its own style, inside the paragraph's text.
+// A run of a paragraph in its own style, inside the paragraph's text. A run takes the
+// paragraph's line, so inline code sets text-code-xs's size alone, not its line height.
 const RunText = tiwi.text`
   ${{
     bold: "font-semibold",
     italic: "italic",
     code: `
       font-mono
-      text-code-xs
+      text-[12px]
     `,
     muted: "text-secondary",
   }}
