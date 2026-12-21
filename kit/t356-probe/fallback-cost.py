@@ -23,6 +23,7 @@ from kitapp import RUN, pointer  # noqa: E402
 import first_frame  # noqa: E402
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+SHOWN = False
 FONTS = sorted(set(f for pat in ("*Hebrew*", "*Arabic*", "*Naskh*") for f in glob.glob(f"/usr/share/fonts/**/{pat}", recursive=True)))
 
 
@@ -63,7 +64,7 @@ def switch(c, eid):
     fs = rec.get("frames") or []
     if not fs:
         return None
-    return {"first": frame_ms(fs[0]), "max": max(frame_ms(f) for f in fs), "frames": len(fs)}
+    return {"max": max(frame_ms(f) for f in fs), "frames": len(fs)}
 
 
 def start(env_on, pin):
@@ -108,8 +109,14 @@ def run_scroll(on, pin, cold):
         c.call("idle", timeout=10)
         time.sleep(0.6)
         w = first_frame.window()
-        n = c.call("node", id="t356-list")
-        b = n.get("bounds") or [0, 0, 480, 320]
+        found = [n for n in first_frame.walk(c.call("tree")) if "t356-list" in str(n.get("id") or "")]
+        if not found:
+            raise RuntimeError("no node t356-list in the tree")
+        b = found[0]["bounds"]
+        global SHOWN
+        if not SHOWN:
+            SHOWN = True
+            print(f"  the list: {found[0].get('id')} bounds {b}, window {w}", flush=True)
         pointer("move", int(w["x"] + b[0] + b[2] / 2), int(w["y"] + b[1] + b[3] / 2))
         time.sleep(0.2)
         c.call("lists", record=True)
@@ -162,8 +169,8 @@ def main():
                     a = [s["a"] for s in sw if s and s["a"]]
                     b = [s["b"] for s in sw if s and s["b"]]
                     print(f"RESULT {key}", flush=True)
-                    print(f"  a first frame {summary([x['first'] for x in a])}; longest frame {summary([x['max'] for x in a])}; frames {summary([x['frames'] for x in a])}", flush=True)
-                    print(f"  b first frame {summary([x['first'] for x in b])}; longest frame {summary([x['max'] for x in b])}; frames {summary([x['frames'] for x in b])}", flush=True)
+                    print(f"  a longest frame {summary([x['max'] for x in a])}; frames {summary([x['frames'] for x in a])}", flush=True)
+                    print(f"  b longest frame {summary([x['max'] for x in b])}; frames {summary([x['frames'] for x in b])}", flush=True)
                     print(f"  c longest frame {summary([x['max'] for x in sc])}; longest gap {summary([x['gap'] for x in sc])}; last row reached {summary([x['last_row'] for x in sc])}", flush=True)
         finally:
             for p in busy:
