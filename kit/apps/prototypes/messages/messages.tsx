@@ -86,7 +86,7 @@ export interface MessagesProps {
 
 // Bubbles: ours on a variant of the accent, theirs on a fill; 18 pt corners, continuous; 2 pt between the
 // messages of one run, 8 pt where the side changes, and a time over a message after a gap of an
-// hour. A bubble is at most 420 pt wide and its text wraps. All ours.
+// hour. A bubble is at most 420 pt wide, narrower in a narrow window, and its text wraps. All ours.
 const Item = tiwi.view`
   flex
   flex-col
@@ -131,6 +131,8 @@ const Line = tiwi.view`
 // the accent at 30% in light and 60% in dark, with the primary text color.
 const Bubble = tiwi.view`
   max-w-[420px]
+  min-w-0
+  shrink
   px-3
   py-1.5
   rounded-[18px]
