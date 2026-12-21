@@ -390,12 +390,14 @@ its buffer drawn as it is, cropped to the usable area.
 | Maximized | set_fullscreen | Fullscreen{back Maximized} | kept | yes |
 | Maximized | unset_maximized, zoom button | Normal at saved | consumed | yes, saved size |
 | Maximized | set_maximized, unset_fullscreen | Maximized | kept | one, unchanged |
-| Maximized | modifier drag (first motion), reserved key | Normal under the pointer | consumed | yes, saved size |
+| Maximized | modifier press (at the press), reserved key | Normal under the pointer | consumed | yes, saved size |
+| Maximized | bar drag, client's move request (first motion) | Normal under the pointer | consumed | yes, saved size |
 | Fullscreen{b} | unset_fullscreen | b (Normal at saved, or Maximized) | consumed if b is Normal | yes |
 | Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | one, unchanged |
 | Fullscreen{b} | unset_maximized | Fullscreen{back Normal} | kept | one, unchanged |
 | Fullscreen{b} | set_fullscreen | unchanged | kept | one, unchanged |
-| Fullscreen{b} | modifier drag (first motion), reserved key | Normal under the pointer, **taken out** | consumed | yes, saved size |
+| Fullscreen{b} | modifier press (at the press), reserved key | Normal under the pointer, **taken out**; every other fullscreen window brought out; the quiet time starts | consumed | yes, saved size |
+| any | set_fullscreen, or a fullscreen grant at map, while taken out, or within the quiet time without a press since | unchanged (a grant at map: Normal) | kept | one, unchanged |
 | any | acknowledge, commit | unchanged | unchanged | none (the buffer size follows) |
 | any | client never answers | unchanged; drawn by the rules above | unchanged | none |
 | any | unmap (null buffer) | Normal, nothing saved; placed again at map | cleared | the initial one again |
@@ -406,17 +408,38 @@ answered with one configure carrying the states unchanged (xdg-shell has the com
 of these requests; an earlier review's finding 8 holds it) and nothing moves or is redrawn; two
 requests before a commit are two mode changes, each complete.
 
-**The guarantee.** A window the compositor took out of fullscreen is out and stays out whatever the
-client does: its mode is `Normal` at once and never set from a commit, its too-large buffers stay
-cropped to the saved size, and the **taken out** mark refuses fullscreen (answered with a configure
-without the state) until the person next presses or types in one of that client's windows (input
-that reaches the client). The mark is the client's, kept on its connection for the connection's
-life, also once its last window has gone: no toplevel of that client, existing or new, is granted
-fullscreen while it is set, and a new one asking for it at map is mapped `Normal`. A client never
-taken out may open a window that starts fullscreen (a game does). Checked by: the drag on a client
-that has stopped reading; on one that keeps committing output-sized buffers and asking for
-fullscreen again; on one that unmaps and maps again; a new window of that client; a press that
-lifts the mark; each read by picture and by `windows` (mode, place, size drawn, frame).
+**The guarantee** (this replaces the per-app mark of the first two rounds). The person can always
+leave fullscreen at once with the compositor's own gesture: the modifier press on the window or its
+backdrop takes it out **at the press**, before any motion, whatever the client does or holds (a
+popup grab is ended and its popups dismissed; nothing the client does afterwards, an unmap, a
+destroy, a new request, undoes it). The window is `Normal` at once, never set from a commit, its
+too-large buffers cropped to the saved size. Two small states follow:
+
+- *The window taken out stays out until the person clicks in it.* Its `set_fullscreen` is answered
+  with a configure without the state, also after it unmaps and maps again, until a pointer press
+  that the compositor itself hit-tests, at the moment of the press, onto that window's own content
+  (not its frame, its backdrop or a popup; not read from where the pointer's focus was left) and
+  delivers there. Keys never lift it.
+- *Nothing else can cover the screen for ten seconds after an escape*, so the person always has the
+  desktop for that long. At the take-out every other fullscreen window, of any app, mapped or
+  waiting to map, is brought out. For ten seconds (`mode::QUIET`) fullscreen is granted only to a
+  window the person has pressed in, as above, since the take-out; every other request, from any
+  app or connection, mapped or at its first map, is refused (a window that asked to start
+  fullscreen maps `Normal`). After the ten seconds every window not taken out is granted fullscreen
+  as on any desktop (a game that starts fullscreen does).
+
+*Limits, stated.* An app that comes back every ten seconds with a new window or a second connection
+is not stopped by this; it is ended with Force Quit (stage 5). A rule tied to the app's identity,
+rather than to a window or a connection, waits for sandboxed apps, whose identity the compositor
+will know. And a client may make its window transparent: a press the person means for the desktop
+behind it is then a press in that window, which lifts its flag (or lets it go fullscreen within the
+ten seconds). Checked by: the press on a client that has stopped reading; on one that unmaps and
+maps again between the press and the release; under a popup grab; on one that keeps committing
+output-sized buffers and asking for fullscreen again; a new window, of that client and of a new
+connection, within and after the ten seconds; another app's fullscreen window behind; keys, a press
+on the bar, on a popup and under a layer mapped beneath a still pointer, which lift nothing, and a
+press on the content, which does; each read by picture and by `windows` (mode, place, size drawn,
+frame).
 
 **What a fullscreen window covers.** The front window in `Fullscreen` is drawn and hit above the
 background, bottom and top layers (a future bar or dock is a top layer), and below the overlay layer
@@ -427,7 +450,7 @@ desktop's own layers will be placed when the pieces come.
 
 **The backdrop** is black and the window's: a press on it reaches no client, the pointer over it is
 the default one (not the client's last cursor; so over every part that is no client's: a frame,
-nothing), and the modifier drag from it takes the window out as from anywhere else.
+nothing), and the modifier press on it takes the window out as anywhere else.
 
 Minimize has no variant and no row: what it does is the owner's open question; the mode is an enum
 so that it can be added.
@@ -444,15 +467,15 @@ reads the committed one (6c6d82e7); the restore lost on unmaximize while fullscr
 changes `back` only; lost on unfullscreen then fullscreen before a commit — mode changes do not
 wait for commits and `saved` is written only on leaving `Normal`; a window dragged out snapping back
 at the next commit, or staying fullscreen when the client never acknowledges — nothing is placed at
-a commit, the crop, and the taken-out mark; unmap and map leaving a placement flag — no such flag,
+a commit, the crop, and the taken-out flag; unmap and map leaving a placement flag — no such flag,
 unmap resets the mode; an unsanitized size saved — sizes through `shape::geometry`, the rectangle
 kept on the output.
 
 **As built** (`src/mode.rs`, all of the mode's handling; the rest asks `mode_of`, `mode_clip`,
 `mode_backdrop` and hands requests to `mode_ask`, `mode_zoom`, `mode_take_out`): a window that never
 was `Normal` on the output (mapped maximized or fullscreen) has nothing saved, and leaving goes to two
-thirds of the usable area, centered. A window maximized or fullscreen is moved by the modifier
-drag, not resized: the move takes it out. Found on the way: what is under the pointer held the layer
+thirds of the usable area, centered. A window maximized or fullscreen is taken out by the modifier
+press, then moved, never resized. Found on the way: what is under the pointer held the layer
 map's lock while hitting windows, and a maximized window's clip asks for the usable area, which
 takes that lock (a deadlock, seen with a debugger); the map is now locked for each look only.
 
@@ -481,26 +504,26 @@ geometry, or what was granted before the person took the window out).
 - *Limit, stated:* once the crop has lifted, the window is an ordinary window with an ordinary
   window's powers: it may draw outside its geometry, as every client-decorated app does. Normal
   windows are not clipped in general; that is not this change.
-- *The mark.* It is set when the person's act **begins** on a fullscreen window: the move grab notes
-  the mode at the press, reads it again at its first motion, and takes the window out and marks the
-  client whatever the client did in between (a client that leaves fullscreen between the press and
-  the motion is marked; one that enters it then is taken out). Marking demotes every fullscreen
-  grant of that client: mapped fullscreen windows go where leaving goes, and a toplevel waiting to
-  map with a granted fullscreen maps `Normal`; mapping and a repeated `set_fullscreen` check the mark
-  too. It lifts only on input **delivered** to a toplevel of that client, decided after the
-  dispatch: a press that the pointer gave, no grab holding it, to one of its window's own surfaces
-  inside the window's effective rectangle (not a layer surface, not a popup, not a press kept by the
-  frame or by the modifier drag), or a key press forwarded to it (not kept by the compositor) that
-  is not a modifier. A refused request is answered with the reply alone (what the last configure
-  carried, unchanged; nothing redrawn), logged once per mark. Maximize stays allowed while marked
-  (a maximized window is under the top layer and is no trap; saving the effective rectangle keeps it
-  from growing `saved`). A client's own move request on a maximized or fullscreen window takes it
-  out too, unmarked.
-- *Limit, stated:* a client may map a transparent window over the usable area, and a press the
-  person thinks is on the desktop is then a press in its window, which lifts the mark. What is
-  guaranteed: the person can always leave at once with the compositor's own gesture, the layers
-  above stay above, and fullscreen is never regained without input delivered to that client. The
-  remedy for an app that abuses this is Force Quit (stage 5), not more rules here.
+- *The take-out (third round; it replaces the mark).* The second reading found the mark leaky: the
+  take-out waited for the first motion, so a client could unmap before it, and a popup grab made the
+  press skip the modifier drag altogether (N1, N2); a key, or a press sent to a focus the scene had
+  left stale, lifted it (N3, N5, N12); and a second connection was never marked (N4). Now the
+  modifier press on a window that is not `Normal` is handled in `button_input` ahead of any grab:
+  `mode::mode_escape` dismisses the window's popups, ends any grab on the pointer or the keyboard,
+  and takes the window out (`mode_take_out`), with no motion needed, so a reserved key will call the
+  same function; then an ordinary move grab starts on the window, already `Normal`. Out of
+  fullscreen this flags the toplevel (`Escape`, kept in its surface's data so that it lasts through
+  unmap and map) and sets `last_take_out` (`QUIET` from then). A refused request is answered with
+  the reply alone (what the last configure carried, unchanged; nothing redrawn), logged once per
+  toplevel and take-out. The press that lifts the flag, or lets a window go fullscreen within the
+  quiet time, is the one `button_input` finds under the pointer itself at the press, with no grab,
+  and delivers to that same surface, inside the window's effective rectangle and not a popup. The
+  pointer's focus follows the scene without a motion (`pointer_follow`: after commits, layer
+  changes, and windows placed by their mode, at the loop's pass and before each press with no
+  grab), so a press goes where the person sees. Maximize stays allowed while flagged (a maximized
+  window is under the top layer and is no trap). A move exists only while its window is `Normal`: a
+  mode the window enters during the person's move ends it. The bar drag of a maximized window and a
+  client's own move request take the window out at their first motion, flagging nothing.
 - *Nothing placed at a commit.* A fullscreen window's place is the output's origin and a maximized
   one's the usable area's (less the bar), whatever its buffer; a fullscreen window's smaller buffer
   is centered by an offset applied in one place to drawing and to hits (`mode_offset`). A change of

@@ -28,22 +28,30 @@
 //! - **Saved** is written only on leaving `Normal`, from the effective
 //!   rectangle brought onto the usable area, and brought onto it again when
 //!   consumed.
-//! - **Taken out**: the person's act that begins on a fullscreen window
-//!   (the modifier drag; later a reserved key) takes it out, whatever the
-//!   client does between the press and the motion, and marks its client
-//!   (`ClientMark`, on its connection, for the connection's life). Marking
-//!   demotes every fullscreen grant of that client, mapped or waiting to
-//!   map; while marked, its fullscreen requests are answered with the reply
-//!   alone (one log line per mark). The mark lifts only on input delivered
-//!   to one of the client's toplevels: a press the pointer gave to one of
-//!   its window surfaces inside the effective rectangle (no grab holding the
-//!   pointer, not a frame, not a layer, not a popup), or a key forwarded to
-//!   it that is not a modifier.
+//! - **The way out** (`mode_escape`): the person's modifier press on a
+//!   fullscreen or maximized window, its frame or its backdrop takes it out
+//!   at the press, before any motion and whatever grab a client holds (its
+//!   popups are dismissed, any grab on the pointer or the keyboard ends);
+//!   nothing the client does afterwards undoes it. One function, needing no
+//!   motion: a reserved key will call it too.
+//! - **After a take-out of fullscreen**, two small states (`Escape` on the
+//!   toplevel, `Comp::last_take_out`): the window taken out is refused
+//!   fullscreen (the reply alone, one log line per take-out), through unmap
+//!   and map, until the person presses in it: a press the compositor itself
+//!   hit-tests, at the press, onto the window's own surfaces inside its
+//!   effective rectangle (not a popup, not the frame or backdrop, not read
+//!   from the pointer's focus), and delivers there. Keys lift nothing. And
+//!   for `QUIET` after any take-out, fullscreen goes only to a toplevel the
+//!   person pressed in since: every other request, from any client, mapped
+//!   or at its first map, is refused, and every other fullscreen window is
+//!   brought out at the take-out. The limit, stated in the design: an app
+//!   that asks again after `QUIET` from a new window or a new connection is
+//!   not stopped by this; it is ended with Force Quit.
 //! - Room for minimize: the mode is an enum; no variant for it yet.
 
 use std::{
     cell::RefCell,
-    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -51,7 +59,7 @@ use smithay::{
     desktop::Window,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
-        wayland_server::{Resource, protocol::wl_surface::WlSurface},
+        wayland_server::protocol::wl_surface::WlSurface,
     },
     utils::{Logical, Point, Rectangle, Size},
     wayland::{
@@ -60,7 +68,7 @@ use smithay::{
     },
 };
 
-use crate::state::{ClientState, Comp};
+use crate::state::Comp;
 
 /// How far outside its geometry an app's own shadow may reach while its
 /// window still counts as fitting the saved size (logical points). GTK 4
@@ -117,31 +125,28 @@ fn with<T>(w: &Window, f: impl FnOnce(&mut WinMode) -> T) -> T {
     f(&mut w.user_data().get::<RefCell<WinMode>>().unwrap().borrow_mut())
 }
 
-/// The taken-out mark of a client (on its `ClientState`), and whether a
-/// refusal was logged since it was set.
+/// How long after the person takes a window out of fullscreen nothing but
+/// a window they pressed in since may cover the screen.
+pub const QUIET: Duration = Duration::from_secs(10);
+
+/// What the person's take-outs left on a toplevel. Kept with its surface,
+/// not the window: it lasts through unmap and map.
 #[derive(Default)]
-pub struct ClientMark {
-    on: AtomicBool,
-    logged: AtomicBool,
+struct Escape {
+    /// Taken out of fullscreen by the person, and not pressed in since.
+    taken_out: bool,
+    /// The last press the compositor hit-tested onto its content and
+    /// delivered there.
+    pressed: Option<Instant>,
+    /// The take-out after which a refusal of it was logged.
+    logged: Option<Instant>,
 }
 
-fn client_mark(surface: &WlSurface) -> bool {
-    surface.client().and_then(|c| c.get_data::<ClientState>().map(|d| d.mode_mark.on.load(Ordering::Relaxed))).unwrap_or(false)
-}
-
-fn set_client_mark(surface: &WlSurface, on: bool) {
-    if let Some(d) = surface.client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
-        d.mode_mark.on.store(on, Ordering::Relaxed);
-        d.mode_mark.logged.store(false, Ordering::Relaxed);
-    }
-}
-
-/// Whether this refusal is the first since the client was marked.
-fn first_refusal(surface: &WlSurface) -> bool {
-    surface
-        .client()
-        .and_then(|c| c.get_data::<ClientState>().map(|d| !d.mode_mark.logged.swap(true, Ordering::Relaxed)))
-        .unwrap_or(false)
+fn escape<T>(tl: &ToplevelSurface, f: impl FnOnce(&mut Escape) -> T) -> T {
+    with_states(tl.wl_surface(), |s| {
+        s.data_map.insert_if_missing(|| RefCell::new(Escape::default()));
+        f(&mut s.data_map.get::<RefCell<Escape>>().unwrap().borrow_mut())
+    })
 }
 
 /// A window's mode.
@@ -161,7 +166,7 @@ pub fn effective(w: &Window, raw: Rectangle<i32, Logical>) -> Rectangle<i32, Log
 
 /// What the `windows` report says of a window's mode.
 pub fn report(w: &Window) -> serde_json::Value {
-    let taken_out = w.toplevel().is_some_and(|t| client_mark(t.wl_surface()));
+    let taken_out = w.toplevel().is_some_and(|t| escape(t, |e| e.taken_out));
     let outstanding = w.toplevel().map_or(0, outstanding);
     with(w, |m| {
         serde_json::json!({
@@ -239,15 +244,11 @@ impl Comp {
     pub fn mode_ask(&mut self, tl: &ToplevelSurface, ask: Ask) {
         let Some(w) = self.window_for_surface(tl.wl_surface()) else { return };
         let cur = mode_of(&w);
-        if ask == Ask::Fullscreen && client_mark(tl.wl_surface()) {
-            // Refused: the person took this client's window out of
-            // fullscreen and has given it no input since. The reply alone:
-            // what the last configure carried, unchanged.
-            if first_refusal(tl.wl_surface()) {
-                tracing::info!("window {}: fullscreen refused (its client was taken out by the person)", crate::state::win_id(&w));
-            }
+        if ask == Ask::Fullscreen && self.fullscreen_refused(&w, tl) {
+            // The reply alone: what the last configure carried, unchanged.
             if matches!(cur, Mode::Fullscreen { .. }) {
-                // Never so (marking demotes every grant); kept true here too.
+                // Never so (a take-out brings every fullscreen window out);
+                // kept true here too.
                 self.mode_demote(&w);
             } else {
                 self.mode_reply(tl);
@@ -304,9 +305,59 @@ impl Comp {
         self.mode_apply(&w, tl, None);
     }
 
-    /// The check's test input: the quiet time after a take-out ends now
-    /// (none yet: the checks of rulings 1 and 2 come first).
-    pub fn mode_quiet_over(&mut self) {}
+    /// The check's test input: the quiet time after a take-out ends now.
+    pub fn mode_quiet_over(&mut self) {
+        self.last_take_out = None;
+    }
+
+    /// Whether fullscreen is refused to a toplevel now (logged once per
+    /// toplevel and take-out): taken out by the person and not pressed in
+    /// since; or, within `QUIET` of any take-out, not pressed in since it.
+    fn fullscreen_refused(&self, w: &Window, tl: &ToplevelSurface) -> bool {
+        let last = self.last_take_out;
+        let (out, pressed) = escape(tl, |e| (e.taken_out, e.pressed));
+        let why = if out {
+            "the person took it out and has not pressed in it since"
+        } else if let Some(t) = last
+            && t.elapsed() < QUIET
+            && pressed.is_none_or(|p| p < t)
+        {
+            "within ten seconds of a take-out, and not pressed in since"
+        } else {
+            return false;
+        };
+        if escape(tl, |e| std::mem::replace(&mut e.logged, last) != last) {
+            tracing::info!("window {}: fullscreen refused ({why})", crate::state::win_id(w));
+        }
+        true
+    }
+
+    /// The person's way out of fullscreen or maximized: the modifier press
+    /// now, a reserved key later. At once, with no motion and nothing asked
+    /// of the client: its popups on this window are dismissed, any grab on
+    /// the pointer or the keyboard ends (only clients' popup grabs hold the
+    /// keyboard), then the window is taken out with `at` kept under the
+    /// same point of it. Returns where the window is.
+    pub fn mode_escape(&mut self, w: &Window, at: Point<f64, Logical>) -> Point<i32, Logical> {
+        use smithay::desktop::PopupManager;
+        if let Some(tl) = w.toplevel() {
+            let root = tl.wl_surface().clone();
+            let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
+            for p in popups {
+                let _ = PopupManager::dismiss_popup(&root, &p);
+            }
+        }
+        let time = smithay::backend::input::InputTime::now();
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.is_grabbed() {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
+        }
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.is_grabbed() {
+            keyboard.unset_grab(self);
+        }
+        self.mode_take_out(w, at, true)
+    }
 
     /// The zoom button, or a double press on a bar: maximized, or back.
     pub fn mode_zoom(&mut self, w: &Window) {
@@ -318,23 +369,18 @@ impl Comp {
         }
     }
 
-    /// The person takes a window out of maximized or fullscreen (the
-    /// modifier drag when it acts, later a reserved key), whether its
-    /// client answers or not: `Normal` at once, at its saved size, under the
+    /// A window taken out of maximized or fullscreen, whether its client
+    /// answers or not: `Normal` at once, at its saved size, under the
     /// pointer at the same proportion across what was shown, on the usable
-    /// area with its bar reachable. A client's own move request takes its
-    /// window out too, unmarked. `by_person` and `began_fullscreen`: the
-    /// person's act, begun on a fullscreen window: the client is marked
-    /// even if it left fullscreen since. Returns where the window is.
-    pub fn mode_take_out(&mut self, w: &Window, pointer_at: Point<f64, Logical>, by_person: bool, began_fullscreen: bool) -> Point<i32, Logical> {
+    /// area with its bar reachable. `by_person` (`mode_escape`): out of
+    /// fullscreen, the window is flagged and the quiet time starts (the
+    /// module's notes); a bar drag of a maximized window, or a client's own
+    /// move request, flags nothing. Returns where the window is.
+    pub fn mode_take_out(&mut self, w: &Window, pointer_at: Point<f64, Logical>, by_person: bool) -> Point<i32, Logical> {
         let Some(loc) = self.space.element_location(w) else { return Default::default() };
         let Some(tl) = w.toplevel().cloned() else { return loc };
         let cur = mode_of(w);
-        let mark = by_person && (began_fullscreen || matches!(cur, Mode::Fullscreen { .. }));
         if cur == Mode::Normal {
-            if mark {
-                self.mode_mark(&tl);
-            }
             return loc;
         }
         let shown = match cur {
@@ -355,31 +401,24 @@ impl Comp {
         ));
         self.mode_apply(w, &tl, Some(size));
         self.space.relocate_element(w, at);
-        if mark {
+        if by_person && matches!(cur, Mode::Fullscreen { .. }) {
             tracing::info!("window {}: taken out of fullscreen by the person", crate::state::win_id(w));
-            self.mode_mark(&tl);
+            escape(&tl, |e| e.taken_out = true);
+            self.last_take_out = Some(Instant::now());
+            // Nothing else covers the screen: every other fullscreen
+            // window, of any client, mapped or waiting to map, comes out.
+            let others: Vec<Window> = self
+                .space
+                .elements()
+                .chain(self.unmapped.iter())
+                .filter(|o| *o != w && matches!(mode_of(o), Mode::Fullscreen { .. }))
+                .cloned()
+                .collect();
+            for o in others {
+                self.mode_demote(&o);
+            }
         }
         at
-    }
-
-    /// Mark a client taken out: every fullscreen grant of it is demoted,
-    /// mapped or waiting to map.
-    fn mode_mark(&mut self, tl: &ToplevelSurface) {
-        set_client_mark(tl.wl_surface(), true);
-        let Some(client) = tl.wl_surface().client() else { return };
-        let granted: Vec<Window> = self
-            .space
-            .elements()
-            .chain(self.unmapped.iter())
-            .filter(|w| {
-                w.toplevel().is_some_and(|t| t.wl_surface().client().is_some_and(|c| c == client))
-                    && matches!(mode_of(w), Mode::Fullscreen { .. })
-            })
-            .cloned()
-            .collect();
-        for w in granted {
-            self.mode_demote(&w);
-        }
     }
 
     /// A fullscreen grant withdrawn: where leaving goes (a window not yet
@@ -404,32 +443,29 @@ impl Comp {
         }
     }
 
-    /// A press the pointer delivered (no grab held it) to `target` at
-    /// `pos`: if it is one of a window's own surfaces (not a popup, not a
-    /// layer) inside the window's effective rectangle, its client's mark
-    /// goes.
-    pub fn mode_press_delivered(&mut self, target: &WlSurface, pos: Point<f64, Logical>) {
-        if !client_mark(target) || self.in_popup(target) {
+    /// A press at `pos` that the compositor hit-tested, at the press, onto
+    /// `hit` and delivered to it (button_input checks both): if `hit` is
+    /// one of a window's own surfaces (not a popup) inside its effective
+    /// rectangle, the window has been pressed in: its taken-out flag goes,
+    /// and the quiet time no longer holds it.
+    pub fn mode_press_delivered(&mut self, hit: &WlSurface, pos: Point<f64, Logical>) {
+        if self.in_popup(hit) {
             return;
         }
-        let Some(w) = self.window_of(target) else { return };
+        let Some(w) = self.window_of(hit) else { return };
         let Some(loc) = self.space.element_location(&w) else { return };
+        let Some(tl) = w.toplevel() else { return };
         let r = Rectangle::new(loc, crate::shape::geometry(&w).size).to_f64();
         if r.contains(pos) {
-            set_client_mark(target, false);
-        }
-    }
-
-    /// A key forwarded (not kept by the compositor, not a modifier) to the
-    /// keyboard's focus: if that is a window's, its client's mark goes.
-    pub fn mode_key_delivered(&mut self, focus: &WlSurface) {
-        if client_mark(focus) && self.window_of(focus).is_some() && !self.in_popup(focus) {
-            set_client_mark(focus, false);
+            escape(tl, |e| {
+                e.taken_out = false;
+                e.pressed = Some(Instant::now());
+            });
         }
     }
 
     /// The window was unmapped (a null buffer): `Normal`, nothing saved;
-    /// placed again when it maps. The client's mark stays.
+    /// placed again when it maps. Its taken-out flag stays.
     pub fn mode_unmapped(&mut self, w: &Window) {
         with(w, |m| *m = WinMode::default());
         if let Some(tl) = w.toplevel() {
@@ -442,9 +478,12 @@ impl Comp {
     }
 
     /// Where a window that maps goes, if its mode places it. A fullscreen
-    /// grant of a marked client is withdrawn first.
+    /// grant that would be refused now is withdrawn first.
     pub fn mode_place_at_map(&mut self, w: &Window) -> Option<Point<i32, Logical>> {
-        if matches!(mode_of(w), Mode::Fullscreen { .. }) && w.toplevel().is_some_and(|t| client_mark(t.wl_surface())) {
+        if matches!(mode_of(w), Mode::Fullscreen { .. })
+            && let Some(tl) = w.toplevel().cloned()
+            && self.fullscreen_refused(w, &tl)
+        {
             self.mode_demote(w);
         }
         self.mode_place(w)
@@ -480,6 +519,7 @@ impl Comp {
                 && self.space.element_location(&w).is_some_and(|l| l != at)
             {
                 self.space.relocate_element(&w, at);
+                self.pointer_moved = true;
                 self.schedule_redraw();
             }
             if tl.is_initial_configure_sent() {
@@ -655,6 +695,9 @@ impl Comp {
         if tl.is_initial_configure_sent() {
             configure(tl, false);
         }
+        // What is under a still pointer may have changed (state.rs,
+        // `pointer_follow`).
+        self.pointer_moved = true;
         self.schedule_redraw();
     }
 }

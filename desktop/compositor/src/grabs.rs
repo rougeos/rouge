@@ -92,21 +92,20 @@ pub struct MoveGrab {
     pub start_data: GrabStartData<Comp>,
     pub window: Window,
     pub initial: Point<i32, Logical>,
-    /// The person's act (the modifier drag), not a client's request.
-    pub by_person: bool,
-    /// The window was fullscreen at the press.
-    pub began_fullscreen: bool,
-    /// The first motion of more than a few points (so that a double press
-    /// on a bar is not a drag) has not come yet: then the window's mode is
-    /// read again, and a window not in `Normal`, or one the person's act
-    /// began on in fullscreen, is taken out (mode.rs).
+    /// Started on a window that is not `Normal` (a bar drag of a maximized
+    /// window, a client's own move request): taken out at the first motion
+    /// of more than a few points (so that a double press on a bar is not a
+    /// drag), flagging nothing (mode.rs). The person's way out is taken at
+    /// the press instead (`mode_escape`) and starts this grab on a window
+    /// already `Normal`.
+    pub take_out_first: bool,
     pub before_first: bool,
 }
 
 impl MoveGrab {
-    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>, by_person: bool) -> Self {
-        let began_fullscreen = matches!(crate::mode::mode_of(&window), crate::mode::Mode::Fullscreen { .. });
-        MoveGrab { start_data, window, initial, by_person, began_fullscreen, before_first: true }
+    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>) -> Self {
+        let take_out_first = crate::mode::mode_of(&window) != crate::mode::Mode::Normal;
+        MoveGrab { start_data, window, initial, take_out_first, before_first: true }
     }
 }
 
@@ -130,7 +129,15 @@ impl PointerGrab<Comp> for MoveGrab {
                 return;
             }
             self.before_first = false;
-            self.initial = data.mode_take_out(&self.window, self.start_data.location, self.by_person, self.began_fullscreen);
+            if self.take_out_first {
+                self.initial = data.mode_take_out(&self.window, self.start_data.location, false);
+            }
+        }
+        // A move exists only while the window is `Normal`: a mode it
+        // entered during the move ends it, and nothing is moved.
+        if crate::mode::mode_of(&self.window) != crate::mode::Mode::Normal {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
         }
         let loc = (self.initial.to_f64() + delta).to_i32_round();
         data.space.relocate_element(&self.window, loc);

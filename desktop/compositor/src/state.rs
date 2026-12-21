@@ -159,6 +159,15 @@ pub struct Comp {
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
+    /// The person's last take-out of fullscreen (mode.rs: the quiet time).
+    pub last_take_out: Option<Instant>,
+    /// What is under a still pointer may have changed since the loop's last
+    /// pass: a commit or a layer (`pointer_recheck`: the focus again if
+    /// another surface is under it), or a window placed by its mode
+    /// (`pointer_moved`: again in any case, the surface's own coordinates
+    /// having moved). `pointer_follow` acts on them.
+    pub pointer_recheck: bool,
+    pub pointer_moved: bool,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -301,6 +310,9 @@ impl Comp {
             last_empty_pass: None,
             callbacks_timer: None,
             overdue_timer: None,
+            last_take_out: None,
+            pointer_recheck: false,
+            pointer_moved: false,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
             control_conns: 0,
@@ -473,6 +485,7 @@ impl Comp {
                 None => kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial()),
             }
         }
+        self.pointer_recheck = true;
         self.schedule_redraw();
     }
 
@@ -722,8 +735,9 @@ impl Comp {
         let rect = Rectangle::new(loc, crate::shape::geometry(w).size);
         let start_data = GrabStartData { focus: None, button, location: pos };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        // A window maximized or fullscreen is moved, not resized: the move
-        // takes it out (mode.rs).
+        // A window maximized or fullscreen is moved, not resized (the
+        // modifier press took it out before this; a bar drag takes a
+        // maximized one out at its first motion: grabs.rs, mode.rs).
         let edges = if crate::mode::mode_of(w) == crate::mode::Mode::Normal { edges } else { 0 };
         match xdg_toplevel::ResizeEdge::try_from(edges) {
             Ok(e) if edges != 0 => {
@@ -731,9 +745,7 @@ impl Comp {
                 pointer.set_grab(self, grab, serial, Focus::Clear);
             }
             _ => {
-                // A window maximized or fullscreen at the first motion leaves
-                // that state (grabs.rs, mode.rs).
-                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc, true), serial, Focus::Clear);
+                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc), serial, Focus::Clear);
             }
         }
         // The press goes to the grab, which hands it to no surface.
@@ -759,10 +771,7 @@ impl Comp {
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.note_input(serial, kb.current_focus().as_ref());
-        let focus = kb.current_focus();
-        let modifier = std::cell::Cell::new(false);
-        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
-            modifier.set(keysym.modified_sym().is_modifier_key());
+        kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let sym = keysym.modified_sym().raw();
             let code = keysym.raw_code();
             if !pressed && data.vt_keys.remove(&code) {
@@ -774,17 +783,7 @@ impl Comp {
             } else {
                 FilterResult::Forward
             }
-        });
-        // A key press forwarded to a window that is not a modifier: its
-        // client's taken-out mark goes (mode.rs).
-        if pressed
-            && kept.is_none()
-            && !modifier.get()
-            && let Some(f) = focus
-        {
-            self.mode_key_delivered(&f);
-        }
-        kept
+        })
     }
 
     /// A button from the seat: a press focuses the window of the surface
@@ -803,6 +802,21 @@ impl Comp {
             self.buttons_down.retain(|b| *b != button);
         }
         if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
+            return;
+        }
+        // The way out (mode.rs, `mode_escape`): the modifier press on a
+        // window that is not `Normal`, on its surfaces, popups, frame or
+        // backdrop, takes it out here, at the press, whatever grab a client
+        // holds; the drag that may follow is an ordinary move.
+        if state == smithay::backend::input::ButtonState::Pressed
+            && self.seat.get_keyboard().is_some_and(|k| window_modifiers(&k.modifier_state()))
+            && let Some(w) = self.window_at(pos)
+            && crate::mode::mode_of(&w) != crate::mode::Mode::Normal
+        {
+            self.mode_escape(&w, pos);
+            self.focus_window(&w);
+            self.ping_window(&w);
+            self.window_grab(&w, button, time, 0);
             return;
         }
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
@@ -842,20 +856,58 @@ impl Comp {
                 }
             }
         }
+        let pressed = state == smithay::backend::input::ButtonState::Pressed;
+        let grabbed = pointer.is_grabbed();
+        // A press with no grab goes to what is under the pointer now, not to
+        // a focus the scene left stale.
+        if pressed && !grabbed {
+            self.pointer_recheck = true;
+            self.pointer_follow();
+        }
+        // What the compositor itself finds under the press: the one surface
+        // on which a press may count as the person's press in a window
+        // (mode.rs), and only if the press is delivered to it.
+        let hit = if pressed && !grabbed { self.surface_under(pos).map(|(s, _)| s) } else { None };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let target = pointer.current_focus();
         self.note_input(serial, target.as_ref());
-        let grabbed = pointer.is_grabbed();
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
-        // A press the pointer delivered itself (no grab held it) to a
-        // window's surface: its client's taken-out mark goes (mode.rs
-        // decides which surfaces count).
-        if state == smithay::backend::input::ButtonState::Pressed
-            && !grabbed
-            && let Some(t) = &target
+        if let Some(s) = hit
+            && target.as_ref() == Some(&s)
         {
-            self.mode_press_delivered(t, pos);
+            self.mode_press_delivered(&s, pos);
+        }
+    }
+
+    /// The window the person sees at `pos`: one of its surfaces or popups,
+    /// its frame, or its backdrop (a layer surface above it hides it).
+    pub fn window_at(&self, pos: Point<f64, Logical>) -> Option<Window> {
+        match self.surface_under(pos) {
+            Some((s, _)) => self.window_of(&s),
+            None => match self.window_hit(pos) {
+                crate::decorations::WinHit::Frame(w, _) => Some(w),
+                _ => None,
+            },
+        }
+    }
+
+    /// The pointer's focus again after what is under a still pointer
+    /// changed (`pointer_recheck`, `pointer_moved`): from the loop's pass
+    /// and before a press, never while a grab holds the pointer (the flags
+    /// wait for it to end), never from inside a grab.
+    pub fn pointer_follow(&mut self) {
+        if !self.pointer_recheck && !self.pointer_moved {
+            return;
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.is_grabbed() {
+            return;
+        }
+        let moved = std::mem::take(&mut self.pointer_moved);
+        self.pointer_recheck = false;
+        if moved || self.surface_under(pointer.current_location()).map(|(s, _)| s) != pointer.current_focus() {
+            self.refresh_pointer_focus();
         }
     }
 
@@ -945,8 +997,6 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
-    /// Taken out of fullscreen by the person (mode.rs).
-    pub mode_mark: crate::mode::ClientMark,
 }
 
 impl ClientData for ClientState {
@@ -996,6 +1046,7 @@ impl CompositorHandler for Comp {
             ensure_initial_configure(self, surface);
         }
         grabs::resize_commit(self, surface);
+        self.pointer_recheck = true;
         // Only what can be seen asks for a frame: a mapped window, a layer
         // surface, a popup of either, the cursor. (Mapping and unmapping ask
         // for theirs.)
@@ -1326,7 +1377,7 @@ impl XdgShellHandler for Comp {
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
         let pointer = seat.get_pointer().unwrap();
-        pointer.set_grab(self, MoveGrab::new(start_data, window, initial, false), serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab::new(start_data, window, initial), serial, Focus::Clear);
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {

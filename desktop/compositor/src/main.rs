@@ -309,6 +309,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.schedule_redraw();
     event_loop
         .run(None, &mut state, |state| {
+            state.pointer_follow();
             let _ = state.dh.flush_clients();
         })
         .map_err(|e| e.to_string())?;

@@ -293,10 +293,11 @@ shares no build with the renderer.
   backdrop (the window's: presses there reach no client, the default pointer), and a too-large one
   is cropped (to the output, the usable area, or the saved size after leaving). A fullscreen window
   in front is above the top layer and below the overlay one; its popups are above it. The person
-  can always take a window out of fullscreen without the app: the modifier drag, from the window or
-  its backdrop, whether the client answers or not; the client's fullscreen requests are then refused
-  until the person presses or types in one of its windows (the mark is the client's, for the
-  connection's life). A reserved key for the same comes with the shortcuts.
+  can always take a window out of fullscreen without the app: the modifier press, on the window or
+  its backdrop, acts at the press whatever the client does or holds (a popup grab, an unmap). That
+  window is then refused fullscreen until the person presses in it, and for ten seconds after the
+  take-out no other window may cover the screen unless the person has pressed in it since. A
+  reserved key for the same comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -675,8 +676,8 @@ and back to the saved place; two requests before one commit; the person's drag o
 of fullscreen on a client that does not read; the guarantee (output-sized buffers cropped, fullscreen
 refused again, after unmap and map, for a new window of the client, lifted by a press); unmap in
 each mode; a client acknowledging and committing in each mode, which changes nothing; the toplevel
-destroyed and the client gone in each mode, nothing left behind, the mark outliving the toplevel and
-going with the client; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
+destroyed and the client gone in each mode, nothing left behind, a new window of the connection
+mapping normal within the quiet time; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
 one, the overlay keeping the pointer; the backdrop (no client's press, the default pointer, the drag
 from it); a popup above a fullscreen window; and the frame time with six windows, one fullscreen.
 Then the second outside reading's corrections, each check tagged with its class and the findings it
@@ -684,17 +685,25 @@ holds: a geometry or a subsurface after the take-out lifts nothing, and nothing 
 rectangle is drawn or hit; a 20-point shadow around a fitting geometry lifts the crop; maximize and
 back, or fullscreen twice, before a commit save the effective rectangle; a server frame and a resize
 follow the saved rectangle; a popup past the crop is drawn and hit; a second window granted
-fullscreen and waiting to map, and a mapped fullscreen sibling, are demoted by the mark; the client
-leaving or entering fullscreen between the press and the motion; a modifier key, a press on the bar
-and a press kept by the drag leave the mark, a key delivered lifts it; three refused requests, one
-reply each and one log line; a fullscreen window at the output's origin, its smaller buffer centered
+fullscreen and waiting to map, and a mapped fullscreen sibling, are demoted at the take-out; the
+client leaving fullscreen after the press, and entering it during the person's move (the move ends
+there, the next modifier press takes it out); a modifier key, a press on the bar, a press kept by the
+drag, a key delivered and a press on its popup leave the window's flag, a press on its content lifts
+it; three refused requests, one reply each and one log line; a fullscreen window at the output's origin, its smaller buffer centered
 by an offset that hits agree with; a decoration change on it; a take-out from a far corner of the
 backdrop staying on the output; the default pointer over a frame; the usable area shrinking under a
 maximized window waiting to map, moving without changing size, and shrinking under a saved place;
 and an empty usable area. Then configures outstanding: a client that reads and never acknowledges,
 resized by 200 motions or sending 201 maximize and unmaximize requests, has 64 outstanding and,
 after one acknowledgement, gets exactly one configure with the latest state; a take-out during
-such a storm moves the window at once.
+such a storm moves the window at once. Then the third round (the take-out rule): on a client that
+answers and on one that has stopped reading, the modifier press takes a fullscreen window out at the
+press, before any motion, and it stays out through an unmap and a map before the release; a popup
+grab on the fullscreen window does not stop it, and the popup is dismissed; within the quiet time
+another app's fullscreen window behind is brought out, a new connection's window that asked to
+start fullscreen maps normal and is refused once mapped, a window pressed in since may go
+fullscreen, and after ten seconds the other app is granted while the window taken out is still
+refused; a layer surface mapped under a still pointer gets the press, and the window's flag stays.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
