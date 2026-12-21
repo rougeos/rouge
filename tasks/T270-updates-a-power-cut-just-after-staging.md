@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:00Z
+updated: 2026-12-21T10:08Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -270,3 +270,9 @@ Lean: 1
   - B1 (the exists() guard) cannot be shown failing without a fault in stat or a second process racing it; not tried.
   - Same B3 change added to the two other removals of a found staged folder (write_type1_entries and rollback): sync after, also on a failure, first error returned.
   - v5 build running (bst, aarch64); the same traces with it next.
+- 2026-12-21T10:08Z B4 and B5 written (patch 0002 v5; compiled once for aarch64 with bst, 18 min, before the last two syncs were added; the final form is building):
+  - B4: the descriptor is now opened before the first change in write_type1_entries, delete_type1_conf_file and around the finalize's garbage collection, and kept to the sync after; the finalize's add-ons step opens loader/, their parent, not the partition's root (the second reader's 7b, one line).
+  - B3 also covers the garbage collection at the finalize and the add-ons' removal: the sync runs, then the first error is returned.
+  - A sync before the removal of staged add-ons at rollback and at delete, as for the staged entries.
+  - B5, the header: a write error that clears is listed as not covered, with the sequence and T265 as where it is handled; the claim that a later command's sync narrows it is gone; 'a cut inside a sync leaves the step before it' became 'a sync that returned has put the step before it on the disk, on a drive that honours flushes'.
+  - The second reader's 7a, read in Linux v7.3.8 within the ten minutes, not measured: the short directory entries an exchange rewrites are plain block-device buffers (__fat_write_inode), so an error on them is recorded on the device's mapping, not on the file system's s_wb_err, and is reported once, by sync_blockdev's check, to the first sync of the device, possibly another process's. Errors on the FAT and on folder slots do reach s_wb_err. The header and esp_fd's comment say this.
