@@ -470,7 +470,12 @@ impl Comp {
                     .map_err(|e| format!("{e:?}"))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
-                let mut c = compose_pixman(r, &input, &mut u.shrink);
+                // SAFETY: `c` lives only in this arm: its elements go to this
+                // frame's `render_frame`, which keeps no texture of them
+                // (the picture's element has no storage to scan out; the
+                // damage tracker keeps ids and commits), and it is dropped
+                // before `u.shrink` is used again.
+                let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink) };
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 output
@@ -482,6 +487,11 @@ impl Comp {
         };
         if let Some(why) = failed {
             self.shrink_failed(why);
+            // The next frame, at the exact scale; a failed frame's own retry
+            // keeps its backoff (frame_failed).
+            if result.is_ok() {
+                self.schedule_redraw();
+            }
         }
         let (drawn, states) = match result {
             Ok(v) => v,
@@ -617,6 +627,9 @@ impl Comp {
             Err(e) => Err(e.to_string()),
         });
         if input && screen.is_ok() {
+            // The shrink way's picture drawn whole at the first frame back,
+            // as the screen's buffers are.
+            u.shrink.reset();
             u.active = true;
             u.resume_tries = 0;
             u.flip_pending = false;

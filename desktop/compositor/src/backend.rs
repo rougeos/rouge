@@ -232,7 +232,11 @@ impl Comp {
                 }).map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
-                let mut c = compose_pixman(renderer, &input, &mut h.shrink);
+                // SAFETY: `c` lives only in this arm: its elements go to this
+                // frame's `render_output`, which keeps no texture (the damage
+                // tracker keeps ids and commits), and it is dropped before
+                // `h.shrink` is used again.
+                let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink) };
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
@@ -241,7 +245,8 @@ impl Comp {
                 }).map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
         } };
-        h.age = 1;
+        // A failed pass leaves the buffer as it was: the next is drawn whole.
+        h.age = if result.is_ok() { 1 } else { 0 };
         h.last_frame = Some(Instant::now());
         if matches!(result, Ok((true, _))) {
             h.seq += 1;
@@ -249,6 +254,11 @@ impl Comp {
         let seq = h.seq;
         if let Some(why) = failed {
             self.shrink_failed(why);
+            // The next frame, at the exact scale; a failed frame's own retry
+            // keeps its backoff (frame_failed).
+            if result.is_ok() {
+                self.schedule_redraw();
+            }
         }
         match result {
             Ok((drawn, states)) => {
@@ -275,35 +285,51 @@ impl Comp {
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
         let mut times = Vec::with_capacity(n);
-        for _ in 0..n {
-            let mut tracker = OutputDamageTracker::from_output(&output);
-            // Whole frames: the shrink way's picture drawn in full too.
-            h.shrink.reset();
-            let t = Instant::now();
-            match &mut h.gfx {
-                HeadlessGfx::Gles { renderer, fb } => {
-                    let c = compose_gles(renderer, &input, &mut h.shrink);
-                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                    renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+        let mut failed = None;
+        let run = (|| -> Result<(), String> {
+            for _ in 0..n {
+                let mut tracker = OutputDamageTracker::from_output(&output);
+                // Whole frames: the shrink way's picture drawn in full too.
+                h.shrink.reset();
+                let t = Instant::now();
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, fb } => {
+                        let mut c = compose_gles(renderer, &input, &mut h.shrink);
+                        failed = c.failed.take();
+                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
+                        renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+                    }
+                    HeadlessGfx::Pixman { renderer, fb } => {
+                        // SAFETY: `c` lives only in this arm: its elements go
+                        // to this pass's `render_output` (keeping no texture)
+                        // and it is dropped before `h.shrink` is used again.
+                        let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink) };
+                        failed = c.failed.take();
+                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
+                        res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                    }
                 }
-                HeadlessGfx::Pixman { renderer, fb } => {
-                    let c = compose_pixman(renderer, &input, &mut h.shrink);
-                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                    res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                // The shrink way's picture could not be made: no more tries.
+                if let Some(why) = &failed {
+                    return Err(format!("the shrink way's picture: {why}"));
                 }
+                times.push(t.elapsed().as_secs_f64() * 1000.0);
             }
-            times.push(t.elapsed().as_secs_f64() * 1000.0);
-        }
-        // The real frame after: the damage tracker of the output is not
-        // told of these.
+            Ok(())
+        })();
+        // The real frame after, whatever happened: the damage tracker of the
+        // output is not told of these, nor the picture's.
         if let Backend::Headless(h) = &mut self.backend {
             h.age = 0;
             h.shrink.reset();
         }
+        if let Some(why) = failed {
+            self.shrink_failed(why);
+        }
         self.schedule_redraw();
-        Ok(times)
+        run.map(|()| times)
     }
 
     /// The output as RGBA8 rows from the top: what was composed last
@@ -330,17 +356,27 @@ impl Comp {
             }
             Backend::Udev(u) => {
                 let size = u.mode_size;
+                let failed;
                 let data = match &mut u.renderer {
                     ScreenRenderer::Gles(r) => {
-                        let c = compose_gles(r, &input, &mut u.shrink);
-                        snapshot::<_, GlesRenderbuffer>(r, size, scale, &c.elems)?
+                        let mut c = compose_gles(r, &input, &mut u.shrink);
+                        failed = c.failed.take();
+                        snapshot::<_, GlesRenderbuffer>(r, size, scale, &c.elems)
                     }
                     ScreenRenderer::Pixman(r) => {
-                        let c = compose_pixman(r, &input, &mut u.shrink);
-                        snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &c.elems)?
+                        // SAFETY: `c` lives only in this arm: its elements go
+                        // to `snapshot` (keeping no texture), and it is
+                        // dropped before `u.shrink` is used again.
+                        let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink) };
+                        failed = c.failed.take();
+                        snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &c.elems)
                     }
                 };
-                Ok((size.w as u32, size.h as u32, data))
+                if let Some(why) = failed {
+                    self.shrink_failed(why);
+                    self.schedule_redraw();
+                }
+                Ok((size.w as u32, size.h as u32, data?))
             }
         }
     }

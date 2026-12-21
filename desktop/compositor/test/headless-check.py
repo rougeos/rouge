@@ -4743,6 +4743,85 @@ def scale_review(renderer, target, work):
     finally:
         finish(comp, log, probes)
 
+    # The second reader's pass on the shrink path (numbered as the
+    # coordinator's rulings of that pass, "p2").
+    GREEN, BLACK = (0x00, 0xff, 0x40), (0, 0, 0)
+
+    # p2-2 and p2-3. The check's timing with the picture over the
+    # renderer's limit: the way becomes exact for real (not tried once a
+    # frame); then set_scale of the same scale, no way asked, keeps the way
+    # in effect and why.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5", "--scale-way", "shrink"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55 fractional")
+        time.sleep(0.5)
+        q(ctl, {"cmd": "test_max_texture", "size": 1000})
+        b = q(ctl, {"cmd": "bench", "frames": 3}, 60)
+        o = out(ctl)
+        told = pr("scale-told")
+        check(not b.get("ok") and o.get("way") == "exact" and bool(o.get("way_note")) and told.endswith("fractional 180"),
+              f"{name}: the check's timing over the renderer's limit: the shrink way exact for real ({b}; {o.get('way')}, {o.get('way_note')}), the client told it: {told} (p2-2, bench)")
+        again = q(ctl, {"cmd": "set_scale", "scale": 1.5})
+        o2 = out(ctl)
+        check(again.get("ok") and o2.get("way") == "exact" and o2.get("way_note") == o.get("way_note") and bool(o2.get("way_note")),
+              f"{name}: set_scale of the same scale, no way asked, keeps the way in effect and why: {o2.get('way')}, {o2.get('way_note')} (p2-3, same scale)")
+    finally:
+        finish(comp, log, probes)
+
+    # p2-a. After the shrink way fails when drawing, the frame's pieces are
+    # asked again at the exact scale: the bar's 1 pt line is 2 pixels of
+    # its colour at 1.5, sharp (in the shrink way it would be 1.5, blended).
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5", "--scale-way", "shrink"), painter=True)
+    probes = []
+    try:
+        pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("decoration server")
+        pc("frame 500")
+        q(ctl, {"cmd": "test_max_texture", "size": 1000})
+        q(ctl, {"cmd": "test_motion", "x": 790, "y": 590})
+        time.sleep(0.3)
+        pc("frame 500")
+        c = byid(ctl, c["id"]) if c else None
+        n, broken, way = 0, ["no window"], out(ctl).get("way")
+        if c:
+            x0, y = round_half_up(c["x"] * 1.5), round_half_up(c["y"] * 1.5)
+            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+            while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                n += 1
+            broken = [x for x in range(x0 + 2, x0 + 40) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+        check(way == "exact" and n == 2 and not broken,
+              f"{name}: after the shrink way fails when drawing, the frame is asked again at 1.5: the bar's 1 pt line {n} pixels of its colour, broken at {broken[:5]} ({way}) (p2-a)")
+    finally:
+        finish(comp, log, probes)
+
+    # p2-4. A cursor surface whose subsurfaces are far apart, or whose
+    # hotspot is at the end of an i32: refused before any sum (no panic in
+    # the checked build, whose sums are checked), the default arrow shown.
+    for what, line in (("subsurfaces 3,000,000,000 points apart", "cursor-tree 00ffff 0 0 -1500000000 0 1500000000 0"),
+                       ("a hotspot at (i32::MIN, i32::MIN)", "cursor-tree 00ffff -2147483648 -2147483648 8 8")):
+        comp, ctl, cenv, log, _ = comp_at((800, 600), ("--scale", "1",))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+            if w:
+                px, py = w["x"] + 150, w["y"] + 100
+                q(ctl, {"cmd": "test_click", "x": px, "y": py})
+                pr("pointer")
+                pr(line)
+                q(ctl, {"cmd": "test_motion", "x": px + 1, "y": py + 1})
+                q(ctl, {"cmd": "test_motion", "x": px, "y": py})
+                time.sleep(0.3)
+                rows = pic(ctl)
+                tip = pixel(rows, px, py) if rows else None
+            else:
+                tip = None
+            up = comp.poll() is None and q(ctl, {"cmd": "info"}).get("ok")
+            check(up and tip == BLACK,
+                  f"{name}: a cursor with {what}: the compositor up ({up}) and the default arrow's tip drawn at the pointer: {tip} (p2-4)")
+        finally:
+            finish(comp, log, probes)
+
     # a. A scale that does not divide the screen (1920 at 361/120 is 638.2
     # points): the output is 639 points (Smithay's space rounds up), and the
     # shrink way's picture reaches the right and bottom edges (a fullscreen

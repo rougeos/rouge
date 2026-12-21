@@ -342,6 +342,8 @@ impl Comp {
     /// The shrink way's picture could not be made when drawing: the way
     /// becomes exact for real, every surface is told, and why is kept for
     /// the control socket's `scale`. Nothing is tried again at each frame.
+    /// The caller schedules the next frame (unless its own frame failed:
+    /// frame_failed's retry keeps its backoff).
     pub fn shrink_failed(&mut self, why: String) {
         tracing::warn!("the shrink way's picture: {why}; drawn the exact way from now on");
         if let Some(w) = self.output.user_data().get::<WayCell>() {
@@ -349,7 +351,6 @@ impl Comp {
         }
         each_surface(self, |s, d| self.tell_scale(s, d));
         self.backend.redraw_all();
-        self.schedule_redraw();
     }
 
     /// A surface told the scale it is to draw at: its preferred buffer
@@ -380,12 +381,17 @@ impl Comp {
         let new = s120 as f64 / 120.0;
         let old = self.scale();
         let old_way = self.scale_way();
+        let asked = way;
         let way = way.unwrap_or(old_way);
         if let Some(why) = self.shrink_refusal(new, way) {
             return Err(why);
         }
         if (new - old).abs() < f64::EPSILON {
-            if way != old_way || self.scale_way_note().is_some() {
+            // The same scale: the way changes only when one is asked (the
+            // way in force and why are kept otherwise).
+            if let Some(way) = asked
+                && (way != old_way || self.scale_way_note().is_some())
+            {
                 self.set_way(way);
             }
             return Ok(new);

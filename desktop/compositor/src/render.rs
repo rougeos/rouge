@@ -125,13 +125,53 @@ macro_rules! scene_input {
 /// dead) ones show the default arrow instead.
 pub const CURSOR_MAX: i32 = 256;
 
+/// How far from the cursor's surface its hotspot and its subsurfaces may be,
+/// in points: anything farther is refused before any sum (a client chooses
+/// them all, up to the limits of an i32).
+const CURSOR_REACH: i64 = 4 * CURSOR_MAX as i64;
+
+/// Whether a cursor surface is drawn: alive, its hotspot and every
+/// subsurface within `CURSOR_REACH`, and the whole tree within
+/// `CURSOR_MAX` a side. Summed in i64, sizes through `sane_rect`, so that
+/// nothing a client sends overflows (Smithay's bounding box sums in i32).
 pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
-    use smithay::utils::IsAlive;
+    use smithay::{
+        backend::renderer::utils::RendererSurfaceStateUserData,
+        utils::IsAlive,
+        wayland::compositor::{TraversalAction, with_surface_tree_downward},
+    };
     if !surface.alive() {
         return false;
     }
-    let bbox = smithay::desktop::utils::bbox_from_surface_tree(surface, (0, 0));
-    bbox.size.w <= CURSOR_MAX && bbox.size.h <= CURSOR_MAX
+    let hotspot = with_states(surface, |st| {
+        st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
+    });
+    let near = |v: i64| (-CURSOR_REACH..=CURSOR_REACH).contains(&v);
+    if !near(hotspot.x as i64) || !near(hotspot.y as i64) {
+        return false;
+    }
+    let mut ok = true;
+    let (mut x0, mut y0, mut x1, mut y1) = (0i64, 0i64, 0i64, 0i64);
+    with_surface_tree_downward(
+        surface,
+        (0i64, 0i64),
+        |_, states, &(x, y)| {
+            let view = states.data_map.get::<RendererSurfaceStateUserData>().and_then(|d| d.lock().unwrap().view());
+            let Some(v) = view else { return TraversalAction::SkipChildren };
+            let (x, y) = (x + v.offset.x as i64, y + v.offset.y as i64);
+            if !near(x) || !near(y) {
+                ok = false;
+                return TraversalAction::Break;
+            }
+            let size = crate::shape::sane_rect(Rectangle::new((0, 0).into(), v.dst)).size;
+            (x0, y0) = (x0.min(x), y0.min(y));
+            (x1, y1) = (x1.max(x + size.w as i64), y1.max(y + size.h as i64));
+            TraversalAction::DoChildren((x, y))
+        },
+        |_, _, _| {},
+        |_, _, _| true,
+    );
+    ok && x1 - x0 <= CURSOR_MAX as i64 && y1 - y0 <= CURSOR_MAX as i64
 }
 
 pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
@@ -161,11 +201,17 @@ fn filters<R: Renderer>(r: &mut R, scale: f64) {
 /// tracker: a pass in which nothing changed draws nothing into it and
 /// leaves the element that shows it unchanged (its id and its commit), so
 /// that the output's pass is empty, as in the exact way. On OpenGL ES it is
-/// a texture; on pixman, pixels of our own that an image is made over for
-/// each frame (no allocation a frame).
+/// a texture; on pixman, pixels of our own (`PixmanPixels`) that an image is
+/// made over for each pass (no allocation a frame).
+///
+/// Smithay at our pin has no pixman picture that is both a target and a
+/// texture: its renderer binds an `Image` but takes a texture only by
+/// consuming one (`PixmanTexture::from`), and cannot bind a texture. So the
+/// pixman way keeps the pixels and makes two images over them in turn,
+/// which needs `unsafe` (`compose_pixman`).
 pub struct ShrinkCache {
     gles: Option<GlesTexture>,
-    pixels: Option<Box<[u32]>>,
+    pixels: Option<PixmanPixels>,
     size: Size<i32, BufferCoords>,
     scale: f64,
     tracker: Option<OutputDamageTracker>,
@@ -186,6 +232,35 @@ impl Default for ShrinkCache {
             id: Id::new(),
             bag: DamageBag::default(),
         }
+    }
+}
+
+/// The pixman picture's pixels: an allocation the cache owns through a
+/// raw pointer, not a `Box` or `Vec` that a later borrow of the cache would
+/// cover; zeroed when made, freed in `Drop`. No Rust reference to the
+/// pixels is ever formed: only pixman reads and writes them, through the
+/// images `compose_pixman` makes over `ptr`.
+struct PixmanPixels {
+    ptr: std::ptr::NonNull<u32>,
+    layout: std::alloc::Layout,
+}
+
+impl PixmanPixels {
+    /// `len` pixels, or why not: an allocation that fails is an error (the
+    /// way becomes exact), never an abort.
+    fn new(len: usize) -> Result<Self, String> {
+        let layout = std::alloc::Layout::array::<u32>(len.max(1)).map_err(|e| format!("its picture's size: {e}"))?;
+        // SAFETY: the layout's size is not zero (at least one pixel).
+        let raw = unsafe { std::alloc::alloc_zeroed(layout) };
+        let ptr = std::ptr::NonNull::new(raw.cast::<u32>()).ok_or_else(|| format!("its picture's {} bytes could not be allocated", layout.size()))?;
+        Ok(PixmanPixels { ptr, layout })
+    }
+}
+
+impl Drop for PixmanPixels {
+    fn drop(&mut self) {
+        // SAFETY: allocated in `new` with this layout, freed only here.
+        unsafe { std::alloc::dealloc(self.ptr.as_ptr().cast::<u8>(), self.layout) };
     }
 }
 
@@ -310,7 +385,15 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 }
 
 /// `compose_gles` for pixman.
-pub fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Composed<PixmanRenderer> {
+///
+/// # Safety
+///
+/// In the shrink way the returned elements hold a texture over `cache`'s
+/// pixels, which the texture does not keep alive. The caller drops the
+/// returned `Composed`, and every element and texture taken from it,
+/// before it uses `cache` again (another compose, `reset`, a move) or
+/// drops it.
+pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Composed<PixmanRenderer> {
     let (outer, inner_size, logical) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -322,16 +405,28 @@ pub fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Sh
     let made = (|| -> Result<(PixmanTexture, RenderElementStates), String> {
         let (w, h) = (inner_size.w as usize, inner_size.h as usize);
         if cache.prepare(inner_size, s.scale) || cache.pixels.is_none() {
-            cache.pixels = Some(vec![0u32; w * h].into_boxed_slice());
+            // The old pixels freed before the new are asked for.
+            cache.pixels = None;
+            cache.pixels = Some(PixmanPixels::new(w * h)?);
             cache.age = 0;
         }
-        let bits = cache.pixels.as_mut().ok_or("no picture")?.as_mut_ptr();
+        let bits = cache.pixels.as_ref().ok_or("no picture")?.ptr.as_ptr();
         let format = pixman::FormatCode::try_from(Fourcc::Abgr8888).map_err(|_| "pixman: no format".to_string())?;
-        // SAFETY: `bits` is `w * h` pixels of 4 bytes, rows of `w * 4`
-        // bytes, owned by `cache` and not touched otherwise until both
-        // images are dropped: the target at the end of this block, the
-        // texture with the frame's elements, before the next pass (the only
-        // one that may replace the pixels) is composed.
+        // SAFETY:
+        // - `bits` is `w * h` pixels of 4 bytes (`shrink_sizes` bounds both
+        //   sides to 1..=16384 and the product to 64 << 20), rows of
+        //   `w * 4` bytes, 4-aligned: an allocation of `PixmanPixels`,
+        //   which the cache owns through a raw pointer and frees only when
+        //   it is dropped (a new size or scale, `clear`, the cache dropped).
+        //   No Rust reference to the pixels is formed, here or anywhere:
+        //   the borrows of `cache` below (`drawn`, `element`) cover the
+        //   pointer, not the pixels.
+        // - The target image is dropped at the end of its block, before
+        //   the texture's image is made: the two are never alive together.
+        // - The texture outlives this function. This function's contract
+        //   (`# Safety`) has the caller drop it before `cache` is used
+        //   again or dropped, so the pixels are neither freed nor drawn
+        //   into while it lives.
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
         filters(r, s.scale);
         let inner = content(r, s, s.scale);

@@ -89,6 +89,8 @@
 //!                                                fractional scale) and toplevel configures since the last `order`
 //!   cursor-told / icon-told                      "buffer N": the preferred buffer scale last told to the
 //!                                                `cursor` surface / the drag icon (0: none)
+//!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
+//!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
 //!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
@@ -432,6 +434,32 @@ fn main() {
                 surface.commit();
                 if let Some(p) = &cx.state.pointer {
                     p.set_cursor(cx.state.enter_serial, Some(&surface), 0, 0);
+                }
+                cx.state.cursor = Some(surface);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-tree", rgb, hx, hy, rest @ ..] => {
+                let rgb = u32::from_str_radix(rgb, 16).unwrap();
+                let (hx, hy): (i32, i32) = (hx.parse().unwrap(), hy.parse().unwrap());
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                for at in rest.chunks(2) {
+                    let (x, y): (i32, i32) = (at[0].parse().unwrap(), at[1].parse().unwrap());
+                    let child = cx.compositor.create_surface(&cx.qh, ());
+                    let ss = sc.get_subsurface(&child, &surface, &cx.qh, ());
+                    ss.set_position(x, y);
+                    let buf = cx.buffer(16, 16, rgb);
+                    child.attach(Some(&buf), 0, 0);
+                    child.damage_buffer(0, 0, 16, 16);
+                    child.commit();
+                }
+                let buf = cx.buffer(16, 16, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, 16, 16);
+                surface.commit();
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&surface), hx, hy);
                 }
                 cx.state.cursor = Some(surface);
                 cx.roundtrip();

@@ -522,6 +522,23 @@ What a client can and cannot do today:
   `Pool::with_data` is read again. Everything else that reads a client's buffer (the renderer's
   import of shared memory, cursor surfaces) is Smithay's own code, not ours; the shape protocol's
   regions are not shared memory.
+- **The shrink way's limits, accepted** (T292, the second outside reading):
+  - A surface hidden only by the cursor counts as shown, and its commits draw the composed
+    picture again: the cursor is drawn in the outer pass, over the picture, and is at most 256
+    points a side.
+  - The renderer's limit read is its largest texture only (`GL_MAX_TEXTURE_SIZE`). A smaller
+    framebuffer or viewport limit is caught at the first frame, when the picture cannot be drawn,
+    and the way becomes exact for real.
+  - The area of a surface shown that the inner pass reports is in the picture's pixels, not the
+    screen's; it matters only when there are several outputs to choose a surface's primary one
+    among.
+- **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
+  pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
+  pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
+  them for the pass and then another for the texture, never both at once. `compose_pixman` is an
+  `unsafe fn`: its contract is that what it returns is dropped before the cache is used again, and
+  each caller says why it is. The allocation is fallible: a picture that cannot be had makes the way
+  exact.
 
 ## Not in it yet
 

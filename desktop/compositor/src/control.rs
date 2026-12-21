@@ -556,8 +556,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::TestMaxTexture { size } => {
+            // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
-            state.schedule_redraw();
             json!({"ok": true})
         }
         Request::TestPieceClear => {
