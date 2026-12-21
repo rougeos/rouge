@@ -7,7 +7,8 @@
 // How it is built. The content is one layer, keyed by the content's key: the text itself for a
 // text, `contentKey` for an element. A change makes a new layer, which enters on a fade
 // (`enter-fade`), while the old one is removed and leaves on the same fade (`exit-fade`); both blur
-// as they fade (`blur-fade`, by size unless `blurFade` says otherwise). The renderer draws a leaving
+// as they fade (`blur-fade`, by size unless `blurFade` says otherwise), the blur trailing the fade
+// (`blur-trail-3`: mostly faded before it blurs wide, as the animated number). The renderer draws a leaving
 // element where it last stood, out of the layout, so the two cross in the same place. The first
 // render draws the content at rest: only a layer made by a change enters. The box takes the new
 // content's size on the design's `spring-settle` (`resize`), so what sits beside it slides rather
@@ -100,6 +101,7 @@ const Layout = tiwi(Row)`
 const Layer = tiwi(Row)`
   items-center
   exit-fade
+  blur-trail-3
   ease-out
 
   ${{

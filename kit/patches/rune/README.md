@@ -1009,6 +1009,30 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
   pin-2026-12-21d), where it applied cleanly.
 
+### Motion: a blur that trails the fade
+
+- **What**: commit fa381538 on the fork's `patched`, in `rune-motion` only (`transition.rs`,
+  `scene/phase.rs`, `scene/intern.rs`). A new field, `Effect::blur_trail` (1 to 4, identity 1),
+  carried as a thirteenth presence lane that is not blended: at the opacity's presence `s` (through
+  its fade window when it has one), the blur lanes (`blur` and `sized_blur`) are drawn at
+  `(1 - s)^blur_trail` of the way from present to absent. At 1 the path is the one before. The
+  trail is part of the transition's intern key, and `kit_rules` keeps it within 1 to 4.
+- **Why**: the owner, 2026-12-21, on the animated number's blur fade: "We need it to fade out
+  before the blur is too wide. Otherwise it looks a little like a puff of smoke.", then "I still
+  see a little too much of the blur." (T283). With the blur in a straight line with the opacity, a
+  leaving digit at half opacity was blurred by half the radius.
+- **Used by**: `kit-backend-rune` (`paint::transition`), from the core's `Presence::blur_trail`
+  (`blur-trail-1` to `blur-trail-4`; 1 when the style does not say). The animated number and
+  CrossFade use 3.
+- **Defaults**: an effect without `blur_trail` (every one the renderer builds, and every blur fade
+  of ours but those two) is drawn as before.
+- **Tests**: none in the renderer (its test binary is not built). In the framework:
+  `animated-number.trail.*` and `blur-fade.*` (`packages/components/test/animated_number.py`),
+  which read the blur against the opacity through the frame recorder.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: fa381538 (tag pin-2026-12-21i), on d4eb1a3f (the scroll lift,
+  below), 7a0aeb0b and c1e61dbb (the edge fade, below).
+
 ### Clipping: an edge fade's inset and bands, and a fading clamp
 
 - **What**: three additions to the soft clip (`El::clip_fade`), and a clamp that fades.

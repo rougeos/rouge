@@ -13,7 +13,10 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   layer stays where it stood in every frame, and the arriving one starts at the same place.
 - `cross-fade.blur.leaving`, `.entering`, `.rest`: the leaving layer is drawn blurred in some
   frame, never more than 12 points, and not while it is still whole; the arriving one blurred
-  while it fades in, sharp at the end; once settled nothing is blurred.
+  while it fades in, sharp at the end; once settled nothing is blurred. `.trail`: the blur trails
+  the fade (`blur-trail-3`, as the animated number's): in every frame of the change, each layer
+  is drawn with its radius by size (an eighth of its smaller side, within 2 and 12 points) times
+  (1 - opacity) cubed, within a quarter of a point. Printed: the blur at opacity 0.25, 0.5, 0.75.
 - `cross-fade.resize.animated`: the box takes the new length on a spring, so the word after it
   slides (drawn at two places or more between its two rests); `.instant`: with resize instant it
   jumps (never drawn between them).
@@ -262,6 +265,14 @@ def main():
         last = frames[-1][1] if frames else {}
         blurred = {k: v.get("blur") for k, v in last.items() if v.get("blur", 0) > 0}
         check("cross-fade.blur.rest", bool(last) and not blurred, blurred)
+        fading = [n for n in old + new if 0.001 < n["opacity"] < 0.999]
+        radius = lambda n: min(12.0, max(2.0, min(n["rect"][2], n["rect"][3]) / 8))
+        trail = lambda n: radius(n) * (1 - n["opacity"]) ** 3
+        off = [[round(n["opacity"], 3), round(n.get("blur", 0), 3), round(trail(n), 3)] for n in fading if abs(n.get("blur", 0) - trail(n)) > 0.25]
+        near = lambda o: min(fading, key=lambda n: abs(n["opacity"] - o), default=None)
+        seen = {str(o): (lambda n: n and [round(n["opacity"], 2), round(n.get("blur", 0), 2), round(trail(n), 2)])(near(o)) for o in (0.25, 0.5, 0.75)}
+        print(f"MEASURE cross-fade.trail: [opacity, blur, radius x (1 - opacity)^3] at fixed moments {json.dumps(seen)}", flush=True)
+        check("cross-fade.blur.trail", len(fading) >= 3 and not off, {"off": off[:8], "frames": len(fading)})
         # The box's size: on a spring (the word after slides) or at once (it jumps).
         xs = xs_of(frames, "cf-after")
         check("cross-fade.resize.animated", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and len(between(xs)) >= 2, {"from": xs[:1], "to": xs[-1:], "between": len(between(xs))})

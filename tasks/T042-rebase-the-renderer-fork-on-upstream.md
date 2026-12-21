@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T13:26Z
+updated: 2026-12-21T13:44Z
 ---
 
 ## Goal
@@ -178,3 +178,16 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Rows built on demand: new checks lists.side.fling, .bar-drag, lists.tmpl.fling and .bar-drag (lists.py, kit 7f86e5bc). All four pass at today's pin b928a1ff (remote 20261221-130703-d80a). The direction is in the reading doc (8b51a788), with 4c426d10 and f901e6fb.
   - Running at the port (remote 20261221-131321-7e7f): lists, mac-list conformance (scroll.edge.lifts), cap-centring, and a probe of the Wayland group (wl-debug.sh).
 - 2026-12-21T13:26Z port: both remote slots are taken by other branches (t283-round3, t292-scale) since about 13:24, so I'm not queuing. A workflow run on the merged port (main, the lift's carry, the lists fix) with the painter's job instead, as the remote rule says.
+- 2026-12-21T13:40Z port handoff (13:45):
+  - Fork patched-2026-12-21: tip 43560130, pushed, clean. It now carries everything on patched (the lift's carry is d3c6b3cc and 43560130).
+  - kit/t042-rebase: tip 132cbe1a, pushed, clean, no merge in progress. Main is merged (Part 1 with it); the pin is 43560130. Temporary files under kit/t042-port/ (use-fork.sh, features.sh, wl-probe.mjs, wl-debug.sh) go before landing.
+  - No workflow run exists for 44ab7404: an empty commit touches no kit/ path, so nothing started. The last run is 50801882037 (f7d8618b). Remote 20261221-134010-2835 is a canvas-fit probe for cap-centring.
+  - Groups:
+  - fade.inset closed (fork b95b23e1).
+  - lists.side sorted: the header gap is misread under lazy overscan. Fix 60ddf07d, not yet proven at the port.
+  - shell.overlay sorted: the renderer now holds a window to its declared minimum of 420x400. Fix proposed, awaiting a ruling.
+  - zoomed, cap-centring @1 and first-frame are open. First-frame looks like a following thread showing its end before the rows near it are measured.
+  - Next: merge main's head (ce3bf4c9, 3b40a7a0); start a run with kit/tests/tools/ci painter for lists, zoomed and the merged checks; sort cap-centring from the probe.
+- 2026-12-21T13:41Z Third failing group sorted (shell.overlay): upstream's new windowing code holds a window to the minimum size it declares (420 by 400, the renderer's default), where the old one opened a 400 by 300 window below it. Not fixed in the port or in the test: kit names a window's minimum itself (T350, the framework agent), landing on main on its own.
+- 2026-12-21T13:42Z port: shell.overlay stays failing at the port, as ruled: kit will name a window's minimum itself (T350, branch kit/t350-min-size). The test app is not changed; I'll run T350's check at the port's pin when it exists. Reading doc line added (90e973f5). kit/t042-rebase tip 90e973f5 (main merged at 64e5aad4); painter run started on 64e5aad4.
+- 2026-12-21T13:44Z Fourth failing group sorted (the centring of controls' captions at 1x): the canvas, when it fits its window to an entry's stage, was ignored by the old windowing code under the test compositor, so an entry wider than its stage was still whole; upstream's obeys, and the controls past 840 pt fell outside the window. Ruled: the entry declares the size it needs, every other entry wider than its stage is found and given its size in the same commit, and it lands on main on its own.

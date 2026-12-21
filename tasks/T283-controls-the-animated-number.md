@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:28Z
+updated: 2026-12-21T13:49Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -211,3 +211,10 @@ A number whose digits move when it changes, as when counting down a time; an all
   - So the check is also left unjudged when a place's rolls are drawn under 100 ms apart (2ac813e6, pushed). Remote run 20261221-132221-7922 started for a judged result.
 - 2026-12-21T13:22Z Fifth run on the burst check: judged at a 19 ms frame pace it still failed, because the runner put commits on screen about 40 ms late (rolls drawn 80 ms apart for 120 ms asked). Coordinator: the check's precondition becomes 'the renderer kept the app's timing' (frames every 20 ms or less and rolls drawn at least 100 ms apart), unjudged with both numbers otherwise; no further narrowing, and the gap itself is filed as its own task (T349).
 - 2026-12-21T13:28Z Remote run 20261221-132221-7922 at 2ac813e6 passed, never-blank judged: burst drawn every 18.0 ms (median), a place's rolls 108 ms apart at the closest, least ink 0.32; every-frame every 18.8 ms, rolls 109 ms apart, least ink 0.46. Waiting for the workflow at 2ac813e6.
+- 2026-12-21T13:48Z Workflow run 50810126540 at 2ac813e6 passed (every arm64 job and the macOS compile; x86_64 not started, the branch changes nothing architecture-specific against main).
+  - animated-number.burst.never-blank printed UNJUDGED: drawn every 19.2 ms (median) but a place's rolls 78 ms apart; least ink 0.094. every-frame was judged and passed (17.3 ms, rolls 109 ms apart).
+  - Judged pass on the remote machine at the same head (20261221-132221-7922): burst 18.0 ms, rolls 108 ms apart, least ink 0.32.
+  - Trail on its curve in CI: digits at opacity 0.53, blur 1.25 (expected 1.25); CrossFade at 0.46, 0.42 (0.42). Other blur fades in step (blur-fade.in/out pass).
+  - Head 2ac813e6 reported to the coordinator for landing. Local scratch removed (the local renderer copy and patches).
+- 2026-12-21T13:49Z Landed on main as 03880564 (branch head 2ac813e6, run 50810126540 green on arm64 with the macOS compile; the judged pass of the burst check on the remote machine at the same head: least ink 0.32, frames every 18 ms, rolls 108 ms apart). Code read by the coordinator; the owner's word read in the thread ('Let's ship like this. We might tweak further later.').
+  - Ships unclipped by default, as shown to the owner; whether every blur fade trails stays the owner's to say (only the animated number and CrossFade do).
