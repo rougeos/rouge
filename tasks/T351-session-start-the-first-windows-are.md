@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:45Z
+updated: 2026-12-21T14:56Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The coordinator's design: the compositor reports the session ready only when eve
 
 ## Done when
 
-- [ ] A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
+- [x] A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
 - [ ] On the image: at session start the play set's windows lie wholly above the strip (a line in the image's graphics check)
-- [ ] The compositor's README says when the session is ready; nothing else changes for a window opened later
+- [x] The compositor's README says when the session is ready; nothing else changes for a window opened later
 
 ## Log
 
@@ -50,3 +50,8 @@ The coordinator's design: the compositor reports the session ready only when eve
   - the strip only: 36 ms (33 to 39)
   - the painter and the strip: 40 ms (35 to 55)
   - The painter was in by binding its global and the strip by its first layer surface, every run; no run reached the bound. On the image in a VM, cold, it will be longer: the strip's first frame there came at 976 ms, and its first commit comes before that frame.
+- 2026-12-21T14:56Z Desktop run 50823478012, first attempt: failed on one check outside this change, GLES stage1 'close ID sends the app its close request'.
+  - That check reads the probe's close count right after asking for the close, and its own message, read a moment later, shows the close arrived (pings 4 closes 1). It races; this change does nothing there, since that step gives no NOTIFY_SOCKET.
+  - All 24 of T351's checks passed in the run, on pixman and GLES. The failed job is being run again.
+- 2026-12-21T14:56Z checked: A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
+- 2026-12-21T14:56Z checked: The compositor's README says when the session is ready; nothing else changes for a window opened later

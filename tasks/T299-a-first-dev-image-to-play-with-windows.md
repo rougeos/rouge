@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:54Z
+updated: 2026-12-21T14:56Z
 ---
 
 ## Goal
@@ -237,3 +237,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The strip is light beside light windows; 'wrnog' is marked in Messages' field (picture and inspect tree); an I-beam over the field.
   - Finding: Messages opens with no text field focused; typed keys go nowhere until a click (told the kit coordinator).
   - My fault: the new G7 spelling line types without focusing, so it most likely fails in this run. Fixed locally in 8916c73b (G7 focuses messages-field through the inspect interface first; tried by hand), for the third push.
+- 2026-12-21T14:56Z Seen by the coordinator on the second image (run 50816662621's image, the pins at 3b40a7a0), in the VM with no window: our cursors (the arrow over content, the resize shape over a window's top band), the strip light, Messages opened from the strip in front and above the strip; no failed unit. Its message field has no focus at start (T353), and the session's first windows are still behind the strip, which T351 fixes.
