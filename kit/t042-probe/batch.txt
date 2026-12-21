@@ -1,3 +1,3 @@
-batch F (remote only; the picture suite stops at its first failing script, so in batch A these two never ran): fork reverts da7da3d4 (crisp shadow on continuous corners) and e969bf63 (CPU painter draws a layer's blur); kit unchanged
+batch H (remote, compile only): the proposed backport of upstream f61b535cf4 (Wayland dead-display use-after-free) applied on the pin
 
-expect: window-edge.mjs (outline width round the corner), blur.mjs (element blur, backdrop blur inside a layer)
+expect: the native module builds
