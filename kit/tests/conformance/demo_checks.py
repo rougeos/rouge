@@ -116,7 +116,9 @@ def _a11y_tree(pid):
             or re.search(r"uint32 (\d+)", call("org.a11y.atspi.Accessible.GetRole"))
         role = role.group(1) if role else "?"
         name = re.search(r"<(['\"])(.*)\1>", call("org.freedesktop.DBus.Properties.Get", "org.a11y.atspi.Accessible", "Name"))
-        states = [int(x) for x in re.findall(r"\d+", call("org.a11y.atspi.Accessible.GetState"))]
+        # The reply is "([uint32 A, B],)": the type word's digits are not a state word, so only
+        # whole numbers count. Bit n of the two words is AT-SPI state n.
+        states = [int(x) for x in re.findall(r"\b\d+\b", call("org.a11y.atspi.Accessible.GetState"))]
         bits = [i + 32 * w for w, s in enumerate(states) for i in range(32) if s >> i & 1]
         ifaces = sorted(i.rsplit(".", 1)[-1] for i in re.findall(r"'org\.a11y\.atspi\.([^']+)'", call("org.a11y.atspi.Accessible.GetInterfaces")))
         lines.append("  " * depth + f"{role} name={json.dumps(name.group(2) if name else '')} "
