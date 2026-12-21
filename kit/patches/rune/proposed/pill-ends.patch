@@ -1,0 +1,602 @@
+NOT FINAL: a design round's patch (T347). Its carrier (a tagged radius) is accepted for the round
+only; phase 2 weighs an explicit one (kit/docs/proposals/pill-ends.md).
+
+Proposed patch on rougeos/rune (branch `patched`, against fa381538d8db1f7fb5f46bc518530e580c025122):
+continuous corners, a pill's longer, smoother end (`El::pill_end(run, exponent)`).
+
+What. On an element with continuous corners whose radius reaches half its shorter side m (a pill),
+`El::pill_end` makes each end run `run` times m along the long side (1 to 4) and leave the long
+edges with exponent `exponent` (2 to 8): each quarter of the end is |x / (run m)|^n + |y / m|^2 = 1,
+so the tip is round and the curvature falls smoothly to zero where the end meets the long edges.
+Without it nothing changes: the radius is negated as before and the shaders take the old branch.
+
+How it reaches the shaders. A smoothed pill's corners carry a tagged radius instead of -m: a
+negative f32 with exponent exactly 2^30 (`rune_paint::PILL_END_TAG`; no real radius reaches it)
+whose mantissa holds the run (11 bits) and the exponent (12 bits). A small offset added to it (a
+ring, a spread, an inset) rounds back to the same value; anything else falls back to the plain
+pill. Every copy of `sd_rounded` / `sd_rrect` decodes it first (`sd_pill_end`): the WGSL of
+rune-render, rune-paint and rune-fx (`clip.wgsl`), rune-light (`common.wgsl`, `glass.wgsl`) and
+rune-media (`video.wgsl`), the CPU painter (`cpu_boot/shade.rs`), rune-light's CPU reference and
+rune-ref. `pack_clip_radii` passes it whole when all four corners carry it. The paint build
+encodes it where a continuous corner's radius is negated for the fill, border and crisp shadow
+(`primitives.rs`), the element's own rounded clip (`layers.rs`) and an ancestor's (`cold.rs`).
+
+Not covered in the round: the focus ring and outline's own radii, backdrop blur and effect slots,
+native materials, layer composites through `LayerSpec`, and blurred shadows (circular as before).
+Culling sees a large corner extent for a tagged radius (conservative: nothing is culled wrongly).
+
+The Metal libraries are not regenerated: the WGSL changed, so they are compiled at run time.
+
+diff --git a/crates/rune-fx/src/shaders/clip.wgsl b/crates/rune-fx/src/shaders/clip.wgsl
+index 544141d47..09df6aaa8 100644
+--- a/crates/rune-fx/src/shaders/clip.wgsl
++++ b/crates/rune-fx/src/shaders/clip.wgsl
+@@ -27,6 +27,28 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+     return e * (f - 1.0) / max(length(g), 1e-6);
+ }
+ 
++// A smoothed pill's end (not final): a continuous radius tagged with exponent 2^30 (rune-paint's
++// `PILL_END_TAG`) carries the end's run along the long side (1 to 4 times m, the half of the
++// shorter side) and its exponent there (2 to 8). Each quarter of the end is
++// |x / (run m)|^n + |y / m|^2 = 1: the tip is round, and the curvature falls to zero where the
++// end meets the long edges. The distance is the level over its gradient's length.
++fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
++fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
++    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
++    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
++    let wide = half.x >= half.y;
++    let h = select(half.yx, half, wide);
++    let ap = select(abs(p).yx, abs(p), wide);
++    let e = vec2<f32>(min(run * h.y, h.x), h.y);
++    let q = h - ap;
++    let v = e - q;
++    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
++    let a = v / e;
++    let ax = pow(a.x, n - 1.0);
++    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
++    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
++}
++
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     // radii: top-left, top-right, bottom-right, bottom-left (y down). Negative is continuous.
+     var r = radii.x;
+@@ -35,6 +57,7 @@ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     } else {
+         r = select(radii.x, radii.w, p.y > 0.0);
+     }
++    if (pill_end_tagged(r)) { return sd_pill_end(p, half, bitcast<u32>(r)); }
+     if (r < 0.0) { return sd_continuous(p, half, min(-r, min(half.x, half.y))); }
+     r = min(r, min(half.x, half.y));
+     let q = abs(p) - half + vec2<f32>(r);
+diff --git a/crates/rune-light/src/cpu.rs b/crates/rune-light/src/cpu.rs
+index b12bf4a93..31e3eb9d0 100644
+--- a/crates/rune-light/src/cpu.rs
++++ b/crates/rune-light/src/cpu.rs
+@@ -28,6 +28,23 @@ fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+     e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
+ }
+ 
++/// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
++fn sd_pill_end(p: [f32; 2], half: [f32; 2], bits: u32) -> f32 {
++    let run = 1.0 + ((bits >> 12) & 0x7ff) as f32 * (3.0 / 2047.0);
++    let n = 2.0 + (bits & 0xfff) as f32 * (6.0 / 4095.0);
++    let (h, ap) = if half[0] >= half[1] { (half, [p[0].abs(), p[1].abs()]) } else { ([half[1], half[0]], [p[1].abs(), p[0].abs()]) };
++    let e = [(run * h[1]).min(h[0]), h[1]];
++    let q = [h[0] - ap[0], h[1] - ap[1]];
++    let v = [e[0] - q[0], e[1] - q[1]];
++    if v[0] <= 0.0 || v[1] <= 0.0 || h[1] <= 0.0 {
++        return (-q[0]).max(-q[1]);
++    }
++    let a = [v[0] / e[0], v[1] / e[1]];
++    let ax = a[0].powf(n - 1.0);
++    let g = [n * ax / e[0], 2.0 * a[1] / e[1]];
++    (ax * a[0] + a[1] * a[1] - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
++}
++
+ fn sd_rrect(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
+     let r = if p[0] > 0.0 {
+         if p[1] > 0.0 { radii[2] } else { radii[1] }
+@@ -36,6 +53,9 @@ fn sd_rrect(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
+     } else {
+         radii[0]
+     };
++    if r.to_bits() & 0xff80_0000 == 0xce80_0000 {
++        return sd_pill_end(p, half, r.to_bits());
++    }
+     let m = half[0].min(half[1]);
+     if r < 0.0 {
+         return sd_continuous(p, half, (-r).min(m));
+diff --git a/crates/rune-light/src/shaders/common.wgsl b/crates/rune-light/src/shaders/common.wgsl
+index 8861c64d1..f5ef8ff05 100644
+--- a/crates/rune-light/src/shaders/common.wgsl
++++ b/crates/rune-light/src/shaders/common.wgsl
+@@ -68,6 +68,24 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+     return e * (f - 1.0) / max(length(g), 1e-6);
+ }
+ 
++// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
++fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
++fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
++    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
++    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
++    let wide = half.x >= half.y;
++    let h = select(half.yx, half, wide);
++    let ap = select(abs(p).yx, abs(p), wide);
++    let e = vec2<f32>(min(run * h.y, h.x), h.y);
++    let q = h - ap;
++    let v = e - q;
++    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
++    let a = v / e;
++    let ax = pow(a.x, n - 1.0);
++    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
++    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
++}
++
+ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     var r = radii.x;
+     if (p.x > 0.0) {
+@@ -75,6 +93,7 @@ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     } else {
+         r = select(radii.x, radii.w, p.y > 0.0);
+     }
++    if (pill_end_tagged(r)) { return sd_pill_end(p, half, bitcast<u32>(r)); }
+     if (r < 0.0) { return sd_continuous(p, half, min(-r, min(half.x, half.y))); }
+     r = min(r, min(half.x, half.y));
+     let q = abs(p) - half + vec2<f32>(r);
+diff --git a/crates/rune-light/src/shaders/glass.wgsl b/crates/rune-light/src/shaders/glass.wgsl
+index a2e776ce7..7b61d47c2 100644
+--- a/crates/rune-light/src/shaders/glass.wgsl
++++ b/crates/rune-light/src/shaders/glass.wgsl
+@@ -74,7 +74,26 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+     return e * (f - 1.0) / max(length(g), 1e-6);
+ }
+ 
++// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
++fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
++fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
++    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
++    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
++    let wide = half.x >= half.y;
++    let h = select(half.yx, half, wide);
++    let ap = select(abs(p).yx, abs(p), wide);
++    let e = vec2<f32>(min(run * h.y, h.x), h.y);
++    let q = h - ap;
++    let v = e - q;
++    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
++    let a = v / e;
++    let ax = pow(a.x, n - 1.0);
++    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
++    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
++}
++
+ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, r0: f32) -> f32 {
++    if (pill_end_tagged(r0)) { return sd_pill_end(p, half, bitcast<u32>(r0)); }
+     if (r0 < 0.0) { return sd_continuous(p, half, min(-r0, min(half.x, half.y))); }
+     let r = min(r0, min(half.x, half.y));
+     let q = abs(p) - half + vec2<f32>(r);
+diff --git a/crates/rune-media/src/native_surface/video.wgsl b/crates/rune-media/src/native_surface/video.wgsl
+index fe500891e..c856e8bd1 100644
+--- a/crates/rune-media/src/native_surface/video.wgsl
++++ b/crates/rune-media/src/native_surface/video.wgsl
+@@ -227,6 +227,23 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+     let g = pow(a / f, vec2<f32>(n - 1.0));
+     return e * (f - 1.0) / max(length(g), 1e-6);
+ }
++// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
++fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
++fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
++    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
++    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
++    let wide = half.x >= half.y;
++    let h = select(half.yx, half, wide);
++    let ap = select(abs(p).yx, abs(p), wide);
++    let e = vec2<f32>(min(run * h.y, h.x), h.y);
++    let q = h - ap;
++    let v = e - q;
++    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
++    let a = v / e;
++    let ax = pow(a.x, n - 1.0);
++    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
++    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
++}
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     var r = radii.x;
+     if (p.x > 0.0) {
+@@ -234,6 +251,7 @@ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     } else {
+         r = select(radii.x, radii.w, p.y > 0.0);
+     }
++    if (pill_end_tagged(r)) { return sd_pill_end(p, half, bitcast<u32>(r)); }
+     if (r < 0.0) { return sd_continuous(p, half, min(-r, min(half.x, half.y))); }
+     r = min(r, min(half.x, half.y));
+     let q = abs(p) - half + vec2<f32>(r);
+diff --git a/crates/rune-paint/shaders/clip.wgsl b/crates/rune-paint/shaders/clip.wgsl
+index 544141d47..09df6aaa8 100644
+--- a/crates/rune-paint/shaders/clip.wgsl
++++ b/crates/rune-paint/shaders/clip.wgsl
+@@ -27,6 +27,28 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+     return e * (f - 1.0) / max(length(g), 1e-6);
+ }
+ 
++// A smoothed pill's end (not final): a continuous radius tagged with exponent 2^30 (rune-paint's
++// `PILL_END_TAG`) carries the end's run along the long side (1 to 4 times m, the half of the
++// shorter side) and its exponent there (2 to 8). Each quarter of the end is
++// |x / (run m)|^n + |y / m|^2 = 1: the tip is round, and the curvature falls to zero where the
++// end meets the long edges. The distance is the level over its gradient's length.
++fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
++fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
++    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
++    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
++    let wide = half.x >= half.y;
++    let h = select(half.yx, half, wide);
++    let ap = select(abs(p).yx, abs(p), wide);
++    let e = vec2<f32>(min(run * h.y, h.x), h.y);
++    let q = h - ap;
++    let v = e - q;
++    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
++    let a = v / e;
++    let ax = pow(a.x, n - 1.0);
++    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
++    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
++}
++
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     // radii: top-left, top-right, bottom-right, bottom-left (y down). Negative is continuous.
+     var r = radii.x;
+@@ -35,6 +57,7 @@ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     } else {
+         r = select(radii.x, radii.w, p.y > 0.0);
+     }
++    if (pill_end_tagged(r)) { return sd_pill_end(p, half, bitcast<u32>(r)); }
+     if (r < 0.0) { return sd_continuous(p, half, min(-r, min(half.x, half.y))); }
+     r = min(r, min(half.x, half.y));
+     let q = abs(p) - half + vec2<f32>(r);
+diff --git a/crates/rune-paint/src/instance.rs b/crates/rune-paint/src/instance.rs
+index 240371c4c..6a037ed83 100644
+--- a/crates/rune-paint/src/instance.rs
++++ b/crates/rune-paint/src/instance.rs
+@@ -10,8 +10,8 @@ use rune_core::{Blend, BlendMode, Color};
+ mod pack;
+ 
+ pub use pack::{
+-    STOP_FADE_BIAS, pack_clip_radii, pack_fade, pack_u64_f32, unpack_clip_radii, unpack_fade,
+-    unpack_u64_f32,
++    PILL_END_MASK, PILL_END_TAG, STOP_FADE_BIAS, is_pill_end, pack_clip_radii, pack_fade,
++    pack_u64_f32, pill_end_radius, unpack_clip_radii, unpack_fade, unpack_u64_f32,
+ };
+ 
+ use crate::layer::{ClipCurve, LayerSpec, encode_signed_clip_radius, layer_blur_sigma};
+diff --git a/crates/rune-paint/src/instance/pack.rs b/crates/rune-paint/src/instance/pack.rs
+index 83fa3b536..c0a9f067f 100644
+--- a/crates/rune-paint/src/instance/pack.rs
++++ b/crates/rune-paint/src/instance/pack.rs
+@@ -41,6 +41,30 @@ pub fn unpack_fade(fade: [u32; 4]) -> ([f32; 4], [f32; 4]) {
+     )
+ }
+ 
++/// A smoothed pill's end, carried in a continuous corner's radius (not final: a design round's
++/// carrier). A negative `f32` whose exponent is exactly 2^30, which no real radius reaches, holds
++/// in its mantissa the end's run along the long side (1 to 4 times half the shorter side, 11
++/// bits) and its exponent there (2 to 8, 12 bits); the shaders' `sd_pill_end` draws each quarter
++/// of the end as |x / (run m)|^n + |y / m|^2 = 1. A small offset added to the radius (a ring, a
++/// spread) rounds back to the same value; anything else falls back to the plain continuous pill.
++pub const PILL_END_TAG: u32 = 0xce80_0000;
++/// The sign and exponent bits [`PILL_END_TAG`] fixes.
++pub const PILL_END_MASK: u32 = 0xff80_0000;
++
++/// Whether a signed corner radius is a tagged pill end ([`PILL_END_TAG`]).
++#[inline]
++pub fn is_pill_end(radius: f32) -> bool {
++    radius.to_bits() & PILL_END_MASK == PILL_END_TAG
++}
++
++/// The tagged radius of a pill whose ends run `run` times half its shorter side along its long
++/// side, with exponent `exponent` there ([`PILL_END_TAG`]).
++pub fn pill_end_radius(run: f32, exponent: f32) -> f32 {
++    let run_q = (((run.clamp(1.0, 4.0) - 1.0) / 3.0) * 2047.0).round() as u32;
++    let exp_q = (((exponent.clamp(2.0, 8.0) - 2.0) / 6.0) * 4095.0).round() as u32;
++    f32::from_bits(PILL_END_TAG | (run_q.min(2047) << 12) | exp_q.min(4095))
++}
++
+ /// Pack per-corner signed clip radii `[tl, tr, br, bl]` (negative = continuous corners)
+ /// into `Instance::fade[3]`, clamping each corner to half the shorter `clip` side.
+ /// Uniform corners stay an exact IEEE-754 `f32`; mixed corners use the `0x6000_0000`
+@@ -59,6 +83,10 @@ pub fn pack_clip_radii(clip: [f32; 4], radii: [f32; 4]) -> u32 {
+     let w = (clip[2] - clip[0]).max(0.0);
+     let h = (clip[3] - clip[1]).max(0.0);
+     let half = (w.min(h) * 0.5).min(UNIFORM_MAX);
++    // A pill's tagged end passes whole when all four corners carry it; mixed, it clamps below.
++    if is_pill_end(radii[0]) && radii.iter().all(|r| r.to_bits() == radii[0].to_bits()) && half > 0.0 {
++        return radii[0].to_bits();
++    }
+     let clamped = radii.map(|radius| {
+         // Guard NaN before `.min(half)`: IEEE 754 `f32::min` returns the non-NaN operand (`half`).
+         let r = if radius.is_nan() { 0.0 } else { radius.abs().min(half) };
+diff --git a/crates/rune-paint/src/lib.rs b/crates/rune-paint/src/lib.rs
+index 56d33b265..7fde6c1d5 100644
+--- a/crates/rune-paint/src/lib.rs
++++ b/crates/rune-paint/src/lib.rs
+@@ -35,8 +35,9 @@ pub use homography::{
+ pub use instance::{
+     Globals, INSTANCE_WORDS, Instance, KIND_BACKDROP_BLUR, KIND_DASHED, KIND_EFFECT, KIND_GLYPH,
+     KIND_GRADIENT, KIND_IMAGE, KIND_INSET, KIND_LAYER, KIND_LAYER_END, KIND_RADIAL, KIND_RECT,
+-    KIND_SEGMENT, KIND_SHADOW, KIND_TRIANGLE, Kind, LAYER_FADE_STOPS_PARAM, NO_CLIP, OpacityFields, STOP_FADE_BIAS,
+-    effect_mark, pack_clip_radii, pack_fade, pack_u64_f32, unpack_clip_radii,
++    KIND_SEGMENT, KIND_SHADOW, KIND_TRIANGLE, Kind, LAYER_FADE_STOPS_PARAM, NO_CLIP, OpacityFields, PILL_END_MASK,
++    PILL_END_TAG, STOP_FADE_BIAS, effect_mark, is_pill_end, pack_clip_radii, pack_fade, pack_u64_f32,
++    pill_end_radius, unpack_clip_radii,
+     unpack_fade, unpack_u64_f32, word,
+ };
+ pub use layer::{ClipCurve, LayerSpec, MAX_LAYER_BLUR_SIGMA, layer_blur_sigma};
+diff --git a/crates/rune-ref/src/shader/sdf.rs b/crates/rune-ref/src/shader/sdf.rs
+index 714c58d02..fc47f1e4e 100644
+--- a/crates/rune-ref/src/shader/sdf.rs
++++ b/crates/rune-ref/src/shader/sdf.rs
+@@ -11,6 +11,9 @@ pub(super) fn sd(p: [f32; 2], h: [f32; 2], radii: [f32; 4]) -> f32 {
+     } else {
+         0
+     };
++    if radii[index].to_bits() & 0xff80_0000 == 0xce80_0000 {
++        return sd_pill_end(p, h, radii[index].to_bits());
++    }
+     if radii[index] < 0.0 {
+         return sd_continuous(p, h, (-radii[index]).min(h[0].min(h[1])));
+     }
+@@ -49,6 +52,22 @@ fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+     let g = [(a[0] / f).powf(n - 1.0), (a[1] / f).powf(n - 1.0)];
+     e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
+ }
++/// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
++fn sd_pill_end(p: [f32; 2], half: [f32; 2], bits: u32) -> f32 {
++    let run = 1.0 + ((bits >> 12) & 0x7ff) as f32 * (3.0 / 2047.0);
++    let n = 2.0 + (bits & 0xfff) as f32 * (6.0 / 4095.0);
++    let (h, ap) = if half[0] >= half[1] { (half, [p[0].abs(), p[1].abs()]) } else { ([half[1], half[0]], [p[1].abs(), p[0].abs()]) };
++    let e = [(run * h[1]).min(h[0]), h[1]];
++    let q = [h[0] - ap[0], h[1] - ap[1]];
++    let v = [e[0] - q[0], e[1] - q[1]];
++    if v[0] <= 0.0 || v[1] <= 0.0 || h[1] <= 0.0 {
++        return (-q[0]).max(-q[1]);
++    }
++    let a = [v[0] / e[0], v[1] / e[1]];
++    let ax = a[0].powf(n - 1.0);
++    let g = [n * ax / e[0], 2.0 * a[1] / e[1]];
++    (ax * a[0] + a[1] * a[1] - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
++}
+ /// Matches WGSL `sign(r) * max(abs(r) - cut, 0.0)`: zero stays zero even when `cut < 0.0`.
+ pub(super) fn inset_radius(r: f32, cut: f32) -> f32 {
+     if r == 0.0 {
+diff --git a/crates/rune-render/src/shaders/clip.wgsl b/crates/rune-render/src/shaders/clip.wgsl
+index 544141d47..09df6aaa8 100644
+--- a/crates/rune-render/src/shaders/clip.wgsl
++++ b/crates/rune-render/src/shaders/clip.wgsl
+@@ -27,6 +27,28 @@ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+     return e * (f - 1.0) / max(length(g), 1e-6);
+ }
+ 
++// A smoothed pill's end (not final): a continuous radius tagged with exponent 2^30 (rune-paint's
++// `PILL_END_TAG`) carries the end's run along the long side (1 to 4 times m, the half of the
++// shorter side) and its exponent there (2 to 8). Each quarter of the end is
++// |x / (run m)|^n + |y / m|^2 = 1: the tip is round, and the curvature falls to zero where the
++// end meets the long edges. The distance is the level over its gradient's length.
++fn pill_end_tagged(r: f32) -> bool { return (bitcast<u32>(r) & 0xff800000u) == 0xce800000u; }
++fn sd_pill_end(p: vec2<f32>, half: vec2<f32>, bits: u32) -> f32 {
++    let run = 1.0 + f32((bits >> 12u) & 0x7ffu) * (3.0 / 2047.0);
++    let n = 2.0 + f32(bits & 0xfffu) * (6.0 / 4095.0);
++    let wide = half.x >= half.y;
++    let h = select(half.yx, half, wide);
++    let ap = select(abs(p).yx, abs(p), wide);
++    let e = vec2<f32>(min(run * h.y, h.x), h.y);
++    let q = h - ap;
++    let v = e - q;
++    if (v.x <= 0.0 || v.y <= 0.0 || h.y <= 0.0) { return max(-q.x, -q.y); }
++    let a = v / e;
++    let ax = pow(a.x, n - 1.0);
++    let g = vec2<f32>(n * ax / e.x, 2.0 * a.y / e.y);
++    return (ax * a.x + a.y * a.y - 1.0) / max(length(g), 1e-6);
++}
++
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     // radii: top-left, top-right, bottom-right, bottom-left (y down). Negative is continuous.
+     var r = radii.x;
+@@ -35,6 +57,7 @@ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     } else {
+         r = select(radii.x, radii.w, p.y > 0.0);
+     }
++    if (pill_end_tagged(r)) { return sd_pill_end(p, half, bitcast<u32>(r)); }
+     if (r < 0.0) { return sd_continuous(p, half, min(-r, min(half.x, half.y))); }
+     r = min(r, min(half.x, half.y));
+     let q = abs(p) - half + vec2<f32>(r);
+diff --git a/crates/rune/src/el/visual/cold.rs b/crates/rune/src/el/visual/cold.rs
+index 7cf8f07a7..f925d6255 100644
+--- a/crates/rune/src/el/visual/cold.rs
++++ b/crates/rune/src/el/visual/cold.rs
+@@ -283,6 +283,9 @@ pub struct VisualRare {
+     /// Tangent of `El::slant`'s horizontal box lean (`tan(radians)`), positive leaning the top
+     /// edge right; `0.0` is upright.
+     pub(crate) slant: f32,
++    /// `El::pill_end`: a smoothed pill end's tagged radius (`rune_paint::pill_end_radius`), or
++    /// `0.0` for the plain continuous pill. Not final (a design round's carrier).
++    pub(crate) pill_end: f32,
+     /// Cold 2D affine subtree transform (`El::scale_xy`, `El::skew_xy`, `El::transform_matrix`).
+     pub(crate) affine: Option<Box<SubtreeTransform>>,
+     /// Cold 3D subtree transform (`El::rotate_3d`, `El::transform_4x4`).
+@@ -505,6 +508,7 @@ impl Empty for VisualRare {
+         rotate_x: 0.0,
+         perspective: 0.0,
+         slant: 0.0,
++        pill_end: 0.0,
+         affine: None,
+         transform_3d: None,
+         mask: None,
+diff --git a/crates/rune/src/el/visuals/motion.rs b/crates/rune/src/el/visuals/motion.rs
+index 6e462a826..41f47d1bb 100644
+--- a/crates/rune/src/el/visuals/motion.rs
++++ b/crates/rune/src/el/visuals/motion.rs
+@@ -351,6 +351,20 @@ impl El {
+         self
+     }
+ 
++    /// A longer, smoother end for a pill drawn with [`Self::continuous_corners`] (not final): when
++    /// the radius reaches half the shorter side, each end runs `run` times that half along the
++    /// long side (1 to 4) and leaves the long edges with exponent `exponent` (2 to 8; the tip is
++    /// always round). `run` 1 and `exponent` 2 is a half circle. Fill, border, crisp shadow and
++    /// the rounded clip of the children follow it; a smaller radius is unchanged. Non-finite
++    /// values turn it off.
++    pub fn pill_end(mut self, run: f32, exponent: f32) -> Self {
++        let tag = if run.is_finite() && exponent.is_finite() { rune_paint::pill_end_radius(run, exponent) } else { 0.0 };
++        if tag != 0.0 || self.vis.cold.pill_end != 0.0 {
++            self.vis.cold_mut().pill_end = tag;
++        }
++        self
++    }
++
+     /// The point this element scales and rotates about, in units of its own size: `(0.5, 0.5)`
+     /// (the default) is its centre, `(0.5, 1.0)` the middle of its bottom edge, which stays put
+     /// while a keycap sinks. Like SwiftUI's `anchor:`. [`Self::scale`], [`Self::rotate`],
+diff --git a/crates/rune/src/memo/verify/diff.rs b/crates/rune/src/memo/verify/diff.rs
+index 887a37e5a..e86644fc5 100644
+--- a/crates/rune/src/memo/verify/diff.rs
++++ b/crates/rune/src/memo/verify/diff.rs
+@@ -339,6 +339,7 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
+         rotate_x,
+         perspective,
+         slant,
++        pill_end,
+         affine,
+         transform_3d,
+         mask,
+@@ -491,6 +492,7 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
+         && f32_eq(a.rotate_x, *rotate_x)
+         && f32_eq(a.perspective, *perspective)
+         && f32_eq(a.slant, *slant)
++        && a.pill_end.to_bits() == pill_end.to_bits()
+         && opt_box_eq(&a.affine, affine)
+         && opt_box_eq(&a.transform_3d, transform_3d)
+         && opt_box_eq(&a.mask, mask)
+diff --git a/crates/rune/src/render/cpu_boot/shade.rs b/crates/rune/src/render/cpu_boot/shade.rs
+index c8fa32e6d..619b3ec30 100644
+--- a/crates/rune/src/render/cpu_boot/shade.rs
++++ b/crates/rune/src/render/cpu_boot/shade.rs
+@@ -46,6 +46,23 @@ fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+     e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
+ }
+ 
++/// A smoothed pill's end (not final): see `sd_pill_end` in rune-render's `clip.wgsl`.
++fn sd_pill_end(p: [f32; 2], half: [f32; 2], bits: u32) -> f32 {
++    let run = 1.0 + ((bits >> 12) & 0x7ff) as f32 * (3.0 / 2047.0);
++    let n = 2.0 + (bits & 0xfff) as f32 * (6.0 / 4095.0);
++    let (h, ap) = if half[0] >= half[1] { (half, [p[0].abs(), p[1].abs()]) } else { ([half[1], half[0]], [p[1].abs(), p[0].abs()]) };
++    let e = [(run * h[1]).min(h[0]), h[1]];
++    let q = [h[0] - ap[0], h[1] - ap[1]];
++    let v = [e[0] - q[0], e[1] - q[1]];
++    if v[0] <= 0.0 || v[1] <= 0.0 || h[1] <= 0.0 {
++        return (-q[0]).max(-q[1]);
++    }
++    let a = [v[0] / e[0], v[1] / e[1]];
++    let ax = a[0].powf(n - 1.0);
++    let g = [n * ax / e[0], 2.0 * a[1] / e[1]];
++    (ax * a[0] + a[1] * a[1] - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
++}
++
+ /// `sd_rounded`: radii top-left, top-right, bottom-right, bottom-left (y down); negative is
+ /// continuous.
+ pub(super) fn sd_rounded(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
+@@ -56,6 +73,9 @@ pub(super) fn sd_rounded(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
+     } else {
+         radii[0]
+     };
++    if rune_paint::is_pill_end(r) {
++        return sd_pill_end(p, half, r.to_bits());
++    }
+     let m = half[0].min(half[1]);
+     if r < 0.0 {
+         return sd_continuous(p, half, (-r).min(m));
+diff --git a/crates/rune/src/runtime/commit/memo_reuse/same.rs b/crates/rune/src/runtime/commit/memo_reuse/same.rs
+index fb9a16d06..73eb4ab3d 100644
+--- a/crates/rune/src/runtime/commit/memo_reuse/same.rs
++++ b/crates/rune/src/runtime/commit/memo_reuse/same.rs
+@@ -156,6 +156,7 @@ fn same_visual_rare(a: &crate::el::VisualRare, b: &crate::el::VisualRare) -> boo
+         rotate_x,
+         perspective,
+         slant,
++        pill_end,
+         affine,
+         transform_3d,
+         mask,
+@@ -239,7 +240,7 @@ fn same_visual_rare(a: &crate::el::VisualRare, b: &crate::el::VisualRare) -> boo
+         && a.paint_contain == *paint_contain && a.motion_snaps == *motion_snaps && a.reflow_motion == *reflow_motion && opt_box_eq(&a.reflow_turn, reflow_turn) && a.hairline == *hairline && a.no_offset_snap == *no_offset_snap && a.growth_card == *growth_card
+         && a.offset == *offset && a.paint_alpha == *paint_alpha && a.layer_opacity == *layer_opacity
+         && (opt_rc_eq(&a.shader, shader) || a.shader == *shader)
+-        && a.blur == *blur && a.rotate == *rotate && a.rotate_y == *rotate_y && a.rotate_x == *rotate_x && a.perspective == *perspective && a.slant == *slant && opt_box_eq(&a.affine, affine) && opt_box_eq(&a.transform_3d, transform_3d) && opt_box_eq(&a.mask, mask) && opt_box_eq(&a.motion_blur, motion_blur) && a.mark == *mark && a.paint_order == *paint_order && a.screen_units == *screen_units && a.screen_box == *screen_box
++        && a.blur == *blur && a.rotate == *rotate && a.rotate_y == *rotate_y && a.rotate_x == *rotate_x && a.perspective == *perspective && a.slant == *slant && a.pill_end.to_bits() == pill_end.to_bits() && opt_box_eq(&a.affine, affine) && opt_box_eq(&a.transform_3d, transform_3d) && opt_box_eq(&a.mask, mask) && opt_box_eq(&a.motion_blur, motion_blur) && a.mark == *mark && a.paint_order == *paint_order && a.screen_units == *screen_units && a.screen_box == *screen_box
+ }
+ 
+ pub(crate) fn same_visual(a: &Visual, b: &Visual) -> bool {
+diff --git a/crates/rune/src/runtime/paint/build/cold.rs b/crates/rune/src/runtime/paint/build/cold.rs
+index e4ca01d6f..38ff5dd55 100644
+--- a/crates/rune/src/runtime/paint/build/cold.rs
++++ b/crates/rune/src/runtime/paint/build/cold.rs
+@@ -634,7 +634,7 @@ impl RuntimeCore {
+                         let radius = (radius.max(0.0) * self.paint.inh_mod_of(&self.paint.inh_scratch[p]).scale * s)
+                             .min(mw.min(mh) * 0.5);
+                         if ancestor.vis_flags.continuous_corners() && radius > 0.0 {
+-                            -radius
++                            helpers::continuous_radius(radius, ancestor.vis.pill_end, mw, mh)
+                         } else {
+                             radius
+                         }
+diff --git a/crates/rune/src/runtime/paint/build/layers.rs b/crates/rune/src/runtime/paint/build/layers.rs
+index ebe797194..4032b1a6d 100644
+--- a/crates/rune/src/runtime/paint/build/layers.rs
++++ b/crates/rune/src/runtime/paint/build/layers.rs
+@@ -329,7 +329,7 @@ impl RuntimeCore {
+             let half = mw.min(mh) * 0.5;
+             let radii = radii.map(|radius| {
+                 let r = (radius.max(0.0) * sc * s).min(half);
+-                if n.vis_flags.continuous_corners() && r > 0.0 { -r } else { r }
++                if n.vis_flags.continuous_corners() && r > 0.0 { helpers::continuous_radius(r, n.vis.pill_end, mw, mh) } else { r }
+             });
+             (mask_r, radii)
+         });
+diff --git a/crates/rune/src/runtime/paint/build/primitives.rs b/crates/rune/src/runtime/paint/build/primitives.rs
+index ec00bcf76..a65ba3b12 100644
+--- a/crates/rune/src/runtime/paint/build/primitives.rs
++++ b/crates/rune/src/runtime/paint/build/primitives.rs
+@@ -162,7 +162,8 @@ impl RuntimeCore {
+             c[15] == 0.0 && c[16] == 0.0 && c[17] == 0.0 && c[18].is_finite() && c[19].is_finite() && c[18] + c[19] >= 1.0
+         });
+         let box_rect = [r[0], r[1], w, h];
+-        let box_shape = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
++        let pill_end = n.vis.pill_end;
++        let box_shape = if n.vis_flags.continuous_corners() { radii.map(|v| helpers::continuous_radius(v, pill_end, w, h)) } else { radii };
+         let round_opaque = shadow_paint::own_round_preserves_opaque_caster(box_rect, box_shape, pcold.rounded, rounded);
+         let opaque = solid && o >= 1.0 && slant == 0.0 && n.vis.gradient.is_none() && n.vis.radial.is_none() && !n.vis.has_surface()
+             && fade == [0.0; 4] && round_opaque && matrix_opaque;
+@@ -175,7 +176,7 @@ impl RuntimeCore {
+         shadow_paint::push_node_outer_shadows(&mut self.instances, &self.scene, &self.motion, self.reduced_motion, n, stuck_shadows, focus_flat, &cast);
+         // Shadows keep circular corners; the element's own shapes take the sign, and
+         // negative radii draw continuous corners (shader.wgsl `sd_rounded`).
+-        let radii = if n.vis_flags.continuous_corners() { radii.map(|v| -v) } else { radii };
++        let radii = if n.vis_flags.continuous_corners() { radii.map(|v| helpers::continuous_radius(v, pill_end, w, h)) } else { radii };
+         let content_clip = if n.collapsing() && !n.clips_both_axes() {
+             intersect(clip, r)
+         } else {
+diff --git a/crates/rune/src/runtime/paint/helpers.rs b/crates/rune/src/runtime/paint/helpers.rs
+index 99b357bd3..c13254c34 100644
+--- a/crates/rune/src/runtime/paint/helpers.rs
++++ b/crates/rune/src/runtime/paint/helpers.rs
+@@ -482,6 +482,14 @@ pub(in crate::runtime) fn inside_rounded(rect: [f32; 4], mask: [f32; 4], radii:
+     })
+ }
+ 
++/// The signed radius a continuous corner of radius `v` (device px, positive) draws with on a box
++/// `w` by `h`: negated, or the smoothed pill end's tagged radius (`El::pill_end`, `pill_end` not
++/// zero) when the corner is a pill's. Not final (a design round's carrier).
++#[inline]
++pub(in crate::runtime) fn continuous_radius(v: f32, pill_end: f32, w: f32, h: f32) -> f32 {
++    if pill_end != 0.0 && v > 0.0 && v >= 0.5 * w.min(h) { pill_end } else { -v }
++}
++
+ /// `rect` (x, y, w, h) magnified `k` times from `r_origin` to `origin`.
+ pub(in crate::runtime) fn scale_about(rect: [f32; 4], origin: [f32; 2], r_origin: [f32; 2], k: f32) -> [f32; 4] {
+     [origin[0] + (rect[0] - r_origin[0]) * k, origin[1] + (rect[1] - r_origin[1]) * k, rect[2] * k, rect[3] * k]
