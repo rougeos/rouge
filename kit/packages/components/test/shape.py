@@ -55,6 +55,8 @@ BARS = {"large": 44, "regular": 40}
 PROBE_BOUND_MS = 300
 # The toolbar's controls, which keep their presses.
 HOLES = ("win-controls", "win-new", "win-search")
+# The search field's width in appWindow.tsx's toolbar (SearchBox), as an app gives it.
+SEARCH_WIDTH = 180
 
 
 def start(scale, work, name):
@@ -167,6 +169,21 @@ def declared(a, ctl, tree, tag, size):
     off = compare(shape.get("drag"), bar, holes) if bar else ["no bar"]
     check(f"{tag}.{size}.region", bar is not None and not off,
           {"declared": shape.get("drag"), "bar": bar, "holes": dict(zip(HOLES, holes)), "differing": off[:8], "n": len(off)})
+    # The search field's hole is the field as drawn, no wider than the width its app gives it,
+    # and the bar between the title and the field is in the region: the room an app's bar has
+    # to be moved by.
+    title = (find(tree, "win-title") or {}).get("bounds")
+    search = holes[HOLES.index("win-search")]
+    if title and search and bar:
+        room_x = title[0] + title[2]
+        room = (room_x, bar[1] + 8, search[0] - room_x, bar[3] - 16)
+        inside = cells([("add", *room)])
+        missing = inside - cells([tuple(r) for r in shape.get("drag") or []])
+    else:
+        room, missing = None, {"no title or search field"}
+    check(f"{tag}.{size}.search-room", search is not None and search[2] <= SEARCH_WIDTH + 0.5
+          and room is not None and room[2] >= 100 and not missing,
+          {"search": search, "width": SEARCH_WIDTH, "room": room, "missing": sorted(missing)[:8]})
     return w, bar, holes
 
 
