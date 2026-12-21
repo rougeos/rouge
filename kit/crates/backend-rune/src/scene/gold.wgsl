@@ -131,47 +131,58 @@ fn noise2(p: vec2f) -> f32 {
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
 }
 
-// The direction toward the light: from beyond the upper left of the picture, behind the scene, so
-// that the shafts open out toward the camera from a point above the top edge, as sunlight does when
-// one looks toward the sun. It sways by a degree or two over minutes.
+// The direction toward the light: from beyond the top of the picture, a quarter of the way in
+// from the left, and behind the scene, so that the shafts open out toward the camera from a point
+// just above the top edge, as sunlight does when one looks toward the sun. It sways by a degree or
+// two over minutes.
 fn sun(t: f32) -> vec3f {
-    return normalize(vec3f(-0.50 + 0.025 * sin(t * 0.011), 0.60 + 0.02 * sin(t * 0.017 + 1.0), 1.0));
+    return normalize(vec3f(-0.373 + 0.02 * sin(t * 0.011), 0.58 + 0.015 * sin(t * 0.017 + 1.0), 1.0));
 }
 
 // A place in the scene in the light's own plane: every point on one line of light has the same
-// coordinates, so a shaft is a straight tube in space and the gaps decide where the tubes are.
+// coordinates, so a shaft is a straight tube in space and the gaps decide where the tubes are. The
+// line of light through the camera is the origin, and the first coordinate grows toward the right
+// of the picture, the second toward its top.
 fn light_plane(p: vec3f, s: vec3f) -> vec2f {
-    let a = normalize(cross(s, vec3f(0.0, 1.0, 0.0)));
-    let b = cross(a, s);
+    let a = normalize(cross(vec3f(0.0, 1.0, 0.0), s));
+    let b = cross(s, a);
     return vec2f(dot(p, a), dot(p, b));
 }
 
-// How much light reaches a place, 0 to 1: the occluder's gaps over a soft opening. The pattern
-// drifts slowly and as one, as a window's frame or leaves would as the light moves.
+// How much light reaches a place, 0 to 1: the occluder's gaps over a soft opening. Seen from the
+// camera, a tube of light whose place in the light's plane lies at an angle from the origin is a
+// shaft leaving the light's point on the screen at that angle: so the gaps are laid out by angle
+// and distance there, and the shafts fan out from that point as parallel sunlight does in
+// perspective. The pattern turns slowly and as one, as a window's frame or leaves would as the
+// light moves.
 fn reach(p: vec3f, t: f32) -> f32 {
     let s = sun(t);
-    let q = light_plane(p, s) - light_plane(vec3f(-0.5, 0.75, 3.0), s);
+    let q = light_plane(p, s);
+    // The angle on the screen, 0 to the right, -1.57 straight down; the distance from the line
+    // through the camera.
+    let th = atan2(q.y, q.x) + 0.0021 * t;
+    let rho = length(q);
     let drift = t * 0.0045;
     let kind = u.light.w;
     if (kind < 0.5) {
-        // Broad shafts: an opening about three units across, crossed by bars of irregular widths;
-        // inside each gap, finer streaks of brighter and dimmer light.
-        let open = smoothstep(-1.95, -1.35, q.x) * (1.0 - smoothstep(1.05, 1.75, q.x)) * smoothstep(-3.2, -1.6, q.y) * (1.0 - smoothstep(1.6, 2.6, q.y));
-        let bars = 0.62 * noise1(q.x * 2.1 + drift * 9.0 + 3.0) + 0.38 * noise1(q.x * 5.3 + drift * 13.0 + 11.0);
-        let gap = smoothstep(0.40, 0.55, bars);
-        let streak = 0.70 + 0.30 * noise1(q.x * 17.0 + drift * 21.0);
-        return open * gap * streak;
+        // Broad shafts: a fan from straight down-left to the right of the middle, crossed by bars of
+        // irregular widths; inside each gap, finer streaks of brighter and dimmer light.
+        let fan = smoothstep(-2.75, -2.45, th) * (1.0 - smoothstep(-0.30, -0.05, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
+        let bars = 0.62 * noise1(th * 9.0 + 3.0) + 0.38 * noise1(th * 23.0 + 11.0 + drift);
+        let gap = smoothstep(0.44, 0.58, bars);
+        let streak = 0.62 + 0.38 * noise1(th * 75.0 + drift * 3.0);
+        return fan * gap * streak;
     }
     if (kind < 1.5) {
         // Leaves: many small gaps of every size, the light through them in fine shafts.
-        let open = smoothstep(-2.6, -1.6, q.x) * (1.0 - smoothstep(1.6, 2.8, q.x)) * smoothstep(-3.6, -2.0, q.y);
-        let w = q * vec2f(3.1, 2.3) + vec2f(drift * 14.0, sin(t * 0.07) * 0.08);
+        let fan = smoothstep(-2.9, -2.4, th) * (1.0 - smoothstep(-0.25, 0.1, th)) * (1.0 - smoothstep(1.6, 3.4, rho));
+        let w = q * 4.2 + vec2f(drift * 14.0, sin(t * 0.07) * 0.08);
         let f = 0.55 * noise2(w) + 0.30 * noise2(w * 2.2 + vec2f(7.0, 3.0)) + 0.15 * noise2(w * 4.7 + vec2f(1.0, 9.0));
-        return open * smoothstep(0.56, 0.66, f);
+        return fan * smoothstep(0.55, 0.64, f);
     }
     // One wide beam: a single opening with soft edges, and a faint grain of streaks inside it.
-    let open = smoothstep(-1.25, -0.55, q.x) * (1.0 - smoothstep(0.55, 1.35, q.x)) * smoothstep(-3.2, -1.6, q.y) * (1.0 - smoothstep(1.6, 2.6, q.y));
-    return open * (0.82 + 0.18 * noise1(q.x * 9.0 + drift * 11.0));
+    let fan = smoothstep(-2.05, -1.75, th) * (1.0 - smoothstep(-0.85, -0.55, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
+    return fan * (0.80 + 0.20 * noise1(th * 60.0 + drift * 3.0));
 }
 
 // The air is a little denser near the floor: a lit mist along the bottom of the picture.
