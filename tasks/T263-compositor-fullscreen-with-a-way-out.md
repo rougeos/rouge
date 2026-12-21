@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T00:58Z
+updated: 2026-12-21T01:38Z
 ---
 
 ## Goal
@@ -30,3 +30,5 @@ A window can be fullscreen in our compositor, and a person can always leave it w
 - 2026-12-21T00:52Z Checks first: step 'modes' (rows R1-R14, the orders, the guarantee, layers, popup, backdrop, frame time); on the code before the mode, the first 34 failed (the layers part needed a shell process of the check's own, fixed). src/mode.rs written and wired (requests, zoom, the drag, unmap, map, commit, refit, clip, backdrop, the client's mark, the default pointer over no client's surface). Running.
 - 2026-12-21T00:56Z Found and fixed a deadlock the new hit-testing exposed: surface_under held the layer map's lock while hitting windows, and the clip of a maximized window asks for the usable area, which takes that lock (seen with gdb in the build machine, installed there for it). The map is now locked per look.
 - 2026-12-21T00:58Z modes step: 39 of 40 pass locally on pixman after the fixes (pixels read away from the pointer; the last was the check counting a click as one button event). Full suites next.
+- 2026-12-21T01:38Z Built: src/mode.rs holds all of the mode (enum, saved, transitions, the client's mark, crop and backdrop rules); the rest asks it. The modes check went 34 failed before wiring to 40/40 on pixman. Found on the way: a deadlock (what is under the pointer held the layer map's lock while a maximized window's clip asked for the usable area, which takes it again; seen with a debugger, fixed by locking per look). The coordinator's four rulings are in the doc. A request that changes nothing is now answered with one configure (xdg-shell; an older check, finding 8, holds it). A clip is set only when something is cut (an older check saw a maximized window's corners drawn).
+- 2026-12-21T01:38Z Found while running the full suite: the painter check B6 (a pool made empty under its piece) failed on this build, 4 of 4, and passed on the old source: the cut pool's zeroes were taken as a piece. Smithay marks a pool's SIGBUS in a thread-local read after our copy; the compiler may move that read above the copy. A compiler fence after the copy (painter.rs) fixes it; B6 then passes (96 and 94 errors). Its own commit.
