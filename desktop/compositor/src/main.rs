@@ -223,7 +223,14 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
     // The scale: as asked, or the default from the panel's density.
     let (default, why) = scale::default_for(&panel);
-    let start_scale = scale::to_120(args.scale.unwrap_or(default)).map_or(1.0, |s| s as f64 / 120.0);
+    let mut start_scale = scale::to_120(args.scale.unwrap_or(default)).map_or(1.0, |s| s as f64 / 120.0);
+    // A scale that makes the output too large in points is refused, as
+    // set_scale refuses it (the renderer's limit is checked once it is
+    // known, below).
+    if let Some(why) = scale::logical_refused((mode.size.w, mode.size.h), start_scale, scale::LOGICAL_MAX_SIDE) {
+        tracing::warn!("{why}: 1 instead");
+        start_scale = 1.0;
+    }
     tracing::info!("the default scale: {why}; {}", match args.scale {
         Some(s) => format!("{s} asked"),
         None => "taken".into(),
@@ -305,6 +312,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
+    if let Some(why) = state.logical_refusal(state.scale()) {
+        tracing::warn!("{why}: 1 instead");
+        let _ = state.set_scale(1.0, None);
+    }
     state.start_way(args.way);
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {

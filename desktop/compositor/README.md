@@ -45,6 +45,11 @@ shares no build with the renderer.
     from, and so does the control socket's `scale`.
   - `--scale F` sets it at start, `--scale auto` (the default) takes the default. The control
     socket's `set_scale` changes it at run time (below).
+  - A scale below 1 that would make the output larger than 8192 points a side (or the renderer's
+    largest texture, if lower) is refused: by `set_scale`, with the reason, and at the start (the
+    scale is then 1, and the log says why). At 0.25 a 4K screen would be 15360x8640 points, and a
+    maximized window that draws at 1 would ask for a buffer of half a gigabyte. A scale of 1 or
+    more is never refused for this: the output is then no larger in points than in pixels.
   - What a client sees: `wl_output.scale` (the next whole number) and xdg-output's size in points;
     each surface's `wl_surface.preferred_buffer_scale` (wl_compositor is offered at version 6 for
     it; the next whole number) and `wp_fractional_scale_v1`'s preferred scale (the exact scale, in
@@ -406,7 +411,8 @@ shares no build with the renderer.
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
   through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
-  no larger than 256 logical pixels a side and still alive; otherwise the arrow is drawn. The
+  no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive; otherwise
+  the arrow is drawn. The
   image has no cursor theme; the vector cursors are task T106.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
@@ -447,8 +453,8 @@ shares no build with the renderer.
 
   | Request | Answer |
   | --- | --- |
-  | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused |
+  | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
@@ -493,7 +499,8 @@ What a client can and cannot do today:
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
   it has the focus).
-- A client's cursor surface is drawn only up to 256 logical pixels a side.
+- A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
+  cursor's or a drag icon's tree is never walked past 32 surfaces (to tell them a scale).
 - Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
   queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
   drops the client when a message does not fit. Commits to surfaces that are not shown draw
@@ -550,6 +557,10 @@ What a client can and cannot do today:
   - The area of a surface shown that the inner pass reports is in the picture's pixels, not the
     screen's; it matters only when there are several outputs to choose a surface's primary one
     among.
+  - The picture's size is computed once, in whole 120ths (`scale::shrink_plan`), both to admit
+    the way and to draw it, and the picture is drawn onto exactly the screen's pixels (the part
+    of it the screen shows, which is not a whole number of its pixels in general), not onto the
+    output's size in points rounded up.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over

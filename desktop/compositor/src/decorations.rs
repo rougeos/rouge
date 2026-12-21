@@ -610,9 +610,15 @@ impl Comp {
 
 /// How many of a piece's `max` pixels are read for its place: the pixels
 /// from its first edge rounded to its last edge rounded (`a`: its first
-/// edge from the output's, `n`: its length, in points), within 1 and `max`.
+/// edge from the output's, `n`: its length, in points), within 1 and `max`
+/// (1 when `max` is 0). Summed in i64 (A1 of the outside review: the
+/// numbers are the compositor's, bounded well inside an i32 by
+/// `shape::sane_rect` and its placing, and `max` is never 0 as `Key::new`
+/// refuses that; this holds without either).
 fn piece_span(a: i32, n: i32, scale: f64, max: u32) -> f64 {
-    (((a + n) as f64 * scale).round() as i64 - (a as f64 * scale).round() as i64).clamp(1, max as i64) as f64
+    let (a, n) = (a as i64, n as i64);
+    let span = (((a + n) as f64 * scale).round() as i64).saturating_sub((a as f64 * scale).round() as i64);
+    span.clamp(1, (max as i64).max(1)) as f64
 }
 
 #[cfg(test)]

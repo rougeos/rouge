@@ -77,7 +77,7 @@
 use std::cell::{Cell, RefCell};
 
 use smithay::{
-    desktop::{PopupKind, PopupManager, Window, layer_map_for_output},
+    desktop::{PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, layer_map_for_output},
     input::pointer::CursorImageStatus,
     output::{Output, Scale},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -121,12 +121,29 @@ impl Way {
 pub const SHRINK_MAX_SIDE: i64 = 16384;
 pub const SHRINK_MAX_PIXELS: i64 = 64 << 20;
 
-/// The size of the shrink way's picture for a screen of `px` pixels at
-/// `scale`, if it is drawn that way (a scale above 1 between whole numbers,
-/// a screen with a size) and within the bounds above and `max_side`; None
-/// otherwise. In whole 120ths: the screen in points rounded up, at the next
-/// whole number.
-pub fn shrink_size(px: (i32, i32), scale: f64, max_side: i64) -> Option<(i32, i32)> {
+/// The shrink way's picture for a screen: the one calculation that both
+/// admits the way (`shrink_refusal`) and draws it (render.rs), so the two
+/// never disagree (B1 of the outside review).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShrinkPlan {
+    /// The whole scale the picture is composed at: the next one up.
+    pub at: i32,
+    /// The picture's size in pixels: the screen in points, rounded up, at
+    /// `at`.
+    pub picture: (i32, i32),
+    /// The part of the picture the screen shows, in its pixels: the
+    /// screen's pixels × `at` / the scale (not whole numbers in general).
+    pub shown: (f64, f64),
+    /// The screen in pixels, where `shown` is drawn.
+    pub screen: (i32, i32),
+}
+
+/// The shrink way's plan for a screen of `px` pixels at `scale`, if it is
+/// drawn that way (a scale above 1 between whole numbers, a screen with a
+/// size) and within the bounds above and `max_side`, whatever `max_side`
+/// is (it is lowered to `SHRINK_MAX_SIDE`); None otherwise, and for a scale
+/// that is not one (`to_120`: not finite, out of bounds). In whole 120ths.
+pub fn shrink_plan(px: (i32, i32), scale: f64, max_side: i64) -> Option<ShrinkPlan> {
     let ticks = to_120(scale)? as i64;
     if ticks <= 120 || ticks % 120 == 0 || px.0 <= 0 || px.1 <= 0 {
         return None;
@@ -135,7 +152,40 @@ pub fn shrink_size(px: (i32, i32), scale: f64, max_side: i64) -> Option<(i32, i3
     let side = |p: i32| (p as i64 * 120 + ticks - 1) / ticks * to;
     let (w, h) = (side(px.0), side(px.1));
     let max = max_side.min(SHRINK_MAX_SIDE);
-    (w <= max && h <= max && w * h <= SHRINK_MAX_PIXELS).then_some((w as i32, h as i32))
+    if !(w <= max && h <= max && w * h <= SHRINK_MAX_PIXELS) {
+        return None;
+    }
+    let shown = |p: i32| (p as i64 * to * 120) as f64 / ticks as f64;
+    Some(ShrinkPlan { at: to as i32, picture: (w as i32, h as i32), shown: (shown(px.0), shown(px.1)), screen: px })
+}
+
+/// The size of the shrink way's picture (`shrink_plan`), for the tests.
+#[cfg(test)]
+fn shrink_size(px: (i32, i32), scale: f64, max_side: i64) -> Option<(i32, i32)> {
+    shrink_plan(px, scale, max_side).map(|p| p.picture)
+}
+
+/// The largest output in points a scale may make, a side: a scale below 1
+/// that makes more is refused (A4 of the outside review: at 0.25 a 4K
+/// screen is 15360x8640 points, and a maximized window that draws at 1
+/// would need a buffer of half a gigabyte). The renderer's limit too, if
+/// lower. A scale of 1 or more makes no more points than the screen has
+/// pixels, and is never refused for this.
+pub const LOGICAL_MAX_SIDE: i64 = 8192;
+
+/// Why `scale` cannot be a screen of `px` pixels' (`LOGICAL_MAX_SIDE`,
+/// lowered to `max`), if it cannot.
+pub fn logical_refused(px: (i32, i32), scale: f64, max: i64) -> Option<String> {
+    let ticks = to_120(scale)? as i64;
+    if ticks >= 120 || px.0 <= 0 || px.1 <= 0 {
+        return None;
+    }
+    let max = LOGICAL_MAX_SIDE.min(max.max(1));
+    let side = |p: i32| (p as i64 * 120 + ticks - 1) / ticks;
+    let (w, h) = (side(px.0), side(px.1));
+    (w > max || h > max).then(|| {
+        format!("at {scale} this {}x{} screen would be {w}x{h} points, over {max} a side (the bound of {LOGICAL_MAX_SIDE}, or the renderer's limit if lower)", px.0, px.1)
+    })
 }
 
 /// The way in force, kept on the output (its user data), and why it is
@@ -265,19 +315,33 @@ pub fn whole(scale: f64) -> i32 {
 
 /// Every surface the compositor knows of, with its data: windows (shown or
 /// waiting for their first buffer, their subsurfaces and popups), layer
-/// surfaces and their popups, the cursor's surface, a drag's icon.
+/// surfaces and their popups, the cursor's surface, a drag's icon (those
+/// two to `CURSOR_NODES` surfaces).
 fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData)) {
+    let mut roots: Vec<WlSurface> = Vec::new();
     for w in c.space.elements().chain(c.unmapped.iter()) {
         w.with_surfaces(&mut f);
+        if let Some(tl) = w.toplevel() {
+            roots.push(tl.wl_surface().clone());
+        }
     }
-    for l in layer_map_for_output(&c.output).layers() {
+    let layers = layer_map_for_output(&c.output);
+    for l in layers.layers() {
         l.with_surfaces(&mut f);
+        roots.push(l.wl_surface().clone());
+    }
+    drop(layers);
+    // Smithay's `with_surfaces` walks subsurfaces, not popups (B3).
+    for root in &roots {
+        for (p, _) in PopupManager::popups_for_surface(root) {
+            smithay::desktop::utils::with_surfaces_surface_tree(p.wl_surface(), &mut f);
+        }
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
-        smithay::desktop::utils::with_surfaces_surface_tree(s, &mut f);
+        crate::render::each_in_cursor_tree(s, &mut f);
     }
     if let Some(icon) = c.drag_icon.as_ref().filter(|i| i.alive()) {
-        smithay::desktop::utils::with_surfaces_surface_tree(icon, &mut f);
+        crate::render::each_in_cursor_tree(icon, &mut f);
     }
 }
 
@@ -319,11 +383,18 @@ impl Comp {
             return Some("the shrink way needs the output's size, and it has none".into());
         };
         let max = (self.max_texture as i64).min(SHRINK_MAX_SIDE);
-        shrink_size(px, scale, max).is_none().then(|| {
+        shrink_plan(px, scale, max).is_none().then(|| {
             format!(
                 "the shrink way at {scale} would compose a picture over {max} pixels a side (the renderer's limit within {SHRINK_MAX_SIDE}) or {SHRINK_MAX_PIXELS} pixels"
             )
         })
+    }
+
+    /// Why `scale` cannot be the output's, if it cannot: below 1, one that
+    /// makes the output larger in points than `LOGICAL_MAX_SIDE` (or the
+    /// renderer's limit, if lower) a side.
+    pub fn logical_refusal(&self, scale: f64) -> Option<String> {
+        logical_refused(mode_px(&self.output)?, scale, self.max_texture as i64)
     }
 
     /// The way at the start: the one asked, if the shrink way can draw the
@@ -367,9 +438,10 @@ impl Comp {
         with_states(surface, |data| self.tell_scale(surface, data));
     }
 
-    /// `tell_scale` for a surface and its subsurfaces (a cursor, an icon).
+    /// `tell_scale` for a surface and its subsurfaces (a cursor, an icon),
+    /// to `CURSOR_NODES` of them.
     pub fn tell_scale_tree(&self, surface: &WlSurface) {
-        smithay::desktop::utils::with_surfaces_surface_tree(surface, |s, d| self.tell_scale(s, d));
+        crate::render::each_in_cursor_tree(surface, |s, d| self.tell_scale(s, d));
     }
 
     /// Change the output's scale at run time (the control socket's
@@ -383,7 +455,7 @@ impl Comp {
         let old_way = self.scale_way();
         let asked = way;
         let way = way.unwrap_or(old_way);
-        if let Some(why) = self.shrink_refusal(new, way) {
+        if let Some(why) = self.shrink_refusal(new, way).or_else(|| self.logical_refusal(new)) {
             return Err(why);
         }
         if (new - old).abs() < f64::EPSILON {
@@ -401,13 +473,28 @@ impl Comp {
         // it counts from where the pointer and the window were in points.
         let pointer = self.seat.get_pointer().unwrap();
         let held = pointer
-            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>())
+            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
             .unwrap_or(false);
         if held {
             pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
         }
-        // Popups are dismissed: their place was chosen at the old size.
+        // Popups are dismissed: their place was chosen at the old size. A
+        // popup grab ends here, not when the client answers popup_done
+        // (B2): the keyboard goes back to the popup's window.
         self.dismiss_popups();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
+            keyboard.unset_grab(self);
+            let root = self.client_grab.as_ref().and_then(|g| g.popup_root.clone()).filter(|r| r.alive());
+            if let Some(root) = root
+                && keyboard.current_focus().as_ref() != Some(&root)
+            {
+                keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+            }
+        }
+        if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
+            self.client_grab = None;
+        }
         if let Some(w) = self.output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
@@ -659,5 +746,43 @@ mod tests {
         assert_eq!(whole(1.25), 2);
         assert_eq!(whole(2.0), 2);
         assert_eq!(whole(0.5), 1);
+    }
+
+    /// A3 and B1 of the outside review: one calculation, bounded whatever
+    /// it is given, and its picture shown on exactly the screen.
+    #[test]
+    fn shrink_plans() {
+        // The case where the two calculations disagreed: Smithay's space
+        // makes 2688 / 1.4 1921 points (1920.0000000000002 rounded up).
+        let p = shrink_plan((2688, 1512), 1.4, 3840).unwrap();
+        assert_eq!((p.at, p.picture, p.shown, p.screen), (2, (3840, 2160), (3840.0, 2160.0), (2688, 1512)));
+        // At a scale that does not divide the screen, the part shown is
+        // within the picture, and shown × scale / at is the screen.
+        for (px, scale) in [((1920, 1080), 1.75), ((1001, 1001), 7.25), ((2560, 1600), 1.25), ((3840, 2160), 1.5)] {
+            let p = shrink_plan(px, scale, SHRINK_MAX_SIDE).unwrap();
+            assert!(p.shown.0 <= p.picture.0 as f64 && p.shown.1 <= p.picture.1 as f64, "{px:?} {scale}");
+            assert!((p.shown.0 * scale / p.at as f64 - px.0 as f64).abs() < 1e-9, "{px:?} {scale}");
+            assert!((p.shown.1 * scale / p.at as f64 - px.1 as f64).abs() < 1e-9, "{px:?} {scale}");
+            assert_eq!(p.screen, px);
+        }
+        // Its own bounds, whatever limit it is given; no scale that is not one.
+        assert_eq!(shrink_plan((20000, 100), 1.5, i64::MAX), None);
+        assert_eq!(shrink_plan((10000, 10000), 1.5, i64::MAX), None);
+        assert_eq!(shrink_plan((1920, 1080), f64::NAN, i64::MAX), None);
+        assert_eq!(shrink_plan((1920, 1080), 0.0, i64::MAX), None);
+        assert_eq!(shrink_plan((1920, 1080), 2.0, i64::MAX), None);
+        assert_eq!(shrink_plan((0, 1080), 1.5, i64::MAX), None);
+    }
+
+    /// A4 of the outside review: a bound on the output's size in points.
+    #[test]
+    fn logical_bound() {
+        assert!(logical_refused((3840, 2160), 0.25, i64::MAX).is_some());
+        assert_eq!(logical_refused((3840, 2160), 0.5, i64::MAX), None);
+        assert!(logical_refused((3840, 2160), 0.5, 4096).is_some());
+        assert_eq!(logical_refused((1280, 800), 0.25, i64::MAX), None);
+        // 1 or more: never, whatever the screen and the limit.
+        assert_eq!(logical_refused((15360, 8640), 1.0, 4096), None);
+        assert_eq!(logical_refused((3840, 2160), f64::NAN, i64::MAX), None);
     }
 }

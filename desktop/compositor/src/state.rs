@@ -135,9 +135,12 @@ pub fn untouched_now(w: &Window) -> bool {
 
 /// Whether a window's client gave it a size other than the one it was
 /// placed at. Not while the fitted size it was asked for at its first
-/// place is still pending.
+/// place is still pending, nor while it is maximized or fullscreen (its
+/// size is then the compositor's: B4 of the outside review).
 fn resized_by_client(w: &Window, d: &WinData) -> bool {
-    d.fit.is_none() && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
+    crate::mode::mode_of(w) == crate::mode::Mode::Normal
+        && d.fit.is_none()
+        && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
 }
 
 /// The person moved or resized a window (grabs.rs).
@@ -711,8 +714,13 @@ impl Comp {
             Some(n) if self.first_fit(window).is_none() => self.place_at(window, Some(n)),
             _ => self.place(window),
         };
+        // Its size placed is the one it has, unless a fitted size is still
+        // pending (`place_at` kept that one: B5 of the outside review).
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            d.borrow_mut().placed_size = Some(crate::shape::geometry(window).size);
+            let mut d = d.borrow_mut();
+            if d.fit.is_none() {
+                d.placed_size = Some(crate::shape::geometry(window).size);
+            }
         }
         at
     }
