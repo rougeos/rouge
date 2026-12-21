@@ -455,7 +455,9 @@ fn fs_down(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     }
     c /= 16.0;
     let m = max(c.r, max(c.g, c.b));
-    return vec4f(c * smoothstep(0.015, 0.12, m), 0.0);
+    // A flare is many times brighter than the rest: held to a ceiling here, so that its bloom is a
+    // round glow and not the blur's square reach.
+    return vec4f(c * smoothstep(0.015, 0.12, m) * min(1.0, 1.2 / max(m, 1e-4)), 0.0);
 }
 
 fn blur(fc: vec4f, dir: vec2i, lim: vec2i) -> vec4f {
@@ -463,7 +465,8 @@ fn blur(fc: vec4f, dir: vec2i, lim: vec2i) -> vec4f {
     var c = vec3f(0.0);
     var total = 0.0;
     for (var k = -6; k <= 6; k++) {
-        let w = exp(-f32(k * k) / 18.0);
+        // A Gaussian brought down to nothing at the ends, so that no edge shows.
+        let w = exp(-f32(k * k) / 18.0) - exp(-49.0 / 18.0);
         c += textureLoad(src, clamp(at + dir * k, vec2i(0), lim), 0).rgb * w;
         total += w;
     }
