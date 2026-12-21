@@ -44,13 +44,16 @@ function templateFiles(dir = TEMPLATE, out = []) {
   return out;
 }
 
-/** The capitalized identifiers the template's code already uses, which the app's component may
- *  not take as its name. */
+/** The capitalized identifiers the template's code already uses (its comments and its strings
+ *  left out), which the app's component may not take as its name. */
 function templateIdentifiers() {
   const names = new Set();
   for (const f of templateFiles()) {
     if (!/\.tsx?$/.test(f)) continue;
-    for (const m of readFileSync(join(TEMPLATE, f), "utf8").matchAll(/\b[A-Z][A-Za-z0-9_]*\b/g)) names.add(m[0]);
+    const code = readFileSync(join(TEMPLATE, f), "utf8")
+      .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")
+      .replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, "");
+    for (const m of code.matchAll(/\b[A-Z][A-Za-z0-9_]*\b/g)) names.add(m[0]);
   }
   names.delete("Template");
   names.delete("TemplateProps");
