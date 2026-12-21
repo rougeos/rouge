@@ -215,17 +215,16 @@ const DetailBox = tiwi(Column)`
 
 const DetailHeader = tiwi(Row)`
   items-center
-  justify-between
+  gap-1
   h-9
   pe-1
 `;
 
-const Back = tiwi(Row)`
+const Back = tiwi.view`
+  flex
   items-center
-  gap-1
-  h-8
-  ps-1
-  pe-2.5
+  justify-center
+  size-8
   rounded-lg
   corner-continuous
   active:bg-fill-2
@@ -235,6 +234,7 @@ const Back = tiwi(Row)`
 `;
 
 const DetailTitle = tiwi.text`
+  grow
   text-sm
   font-semibold
 `;
@@ -324,8 +324,8 @@ const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
       <DetailHeader role="none">
         <Back ref={backRef} {...pressable({ label: S.back(title), testID: `${testID}-back`, onPress: onBack }, forced)}>
           <Icon icon={chevronLeft} size={16} stroke={2} />
-          <DetailTitle>{title}</DetailTitle>
         </Back>
+        <DetailTitle role="heading">{title}</DetailTitle>
         {isOn === undefined ? null : <Switch label={title} isChecked={isOn} size="small" testID={`${testID}-switch`} onChange={onSwitch} />}
       </DetailHeader>
       {isOn === false ? null : (

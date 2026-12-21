@@ -272,7 +272,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
 
   if (shape === "round") {
     return (
-      <RoundBox role="none">
+      <RoundBox role="group" aria-label={label}>
         <Circle ref={toggleRef} {...press} $look={state}>
           <Icon icon={icon} size={20} stroke={1.75} />
         </Circle>
