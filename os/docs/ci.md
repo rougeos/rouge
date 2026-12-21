@@ -86,6 +86,15 @@ gh workflow run base.yml --ref base/<name> -f lab-disk=true
 
 The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
 
+## A red run on main: run the failed jobs again
+
+When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):
+
+- GitHub runs again the failed jobs and every job that needs them, so the verdict of the call that failed and the jobs `lab tag` and `dev tag` run again in the second attempt; the jobs that passed are not run again and keep their result and their outputs (the lab job's digest among them).
+- `lab tag` reads the second attempt's results: its `NEEDS` holds the passed jobs' results from the first attempt and the others' from the second, and `os/tools/lab-tag` moves nothing unless all of them are `success`.
+- Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag` (skipped there because a branch has no lab job). Nothing needed changing.
+- A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
+
 ## GitHub's cache: the families
 
 Each image job restores, then saves when needed, these entries (`ARCH` is `x86_64` or `aarch64`; sizes compressed):
