@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:06Z
+updated: 2026-12-21T07:32Z
 ---
 
 ## Goal
@@ -177,3 +177,5 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - pictures suite passed: snapshots and their checks at scale 1 and 2;
   - prototypes' behaviour passed when run alone. One run beside the pictures suite (6.6 GB peak, the two slots busy) failed onblack.edge-eases-into-rest on uneven frame times; run alone, every speed falls after the peak and the last steps are 0.02 to 0.03 pt.
   - Workflow run 50748400245 started by hand on 8b98456a (its head commit carries [skip ci]).
+- 2026-12-21T07:32Z Workflow run 50748400245 on 8b98456a (main merged, D212 conversion, Pressable isPressed) passed: build, macOS, unit-pictures, conformance, behaviour-1 and -2. Ready for the coordinator's review.
+- 2026-12-21T07:32Z On main as 933c831f (run 50748400245 read by the coordinator, 8 of 8; the framework changes and the two records D207 and D210 read). Next: the coordinator renders the entries from main and looks, then puts the choice of the way in (the clock alone, or the clock and a Control Center item) to the owner.

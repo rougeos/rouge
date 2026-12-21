@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:02Z
+updated: 2026-12-21T07:30Z
 ---
 
 ## Goal
@@ -79,3 +79,20 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - Also real: a live change missed cursor and drag surfaces, sent configures before the new scale, left a move in flight, could place a window outside the output, and took a moved window for an untouched one.
   - Rulings given to the agent: eleven to fix before landing, seven small ones in the same round, two questions to answer with a check. Each check is written first and seen to fail.
 - 2026-12-21T07:02Z Outside reading back with the coordinator's rulings: eleven to fix before landing, seven small ones, two questions to answer. Working through them, each with its check first. No merge of main until the coordinator says.
+- 2026-12-21T07:30Z Outside reading, the fixes (not yet pushed): the checks of step scale_review, seen failing at b88b97ab (38 failures on both renderers, only the exact-way baselines passing), all pass with the fixes on the remote machine:
+  - 1, the shrink way's inner states kept and merged with the outer pass's: a client paced by frame callbacks at 1.5 shrink got 5 callbacks, 0 presented in 4 s at head; now 30, 30 presented in 0.55 s, as in the exact way.
+  - 2, the shrink way's picture, its damage tracker (age) and its element id and commit counter kept between frames; pixman draws into memory kept by the compositor, not an image made per frame: 20 commits with nothing new drew 1 frame at head, 0 now.
+  - 3, a surface told its scale when it becomes the cursor and when a drag takes it as its icon, and the drag's icon visited at a change: cursor told buffer 0 at head, 2 now; drag icon told 2 then 2 at head, 2 then 1 now. A surface with no role is told at its commit (doc).
+  - 4, at a change: every surface told before any configure, bounds set before the layers pass: order configure-scale-scale at head, scale-scale-configure now; a maximized window configured twice at head, once now.
+  - 5, a held move or resize ended before anything moves: the window followed a later motion to (0,25) at head; stays at (216,162) now.
+  - 6, the cascade clamped to the usable area (fresh start too); untouched windows through the reach clamp; untouched is a flag (the person's move or resize, or a client's change of size), not a comparison of places; the bar the current one, counted from when it is asked: 5 of 6 windows off a 160x100 output at head, none now; a moved window back at the cascade after 2-1-2 at head, where moved now; a window decorated after placement at y 2 at head, at its bar (28) as a fresh start now.
+  - 7, keep_proportion on the usable area, the fraction clamped to 0..1, an overhang kept as an offset: x 1240 at head, 100 now.
+  - 9 and 10, the shrink way bounded by the renderer's GL_MAX_TEXTURE_SIZE (pixman: none) at set_scale and at the start (what is kept is what is in force, with way_note); a picture that cannot be made when drawing makes the way exact for real, surfaces told, once. Test request test_max_texture (test input only).
+  - 11, popups dismissed at a change.
+  - 16, the pointer clamped to just inside the far edges: at head the report had no pointer; now (159.875, 99.875) from device pixel (1279,799) at 1 to 8.
+  - 18, a framed popup's place rounded once (render_loc computed from the sum): first column at the pixel of its place at 1.375 on both renderers.
+  - 8, 12 to 15: unit tests (review_nudge_and_bounds, shrink_bounded) failed at head, pass now: shrink_size None for a zero side, in whole 120ths (2688 and 2800 at 1.4 exact); nudge from the value asked, ties to the lower, within 8% over a brute force of sizes; to_120 range checked before rounding; default_for the same for a rotated panel. nudge over the control socket with no mode is an error.
+- 2026-12-21T07:30Z The two questions of the reading:
+  - (a) The output's size in points rounds up (Smithay's Space::output_geometry: 1920 at 361/120 is 639 points). Checked: in the shrink way at 361/120 a fullscreen window reaches column 1919 and row 1079 (scale_review, review a).
+  - But Smithay's layer map (LayerMap::arrange) rounds the same size to the nearest (638), so a background layer anchored to all edges leaves a strip of 1 to 3 pixels at the right in both ways at such a scale (seen at head and now; the check prints it as NOTE). Not ours to change here: a fix of the layer map's size (or arranging on our own size) is a follow-up.
+  - (b) Yes. On the real backend the DRM compositor's damage tracker is made from the output itself (OutputModeSource::Auto), which reads the output's scale at every frame; and a change calls reset_buffers, so the next frame is drawn in full. Read in the code; not seen on a real screen.

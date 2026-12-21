@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:50Z
+updated: 2026-12-21T07:15Z
 ---
 
 ## Goal
@@ -81,3 +81,4 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T06:50Z Merged main with the lock screen (d3b4e083): head ddf0cd11, run 50745680266 (with x86_64 and macOS).
   - lock screen at the new pin, on the remote machine (20261221-064649-5a87): its 8 scene tests pass; its 14 entries render at scale 1 and 2, none failed.
   - the GPU cost was measured on the macOS VM with the element's own animated blur on the part-1 build (drawn by the same path as a presence blur), not with the new build: rebuilding the renderer there is not a light job.
+- 2026-12-21T07:15Z Run 50745680266 (ddf0cd11) failed on my side: the blur fade entry's sections were out of order (component-structure test). Fixed in 8cf4132b; full run 50749447131 started 07:14 UTC with x86_64 and macOS.

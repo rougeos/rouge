@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:01Z
+updated: 2026-12-21T07:15Z
 ---
 
 ## Goal
@@ -109,3 +109,7 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T07:01Z The development strip is on main as 844436bf (landed by the coordinator).
   - kit/play.bst now waits on the animated number's pin (the commit the coordinator names) and on stage 4 (T301 on main).
 - 2026-12-21T07:01Z For the painter's element: the TEST image (aarch64) has the Vulkan loader and lavapipe (lvp_icd.aarch64.json), so the painter has a Vulkan device in the VM.
+- 2026-12-21T07:15Z kit/painter.bst drafted on the local branch base/kit-play (83477498, not pushed), following the painter agent's notes.
+  - It builds kit/apps/shell-painter, checks its declaration, and writes painter.shell (order 5) with its exact command line.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - It waits on: stage 4, the compositor at 54089050 or later (T301), and the coordinator's main commit.

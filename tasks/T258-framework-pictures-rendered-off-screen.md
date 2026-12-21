@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:47Z
+updated: 2026-12-21T07:27Z
 ---
 
 ## Goal
@@ -196,3 +196,11 @@ Nothing of the renderer or of the protocol in what the app writes.
   - Painter app: spinnerPiece and spinnerPhase; the arc is drawn at its phase's angle, not as a turned picture. Canvas entries: Spinner sheet, 1x and 2x.
   - Check, in the painter part: phase 0 and phase 29 sampled on the track's circle; a sheet at the bound painted, and one a cell larger never asked.
   - Pushed; reading the run.
+- 2026-12-21T07:14Z Spinner: run 50745733232 on kit/t258-spinner (c2b40744) passed on arm64, including the compositor job and the macOS compile.
+  - painter.app.scale-1 and scale-2: spinner-sheet passes. Phase 0 is accent at 60° and grey at 150° and 240°; phase 29 is accent at 150° and grey at 60° and 330°.
+  - spinner-bound passes: a 1012 px sheet is painted, and one a cell larger is never asked.
+  - Painter resident size is unchanged (102 MB).
+  - Reported to the coordinator. The branch carries the compositor's kit/t120-d202 at cd400a3b, so it lands after that one.
+- 2026-12-21T07:15Z Spinner: waiting on the compositor's fix round (kit/t120-d202, still at cd400a3b). When it pushes: merge its head once, rerun the painter part, report the head and the run.
+  - T299: what the painter element needs was sent to the image agent over agentcom (build, declaration, pins, run-time needs, what to look at in the VM). I answer its questions.
+- 2026-12-21T07:27Z Spinner: kit/t120-d202 moved to a312c0dd (its fix round; the protocol XML is unchanged). Merged once into kit/t258-spinner as 70df13b2 and pushed; rerunning the painter part.

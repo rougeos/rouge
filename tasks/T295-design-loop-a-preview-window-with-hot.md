@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:05Z
+updated: 2026-12-21T07:07Z
 ---
 
 ## Goal
@@ -105,3 +105,6 @@ What is missing:
   - the three design-round pictures.
   - Pushed 87da9d34 (the preview window no longer takes the Tasks app's minimum size); run 50744407836 started.
 - 2026-12-21T07:05Z Run 50744407836 passed on 87da9d34, the head with main merged in. Reported to the coordinator for landing.
+- 2026-12-21T07:07Z Stage one is on main as 32c3614e (run 50744407836 read by the coordinator, 7 of 7; the coordinator read what the button runs: never a string from the task file, only the focused canvas script of a worktree that has the named branch checked out on this machine, or the default browser on an https address kept in an untracked file).
+  - The rules for design rounds are in AGENTS.md (4ea94b7c).
+  - Not yet done: the owner's Tasks app is still the earlier build, so the button is not on screen yet; it is restarted with the next module rebuild, when the owner has nothing unsent in it. The first round is set on the next visual change the owner asks for.
