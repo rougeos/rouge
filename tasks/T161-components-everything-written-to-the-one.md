@@ -1,7 +1,7 @@
 ---
 id: T161
 title: Components: everything written to the one structure, styled through Tiwi (D94)
-status: in-progress
+status: done
 owner: guidelines agent
 area: kit
 created: 2026-12-18
@@ -64,8 +64,8 @@ Lean: 1
   - with a list of files not converted yet that only shrinks
 - [x] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props;
   - every caller updated in the same stage
-- [ ] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
-- [ ] Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
+- [x] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
+- [x] Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -436,3 +436,17 @@ Lean: 1
   - Stages 1 and 2 plus the docs and draft D212 are ready for the coordinator. Not marked done.
 - 2026-12-21T05:45Z Landed on main (signed, cd92f5df) from 82e65533; run 50734049375 read by the coordinator's agent report and its head checked: green on arm64, all 922 pictures identical to main's. D212 is in the indexes, the working rules (the Components section) and spec 13 (21df7c7b).
   - Left open, in D212: the Rust proposals still show a trigger taking props; whether Pressable should take an arrangement (the notification card's body writes Row's classes itself).
+- 2026-12-21T05:45Z checked: The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
+- 2026-12-21T05:45Z checked: Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
+- 2026-12-21T05:45Z done
+
+## Result
+
+Every component, app, prototype and canvas file is in the one structure (D94), checked in the unit job with no file left on the not-converted list, and the two spreads the owner was asked about are settled as the owner chose (D212):
+
+- one pressable context that every library control reads through usePressable; a menu's trigger is an ordinary button, and app code spreads nothing;
+- the one spread left is a library control's own element taking the hook's result; an app's own pressable element starts from Pressable.
+
+On main (cd92f5df, with the rule lines in 21df7c7b). The coordinator rendered the menu bar entry from main: a title opens its menu with its open look. All 922 pictures were identical before and after on the branch's run.
+
+Left open in D212: the Rust proposals still show a trigger taking props.
