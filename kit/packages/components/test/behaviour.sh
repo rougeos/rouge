@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -115,6 +115,7 @@ if want min-size; then timeout 300 python3 packages/components/test/window_min_s
 # A field that asks for the focus at start has it once its window is active, in the first frame
 # or mounted later, under sway and under our compositor (UNJUDGED without its binary) (T353).
 if want focus-at-start; then timeout 480 python3 packages/components/test/focus_at_start.py || failed=$((failed + $?)); fi
+if want assistive; then timeout 300 python3 packages/components/test/assistive.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
