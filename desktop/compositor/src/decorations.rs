@@ -503,7 +503,6 @@ impl Comp {
         // from the frame's line), never squeezed into it (T292).
         let px = |v: i32| (v as f64 * scale).ceil().max(1.0) as u32;
         let origin = self.output_rect().loc;
-        let span = |a: i32, n: i32| ((a + n) as f64 * scale).round() as i64 - (a as f64 * scale).round() as i64;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         let bar = bar_rect(content);
         let id = win_id(w);
@@ -586,8 +585,8 @@ impl Comp {
                 used[slot] = true;
                 // A stretched piece is read a pixel inside its ends, so that
                 // filtering does not blend its edge with the clear outside.
-                let dh = span(at.loc.y - origin.y, at.size.h).clamp(1, ph as i64) as f64;
-                let dw = span(at.loc.x - origin.x, at.size.w).clamp(1, pw as i64) as f64;
+                let dh = piece_span(at.loc.y - origin.y, at.size.h, scale, ph);
+                let dw = piece_span(at.loc.x - origin.x, at.size.w, scale, pw);
                 let (pw, ph) = (pw as f64, ph as f64);
                 let src = if kind == BAR_MIDDLE && pw > 2.0 {
                     Rectangle::new((1.0, ph - dh).into(), (pw - 2.0, dh).into())
@@ -606,5 +605,27 @@ impl Comp {
         }
         // Drawn front first: the title and the buttons over the bar.
         frame.bar.reverse();
+    }
+}
+
+/// How many of a piece's `max` pixels are read for its place: the pixels
+/// from its first edge rounded to its last edge rounded (`a`: its first
+/// edge from the output's, `n`: its length, in points), within 1 and `max`.
+fn piece_span(a: i32, n: i32, scale: f64, max: u32) -> f64 {
+    (((a + n) as f64 * scale).round() as i64 - (a as f64 * scale).round() as i64).clamp(1, max as i64) as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::piece_span;
+
+    /// A1 of the outside reading: no overflow and no panic for any edge
+    /// or length, nor for a piece of no pixels.
+    #[test]
+    fn piece_span_bounded() {
+        assert_eq!(piece_span(i32::MAX - 5, 10, 1.0, 3), 3.0);
+        assert_eq!(piece_span(i32::MIN, -10, 2.0, 3), 1.0);
+        assert_eq!(piece_span(0, 5, 1.0, 0), 1.0);
+        assert_eq!(piece_span(10, 7, 1.5, 100), 11.0);
     }
 }

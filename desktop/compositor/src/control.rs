@@ -514,6 +514,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
+                "grabs": {
+                    "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
+                    "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),
+                },
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
@@ -740,6 +744,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
+                "untouched": crate::state::untouched_now(w),
             })
         })
         .collect()

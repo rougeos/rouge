@@ -52,8 +52,11 @@
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
 //!                                                "configures N modes M"
-//!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
-//!                                                grab: answers "ok done D" (D: popup_done seen)
+//!   popup W H RRGGBB [grab SERIAL] [fractional]  a popup at (10, 10) of the window, with a
+//!                                                grab: answers "ok done D" (D: popup_done seen);
+//!                                                fractional: with a wp_fractional_scale_v1 object
+//!   popup-told                                   "fractional F": the fractional scale (120ths) last
+//!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
@@ -250,6 +253,10 @@ struct State {
     told_fractional: u32,
     /// The preferred buffer scale last told to each surface.
     told_each: std::collections::HashMap<wayland_client::backend::ObjectId, i32>,
+    /// The fractional scale last told to each wp_fractional_scale_v1, and
+    /// the popup's (not the window's `told_fractional`).
+    told_fractional_each: std::collections::HashMap<wayland_client::backend::ObjectId, u32>,
+    popup_fractional: Option<wayland_client::backend::ObjectId>,
     /// Scale events and toplevel configures, in order (`order`).
     events: Vec<&'static str>,
     /// The drag icon and what keeps its drag alive (`drag-icon`).
@@ -311,6 +318,8 @@ struct Popup {
     surface: WlSurface,
     xdg: XdgSurface,
     popup: XdgPopup,
+    /// `popup ... fractional`: its fractional scale object.
+    fractional: Option<WpFractionalScaleV1>,
 }
 
 struct Ctx {
@@ -743,6 +752,8 @@ fn main() {
                 } else {
                     ((0, 0), &a[1..])
                 };
+                let fractional = rest.last() == Some(&"fractional");
+                let rest = if fractional { &rest[..rest.len() - 1] } else { rest };
                 let [w, h, rgb, grab @ ..] = rest else { panic!("popup W H RGB") };
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 if !grab.is_empty() {
@@ -761,6 +772,11 @@ fn main() {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let fs = fractional.then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    m.get_fractional_scale(&surface, &cx.qh, ())
+                });
+                cx.state.popup_fractional = fs.as_ref().map(|f| f.id());
                 if let ["grab", serial] = grab {
                     let serial = match *serial {
                         "last" => cx.state.input_serial,
@@ -779,7 +795,7 @@ fn main() {
                 surface.damage_buffer(0, 0, w, h);
                 surface.commit();
                 cx.roundtrip();
-                popup = Some(Popup { surface, xdg, popup: p });
+                popup = Some(Popup { surface, xdg, popup: p, fractional: fs });
                 if grab.is_empty() {
                     "ok".into()
                 } else {
@@ -914,6 +930,11 @@ fn main() {
                 let s = cx.state.events.join(" ");
                 cx.state.events.clear();
                 if s.is_empty() { "none".into() } else { s }
+            }
+            ["popup-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let f = popup.as_ref().and_then(|p| p.fractional.as_ref()).and_then(|f| cx.state.told_fractional_each.get(&f.id())).copied().unwrap_or(0);
+                format!("fractional {f}")
             }
             ["cursor-told"] | ["icon-told"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -1355,8 +1376,12 @@ impl Dispatch<WlSurface, ()> for State {
 }
 
 impl Dispatch<WpFractionalScaleV1, ()> for State {
-    fn event(st: &mut Self, _: &WpFractionalScaleV1, ev: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, f: &WpFractionalScaleV1, ev: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = ev {
+            st.told_fractional_each.insert(f.id(), scale);
+            if st.popup_fractional.as_ref() == Some(&f.id()) {
+                return;
+            }
             st.told_fractional = scale;
             st.events.push("scale");
         }

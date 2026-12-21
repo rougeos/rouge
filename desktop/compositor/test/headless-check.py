@@ -4838,6 +4838,152 @@ def scale_review(renderer, target, work):
         finally:
             finish(comp, log, probes)
 
+    # The outside review of 6a0b0542 (numbered as the coordinator's
+    # rulings of that round, "p3").
+
+    # p3-A2. A cursor of more surfaces than the bound (32): refused like an
+    # oversized one, the default arrow shown; its tree is not walked past
+    # the bound.
+    comp, ctl, cenv, log, _ = comp_at((800, 600), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        tip = None
+        if w:
+            px, py = w["x"] + 150, w["y"] + 100
+            q(ctl, {"cmd": "test_click", "x": px, "y": py})
+            pr("pointer")
+            pr("cursor-tree 00ffff 0 0" + " 0 0" * 100)
+            q(ctl, {"cmd": "test_motion", "x": px + 1, "y": py + 1})
+            q(ctl, {"cmd": "test_motion", "x": px, "y": py})
+            time.sleep(0.3)
+            rows = pic(ctl)
+            tip = pixel(rows, px, py) if rows else None
+        up = comp.poll() is None and q(ctl, {"cmd": "info"}).get("ok")
+        check(up and tip == BLACK,
+              f"{name}: a cursor of a hundred and one surfaces: the compositor up ({up}) and the default arrow's tip drawn at the pointer: {tip} (p3-A2)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-A4. A scale that makes the output larger than 8192 points a side
+    # (the renderer's limit, if lower) is refused with the reason, at the
+    # start (the scale is then 1) and through set_scale; 0.5 on the same
+    # screen (7680x4320 points) is taken.
+    comp, ctl, cenv, log, _ = comp_at((3840, 2160), ("--scale", "0.25"))
+    probes = []
+    try:
+        o0 = out(ctl)
+        r = q(ctl, {"cmd": "set_scale", "scale": 0.25})
+        o1 = out(ctl)
+        r2 = q(ctl, {"cmd": "set_scale", "scale": 0.5})
+        o2 = out(ctl)
+        check(o0.get("scale") == 1 and not r.get("ok") and "8192" in str(r.get("error")) and o1.get("scale") == 1
+              and r2.get("ok") and o2.get("scale") == 0.5 and o2.get("logical") == [7680, 4320],
+              f"{name}: 0.25 on a 3840x2160 screen (15360x8640 points): at the start {o0.get('scale')}; set_scale {r}, then {o1.get('scale')}; "
+              f"0.5: {r2}, {o2.get('scale')} {o2.get('logical')} (p3-A4)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B1. The shrink way's picture: admitted and drawn by one
+    # calculation (2688x1512 at 1.4 with the renderer's limit at 3840: the
+    # picture is 3840x2160 exactly, so it is taken and stays), shown on
+    # exactly the screen's pixels, a window's edge where 1.4 puts it.
+    comp, ctl, cenv, log, _ = comp_at((2688, 1512), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        q(ctl, {"cmd": "test_max_texture", "size": 3840})
+        r = q(ctl, {"cmd": "set_scale", "scale": 1.4, "way": "shrink"})
+        time.sleep(0.3)
+        a = q(ctl, {"cmd": "picture"})
+        size, rows = (png_rgba(a["png"])[:2], png_rgba(a["png"])[2]) if a.get("ok") else (None, None)
+        o = out(ctl)
+        w = w and byid(ctl, w["id"])
+        edge = None
+        if rows and w:
+            row = int((w["y"] + 100) * 1.4)
+            want = round(w["x"] * 1.4)
+            cols = [x for x in range(want - 3, want + 4) if pixel(rows, x, row) == (0x33, 0x55, 0xaa)]
+            edge = (want, cols[:1])
+        check(r.get("ok") and o.get("way") == "shrink" and not o.get("way_note") and tuple(size or ()) == (2688, 1512)
+              and edge and edge[1] and edge[1][0] - edge[0] in (0, 1),
+              f"{name}: 2688x1512 at 1.4 the shrink way, limit 3840: set_scale {r}; after a frame {o.get('way')} ({o.get('way_note')}); "
+              f"picture {size}; the window's left edge at pixel {edge and edge[0]}, its first full column {edge and edge[1]} (p3-B1)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B2. A change of scale while a popup grab is open: the pointer's
+    # and the keyboard's grabs end at once (the client keeps its popup:
+    # nothing is left to its answer to popup_done), the keyboard back on
+    # the popup's window.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        q(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+        r = pr("popup 100 60 22aa22 grab last")
+        g0 = q(ctl, {"cmd": "info"}).get("grabs")
+        kf0 = pr("kfocus")
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        g1 = q(ctl, {"cmd": "info"}).get("grabs")
+        kf1 = pr("kfocus")
+        check(r == "ok done 0" and g0 == {"pointer": True, "keyboard": True} and g1 == {"pointer": False, "keyboard": False} and kf1 == "kfocus main",
+              f"{name}: a change of scale under a popup grab ({r}; grabs {g0}, {kf0}): the grabs after it {g1}, {kf1} (p3-B2)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B3. A change of way tells an open popup its scale (at 1.5 the
+    # exact way says 1.5, the shrink way 2).
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa fractional")
+        pr("popup 100 60 22aa22 fractional")
+        t0 = pr("popup-told")
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "shrink"})
+        t1 = pr("popup-told")
+        check(t0 == "fractional 180" and t1 == "fractional 240",
+              f"{name}: an open popup told its scale at a change of way: {t0}, then {t1} (p3-B3)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B4. A maximized window is not marked as resized by its client at a
+    # change of scale: back to its placed size, it is still untouched.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pa, wa = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        pb, wb = open_probe(ctl, cenv, probes, "toplevel 300 200 aa5533")
+        u0 = byid(ctl, wb["id"]).get("untouched")
+        pb("maximize")
+        pb("frame 300")
+        m = byid(ctl, wb["id"])
+        q(ctl, {"cmd": "set_scale", "scale": 2})
+        pb("frame 300")
+        pb("unmaximize")
+        pb("frame 300")
+        b = byid(ctl, wb["id"])
+        check(u0 is True and m.get("maximized") and b and not b.get("maximized") and (b["width"], b["height"]) == (300, 200) and b.get("untouched") is True,
+              f"{name}: a window maximized ({m.get('width')}x{m.get('height')}) across a change of scale, then back to {b and (b['width'], b['height'])}: untouched {u0}, then {b and b.get('untouched')} (p3-B4)")
+    finally:
+        finish(comp, log, probes)
+
+    # p3-B5. A change of decoration while the first fitted size is pending
+    # keeps that size as the one placed: when the client takes it, the
+    # window is still untouched.
+    comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1",))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 1000 3355aa")
+        st = pr("states")
+        pr("decoration server")
+        pr("frame 300")
+        b = byid(ctl, w["id"])
+        check(b and b["height"] < 1000 and b.get("untouched") is True,
+              f"{name}: a window asked for a fitted size ({st}), its decoration changed before it took it, then {b and (b['width'], b['height'])}: untouched {b and b.get('untouched')} (p3-B5)")
+    finally:
+        finish(comp, log, probes)
+
     # a. A scale that does not divide the screen (1920 at 361/120 is 638.2
     # points): the output is 639 points (Smithay's space rounds up), and the
     # shrink way's picture reaches the right and bottom edges (a fullscreen

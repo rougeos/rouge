@@ -118,12 +118,26 @@ pub struct WinData {
 pub fn untouched(w: &Window) -> bool {
     let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return false };
     let mut d = d.borrow_mut();
-    // Its client resized it: kept as touched from now on. Not while the
-    // fitted size it was asked for at its first place is still pending.
-    if d.fit.is_none() && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size) {
+    // Its client resized it: kept as touched from now on.
+    if resized_by_client(w, &d) {
         d.touched = true;
     }
     d.placed_size.is_some() && !d.touched
+}
+
+/// `untouched` as it would answer now, marking nothing (the control
+/// socket's `windows`).
+pub fn untouched_now(w: &Window) -> bool {
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return false };
+    let d = d.borrow();
+    d.placed_size.is_some() && !d.touched && !resized_by_client(w, &d)
+}
+
+/// Whether a window's client gave it a size other than the one it was
+/// placed at. Not while the fitted size it was asked for at its first
+/// place is still pending.
+fn resized_by_client(w: &Window, d: &WinData) -> bool {
+    d.fit.is_none() && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
 }
 
 /// The person moved or resized a window (grabs.rs).
