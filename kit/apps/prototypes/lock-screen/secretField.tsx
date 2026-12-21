@@ -29,6 +29,8 @@ interface SecretFieldProps {
   /** Seconds before the field opens again, while `check` is `locked`. */
   readonly wait: number;
   readonly isCapsLockOn?: boolean;
+  /** A quiet line in the message's place while there is nothing else to say ("Signed in"). */
+  readonly note?: string;
   /** At 1% (as good as not drawn) but focused: the screen at rest, where a key brings it. Not 0:
    *  the renderer leaves a field drawn at 0 out of the focus, and the key would go nowhere. */
   readonly isHidden?: boolean;
@@ -71,12 +73,17 @@ const MessageText = tiwi.text`
   text-white
 `;
 
+const Note = tiwi.text`
+  text-sm
+  text-white/70
+`;
+
 //
 // Component.
 //
 
 export const SecretField: FC<SecretFieldProps> = props => {
-  const { name, value, check, wait, isCapsLockOn, isHidden, onChange, onSubmit, onCancel, onArrow } = props;
+  const { name, value, check, wait, isCapsLockOn, note, isHidden, onChange, onSubmit, onCancel, onArrow } = props;
   // Closed while too many attempts wait out their time. Not while checking: a disabled field loses
   // the focus, and the keys would then go nowhere when the check comes back.
   const isClosed = check === "locked";
@@ -104,7 +111,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
       </FieldRow>
       <Message role="status" aria-label={message} testID="lock-message">
         {message !== "" && check === "idle" ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
-        <MessageText role="none">{message}</MessageText>
+        {message === "" && note ? <Note role="none">{note}</Note> : <MessageText role="none">{message}</MessageText>}
       </Message>
     </Layout>
   );

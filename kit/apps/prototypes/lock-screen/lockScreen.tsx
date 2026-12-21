@@ -44,6 +44,10 @@ import { strings } from "./strings.ts";
 
 export type LockDesign = "a" | "b" | "c" | "d";
 
+/** Where "Signed in" goes in layout D (T310): under the name (the space taken back when nobody's
+ *  session is open), or in the line under the field. */
+export type SessionPlace = "name" | "field";
+
 /** The lock screen leaving at sign-in (T232): it fades out over `length` seconds while, over the
  *  gold, the camera moves forward through the flakes (`travel`). `at` holds the move at that point
  *  of it, 0 to 1 (previews); `isReduced`, reduced motion: the fade alone. */
@@ -62,6 +66,16 @@ export interface LockLeaving {
 const FIELD_W = 248;
 const LOCKOUT_S = 60;
 const CHECK_MS = 700;
+
+/** Layout D's block in the middle (T310), in points: the picture and the name over the field. */
+const PERSON_H = 96 + 12 + 28;
+const SESSION_H = 12 + 20;
+const FIELD_GAP = 20;
+const FIELD_H = 28;
+const MESSAGE_H = 8 + 20;
+/** The clock's top and height in A, C and D (lockClock.tsx: 116 + 4 + 24). */
+const CLOCK_TOP = 0.1;
+const CLOCK_H = 144;
 
 //
 // Props.
@@ -101,6 +115,8 @@ interface LockScreenProps {
   readonly initialCheck?: SecretCheck;
   /** Called when the password is accepted; without it, the screen shows that it is unlocked. */
   readonly onUnlock?: () => void;
+  /** Layout D: where "Signed in" goes (SessionPlace). */
+  readonly sessionPlace?: SessionPlace;
   /** Set once signing in: the screen leaves (LockLeaving). */
   readonly leaving?: LockLeaving;
   readonly testID?: string;
@@ -155,7 +171,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -252,14 +268,20 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const slot = (chosen - win.start) + (win.before > 0 ? 1 : 0);
   const rowTop = isRow ? Math.round(h * 0.4) : design === "b" ? Math.round(h * 0.8) : Math.round(h * 0.74);
   const bigAvatar: AvatarSize = design === "b" ? "huge" : "large";
-  const bigTop = design === "b" ? Math.round(h * 0.24) : Math.round(h * 0.36);
-  const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + AVATAR[bigAvatar].d + 12 + 28 + 12 + 20 + 20;
+  // D (T310): the person and the field centered in the space under the clock; "Signed in" under
+  // the name takes its space only when it is shown, or sits in the line under the field.
+  const isOneBar = design === "d";
+  const isSessionUnderName = !isOneBar || sessionPlace === "name";
+  const personH = PERSON_H + (isSessionUnderName && (user.isSignedIn || !isOneBar) ? SESSION_H : 0);
+  const blockH = personH + FIELD_GAP + FIELD_H + (isSessionUnderName ? 0 : MESSAGE_H);
+  const clockBottom = Math.round(h * CLOCK_TOP) + CLOCK_H;
+  const bigTop = design === "b" ? Math.round(h * 0.24) : isOneBar ? Math.round(clockBottom + (h - clockBottom - blockH) / 2) : Math.round(h * 0.36);
+  const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + personH + FIELD_GAP;
   const fieldLeft = isRow
     ? Math.min(Math.max(inset, slotX(slot, win.slots, rowAvatar, w) + TILE_W[rowAvatar] / 2 - FIELD_W / 2), w - inset - FIELD_W)
     : (w - FIELD_W) / 2;
   const showsClock = !(design === "b" && !isAtRest);
   const showsPerson = !isRow && !(design === "b" && isAtRest);
-  const isOneBar = design === "d";
   const showsRow = isRow || (showsPerson && users.length > 1 && !isOneBar);
   const isFieldHidden = isAtRest || isUnlocked;
   // The gold is drawn around the clock's time: its far part under it, its near part and the time
@@ -284,7 +306,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
     >
       <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       {showsClock ? (
-        <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : 0.1)), 0, null] }}>
+        <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
           <LockClock timeID={timeID} isLarge={design === "b"} />
         </Across>
       ) : null}
@@ -301,7 +323,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       ) : null}
       {showsPerson && !isUnlocked ? (
         <Across role="none" style={{ abs: [0, bigTop, 0, null] }}>
-          <ChosenUser user={user} size={bigAvatar} />
+          <ChosenUser user={user} size={bigAvatar} isSessionShown={isSessionUnderName} />
         </Across>
       ) : null}
       {showsRow && !isUnlocked ? (
@@ -324,6 +346,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
             check={check}
             wait={wait}
             isCapsLockOn={isCapsLockOn}
+            note={!isSessionUnderName && user.isSignedIn ? strings.signedIn : undefined}
             isHidden={isFieldHidden}
             onChange={change}
             onSubmit={submit}

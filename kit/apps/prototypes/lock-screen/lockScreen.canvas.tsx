@@ -11,7 +11,7 @@ import { useEffect, useState, type FC, type ReactNode } from "react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { LockScreen, type LockDesign } from "./lockScreen.tsx";
+import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
 import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
@@ -89,6 +89,13 @@ const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none
 const HOLD_AT: Record<string, number | undefined> = { off: undefined, "0": 0, "0.25": 0.25, "0.5": 0.5, "0.75": 0.75, "1": 1 };
 
 type Phase = "locked" | "leaving" | "in";
+
+/** Layout D's "Signed in" (T310): in the line under the field, or under the name with its space
+ *  taken back when the person has no session open. */
+const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
+  { value: "field", label: "Under the field" },
+  { value: "name", label: "Under the name" },
+];
 
 const PEOPLE: { value: People; label: string }[] = [
   { value: "1", label: "One" },
@@ -281,6 +288,7 @@ const Live: FC = () => {
   const [design, setDesign] = useState<LockDesign>("d");
   const [background, setBackground] = useState<LockBackgroundKind>("gold");
   const [people, setPeople] = useState<People>("3");
+  const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -342,6 +350,7 @@ const Live: FC = () => {
       initialChosen={0}
       isInitiallyAtRest={design === "b"}
       onUnlock={() => setPhase("leaving")}
+      sessionPlace={sessionPlace}
       leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, at: holdAt, isReduced: k.reduceMotion } : undefined}
     />
   );
@@ -372,6 +381,12 @@ const Live: FC = () => {
           <ControlLabel>People</ControlLabel>
           <SegmentedControl label="People" options={LIVE_PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
         </Control>
+        {design === "d" ? (
+          <Control>
+            <ControlLabel>Signed in</ControlLabel>
+            <SegmentedControl label="Signed in" options={SESSION_PLACES} value={sessionPlace} size="small" testID="lock-session-place" onChange={setSessionPlace} />
+          </Control>
+        ) : null}
         {phase === "locked" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
       </Side>
