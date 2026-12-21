@@ -5,7 +5,8 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:34Z
+updated: 2026-12-21T13:40Z
+preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
 ## Goal
@@ -52,3 +53,9 @@ The round's preview now lets the owner compare the three. This task takes the an
   - f3cefde1 adds a measurement of how readable a stream is while it runs; its run is going.
 - 2026-12-21T13:34Z Measured (three changes 60 ms apart in a 250 ms fade): held, the latest content comes 269 ms after the first change and the change takes two fades; at once, 152 ms. Under a flood (a change every 5 ms) 'at once' is near blank until the flood stops, where 'held' showed a readable layer every 250 ms.
   - Coordinator: neither is right alone. A third rule is built as a setting to compare, not as the default (a change while the arriving content is young replaces it in place; never more than two layers, never blank), and the three go to the owner as a design round.
+- 2026-12-21T13:40Z Coordinator's word (on the flood finding): build a third setting beside the two, not as the default; whileChanging stays until the owner chooses.
+  - cf45db7a: whileChanging is back (main's wait default untouched), with replace: a change while the arriving content is younger than youngMs (half the fade when absent) takes its place in the same layer; an older one starts at once.
+  - Canvas entry Blur cross-fade: the While changing switch reads Held / At once / At once, replacing a young arrival, with Young as a live slider (50% to start), and Three Quick and Every 5 ms buttons in the fast demo.
+  - cross_fade.py measures all three side by side (cf wait, cx interrupt, cr replace) on the three quick changes, the 5 ms flood and the 16 ms stream; unit tests 7 pass, tsc clean, picture looked at.
+  - Run 50813191742 for the numbers.
+- 2026-12-21T13:40Z preview: canvas kit/t342-cross-fade-quick: Blur cross-fade

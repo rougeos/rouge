@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:25Z
+updated: 2026-12-21T13:37Z
 ---
 
 ## Goal
@@ -157,3 +157,6 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - Two conflicts: the probe's imports and the list of steps, both sides kept.
   - Running the whole check on it (cursors included) on the remote machine; it will be pushed when green.
 - 2026-12-21T13:25Z desktop run 50806966383 on 261a8bde: green (build, unit tests, clippy, the headless check on both renderers), 18 minutes.
+- 2026-12-21T13:37Z The cursor merge faa14c16 on the remote machine: 1146 passes, 22 unit tests, clippy clean, and one check that failed on both renderers, stage 1's pointer at 2.
+  - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
+  - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
