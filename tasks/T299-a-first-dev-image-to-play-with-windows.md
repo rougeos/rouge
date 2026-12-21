@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:56Z
+updated: 2026-12-21T15:05Z
 ---
 
 ## Goal
@@ -238,3 +238,8 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Finding: Messages opens with no text field focused; typed keys go nowhere until a click (told the kit coordinator).
   - My fault: the new G7 spelling line types without focusing, so it most likely fails in this run. Fixed locally in 8916c73b (G7 focuses messages-field through the inspect interface first; tried by hand), for the third push.
 - 2026-12-21T14:56Z Seen by the coordinator on the second image (run 50816662621's image, the pins at 3b40a7a0), in the VM with no window: our cursors (the arrow over content, the resize shape over a window's top band), the strip light, Messages opened from the strip in front and above the strip; no failed unit. Its message field has no focus at start (T353), and the session's first windows are still behind the strip, which T351 fixes.
+- 2026-12-21T15:04Z Run 50816662621 red in integrity graphics only:
+  - G7 red on the spelling line alone (typed without focus; fixed for the third push). Its strip-colour and cursor lines passed on the runner.
+  - G6 one check: our shm client drew 18 frames on a software anvil but the screen read showed none of its colour; nothing of G6 changed on this branch, and it passed on the two previous runs. Reported to the OS coordinator.
+  - No merge on this run, as both coordinators decided; the third push's run is the merge's.
+- 2026-12-21T15:05Z Third push, prepared locally: e9c4f001 (T352 scale), 5f79be85 (T351 G7 line), 8916c73b (G7 spelling focus), 64a478fa (the OS coordinator's G6 evidence on failure). Waits for the kit coordinator to name T351's landing for the pins.

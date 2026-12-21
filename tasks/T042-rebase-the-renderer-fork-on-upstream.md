@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T14:51Z
+updated: 2026-12-21T15:06Z
 ---
 
 ## Goal
@@ -233,3 +233,9 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - first-frame at the port: 4 of 4 fail, as pinned and with upstream's instant-pose cap lifted (that hypothesis is ruled out). Next ablation: the idle overscan gate off.
   - Tips: kit/t042-rebase 997b8820+2 (main and check-fixes merged); fork 4356013040.
   - Next: read the port probe (assistive diffs, basics, first-frame ablation); the check-fixes run; then the gate run.
+- 2026-12-21T15:06Z Port (t042-port), 15:07.
+  - Gate run 50829498376 started on kit/t042-rebase c0ceb996 with [x86_64] [macos] [painter]. It includes main and kit/t042-check-fixes.
+  - The port's pin is now fork abdd0afa: the spell dictionaries' accepted_in, cherry-picked onto patched-2026-12-21 at the coordinator's word.
+  - Accessibility at the port: the new trees differ only for the better (Collection, Table, Text and EditableText added). 29 out-of-view objects are no longer called showing, checked by their extents. The live cases pass at both pins.
+  - first-frame (Desktop taskbar entry): still unsorted. Upstream's instant-pose cap and idle overscan gate are both ruled out by ablation, 4 of 4 failing each.
+  - Next: read the gate run, sort its pictures, send the gate report.
