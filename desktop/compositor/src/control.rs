@@ -17,7 +17,7 @@
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
-//!                       times, the last frames
+//!                       times, the last frames, the last frame's filters
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number

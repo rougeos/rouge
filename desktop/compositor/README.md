@@ -503,7 +503,7 @@ shares no build with the renderer.
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
+  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
   buffer of its own. The screen's buffers belong to KMS. Headless, it is the buffer the frames
@@ -1046,7 +1046,14 @@ in the shrink way at 1.5 a window opened after the switch is told 2; a framed wi
 at a time at 1.25, 1.5 and 1.75 (and at 1 and 2, the control) is the same picture shifted by whole
 pixels, its bar's line exactly over its content's columns and the content's first row and column
 shown; a buffer at 2 on a screen at 3 is enlarged smoothed, and one at 1 alone at 3 sharp, each
-pixel a 3x3 block. Then `scale_cost` prints, without judging it,
+pixel a 3x3 block. Then the two outside readings of that work (`scale_follow_review`, T352):
+a still window keeps the right filter when the filter changes on frames running, and behind an
+opaque fullscreen window; a viewport's sampled part decides its enlargement (60x60 shown at
+100x100, and 100 at 101, smoothed); a popup at 2 on a screen at 3 makes the frame smoothed; a
+client's cursor decides only where it is drawn; in the shrink way a cursor surface is told the
+screen's scale; a fullscreen window's backdrop reaches the last row and column (1366x768 at
+1.25, 1440x900 at 1.75); a popup on its window's edge meets the content at 1.25 and 1.5. Then
+`scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
