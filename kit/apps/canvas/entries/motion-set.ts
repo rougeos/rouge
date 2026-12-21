@@ -267,7 +267,7 @@ export const SETS: readonly MotionSet[] = [
     label: "Material 3 · easing tokens",
     kind: "reference",
     source: "Material 3's tokens on mobile durations: emphasized decelerate in, accelerate out; emphasized (the path) to move; standard in place. The pairings follow Material's rules; the durations per use are ours.",
-    isSettledWithoutBounce: true,
+    isSettledWithoutBounce: false,
     uses: {
       appear: one(pair(cubic(250, M3.emphasizedDecelerate, "emphasized decelerate"), cubic(200, M3.emphasizedAccelerate, "emphasized accelerate"))),
       move: one(pair(withMs(M3.emphasized, 500), cubic(200, M3.emphasizedAccelerate, "emphasized accelerate"))),

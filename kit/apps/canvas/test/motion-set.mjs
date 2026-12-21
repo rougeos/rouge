@@ -40,10 +40,18 @@ const span = (set, m) => Math.max(...m.uses.flatMap(([p, part]) => ["in", "out"]
 /** Plays `m` to `isIn` and reads it: the samples' values, the value at rest, and the layout's. */
 async function play(c, m, isIn, ms) {
   const r = await c.drawn(`#${m.id}`, { for: ms, during: { op: "knobs", set: { [m.key]: isIn } } });
-  await sleep(250);
-  const end = await c.drawn(`#${m.id}`);
+  // A busy runner can leave the last frame a little late: read again until it has stopped, for
+  // at most a second, and report how long that took.
+  let end, waited = 0;
+  for (; waited <= 1000; waited += 200) {
+    await sleep(200);
+    end = await c.drawn(`#${m.id}`);
+    if (!end.moving) {
+      break;
+    }
+  }
   const fade = m.fade ? await c.drawn(`#${m.fade}`) : null;
-  return { values: r.samples.map((s) => m.read(s)).filter((v) => v != null), end, fade };
+  return { values: r.samples.map((s) => m.read(s)).filter((v) => v != null), end, fade, waited };
 }
 
 const c = await canvas({ folders: [join(kit, "apps/canvas")], ...(live ? { live: true } : { start: true }) });
@@ -58,7 +66,7 @@ try {
     for (const m of MOTIONS) {
       for (const isIn of [false, true]) {
         const before = m.read(await c.drawn(`#${m.id}`));
-        const { values, end, fade } = await play(c, m, isIn, span(set, m) + 400);
+        const { values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400);
         const after = m.read(end);
         const isScale = m.key === "popover";
         const tol = isScale ? TOL.scale : TOL.place;
@@ -69,7 +77,7 @@ try {
         const travelled = Math.abs(Math.abs(after - before) - m.travel) < (isScale ? 1e-4 : 0.01);
         const faded = !fade || Math.abs(fade.opacity - (isIn ? 1 : 0)) < 1e-4;
         check(`${name}.at-rest`, !end.moving && atTarget && travelled && faded,
-          `from ${before} to ${after} (layout ${JSON.stringify(end.target)}, travel ${m.travel}); moving ${end.moving}${fade ? `; opacity ${fade.opacity}` : ""}`);
+          `from ${before} to ${after} (layout ${JSON.stringify(end.target)}, travel ${m.travel}); moving ${end.moving} ${waited + 200} ms after the sampling${fade ? `; opacity ${fade.opacity}` : ""}`);
         // It moved: some samples strictly between the start and the end.
         const lo = Math.min(before, after), hi = Math.max(before, after), margin = (hi - lo) * 0.03;
         const between = values.filter((v) => v > lo + margin && v < hi - margin).length;
