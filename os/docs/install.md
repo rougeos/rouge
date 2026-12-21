@@ -1,6 +1,11 @@
 # Installing the TEST/dev image on a machine
 
-How to put the TEST/dev image on a disk of your own, from a USB stick, and update it (task T214). Steps marked **not yet available** need an image that we publish, which is not done yet: until then a stick is made from a CI run's artifacts by someone with access to them.
+How to put the TEST/dev image on a disk of your own, from a USB stick, and update it (task T214).
+
+What is published (D189), for x86_64 and aarch64, without a login:
+
+- The image, `ghcr.io/rougeos/rouge-dev`. `rouge-dev:latest` is the newest image of `main` whose run passed every test (section 10), one name for both architectures; `rouge-dev:COMMIT` is each commit's, and `rouge-dev:COMMIT-x86_64` and `rouge-dev:COMMIT-aarch64` its two images. A commit's images are pushed before its tests have run: only `latest` says they passed.
+- The installer disks, in the repository's Release `rouge-dev` (a pre-release, replaced each time `latest` moves; its notes name the commit and the digests): `https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-ARCH.raw.zst`, with `rouge-dev-ARCH.raw.zst.sha256` beside it, `ARCH` being `x86_64` or `aarch64`. Each is a 12 GiB disk (12,884,901,888 bytes) compressed with zstd, about 1.8 GB, and follows `ghcr.io/rougeos/rouge-dev:latest`.
 
 Installing erases a whole disk. Read section 6 before you start, and keep any disk you care about disconnected while you install.
 
@@ -10,8 +15,8 @@ The TEST/dev image ([dev-image.md](dev-image.md)): root logged in on every conso
 
 ## 2. What you need
 
-- An x86_64 PC with UEFI. A TPM 2.0 is used when the machine has one. Without one the TEST/dev image still works, its account included, but the machine's own area is then opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
-- A USB stick to hold the installer: at least the size of the installer disk image (published beside it), all of it erased.
+- An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one. Without one the TEST/dev image still works, its account included, but the machine's own area is then opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
+- A USB stick to hold the installer: at least 12 GiB once decompressed, so a stick sold as 16 GB, all of it erased.
 - Wired network, unless you install the stick's own image (section 6).
 - A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). Below that, once someone has signed in, an update is refused for want of space (section 7). Installing beside another system is not supported: the disk is erased whole.
 
@@ -25,11 +30,11 @@ Before you change a firmware setting, know how to get your current systems back:
 
 You could instead add our TEST certificate to the firmware's list, but then the machine trusts anything that key signs, and that key is a CI secret, not a release key. Do not.
 
+Which key signs what (D189). The x86_64 image is the hardware lab's image under a second name, sealed with the lab's TEST key (D133). The aarch64 image is sealed with throwaway TEST keys made for its one run and deleted before it is pushed: every aarch64 image has keys of its own, so under Secure Boot each update would need a new certificate, and Secure Boot is for practical purposes not available there. Neither is ever trusted by a product machine.
+
 ## 4. Make the stick
 
-**Not yet available:** the installer disk image is not published. When it is:
-
-1. Download the image and its `.sha256` file, and check it: `sha256sum -c rouge-dev-x86_64.raw.zst.sha256` (macOS: `shasum -a 256 -c`). Stop if it does not say OK.
+1. Download the installer disk and its `.sha256` file (section 1; for x86_64, `curl -LO https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-x86_64.raw.zst` and the same with `.sha256`), and check it: `sha256sum -c rouge-dev-x86_64.raw.zst.sha256` (macOS: `shasum -a 256 -c`). Stop if it does not say OK.
 2. Find the stick. Plug it in, then list the disks: Linux `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,RM,MOUNTPOINTS`, macOS `diskutil list external`. The stick is the one of its size and model that appeared when you plugged it in (`TRAN` usb, `RM` 1); if in doubt, unplug it, list again, and see which one went away. Set a variable to its name, by its persistent name where there is one, and nothing else on the line:
    - Linux: `STICK=/dev/disk/by-id/usb-...` (the full name, from `ls -l /dev/disk/by-id/`), or `STICK=/dev/sdX` with the letter you found.
    - macOS: `STICK=diskN` with the number you found.
@@ -57,10 +62,10 @@ lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,FSTYPE,LABEL,MOUNTPOINTS
 Check the serial against the disk's label or the firmware's list if two disks look alike, or disconnect the ones you keep. Then, with `DISK` replaced by that disk's name:
 
 ```
-rouge-install --follow ghcr.io/rougeos/rouge-lab:lab --ssh-key /root/my-key.pub /dev/DISK
+rouge-install --follow ghcr.io/rougeos/rouge-dev:latest --ssh-key /root/my-key.pub /dev/DISK
 ```
 
-- `--follow NAME`: the image the installed machine updates from. Today the only published one is `ghcr.io/rougeos/rouge-lab:lab`, the lab's image (x86_64, moved only by a run of `main` that passed every test). **Not yet available:** a published name for the TEST/dev image of each architecture.
+- `--follow NAME`: the image the installed machine updates from: `ghcr.io/rougeos/rouge-dev:latest`, the same name on both architectures (section 1). The lab's machines follow `ghcr.io/rougeos/rouge-lab:lab`, the x86_64 half of the same images.
 - Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`). Before anything is written, the name is resolved once to one digest (the image for this machine's architecture), and that image is checked to be a bootc image for this architecture; the digest is shown at the question, and the image is then copied by that digest, not by its name. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
 - `--ssh-key FILE`: a file of public keys, one a line (`type key [comment]`); give `--ssh-key` again for each further file. Each file must be a regular file of at most 64 KiB (a larger one is refused, never cut) and UTF-8 text, and each line a whole key whose type is the word before it; a line with options, a private key, or a key cut short is refused. They are read once, before the question, and written to the new disk's ESP: the installed machine's root accepts them over SSH, and the account `dev` is made and signed in at its first start ([dev-image.md](dev-image.md)). Copy your public key to the stick first (for example with `scp`).
 - `--proxy URL`: an HTTP proxy for the registry (`http://host:port`). Nothing is taken from the environment: the programs it runs get a fixed `PATH` and nothing else of yours.
@@ -108,7 +113,7 @@ Not covered yet:
 
 ## 8. In a VM
 
-The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, swtpm for QEMU), with a blank disk of at least 24 GiB to install onto. On an Apple Silicon Mac the VM is aarch64; **not yet available:** a published aarch64 image (today, see [mac-vm.md](mac-vm.md)).
+The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, swtpm for QEMU), with a blank disk of at least 24 GiB to install onto. On an Apple Silicon Mac the VM is aarch64: use `rouge-dev-aarch64.raw.zst`, decompressed, as the installer disk (or, from a CI run's artifacts, [mac-vm.md](mac-vm.md)).
 
 ## 9. When it goes wrong
 
@@ -119,6 +124,12 @@ The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, 
 - `rouge-install` says the signatures on a partition cannot be read: an earlier run may have been stopped while erasing. Check the disk's serial, then run the command it names and start again.
 - `rouge-install` calls a partition a member of a storage set (LVM, RAID, or a LUKS encrypted volume, even a closed one): it does not erase such a disk. If you mean to erase it, check the disk's serial, clear that partition by hand with `wipefs --all` on it, and start again.
 - `bootc upgrade` cannot find the image: the name the machine follows was removed; `bootc switch` to another.
+
+## 10. What "every test passed" means
+
+`latest` moves only after a run of `main` in which every job passed: both images built and linted, the integrity, update and account tests, the lab's image, both installer disks made, and the aarch64 disk started (os/tools/lab-tag, profile `dev`). It never moves back to an older commit. The integrity, update and account tests boot x86_64 only. For aarch64 they are the lint and the initramfs checks, and one start of the downloaded installer disk under QEMU (job `dev start (aarch64)`, `os/tests/dev-start.py`): it must reach the automatic root login within 15 minutes, `bootc status` must succeed and show the image of `rouge-dev:latest` with the digest that was pushed, nothing staged and no rollback. The system's state after that start is reported, not judged. The x86_64 images are tested sealed with throwaway keys and published sealed with the lab's key; the aarch64 one tested at its start is the one published.
+
+Keeping the downloads: a Release file must be under 2 GiB, the job that makes the disks fails at 1.9 GiB, and past that limit the disks move to other hosting (D189, Q177).
 
 ## How it is tested
 
@@ -132,5 +143,7 @@ Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86
 - I1, the installs: one from the registry, which must show the registry's digest and ask the question, and one of the installer's own image with the VM's network card cut, both onto disks of 24 GiB, the smallest the command accepts. The second runs on a terminal that is closed 25 s after the answer, as a dropped SSH connection closes it: it must go on to the end, leave `Installed on` with the installer's composefs digest in the journal, and exit only then (status 129, the hang-up it held). The installer's full mount table and its loop devices are the same before and after (a mount of the installer's own ESP by systemd's automount on `/boot`, which any reader of `/boot` triggers, is listed apart and not counted), and no work folder is left.
 - I2, the first disk alone, Secure Boot on: it runs image `ours` with the manifest digest the registry's layout gives for it (read on the test machine, not from the VM), follows its name, its root fills the disk, the machine area opens, its ESP's key file holds exactly the key given, and SSH as root with only that key (no agent) succeeds; `dev` is signed in with its folder open, and the root's free space at that moment is recorded; then `bootc upgrade` stages the image at its name (the layout's digest for it) and runs it after a restart, and `bootc rollback` brings the first back.
 - I3, the second disk alone, Secure Boot off: it runs the installer's own image (its composefs digest, read on the installer before the install; a missing digest fails), follows its name and fills its disk.
+
+The publishing (workflow `dev`, job `dev tag`, `os/tools/dev-publish`) runs whole on a work branch whose head commit's message holds `[dev]`, against a registry on the runner: the same pushes (the x86_64 one registry to registry, from a stand-in of the lab's image), the index read back for each architecture, the tag's decision and its move, the Release's files and the versions to prune printed, not done. Writing to `ghcr.io` or the Release from anywhere but `main` is refused by the tool itself (its self-test, in the lint jobs, with the pruning's and the index's cases).
 
 The lint job checks that the TEST image carries `rouge-install`; `os/files/product-absent` lists its element, so a product image that would carry it fails before the build.
