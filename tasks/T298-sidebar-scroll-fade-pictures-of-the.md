@@ -45,3 +45,7 @@ Nothing is changed in the look by this task: it is pictures and measurements for
   - Made on the remote build machine with the agent canvas, nothing on the owner's Mac; no commit, no branch.
 - 2026-12-21T05:29Z checked: Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
 - 2026-12-21T05:29Z checked: A table of the measured distances beside them
+- 2026-12-21T05:29Z The pictures are in the main checkout's build/t298/ (index.html, measurements.md, results.json): 38 window pictures from our renderer with crops of each end. The coordinator opened the top and the bottom pictures and the table: the bar is drawn at its full strength and at the true ends.
+  - With the fade: the thumb's top is on the panel's top and its bottom on the panel's bottom (0 and 0), 8 points above the window's bottom; 6 wide, 3 from the sidebar's right edge.
+  - Today's sidebar: the thumb starts 8.5 points below the panel's top and ends 3.5 points below the panel's bottom (4.5 above the window's bottom).
+  - AppKit, for comparison: 3 from the top, 10.5 from the window's bottom.

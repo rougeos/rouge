@@ -5,7 +5,9 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:22Z
+updated: 2026-12-21T05:30Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -21,6 +23,30 @@ To do:
 - Propose one small named set for the system and for apps: what each is for, its values, how a developer writes it in TSX and in Rust, and what happens under reduced motion.
 - Show the set in the canvas so each can be felt and compared with the references.
 - After the owner's choice: move the components and prototypes onto it.
+
+## Choice
+
+Standard motion: which set do we adopt?
+
+To feel them: in the canvas, Foundations / Motion, the entry 'Motion: the standard set (compare)' plays an appearing panel, a moving row, a resize, a toggle, a release and a dismiss with each set, with a tempo switch (quicker, as proposed, calmer). 'Motion: the curves, plotted (compare)' draws them.
+
+The research behind them (what Apple, Material, Fluent and Carbon publish, and the 26 values we use today, 15 of them one-offs) is in kit/design/motion.md.
+
+Two more things you can say in the same answer:
+
+(a) the tempo: quicker (x0.8), as proposed, or calmer (x1.25);
+
+(b) bounce: nothing bounces except the switch's thumb (the agent's lean), nothing at all, or a small bounce on what follows a gesture.
+
+The strength of the blur fade is asked separately, once the canvas can show it (it is being built now, T283).
+
+Nothing changes in any component until you choose.
+
+1. A: springs for everything, no bounce. Apple's model. One model, never jumps when interrupted, the soft end you asked for; an exit cannot speed away, it is short and fades. Least to build.
+2. B: curves on a duration scale. Material's model. Exits really accelerate away and durations are exact; an interrupted motion turns back with a jump, and gestures still need springs, so two models.
+3. C: springs to move, curves to fade. Material's newer split. Fades end cleanly at a known time while movement keeps its soft end; two curves on one element, the most to build.
+
+Lean: 1
 
 ## Done when
 
@@ -67,3 +93,4 @@ To do:
   - Checks written first (9c0132ff): a unit test of the reconciler's flush against a fake host, and a behaviour check that the first motion after an empty instant commit (the canvas control setting the stage to what it is) travels.
   - The motion check's replay of a jumped motion is removed.
   - Running them on the build machine before the fix.
+- 2026-12-21T05:30Z asked: Standard motion: which set do we adopt? To feel them: in the canvas, Foundations / Motion, the entry 'Motion: the standard set (compare)' plays an appearing panel, a moving row, a resize, a toggle, a release and a dismiss with each set, with a tempo switch (quicker, as proposed, calmer). 'Motion: the curves, plotted (compare)' draws them. The research behind them (what Apple, Material, Fluent and Carbon publish, and the 26 values we use today, 15 of them one-offs) is in kit/design/motion.md. Two more things you can say in the same answer: (a) the tempo: quicker (x0.8), as proposed, or calmer (x1.25); (b) bounce: nothing bounces except the switch's thumb (the agent's lean), nothing at all, or a small bounce on what follows a gesture. The strength of the blur fade is asked separately, once the canvas can show it (it is being built now, T283). Nothing changes in any component until you choose. (1: A: springs for everything, no bounce. Apple's model. One model, never jumps when interrupted, the soft end you asked for; an exit cannot speed away, it is short and fades. Least to build.; 2: B: curves on a duration scale. Material's model. Exits really accelerate away and durations are exact; an interrupted motion turns back with a jump, and gestures still need springs, so two models.; 3: C: springs to move, curves to fade. Material's newer split. Fades end cleanly at a known time while movement keeps its soft end; two curves on one element, the most to build.)
