@@ -19,6 +19,7 @@ for i in $(seq 1 "$R"); do
   python3 tests/bench/switch.py "$run" --rounds 2 > "$run/switch.jsonl" 2>&1
   pkill -f "cli.mjs dev apps/canvas" 2>/dev/null; sleep 1
   echo "=== run $i"
+  [ -s "$run/switch.jsonl" ] && grep -q '"event": "switch"' "$run/switch.jsonl" || { echo "no switches; switch.jsonl:"; tail -5 "$run/switch.jsonl"; echo "canvas.log:"; grep -v "Scavenge\|Mark-Compact" "$run/canvas.log" | tail -15; }
   python3 - "$run" <<'PY'
 import json, re, sys
 run = sys.argv[1]
