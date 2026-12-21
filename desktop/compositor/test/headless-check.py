@@ -6209,7 +6209,7 @@ def cursors(renderer, target, work):
     resize grab and the arrow of a move, the spinner cursors turning; and
     with no painter, still a pointer (the built-in arrow). Against the test
     painter's stand-ins: a box in the name's color, its hot spot a quarter of
-    the way in, marked by one white pixel."""
+    the way in, marked by one white pixel. At scale 1, 2 and 1.5 (T106)."""
     rt = os.path.join(work, renderer + "-cursors")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -6222,13 +6222,18 @@ def cursors(renderer, target, work):
     def near(a, b, tol=3):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
 
-    for scale in (1, 2):
+    def at_px(v, scale):
+        """A point in pixels as the compositor places the cursor: rounded,
+        halves up (Rust's round), not Python's round to even."""
+        return math.floor(v * scale + 0.5)
+
+    for scale in (1, 2, 1.5):
         tag = f"{renderer}-cursors{scale}"
-        more = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", "2") if scale == 2 else ())
+        more = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", str(scale)) if scale != 1 else ())
         comp, ctl, cenv, log = start(renderer, target, rt, tag, env, more)
         probes = []
         at = f"{name} at {scale}x"
-        lw, lh = SIZE[0] // scale, SIZE[1] // scale
+        lw, lh = int(SIZE[0] / scale), int(SIZE[1] / scale)
 
         def pic():
             return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
@@ -6245,8 +6250,8 @@ def cursors(renderer, target, work):
             if settle:
                 time.sleep(0.25)
             rows = pic()
-            px, py = int(x * scale), int(y * scale)
-            bw = BOX.get(cursor, (24, 24))[0] * scale
+            px, py = at_px(x, scale), at_px(y, scale)
+            bw = round(BOX.get(cursor, (24, 24))[0] * scale)
             hx = bw // 4
             c = cursor_color(cursor)
             got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
@@ -6298,7 +6303,7 @@ def cursors(renderer, target, work):
             # turns once the cursor is another.
             pr("cursor-shape wait")
             time.sleep(0.4)
-            px, py = int(mx * scale), int(my * scale)
+            px, py = at_px(mx, scale), at_px(my, scale)
             # Round the middle of the arc's band (the test painter's arc is
             # from a fifth of the cell's side to its edge: 5.6 to 14 points).
             ring = lambda rows: [pixel(rows, px + int(10 * scale * math.cos(k * math.tau / 24)), py + int(10 * scale * math.sin(k * math.tau / 24))) for k in range(24)]
@@ -6312,14 +6317,20 @@ def cursors(renderer, target, work):
             time.sleep(0.5)
             n1 = frames(ctl)
             centre = pixel(pic(), px, py)
-            check(len(set(rings)) > 1 and n1 - n0 >= 10 and near(centre, (0x20, 0x20, 0x20)),
-                  f"{at}: wait: the painter's spinner centered on the pointer, turning ({len(set(rings))} different of 4 pictures, {n1 - n0} frames in 0.5 s, the centre {centre})")
+            # At the display's rate: a frame for each of the display's
+            # (the headless output is 60 Hz, so 30 in half a second; two
+            # thirds of that leaves room for a loaded runner). Each frame
+            # takes its phase from the clock, and the sheet's 116 phases a
+            # 960 ms turn are finer than a frame up to 120 Hz, so each
+            # frame shows a new angle.
+            check(len(set(rings)) > 1 and n1 - n0 >= 20 and near(centre, (0x20, 0x20, 0x20)),
+                  f"{at}: wait: the painter's spinner centered on the pointer, turning at the display's rate ({len(set(rings))} different of 4 pictures, {n1 - n0} frames in 0.5 s at 60 Hz, at least 20 wanted; the centre {centre})")
             pr("cursor-shape progress")
             time.sleep(0.3)
             ok, got = shows("progress", mx, my, False)
             rows = pic()
-            hx, hy = 28 * scale // 4, 40 * scale // 4
-            disc = pixel(rows, px - hx + 15 * scale, py - hy + 25 * scale)
+            hx, hy = round(28 * scale) // 4, round(40 * scale) // 4
+            disc = pixel(rows, px - hx + round(15 * scale), py - hy + round(25 * scale))
             check(ok and near(disc, (0x20, 0x20, 0x20)), f"{at}: progress: its picture, and the spinner over its disc: {got}, the disc's centre {disc}")
             pr("cursor-shape text")
             time.sleep(0.3)
