@@ -1,6 +1,7 @@
 // The development strip itself: one button per app of the play set, along the bottom edge, above
 // the windows, with the space it takes kept free of them (a maximized window stops above it). It
-// never takes the keyboard. Plain on purpose: a development aid, not a design.
+// never takes the keyboard. Plain on purpose: a development aid, not a design; in the window
+// chrome's colour with ordinary buttons, so that it reads like a toolbar and nothing more.
 import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { Button, Row } from "@rouge-kit/components";
@@ -16,12 +17,14 @@ const Strip = tiwi(Row)`
   gap-2
   px-3
   py-1.5
-  bg-[#2b2b2b]
+  bg-chrome
+  border-t
+  border-line-0
 `;
 
 const Caption = tiwi.text`
   text-xs
-  text-[#bdbdbd]
+  text-secondary
 `;
 
 //
