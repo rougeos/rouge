@@ -1383,6 +1383,22 @@ def stage1(renderer, target, work):
         p("thaw")
         check(wait_for(lambda: window(ctl).get("answering") is True, 2), f"{renderer}: its pong marks it answering again (ping)")
 
+        # T357: a client that answers in time while the compositor itself is
+        # held past the delay (a slow frame) is not marked: its pong, read
+        # late, counts before the delay is judged.
+        time.sleep(1.1)
+        n0 = pings()
+        late0 = sum(1 for l in open(os.path.join(rt, "wayland-stage1.log")) if "did not answer a ping" in l)
+        click(*mid(w))
+        ask(ctl, {"cmd": "test_stall", "ms": 1000})
+        wait_for(lambda: pings() > n0, 3)
+        n1 = pings()
+        late1 = sum(1 for l in open(os.path.join(rt, "wayland-stage1.log")) if "did not answer a ping" in l)
+        a = window(ctl).get("answering")
+        check(n1 == n0 + 1 and a is True and late1 == late0,
+              f"{renderer}: a pong sent in time while the compositor was held past the delay counts: pings {n0} -> {n1}, answering {a}, "
+              f"'did not answer' lines {late0} -> {late1} (T357)")
+
         # The modifier drag moves a window whose client never reads its events.
         p("freeze")
         w = window(ctl)

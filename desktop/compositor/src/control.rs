@@ -97,6 +97,9 @@ enum Request {
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
+    /// The compositor's loop held for `ms` (at most 5000), as a slow frame
+    /// holds it (T357): what arrives meanwhile is read after.
+    TestStall { ms: u64 },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
@@ -558,6 +561,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
             | Request::TestQuietOver
+            | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::Bench { .. }
             if !state.test_input => {
@@ -591,6 +595,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
+            json!({"ok": true})
+        }
+        Request::TestStall { ms } => {
+            std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
