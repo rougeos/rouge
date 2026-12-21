@@ -655,6 +655,10 @@ def cmd_new(folder, args):
             if same and same[0] != os.path.basename(path):
                 os.unlink(path)
                 continue
+            creator = (args.as_name or os.environ.get("TASK_AS") or "").strip()
+            if creator:
+                # The caller's own listener is not told of a task it created itself.
+                mark_told_new(folder, creator, tid)
             print(tid)
             print(path)
             return 0
@@ -1320,13 +1324,11 @@ def needs_coordinator(t):
     return None
 
 
-def scan_needs(folder, area, cache):
-    """The area's tasks that need their coordinator, as {id: (why, mark, title)}; the mark
-    changes each time a task needs the coordinator anew (a second answer). `cache` maps a file
-    name to (its stat, the task read from it) and is kept up to date: a file is read again only
-    when its size or time changed, and one that cannot be read (caught while being written, or
-    broken) keeps what was read of it before. Returns (needs, ok); ok is False when a file could
-    not be read, so the caller looks again soon."""
+def refresh_cache(folder, cache):
+    """Brings `cache` up to date with the folder. It maps a file name to (its stat, the task read
+    from it): a file is read again only when its size or time changed, and one that cannot be read
+    (caught while being written, or broken) keeps what was read of it before. Returns False when a
+    file could not be read, so the caller looks again soon."""
     ok = True
     seen = set()
     for _, name in task_files(folder):
@@ -1354,6 +1356,15 @@ def scan_needs(folder, area, cache):
     for name in list(cache):
         if name not in seen:
             del cache[name]
+    return ok
+
+
+def scan_needs(folder, area, cache):
+    """The area's tasks that need their coordinator, as {id: (why, mark, title)}; the mark
+    changes each time a task needs the coordinator anew (a second answer). `cache` is as in
+    refresh_cache. Returns (needs, ok); ok is False when a file could not be read, so the caller
+    looks again soon."""
+    ok = refresh_cache(folder, cache)
     needs = {}
     for name, entry in cache.items():
         t = entry[1]
@@ -1432,22 +1443,20 @@ def waiting_since(t):
     return max(found) if found else (t.get("updated") or "")
 
 
-def cmd_inbox(folder):
-    rows = []
-    for _, name in task_files(folder):
-        try:
-            t = read_task(os.path.join(folder, name))
-        except TaskError:
-            continue
-        if not is_waiting(t):
-            continue
-        choice = read_choice(t)
-        ask = choice[0] if choice and not choice[3] else (t.get("blocked") or "")
-        rows.append((waiting_since(t), t.get("id") or "?", t.get("area") or "", t.get("title") or "", ask))
-    rows.sort()
-    for since, tid, area, title, ask in rows:
-        print(f"{tid}  {area}  {since}  {title}" + (f": {ask}" if ask else ""))
+def cmd_inbox(folder, areas=None, as_json=False):
+    rows = inbox_rows(folder, areas)
+    if as_json:
+        import json
+        print(json.dumps(rows, indent=1))
+        return 0
+    for r in rows:
+        print(f"{r['id']}  {r['area']}  {r['since']}  {r['title']}" + (f": {r['question']}" if r["question"] else ""))
     return 0
+
+
+def cmd_inbox_command(folder, args):
+    check_areas(folder, args.area)
+    return cmd_inbox(folder, args.area, args.json)
 
 
 def cmd_list(folder, args):
@@ -1472,6 +1481,540 @@ def cmd_list(folder, args):
     for r in rows:
         print("  ".join(r[i].ljust(widths[i]) for i in range(5)) + "  " + r[5])
     return 0
+
+
+# ---------------------------------------------------------------- reading the board
+#
+# What `inbox`, `status` and `listen` share: when a task last moved, its 'Done when' items, its
+# last answer, and whose turn it is. Nothing here writes a task file.
+
+QUIET_AFTER = 100           # minutes with no entry before a task with an agent at work is 'quiet' (AGENTS.md)
+UNREAD_AFTER = 10           # minutes an owner's thread message may sit with no agent entry after it
+ABANDONED_AFTER = 2 * 24 * 60   # minutes with no entry before a task in progress looks abandoned
+
+
+def stamp_time(s):
+    """A 'YYYY-MM-DDTHH:MMZ' time as an aware datetime, or None."""
+    if not s or not STAMP_RE.match(s):
+        return None
+    try:
+        return _dt.datetime.strptime(s, "%Y-%m-%dT%H:%MZ").replace(tzinfo=_dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def minutes_since(s, now):
+    t = stamp_time(s)
+    return None if t is None else max(0, int((now - t).total_seconds() // 60))
+
+
+def age_text(minutes):
+    """45m, 2h05m, 3d4h."""
+    if minutes is None:
+        return "never"
+    if minutes < 60:
+        return f"{minutes}m"
+    if minutes < 24 * 60:
+        return f"{minutes // 60}h{minutes % 60:02d}m"
+    return f"{minutes // (24 * 60)}d{(minutes % (24 * 60)) // 60}h"
+
+
+def is_coordinators(owner):
+    """Whether a task is held by a coordinator ('coordinator', 'kit coordinator', 'mac-coordinator'):
+    a coordinator is not 'an agent at work' that can go quiet."""
+    return "coordinator" in (owner or "").lower()
+
+
+def last_activity(t):
+    """The time of the task's last sign of work: its last log entry or the agent's last entry in
+    its thread, whichever is later; else its `updated` field."""
+    found = [last_log(t)[0]] + [e[0] for e in thread_entries(t) if e[1] == "agent"][-1:]
+    found = [s for s in found if stamp_time(s)]
+    return max(found) if found else (t.get("updated") or "")
+
+
+def done_when_items(t):
+    """[(checked, text)] of the task's 'Done when' list, first lines only."""
+    lines, start, end = t.section("Done when")
+    out = []
+    if start is not None:
+        for i in range(start + 1, end):
+            m = CHECK_RE.match(lines[i].rstrip("\r\n"))
+            if m and not m.group(1).startswith(" "):
+                out.append((m.group(2) != " ", m.group(4).strip()))
+    return out
+
+
+def last_answer(t):
+    """(time, text) of the last line of the task's '## Answer' ('option 2: 28 pt; note' or the
+    written text), or None."""
+    lines, start, end = t.section("Answer")
+    if start is None:
+        return None
+    found = None
+    for i in range(start + 1, end):
+        m = ANSWER_RE.match(lines[i].rstrip("\r\n"))
+        if m:
+            found = (m.group(1), f"option {m.group(2)}: {m.group(3)}" if m.group(2) else m.group(4))
+    return found
+
+
+def turn(t):
+    """Whose move it is: 'owner' while the task is in the inbox, 'agent' in a design round that is
+    not (the owner has written, or the agent is at work), else None."""
+    if is_waiting(t):
+        return "owner"
+    if t.get("status") != "done" and thread_entries(t):
+        return "agent"
+    return None
+
+
+def summary(t, now, quiet_after=QUIET_AFTER):
+    """What `status` says of one task, as a dict (its --json form)."""
+    owner = t.get("owner") or ""
+    at, text = last_log(t)
+    activity = last_activity(t)
+    since = minutes_since(activity, now)
+    items = done_when_items(t)
+    open_items = [i for i, (c, _) in enumerate(items, 1) if not c]
+    flags = []
+    if t.get("blocked"):
+        flags.append("blocked")
+    whose = turn(t)
+    if whose:
+        flags.append(f"{whose}'s turn")
+    active = (t.get("status") == "in-progress" and not t.get("blocked") and not is_waiting(t)
+              and owner.lower() != UNASSIGNED and not is_coordinators(owner))
+    if active and quiet_after and since is not None and quiet_after <= since < ABANDONED_AFTER:
+        flags.append("quiet")
+    if t.get("status") == "in-progress" and since is not None and since >= ABANDONED_AFTER:
+        flags.append("abandoned")
+    if items and not open_items:
+        flags.append("all checked")
+    elif len(items) > 1 and open_items == [len(items)]:
+        flags.append("only the last item open")
+    return {
+        "id": t.get("id"), "title": t.get("title") or "", "area": t.get("area") or "", "owner": owner,
+        "status": t.get("status") or "", "blocked": t.get("blocked"), "waiting": t.get("waiting"),
+        "turn": whose, "last_entry": {"at": at or None, "text": text or None}, "last_activity": activity or None,
+        "minutes_since": since,
+        "items": {"checked": len(items) - len(open_items), "total": len(items), "open": open_items},
+        "flags": flags,
+    }
+
+
+STALE_FLAGS = ("quiet", "abandoned", "all checked", "only the last item open")
+
+
+def read_all(folder):
+    """Every task that can be read, in number order."""
+    out = []
+    for _, name in task_files(folder):
+        try:
+            out.append(read_task(os.path.join(folder, name)))
+        except TaskError:
+            continue
+    return out
+
+
+def check_areas(folder, wanted):
+    areas, _ = read_areas(folder)
+    for a in wanted or []:
+        if areas is not None and a not in areas:
+            raise TaskError(f"no area {a!r} in {AREAS_FILE} (there are: {', '.join(sorted(areas)) or 'none'})")
+
+
+def print_table(rows):
+    """Rows of columns, all but the last padded to the widest; the last (a title) as it is."""
+    if not rows:
+        return
+    n = len(rows[0]) - 1
+    widths = [max(len(r[i]) for r in rows) for i in range(n)]
+    for r in rows:
+        print("  ".join(r[i].ljust(widths[i]) for i in range(n)) + "  " + r[n])
+
+
+def cmd_status(folder, args):
+    import json
+    check_areas(folder, args.area)
+    now = _dt.datetime.now(_dt.timezone.utc)
+    out = []
+    for t in read_all(folder):
+        if t.get("status") != "in-progress":
+            continue
+        if args.area and t.get("area") not in args.area:
+            continue
+        if args.owner and (t.get("owner") or "").strip().lower() != args.owner.strip().lower():
+            continue
+        s = summary(t, now, args.quiet_after)
+        if args.stale and not any(f in STALE_FLAGS for f in s["flags"]):
+            continue
+        out.append(s)
+    if args.json:
+        print(json.dumps(out, indent=1))
+        return 0
+    rows = []
+    for s in out:
+        flags = [f"blocked: {s['blocked']}" if f == "blocked" else f for f in s["flags"]]
+        rows.append((s["id"], s["owner"], f"items {s['items']['checked']}/{s['items']['total']}",
+                     f"last entry {age_text(s['minutes_since'])} ago", "; ".join(flags) or "-", s["title"]))
+    print_table(rows)
+    return 0
+
+
+def inbox_rows(folder, areas=None):
+    rows = []
+    for t in read_all(folder):
+        if not is_waiting(t) or (areas and t.get("area") not in areas):
+            continue
+        choice = read_choice(t)
+        good = choice is not None and not choice[3]
+        ask = choice[0] if good else (t.get("blocked") or "")
+        rows.append({
+            "id": t.get("id") or "?", "area": t.get("area") or "", "title": t.get("title") or "",
+            "owner": t.get("owner") or "", "since": waiting_since(t), "question": ask or None,
+            "options": [choice[1][n] for n in sorted(choice[1])] if good else [],
+            "lean": choice[2] if good else None,
+            "round": bool(thread_entries(t)),
+        })
+    rows.sort(key=lambda r: (r["since"], r["id"]))
+    return rows
+
+
+# ---------------------------------------------------------------- the listener
+#
+# `listen --as NAME` blocks until something needs its caller, prints it and exits. What a name
+# has been told is kept in build/task-listen/<name>.json of the checkout whose tasks/ folder this
+# is (gitignored): per task, the marks of what was told (the last answer, the number of the
+# owner's thread messages, the quiet spell, the unread message, 'new' and 'done'). Each pass
+# compares the files with it, prints the differences, then saves; so what happens while nobody
+# listens is printed at the next run, once. A task a name has never seen follows watch's rule.
+
+LISTEN_KINDS = ("new", "answered", "quiet", "unread", "thread", "done")
+
+
+def listen_dir(folder):
+    env = os.environ.get("TASK_LISTEN_DIR")
+    if env:
+        return os.path.abspath(env)
+    return os.path.join(os.path.dirname(os.path.abspath(folder)), "build", "task-listen")
+
+
+def name_slug(name):
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
+    if not slug:
+        raise TaskError("--as needs a name (or set TASK_AS)")
+    return slug
+
+
+class NameLock:
+    """One name's lock (its state and its listener file), so that a listener and a `new --as`
+    take turns."""
+
+    def __init__(self, folder, slug):
+        self.path = os.path.join(folder, f"{slug}.lock")
+        self.fd = None
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
+        if fcntl is not None:
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            if fcntl is not None:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
+        finally:
+            os.close(self.fd)
+        return False
+
+
+def read_json(path, default):
+    import json
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    import json
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".listen-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def mark_told_new(folder, name, tid):
+    """`new --as NAME`: the caller created this task, so its own listener does not report it."""
+    where = listen_dir(folder)
+    slug = name_slug(name)
+    try:
+        with NameLock(where, slug):
+            path = os.path.join(where, f"{slug}.json")
+            state = read_json(path, {})
+            state.setdefault("name", name)
+            state.setdefault("told", {})[tid] = {"new": True}
+            write_json(path, state)
+    except OSError as e:
+        raise TaskError(f"{tid} created, but it could not be recorded as told for {name!r}: {(e.strerror or str(e)).lower()}")
+
+
+def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
+    """The events for one pass: (events, new told, number of tasks seen for the first time and not
+    reported). `tasks` are the tasks read; `told` the name's record, which is not changed."""
+    events, out, taken = [], dict(told), 0
+    for t in tasks:
+        tid = t.get("id")
+        if not tid or not ID_RE.match(tid):
+            continue
+        in_area = t.get("area") in areas
+        in_tasks = tid in task_ids
+        if not in_area and not in_tasks:
+            continue
+        prev = told.get(tid)
+        cur = dict(prev or {})
+        found = []
+        title, owner, done = t.get("title") or "", t.get("owner") or "", t.get("status") == "done"
+
+        def event(kind, at, text):
+            found.append({"id": tid, "kind": kind, "title": title, "area": t.get("area") or "",
+                          "owner": owner, "at": at, "text": text})
+
+        if in_tasks:
+            if done and not cur.get("done"):
+                event("done", t.get("updated"), "")
+            cur["done"] = done
+        if not done:
+            if in_area:
+                unassigned = owner.strip().lower() == UNASSIGNED
+                if unassigned and not cur.get("new"):
+                    event("new", t.get("created"), "")
+                cur["new"] = unassigned
+            answer = last_answer(t)
+            mark = f"{answer[0]} {answer[1]}" if answer else None
+            if "answered" not in cur:
+                # never seen: watch's rule, the answer is news while nobody has acted on it
+                if answer and last_log(t)[1].startswith("answered:"):
+                    event("answered", answer[0], answer[1])
+            elif answer and mark != cur["answered"]:
+                event("answered", answer[0], answer[1])
+            cur["answered"] = mark
+            entries = thread_entries(t)
+            if in_tasks:
+                owners = [e for e in entries if e[1] == "owner"]
+                new = unread_by_agent(t) if "thread" not in cur else owners[cur["thread"]:]
+                for e in new:
+                    event("thread", e[0], "\n".join(e[4]))
+                cur["thread"] = len(owners)
+            if in_area and unread_after:
+                unread = unread_by_agent(t)
+                waited = minutes_since(unread[0][0], now) if unread else None
+                if waited is not None and waited >= unread_after and cur.get("unread") != unread[0][0]:
+                    event("unread", unread[0][0], f"the owner wrote in the thread {age_text(waited)} ago "
+                                                  "and no agent entry has followed")
+                    cur["unread"] = unread[0][0]
+            # Quiet: an area's task with an agent at work (summary's rule: not a coordinator's, not
+            # blocked, not waiting on the owner, quiet for less than ABANDONED_AFTER), or a task
+            # named with --task whatever its owner, at its own limit when it has one.
+            limit = (task_ids[tid] or quiet_after) if in_tasks else quiet_after
+            s = summary(t, now, limit) if limit else None
+            if in_tasks:
+                quiet = bool(s) and s["minutes_since"] is not None and s["minutes_since"] >= limit and \
+                    t.get("status") == "in-progress" and not t.get("blocked") and not is_waiting(t)
+            else:
+                quiet = bool(s) and "quiet" in s["flags"]
+            if quiet:
+                act = s["last_activity"]
+                if cur.get("quiet") != act:
+                    event("quiet", act, f"{owner}, no entry for {age_text(s['minutes_since'])} (last {act})")
+                    cur["quiet"] = act
+        if prev is None and not found:
+            taken += 1
+        events += found
+        out[tid] = cur
+    order = {k: i for i, k in enumerate(LISTEN_KINDS)}
+    events.sort(key=lambda e: (int(e["id"][1:]), order[e["kind"]]))
+    return events, out, taken
+
+
+def event_text(e):
+    """An event as the lines a caller reads: the id and the kind first, then what it is about."""
+    kind, title, text = e["kind"], e["title"], e["text"]
+    if kind == "new":
+        head = f"{e['id']} new: {title} (unassigned, nobody has it yet)"
+    elif kind == "thread":
+        lines = text.split("\n")
+        return "\n".join([f"{e['id']} thread: owner: {lines[0]}"] + [f"  {l}" for l in lines[1:]])
+    elif kind == "done":
+        head = f"{e['id']} done: {title}"
+    else:
+        head = f"{e['id']} {kind}: {title}: {text}"
+    return head
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OverflowError):
+        return True
+    except (TypeError, ValueError, OSError):
+        return False
+
+
+def cmd_listen_who(folder):
+    where = listen_dir(folder)
+    try:
+        names = sorted(n for n in os.listdir(where) if n.endswith(".listener"))
+    except FileNotFoundError:
+        names = []
+    rows = []
+    for n in names:
+        info = read_json(os.path.join(where, n), {})
+        scope = ", ".join([f"area {a}" for a in info.get("areas", [])] + [f"task {x}" for x in info.get("tasks", [])])
+        if info.get("ended"):
+            state = f"not listening: exited {info['ended']} ({info.get('reason', 'ended')})"
+        elif pid_alive(info.get("pid")):
+            state = f"listening since {info.get('since', '?')} (pid {info.get('pid')})"
+        else:
+            state = f"dead: pid {info.get('pid')} is gone, it did not exit cleanly (since {info.get('since', '?')})"
+        rows.append((info.get("name") or n[:-len(".listener")], scope or "-", state))
+    for r in rows:
+        print(f"{r[0]}  {r[1]}  {r[2]}")
+    return 0
+
+
+def cmd_listen(folder, args):
+    import json
+    import signal
+    if args.who:
+        return cmd_listen_who(folder)
+    name = (args.as_name or os.environ.get("TASK_AS") or "").strip()
+    slug = name_slug(name)
+    areas = list(dict.fromkeys(args.area or []))
+    check_areas(folder, areas)
+    task_ids = {}  # id: its own quiet limit in minutes, or None for --quiet-after
+    for raw in args.task or []:
+        m = re.match(r"^([^:]+)(?::(\d+))?$", raw.strip())
+        if not m:
+            raise TaskError(f"--task {raw!r} is not ID or ID:MINUTES")
+        path = find_task(folder, m.group(1))
+        task_ids[os.path.basename(path).split("-")[0].removesuffix(".md")] = int(m.group(2)) if m.group(2) else None
+    if not areas and not task_ids:
+        raise TaskError("give --area A (a coordinator's) or --task ID (an agent's), or both")
+    if args.timeout is not None and args.timeout < 0:
+        raise TaskError("--timeout is a number of seconds, 0 or more")
+    where = listen_dir(folder)
+    state_path = os.path.join(where, f"{slug}.json")
+    listener_path = os.path.join(where, f"{slug}.listener")
+    check_only = args.timeout == 0
+    token = None
+    if not check_only:
+        # A second listener under the same name replaces the first, which notices and exits.
+        token = f"{os.getpid()}-{time.time_ns()}"
+        with NameLock(where, slug):
+            write_json(listener_path, {"name": name, "pid": os.getpid(), "token": token, "since": now_stamp(),
+                                       "areas": areas,
+                                       "tasks": [f"{k}:{v}" if v else k for k, v in task_ids.items()]})
+
+    def end(reason):
+        if token is None:
+            return
+        with NameLock(where, slug):
+            info = read_json(listener_path, {})
+            if info.get("token") == token:
+                info.update(ended=now_stamp(), reason=reason)
+                write_json(listener_path, info)
+
+    def on_term(*_):
+        raise KeyboardInterrupt
+    if token is not None:
+        signal.signal(signal.SIGTERM, on_term)
+        signal.signal(signal.SIGHUP, on_term)
+
+    deadline = None if args.timeout is None else time.monotonic() + args.timeout
+    cache = {}
+    key, ok, last_pass = None, True, 0.0
+
+    def folder_key():
+        out = []
+        for path in [folder] + [os.path.join(folder, n) for n, e in cache.items() if e[1] is None or len(e) == 3]:
+            try:
+                st = os.stat(path)
+                out.append((st.st_mtime_ns, st.st_size, st.st_ino))
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    try:
+        while True:
+            now_key = folder_key()
+            # Read again when the folder changed or a file could not be read; look at the clock
+            # (quiet, unread) every 15 seconds even when nothing changed.
+            if now_key != key or not ok or time.monotonic() - last_pass >= 15:
+                if now_key != key or not ok:
+                    try:
+                        ok = refresh_cache(folder, cache)
+                    except OSError:
+                        ok = False
+                    key = folder_key()
+                last_pass = time.monotonic()
+                tasks = [e[1] for e in cache.values() if e[1] is not None]
+                now = _dt.datetime.now(_dt.timezone.utc)
+                with NameLock(where, slug):
+                    if token is not None and read_json(listener_path, {}).get("token") != token:
+                        token = None
+                        raise TaskError(f"a newer listener for {name!r} replaced this one")
+                    state = read_json(state_path, {})
+                    # A name's first run: its file is missing, or holds only what `new --as` wrote.
+                    existed = "listened" in state
+                    told = state.get("told", {})
+                    events, new_told, first = listen_events(tasks, told, set(areas), task_ids, now,
+                                                            args.quiet_after, args.unread_after)
+                    if not existed:
+                        print(f"task: first run for {name!r}: {first} task(s) in scope taken as already told, "
+                              f"{len({e['id'] for e in events})} reported", file=sys.stderr, flush=True)
+                    for e in events:
+                        print(json.dumps(e) if args.json else event_text(e), flush=True)
+                    if new_told != told or not existed:
+                        write_json(state_path, {"name": name, "listened": state.get("listened") or now_stamp(),
+                                                "told": new_told})
+                if events:
+                    # Nothing is written to a task file: the listener only reads. (A design round's
+                    # agent uses `thread wait`, which posts 'seen'.)
+                    end(f"told {len(events)} event(s)")
+                    return 0
+            if deadline is not None and time.monotonic() >= deadline:
+                if not check_only:
+                    print(f"task: nothing for {name!r} in {args.timeout} s", file=sys.stderr, flush=True)
+                end("timed out")
+                return 0
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        end("stopped")
+        return 0
+    except BaseException:
+        end("failed")
+        raise
 
 
 def cmd_path(folder, args):
@@ -1671,6 +2214,35 @@ The task file is public: nothing private goes in the thread.
 """
 
 
+LISTEN_HELP = """\
+Waits until something on the board needs you, prints it, and exits: run it as a background task,
+like `agentcom listen`, and start it again after reading what it printed. If something is already
+pending it exits at once. No pipe or filter is needed: each event is one line, written at once.
+
+  listen --as kit-coordinator --area kit --area apps     a coordinator
+  listen --as t366-task-listen --task T366               an agent, on its own task
+  listen --as os-coordinator --area os --task T363:140   also a task of the coordinator's, quiet at 140 min
+  listen --who                                           who listens, to what, and whether it is alive
+
+What it prints, the task's id first:
+  T040 new: <title> (unassigned, nobody has it yet)           --area: a task nobody has been given
+  T041 answered: <title>: option 2: 28 pt; note                --area, --task: the owner's answer, whole
+  T106 quiet: <title>: <owner>, no entry for 2h05m (last ...)  --area: an agent at work, silent for
+                                                               --quiet-after; --task: any owner, at its
+                                                               own limit (ID:MIN)
+  T310 unread: <title>: the owner wrote in the thread 14m ago  --area: no agent entry since, not even
+                                                               the 'seen' of `thread wait`
+  T295 thread: owner: <message>  (further lines indented)      --task: the owner's thread messages
+  T366 done: <title>                                           --task: the coordinator marked it done
+
+What NAME has been told is kept in build/task-listen/ of the main checkout (gitignored), so an event
+that came while nobody listened is printed at the next run, once; two names never share anything.
+A second listener under the same name replaces the first, which exits with an error; --timeout 0
+only checks, and replaces nothing. A task you create with `tools/task new --as NAME` (or with
+TASK_AS set) is not reported to you as new. The listener never writes a task file.
+"""
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="tools/task", description="Create and update task files (specs/14-task-board.md).")
     p.add_argument("--dir", help="the tasks folder (default: tasks/ in the main checkout; or TASKS_DIR)")
@@ -1684,6 +2256,10 @@ def main(argv=None):
     s.add_argument("--status", default="queued", choices=STATUSES)
     s.add_argument("--goal", help="the goal; '-' or no option reads standard input")
     s.add_argument("--done-when", action="append", metavar="ITEM", help="an item of 'Done when' (repeat)")
+    s.add_argument("--as", dest="as_name", metavar="NAME",
+                   help="your listener's name (default: $TASK_AS): your own `listen --as NAME` is not told of this "
+                        "task. Without it the task is reported as new to its area's listeners, which is right for a "
+                        "task someone else created")
 
     s = sub.add_parser("start", help="status in-progress, a log line")
     s.add_argument("id")
@@ -1762,9 +2338,33 @@ def main(argv=None):
     s.add_argument("--area", required=True)
     s.add_argument("--once", action="store_true", help="print the current ones and exit")
 
+    s = sub.add_parser("listen", help="wait until something needs you, print it and exit (run it as a background task)",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, description=LISTEN_HELP)
+    s.add_argument("--as", dest="as_name", metavar="NAME", help="your name (default: $TASK_AS); what NAME was told is kept")
+    s.add_argument("--area", action="append", metavar="A", help="an area you coordinate (repeat)")
+    s.add_argument("--task", action="append", metavar="ID[:MIN]", help="a task you work on or watch (repeat); MIN: its own quiet limit")
+    s.add_argument("--quiet-after", type=int, default=QUIET_AFTER, metavar="MIN",
+                   help=f"minutes with no entry before a task is quiet (default {QUIET_AFTER}; 0: never)")
+    s.add_argument("--unread-after", type=int, default=UNREAD_AFTER, metavar="MIN",
+                   help=f"minutes an owner's thread message may wait for an agent's entry (default {UNREAD_AFTER}; 0: never)")
+    s.add_argument("--timeout", type=int, metavar="S", help="give up after S seconds (exit 0, nothing printed); 0 only checks")
+    s.add_argument("--json", action="store_true", help="one JSON object a line per event")
+    s.add_argument("--who", action="store_true", help="list the listeners: name, what each listens to, and whether it is alive")
+
+    s = sub.add_parser("inbox", help="what waits on the owner, oldest first")
+    s.add_argument("--area", action="append", metavar="A", help="only this area (repeat)")
+    s.add_argument("--json", action="store_true")
+
+    s = sub.add_parser("status", help="the tasks in progress: owner, items, last entry's age, whose turn, what looks stale")
+    s.add_argument("--area", action="append", metavar="A", help="only this area (repeat)")
+    s.add_argument("--owner", metavar="NAME", help="only the tasks this owner holds")
+    s.add_argument("--stale", action="store_true", help="only the quiet, abandoned or finished-looking ones")
+    s.add_argument("--quiet-after", type=int, default=QUIET_AFTER, metavar="MIN", help=f"default {QUIET_AFTER}")
+    s.add_argument("--json", action="store_true")
+
     s = sub.add_parser("list", help="list the tasks")
     s.add_argument("--status", choices=STATUSES)
-    s.add_argument("--waiting", action="store_true", help="the owner's inbox, oldest question first")
+    s.add_argument("--waiting", action="store_true", help="the owner's inbox, oldest question first (as `inbox`)")
 
     s = sub.add_parser("path", help="print the folder, or a task's file")
     s.add_argument("id", nargs="?")
@@ -1783,6 +2383,7 @@ def main(argv=None):
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
         "reflow": cmd_reflow, "preview": cmd_preview, "thread": cmd_thread,
+        "listen": cmd_listen, "inbox": cmd_inbox_command, "status": cmd_status,
     }
     try:
         folder = tasks_dir(args.dir)
