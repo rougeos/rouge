@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set prototype-windows shape blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -48,6 +48,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.ts
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appWindow.tsx --css app.css --out dist/appWindow.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --css app.css --out dist/crossFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -110,6 +111,9 @@ if want shape; then timeout 300 python3 packages/components/test/shape.py || fai
 # The animated number: rolls up and down, clipped to its line, settled as drawn from nothing, steady
 # width, bursts that leave nothing behind, reduced motion (T283).
 if want animated-number; then timeout 300 python3 packages/components/test/animated_number.py || failed=$((failed + $?)); fi
+# The blur cross-fade: in place, the box's size on a spring or at once, alignment, streams that end
+# on the latest and leave nothing behind, the name, reduced motion (T318).
+if want cross-fade; then timeout 300 python3 packages/components/test/cross_fade.py || failed=$((failed + $?)); fi
 # A dialog's controls are large and its title one line; a popover's and the window's controls are
 # regular; a size written out wins (T286).
 if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py || failed=$((failed + $?)); fi
