@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T06:25Z
+updated: 2026-12-21T08:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -219,3 +219,20 @@ Lean: 1
   - The checks for M1, M3, M4, M5, M6 and M7, and M8's path rules, are in F9's guest step. On the current patch in the VM, 11 of them fail as they should: an app under org.freedesktop.portal. owns its id; portal OPEN-ANY opens the Documents portal; portal-service OPEN-ANY and a user-dirs name and a portal line that is no interface name are accepted; an explicit no to dri is undone and dri's own condition lost; a FIFO in the ceiling's place hangs a start until killed (20 s); the desktop portal answers an interface on another object and Request.Close on a session object.
   - The empty policy list of M6 cannot be seen from outside (Flatpak's own save skips an empty list), so it has a code fix and no check.
   - M2 counted in Flathub's metadata: 126 apps own an MPRIS name outside their id and lose it. M1's rule touches no Flathub id (0 of 4,224).
+- 2026-12-21T08:15Z Coordinator: the agent had been stopped on one command since 06:26Z (the folder check tried as root in the build machine, chained with a removal in the scratch folder): the command was not running anywhere and the agent's transcript had not moved for 110 minutes, most likely a permission question nobody saw. The stall watch caught it at 100 minutes, and my message of 07:45Z could not reach it (a message waits for the agent's next tool round, which never came). Stopped and resumed with its context; its nine modified files were intact, nothing lost. Lesson for the watch: when an agent is silent past the limit, read its transcript's last entry at once instead of sending a message and waiting another round
+- 2026-12-21T08:15Z Where review 1 stands (stopped about 110 minutes on a command that never returned; resumed).
+  - M1: failing check written and seen to fail (an app under org.freedesktop.portal. owned its id); fixed in the patch, passes in the VM.
+  - M2: the MPRIS wildcard is out of the TEST list; seen before (an app took another player's name), after (refused, its own name kept). 126 Flathub apps own an MPRIS name outside their id and lose it.
+  - M3: failing checks written and seen to fail; fixed, both pass (portal OPEN-ANY no longer opens Documents; portal-service OPEN-ANY is a parse error).
+  - M4: failing checks seen to fail (an explicit no to dri undone, dri's own condition lost); fixed, both pass.
+  - M5: failing check seen to fail; fixed, the user-dirs names are a parse error that says why.
+  - M6: FIFO seen to hang a start 20 s until killed, now refused at once; EINTR retry, free(NULL), buffer after the checks, interface-name check (seen to fail, passes) and the empty policy list fixed. The empty list cannot be seen from outside, so it has no check.
+  - M7: failing check seen to fail (an edited name= showed another app's grant); fixed. The after-check ran under a wrong ceiling and is being run again.
+  - M8: path rules in the patch; the two failing checks seen to fail, both pass. Not yet tried on real apps.
+  - M9: not started beyond scripts (a stand-in portal backend for the VM).
+  - M10: lint refuses the raw buses on a product image and fallback-x11 without x11; a folder check and tmpfiles lines for the grants folder are written. The folder check's root trial is not done yet.
+  - D1 to D5: written in os/docs/flatpak-ceiling.md and the TEST list's comments; D3's answer goes in the report.
+  - Next: commit now, M7 rerun, the folder check's trial, then M9. Push expected in about two hours.
+- 2026-12-21T08:15Z M10 closed: the lint's folder check tried as root on a tree under build/: a good tree passes; a group-writable /usr/share/rouge and a grants folder made 0777 by tmpfiles are each refused. Its run on each image is in the lint job of base.yml.
+- 2026-12-21T08:19Z M1 to M8 closed in the VM: F9, judged by accounts.py's own logic, is False on the patch before this round (its 11 review checks each seen to fail, M7's included: an edited name= showed another app's devices=all grant) and True on the fixed patch (all 11 pass, no escape, the TEST list keeps an app's own MPRIS name and refuses another's).
+  - Next: M9, three real Flathub apps in a larger VM.

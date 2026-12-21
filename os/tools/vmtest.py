@@ -33,7 +33,7 @@ class Timeout(Exception):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=()):
+                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=(), cpu=None):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -52,6 +52,8 @@ class VM:
         # More QEMU arguments, appended last: for example a display device
         # and a QMP socket for screenshots (integrity test G1).
         self.extra_args = list(extra_args)
+        # The CPU model; by default the host's, or QEMU's "max" when emulated.
+        self.cpu = cpu
         self.buf = b""
         self.lock = threading.Lock()
         self.proc = None
@@ -65,7 +67,7 @@ class VM:
         sockpath = os.path.join(work, f".serial-{os.getpid()}-{id(self)}.sock")
         if os.path.exists(sockpath):
             os.unlink(sockpath)
-        args = [f"qemu-system-{self.arch}", "-accel", self.accel, "-cpu", "max" if self.accel == "tcg" else "host",
+        args = [f"qemu-system-{self.arch}", "-accel", self.accel, "-cpu", self.cpu or ("max" if self.accel == "tcg" else "host"),
                 "-smp", "4", "-m", str(self.memory), "-display", "none", "-monitor", "none"]
         if self.arch == "aarch64":
             # Secure Boot on aarch64 needs no SMM: the variable store is
