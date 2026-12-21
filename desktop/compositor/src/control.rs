@@ -75,6 +75,8 @@ enum Request {
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
+    /// The pointer moved to (x, y), no button changed.
+    TestMotion { x: f64, y: f64 },
     /// A button (default the left, 0x110) pressed or released at (x, y).
     TestButton { x: f64, y: f64, state: String, button: Option<u32> },
     /// A key pressed and released, or only pressed or released (`state`).
@@ -415,7 +417,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
-        Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+        Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
             | Request::TestRadius { .. }
             | Request::Bench { .. }
@@ -457,6 +459,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.pointer_to(clamp(to_x, to_y), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestMotion { x, y } => {
+            let out = state.output_rect();
+            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            state.pointer_to(pos, smithay::backend::input::InputTime::now());
             json!({"ok": true})
         }
         Request::TestKey { code, state: which } => {

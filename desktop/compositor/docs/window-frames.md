@@ -508,8 +508,18 @@ geometry, or what was granted before the person took the window out).
   map with a configure out, and sends a configure only when the size or states it carries change;
   a saved rectangle is brought onto the usable area when it is consumed as well as when written. A
   change of decoration leaves a window in another mode to the mode.
-- *Before the initial configure*, requests fold into it: the one exception to "each request is
+- *Before the initial configure*, requests fold into it: the first exception to "each request is
   answered with a configure".
+- *At most 64 configures outstanding* for a toplevel (`mode::OUTSTANDING_MAX`): Smithay keeps every
+  configure sent until it is acknowledged, so a client that reads and never acknowledges would
+  grow that list without end. While 64 are outstanding no further configure is sent to it, whoever
+  causes it (our resize and refit, its own requests, the focus, the decoration); the latest state
+  it is owed is kept (one owed configure, not a queue) and goes out at its next acknowledgement.
+  No protocol error: a client that never acknowledges stops receiving configures, the memory is
+  bounded, and a buggy but harmless app is not ended by us. The compositor's own record (the
+  mode, a take-out, a refit, the drawing) never waits on this; only the message to the client
+  does. This is the second exception to "each request is answered": answered late, with the
+  latest state.
 - *Plain faults:* sums on output and usable rectangles in `mode.rs` are made wide and clamped
   without panicking on an empty area; the take-out's proportion is held in 0 to 1 over what was
   shown and the result kept on the usable area with its bar reachable; the default pointer over a

@@ -2798,7 +2798,9 @@ def modes(renderer, target, work):
             if m0.get("mode") == "fullscreen":
                 rows = pic()
                 placed = placed and p0[:2] == (0, 0) and close(pixel(rows, 5, 5), (0, 0, 0)) and close(pixel(rows, 300, 250), C)
-            check(m1 == m0 and m0.get("mode") and placed,
+            # (Configures outstanding are the client's timing, not the mode.)
+            same = {k: v for k, v in m0.items() if k != "outstanding"} == {k: v for k, v in m1.items() if k != "outstanding"}
+            check(same and m0.get("mode") and placed,
                   f"{name}: {' then '.join(steps)}, then acknowledged and committed five times (two of other sizes): "
                   f"mode, saved and place unchanged (a fullscreen one's smaller buffer drawn centered): {m0.get('mode')} -> {m1.get('mode')}, at {p0[:2]} -> {p1[:2]} (R13)")
             close_all()
@@ -3101,6 +3103,57 @@ def modes(renderer, target, work):
         bar = pixel(pic(), x + 154, y - 16)
         check(close(over, (0, 0xff, 0xff)) and not close(bar, (0, 0xff, 0xff)),
               f"{name}: the client's cursor over its window, the default one over its frame: {over}, {bar} (D: S11, C15)")
+        close_all()
+
+        # E: a client that reads and never acknowledges has at most 64
+        # configures outstanding, whoever causes them; after one
+        # acknowledgement it gets exactly one, with the latest state; and the
+        # compositor's own record never waits.
+        out = lambda i: md(i).get("outstanding")
+        pr, i = new()
+        pr("noack on")
+        x, y = place(i)[:2]
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_button", "x": x + 300 - 3, "y": y + 100, "state": "press"})
+        for k in range(1, 201):
+            ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + k, "y": y + 100})
+        ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + 150, "y": y + 100})
+        n = out(i)
+        ctl_ask({"cmd": "test_button", "x": x + 300 - 3 + 150, "y": y + 100, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        n2 = out(i)
+        a = pr("ack-last")
+        s = pr("states")
+        check(n == 64 and n2 == 64 and a == "configures 1" and s == "states max 0 full 0 size 450 200",
+              f"{name}: a person's resize of 200 motions on a client that never acknowledges: 64 outstanding, then one configure with the latest size: "
+              f"{n}, {n2}, {a}, {s} (E: S10)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        pr("noack on")
+        r = pr("toggle-maximize 201")
+        n = out(i)
+        m = md(i).get("mode")
+        a = pr("ack-last")
+        s = pr("states")
+        check(n == 64 and m == "maximized" and a == "configures 1" and s.startswith("states max 1 full 0"),
+              f"{name}: 201 maximize and unmaximize requests, never acknowledged: 64 outstanding, the mode followed at once, one configure with the latest state after an ack: "
+              f"{r}, {n}, {m}, {a}, {s} (E: S10)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        pr("noack on")
+        pr("toggle-maximize 100")
+        n = out(i)
+        mod_drag(400, 300, 60, 50)
+        g = place(i)
+        check(n == 64 and md(i).get("mode") == "normal" and g[:2] != (0, 0) and out(i) == 64,
+              f"{name}: a take-out while 64 configures are outstanding moves the window at once: {n}, {md(i)}, {g} (E)")
+        pr("noack off")
         close_all()
 
         # --- Sizes near the limits.

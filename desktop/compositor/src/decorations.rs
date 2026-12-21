@@ -236,7 +236,7 @@ impl Comp {
         tl.with_pending_state(|s| s.decoration_mode = Some(mode));
         self.decoration_changed(&tl);
         if tl.is_initial_configure_sent() {
-            tl.send_pending_configure();
+            crate::mode::configure(&tl, true);
         }
     }
 

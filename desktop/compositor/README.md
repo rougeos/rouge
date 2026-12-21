@@ -691,7 +691,10 @@ reply each and one log line; a fullscreen window at the output's origin, its sma
 by an offset that hits agree with; a decoration change on it; a take-out from a far corner of the
 backdrop staying on the output; the default pointer over a frame; the usable area shrinking under a
 maximized window waiting to map, moving without changing size, and shrinking under a saved place;
-and an empty usable area.
+and an empty usable area. Then configures outstanding: a client that reads and never acknowledges,
+resized by 200 motions or sending 201 maximize and unmaximize requests, has 64 outstanding and,
+after one acknowledgement, gets exactly one configure with the latest state; a take-out during
+such a storm moves the window at once.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

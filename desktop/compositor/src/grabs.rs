@@ -197,7 +197,7 @@ impl ResizeGrab {
         let tl = window.toplevel().unwrap();
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Resizing { edges, initial });
         tl.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
-        tl.send_pending_configure();
+        crate::mode::configure(tl, true);
         ResizeGrab { start_data, window, edges, initial, last_size: initial.size }
     }
 }
@@ -241,7 +241,7 @@ impl PointerGrab<Comp> for ResizeGrab {
             s.states.set(xdg_toplevel::State::Resizing);
             s.size = Some(self.last_size);
         });
-        tl.send_pending_configure();
+        crate::mode::configure(tl, true);
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
@@ -269,7 +269,7 @@ impl PointerGrab<Comp> for ResizeGrab {
             s.states.unset(xdg_toplevel::State::Resizing);
             s.size = Some(self.last_size);
         });
-        let serial = tl.send_pending_configure();
+        let serial = crate::mode::configure(tl, true);
         let (edges, initial) = (self.edges, self.initial);
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::LastCommit { edges, initial, serial });
     }

@@ -54,7 +54,10 @@ use smithay::{
         wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Point, Rectangle, Size},
-    wayland::shell::xdg::ToplevelSurface,
+    wayland::{
+        compositor::with_states,
+        shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
+    },
 };
 
 use crate::state::{ClientState, Comp};
@@ -159,6 +162,7 @@ pub fn effective(w: &Window, raw: Rectangle<i32, Logical>) -> Rectangle<i32, Log
 /// What the `windows` report says of a window's mode.
 pub fn report(w: &Window) -> serde_json::Value {
     let taken_out = w.toplevel().is_some_and(|t| client_mark(t.wl_surface()));
+    let outstanding = w.toplevel().map_or(0, outstanding);
     with(w, |m| {
         serde_json::json!({
             "mode": m.mode.name(),
@@ -166,8 +170,62 @@ pub fn report(w: &Window) -> serde_json::Value {
             "saved": m.saved.map(|r| [r.loc.x, r.loc.y, r.size.w, r.size.h]),
             "crop": m.crop.map(|s| [s.w, s.h]),
             "taken_out": taken_out,
+            "outstanding": outstanding,
         })
     })
+}
+
+/// How many configures a toplevel has been sent and not acknowledged.
+fn outstanding(tl: &ToplevelSurface) -> usize {
+    with_states(tl.wl_surface(), |s| {
+        s.data_map.get::<XdgToplevelSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
+    })
+}
+
+/// The most configures a toplevel may have sent and not acknowledged.
+/// Smithay keeps each one until it is acknowledged (`pending_configures`,
+/// src/wayland/shell/xdg/mod.rs at the pin: pushed at every send, trimmed
+/// only at an acknowledgement), so a client that reads and never
+/// acknowledges would make that list grow without end.
+pub const OUTSTANDING_MAX: usize = 64;
+
+/// A configure held back (the toplevel had `OUTSTANDING_MAX` outstanding):
+/// owed at its next acknowledgement, with the latest state.
+#[derive(Default)]
+struct ConfigureOwed(std::cell::Cell<bool>);
+
+fn owed(tl: &ToplevelSurface, f: impl FnOnce(&std::cell::Cell<bool>) -> bool) -> bool {
+    with_states(tl.wl_surface(), |s| {
+        s.data_map.insert_if_missing(ConfigureOwed::default);
+        f(&s.data_map.get::<ConfigureOwed>().unwrap().0)
+    })
+}
+
+/// The one way a configure goes to a toplevel after its initial one,
+/// whoever causes it (a request, the mode, a resize, the focus, the
+/// decoration): sent now (`changed_only`: only if its pending state
+/// changed, as `send_pending_configure`), or, while `OUTSTANDING_MAX` are
+/// outstanding, held: one owed configure, not a queue, sent at the next
+/// acknowledgement with the state as it is then. The compositor's own
+/// record (mode, place, drawing) never waits on this.
+pub fn configure(tl: &ToplevelSurface, changed_only: bool) -> Option<smithay::utils::Serial> {
+    if outstanding(tl) >= OUTSTANDING_MAX {
+        if !changed_only || tl.has_pending_changes() {
+            owed(tl, |o| {
+                o.set(true);
+                true
+            });
+        }
+        return None;
+    }
+    if changed_only { tl.send_pending_configure() } else { Some(tl.send_configure()) }
+}
+
+/// A toplevel acknowledged a configure: one held back goes now.
+pub fn configure_acked(tl: &ToplevelSurface) {
+    if owed(tl, |o| o.replace(false)) {
+        configure(tl, false);
+    }
 }
 
 /// `v` brought into `[lo, hi]`, `hi` raised to `lo` when it is below (an
@@ -421,7 +479,7 @@ impl Comp {
                 self.schedule_redraw();
             }
             if tl.is_initial_configure_sent() {
-                tl.send_pending_configure();
+                configure(&tl, true);
             }
         }
     }
@@ -550,7 +608,7 @@ impl Comp {
     /// redrawn.
     fn mode_reply(&self, tl: &ToplevelSurface) {
         if tl.is_initial_configure_sent() {
-            tl.send_configure();
+            configure(tl, false);
         }
     }
 
@@ -591,7 +649,7 @@ impl Comp {
             self.space.relocate_element(w, at);
         }
         if tl.is_initial_configure_sent() {
-            tl.send_configure();
+            configure(tl, false);
         }
         self.schedule_redraw();
     }

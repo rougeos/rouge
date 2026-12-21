@@ -531,7 +531,7 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         kb.set_focus(self, Some(surface), serial);
         for w in self.space.elements() {
-            w.toplevel().unwrap().send_pending_configure();
+            crate::mode::configure(w.toplevel().unwrap(), true);
         }
         self.schedule_redraw();
     }
@@ -1212,6 +1212,17 @@ impl DmabufHandler for Comp {
 // Shells
 
 impl XdgShellHandler for Comp {
+    /// A configure held back while too many were outstanding goes at the
+    /// next acknowledgement (mode.rs, `configure`).
+    fn ack_configure(&mut self, surface: WlSurface, configure: smithay::wayland::shell::xdg::Configure) {
+        if let smithay::wayland::shell::xdg::Configure::Toplevel(_) = configure
+            && let Some(w) = self.window_for_surface(&surface)
+            && let Some(tl) = w.toplevel()
+        {
+            crate::mode::configure_acked(tl);
+        }
+    }
+
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell_state
     }
@@ -1401,7 +1412,7 @@ impl XdgDecorationHandler for Comp {
             toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ServerSide));
             self.decoration_changed(&toplevel);
             if toplevel.is_initial_configure_sent() {
-                toplevel.send_configure();
+                crate::mode::configure(&toplevel, false);
             }
             return;
         }
@@ -1418,7 +1429,7 @@ impl XdgDecorationHandler for Comp {
         });
         self.decoration_changed(&toplevel);
         if toplevel.is_initial_configure_sent() {
-            toplevel.send_configure();
+            crate::mode::configure(&toplevel, false);
         }
     }
 
@@ -1431,7 +1442,7 @@ impl XdgDecorationHandler for Comp {
         toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
         self.decoration_changed(&toplevel);
         if toplevel.is_initial_configure_sent() {
-            toplevel.send_pending_configure();
+            crate::mode::configure(&toplevel, true);
         }
     }
 }

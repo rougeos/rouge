@@ -26,6 +26,8 @@
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
+//!   ack-last                                     acknowledge the last configure once: the configures that follow
+//!   toggle-maximize N                            N requests, maximize and unmaximize in turn, then the configures that came
 //!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
 //!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
 //!   retoplevel                                   a new xdg_toplevel on the same surface, mapped
@@ -143,6 +145,8 @@ struct State {
     buttons: u32,
     /// Do not acknowledge configures (`noack on`).
     noack: bool,
+    /// The last configure's surface and serial (for `ack-last`).
+    last_configure: Option<(XdgSurface, u32)>,
     /// The last toplevel configure's maximized and fullscreen states.
     last_states: (bool, bool),
     /// A cursor of our own (`cursor`), set at each pointer enter.
@@ -354,6 +358,30 @@ fn main() {
                 wn.surface.commit();
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["ack-last"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let before = cx.state.configures;
+                if let Some((s, serial)) = cx.state.last_configure.clone() {
+                    s.ack_configure(serial);
+                }
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
+            }
+            ["toggle-maximize", n] => {
+                let before = cx.state.configures;
+                let wn = win.as_ref().unwrap();
+                for i in 0..n.parse::<u32>().unwrap() {
+                    if i % 2 == 0 {
+                        wn.toplevel.set_maximized();
+                    } else {
+                        wn.toplevel.unset_maximized();
+                    }
+                }
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
             }
             ["noack", on] => {
                 cx.state.noack = *on == "on";
@@ -944,6 +972,7 @@ impl Dispatch<XdgSurface, ()> for State {
             if !st.noack {
                 s.ack_configure(serial);
             }
+            st.last_configure = Some((s.clone(), serial));
             // Which surface: the popup's configure is told by its own event
             // first (xdg_popup.configure), so count only when it was not.
             if st.popup_configured_pending() {
