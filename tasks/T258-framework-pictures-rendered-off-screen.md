@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:04Z
+updated: 2026-12-21T05:31Z
 ---
 
 ## Goal
@@ -176,3 +176,4 @@ Nothing of the renderer or of the protocol in what the app writes.
   - the patches README keeps both notes;
   - behaviour parts and shard 2 keep shape plus main's animated-number and dialogs (shards.py check: 26 parts in 2 shards).
   - Pushed; reading the run.
+- 2026-12-21T05:31Z Shape: run 50732326188 on the first merge (59c6fdd1) passed every job, arm64, x86_64 and the macOS compile. Merged origin/main again for the fullscreen work (54089050): main's pin kept, behaviour lists keep shape plus main's motion-set (shards.py check: 27 parts in 2 shards). Pushed; reading the run.
