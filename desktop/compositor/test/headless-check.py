@@ -4940,25 +4940,28 @@ def scale_follow_review(renderer, target, work):
     finally:
         finish(comp, log, probes)
 
-    # 5: a fullscreen window smaller than a 1366x768 screen at 1.25,
-    # centered 101 points down: its black backdrop covers the screen to its
-    # last row and column.
-    size = (1366, 768)
-    comp, ctl, cenv, log = comp_at(size, ("--scale", "1.25"))
-    probes = []
-    try:
-        pr, w = open_probe(ctl, cenv, probes, "toplevel 400 300 3355aa fullscreen")
-        q(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
-        after(ctl, lambda: pr("buffer 400 412"))
-        w = next((x for x in windows(ctl) if w and x["id"] == w["id"]), None)
-        rows = settle(ctl)
-        edges = [(x, y) for (x, y) in [(5, 767), (680, 767), (1360, 767), (1365, 5), (1365, 400), (1365, 767)]
-                 if rows is None or pixel(rows, x, y)[:3] != (0, 0, 0)]
-        top = next((y for y in range(768) if rows and pixel(rows, 683, y)[:3] == (0x33, 0x55, 0xaa)), None)
-        check(rows is not None and not edges and top == 126,
-              f"{name}: a fullscreen window of 400x412 points at 1.25 on 1366x768, centered (its first row {top}, want 126: 101 points down): its backdrop black to the last row and column; not black at {edges} (T352 review 5)")
-    finally:
-        finish(comp, log, probes)
+    # 5: a fullscreen window smaller than its screen, centered: its black
+    # backdrop covers the screen to its last row and column. On 1366x768
+    # at 1.25, 101 points down (400x412 points); on 1440x900 at 1.75, 103
+    # points down (400x308): the second reading's two cases.
+    for size, scale, (bw, bh), down in (((1366, 768), 1.25, (400, 412), 101), ((1440, 900), 1.75, (400, 308), 103)):
+        comp, ctl, cenv, log = comp_at(size, ("--scale", str(scale)))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 400 300 3355aa fullscreen")
+            q(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+            after(ctl, lambda: pr(f"buffer {bw} {bh}"))
+            out = (q(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0]
+            rows = settle(ctl)
+            W, H = size
+            edges = [(x, y) for (x, y) in [(5, H - 1), (W // 2, H - 1), (W - 6, H - 1), (W - 1, 5), (W - 1, H // 2), (W - 1, H - 1)]
+                     if rows is None or pixel(rows, x, y)[:3] != (0, 0, 0)]
+            top = next((y for y in range(H) if rows and pixel(rows, W // 2, y)[2] >= 0x90), None)
+            want = int(down * scale + 0.5)
+            check(rows is not None and not edges and top in (want, want + 1),
+                  f"{name}: a fullscreen window of {bw}x{bh} points at {scale} on {W}x{H} ({out.get('logical')} points), centered {down} points down (its first row {top}, want {want}): its backdrop black to the last row and column; not black at {edges} (T352 review 5)")
+        finally:
+            finish(comp, log, probes)
 
     # 6: a popup placed on its window's right edge meets the content there,
     # neither a gap nor an overlap, wherever the window sits, at 1.25 and
