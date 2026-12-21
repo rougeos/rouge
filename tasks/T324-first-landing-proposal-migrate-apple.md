@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T10:27Z
+updated: 2026-12-21T10:31Z
 ---
 
 ## Goal
@@ -45,3 +45,8 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - Contrast with our own Rouge patches atop aurora-silicon/linux 647e0475e2eb: 45-59 files, 0.97-0.99 MiB total uncompressed (966.7 KiB active Rev 6g stack; 1,011.9 KiB including 14 pre-unified files).
   - Stopping before writing kernel.bst and sending these exact numbers to os-coordinator so they can put the aurora-silicon/linux upstream input vs 55-74 MB vendored-diff question to the owner.
   - License provenance (condition 4): audited every candidate file outside hardware/apple/kernel/ (rouge-sep, rouge-fprintd, rouge-audio/phase1, rouge-audio-dsp, rouge-hil). 100% of files being relicensed from MIT OR GPL-2.0-only to strict MIT are our project's own original work from scratch (zero third-party copyright notices, zero files taken from GPL or third-party sources).
+- 2026-12-21T10:31Z Owner approved dedicated rougeos/linux-apple fork of aurora-silicon/linux (rebased periodically as a tracked mac board task):
+  - Kernel lives in public GPL-2.0 fork rougeos/linux-apple with our ~1 MiB of Rouge patches as clean commits on top of aurora-silicon/linux.
+  - rougeos/rouge stays 100% pure MIT (no hardware/apple/kernel/ GPL folder needed).
+  - os/elements/variants/apple/kernel.bst pins github:rougeos/linux-apple.git by immutable commit ref.
+  - Preparing local rougeos/linux-apple commits first for os-coordinator pre-push reading before creating/pushing the GitHub fork.
