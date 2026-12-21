@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:34Z
+updated: 2026-12-21T10:04Z
 ---
 
 ## Goal
@@ -173,3 +173,8 @@ Lean: 1
   - Checks first (d614b650), a new step `first_click` with a probe that logs the order of its press, release, keyboard enter and leave, and activated changes. On main 3 of them fail: the press arrives after kenter and active, the window is raised while the press is held, and a drag out of an inactive window raises it. Two pass on main and are kept as guards: a popup grab and a move with the first press's serial raise at once.
   - The change in button_input, grab, move_request, resize_request and dnd_requested: all of the step passes on pixman, clippy clean. Full suites on both renderers running.
 - 2026-12-21T09:34Z C1's change committed (ffed46a2); both full suites passed on it before the merge (pixman and GLES, 0 failed). Merged main with T303 (conflicts in the new fields and the list of steps, both kept); clippy and unit tests clean on the merged tree, full suites running again.
+- 2026-12-21T09:48Z Pushed kit/t275-c1 at 2863b332 (checks d614b650, change ffed46a2, merge of main with T303). Desktop run 50773497790.
+  - On the merged tree locally: pixman 0 failed; GLES 0 failed but for two frame-time checks (window_frames, server_frames: p95 17 and 21 ms against 16.7). Two reruns of those steps were worse (25 to 187 ms) while the Mac's load average was 44 from other agents' builds and VMs. Before the merge the same steps gave 4.9 and 5.4 ms, and T303's own GLES run gave 4.5 and 5.8 ms. So I read them as load, not as the change, and leave the timing to the workflow run.
+- 2026-12-21T10:04Z Desktop run 50773497790 on 2863b332 passed: 897 checks, 0 failed, on pixman and GLES. The GLES frame times were 5.9 and 7.4 ms at p95, so the local failures were load. One timing was UNJUDGED (loaded runner), which is not a pass. All of the first_click checks passed on both renderers.
+  - Ready for the coordinator to read and land. Not done in C1: C2 (close and minimize behind), C4 (Command), and the checks with one GTK app and one Chromium-based app in an image, which section 11 lists after C1.
+- 2026-12-21T10:04Z C1 landed on main, bac858f4 (branch head 2863b332; desktop run 50773497790 success, 897 checks on both renderers; the coordinator read the change in state.rs). The compositor now delivers the press on an inactive window to its app before activating it: at the release the window comes forward; at once for a menu, a move or a resize; not for a drag. Next: the framework's part (a text field and a destructive button read 'the window was inactive at this press' and only bring the window forward), then C2, C4 and the check with a GTK and a Chromium-based app on the image.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:27Z
+updated: 2026-12-21T10:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -249,3 +249,40 @@ Lean: 1
   - Nothing of T270 touches the machine area, and the same job passed in run 50748802913 an hour earlier. I read it as runner load.
   - Started a re-run of the failed jobs (attempt 2). Waiting until about 10:15Z.
 - 2026-12-21T09:27Z Coordinator: D3's failure was its own limit (2 s), raised on main at 7097a701; run 50761201774 is taken as read for T270. I have stopped waiting for the re-run (attempt 2, left to finish), merge nothing and start no run. Round three is with the coordinator for reading and merging; head of base/bootc-sync: 4cc1ea05.
+- 2026-12-21T09:40Z Coordinator: round three read by both outside readers (started from an empty folder, the project's name replaced; first lines read: that folder as working directory, no instructions file loaded). Both still find faults of weight, so the rule announced for this round applies: the patch merges alone, the cleaner leaves the branch.
+  - Both, independently, as their first finding: a transient write-back error after an exchange is consumed by the failing command; a later command or the cleaner then syncs successfully and its removal frees what the disk still names. Not covered by the patch and wrongly described in its header. It needs a write error on the EFI partition at that moment and a second command in the same start; main today has that exposure and more
+  - In the patch, small: an exists() guard that can skip the sync before a removal; no sync after one removal; error paths that skip the final sync; descriptors opened after the writes in three places; two overclaims in the header
+  - In the cleaner: it can run again during uptime; it holds the repository lock across the automount; a hung mount leaves the unit failed; an entry naming a file in the staged folder passes its check; unit ordering at shutdown
+  - Ruling: the cleaner is parked on base/staged-cleaner and becomes a step of T265's update command (run before staging, not a unit at start, which removes five of those findings by construction); the patch gets one bounded round of the readers' own smallest fixes and a header that says only what is true; the marker for a failed exchange is placed in T265 (our command refuses a second try after a failed one until a restart). Then one run, my read, merge, with no further outside round
+- 2026-12-21T09:44Z Round four (the bounded one) started; both readers' outputs read.
+  - A, step one: the cleaner parked, whole and as it is, on base/staged-cleaner at 4cc1ea05 (pushed). No workflow runs on that branch: base.yml's push trigger names main and base/bootc-sync only, and updates.yml runs only when called or by hand.
+  - B1 to B4 written in the bootc source; the header (B5) next, then the build, the checks seen to fail first, and the removal of the cleaner from base/bootc-sync.
+- 2026-12-21T09:51Z A done (in the worktree, not yet committed):
+  - the cleaner removed from base/bootc-sync: program, unit, its 32 unit tests and their line in base.yml, its lines in bootc-config.bst, P-clean and its helpers (the cleaner's log, the mount timing, the ordering-cycle count of P), the docs that described it. The ordering-cycle check of the integrity suite stays.
+  - P-a now stands without the cleaner: after each cut the machine runs the image it ran (the update not applied), bootc status works, the partition's check finds nothing, and the staged entries left on the partition are whole (read directly, sizes); after the last cut, the next bootc switch works and stages whole entries in their place. The second cut's switch already goes through bootc's own removal of the leftover folder.
+  - the doc says what a person meets after a cut just after staging until T265: the update not applied, and the next update removes what was left; for an empty staged entry, the exact message and the one command that clears it (rm -rf /boot/loader/entries.staged, seen to work after each of 10 cuts in run 50719866113).
+  - logged on T265: what the cleaner proves, the eight open findings, and both readers' sequence for the marker.
+- 2026-12-21T10:00Z B1 to B3, the checks seen to fail first (block traces in an aarch64 VM, a new case of the trial harness, bootc with patch v4 bound over the image's; no cut):
+  - B2/B3 reach bootc's removal of a staged folder in rm_staged_type1_ent the way a cut does: an update staged, its marker in /run removed (a cut loses /run), then a switch to the same image, whose stream is still in the repository.
+  - v4, that removal whole: 'syncfs, flush, unlinkat x3, then writes with no sync of bootc's before its next steps'.
+  - v4, that removal failing part way (a tmpfs mounted inside the folder, so its last rmdir gets EBUSY after the entries are unlinked): the trace ends 'syncfs, writes, fsync, flush, unlinkat x4' and bootc exits with 'Removing staged bootloader entry: Device or resource busy': nothing put on the disk after the removal.
+  - v4, the removal in write_type1_entries failing the same way (switch to an image not pulled): ends 'syncfs, writes, fsync, flush, unlinkat x3', exit with 'Removing loader/entries.staged: Device or resource busy'; no sync after.
+  - B1 (the exists() guard) cannot be shown failing without a fault in stat or a second process racing it; not tried.
+  - Same B3 change added to the two other removals of a found staged folder (write_type1_entries and rollback): sync after, also on a failure, first error returned.
+  - v5 build running (bst, aarch64); the same traces with it next.
+- 2026-12-21T10:08Z B4 and B5 written (patch 0002 v5; compiled once for aarch64 with bst, 18 min, before the last two syncs were added; the final form is building):
+  - B4: the descriptor is now opened before the first change in write_type1_entries, delete_type1_conf_file and around the finalize's garbage collection, and kept to the sync after; the finalize's add-ons step opens loader/, their parent, not the partition's root (the second reader's 7b, one line).
+  - B3 also covers the garbage collection at the finalize and the add-ons' removal: the sync runs, then the first error is returned.
+  - A sync before the removal of staged add-ons at rollback and at delete, as for the staged entries.
+  - B5, the header: a write error that clears is listed as not covered, with the sequence and T265 as where it is handled; the claim that a later command's sync narrows it is gone; 'a cut inside a sync leaves the step before it' became 'a sync that returned has put the step before it on the disk, on a drive that honours flushes'.
+  - The second reader's 7a, read in Linux v7.3.8 within the ten minutes, not measured: the short directory entries an exchange rewrites are plain block-device buffers (__fat_write_inode), so an error on them is recorded on the device's mapping, not on the file system's s_wb_err, and is reported once, by sync_blockdev's check, to the first sync of the device, possibly another process's. Errors on the FAT and on folder slots do reach s_wb_err. The header and esp_fd's comment say this.
+- 2026-12-21T10:23Z B1 to B3 with v5, the same traces (bootc v5 bound over the image's, aarch64 VM):
+  - B2, rm_staged_type1_ent whole: 'unlinkat x3, syncfs, its writes to the FAT and the partition, fsync, flush' right after the removal (v4: no syncfs there).
+  - B3, rm_staged_type1_ent failing part way after two entries were unlinked: the trace ends 'unlinkat x3, syncfs, writes, fsync, flush', then bootc exits with 'Removing staged bootloader entry: Device or resource busy' (v4: exit right after the unlinks).
+  - B3, write_type1_entries: the removal failed at once this time (the mount point came first in the folder; nothing unlinked), and a sync followed before the exit (v4: none). So the code path is shown, a part-way failure there is not.
+  - Traces and logs kept under the build folder (esp-pieces/r4).
+  - Pushed to base/bootc-sync, three commits on 4cc1ea05:
+  - fc3f4d4d the cleaner leaves the branch, P-a without it, the doc
+  - f36451b6 patch 0002 v5
+  - e15757e0 merge of origin/main (one conflict, base.yml's push trigger: main's paths kept, with the branch line of 9fe80ca2)
+  - Run 50779423441 started about 10:23Z. Waiting until 11:28Z (65 minutes), then one question to the coordinator.

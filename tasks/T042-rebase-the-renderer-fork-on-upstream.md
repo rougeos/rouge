@@ -1,11 +1,11 @@
 ---
 id: T042
 title: Rebase the renderer fork on upstream (first weekly rebase)
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:37Z
+updated: 2026-12-21T10:38Z
 ---
 
 ## Goal
@@ -29,3 +29,27 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 
 - 2026-12-17T22:37Z coordinator: for the rebase: the fork's vendored accessibility crates (the three adapters and, since 2026-12-17, the consumer) are carried as published, which is without licence files;
   - add AccessKit's licence texts (MIT OR Apache-2.0) to them in the fork.
+- 2026-12-21T10:23Z Owner, 2026-12-21, asked whether 'I'd rather not depend on other repos for our build' (said about the Mac kernel, D193) also means bringing the renderer's source into this repository: 'No that's still good for now.' The renderer stays a fork of our own, pinned by commit, with our changes as commits on it (D67).
+- 2026-12-21T10:24Z Started 2026-12-21, on the owner's question ('Have we pulled new changes from rune by the way? Their repo moves fast.'). Measured: our fork's base is an upstream commit of 2026-12-14; upstream's head is 2,561 commits past it today. Nothing has been pulled since the fork was made: the first weekly rebase was left queued behind renderer changes in flight, which is the coordinator's miss.
+  - The owner, the same minute: 'We need to make sure we have a strong anti-regression test suite for our changes by the way, as they may break some of them as they make changes.'
+  - So the rebase has a second part: for each patch we carry, the check of ours that fails when the patch's behavior is gone, in a table beside the patch notes; a patch with no such check gets one before the rebase is trusted.
+- 2026-12-21T10:24Z started
+- 2026-12-21T10:25Z Fork cloned. Upstream head at the start of the rebase: 3df7625150d05d5b8a1f9b7b5abf056893e9d7f5 (2026-12-21, 2,563 commits past our base 2276b3de).
+  - Our fork's patched (3c837460) carries 42 commits on the base.
+  - Part 1 first: the table of which check of ours proves each patch.
+- 2026-12-21T10:26Z Owner, 2026-12-21: 'Let's also be critical of what they've changed. If it goes in directions that conflict with the project, we might decide to fork at some point.'
+  - So each rebase carries a third part: a reading of where upstream went since our base, judged against this project's needs, with a plain verdict (follow, follow with care, or the case for a hard fork and what it would cost). It becomes a step of the rebase in the patches' README, so that every weekly rebase does it.
+- 2026-12-21T10:27Z Owner, 2026-12-21: 'You can bring the results in a blocked task so that it's in my inbox.' So when the reading of upstream's direction is done, the coordinator puts it in the owner's inbox as a question on a task (the verdict, the evidence in short lines, and the choices: follow, follow with care, or look at a hard fork), whatever the verdict is.
+- 2026-12-21T10:31Z First reading of the rebase's size (git merge-tree, our 42 commits replayed in order, nothing pushed):
+  - Upstream head 3df76251: 7 commits apply cleanly, 36 conflict, about 205 conflict blocks.
+  - Upstream split its main crate into many (rune-el, rune-runtime, rune-runtime-paint, rune-host, rune-cpu-boot, rune-render-core and -fx; 2026-12-17 and 18), removed every vendored crate (wgpu, winit, naga, parley, accesskit: replaced by its own rune-gpu, rune-window, rune-a11y and others) and dropped rune-render, which kit depends on by name.
+  - Intermediate points do not shrink the work: 129 commits past our base (before the move to rune-gpu) 15 conflict (99 blocks); end of 2026-12-16 (484 commits) 25 conflict (168 blocks); from 2026-12-17 on 35 to 36 (about 205).
+  - Part 1 (the table of checks) goes on first; the rebase plan goes to the coordinator.
+- 2026-12-21T10:31Z Early numbers from the rebase agent (2026-12-21T10:31Z), before any decision: replaying our 42 fork commits on upstream's head, 7 apply cleanly and 36 conflict (about 205 conflict blocks).
+  - Upstream reworked its structure on 12-17 and 12-18: its main crate split into about ten; all the vendored crates removed in favor of its own (GPU, windowing, accessibility); the render crate our Cargo file names removed.
+  - Rebasing onto an earlier point does not shrink it much: 129 commits past our base, 15 patches conflict; at the end of 12-16, 25; from 12-17 on, 35 to 36.
+  - So this is a port of each patch onto a reworked interface, not a replay. The agent finishes the regression table first, then brings a plan patch by patch; the reading of upstream's direction runs alongside.
+- 2026-12-21T10:38Z Part 1 method (the coordinator agreed, with four conditions): throwaway branches kit/t042-probe-*, never merged, change only kit/tests/ci/suite.sh's build stage and kit/t042-probe/.
+  - Each builds kit against the pinned fork checkout with a batch of patches reverted (git revert) or neutralized, or with kit's call of a patch's option removed, patched in through an uncommitted .cargo/config.toml; then reads which checks fail.
+  - A probe never uploads a renderer another branch can use: the build job uploads only when it found no artifact, and renderer.sh find takes artifacts of main or the run's own branch only.
+  - Probe B pushed (209ea975, [skip ci]); its build is being checked on the remote machine before a workflow run. It takes away: fork 65f15ce8, ecae9f02, 4ea55727, 7d2a0b9a + 2743f23a (reverted), 3c837460's travel rule (edited back); kit's selection_one_shape, caret cycle, keep_end_in_view, LayerOnly, reveal fade, premultiplied surfaces.

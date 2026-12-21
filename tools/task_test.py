@@ -938,6 +938,26 @@ class TaskToolTest(unittest.TestCase):
         self.ok("done", tid, "--by", "coordinator")
         self.fails("thread", "owner", tid, "one more thing")
 
+    def test_an_agents_answer_puts_the_task_back_in_the_inbox(self):
+        tid, path = self.new()
+        self.ok("start", tid)
+        self.ok("thread", "iteration", tid, "the fade is earlier")
+        # the owner asks something: out of the inbox
+        self.ok("thread", "owner", tid, "are you waiting for me?")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        # a state does not bring it back: the agent is at work
+        self.ok("thread", "state", tid, "seen")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        # the agent's answer does: it is the owner's turn again
+        self.ok("thread", "say", tid, "for you: it is built and ready")
+        self.assertEqual(dict(self.fields(self.read(path))).get("waiting"), "the owner")
+        self.assertIn(tid, self.ok("list", "--waiting").stdout)
+        # a message that needs no answer does not
+        self.ok("thread", "owner", tid, "looks right, ship it")
+        self.ok("thread", "say", tid, "thank you; checks come next", "--fyi")
+        self.assertNotIn("waiting", dict(self.fields(self.read(path))))
+        self.ok("validate")
+
     def test_a_remark_leaves_an_open_question_in_the_inbox(self):
         tid, path = self.new()
         self.ok("ask", tid, "Which gold?", "--option", "warm", "--option", "cool")

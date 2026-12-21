@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:30Z
+updated: 2026-12-21T10:35Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -69,6 +69,26 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:30Z agent, iteration 9: The background now moves smoothly to the new person's color (0.6 s, eased, the hue going the short way round so it never passes through gray)
   - close the preview and open it again (the scene was rebuilt); the knob 'colorChange' sets its length live (0 to 2 s)
   - waiting for: the color change, the animated time and the cross fade
+- 2026-12-21T09:47Z owner: That's pretty good. We're adding a standard crossfade component, so that we can move the centered controls to that.
+  - Let's add icons to the items in the power dropdown.
+  - I'm not sure that's the right icon for accessibility.
+  - Are the avatars exactly the same height as the bar? Because of the color, they read as bigger. Could we maybe have a little grey circle around them, that switches to accent color when selected? (Show current user too).
+- 2026-12-21T09:47Z agent, state: seen
+- 2026-12-21T09:47Z agent, state: working on it: power menu icons and the accessibility icon first, then the rings around the pictures (with you in the row)
+- 2026-12-21T09:52Z agent, iteration 10: Power menu: Sleep, Restart and Shut Down have icons (a moon, a turning arrow, power); accessibility is now the figure with arms spread, like macOS's (the system's 'accessibility' icon, a wheelchair, is the other choice)
+  - the pictures: everyone is in the row now, you included; each picture is 24 pt inside a 2 pt ring, 32 pt in all like the bar; the ring is gray, the accent around the chosen person
+  - on the crossfade component: noted, the person and field move to it once it exists
+  - your turn: the rings and the icons
+- 2026-12-21T09:53Z owner: That's pretty good!
+  - Are we using standard dropdown components for the power menu? The icon placement looks off.
+- 2026-12-21T09:53Z agent, state: seen
+- 2026-12-21T09:53Z agent, state: looking at the power menu's icons
+- 2026-12-21T09:58Z agent: Yes: the power menu is the library's standard Menu, unchanged (the same component as the File menu in Components / Menu); its icons sit in the menu's icon column, 14 pt, 8 pt before the label. Drawn off screen here it matches the File menu exactly, so what you see may be the Menu itself.
+  - One question: what looks off to you: the icons' size, their height against the text, the space between icon and label, or the space at the menu's left edge? (If it is the Menu itself, the fix goes to the library, through the coordinator.)
+- 2026-12-21T09:59Z agent: your turn: the question just above about the power menu (this note only puts the task back in your inbox; a reply of the agent's did not do that until a fix a minute ago).
+- 2026-12-21T09:59Z agent: your turn: in the power menu, what looks off: the icons' size, their height against the text, the space between icon and label, or the menu's left edge? (It is the library's standard Menu, drawn the same as the File menu.)
+- 2026-12-21T10:35Z agent, iteration 11: The picture and name now use the new standard CrossFade component (300 ms), as you asked; the look should be the same as before
+  - your turn: the power menu question above, and anything else
 
 ## Done when
 
@@ -103,3 +123,11 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The color of the background should transition smoothly when changing profile, and profile picture/text should cross-blurfade.'
   - Done: iteration 6 (1635f44b) the battery 12 pt before, 4 after (8 to the Wi-Fi button); iteration 7 (79b7b7f4) the time is the animated number (changed digits roll up with a blur fade; the live entry's clock moves a minute every 3 s, knob 'clock'); iteration 8 (cfaf017a) the picture and name cross with a blur fade, 300 ms ease out, 'Signed in' under the field the same; iteration 9 (22bd1cbb) the scene eases a change of color over colorLength (0.6 s) in Oklch, a native rebuild (90 s).
   - Owner, 09:25Z: 'What do you mean by "waiting for"? Should I wait?' Answered: no need to wait, it names what is needed next.
+- 2026-12-21T09:52Z Owner, 2026-12-21 09:47Z, in the thread: 'That's pretty good. We're adding a standard crossfade component, so that we can move the centered controls to that.
+  - Let's add icons to the items in the power dropdown.
+  - I'm not sure that's the right icon for accessibility.
+  - Are the avatars exactly the same height as the bar? Because of the color, they read as bigger. Could we maybe have a little grey circle around them, that switches to accent color when selected? (Show current user too).'
+  - Done: iteration 10, 7835dc62 (power menu icons moon / rotateCw / power; accessibility personArmsSpread, was hand) and fc4bd814 (everyone in the row, chosen included; 24 pt picture in a 2 pt ring, 32 pt in all; ring white/35, accent when chosen; otherPeople.tsx renamed barPeople.tsx).
+  - The crossfade component: the person and field move to it once it exists (not built here).
+- 2026-12-21T10:35Z Iteration 11 (68a95cc7): main merged (CrossFade on main, a9c54312, D214); the chosen person crosses with CrossFade (contentKey the person's id, 300 ms) in place of the hand-written keyed fade. 'Signed in' under the field still appears and leaves with its own blur fade.
+  - Owner, 09:53Z, in the thread: 'That's pretty good! Are we using standard dropdown components for the power menu? The icon placement looks off.' Answered: it is the library's Menu, drawn off screen identical to the File menu; asked what looks off.
