@@ -177,6 +177,12 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
+  /** A field inside this element, at any depth, that asks for the focus at start (`autoFocus`)
+   *  does not take it as it appears: for a preview of an app's screen (the canvas's stage).
+   *  A press on the field takes the focus as everywhere. Tab moves it as everywhere. A focus
+   *  the app asks for (`native.focus`) is given as everywhere. A dialog's own focus as it
+   *  opens is given as everywhere. */
+  ignoresAutoFocus?: boolean;
   /** In a window opened without its title bar: the window's own controls (macOS's three
    *  buttons) go here, the first one's start edge at `start` and their vertical center at
    *  `center`, in window points from the window's top and start edge. The element is as wide as
@@ -310,6 +316,7 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
+  /** Takes the keyboard focus as it appears when nothing in the window has it (T353). */
   autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
