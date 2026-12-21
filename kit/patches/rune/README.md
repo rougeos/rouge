@@ -850,6 +850,31 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
   pin-2026-12-21d), where it applied cleanly.
 
+### Clipping: an edge fade's inset and bands, and a fading clamp (proposed)
+
+- **What**: three additions to the soft clip (`El::clip_fade`), and a clamp that fades.
+  (1) `El::clip_inset(l, t, r, b)`: the clip and its fade end that far in from the box's sides,
+  clear between. (2) `El::clip_band([Option<ClipBand>; 4])`: a side's fade and inset apply only
+  to the pieces whose centre lies in a band of the other axis, measured from its start or its
+  end; the others clip hard at the box on that side. The frame's walk opens a band when it
+  enters the element and, when it leaves it, rewrites the clip and fade of the pieces outside
+  the band (`runtime/paint/clip_band.rs`), so nothing is drawn offscreen. (3) A soft clip set on
+  a text leaf clips its own glyphs (`content/clip.rs`). (4) `El::max_lines_fade(n)` and
+  `max_lines_fade_width(n, em)`: a clamp whose last kept line fades over its own end (its start
+  for a right-to-left line) when lines were cut, in place of the ellipsis. The inset and the
+  bands mirror in a right-to-left element (`el/direction.rs`).
+- **Why**: T315, an edge fade on any element (`edge-fade-*`) and a fade for cut-off text
+  (`truncate-fade` with `line-clamp-*`), with a notification's text fading under the controls on
+  its last line as the first use.
+- **Limit**: a band is judged per drawn piece, by its centre. A single piece that straddles the
+  band's edge (a filled box, a picture) fades whole or not at all; a paragraph's lines are pieces
+  each. Shown on purpose by `ef.*.straddle`.
+- **Used by**: `crates/backend-rune/src/edge_fade.rs` and `paint.rs` (`apply_text`).
+- **Tests**: none in the renderer (its test binary is not built). In the framework: `ef.*`
+  (`packages/components/test/edge_fade.py`) and `tf.*.clamp` (`truncate_fade.py`).
+- **Upstream**: ours. The file is `proposed/edge-fade.patch`, against 3c837460, until it is on
+  the fork.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

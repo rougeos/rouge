@@ -109,6 +109,26 @@ const ClampedText = tiwi(Text)`
   truncate-fade
 `;
 
+const EdgeBox = tiwi(Column)`
+  w-40
+  edge-fade-e-6
+`;
+
+const NoteBox = tiwi(Column)`
+  w-40
+  edge-fade-e-6
+  edge-fade-inset-e-10
+  edge-fade-band-e-b-5
+`;
+
+const EdgeBar = tiwi.view`
+  w-80
+  h-5
+  shrink-0
+  bg-black
+  dark:bg-white
+`;
+
 const Stack1 = tiwi(Column)`
   gap-1
 `;
@@ -351,7 +371,9 @@ const Radius: FC<RadiusProps> = props => {
 // Fade truncation (packages/style/README.md, "Fade truncation"; T315): a title cut by its row
 // fades at its end in place of an ellipsis, one that fits does not, a Hebrew one fades at its
 // left; over the page and over a translucent pane, where the fade must show the pane, not a
-// lighter patch. The two-line clamp ends with an ellipsis until the clamp's fade is built.
+// lighter patch. The two-line clamp fades its second line's end in place of the ellipsis. Then the
+// edge fade of any element (packages/style/README.md, "Edge fade"): a bar faded toward its end,
+// and the notification case, three lines of which the last fades out 40 pt before the end.
 const FadeSet: FC = () => (
   <Stack1>
     <FadeBox><FadedText>A title much too long for the box it is in</FadedText></FadeBox>
@@ -359,6 +381,12 @@ const FadeSet: FC = () => (
     <FadeBox><FadedText>כותרת ארוכה מדי בשביל השורה שלה</FadedText></FadeBox>
     <FadeBox><Text $truncate>A title much too long for the box it is in</Text></FadeBox>
     <ClampBox><ClampedText>A title much too long for the box it is in, wrapped onto a second line and cut</ClampedText></ClampBox>
+    <EdgeBox><EdgeBar /></EdgeBox>
+    <NoteBox>
+      <Text>Your build finished.</Text>
+      <Text>All the checks passed on both machines.</Text>
+      <Text>Open it to see what changed in the build</Text>
+    </NoteBox>
   </Stack1>
 );
 

@@ -12,9 +12,11 @@
 //   tf-fits-plain the same title with nothing: the picture tf-fits must equal.
 //   tf-rtl       a Hebrew title too long for its row: cut and faded at its end (the left).
 //   tf-long      tf-cut with truncate-fade-8: a 32 pt fade.
-//   tf-clamp     tf-cut's title wrapped with line-clamp-2 and truncate-fade: an ellipsis on its
-//                second line for now (the fade on a clamped text's last line is T315's second
-//                stage).
+//   tf-clamp     a longer title wrapped with line-clamp-2 and truncate-fade: two lines, the second
+//                fading out at its own end.
+//   tf-clamp-rtl the same in Hebrew: the second line fades at its left.
+//   tf-clamp-fits a title that fits in two lines, with the same classes: drawn as without them
+//                (tf-clamp-fits-plain).
 // Then two lists of 400 such titles, one with the fade (tf-list-fade) and one with the ellipsis
 // (tf-list-plain), for the cost (tests/bench/truncate_fade.py).
 import type { FC } from "react";
@@ -34,6 +36,8 @@ type Ground = "opaque" | "glass";
 const LONG = "A title much too long for its row";
 const SHORT = "Short";
 const HEBREW = "כותרת ארוכה מדי בשביל השורה שלה";
+const CLAMPED = `${LONG}, wrapped onto a second line and then cut short`;
+const CLAMPED_HEBREW = "כותרת ארוכה מדי בשביל השורה שלה, שעוברת לשורה שנייה ואז נחתכת באמצע";
 const ROWS = Array.from({ length: 400 }, (_, i) => `${i + 1}. ${LONG}, and then some more words`);
 
 //
@@ -137,6 +141,12 @@ const Clamped = tiwi.text`
   truncate-fade
 `;
 
+const Wrapped = tiwi.text`
+  text-sm
+  text-primary
+  whitespace-normal
+`;
+
 const List = tiwi.scroll`
   w-[180px]
   h-[600px]
@@ -168,7 +178,10 @@ const Rows: FC<RowsProps> = props => {
       <Row testID={id("tf-fits-plain")}><Plain>{SHORT}</Plain></Row>
       <Row testID={id("tf-rtl")}><Cut testID={id("tf-rtl-text")}>{HEBREW}</Cut></Row>
       <Row testID={id("tf-long")}><Long>{LONG}</Long></Row>
-      <Row testID={id("tf-clamp")}><Clamped>{`${LONG}, wrapped onto a second line and then cut short`}</Clamped></Row>
+      <Row testID={id("tf-clamp")}><Clamped testID={id("tf-clamp-text")}>{CLAMPED}</Clamped></Row>
+      <Row testID={id("tf-clamp-rtl")}><Clamped>{CLAMPED_HEBREW}</Clamped></Row>
+      <Row testID={id("tf-clamp-fits")}><Clamped>{LONG}</Clamped></Row>
+      <Row testID={id("tf-clamp-fits-plain")}><Wrapped>{LONG}</Wrapped></Row>
     </>
   );
 };

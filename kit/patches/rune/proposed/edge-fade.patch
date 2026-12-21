@@ -341,6 +341,19 @@ index 280199987..a886d9eef 100644
          own
      }
  
+diff --git a/crates/rune/src/runtime/paint/build/scaled/walk/node.rs b/crates/rune/src/runtime/paint/build/scaled/walk/node.rs
+index 5edecdfc1..85c16d506 100644
+--- a/crates/rune/src/runtime/paint/build/scaled/walk/node.rs
++++ b/crates/rune/src/runtime/paint/build/scaled/walk/node.rs
+@@ -369,7 +369,7 @@ impl RuntimeCore {
+             && self.tree.nodes[i].input.is_none()
+             && self.tree.nodes[i]
+                 .text()
+-                .is_some_and(|spec| spec.truncate_fade || spec.cold.live.is_some())
++                .is_some_and(|spec| spec.truncate_fade || spec.cold.live.is_some() || self.tree.nodes[i].vis.clip.is_some())
+         {
+             let text_clip = if self.tree.nodes[i].collapsing() && !self.tree.nodes[i].clips_both_axes() {
+                 intersect(clip, r)
 diff --git a/crates/rune/src/runtime/paint/clip_band.rs b/crates/rune/src/runtime/paint/clip_band.rs
 new file mode 100644
 index 000000000..3ee3b9b8b
@@ -455,7 +468,7 @@ index 000000000..3ee3b9b8b
 +    }
 +}
 diff --git a/crates/rune/src/runtime/paint/content/clip.rs b/crates/rune/src/runtime/paint/content/clip.rs
-index 925dfe950..cc8bb4c10 100644
+index 925dfe950..51f150050 100644
 --- a/crates/rune/src/runtime/paint/content/clip.rs
 +++ b/crates/rune/src/runtime/paint/content/clip.rs
 @@ -130,7 +130,12 @@ impl RuntimeCore {
@@ -517,7 +530,97 @@ index 925dfe950..cc8bb4c10 100644
      /// Conservative device-pixel bounds covering all ink a text leaf clipped to `tc` can paint.
      /// Used by rounded-clip isolation to test whether a text leaf whose `text_clip` inherits
      /// outer bounds on an unclipped axis still sits clear of an ancestor rounded clip's corners.
-@@ -287,6 +330,32 @@ impl RuntimeCore {
+@@ -281,12 +324,122 @@ impl RuntimeCore {
+         fade_origin: [f32; 4],
+     ) {
+         let Some(text_start) = text_start else { return };
++        self.clip_cut_text_instances(i, text_start, (r, r_exact), sc, clip, fade, fade_origin);
++        self.clip_text_by_own_soft_clip(i, text_start, r, sc);
++    }
++
++    /// A text leaf's own soft clip (`El::clip_fade` and its inset and bands set on the text
++    /// itself): a soft clip clips an element's children, and a text's children are its glyphs,
++    /// decorations and inline pieces, so they take it here, after the cut's own clip and fade.
++    fn clip_text_by_own_soft_clip(&mut self, i: usize, text_start: usize, r: [f32; 4], sc: f32) {
++        let n = &self.tree.nodes[i];
++        let Some(f) = n.vis.clip else { return };
++        let cold = n.vis.cold.get();
++        let inset = cold.and_then(|vc| vc.clip_inset);
++        if (f == [0.0; 4] && inset.is_none()) || !self.clip_fade_active(i) { return; }
++        let bands = cold.and_then(|vc| vc.clip_bands).unwrap_or([None; 4]);
++        let axes = n.clip_axes().unwrap_or(crate::el::ClipAxes::Both);
++        let k = sc * self.env.scale;
++        let sides = axes.mask_fade([1.0; 4]);
++        let own_rect = self.clip_inset_rect(i, r, k);
++        let own = axes.mask_fade(f.map(|w| w * k));
++        let band_px: [Option<[f32; 2]>; 4] = std::array::from_fn(|side| {
++            let b = bands[side]?;
++            let (a0, a1) = if side % 2 == 0 { (r[1], r[3]) } else { (r[0], r[2]) };
++            let len = (b.length * k).min(a1 - a0).max(0.0);
++            Some(if b.from_end { [a1 - len, a1] } else { [a0, a0 + len] })
++        });
++        let mut memo: Option<([f32; 4], [u32; 4], u8, [f32; 4], [u32; 4])> = None;
++        for inst in &mut self.instances[text_start..] {
++            // Which sides take the soft edge for this piece: outside a side's band it clips hard
++            // at the box.
++            let mut inside = 0u8;
++            for side in 0..4 {
++                let in_band = band_px[side].is_none_or(|[lo, hi]| {
++                    let c = if side % 2 == 0 { inst.rect[1] + inst.rect[3] * 0.5 } else { inst.rect[0] + inst.rect[2] * 0.5 };
++                    (lo..=hi).contains(&c)
++                });
++                if in_band { inside |= 1 << side; }
++            }
++            if let Some((c, fd, m, nc, nf)) = memo && c == inst.clip && fd == inst.fade && m == inside {
++                inst.clip = nc;
++                inst.fade = nf;
++                continue;
++            }
++            let (c0, f0) = (inst.clip, inst.fade);
++            let (mut w, off) = crate::render::unpack_fade(f0);
++            let mut o = [0.0; 4];
++            for e in 0..4 {
++                if (f0[2] >> (e * 8)) & 0x80 != 0 { w[e] += crate::render::STOP_FADE_BIAS; }
++                let ext = crate::runtime::paint::soft_edges::fade_extent(w[e]);
++                o[e] = if e < 2 { c0[e] - off[e] * ext } else { c0[e] + off[e] * ext };
++            }
++            let (mut rect, mut mine) = (own_rect, own);
++            for side in 0..4 {
++                if inside & (1 << side) == 0 {
++                    rect[side] = r[side];
++                    mine[side] = 0.0;
++                }
++            }
++            let mut nc = c0;
++            for side in 0..4 {
++                if sides[side] == 0.0 { continue; }
++                nc[side] = if side < 2 { nc[side].max(rect[side]) } else { nc[side].min(rect[side]) };
++            }
++            inherit_fade(&mut w, &mut o, nc, rect, mine);
++            let mut nf = crate::render::pack_fade(w, o, nc);
++            nf[3] = f0[3];
++            memo = Some((c0, f0, inside, nc, nf));
++            inst.clip = nc;
++            inst.fade = nf;
++        }
++    }
++
++    /// The clip and fade of a text that is cut (`El::truncate_fade`, a fading clamp, or live
++    /// text running past its box), on every piece the text leaf drew.
++    #[allow(clippy::too_many_arguments)]
++    fn clip_cut_text_instances(
++        &mut self,
++        i: usize,
++        text_start: usize,
++        (r, r_exact): ([f32; 4], [f32; 4]),
++        sc: f32,
++        clip: [f32; 4],
++        fade: [f32; 4],
++        fade_origin: [f32; 4],
++    ) {
+         let s = self.env.scale;
+         if let Some((text_clip, bounds, overflows)) = self.text_clip(i, (r, r_exact), sc, clip)
+             && let Some(spec) = &self.tree.nodes[i].text()
          {
              let mut widths = fade;
              let mut origins = fade_origin;

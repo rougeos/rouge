@@ -14,8 +14,10 @@ the text in place of a fade shows as ink on the translucent ground, where it is 
 - `....no-ellipsis`: the cut title is not the ellipsis title (that one keeps ink at its end).
 - `....fits`: a title that fits, with truncate-fade, is the same picture as without it.
 - `....rtl`: a Hebrew title fades at its left and keeps its right (its start) at full ink.
-- `....clamp`: a two-line clamp with truncate-fade is drawn (two lines of ink): the fade on a
-  clamped text's last line is the second stage.
+- `....clamp`: a two-line clamp with truncate-fade shows two lines; the first ends at full ink,
+  the second fades out at its own end (its last inked column nearly gone); a Hebrew one's second
+  line fades at its left; a title that fits in two lines is the same picture as without the
+  classes.
 - `tf.a11y.*`: the whole string stays the text's accessible name, cut or not, faded or not.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/truncate-fade/.
@@ -33,6 +35,7 @@ import caret as C  # noqa: E402
 SHOTS = os.path.join(KIT, "tests", "results", "truncate-fade")
 LONG = "A title much too long for its row"
 HEBREW = "כותרת ארוכה מדי בשביל השורה שלה"
+CLAMPED = f"{LONG}, wrapped onto a second line and then cut short"
 ROW_PT = 160
 PAD_PT = 4
 SIZE_PT = 14
@@ -56,17 +59,33 @@ def ink(pic, scale):
     return out
 
 
-def lines_inked(pic, scale):
-    """How many separate bands of rows carry ink (lines of text)."""
+def line_ends(pic, scale):
+    """Per band of inked rows (a line of text): the ink of its first and last inked columns, as
+    the most of the few columns at each end of its ink, against the line's most."""
     w, h, rows = pic
     ground = rows[0]
-    inked = [max(max(abs(rows[y][x][i] - ground[x][i]) for i in range(3)) for x in range(w)) > 60 for y in range(h)]
-    bands, prev = 0, False
-    for v in inked:
-        if v and not prev:
-            bands += 1
-        prev = v
-    return bands
+    def px_ink(y, x):
+        return max(abs(rows[y][x][i] - ground[x][i]) for i in range(3))
+    inked = [max(px_ink(y, x) for x in range(w)) > 60 for y in range(h)]
+    bands, y = [], 0
+    while y < h:
+        if inked[y]:
+            y0 = y
+            while y < h and inked[y]:
+                y += 1
+            bands.append((y0, y))
+        y += 1
+    out = []
+    edge = max(3, int(3 * scale))
+    for y0, y1 in bands:
+        col = [max(px_ink(y, x) for y in range(y0, y1)) for x in range(w)]
+        xs = [x for x in range(w) if col[x] > 20]
+        if not xs:
+            continue
+        top = max(col)
+        first, last = xs[0], xs[-1]
+        out.append((round(max(col[first:first + edge]) / top, 2), round(max(col[last - edge + 1:last + 1]) / top, 2)))
+    return out
 
 
 def off_curve(cut, ref, fade_px):
@@ -96,7 +115,7 @@ def same(p, q):
 def rows_of(a, ground, look):
     sfx = "" if ground == "opaque" else "-glass"
     tag = f"{ground}.{look}"
-    pics = {k: picture(a, f"tf-{k}{sfx}", f"{k}-{tag}") for k in ("cut", "ref", "ellipsis", "fits", "fits-plain", "rtl", "long", "clamp")}
+    pics = {k: picture(a, f"tf-{k}{sfx}", f"{k}-{tag}") for k in ("cut", "ref", "ellipsis", "fits", "fits-plain", "rtl", "long", "clamp", "clamp-rtl", "clamp-fits", "clamp-fits-plain")}
     scale = pics["cut"][0] / ROW_PT
     cut, ref, ell, rtl, lng = (ink(pics[k], scale) for k in ("cut", "ref", "ellipsis", "rtl", "long"))
     w = len(cut)
@@ -116,7 +135,11 @@ def rows_of(a, ground, look):
     left, right = max(rtl[:end]), max(rtl[int(w - fade_px):])
     check(f"tf.{tag}.rtl", left <= 10 and right > 80 and max(rtl[:int(fade_px * 0.25)]) < 0.6 * right,
           {"first_px_ink": left, "right_ink": right, "left_quarter_ink": max(rtl[:int(fade_px * 0.25)])})
-    check(f"tf.{tag}.clamp", lines_inked(pics["clamp"], scale) == 2, {"lines": lines_inked(pics["clamp"], scale)})
+    ends, ends_rtl = line_ends(pics["clamp"], scale), line_ends(pics["clamp-rtl"], scale)
+    fits = same(pics["clamp-fits"], pics["clamp-fits-plain"])
+    check(f"tf.{tag}.clamp", len(ends) == 2 and ends[0][1] >= 0.6 and ends[1][1] <= 0.3
+          and len(ends_rtl) == 2 and ends_rtl[0][0] >= 0.6 and ends_rtl[1][0] <= 0.3 and fits == 0,
+          {"lines_first_last_ink": ends, "rtl": ends_rtl, "fits_pixels_differing": fits})
 
 
 def main():
@@ -128,7 +151,7 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.3)
         tree = a.tree()
-        for id, want in (("tf-cut-text", LONG), ("tf-rtl-text", HEBREW), ("tf-ellipsis-text", LONG), ("tf-cut-text-glass", LONG)):
+        for id, want in (("tf-cut-text", LONG), ("tf-rtl-text", HEBREW), ("tf-ellipsis-text", LONG), ("tf-cut-text-glass", LONG), ("tf-clamp-text", CLAMPED)):
             n = find(tree, id) or {}
             check(f"tf.a11y.{id}", n.get("label") == want or n.get("value") == want, [n.get("role"), n.get("label"), n.get("value")])
         for dark in (False, True):
