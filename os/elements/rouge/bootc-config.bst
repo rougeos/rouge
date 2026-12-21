@@ -25,11 +25,6 @@ config:
   - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
   # The machine ID of a machine without a TPM, kept on @machine (T260).
   - install -Dm755 rouge-machine-id-keep "%{install-root}%{libexecdir}/rouge/machine-id-keep"
-  # bootc's staged boot entries left by a power cut, removed at start (T270).
-  - install -Dm755 rouge-staged-entries "%{install-root}%{libexecdir}/rouge/staged-entries"
-  - install -Dm644 rouge-staged-entries.service "%{install-root}%{indep-libdir}/systemd/system/rouge-staged-entries.service"
-  - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
-  - ln -s ../rouge-staged-entries.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-staged-entries.service"
   - install -Dm644 rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-id-keep.service"
   - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
   - ln -s ../rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-machine-id-keep.service"

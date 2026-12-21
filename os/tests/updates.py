@@ -29,10 +29,8 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                finalize began at an update restart; after each, the machine
                must start (OVMF's own screen means it found nothing to start),
                on the image expected, with `bootc status` working and nothing
-               left torn on the EFI partition. P-clean: rouge-staged-entries
-               removes a planted torn entries.staged at start, leaves a real
-               staged update alone, and the start log has no ordering cycle.
-               Needs the tag ours in the layout.
+               left torn on the EFI partition; after the last A cut, the next
+               `bootc switch` must work. Needs the tag ours in the layout.
   I (install)  with --install: rouge-install (task T214) from A, run as an
                installer, onto blank NVMe disks, typed at its console: its
                refusals (whole-disk hashes unchanged), an install from the
@@ -456,10 +454,6 @@ STRANDED = r"BootManagerMenuApp|EFI Firmware Setup|Shell>|UEFI Interactive Shell
 # clusters with no name. Either means a write had not reached the disk.
 FSCK_CMD = ("journalctl -b -o cat --no-pager -t systemd-fsck | grep -E 'Reclaimed|free cluster|Truncat|share' | head -4; "
             "echo FSCK-END")
-# The cleaner runs off the way to the login: wait for its own lines.
-CLEANER_CMD = ("for i in $(seq 90); do journalctl -b -o cat --no-pager -u rouge-staged-entries.service "
-               "| grep -q '^rouge-staged-entries: ' && break; sleep 1; done; "
-               "journalctl -b -o cat --no-pager -u rouge-staged-entries.service | tail -8")
 # The machine is reset from inside, DELAY seconds after bootc's finalize
 # began at shutdown: the finalize unit's stop command is replaced, for this
 # start only (in /run), by one that runs the finalize in the background,
@@ -503,55 +497,45 @@ def fsck_found(v):
     return " ".join(out.split("FSCK-END")[0].split())
 
 
-def leftover(v):
-    """What the cleaner removed at this start: an empty entry means the
-    staged entry had not reached the disk."""
-    _, out = v.run(CLEANER_CMD)
-    empty = re.findall(r"removed loader/entries\.staged/\S+ \(0 bytes\)", out)
-    return empty, " ".join(out.split())[-300:]
+# The staged entries a cut after staging left: each .conf with its size.
+STAGED_CMD = ("ls /boot >/dev/null; for f in /boot/loader/entries.staged/*.conf; do test -e \"$f\" && "
+              "echo \"staged $(basename \"$f\") $(stat -c %s \"$f\")\"; done; echo STAGED-END")
 
 
-# The partition's mount is not part of the start (T270, C4): boot.mount
-# began, if at all, after local-fs.target was reached. With a unit that
-# required it, the mount and its check were in the start-up transaction and
-# local-fs.target waited for them (seen in a trial: boot.mount began 7 ms
-# before the target, which became active with it).
-BOOT_MOUNT_CMD = ("echo lfs=$(systemctl show -P ActiveEnterTimestampMonotonic local-fs.target) "
-                  "bm=$(systemctl show -P InactiveExitTimestampMonotonic boot.mount)")
-
-
-def mount_late(v):
-    """(True when boot.mount did not begin before local-fs.target was
-    reached, what was read)."""
-    _, out = v.run(BOOT_MOUNT_CMD)
-    m = re.search(r"lfs=(\d+) bm=(\d*)", out)
-    if not m:
-        return False, "not read: " + " ".join(out.split())[-120:]
-    lfs, bm = int(m.group(1)), int(m.group(2) or 0)
-    return lfs > 0 and (bm == 0 or bm > lfs), f"local-fs.target at {lfs} us, boot.mount began at {bm or 'never'} us"
-
-
-def no_cycle(v):
-    _, out = v.run("journalctl -b -o cat --no-pager | grep -c 'Ordering cycle'; true")
-    n = re.findall(r"^\s*(\d+)\s*$", out, re.M)
-    return (int(n[-1]) == 0) if n else False
+def staged_left(v):
+    """[(name, size)] of the .conf files in loader/entries.staged: what a
+    cut after `bootc switch` left (nothing removes them at start)."""
+    _, out = v.run(STAGED_CMD)
+    return [(n, int(z)) for n, z in re.findall(r"^staged (\S+) (\d+)\s*$", out.split("STAGED-END")[0], re.M)]
 
 
 def t_cut_a(n, rnd):
-    """Power cuts 1 to 5 s after `bootc switch` returned, /boot mounted."""
+    """Power cuts 1 to 5 s after `bootc switch` returned, /boot mounted;
+    then the next update, which removes what the cut left."""
     tid = "P-a"
     m = Machine(tid, overlay(tid))
     ev, ok = [], True
     v = m.start()
     try:
         v.login(300)
-        for i in range(1, n + 1):
+        a = booted_digest(v)
+        for i in range(1, n + 2):
             v.run(INSECURE)
             v.run("ls /boot >/dev/null")
             rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
             if "rc=0" not in sw:
-                ev.append(f"cut {i}: switch failed: {' '.join(sw.split())[-200:]}")
+                ev.append(f"{'cut ' + str(i) if i <= n else 'the next update'}: switch failed"
+                          f"{' (after the cut before it)' if i > 1 else ''}: {' '.join(sw.split())[-200:]}")
                 ok = False
+                break
+            if i > n:
+                # The next update after the last cut: it removed the staged
+                # entries that cut left and staged its own, whole.
+                left = staged_left(v)
+                good = bool(left) and all(z > 0 for _, z in left)
+                ok &= good
+                ev.append(f"the next update after the last cut: switch ok; staged entries now "
+                          f"{', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'NONE'}: {'ok' if good else 'FAIL'}")
                 break
             delay = rnd.uniform(1.0, 5.0)
             time.sleep(delay)
@@ -561,15 +545,21 @@ def t_cut_a(n, rnd):
                 ev.append(f"cut {i}, {delay:.2f} s after the switch: {note}")
                 ok = False
                 break
+            now = booted_digest(v)
             works, err = bootc_ok(v)
             fsck = fsck_found(v)
-            empty, log = leftover(v)
-            good = works and not fsck and not empty
+            left = staged_left(v)
+            whole = bool(left) and all(z > 0 for _, z in left)
+            # The update was not applied (its finalize never ran): the
+            # machine runs A, with the staged entries left on the partition.
+            good = works and not fsck and whole and now == a
             ok &= good
-            ev.append(f"cut {i}, {delay:.2f} s after the switch: {'ok' if good else 'FAIL'}; bootc status "
+            ev.append(f"cut {i}, {delay:.2f} s after the switch: {'ok' if good else 'FAIL'}; runs "
+                      f"{'A (the update not applied)' if now == a else now[:12]}; bootc status "
                       f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck or 'nothing found'}; "
-                      f"cleaner: {log}")
+                      f"staged entries left: {', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'none'}")
             if not works:
+                # What a person would type (os/docs/install.md, section 7).
                 v.run("rm -rf /boot/loader/entries.staged; sync")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
@@ -577,11 +567,12 @@ def t_cut_a(n, rnd):
         ev.append(f"harness error: {e!r}")
     finally:
         m.stop()
-    record(tid, f"Power cut 1 to 5 s after `bootc switch` ({n} cuts)",
-           "Each time the machine starts, `bootc status` works, the partition's check at start finds no file "
-           "left without its name (the staged UKI) or freed cluster, and the staged entry left behind was whole. "
-           "bootc as built (run 50719866113, x86_64): 10 of 10 cuts left the staged UKI nameless (fsck reclaimed it) "
-           "and bootc failing; patched: 0 of 10",
+    record(tid, f"Power cut 1 to 5 s after `bootc switch` ({n} cuts), then the next update",
+           "Each time the machine starts, on the image it ran (the update is not applied), `bootc status` works, "
+           "the partition's check at start finds no file left without its name (the staged UKI) or freed cluster, "
+           "and the staged entries left behind are whole; the next `bootc switch` succeeds and stages whole "
+           "entries in their place. bootc as built (run 50719866113, x86_64): 10 of 10 cuts left the staged UKI "
+           "nameless (fsck reclaimed it) and bootc failing; patched: 0 of 10",
            "pass" if ok else "fail", "\n".join(ev))
 
 
@@ -691,82 +682,6 @@ def t_cut_c(n, rnd):
            "Each time the machine starts (on the new image when the cut came after the finalize) and `bootc status` "
            "works. bootc as built: 10 of 10 cuts after the finalize left a machine that does not start (run "
            "50730660452, x86_64; 9 of 9 on aarch64); patched: 10 of 10 started",
-           "pass" if ok else "fail", "\n".join(ev))
-
-
-def t_clean():
-    """rouge-staged-entries at start: a planted torn entries.staged is
-    removed; a real staged update is left alone; no ordering cycle."""
-    tid = "P-clean"
-    m = Machine(tid, overlay(tid))
-    ev, ok = [], True
-    v = m.start()
-    try:
-        v.login(300)
-        late, when = mount_late(v)
-        a = booted_digest(v)
-        cyc = no_cycle(v)
-        ok &= cyc and late
-        ev.append(f"start log: {'no ordering cycle' if cyc else 'ORDERING CYCLE'}; "
-                  f"{'/boot not mounted before local-fs.target' if late else '/boot MOUNTED BEFORE local-fs.target'} ({when})")
-        # What a cut after `bootc switch` left before the patch: an empty
-        # entry and the temporary file beside it.
-        v.run("ls /boot >/dev/null && mkdir -p /boot/loader/entries.staged && : > /boot/loader/entries.staged/bootc_t270.conf "
-              "&& printf 'x%.0s' $(seq 282) > /boot/loader/entries.staged/f3e10489-aa77-444b-81eb-2c15fef99812 && sync")
-        broken, err = bootc_ok(v)
-        ev.append(f"planted an empty staged entry: bootc status {'still works (the plant did not take)' if broken else 'fails: ' + err}")
-        ok &= not broken
-        mk = v.mark()
-        v.send("\nsystemctl reboot\n")
-        v, note = started(m, v, since=mk)
-        if v is None:
-            raise RuntimeError(f"no start after the plant: {note}")
-        late, when = mount_late(v)
-        _, log = leftover(v)
-        _, ls = v.run("ls /boot >/dev/null; test -e /boot/loader/entries.staged && echo STILL-THERE || echo GONE")
-        works, err = bootc_ok(v)
-        cyc = no_cycle(v)
-        good = "GONE" in ls and works and "removed loader/entries.staged" in log and cyc and late
-        ok &= good
-        ev.append(f"next start: entries.staged {'gone' if 'GONE' in ls else 'STILL THERE'}; bootc status "
-                  f"{'works' if works else 'FAILS: ' + err}; {'no ordering cycle' if cyc else 'ORDERING CYCLE'}; "
-                  f"{'/boot not mounted before local-fs.target' if late else '/boot MOUNTED BEFORE local-fs.target'} ({when}); "
-                  f"cleaner: {log}")
-        # A real staged update: the cleaner, run again, must leave it, and it
-        # must be the image that runs after the restart.
-        v.run(INSECURE)
-        rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
-        _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; "
-                      "print(s[\"composefs\"][\"verity\"] if s else \"\")'")
-        staged = verity_in(st)
-        # The unit refuses a manual start: the program itself, as the unit
-        # runs it.
-        _, log = v.run("/usr/libexec/rouge/staged-entries; ls /boot/loader/entries.staged | wc -l")
-        kept = "an update is staged" in log
-        mk = v.mark()
-        v.send("\nsystemctl reboot\n")
-        v, note = started(m, v, since=mk)
-        now = booted_digest(v) if v else ""
-        works2, err2 = bootc_ok(v) if v else (False, note)
-        _, log2 = leftover(v) if v else ("", "")
-        cyc2 = no_cycle(v) if v else False
-        good = "rc=0" in sw and bool(staged) and kept and now == staged and works2 and cyc2
-        ok &= good
-        ev.append(f"a real staged update: switch {'ok' if 'rc=0' in sw else 'FAILED'}; the cleaner run with it staged: "
-                  f"{' '.join(log.split())}; after the restart runs {'ours (the staged update)' if now == staged else now[:12] or note}; "
-                  f"bootc status {'works' if works2 else 'FAILS: ' + err2}; {'no ordering cycle' if cyc2 else 'ORDERING CYCLE'}; "
-                  f"cleaner at that start: {log2}")
-        if v:
-            v.poweroff()
-    except Exception as e:  # noqa: BLE001
-        ok = False
-        ev.append(f"harness error: {e!r}")
-    finally:
-        m.stop()
-    record(tid, "Staged entries left by a cut are removed at start; a real staged update is left alone",
-           "A planted empty entries.staged (bootc status fails) is gone at the next start and bootc works; with an "
-           "update staged, the cleaner does nothing and the update runs after the restart; no 'Ordering cycle' in "
-           "the start log; at the first two starts boot.mount began, if at all, after local-fs.target was reached",
            "pass" if ok else "fail", "\n".join(ev))
 
 
@@ -1204,8 +1119,8 @@ def main():
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
     ap.add_argument("--cuts", default="", metavar="A,B,C",
-                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270), "
-                         "and the cleaner of staged entries (P-clean). Needs the tag ours in the layout")
+                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
+                         "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
@@ -1231,7 +1146,7 @@ def main():
             import random
             rnd = random.Random(seed)
             for name, fn in (("P-b", lambda: t_cut_b(nb, rnd)), ("P-c", lambda: t_cut_c(nc, rnd)),
-                             ("P-a", lambda: t_cut_a(na, rnd)), ("P-clean", t_clean)):
+                             ("P-a", lambda: t_cut_a(na, rnd))):
                 t0 = time.time()
                 fn()
                 RESULTS[-1]["seconds"] = round(time.time() - t0)
