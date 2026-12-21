@@ -85,6 +85,51 @@ def ask(path, req, timeout=10):
         return answer
 
 
+def icu_range():
+    """ICU's data built into the node binary (nodejs.org's builds): its file offset and size, from
+    the symbol table; None where Node uses the system's ICU."""
+    try:
+        syms = subprocess.run(["readelf", "-Ws", NODE], capture_output=True, text=True).stdout
+        secs = subprocess.run(["readelf", "-SW", NODE], capture_output=True, text=True).stdout
+    except OSError:
+        return None
+    m = re.search(r":\s+([0-9a-f]+)\s+(0x[0-9a-f]+|\d+)\s+OBJECT\s+GLOBAL\s+DEFAULT\s+(\d+)\s+icudt\d+_dat", syms)
+    if not m:
+        return None
+    addr, size, ndx = int(m.group(1), 16), int(m.group(2), 0), int(m.group(3))
+    s = re.search(rf"\[\s*{ndx}\]\s+\S+\s+\S+\s+([0-9a-f]+)\s+([0-9a-f]+)", secs)
+    if not s:
+        return None
+    return addr - int(s.group(1), 16) + int(s.group(2), 16), size
+
+
+def resident_in_file(pid, path, off, size):
+    """kB of a file's range [off, off+size) resident in this process (pagemap's present bit,
+    which an unprivileged reader of its own processes gets)."""
+    page = os.sysconf("SC_PAGE_SIZE")
+    present = 0
+    try:
+        maps = open(f"/proc/{pid}/maps").read().splitlines()
+        pm = open(f"/proc/{pid}/pagemap", "rb")
+    except OSError:
+        return None
+    with pm:
+        for line in maps:
+            parts = line.split()
+            if len(parts) < 6 or os.path.realpath(parts[5]) != os.path.realpath(path):
+                continue
+            start, end = (int(x, 16) for x in parts[0].split("-"))
+            moff = int(parts[2], 16)
+            lo, hi = max(off, moff), min(off + size, moff + end - start)
+            if lo >= hi:
+                continue
+            first, last = (start + lo - moff) // page, (start + hi - moff - 1) // page
+            pm.seek(first * 8)
+            data = pm.read((last - first + 1) * 8)
+            present += sum(1 for i in range(0, len(data), 8) if data[i + 7] & 0x80)
+    return present * page // 1024
+
+
 def report(pids):
     out = subprocess.run([NODE, REPORT, "--json", "--pids", ",".join(map(str, pids)), "--match", "."],
                          capture_output=True, text=True, timeout=60)
@@ -132,6 +177,10 @@ def run(name, settle, size, work):
             result["picture"] = str(e)
         rep = report(alive + [comp.pid])
         result["procs"] = rep["procs"]
+        icu = icu_range()
+        if icu:
+            result["icu_resident_kb"] = {p: resident_in_file(p, os.path.realpath(NODE), *icu) for p in alive}
+            result["icu_size_kb"] = icu[1] // 1024
         result["v8"] = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(v8dir, "*.json")))]
         result["log_tail"] = text.splitlines()[-12:]
         result["seconds"] = round(time.monotonic() - t0, 1)
@@ -169,6 +218,8 @@ def summary(r):
               f"external {h['external_memory'] >> 10} kB, malloced {h['malloced_memory'] >> 10} kB (peak {h['peak_malloced_memory'] >> 10}), "
               f"code+meta {(v['code']['code_and_metadata_size'] + v['code']['bytecode_and_metadata_size']) >> 10} kB; "
               + ", ".join(f"{s['name']} {s['physical'] >> 10}" for s in v["spaces"] if s["physical"]))
+    if "icu_resident_kb" in r:
+        print(f"  ICU data in the node binary ({r['icu_size_kb']} kB): resident per piece {r['icu_resident_kb']}")
     print(f"  picture: {r.get('picture')}")
     if r.get("alive", 0) < len(r["shells"]):
         print("  LOG: " + "\n  LOG: ".join(r.get("log_tail", [])))
