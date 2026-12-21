@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade blur shell-appearance)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -43,6 +43,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css a
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx --css app.css --out dist/truncateFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
@@ -101,6 +102,9 @@ if want table-columns; then timeout 300 python3 packages/components/test/table_c
 # Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
 # panel that holds the keyboard while shown, the window's app id (T242).
 if want shell; then timeout 300 python3 packages/components/test/shell.py || failed=$((failed + $?)); fi
+# The system's appearance on a shell surface beside a window: light, dark, a change while shown, an
+# answer after the show, no answer, under a stand-in Settings portal (T330).
+if want shell-appearance; then timeout 300 python3 packages/components/test/shell_appearance.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
