@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:35Z
+updated: 2026-12-21T13:03Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -134,3 +134,6 @@ One page, found under the word the owner uses, that shows every kind of dropdown
   - menus.checkable-row-no-shortcut expected the label as a text node; a row's label is its name, so the row must draw no text at all.
   - triangle.{start,end}.diagonal-keeps-submenu judged the submenu's side with no overlap; now with SUBMENU_GAP (the triangle itself held: the submenu stayed and Bottom was chosen).
   - Pushed d371a098 and 4eb2696c; a new run follows.
+- 2026-12-21T13:03Z Run 50801937025 on 4eb2696c passed (arm64: unit and pictures, conformance, both behaviour shards).
+  - Its Linux picture of the Dropdowns page showed the Edit menu under the View menu: Linux writes shortcuts as Ctrl+Shift+Z, wider than the Mac's symbols. Widened the page's menu columns (300) and stage (1680 by 720); the menus themselves are unchanged.
+  - Pushed d44421f7; one more run follows.
