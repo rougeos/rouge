@@ -42,22 +42,49 @@ A number not in the table is ignored; a number out of range is clamped.
 
 ### `gold`
 
-Gold flakes in three dimensions, tumbling as they drift, most of them in a river across the
-middle of the picture; a face that turns toward the light flares, near white, and a small bloom
-of our own spreads it. A fan of four soft rays from above the upper left wanders in angle and
-strength and shimmers along its length; a flake brightens as it crosses one. The ground is a
-deep warm dark. Designed for the lock screen (T232); the dust's tone curve, dither and
-half-float target are kept.
+Flakes of metal in three dimensions, tumbling as they drift, most of them in a river across the
+middle of the picture, in dusty air lit by one light (T232). The light comes from beyond the top
+of the picture, toward its left, and behind the scene; something between it and the scene (a
+window's frame, leaves) lets it through in gaps, so it falls in shafts. The same light decides
+everything lit in the scene: the shafts in the air, which flakes are lit and which of those flare,
+and the light on a shape (below). The palette follows the color given: the metal, the light, the
+flares, the ground and an accent are worked out from its hue in Oklab, so that every color gives a
+flake of metal in that hue, flares near white and a ground that is neither muddy nor bright. The
+dust's tone curve, dither and half-float target are kept.
+
+- **The light.** One direction toward the light, swaying by a few degrees over minutes. A place in
+  the scene is projected along the light onto the light's own plane, and an occluder's pattern
+  there says how much light reaches it (0 to 1): every point on one line of light has the same
+  answer, so a shaft is a straight tube in space, and the tubes, parallel in the scene, open out on
+  the screen from the light's point above the top edge as sunlight does in perspective. The
+  shafts in the air are that pattern integrated along each view ray at a quarter of the size (36
+  steps even in the logarithm of the depth, jittered and then blurred), weighted by forward
+  scattering (Henyey-Greenstein, g = 0.6, so the air is brightest looking toward the light), a
+  little denser mist near the floor, and a fade with distance.
+- **The flakes.** A flake's light is the occluder's answer at its own place: lit in a shaft, dim
+  in the shadow between. It flares when its tumbling face's normal comes near the half-way between
+  the light and the eye, only in the light. A small bloom of our own (the flakes' target averaged to
+  a quarter above a threshold, a flare held to a ceiling there so that its glow is round, blurred in
+  two passes) spreads the flares.
+- **Depth.** Three bands, as the reference has them. Near the lens, twelve motes (0.3 to 1.05
+  units away) drawn through a wide aperture as large faint discs of a lens's blur (flat, a
+  slightly brighter rim, a soft edge, a fringe of color on the largest), each in its own band of
+  the picture's height, crossing it faster by parallax, each seen for about a third of a cycle of
+  16 to 30 s and fading in and out over a few seconds. The mid field, around the shape's depth, in
+  focus (the focal plane drifts a little around it). The far field small and dim, lifted a
+  little so that it still reads as points of light.
 
 It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `density` from
 6,000 to 30,000 flakes) and these:
 
 | Number | Default | What it does |
 | --- | --- | --- |
-| `rays` | 1 | The rays' strength: 0 none, 3 at most. |
+| `rays` | 1 | The light's strength in the shafts and on the flakes: 0 none, 3 at most. |
+| `light` | 0 | What the light passes through: 0 broad shafts (a window's frame), 1 many fine shafts (leaves), 2 one wide beam. |
 | `shine` | 1 | How much the flakes flare: 0 matte, 3 at most. |
-| `layer` | 0 | Around a shape (below): 0 the whole scene, 1 what lies deeper than the shape (under it), 2 what lies nearer (over it). |
-| `depth` | 2.6 | The shape's depth in the scene, in the scene's units (the camera's focal plane drifts around 3). |
+| `layer` | 0 | Around a shape (below): 0 the whole scene, 1 what lies deeper than the shape (under it), 2 what lies nearer, and the shape itself (over it). |
+| `depth` | 2.6 | The shape's depth in the scene, in the scene's units. |
+| `only` | 0 | One band of depth alone, for showing them apart: 1 the motes near the lens, 2 the mid field, 3 the far field. |
 | `enter` | absent | Present (1): the sign-in move runs, from the first frame that has it. |
 | `enterLength` | 0.7 | The move's length in seconds. |
 | `travel` | 1 | How far the camera moves forward; 0 not at all. |
@@ -66,21 +93,28 @@ It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `d
 ### A scene around text: `shape`
 
 `SceneView`'s `shapeOf` (the element's `shape`) names another element by its id (`testID`); the
-gold then takes that element's shape (the lock screen's clock: its time). The named element stays
-an ordinary element, drawn by the interface, in the accessibility tree and legible; the scene only
-reads its shape:
+gold then draws that element's text as a surface standing in the scene (the lock screen's clock:
+its time). Nothing in the scene moves differently for it: the flakes' paths are the same with the
+shape and without it (a unit test compares every number the flakes read; stills with and without
+the clock differ only inside the clock's box).
 
-- the backend marks the named element's instances; each frame the compositor finds them in the
+- The backend marks the named element's instances; each frame the compositor finds them in the
   frame, and when their glyphs or place change (another minute) it repaints that element alone,
-  with the renderer's own subtree painting, into a mask of its own, and blurs the mask at a
-  quarter of its size into a soft field. Between changes this costs nothing;
-- the flakes near the shape's `depth` are pushed down the field's slope, so the flow parts around
-  the letters, and catch light from it; the rays are shadowed by it, marched toward the light;
-- to have flakes in front of the text and behind it, the scene is two elements: one with
-  `layer: 1` under the text, and one with `layer: 2` after it in paint order. The front one only
-  adds light, near the shape only, and is held off the shape's own pixels (at most a fifth of a
-  flake's light over a letter), so that a flake in front never hides more than a small part of a
-  digit.
+  with the renderer's own subtree painting, into a mask of its own. Between changes this costs
+  nothing.
+- The scene is two elements: one with `layer: 1` under the text, drawing what lies deeper than
+  `depth`, and one with `layer: 2` after it in paint order, drawing the shape and what lies nearer
+  than it. The front layer draws the shape from the mask as an opaque surface at `depth`: its light
+  is the occluder's answer at each of its points (brighter where a shaft falls across it, dimmer in
+  the shadow between), tinted by the palette, with a rim on the edges that face the light and a
+  little of the flakes' glow; then the flakes and the air nearer than it over it, really in front.
+- Legibility is held per pixel: the surface is brightened where needed to keep 4.5:1 against what
+  is behind it, counted as the ground, the shafts, and the flakes lit in them as half as much light
+  again (the front layer cannot see the back layer's flakes).
+- For that frame only, the interface's own glyphs of the named element are left out of the frame
+  (the backend hands the renderer a copy of the frame's instances with that element's fill and
+  border cleared). The element stays laid out by the interface and in the accessibility tree with
+  its text; its font and size are the mask's.
 
 ```tsx
 <SceneView name="gold" params={{ layer: 1 }} shapeOf="lock-time" />
@@ -89,7 +123,9 @@ reads its shape:
 ```
 
 Without a GPU each part has its plain form (below, "Without a GPU"): the back layer is the
-ground's color, the front layer nothing, the text as it always is.
+ground's color, the front layer nothing, and the text is drawn by the interface as it always is.
+With reduced motion (the `time` number), the scene is still and the text is still drawn by the
+front layer, lit as at that moment.
 
 ### Signing in
 
