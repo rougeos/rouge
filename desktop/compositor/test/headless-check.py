@@ -5862,7 +5862,9 @@ def stuck(renderer, target, work):
     DARK = tuple(round(c * 0.65) for c in C1)
 
     def run_one(name, body, painter=True, extra_env=None):
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600", **(extra_env or {})}
+        # The popup grab's debug lines (T357): what S1 is judged on, printed when it fails.
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600",
+               "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug", **(extra_env or {})}
         extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ())
         comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
         comp_pid[0] = comp.pid
@@ -6122,7 +6124,12 @@ def stuck(renderer, target, work):
         w = byid(ctl, i1)
         x, y = w["x"], w["y"]
         ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+        log_at = os.path.getsize(run_log[0])
         r = p1("popup 100 60 22aa22 grab last")
+        if r != "ok done 0":
+            with open(run_log[0], errors="replace") as f:
+                f.seek(log_at)
+                print("    S1, the compositor's log as the popup opened:\n      " + "\n      ".join(f.read().splitlines()[-20:]), flush=True)
         d0 = p1("popup-done").split()[1]
         p1("nopong on")
         time.sleep(1.1)

@@ -572,6 +572,7 @@ impl Comp {
         for root in roots {
             let popups: Vec<PopupKind> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
             for p in popups {
+                tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: the scale changed");
                 let _ = PopupManager::dismiss_popup(&root, &p);
             }
         }

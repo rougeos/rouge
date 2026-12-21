@@ -852,6 +852,45 @@ impl Comp {
         Ok(())
     }
 
+    /// What a popup grab is judged on, for the log (T357): the serial and
+    /// whose input it was, where the keyboard and the pointer are, their
+    /// grabs, and the popup's window. Written only when the debug lines of
+    /// `rouge_compositor::popup_grab` are on (`ROUGE_COMPOSITOR_LOG`).
+    fn popup_grab_report(&self, surface: &PopupSurface, serial: Serial) -> String {
+        let who = |s: Option<WlSurface>| match s {
+            None => "none".to_string(),
+            Some(s) => match (s.client(), self.window_for_surface(&s)) {
+                (Some(c), Some(w)) => format!("{:?} (window {})", c.id(), win_id(&w)),
+                (Some(c), None) => format!("{:?} (not a window)", c.id()),
+                (None, _) => "a dead surface".to_string(),
+            },
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let pointer = self.seat.get_pointer().unwrap();
+        let client = surface.wl_surface().client().map(|c| c.id());
+        let serial_of = self.recent_input.iter().find(|(s, _)| *s == serial).map(|(_, c)| format!("{c:?}"));
+        let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).ok();
+        let window = root.as_ref().and_then(|r| self.window_for_surface(r));
+        format!(
+            "serial {:?} (input of {}; {} remembered), client {:?} (answering {}), keyboard {} (grabbed {}), pointer {} (grabbed {}), window {}",
+            serial,
+            serial_of.as_deref().unwrap_or("no client remembered"),
+            self.recent_input.len(),
+            client,
+            client.as_ref().is_none_or(|c| !self.client_stuck(c)),
+            who(keyboard.current_focus()),
+            keyboard.is_grabbed(),
+            who(pointer.current_focus()),
+            pointer.is_grabbed(),
+            window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
+                "{} mapped {} mode {:?}",
+                win_id(&w),
+                self.space.elements().any(|e| e == &w),
+                crate::mode::mode_of(&w)
+            )),
+        )
+    }
+
     /// Ping the client of a window the person acts on, at most once a
     /// second; no pong within `ping_delay` marks it not answering.
     ///
@@ -1805,6 +1844,7 @@ impl XdgShellHandler for Comp {
         let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
         // A client not answering gets no new popup: dismissed at once.
         if stuck {
+            tracing::info!("popup dismissed as it is made: its client is not answering");
             surface.send_popup_done();
         }
     }
@@ -1826,22 +1866,28 @@ impl XdgShellHandler for Comp {
         // Every check before any focus or grab is set; a refused grab
         // dismisses the popup (xdg_popup.grab: popup_done).
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
-        match self.popup_grab_allowed(&surface, &seat, serial) {
-            Ok(()) => {}
-            Err(why) => {
-                tracing::info!("popup grab refused: {why}");
-                surface.send_popup_done();
-                return;
-            }
+        let allowed = self.popup_grab_allowed(&surface, &seat, serial);
+        if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
+            let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
+            tracing::debug!(target: "rouge_compositor::popup_grab", "popup grab {verdict}: {}", self.popup_grab_report(&surface, serial));
+        }
+        if let Err(why) = allowed {
+            tracing::info!("popup grab refused: {why}");
+            surface.send_popup_done();
+            return;
         }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         // A menu opened by the first click: its window comes forward first.
         self.activate_for(serial);
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let Ok(grab) = self.popups.grab_popup(root.clone(), kind, &seat, serial) else {
-            surface.send_popup_done();
-            return;
+        let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
+            Ok(g) => g,
+            Err(e) => {
+                tracing::info!("popup grab refused by the popup manager: {e:?}");
+                surface.send_popup_done();
+                return;
+            }
         };
         if let Some(keyboard) = seat.get_keyboard() {
             keyboard.set_focus(self, grab.current_grab(), serial);
