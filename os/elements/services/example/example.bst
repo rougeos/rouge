@@ -1,7 +1,7 @@
 # rouge-example, the skeleton of a service on Rouge (os/docs/service.md;
 # task T213): one system service, socket-activated, as its own user with
 # no capability, and one per-user service. In the TEST/dev image only
-# (oci/test/stack.bst); the lint job checks that no product image has it.
+# (oci/test/stack.bst); os/files/product-absent keeps it out of every product image.
 #
 # Its source is ours, so it comes from this repository by path: the
 # skeleton and the caller check it uses (os/peer). Another team's service

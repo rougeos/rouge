@@ -264,6 +264,29 @@ shares no build with the renderer.
     active or inactive state; the bar's top corners are cut through the painter's corner mask, and
     the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
     frame is square and has no shadow. Until the mask and the shadow come, square and none.
+- **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
+  [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
+  in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
+  corner radius (0 to 32 points; the compositor cuts the corners and gives it the painter's
+  shadow), its drag region (a press there is the compositor's move, a double press zooms; the
+  client sees no press), and the place of the compositor's own close, minimize and zoom buttons,
+  drawn above the content and hit before it. All three apply at the toplevel's commit, relative to
+  the window geometry's origin, and are taken against the geometry as it is when used (the drag
+  region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
+  for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
+  they enter, and sums with them are done in 64 bits. The drag region takes the primary button
+  alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
+  is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
+  the resize band outside its geometry. Maximized: no radius or shadow, the buttons and the drag
+  region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
+  than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
+  errors, logged in one line.
+- **What is drawn and hit follows the state a client committed.** A server frame, the buttons, the
+  drag region and the radius read the decoration mode and the maximized and fullscreen states the
+  client acknowledged and committed (`decorations::current`), never the ones only asked for: a
+  client asked to change that does not commit keeps what it had. Fullscreen is answered with a
+  configure and nothing more for now (task T263).
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -584,6 +607,33 @@ frame is the fallback (a plain bar, gray buttons, no title), visibly paler when 
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; and the frame time with six
 server-framed windows, with the same bounds and the same UNJUDGED rule as above.
+Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
+field): set without a commit changes nothing, and at the commit the radius, drag region and
+controls are current; the buttons at the place asked; the corners cut and the shadow around; a
+press in the drag region moves the window with no press to the client, and one outside it is the
+client's; the resize band outside the geometry; a double press in the region zooms, the maximized
+window square with its buttons still drawn, and a drag there leaves the zoom; zoom and close at the
+place asked while the client does not read (close only logged), and close sent when it does;
+a server-framed window ignoring its
+shape; the shape destroyed, unshaped at the next commit; a region and a place outside the window
+clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
+region of 65 rectangles and a second shape object each a protocol error; and the frame time with
+six shaped windows, with the same bounds and UNJUDGED rule.
+
+Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
+part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
+compositor answering and the buttons inside the window; a region of negative, huge and empty
+rectangles with subtracts, reported as effective; a 1x1 window with no buttons; a subsurface's
+own commit shrinking the window and the buttons following; a geometry starting at (12, 8) and the
+buttons and the drag region placed from its origin; the right button, a press with another button
+held, a popup over the buttons and a popup's grab each left to the client; no radius while
+maximized, the radius bounded by half the smaller side, an explicit 0 square; a commit that changes
+nothing recomputing nothing; `gone` after the toplevel is destroyed and a new toplevel on the same
+surface starting clean; subsurfaces at the limits of an int; a 1x1 surface with an empty input
+region and a geometry of 4000x4000 getting no buttons, a press there reaching the window beneath,
+and our bar as wide as the surface; a geometry starting at (70000, 0) still hit at its surface;
+and a client asking to switch between our frame and its own without committing keeping what it
+had.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

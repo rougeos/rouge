@@ -111,8 +111,14 @@ impl Comp {
             // Otherwise the radius the window declared, around its content.
             let shape = match self.frame_rect(w).filter(|_| !frame.bar.is_empty()) {
                 Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
-                None => data.borrow().radius.and_then(|radius| {
-                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, w.geometry().size), bottom_only: false })
+                // A shape object's radius (0: square, no shadow), else the
+                // check's test radius.
+                None => match self.shape_radius(w) {
+                    Some(r) => Some(r).filter(|r| *r > 0),
+                    None => data.borrow().radius,
+                }
+                .and_then(|radius| {
+                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false })
                 }),
             };
             if let Some(shape) = shape {
@@ -128,17 +134,14 @@ impl Comp {
     fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
         let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
-        let (full, active) = tl.with_pending_state(|s| {
-            (
-                s.states.contains(xdg_toplevel::State::Maximized) || s.states.contains(xdg_toplevel::State::Fullscreen),
-                s.states.contains(xdg_toplevel::State::Activated),
-            )
-        });
+        let now = crate::decorations::current(tl);
+        let full = now.maximized || now.fullscreen;
+        let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         if full {
             return;
         }
         let Some(loc) = self.space.element_location(w) else { return };
-        let geo = w.geometry();
+        let geo = crate::shape::geometry(w);
         let g = Rectangle::new(loc, geo.size);
         let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
         if r == 0 {

@@ -125,7 +125,7 @@ jobs:
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
-        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY and NODE_KEY: os/tools/ci-keys, which
+        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY, NODE_KEY and KIT_KEY: os/tools/ci-keys, which
         # leaves out of project.conf what changes none of those artifacts
         # (the declaration of our local plugins, and the option `variant`;
         # T228, T243).
@@ -158,6 +158,17 @@ jobs:
         path: own-cache-node
         key: ${{ env.NODE_KEY }}
         restore-keys: own-${{ matrix.arch }}-node-
+    # The framework's native module (task T257), like Node: the renderer's
+    # compile, in an entry of its own keyed on its element (whose pin moves
+    # by hand), so a change elsewhere under os/ restores it.
+    - name: Restore the framework's native module from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: kit-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kit-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -213,6 +224,7 @@ jobs:
         t0=$(date +%s)
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-node
+        sudo -E os/tools/own-cache import own-cache-kit
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -221,7 +233,18 @@ jobs:
         echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+    # The product images' absence list (os/files/product-absent, task T257):
+    # before anything builds, so a mistake costs seconds. BuildStream lists
+    # each product image's full dependencies; a listed element in one, a
+    # listed name that is not an element, or a failed listing fails the job.
+    - name: Check what the product images must not carry
+      run: |
+        set -o pipefail
+        imgs=(oci/image.bst)
+        [ -n "${NVIDIA_IMAGE:-}" ] && imgs+=("${NVIDIA_IMAGE}")
+        BST_SHOW="sudo -E $BST" os/tools/product-absent check "${imgs[@]}" 2>&1 | grep -v '^\[' | tee -a out/image-${{ matrix.arch }}.txt
     # Node first and alone (task T231): its compile needs most of the
     # runner's memory, so nothing else of the image builds or is pulled
     # beside it; restored from its own entry, this step takes seconds. Its
@@ -251,6 +274,28 @@ jobs:
       with:
         path: own-cache-node
         key: ${{ env.NODE_KEY }}
+    # The framework's native module next and alone, for the same reason as
+    # Node (its renderer's compile peaked at about 9 GiB on a 16 GB runner,
+    # T074), with the same guards on its entry.
+    - name: Build the framework's native module alone
+      id: kit-build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST build kit/node-host.bst
+        echo "kit_build_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    - name: Export the framework's native module for GitHub's cache
+      if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-kit ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kit) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-kit 2>/dev/null || true
+        { du -sh own-cache-kit 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kit_entry_bytes=$(du -sb own-cache-kit 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kit
+      if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kit/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
     - name: Cache coverage
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
@@ -421,11 +466,13 @@ jobs:
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
         if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
+        if [ "${{ steps.save-kit.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_KEY" kit_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "own-$a-node-" 2
+        os/tools/gh-cache prune "own-$a-kit-" 2
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
@@ -620,6 +667,16 @@ jobs:
         path: own-cache-node
         key: ${{ env.NODE_KEY }}
         restore-keys: own-aarch64-node-
+    # The framework's native module (task T257): the variant's TEST image
+    # carries it as the generic one does; cold, its compile is about 15
+    # minutes per build.
+    - name: Restore the framework's native module from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-aarch64-kit-
     - name: Restore the variant's kernel from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: vkernel-cache
@@ -654,7 +711,7 @@ jobs:
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
-        for d in own-cache-kernel own-cache-node own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
         echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
     - name: Build
       id: build
@@ -804,6 +861,11 @@ jobs:
       run: |
         python3 -I os/tools/service-check-test
         sudo python3 -I os/tools/service-check-test
+    # The absence list's own check (os/tools/product-absent, task T257): it
+    # must pass a clean image and fail on a listed element carried, on a
+    # failed listing and on a listed name that is not an element.
+    - name: Self-test of the product absence check
+      run: os/tools/product-absent self-test
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
@@ -899,6 +961,12 @@ jobs:
         python3 -I os/tests/test_kargs.py
         # When the machine ID and the machine area wait for a TPM (task T260).
         python3 -I os/tests/test_machine_id.py
+        # machine-secret (T260): its HKDF and its refusals; it runs on Python,
+        # which every image must then carry.
+        python3 -I os/tests/test_machine_secret.py
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
+        done
         for v in $products rouge-test; do
           r=$(mktemp -d)
           cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
@@ -1000,21 +1068,6 @@ jobs:
         done
         # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
         sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
-        # Absence is read only from a container that is seen to have run: its
-        # first line is the marker, and a failed launch fails the step.
-        # "Not there" is told from "could not look": find fails on a folder it
-        # cannot read, and then the last line, "looked", is never written.
-        for v in $products; do
-          listing=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'set -e; echo inspected; find /usr/libexec /usr/lib/systemd /usr/lib/sysusers.d /usr/share/licenses -maxdepth 3 -name "rouge-example*" -print; echo looked')
-          if [ "$(head -n 1 <<<"$listing")" != inspected ] || [ "$(tail -n 1 <<<"$listing")" != looked ]; then
-            echo "the product image $v could not be inspected for rouge-example (T213)" >&2; exit 1
-          fi
-          if [ -n "$(sed '1d;$d' <<<"$listing")" ]; then
-            echo "the product image $v carries the service skeleton rouge-example (T213):" >&2
-            sed '1d;$d' <<<"$listing" >&2; exit 1
-          fi
-          echo "rouge_example_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        done
         # logind is the only owner of seats and devices, and gamemode's daemon
         # is not shipped (T140): neither seatd (program, unit, preset, socket
         # library) nor gamemoded (program, units, settings, polkit helpers) in

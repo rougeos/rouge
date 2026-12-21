@@ -27,6 +27,11 @@ config:
   # Whether to wait for a TPM; the initramfs's machine ID module
   # (rouge/bootc-config.bst) takes it from here too.
   - install -Dm755 tpm-expected "%{install-root}%{libexecdir}/rouge/tpm-expected"
+  # The seam for the machine's secret (T260): machine-secret, its TPM
+  # backend, and the image's list of backends, in order.
+  - install -Dm755 machine-secret "%{install-root}%{libexecdir}/rouge/machine-secret"
+  - install -Dm755 machine-secret-tpm2 "%{install-root}%{libexecdir}/rouge/machine-secret.d/tpm2"
+  - install -Dm644 backends "%{install-root}%{indep-libdir}/rouge/machine-secret/backends"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-machine-area.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-machine-area.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-machine-area.service"
