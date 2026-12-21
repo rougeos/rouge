@@ -92,6 +92,13 @@ pub fn snap(anchor: Point<i32, Logical>, r: Rectangle<i32, Logical>, scale: f64)
     Rectangle::new((x0, y0).into(), (x1.saturating_sub(x0).max(0), y1.saturating_sub(y0).max(0)).into())
 }
 
+/// `snap`'s place moved to the window's surface origin's pixel
+/// (`render_loc`): where a part of the window is drawn on the output.
+pub fn place(render_loc: Point<i32, Physical>, anchor: Point<i32, Logical>, r: Rectangle<i32, Logical>, scale: f64) -> Rectangle<i32, Physical> {
+    let p = snap(anchor, r, scale);
+    Rectangle::new(render_loc + p.loc, p.size)
+}
+
 /// What a window's frame draws this frame.
 #[derive(Default, Clone)]
 pub struct Frame {
@@ -684,6 +691,24 @@ fn still_ring(dst: &mut [u8], n: i32) {
             let v = (v * a_disc).round() as u8;
             let i = ((y * n + x) * 4) as usize;
             dst[i..i + 4].copy_from_slice(&[v, v, v, (a * 255.0).round() as u8]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place;
+    use smithay::utils::Rectangle;
+
+    /// A of the second outside reading of T352: a part placed at the
+    /// numbers' ends neither overflows nor panics.
+    #[test]
+    fn place_at_the_ends() {
+        for scale in [1.0, 1.5, 8.0] {
+            let r = place((i32::MAX - 3, i32::MIN + 3).into(), (i32::MIN, i32::MAX).into(), Rectangle::new((i32::MAX, i32::MIN).into(), (i32::MAX, i32::MAX).into()), scale);
+            assert!(r.size.w >= 0 && r.size.h >= 0);
+            let r = place((i32::MIN, i32::MAX).into(), (i32::MAX, i32::MIN).into(), Rectangle::new((i32::MIN, i32::MAX).into(), (5, 5).into()), scale);
+            assert!(r.size.w >= 0 && r.size.h >= 0);
         }
     }
 }

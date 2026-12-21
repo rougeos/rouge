@@ -247,6 +247,7 @@ impl Comp {
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
+        self.frames.sharp = h.shrink.sharp_seen();
         h.last_frame = Some(Instant::now());
         if matches!(result, Ok((true, _))) {
             h.seq += 1;

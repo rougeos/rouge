@@ -936,6 +936,58 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["viewport-source", x, y, w, h] => {
+                // The part of its buffer the window shows (T352: the
+                // filter is chosen from what is sampled).
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_source(x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                }
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["opaque"] => {
+                // The window's surface declared opaque, whole.
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, wn.w, wn.h);
+                wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-buffer-scale", n] => {
+                let p = popup.as_ref().unwrap();
+                p.surface.set_buffer_scale(n.parse().unwrap());
+                p.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-buffer-scale", n] => {
+                // The cursor surface's buffer (16x16) at this buffer scale.
+                let c = cx.state.cursor.clone().unwrap();
+                c.set_buffer_scale(n.parse().unwrap());
+                c.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-fractional"] => {
+                // A fractional scale object made for the cursor surface after
+                // it became the cursor: the scale it is told.
+                let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                let c = cx.state.cursor.clone().unwrap();
+                let f = m.get_fractional_scale(&c, &cx.qh, ());
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("fractional {}", cx.state.told_fractional_each.get(&f.id()).copied().unwrap_or(0))
+            }
             ["viewport", w, h] => {
                 let wn = win.as_ref().unwrap();
                 if let Some((_, vp)) = &wn.fractional {

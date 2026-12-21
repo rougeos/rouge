@@ -401,6 +401,11 @@ impl Drop for PixmanPixels {
 }
 
 impl ShrinkCache {
+    /// The filters the passes were last drawn with (`FrameLog::sharp`).
+    pub fn sharp_seen(&self) -> [Option<bool>; 2] {
+        [self.filters.outer, self.filters.inner]
+    }
+
     /// The next pass draws the whole picture (a change of scale, the
     /// check's timing).
     pub fn reset(&mut self) {
@@ -933,10 +938,7 @@ fn window_framed<R>(
     // Every part of the window on the pixels the one rule gives it, from
     // its surfaces' origin (frames.rs, `snap`; T352).
     let anchor = rel + origin;
-    let placed = |at: Rectangle<i32, Logical>| {
-        let p = crate::frames::snap(anchor, at, scale);
-        Rectangle::new(render_loc + p.loc, p.size)
-    };
+    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(render_loc, anchor, at, scale);
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
         for (buf, src, at) in slices {
             let geo = placed(*at);
@@ -1008,6 +1010,10 @@ pub struct FrameLog {
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
+    /// The enlarging filter of the last frame drawn, sharp (true) or
+    /// smoothed: the output's pass's, and the shrink way's picture's
+    /// (null when not drawn or not known). For the checks (T352).
+    pub sharp: [Option<bool>; 2],
 }
 
 impl FrameLog {

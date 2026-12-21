@@ -504,7 +504,7 @@ impl Comp {
         // into it (T292; from the surface origin, not the output's, since
         // T352: the same pixels wherever the window sits).
         let px = |v: i32| (v as f64 * scale).ceil().max(1.0) as u32;
-        let origin = content.loc - crate::shape::geometry(w).loc + self.mode_offset(w);
+        let origin = piece_origin(content.loc, crate::shape::geometry(w).loc, self.mode_offset(w));
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         let bar = bar_rect(content);
         let id = win_id(w);
@@ -587,8 +587,7 @@ impl Comp {
                 used[slot] = true;
                 // A stretched piece is read a pixel inside its ends, so that
                 // filtering does not blend its edge with the clear outside.
-                let dh = piece_span(at.loc.y - origin.y, at.size.h, scale, ph);
-                let dw = piece_span(at.loc.x - origin.x, at.size.w, scale, pw);
+                let (dw, dh) = piece_size(at, origin, scale, pw, ph);
                 let (pw, ph) = (pw as f64, ph as f64);
                 let src = if kind == BAR_MIDDLE && pw > 2.0 {
                     Rectangle::new((1.0, ph - dh).into(), (pw - 2.0, dh).into())
@@ -624,9 +623,52 @@ fn piece_span(a: i32, n: i32, scale: f64, max: u32) -> f64 {
     span.clamp(1, (max as i64).max(1)) as f64
 }
 
+/// The window's surface origin, from its content's place, its geometry's
+/// offset and its mode's (`bar_prepare`).
+fn piece_origin(content: Point<i32, Logical>, geometry: Point<i32, Logical>, mode: Point<i32, Logical>) -> Point<i32, Logical> {
+    content - geometry + mode
+}
+
+/// How many of a piece's pixels are read, across and down, for its place
+/// `at` (`piece_span`), from the window's surface origin.
+fn piece_size(at: Rectangle<i32, Logical>, origin: Point<i32, Logical>, scale: f64, pw: u32, ph: u32) -> (f64, f64) {
+    (piece_span(at.loc.x - origin.x, at.size.w, scale, pw), piece_span(at.loc.y - origin.y, at.size.h, scale, ph))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::piece_span;
+    use super::{piece_origin, piece_size, piece_span};
+
+    /// 7 of the outside reading of T352: a piece that crosses its window's
+    /// surface origin (a geometry offset puts the bar across it) is placed
+    /// on no more pixels than it was asked for, and read for as many.
+    #[test]
+    fn piece_across_the_origin() {
+        use smithay::utils::Rectangle;
+        for scale in [1.25, 1.5, 5.0 / 3.0, 1.75, 2.0, 3.0] {
+            for a in -40..=40 {
+                for n in [1, 12, 28, 177] {
+                    let placed = crate::frames::snap((0, 0).into(), Rectangle::new((a, a).into(), (n, n).into()), scale);
+                    let max = (n as f64 * scale).ceil() as u32;
+                    assert!(placed.size.w as u32 <= max && placed.size.h as u32 <= max, "{scale}: {a} {n}: placed {placed:?}, asked {max}");
+                    assert_eq!(piece_span(a, n, scale, max), placed.size.h as f64, "{scale}: {a} {n}");
+                }
+            }
+        }
+    }
+
+    /// A of the second outside reading of T352: the origin and a piece's
+    /// size at the numbers' ends neither overflow nor panic.
+    #[test]
+    fn piece_origin_and_size_at_the_ends() {
+        use smithay::utils::Rectangle;
+        let o = piece_origin((i32::MAX, i32::MIN).into(), (i32::MIN, i32::MAX).into(), (i32::MAX, i32::MIN).into());
+        let at = Rectangle::new((i32::MAX - 5, i32::MIN).into(), (10, 10).into());
+        let (dw, dh) = piece_size(at, o, 1.5, 3, 3);
+        assert!((1.0..=3.0).contains(&dw) && (1.0..=3.0).contains(&dh));
+        let (dw, dh) = piece_size(at, (i32::MIN, i32::MAX).into(), 1.5, 3, 3);
+        assert!((1.0..=3.0).contains(&dw) && (1.0..=3.0).contains(&dh));
+    }
 
     /// C2 (b) of the outside reading (T352): a piece is read for exactly the
     /// pixels it is placed on, and the same ones wherever its window sits.

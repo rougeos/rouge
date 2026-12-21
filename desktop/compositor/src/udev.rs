@@ -485,6 +485,7 @@ impl Comp {
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
+        self.frames.sharp = u.shrink.sharp_seen();
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry

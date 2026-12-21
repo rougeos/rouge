@@ -4731,6 +4731,273 @@ def scale_follow(renderer, target, work):
         finish(comp, log, probes)
 
 
+def scale_follow_review(renderer, target, work):
+    """T352, the outside readings of the follow-up: the filter's whole
+    redraw (1, 2), what the filter is chosen from (3, 4, 8, B), the
+    backdrop's last row (5), a popup on its frame's edge (6), a cursor's
+    scale (9). Each check names the finding; written before the fixes and
+    seen to fail at the head they were found on (B and the controls held
+    there)."""
+    rt = os.path.join(work, renderer + "-scale-review2")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    seq = [0]
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    def comp_at(size, args):
+        seq[0] += 1
+        extra = ("--no-shell-folders", "--size", f"{size[0]}x{size[1]}", "--shell", f"{tp} --set s --styled --line") + tuple(args)
+        return start(renderer, target, rt, f"{renderer}-r{seq[0]}", env, extra)
+
+    def pic(ctl):
+        a = q(ctl, {"cmd": "picture"})
+        return png_rgba(a["png"])[2] if a.get("ok") else None
+
+    def windows(ctl):
+        return q(ctl, {"cmd": "windows"}).get("windows", [])
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in windows(ctl)}
+        pr(line)
+        new = [w for w in windows(ctl) if w["id"] not in before]
+        return pr, (new[0] if new else None)
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    def log_of(ctl):
+        return q(ctl, {"cmd": "frames"}).get("frames", {})
+
+    def settle(ctl, timeout=8):
+        """The picture once no frame has been drawn for 0.4 s."""
+        last = [None]
+
+        def ok():
+            n = log_of(ctl).get("drawn")
+            same = n is not None and n == last[0]
+            last[0] = n
+            return same
+        wait_for(ok, timeout, 0.4)
+        return pic(ctl)
+
+    def after(ctl, do, timeout=5):
+        """`do`, then the picture once a frame was drawn after it and none
+        since."""
+        n0 = log_of(ctl).get("drawn", 0)
+        r = do()
+        wait_for(lambda: log_of(ctl).get("drawn", 0) > n0, timeout)
+        return r, settle(ctl)
+
+    def blended(rows, x, ys, size):
+        """Whether the pattern's red wrap (255 to 0) at column x is drawn
+        smoothed on any of the rows ys: a value between the two."""
+        if rows is None:
+            return None
+        vals = [pixel(rows, x + i, y)[0] for y in ys for i in range(-4, 5) if 0 <= x + i < size[0] and 0 <= y < size[1]]
+        return any(30 <= v <= 225 for v in vals)
+
+    PX = (1200, 900)
+
+    # 1: the filter changes on two frames running (sharp, smoothed,
+    # sharp): a still window drawn at 1 on a screen at 3 is sharp again in
+    # the third frame, not left smoothed from the second. A second window
+    # changes its buffer scale (1, 2, 1) to change the filter.
+    # 2: the same with the still window fullscreen and opaque (its whole
+    # surface declared opaque): nothing behind it may stop the redraw.
+    for case in ("1", "2"):
+        comp, ctl, cenv, log = comp_at(PX, ("--scale", "3"))
+        probes = []
+        try:
+            if case == "1":
+                pa, wa = open_probe(ctl, cenv, probes, "toplevel 300 100 3355aa pattern")
+            else:
+                pa, wa = open_probe(ctl, cenv, probes, "toplevel 400 300 3355aa pattern fullscreen")
+                pa("opaque")
+            pb, wb = open_probe(ctl, cenv, probes, "toplevel 20 20 aa3355")
+            wa = next((w for w in windows(ctl) if wa and w["id"] == wa["id"]), None)
+            q(ctl, {"cmd": "test_motion", "x": 398, "y": 298})
+            states = []
+            if wa and wb:
+                x = int(wa["x"] * 3) + 3 * 256
+                ys = [int(wa["y"] * 3) + d for d in (15, 45, 150, 280)]
+                rows = settle(ctl)
+                states.append((blended(rows, x, ys, PX), log_of(ctl).get("sharp")))
+                for n in (2, 1):
+                    _, rows = after(ctl, lambda: pb(f"buffer-scale {n}"))
+                    states.append((blended(rows, x, ys, PX), log_of(ctl).get("sharp")))
+            want = [False, True, False]
+            check([s[0] for s in states] == want,
+                  f"{name}: a still window at 1 on a screen at 3 while the filter goes sharp, smoothed, sharp on frames running{' (it fullscreen and opaque)' if case == '2' else ''}: blended {[s[0] for s in states]}, want {want}; filters {[s[1] for s in states]} (T352 review {case})")
+        finally:
+            finish(comp, log, probes)
+
+    # 3 and 8: a viewport's enlargement is read from what it samples. At
+    # scale 1 a window of 100x100 points (its buffer 100x100) is sharp; it
+    # shows 60x60 of its buffer at 100x100: enlarged 1.67 times,
+    # smoothed (3); then all of it at 101x101: enlarged 1.01 times,
+    # smoothed (8: no pixel of tolerance).
+    comp, ctl, cenv, log = comp_at(PX, ("--scale", "1"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 100 100 3355aa fractional")
+        q(ctl, {"cmd": "test_motion", "x": 1190, "y": 890})
+        settle(ctl)
+        first = log_of(ctl).get("sharp")
+        after(ctl, lambda: pr("viewport-source 0 0 60 60"))
+        cropped = log_of(ctl).get("sharp")
+        check(w is not None and first and first[0] is True and cropped and cropped[0] is False,
+              f"{name}: at 1, a window showing 60x60 of its buffer at 100x100 is enlarged smoothed: filters {first} then {cropped} (T352 review 3)")
+        after(ctl, lambda: pr("viewport-source 0 0 100 100"))
+        whole = log_of(ctl).get("sharp")
+        after(ctl, lambda: pr("viewport 101 101"))
+        bigger = log_of(ctl).get("sharp")
+        check(whole and whole[0] is True and bigger and bigger[0] is False,
+              f"{name}: at 1, a window's whole buffer of 100x100 shown at 101x101 is enlarged smoothed: filters {whole} then {bigger} (T352 review 8)")
+    finally:
+        finish(comp, log, probes)
+
+    # B: a popup counts. At 3, a window and its popup drawn at 1 are sharp;
+    # the popup at buffer scale 2 makes the frame smoothed.
+    comp, ctl, cenv, log = comp_at(PX, ("--scale", "3"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa pattern")
+        q(ctl, {"cmd": "test_motion", "x": 398, "y": 298})
+        after(ctl, lambda: pr("popup 40 40 ff0000"))
+        one = log_of(ctl).get("sharp")
+        after(ctl, lambda: pr("popup-buffer-scale 2"))
+        two = log_of(ctl).get("sharp")
+        check(w is not None and one and one[0] is True and two and two[0] is False,
+              f"{name}: at 3, a popup drawn at 1 leaves the frame sharp, at 2 makes it smoothed: filters {one} then {two} (T352 review B)")
+    finally:
+        finish(comp, log, probes)
+
+    # 4: a client's cursor counts only where it is drawn. At 3, a window
+    # drawn at 1 with a cursor of its own at buffer scale 2: with the
+    # pointer over the window its cursor is drawn (enlarged 1.5 times,
+    # smoothed: the control); over the background ours is drawn, and the
+    # client's no longer decides: sharp. In the shrink way at 2.5 (the
+    # picture composed at 3), the client's cursor is drawn in the output's
+    # pass, never in the picture: the picture stays sharp.
+    comp, ctl, cenv, log = comp_at(PX, ("--scale", "3"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 100 3355aa pattern")
+        if w:
+            q(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 50})
+        pr("cursor ff00ff")
+        after(ctl, lambda: pr("cursor-buffer-scale 2"))
+        over = log_of(ctl).get("sharp")
+        x, ys = (int(w["x"] * 3) + 768, [int(w["y"] * 3) + 15, int(w["y"] * 3) + 280]) if w else (0, [0])
+        _, rows = after(ctl, lambda: q(ctl, {"cmd": "test_motion", "x": 398, "y": 298}))
+        off = log_of(ctl).get("sharp")
+        check(w is not None and over and over[0] is False,
+              f"{name}: at 3, a client's cursor at buffer scale 2 over its window makes the frame smoothed: filters {over} (T352 review 4, control)")
+        check(off and off[0] is True and blended(rows, x, ys, PX) is False,
+              f"{name}: at 3, with ours drawn over the background, the client's cursor at 2 does not decide: filters {off}, its window blended {blended(rows, x, ys, PX)} (T352 review 4)")
+    finally:
+        finish(comp, log, probes)
+    comp, ctl, cenv, log = comp_at(PX, ("--scale", "2.5"))
+    probes = []
+    try:
+        q(ctl, {"cmd": "set_scale", "scale": 2.5, "way": "shrink"})
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa pattern")
+        if w:
+            q(ctl, {"cmd": "test_motion", "x": w["x"] + 100, "y": w["y"] + 50})
+        pr("cursor ff00ff")
+        after(ctl, lambda: pr("cursor-buffer-scale 2"))
+        both = log_of(ctl).get("sharp")
+        check(w is not None and both and both[1] is True,
+              f"{name}: in the shrink way at 2.5, a client's cursor at buffer scale 2 leaves the picture (composed at 3) sharp: filters {both} (T352 review 4)")
+    finally:
+        finish(comp, log, probes)
+
+    # 9: in the shrink way at 1.5, a cursor surface is drawn at 1.5 (in the
+    # output's pass): a fractional scale object made for it after it
+    # became the cursor is told 1.5 (180 in 120ths), not 2.
+    comp, ctl, cenv, log = comp_at(PX, ("--scale", "1.5"))
+    probes = []
+    try:
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "shrink"})
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa")
+        if w:
+            q(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
+        pr("cursor ff00ff")
+        told = pr("cursor-fractional")
+        check(w is not None and told == "fractional 180",
+              f"{name}: in the shrink way at 1.5, a cursor surface is told 1.5: {told} (T352 review 9)")
+    finally:
+        finish(comp, log, probes)
+
+    # 5: a fullscreen window smaller than a 1366x768 screen at 1.25,
+    # centered 101 points down: its black backdrop covers the screen to its
+    # last row and column.
+    size = (1366, 768)
+    comp, ctl, cenv, log = comp_at(size, ("--scale", "1.25"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 400 300 3355aa fullscreen")
+        q(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        after(ctl, lambda: pr("buffer 400 412"))
+        w = next((x for x in windows(ctl) if w and x["id"] == w["id"]), None)
+        rows = settle(ctl)
+        edges = [(x, y) for (x, y) in [(5, 767), (680, 767), (1360, 767), (1365, 5), (1365, 400), (1365, 767)]
+                 if rows is None or pixel(rows, x, y)[:3] != (0, 0, 0)]
+        check(rows is not None and not edges,
+              f"{name}: a centered fullscreen window at 1.25 on 1366x768 (at {(w or {}).get('x')}, {(w or {}).get('y')}): its backdrop black to the last row and column; not black at {edges} (T352 review 5)")
+    finally:
+        finish(comp, log, probes)
+
+    # 6: a popup placed on its window's right edge meets the content there,
+    # neither a gap nor an overlap, wherever the window sits, at 1.25 and
+    # 1.5: its first column is the one after the content's last.
+    for scale in (1.25, 1.5):
+        comp, ctl, cenv, log = comp_at(PX, ("--scale", str(scale)))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 101 81 3355aa fractional")
+            pr("decoration server")
+            faults, seen = [], []
+            for k in range(4):
+                if k and w:
+                    for c in (29, 125):
+                        q(ctl, {"cmd": "test_key", "code": c, "state": "press"})
+                    q(ctl, {"cmd": "test_drag", "x": w["x"] + 50, "y": w["y"] + 40, "to_x": w["x"] + 57, "to_y": w["y"] + 45})
+                    for c in (125, 29):
+                        q(ctl, {"cmd": "test_key", "code": c, "state": "release"})
+                w = next((x for x in windows(ctl) if w and x["id"] == w["id"]), None)
+                if not w:
+                    faults.append("no window")
+                    break
+                q(ctl, {"cmd": "test_motion", "x": (PX[0] - 4) / scale, "y": (PX[1] - 4) / scale})
+                _, rows = after(ctl, lambda: pr("popup-at 101 20 20 20 ff0000"))
+                cy = int((w["y"] + 30) * scale)
+                cx = int((w["x"] + 50) * scale)
+                x1 = cx
+                while rows and x1 + 1 < PX[0] and pixel(rows, x1 + 1, cy)[2] == 0x33:
+                    x1 += 1
+                first = next((x for x in range(x1 - 3, x1 + 4) if rows and pixel(rows, x, cy)[:3] == (0xff, 0, 0)), None)
+                seen.append(((w["x"], w["y"]), x1, first))
+                if first != x1 + 1:
+                    faults.append(f"{(w['x'], w['y'])}: content ends at {x1}, popup starts at {first}")
+                after(ctl, lambda: pr("popup-destroy"))
+            check(not faults and len(seen) == 4,
+                  f"{name}: at {scale}, a popup on its window's right edge meets the content, wherever the window sits: {faults[:3]} {seen} (T352 review 6)")
+        finally:
+            finish(comp, log, probes)
+
+
 def scale_cost(renderer, target, work):
     """T292 stage 2: what the shrink way costs, measured and not judged
     (MEASURE lines): the time to draw a whole frame with two windows, one
@@ -6806,7 +7073,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
