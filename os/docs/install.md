@@ -30,7 +30,7 @@ Before you change a firmware setting, know how to get your current systems back:
 
 You could instead add our TEST certificate to the firmware's list, but then the machine trusts anything that key signs, and that key is a CI secret, not a release key. Do not.
 
-Which key signs what (D189). The x86_64 image is the hardware lab's image under a second name, sealed with the lab's TEST key (D133). The aarch64 image is sealed with throwaway TEST keys made for its one run and deleted before it is pushed: every aarch64 image has keys of its own, so under Secure Boot each update would need a new certificate, and Secure Boot is for practical purposes not available there. Neither is ever trusted by a product machine.
+Which key signs what (D189). The x86_64 image is the hardware lab's image under a second name, sealed with the lab's TEST key (D133). The aarch64 image is sealed with throwaway TEST keys made for its one run and deleted before it is pushed: every aarch64 image has keys of its own, so under Secure Boot each update would need a new certificate, and Secure Boot is for practical purposes not available there. It also means that each aarch64 update brings a newly signed kernel, modules and boot file even when nothing else changed: about 196 MiB to download, and about 195 MiB on the root and 105 MiB on the ESP once staged (measured in task T214). Neither is ever trusted by a product machine.
 
 ## 4. Make the stick
 
