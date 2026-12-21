@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:30Z
+updated: 2026-12-21T07:51Z
 ---
 
 ## Goal
@@ -96,3 +96,7 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - (a) The output's size in points rounds up (Smithay's Space::output_geometry: 1920 at 361/120 is 639 points). Checked: in the shrink way at 361/120 a fullscreen window reaches column 1919 and row 1079 (scale_review, review a).
   - But Smithay's layer map (LayerMap::arrange) rounds the same size to the nearest (638), so a background layer anchored to all edges leaves a strip of 1 to 3 pixels at the right in both ways at such a scale (seen at head and now; the check prints it as NOTE). Not ours to change here: a fix of the layer map's size (or arranging on our own size) is a follow-up.
   - (b) Yes. On the real backend the DRM compositor's damage tracker is made from the output itself (OutputModeSource::Auto), which reads the output's scale at every frame; and a change calls reset_buffers, so the next frame is drawn in full. Read in the code; not seen on a real screen.
+- 2026-12-21T07:51Z The whole check on the remote machine with every fix: 895 passes, 0 failures on both renderers; clippy -D warnings clean; 15 unit tests pass. Review 18 rechecked at b88b97ab with the corrected expectation (the probe's popup is centred on its anchor): first red column 97 against 96 there, 96 now.
+  - Found on the way: with the windows now placed with their bar, scale_ways' frame line at 5/3 showed 1 pixel, not 2. A bar piece was asked at its size rounded (47 pixels for 28 points) and squeezed into its place, which covers 46 or 47 pixels as the window's own pixels are placed (rounded at each edge): the 2-pixel line blended into 1. Fixed in decorations.rs: pieces asked rounded up and read one for one, the pixel less left out of the source on the side away from the line. Was hidden at b88b97ab by where the window happened to be.
+  - Remeasured the cost table (scale_cost, remote machine, a whole frame p50): GLES 2560x1600 at 1.6 exact 5.1 ms, shrink 10.3 ms (12.4 before); 3840x2160 at 1.5 exact 7.0, shrink 17.8 (20.6 before). pixman 4.9 against 34.3 ms, 4.7 against 67.2 ms (34.0 and 68.2 before). Whole frames as before; what the review's fix 2 saves is the frames where nothing changed, which now draw nothing (review 2).
+- 2026-12-21T07:51Z First reader's finding 11 / ruling 18 (a framed popup rounded twice): fixed here in a few lines (window_framed sums the popup's place in points and rounds once); nothing logged on T303.

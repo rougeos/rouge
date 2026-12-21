@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:15Z
+updated: 2026-12-21T08:03Z
 ---
 
 ## Goal
@@ -113,3 +113,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - It builds kit/apps/shell-painter, checks its declaration, and writes painter.shell (order 5) with its exact command line.
   - It is listed in product-absent, the TEST stack and the cache list.
   - It waits on: stage 4, the compositor at 54089050 or later (T301), and the coordinator's main commit.
+- 2026-12-21T08:03Z The base system's session change is on main (bd70f9ac, T301): a session on the TEST/dev image starts our compositor by default, at the pin with maximize and fullscreen. Stage 4 (the background piece) is pushed now; the play set and the painter follow on one commit after the animated number's renderer pin. Added to the VM checks: fullscreen and its way out in a session (never exercised on the image), and a stale control socket after a stop.

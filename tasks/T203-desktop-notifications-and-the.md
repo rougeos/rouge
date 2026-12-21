@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:35Z
+updated: 2026-12-21T07:58Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -170,3 +170,4 @@ Lean: 1
   - The real frames' intervals are now printed with the speeds.
   - Remote behaviour run and workflow run 50752325187 started.
 - 2026-12-21T07:35Z asked: The column on black is on main, with your changes: real black and no boxes, each notice's close and actions as buttons under the pointer or the focus, Escape or a press on the desktop closes it, a softer end to the motion with the content revealed by a zoom and a fade. In your canvas: Prototypes / Desktop / "Desktop: notifications and controls on black (compare)". One choice about the way in. The same column holds the Control Center at the top and the notifications under it. How is it opened? If the look or the motion is still off, say what in your answer. (1: Two ways in (as built): the clock opens it on the notifications, a Control Center icon before the clock opens it on the controls; 2: The clock alone opens it; no Control Center icon in the bar; 3: Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own)
+- 2026-12-21T07:58Z kit/t203-guard at 43c27f36: workflow run 50752325187 passed (build, unit-pictures, conformance, behaviour-1 and -2); remote prototypes' behaviour passed with onblack.edge-judgement-itself and onblack.edge-eases-into-rest.

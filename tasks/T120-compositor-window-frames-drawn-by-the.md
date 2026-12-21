@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:26Z
+updated: 2026-12-21T07:40Z
 ---
 
 ## Goal
@@ -326,3 +326,4 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Seen failing on cd400a3b first: S1 (both), S2, S3, S5, S6, S7 (both), S8 server-framed, and the first-place checks (shown at once, obeys, N9, server, too wide, stays as placed, bounds, N8 C).
   - Already passing before: N3 and S8 self-framed (both kept as guards), and the S4 copy counter (a new field).
   - Desktop run 50751159499 is in progress.
+- 2026-12-21T07:40Z The fix round a312c0dd read by the coordinator (run 50751159499 green). The second reader's short pass on the fixes (answer under build/t120/reading-d202): five of the eleven hold as they are; real and to fix: a popup or drag grab is not ended at the stuck moment because the grab's start data has no focus, a ping sent through a bind that is then destroyed leaves the connection stuck for good, the fitted size is lost when its configure is held back or followed by another before the ack, and four smaller ones. One claimed fault (a stuck window's buttons) is not real: frame_part checks the buttons first. Rulings sent; this was the last outside pass on this branch, the coordinator reads the next diff itself.
