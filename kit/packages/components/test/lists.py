@@ -116,7 +116,10 @@ class Geometry:
     def __init__(self, kind, frame):
         rows = {m.group(2): v for id, v in frame.items() if (m := ROW.match(id)) and m.group(1) == kind}
         sl = slots(kind, initial())
-        ys = sorted((sl[k][0], v["rect"][1], sl[k][1]) for k, v in rows.items() if k in sl)
+        # Places in the content (the drawn place plus what scrolling takes away), so that a frame
+        # read part way down the list serves too.
+        ys = sorted((sl[k][0], v["rect"][1] + (v.get("scrolled") or [0, 0])[1], sl[k][1]) for k, v in rows.items() if k in sl)
+        self.both = len({g for _, _, g in ys}) == 2
         steps = [(y2 - y1) / (s2 - s1) for (s1, y1, g1), (s2, y2, g2) in zip(ys, ys[1:]) if g1 == g2]
         self.h = statistics.median(steps) if steps else 28.0
         base = [y - s * self.h for s, y, g in ys]
@@ -218,6 +221,21 @@ def main():
         time.sleep(0.5)
         frames = record(a, lambda: None, settle=0.2) or record(a, lambda: a.inspect.act("do-reset"))
         geos = {k: Geometry(k, frames[-1]) for k in (*KINDS, "ctrl")}
+        # The sidebar's header is its own height, read from rows of both groups. A list fills only
+        # what is near its viewport (the renderer fills its overscan lazily since its base of
+        # 2026-12-21, T042), so a list showing only the first group is read again scrolled to where
+        # the groups meet, and put back.
+        for k in KINDS:
+            if spec(k)["grouped"] and not spec(k)["heads"] and not geos[k].both:
+                a.inspect.call("scroll", id=spec(k)["viewport"], y=(N // 2 - 4) * geos[k].h)
+                a.inspect.idle(5)
+                time.sleep(0.3)
+                more = record(a, lambda: None, settle=0.2)
+                if more:
+                    geos[k] = Geometry(k, more[-1])
+                a.inspect.call("scroll", id=spec(k)["viewport"], y=0)
+                a.inspect.idle(5)
+                time.sleep(0.3)
         print("geometry: " + ", ".join(f"{k} row {g.h:g} gap {g.gap:g}" for k, g in geos.items()), flush=True)
 
         def reset():
