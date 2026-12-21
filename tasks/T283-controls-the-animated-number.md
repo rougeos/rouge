@@ -5,8 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:43Z
-waiting: the owner
+updated: 2026-12-21T10:56Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -72,6 +71,8 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The Blur trail switch and the radius slider change it live if it still needs a touch, so tell me the setting that reads right.
   - This changed native code: close the preview and open it again (already built).
   - your turn: the fade's timing and the amount of blur; and still open: unclipped or clipped by default.
+- 2026-12-21T10:56Z owner: Let's ship like this. We might tweak further later.
+- 2026-12-21T10:56Z agent, state: seen
 
 ## Done when
 

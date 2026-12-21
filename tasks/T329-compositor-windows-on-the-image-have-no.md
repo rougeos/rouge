@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:46Z
+updated: 2026-12-21T10:53Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ Windows on the image have the design's shadow, and a refused piece still leaves 
   - Memory, one shadow piece: radius 10 at 1x 205 KiB (was 53), at 2x 816 KiB (was 212); radius 18 at 2x 934 KiB; the bound 1160 KiB. Each framed window keeps its own slices of it, about as large (the real painter's corner is the whole picture): about 0.8 MiB a window at 2x, was 0.2.
   - The store's worst case: 117 MiB (was 104): two sets of 48 pieces at the shadow's bound, and a spinner sheet each. A desktop uses a few MiB.
   - The shadow made in code: 16 points deep, black at 28% at the edge active (14% inactive), fading out; drawn whenever there is no piece (none yet, no painter, refused).
+- 2026-12-21T10:53Z From the framework agent, a correction: no shadow and square corners IS the compositor's documented fallback for a refused piece (the header of frames.rs), so the fallback is not broken. The one fault is the refusal: the compositor asks for a corner of 48 + radius = 58 pt (its limit for a shadow's reach is 48) and the painter answers with the design tokens' reach, 104 pt.

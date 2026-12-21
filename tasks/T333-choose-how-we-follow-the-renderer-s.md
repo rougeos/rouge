@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:45Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T10:54Z
 ---
 
 ## Goal
@@ -37,6 +35,10 @@ The agent's verdict is to follow with care. Mine is the same with a gate: nothin
 
 Lean: 1
 
+## Answer
+
+- 2026-12-21T10:54Z option 1: Follow, behind a gate (recommended): port our patches to upstream's head on a branch now. Main's pin, and so the image, moves only when our full suites are green on it on both architectures and its size, memory and pictures are measured; features we do not use are turned off. After that the pin moves every two to four weeks, not weekly, with security fixes picked in between, and a reading like this one each time.; Let's give it a try.
+
 ## Done when
 
 - [x] The reading written from the history, with commit ids, and its headline facts checked by the coordinator
@@ -54,3 +56,4 @@ Lean: 1
   - Not established: whether head builds for us at all, binary size, build memory.
 - 2026-12-21T10:45Z asked: How do we follow the renderer's upstream from here? In one week upstream replaced nearly all of its outside foundations (windowing, GPU, text and fonts, layout, accessibility, D-Bus, image and SVG decoders) with its own new code, written by coding agents at hundreds of commits a day. What we build on still exists, so following is possible. But the code that reads untrusted input is now days old and unfuzzed, upstream does not test our platforms, and moving to its head is a port of our patches, not a rebase. The agent's verdict is to follow with care. Mine is the same with a gate: nothing of the new code reaches main or an image until our own suites have passed on it and I have measured it. (1: Follow, behind a gate (recommended): port our patches to upstream's head on a branch now. Main's pin, and so the image, moves only when our full suites are green on it on both architectures and its size, memory and pictures are measured; features we do not use are turned off. After that the pin moves every two to four weeks, not weekly, with security fixes picked in between, and a reading like this one each time.; 2: Hold at our base for two to four weeks: let the rewrite settle before porting. Meanwhile pick only security fixes that touch code we run (one today: a use-after-free in Wayland drags). Cheapest now; our new renderer patches keep landing on the old base, and we learn nothing about whether head works for us.; 3: Hard fork at our base now: keep the mature foundations (their own maintainers' fixes keep coming) and stop following. We take on the renderer's own code alone, about 825,000 lines, and port by hand whatever upstream fix we want.; 4: Follow as the agent proposes, without the gate: port and move the pin as soon as the port's run is green.)
 - 2026-12-21T10:45Z checked: The reading written from the history, with commit ids, and its headline facts checked by the coordinator
+- 2026-12-21T10:54Z answered: option 1 (Follow, behind a gate (recommended): port our patches to upstream's head on a branch now. Main's pin, and so the image, moves only when our full suites are green on it on both architectures and its size, memory and pictures are measured; features we do not use are turned off. After that the pin moves every two to four weeks, not weekly, with security fixes picked in between, and a reading like this one each time.); Let's give it a try.

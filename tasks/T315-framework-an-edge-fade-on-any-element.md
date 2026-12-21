@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:39Z
+updated: 2026-12-21T10:53Z
 ---
 
 ## Goal
@@ -72,3 +72,8 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
   - A fading clamp no longer gets the ellipsis (the clamp's elision is skipped), a clamp that fits is the same picture as the plain clamp, and a Hebrew clamp fades its last line at the left (the line's end is taken from its drawn pieces).
   - The checks read the bars' cover (alpha) per column, so they hold on the translucent ground too.
 - 2026-12-21T10:39Z Stage 1 landed on main, 22a51094 (branch head 60a3a7fd; run 50774614603 green, 8 of 8 with the macOS compile; the coordinator read the Rust side; the two behaviour lists merged with the cross-fade's part, partition check passing): truncate-fade and truncate-fade-N for a one-line text. Main's run on the merge is the one to read. Stage 2 (the edge fade on any element, the fading clamp, the fork patch) is in work.
+- 2026-12-21T10:52Z Edge fade cost (tests/bench/edge_fade.py, CPU painter, 400 one-line texts with the notification's fade against the same clipped plainly, glided 12 rounds; remote machine, no GPU): within noise.
+  - scale 1: fade 1.55 ms of CPU a frame (paint thread 0.14) against plain 1.39 (0.12).
+  - scale 2: fade 3.67 (paint thread 0.63) against plain 3.96 (0.76).
+  - main merged into kit/t315-edge-fade (cross-fade's part kept in shard 2 beside truncate-fade and edge-fade). Patch ready for the coordinator to push to the fork.
+- 2026-12-21T10:53Z Stage 2's fork patch read by the coordinator (drawing code only, 21 files, +427 -8) and pushed to the fork: c1e61dbb on patched, tag pin-2026-12-21f. The agent moves the pin and runs the workflow. It adds a 44th patch to port in the rebase (T042), in the paint files upstream moved.
