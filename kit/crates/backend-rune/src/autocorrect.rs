@@ -8,7 +8,7 @@
 //! another, and the checker is asked without waiting for its lock (`rune::spell::accepted_in`).
 //! Until each is ready, nothing is corrected. So that the first word typed is corrected, the
 //! thread that reads the languages also has the checker load its dictionaries (one check of a
-//! word) and the library its lists, as soon as the first field that corrects is drawn. Where the checker cannot answer that way (macOS,
+//! word) and, on Linux, the library its lists, as soon as the first field that corrects is drawn. Where the checker cannot answer that way (macOS,
 //! which asks the system's checker), nothing is corrected at all.
 
 use std::collections::HashSet;
@@ -44,9 +44,14 @@ fn install() {
             let languages = rune::spell::languages();
             // The checker loads the active languages' dictionaries on its first check.
             let _ = rune::spell::misspelled_at("the", 0);
-            let library = kit_autocorrect::Library::global();
-            for l in &languages {
-                let _ = library.words(l);
+            // The lists only where the checker can be asked which words it accepts (Linux; on
+            // macOS `accepted_in` answers nothing, so the rule never reads them there).
+            #[cfg(target_os = "linux")]
+            {
+                let library = kit_autocorrect::Library::global();
+                for l in &languages {
+                    let _ = library.words(l);
+                }
             }
             let _ = LANGUAGES.set(languages);
         });

@@ -204,6 +204,9 @@ fn corrects_in_several_languages_only_when_they_agree() {
     assert_eq!(correction_in(&["en-US", "fr-FR"], "thhe", Variant::Measured, lists, loaded(&[EN, FR])), Some("the".into()), "French rejects it and has no lists");
     assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[EN])), Some("the".into()), "German not loaded");
     assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[])), None, "nothing loaded");
+    // While the lists load (the library answers None), the word is left alone: the field asks
+    // once, when the word ends, and never again for it.
+    assert_eq!(correction_in(&["en-US"], "thhe", Variant::Measured, |_| None, loaded(&[EN])), None, "lists still loading");
     assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[EN, DE])), Some("the".into()), "German has no correction");
     assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", Variant::Measured, lists, loaded(&[EN, DE_THEE])), None, "the two disagree");
 }
