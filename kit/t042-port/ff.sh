@@ -5,13 +5,13 @@
 # Run from kit/ in the workflow's container.
 set -u
 cd "$(dirname "$0")/.."
-ENTRY="Desktop: menus in the window and a taskbar (compare)"
+ENTRY="Prototypes/Desktop/"
 npm ci --no-audit --no-fund >/dev/null 2>&1
 round() {
   crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; tail -20 /tmp/addon.log; return 1; }
   eval "$(tests/lib/session.sh start 1)"
   for i in 1 2 3 4; do
-    timeout 300 python3 tests/conformance/first_frame.py "$ENTRY" 2>&1 | grep -E '^(PASS|FAIL)' | cut -c1-400
+    timeout 300 python3 tests/conformance/first_frame.py "$ENTRY" 2>&1 | grep -E '^(PASS|FAIL)|"entry"|bad_samples' | cut -c1-300
   done
   tests/lib/session.sh stop >/dev/null 2>&1
 }
@@ -21,11 +21,6 @@ round() {
   mkdir -p target/compositor && cp ../desktop/compositor/target/checked/rouge-compositor target/compositor/ 2>/dev/null
 }
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; tail -20 /tmp/addon.log; }
-echo "== shape, with the zoom waiting for the window's answer"
-eval "$(tests/lib/session.sh start 2)"
-timeout 400 python3 packages/components/test/shape.py 2>&1 | grep -E '^(FAIL|PASS) shape\.scale-[12]\.(zoomed|stopped)' | cut -c1-200
-timeout 400 python3 packages/components/test/shape.py 2>&1 | grep -E '^(FAIL|PASS) shape\.scale-[12]\.zoomed' | cut -c1-200
-tests/lib/session.sh stop >/dev/null 2>&1
 echo "== as pinned"
 round
 echo "== cap lifted"
