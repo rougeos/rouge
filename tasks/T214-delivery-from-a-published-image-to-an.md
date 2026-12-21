@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T09:57Z
+updated: 2026-12-21T09:59Z
 ---
 
 ## Goal
@@ -356,3 +356,6 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - four places it found unclear or wrong: the VM section gives no command; how a key gets onto the stick, and what leaving --ssh-key out gives; the digest at the question against the Release's notes read earlier (latest had moved between the two); nothing says how to reach the desktop after the first start
   - the last three fixed in os/docs/install.md; the first when I have its exact command, since I write no command I have not seen run
 - 2026-12-21T09:57Z checked: From a published image to an installed machine in written steps that someone outside the OS part followed
+- 2026-12-21T09:59Z Coordinator: the installed lab machine updated from the name it follows: bootc upgrade staged main's next image (d3345665, sha256:31d89717…) in 4 s with the dev account signed in and 4.1 GiB free; after the restart it runs that digest with the install's image (e5338134…) kept as the way back, state running, no failed unit, 16.1 s to start
+  - there, rouge-session start dev shows the desktop's first installed piece: our compositor on the RTX 5080 started the background by itself (kit-react with the framework's native module), and the picture through the KVM is its gradient across the whole 2560x1440 screen with the pointer
+  - the VM section of the guide now holds the command the outside reader ran (aarch64, HVF), under its evidence
