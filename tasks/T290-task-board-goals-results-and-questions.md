@@ -1,11 +1,11 @@
 ---
 id: T290
 title: Task board: goals, results and questions in lines and lists instead of one block
-status: in-progress
+status: done
 owner: board agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:43Z
+updated: 2026-12-21T05:03Z
 ---
 
 ## Goal
@@ -27,7 +27,7 @@ To do:
 - [x] The tool lays a section out again and refuses a change of words, with tests
 - [x] Every goal, result and question of the kit and apps tasks longer than a few lines is in short paragraphs or lists, words unchanged
 - [x] A result keeps its lines, and the spec and AGENTS.md say how a task's text is written
-- [ ] The coordinator has looked at the board in the running Tasks app
+- [x] The coordinator has looked at the board in the running Tasks app
 
 ## Log
 
@@ -65,3 +65,14 @@ To do:
   - Pass two (long.py): a line still over 300 cut after a colon or semicolon outside parentheses and code, an echoed option list at each 'N:', then at a comma or ' and ' near the middle; no piece under 30 characters.
   - Lines over 300 characters, before pass two and after: Log 549 -> 146, Goal 19 -> 4, Done when 13 -> 1, Choice 3 -> 2 (option lines, kept byte for byte), Result 2 -> 0, Answer 17 -> 17.
   - Known limits: an Answer stays one line (the app reads any other line there as a broken choice; the coordinator ruled it is not worth changing now); a line that is one long parenthetical is not cut. Accepted by the coordinator.
+- 2026-12-21T05:03Z checked: The coordinator has looked at the board in the running Tasks app
+- 2026-12-21T05:03Z done
+
+## Result
+
+Long texts on the board are in short lines and lists, in every area, with no word changed.
+
+- The tool: tools/task reflow lays a Goal, Result, Choice, Log or Done-when section out again and refuses any change of words; a log entry or item of several lines continues on indented lines; a result keeps its lines.
+- The board: lines over 300 characters went from about 2,400 to about 170; what remains is single parentheticals, option lines and the owner's typed answers, kept as written.
+- The rule is in AGENTS.md and specs/14-task-board.md.
+- Looked at in the running Tasks app by the coordinator: the selected task's longest text is 265 characters.
