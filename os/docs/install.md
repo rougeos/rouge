@@ -119,6 +119,52 @@ Not covered yet:
 - A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
 - A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
 
+### Power cuts during an update (task T270)
+
+What was wrong. bootc writes its boot entries on the EFI partition, a FAT file system, and returned before they were on the disk. On FAT a renamed file's name reaches the disk only when the file itself is written back, while freed space reaches it at once. So a power cut:
+
+- seconds after `bootc switch` or `bootc upgrade` left an empty staged entry, and every later bootc command failed until a person removed `loader/entries.staged`;
+- up to two or three minutes after `bootc rollback`, or in the third of a second after bootc's finalize at the restart that applies an update, left the current entries pointing at freed space: the boot loader found nothing, and the firmware showed its own menu.
+
+That second case was seen in every such cut in VMs (x86_64 and aarch64), and the machine needed a person at its screen.
+
+What changed: our bootc carries a patch (`os/files/bootc/patches/0002-…`).
+
+- It puts the partition on the disk after the staged entries are written, before the exchange of the old and new entries, after it (before the old ones are removed), and after each removal.
+- Before it removes a staged folder that an earlier command left, it always puts the partition on the disk first, and after the removal too.
+- Where a removal fails part way, it still puts what was removed on the disk, and then returns the error.
+- Each time it calls syncfs and then fsync: on vfat syncfs writes everything but sends no cache flush to the drive, and the fsync does. Its cost was a few milliseconds in a VM.
+
+After a cut that came just after an update was staged, until our own update command does it for you (task T265):
+
+- A cut after `bootc switch` or `bootc upgrade` returned: the machine starts on the image it ran; the update is not applied. Its entry stays in `loader/entries.staged`, whole, with its UKI under `EFI/Linux/bootc`. The next `bootc switch` or `bootc upgrade` removes them and stages the update again (updates test P-a).
+- A cut while bootc was still staging, before it returned, may leave an empty staged entry (not measured with the patch; it is what bootc as built left after every such cut). Then every bootc command is refused. `bootc status` says:
+
+      error: Status: Getting composefs deployment status: Getting composefs deployment status: Listing bootloader entries: Getting sorted Type1 boot entries: Parsing bls config: Missing 'version' value
+
+  and `bootc switch`, `bootc upgrade` and `bootc rollback` end their message the same way. As root, this clears it, and the update can then be run again:
+
+      rm -rf /boot/loader/entries.staged
+
+  It removes only the staged update, never the entries the machine starts from (in trial run 50719866113, after each of 10 cuts, it was run and the next `bootc switch` worked).
+
+What remains:
+
+- What was measured: 60 cuts in VMs (30 on each architecture) with a first form of the patch (syncfs alone), none left anything wrong; the same cuts with bootc as built stranded the machine or broke bootc every time. Not measured: cuts inside the sync calls, and real drives with a volatile write cache. A killed VM keeps what it had written in the host's cache, so these cuts could not show a missing cache flush; the fsync was added on the strength of the kernel's source.
+- A sync that returned has put the step before it on the disk, on a drive that honours flushes. A cut in the middle of a sync leaves an unknown part of that step written. A drive that tears a sector or ignores flushes may still leave both sets of entries unreadable.
+- A write error on the partition that clears is not covered. If a sync after the exchange fails, the command returns an error with the exchange done only in memory. A second bootc command in the same start then syncs without error, since the failed writes are no longer pending, and removes the staged folder, which frees what the disk still names the current entries; a cut after that strands the machine. Our update command will refuse a second command after a failed one until a restart (task T265).
+- How a write error on the partition's directory entries is reported is read in the kernel's source, not measured (see the patch's header): once, to the first sync of the partition after it, which may be another process's.
+- A disk already stranded by the earlier bootc is not repaired by anything on it, since nothing of ours runs. It needs a person.
+- A check of the partition at start that hangs stops the start: systemd's own `systemd-boot-update` and `systemd-boot-random-seed` read the partition before `sysinit.target` (measured in a VM with the check made to hang; not changed by T270).
+- Two bootc commands run at once are not made safe: our update command is the only caller and runs them one at a time.
+- The exchange of the two entry folders rewrites one directory entry of each in `loader/`. Where the two lie in different sectors of the folder, a cut between the two writes leaves both names on one folder (measured on our disks: see the patch's header).
+
+How long the partition's last writes take to reach the disk, on a given machine (as root, with an update staged so that the hold on `/boot` is in place):
+
+    bootc switch <image> && time sync -f /boot/loader
+
+The tests are updates part P (`os/tests/updates.py --cuts`, below) and the ordering-cycle check of the integrity suite.
+
 ## 8. In a VM
 
 The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, swtpm for QEMU), with a blank disk of at least 24 GiB to install onto. On an Apple Silicon Mac the VM is aarch64: use `rouge-dev-aarch64.raw.zst`, decompressed, as the installer disk (or, from a CI run's artifacts, [mac-vm.md](mac-vm.md)).
@@ -184,3 +230,9 @@ Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86
 The publishing (workflow `dev`, job `dev tag`, `os/tools/dev-publish`) runs whole on a work branch whose head commit's message holds `[dev]`, against a registry on the runner: the same pushes (the x86_64 one registry to registry, from a stand-in of the lab's image), the index read back for each architecture, the tag's decision and its move, the Release's files and the versions to prune printed, not done. Writing to `ghcr.io` or the Release from anywhere but `main` is refused by the tool itself (its self-test, in the lint jobs, with the pruning's and the index's cases).
 
 The lint job checks that the TEST image carries `rouge-install`; `os/files/product-absent` lists its element, so a product image that would carry it fails before the build.
+
+Updates tests P (`os/tests/updates.py --cuts 2,3,3`, workflow `updates`, x86_64 under KVM, OVMF with Secure Boot and swtpm; task T270), on the installed TEST image and one image to update to. Each criterion was first seen failing with bootc as built, in trial runs 50719866113 and 50730660452:
+
+- P-b: 3 power cuts 2 to 5 s after `bootc rollback`. Each time the machine starts on the image the rollback chose, and `bootc status` works.
+- P-c: 3 resets from inside the machine, 0.3 to 1.5 s after bootc's finalize began at an update restart. Each time the machine starts, on the new image when the cut came after the finalize, and `bootc status` works.
+- P-a: 2 power cuts 1 to 5 s after `bootc switch`. Each time the machine starts, on the image it ran, and `bootc status` works. The partition's check at start must find no file without its name and no freed cluster, and the staged entries left behind must be whole. After the last cut, the next `bootc switch` must work and stage whole entries in their place.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:42Z
+updated: 2026-12-21T11:35Z
 ---
 
 ## Goal
@@ -43,3 +43,8 @@ The form: the head commit's message names the suites it wants with words in squa
   - The other three wait for the runs; reflow refuses to split the entry, so the coordinator may want to lay it out again.
 - 2026-12-21T10:42Z checked: A tool that turns a branch, an event and a commit message into the list of jobs, with a self-test, used by a first job of the workflow that prints what runs and what is skipped
 - 2026-12-21T10:42Z Coordinator: the 'Done when' list had been written as one item (my mistake when creating the task); it is four items again, and only the first is ticked: the tool with its self-test and the plan job exist. The other three are ticked as each is seen
+- 2026-12-21T11:35Z Run 50782278896 ([integrity:product]) ran only plan, the x86_64 image (22.1 min) and integrity product (29.1 min, its three tests passed); every other job skipped.
+  - It went red in integrity's verdict, a fault already in integrity.yml: with one group the one artifact is unpacked into groups/ itself, so the merge found no result (accounts.yml's verdict carries the same fix).
+  - Fixed in 2a9e7917 (the verdict moves a lone artifact into its group's folder); replayed locally on that run's real artifact: 0 problems.
+  - 2a9e7917 names no job: full run 50791727782 (proof 2).
+  - Beside it, integrity.yml started by hand on 2a9e7917 with only=P0,PN,PD against run 50782278896's images: run 50791732108, to see the single-group verdict pass.
