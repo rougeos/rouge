@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:43Z
+updated: 2026-12-21T13:07Z
 ---
 
 ## Goal
@@ -80,3 +80,7 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
   - Locally after the merge: clippy, 13 unit tests, full suite pixman 0 failed and GLES 0 failed.
   - Pushed kit/t312-cursors at 0d06fadd (per the coordinator: not waiting on T292). Runs: desktop 50797329982, kit 50797330127 (with the painter's job).
 - 2026-12-21T12:43Z Runs on 0d06fadd: desktop 50797329982 success. kit 50797330127: every painter check passed (cursor-set agrees; cursor-under-pointer, shadows-accepted and cursor-painted at 1x and 2x). One failure, in behaviour-2: shape.probe.answered.closed-before-window, events [0.037 1 open] [0.038 2 open] [0.038 1 closed]. That is the kit app's own probe connection closing after its window connection opened, within a millisecond. It is in the app's process, not in what T312 changed, as far as I can tell. Re-running the failed jobs once to see whether it repeats.
+- 2026-12-21T13:07Z Re-run of the failed jobs: kit 50797330127 success (attempt 2). shape.probe.answered.closed-before-window passed with the same timings, in the other order within the same millisecond: [0.038 1 closed] [0.038 2 open]. A race in the check's own proxy log, not in T312. Branch kit/t312-cursors ready to land at 0d06fadd.
+- 2026-12-21T13:07Z Landed on main (branch head 0d06fadd; desktop run 50797329982 and kit run 50797330127 green, the second on its second attempt: the first failed one check outside this change, shape.probe.answered.closed-before-window, which races on its own event log). Code read by the coordinator.
+  - Left for later, not this stage: X11 cursors, a size setting, a canvas entry for the cursors; whether the hardware cursor plane is used is read on real hardware.
+  - Display scale (T292) will conflict in the scene's pointer drawing; whichever lands second carries the cursor into the new helper (the cursors agent does that merge).
