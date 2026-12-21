@@ -1,8 +1,8 @@
 // A task's body drawn from its Markdown blocks (markdown.ts): headings, paragraphs, lists and
 // checklists (drawn, not clickable), code blocks and inline code in the monospace font, bold and
-// italic. A text node has one style, so a paragraph that mixes styles is drawn as a wrapping row
-// of words, each in its run's style; a paragraph in one style is one text that wraps. A gap for
-// the framework: runs of different styles inside one text.
+// italic. A paragraph is one text that wraps; a paragraph that mixes styles holds its runs as
+// texts inside it (kit/docs/proposals/inline-text.md). It was a row of words, a text each, which
+// made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
@@ -15,16 +15,6 @@ import { strings } from "./strings.ts";
 //
 
 const LEVEL = ["one", "one", "two", "three", "three", "three", "three"] as const;
-
-function words(runs: readonly Run[]): { text: string; run: Run }[] {
-  const out: { text: string; run: Run }[] = [];
-  for (const run of runs) {
-    // Each word keeps the space after it; inline code stays whole where it is short.
-    const parts = run.code && run.text.length <= 40 ? [run.text] : run.text.split(/(?<=\s)/);
-    for (const p of parts) if (p) out.push({ text: p, run });
-  }
-  return out;
-}
 
 //
 // Props.
@@ -90,18 +80,8 @@ const P = tiwi.text`
   text-primary
 `;
 
-const Words = tiwi.view`
-  flex
-  flex-row
-  flex-wrap
-  items-baseline
-  w-full
-`;
-
-const Word = tiwi.text`
-  text-xs
-  text-primary
-
+// A run of a paragraph in its own style, inside the paragraph's text.
+const RunText = tiwi.text`
   ${{
     bold: "font-semibold",
     italic: "italic",
@@ -207,11 +187,11 @@ const Inline: FC<InlineProps> = props => {
   const isPlain = runs.length <= 1 && !runs[0]?.bold && !runs[0]?.italic && !runs[0]?.code && !runs[0]?.muted;
   if (isPlain) return <Text>{runs[0]?.text ?? ""}</Text>;
   return (
-    <Words role="none">
-      {words(runs).map((w, i) => (
-        <Word key={i} $bold={!!w.run.bold} $italic={!!w.run.italic} $code={!!w.run.code} $muted={!!w.run.muted}>{w.text}</Word>
+    <Text>
+      {runs.map((r, i) => (
+        <RunText key={i} $bold={!!r.bold} $italic={!!r.italic} $code={!!r.code} $muted={!!r.muted}>{r.text}</RunText>
       ))}
-    </Words>
+    </Text>
   );
 };
 
