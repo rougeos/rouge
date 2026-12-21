@@ -4478,7 +4478,10 @@ def scale_follow(renderer, target, work):
 
     # The sibling: in the shrink way, a window opened after the switch is
     # told the scale the screen is composed at (2), as the ones open at the
-    # switch are, and not the screen's (1.5).
+    # switch are, and not the screen's (1.5). It held before the change:
+    # every commit tells the surface the scale again (state.rs, `commit`),
+    # so the 1.5 told when its fractional object was made was corrected
+    # before its first configure; kept as a guard.
     comp, ctl, cenv, log = comp_at(("--scale", "1.5"))
     probes = []
     try:
@@ -4523,7 +4526,9 @@ def scale_follow(renderer, target, work):
                 seen.append(((w["x"], w["y"]), (x0, y0, x1, y1)))
                 if (r0, g0) != (0, 0):
                     faults.append(f"{(w['x'], w['y'])}: the content's first column or row is covered ({r0}, {g0})")
-                line = [x for x in range(x0, x1 + 1) if pixel(rows, x, y0 - 1) != GREEN]
+                # The line at the bar's two ends (its middle is under the
+                # test painter's title, which has no line).
+                line = [x for x in list(range(x0, x0 + 40)) + list(range(x1 - 39, x1 + 1)) if pixel(rows, x, y0 - 1) != GREEN]
                 beyond = [x for x in (x0 - 1, x1 + 1) if pixel(rows, x, y0 - 1) == GREEN]
                 if line or beyond:
                     faults.append(f"{(w['x'], w['y'])}: the line over the content's columns {x0}..{x1} is not green at {line[:4]}, green beyond at {beyond}")
@@ -4535,8 +4540,10 @@ def scale_follow(renderer, target, work):
                 elif patch != ref:
                     n = sum(1 for a, b in zip(patch, ref) if a != b) + abs(len(patch) - len(ref))
                     faults.append(f"{(w['x'], w['y'])}: the bar and its surroundings differ from the first place's in {n} pixels")
+            differ = [f for f in faults if "differ" in f]
+            other = [f for f in faults if "differ" not in f]
             check(not faults and len(seen) == 4,
-                  f"{name}: at {scale}, a framed window moved a point at a time is drawn the same, its bar's line exactly over its content: {faults[:3]} at {seen} (T352 C1, C2 b)")
+                  f"{name}: at {scale}, a framed window moved a point at a time is drawn the same, its bar's line exactly over its content: {other[:2]} {differ[:3]} at {seen} (T352 C1, C2 b)")
         finally:
             finish(comp, log, probes)
 
