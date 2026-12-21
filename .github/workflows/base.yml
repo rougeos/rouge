@@ -68,7 +68,7 @@ on:
       variant:
         description: 'Hardware variant (os/docs/hardware-variant.md): one more aarch64 job builds its TEST image, checks it against the generic one, seals it with throwaway keys and uploads it. none: no variant job'
         type: choice
-        options: [none, pages16k]
+        options: [none, pages16k, apple]
         default: none
 
 permissions:

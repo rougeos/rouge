@@ -100,11 +100,11 @@ depends:
 # signed modules (kernel/linux.bst), unless the hardware variant brings its
 # own (os/docs/hardware-variant.md; the same list in rouge/firmware.bst and
 # rouge/seal-tools.bst).
-- kernel == "fdsdk" and variant not in ["pages16k"]:
+- kernel == "fdsdk" and variant not in ["pages16k", "apple"]:
     depends:
       (>):
       - freedesktop-sdk.bst:components/linux.bst
-- kernel == "rouge" and variant not in ["pages16k"]:
+- kernel == "rouge" and variant not in ["pages16k", "apple"]:
     depends:
       (>):
       - kernel/linux.bst
@@ -112,3 +112,7 @@ depends:
     depends:
       (>):
       - variants/pages16k/kernel.bst
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/kernel.bst
