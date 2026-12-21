@@ -162,6 +162,8 @@ def folders(root):
     for name in sorted(os.listdir(tdir)) if os.path.isdir(tdir) else []:
         for line in open(os.path.join(tdir, name), errors="replace"):
             f = line.split()
+            if f and f[0].startswith("#"):
+                continue
             if len(f) >= 5 and f[1] in want | {"/var/lib/rouge"}:
                 if f[0].rstrip("!-+") in ("d", "z", "D", "v", "q", "Q") and f[2:5] == ["0755", "root", "root"]:
                     seen.add(f[1])
