@@ -809,6 +809,46 @@ impl Comp {
 /// torn picture is the worst a racing painter gets. Inside the pool's access nothing is allocated
 /// and nothing with a destructor is made: only integer checks and raw
 /// copies, never a slice over memory the other process can write.
+/// The copy out of a client's shared memory, inside the closure given to
+/// Smithay's `with_buffer_contents`; nothing else in that closure reads the
+/// pool.
+///
+/// A pool the client made smaller under us faults (SIGBUS) on this thread.
+/// At our Smithay pin (82b88fd40dfe) `with_buffer_contents`
+/// (src/wayland/shm/mod.rs) calls `Pool::with_data`
+/// (src/wayland/shm/pool.rs, lines 103 to 134): it sets the thread-local
+/// `SIGBUS_GUARD` (line 42, a plain `Cell<(*const MemMap, bool)>`) to the
+/// pool, calls the closure, then reads the guard's mark and returns
+/// `BadMap` if it is set. Its handler, on a fault inside the guarded pool,
+/// maps anonymous zero pages over the whole pool (`nullify`, MAP_FIXED) and
+/// sets the mark; on a fault anywhere else it hands the signal on, and the
+/// process dies.
+///
+/// The compiler knows nothing of the handler, and the guard is a plain
+/// cell: with the closure inlined, it may move the guard's setting after
+/// the copy (a fault would then kill the compositor), move its reading
+/// before the copy, or reuse the `false` it stored instead of reading the
+/// cell again (a fault then goes unseen: seen once, a build where the check
+/// B6 read "not marked" and took a cut pool's zeroes as a piece). So: a
+/// fence before the copy and one after, and between the copy and the second
+/// fence an opaque barrier (`black_box` on the destination: an assembly
+/// block the compiler must assume reads and writes any memory, the cell
+/// included, so the cell is read again). Only the library can make this
+/// airtight (a volatile or atomic mark); until then, if a detection were
+/// still missed, what the copy read is the handler's zero pages, never
+/// other memory: the copy is never wider than the mapping (checked before
+/// it), and the zero pages replace the mapping in place.
+///
+/// When the pin moves, read `Pool::with_data` again: if the guard is read
+/// some other way, this reasoning must be redone (README, security notes).
+pub(crate) fn pool_read<T>(copy: impl FnOnce() -> T) -> T {
+    use std::sync::atomic::{Ordering, compiler_fence};
+    compiler_fence(Ordering::SeqCst);
+    let t = std::hint::black_box(copy());
+    compiler_fence(Ordering::SeqCst);
+    t
+}
+
 fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
     let (bw, bh) = bound(key.kind).ok_or(Violation(Error::OverBound, "an unknown kind"))?;
     let (kw, kh) = (key.width as usize, key.height as usize);
@@ -843,24 +883,18 @@ fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
         if end.is_none_or(|e| e > len) {
             return Err(Violation(Error::BadPool, "the buffer runs past its pool"));
         }
-        for y in 0..kh {
-            // SAFETY: offset + stride * y + row <= len (checked above), the
-            // pool maps len bytes (Smithay maps zeroes over a part the
-            // client cut away), and dst holds kh rows of `row` bytes.
-            unsafe { std::ptr::copy_nonoverlapping(ptr.add(offset + stride * y), out.add(y * row), row) };
-        }
-        // A pool made smaller under us is found by Smithay's SIGBUS handler
-        // on this thread, which marks it in the thread-local `SIGBUS_GUARD`.
-        // At our Smithay pin (82b88fd40dfe) `with_buffer_contents`
-        // (src/wayland/shm/mod.rs) calls `Pool::with_data`
-        // (src/wayland/shm/pool.rs), which reads that thread-local after this
-        // closure returns. The compiler knows nothing of the handler and may
-        // move that read above the copies (seen: a build where the check B6
-        // read "not marked" and took a cut pool's zeroes as a piece); this
-        // fence keeps the copies before it. When the pin moves, read
-        // `Pool::with_data` again: if the guard is read some other way, this
-        // reasoning must be redone (README, security notes).
-        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        pool_read(|| {
+            for y in 0..kh {
+                // SAFETY: offset + stride * y + row <= len (checked above),
+                // the pool maps len bytes (Smithay maps zeroes over a part
+                // the client cut away), and dst holds kh rows of `row` bytes.
+                unsafe { std::ptr::copy_nonoverlapping(ptr.add(offset + stride * y), out.add(y * row), row) };
+            }
+        });
+        // (Whether it is opaque is the buffer's format, which Smithay keeps
+        // apart from the pool: nothing is read from the client's memory but
+        // the copy, and everything else is computed from our copy after
+        // Smithay's check.)
         Ok(opaque)
     });
     let opaque = match r {

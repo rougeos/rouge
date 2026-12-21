@@ -420,12 +420,17 @@ What a client can and cannot do today:
   under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
   `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
   after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
-  the client). The compiler may move that read above our copy, since nothing tells it of the
-  handler (seen once, in the painter's check B6), so the painter's copy ends with a compiler
-  fence. The corners' copy has none yet: there a missed mark draws zeroes in a window's own
-  corners and leaves its client connected, nothing worse. When the pin moves, `Pool::with_data` is read again. Everything else that reads a
-  client's buffer (the renderer's import of shared memory, cursor surfaces) is Smithay's own
-  code, not ours; the shape protocol's regions are not shared memory.
+  the client). The guard is a plain cell, and the compiler knows nothing of the handler: it may
+  move the guard's setting or reading across our copy, or reuse the value it stored (seen once,
+  in the painter's check B6). So both copies go through one helper, `painter::pool_read`: a fence
+  before the copy and one after, and an opaque barrier between (`black_box`) that makes the cell be
+  read again; the copy is raw into our own memory, and nothing else is computed from the pool
+  (whether a piece is opaque comes from the buffer's format, kept apart by Smithay). Only the
+  library can make this airtight (a volatile or atomic mark); if a detection were still missed,
+  the copy read the handler's zero pages, never other memory. When the pin moves,
+  `Pool::with_data` is read again. Everything else that reads a client's buffer (the renderer's
+  import of shared memory, cursor surfaces) is Smithay's own code, not ours; the shape protocol's
+  regions are not shared memory.
 
 ## Not in it yet
 
