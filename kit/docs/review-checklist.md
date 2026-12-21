@@ -41,7 +41,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 19. `undefined`, not `null`, for an absent value. [component-style](component-style.md#props)
 20. A starting value the component then keeps is `default…`; a starting boolean is `isInitially…`. [component-style](component-style.md#props)
 21. No spreading of props; the one exception is a library control's own element taking what `usePressable` returned. **(check)** [component-style](component-style.md#props)
-22. What a parent gives a pressable control (a menu's trigger, a menu bar's title) goes through `PressableContext`; a trigger is one pressable control given as an element. [component-style](component-style.md#props)
+22. What a parent gives a pressable control (a menu's trigger, a menu bar's title) goes through `PressableContext`; a trigger is one pressable control given as an element; an app's own pressable element starts from `Pressable`. [component-style](component-style.md#props)
 23. A wrapper names its own props and maps them; it does not re-export the wrapped component's. [component-style](component-style.md#props)
 
 ## Style

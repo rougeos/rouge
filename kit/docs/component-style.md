@@ -147,8 +147,12 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   either, neither runs; open by either; the popup's kind and the key are the parent's; the name,
   the role, pressed, default and cancel are the control's own.
 - **An element of an app's own** that must press (a menu bar title in its own look, a tile)
-  calls `usePressable` and passes what it needs by name (`role={host.role}
-  aria-label={host["aria-label"]} … onPress={host.onPress}`); app code spreads nothing.
+  starts from the library's `Pressable`, as an arranging element starts from `Row`:
+  `const DockTile = tiwi(Pressable)`…``, then `<DockTile label="Files" onPress={open} />`. It
+  takes what a parent gives as every control does, so app code neither spreads nor lists the
+  hook's props. `usePressable` itself is for an element that cannot be a `Pressable`, one that is
+  not a view (Link, a run of text), which passes what it needs by name. A `Pressable` that also
+  arranges its children writes `Row`'s or `Column`'s classes first (`flex flex-row min-w-0`).
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
 
