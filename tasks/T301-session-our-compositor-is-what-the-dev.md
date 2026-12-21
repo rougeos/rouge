@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:30Z
+updated: 2026-12-21T05:33Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
 - 2026-12-21T05:27Z Plan: ours by default in rouge-session and the leader (no choice file, or compositor=rouge: ours' drop-in; --compositor anvil: the TEST unit as it is). G3/G4/G5 move to ours; G6 becomes the anvil option's test.
 - 2026-12-21T05:29Z Coordinator: the compositor's pin moves with this task, as its own commit on the same branch: to main at 54089050, where the desktop's coordinator landed maximize, fullscreen and its way out (its run 50733560061 read green). One run for both
 - 2026-12-21T05:30Z Coordinator's change: the compositor's pin moves to 54089050 (fullscreen work) on the same branch, own commit. Smithay unchanged in its Cargo.lock (82b88fd); bst source fetch with the old cargo-vendor digest passed, so the digest does not move.
+- 2026-12-21T05:33Z Committed locally on base/session-ours (not pushed): a51b09b8 the default switch with tests, 18c99d82 the branch in base.yml, 81905b78 the pin to 54089050. Compositor element built at the new pin in rouge-base (bst, through the lock): OK.

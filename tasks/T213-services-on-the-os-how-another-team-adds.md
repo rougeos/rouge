@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:55Z
+updated: 2026-12-21T05:37Z
 ---
 
 ## Goal
@@ -256,3 +256,13 @@ With a skeleton service that builds and passes.
   - without the drop-in: 3 of 120 stops took 90.6 s (by run of 30: 0, 2, 0, 1); every other stop 0.6 s at most;
   - with the drop-in: 2 of 30 hit it and took 3.6 s, both mpris-proxy stop-sigterm timed out and killed;
   - so about 1 in 40 quick sign-outs on this VM; with a wait of 0.5 s or more before the stop, none in 90.
+- 2026-12-21T05:37Z Coordinator: run 50730816141 on the branch read, green in 41.6 minutes, 23 jobs; every integrity verdict PASS, PE among them (T269's fix)
+  - the quick-stop loop's first figure: 30 start-then-stop pairs in 24 s, one took 3.6 s (the unit killed at its 3 s bound), the other 29 took 0.5 s. So about one quick stop in 30 meets the unit that ignores SIGTERM, and the bound holds
+  - the round's diff read: the drop-in, the loop, the marker's newline, the guide's lines on D183
+  - merged locally with the plan's row 5 and one paragraph in spec 34 on how long the end of a session may take; one line of the checker's self-test changed so that it also passes on a Mac (104 passed there, 105 with it)
+  - the push to main waits for main's run in progress to end
+- 2026-12-21T05:37Z Run 50730816141 (9863e1b6) GREEN, all 22 jobs that ran passed (lab, lab tag and the variant skipped as usual):
+  - SV10 stops: 14 stops, all at 0.5 s or less;
+  - SV10 quick-stops on x86_64: 30 pairs in 24 s, 1 took over 2 s (3.6 s, the bound holding), longest 3.6 s;
+  - SV11 stops: 1, 0.5 s;
+  - PE passed, with the four by-hand controls true.

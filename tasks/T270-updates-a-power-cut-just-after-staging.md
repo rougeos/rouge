@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:26Z
+updated: 2026-12-21T05:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -172,3 +172,13 @@ Lean: 1
   - Base run 50734787378, waited on with an end at 110 minutes.
 - 2026-12-21T05:24Z Window after rollback on aarch64, second watch: the same (writes reach the partition at 27, 63 and 158 s after bootc rollback; at 63 and 158 s after bootc switch); n=2 each.
 - 2026-12-21T05:26Z Coordinator: base/bootc-sync is pushed by the agent (9fe80ca2; 11 files, +779/-13; run 50734787378): the patch with its four places, the cleaner with its unit and tests, part P of the updates tests (3 cuts after a rollback, 3 resets inside the finalize, 2 cuts after a switch, and the cleaner's VM check), and the ordering-cycle check on every test start. Both outside readers are started on the patch and the cleaner, from an empty folder outside the repository holding only the prompt, with the project's name replaced in it
+- 2026-12-21T05:35Z Second round started on the outside reviews' rulings (A1-A5 patch, B1-B5 cleaner). Run 50734787378 (first run of the branch) still going; I will not push under os/ until it ends, so its P and integrity results are read first.
+- 2026-12-21T05:35Z Coordinator: both outside reviews of the patch and the cleaner read (started from an empty folder outside the repository, the project's name replaced; neither opened a file). Both: keep the patch with changes, do not ship the cleaner as it is
+  - the cleaner can destroy the live boot entries: after a cut inside the exchange, both folder names can point at the same directory, and the cleaner then deletes the live set through the staged name. Must fix, with that state built for real and the cleaner seen to destroy it first
+  - the cleaner can write to a partition whose check failed (it mounts it by itself), and it sits on the start-up path where a slow partition holds every start. Must fix: use the system's own mount after its check, and run before the update units only
+  - the patch: the second reader says syncfs on this filesystem sends no cache flush to the drive, so on a real disk the frees could still land first; our cuts were all in VMs. To be read in the kernel source at our pin and seen with block tracing, then an fsync after every syncfs
+  - to check by reading: whether a cut while a new UKI is written can leave a torn file that a retry skips
+  - accepted and documented, not fixed: a sync that fails after the exchange; the old-layout migration; the wording of what the cuts prove is toned down to what was measured
+  - not done: a retry timer, a fallback UKI, cuts inside the sync calls, centralised removal in bootc
+  - the first reader declined to look for link or mount redirections in the cleaner; the second did that reading. Not worked around
+  - if the cleaner is not solid after this round, the patch merges without it
