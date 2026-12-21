@@ -20,7 +20,7 @@ await build({
   bundle: true,
   platform: "node",
   format: "esm",
-  external: ["react", "react/*", "react-reconciler", "react-reconciler/*"],
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   logLevel: "error",
 });
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
