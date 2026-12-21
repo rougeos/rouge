@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T09:46Z
+updated: 2026-12-21T09:51Z
 ---
 
 ## Goal
@@ -36,3 +36,8 @@ D155 already says a system update that needs more than the reserve gets it when 
   - So about 1 GiB of image growth is left before updates are refused on that disk
 - 2026-12-21T09:46Z started
 - 2026-12-21T09:46Z Coordinator: started, with the delivery agent. Shape asked for: one update command of ours (the one T265 extends) whose first steps are to compute what the updater will refuse without and to ask the account service for that room; a root-only method on the account service that takes space back from open folders; the reserve's floor proposed with measurements. First thing to measure before anything is built on it: whether a mounted folder can be made smaller while its owner is signed in, at what cost, and what a power cut in the middle leaves. Branch base/update-room
+- 2026-12-21T09:51Z Delivery agent: plan, on branch base/update-room (worktree build/worktrees/update-room, from origin/main 43875937).
+  - What bootc refuses without (read at our pin, v1.17.6, bootc_composefs/update.rs do_upgrade then deploy.rs check_disk_space_composefs): statvfs of the composefs objects folder, f_bavail times f_bsize, must be at least the sum of the sizes of every layer in the target's manifest (compressed, all layers, those already on the disk included; no minimum kept free). What it then writes is only the objects it does not hold yet, uncompressed.
+  - The command: rouge-update, in /usr/bin, Python, in the product image (python3 is there: machine-secret uses it). Its steps are a list that T265 can add to: find what the update needs (the target manifest through skopeo inspect, the same sum bootc makes, plus a margin), get that room (the account service), hand over to bootc upgrade. A unit and a timer of ours call it; install.md's update step becomes rouge-update.
+  - The service method: one op, room, root only (the socket is already 0600 in a 0700 folder; the op also reads SO_PEERCRED and refuses any caller that is not user 0). It holds a floor of free space for as long as the caller keeps its connection open (the reply first, then the service waits for the caller to close; a ceiling bounds it): every plan uses max(reserve, the floor) while held, so the open folders give back down to it now and do not grow into it during the fetch. Nothing written to disk; a restart of the service drops the floor. When the folders cannot give enough (they hold that much data) it says so with the numbers and nothing is held.
+  - Measured first, before any of this is built: in a VM on the Mac, main's published aarch64 disk on a 16 GiB disk, a person signed in and writing, the folder shrunk under them (the service already does this to keep its reserve): the time, what the writer sees, and a power cut in the middle of a shrink that moves chunks (the files' checksums, the folder's check, the partition's space after).

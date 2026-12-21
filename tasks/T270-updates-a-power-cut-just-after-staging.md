@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:44Z
+updated: 2026-12-21T09:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -257,3 +257,8 @@ Lean: 1
 - 2026-12-21T09:44Z Round four (the bounded one) started; both readers' outputs read.
   - A, step one: the cleaner parked, whole and as it is, on base/staged-cleaner at 4cc1ea05 (pushed). No workflow runs on that branch: base.yml's push trigger names main and base/bootc-sync only, and updates.yml runs only when called or by hand.
   - B1 to B4 written in the bootc source; the header (B5) next, then the build, the checks seen to fail first, and the removal of the cleaner from base/bootc-sync.
+- 2026-12-21T09:51Z A done (in the worktree, not yet committed):
+  - the cleaner removed from base/bootc-sync: program, unit, its 32 unit tests and their line in base.yml, its lines in bootc-config.bst, P-clean and its helpers (the cleaner's log, the mount timing, the ordering-cycle count of P), the docs that described it. The ordering-cycle check of the integrity suite stays.
+  - P-a now stands without the cleaner: after each cut the machine runs the image it ran (the update not applied), bootc status works, the partition's check finds nothing, and the staged entries left on the partition are whole (read directly, sizes); after the last cut, the next bootc switch works and stages whole entries in their place. The second cut's switch already goes through bootc's own removal of the leftover folder.
+  - the doc says what a person meets after a cut just after staging until T265: the update not applied, and the next update removes what was left; for an empty staged entry, the exact message and the one command that clears it (rm -rf /boot/loader/entries.staged, seen to work after each of 10 cuts in run 50719866113).
+  - logged on T265: what the cleaner proves, the eight open findings, and both readers' sequence for the marker.
