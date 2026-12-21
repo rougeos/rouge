@@ -77,6 +77,40 @@ def record(a, act, settle=0.9):
     return [f["nodes"] for f in run.get("drawn") or []]
 
 
+def record_timed(a, act, settle=0.9):
+    """As `record`, each frame with the time it was drawn: a list of (ms, {id: node})."""
+    a.inspect.idle(5)
+    time.sleep(0.2)
+    a.inspect.call("lists", record=True)
+    time.sleep(0.05)
+    act()
+    time.sleep(settle)
+    a.inspect.idle(5)
+    a.inspect.present()
+    run = a.inspect.call("lists", record=False)
+    return [(f["at"], f["nodes"]) for f in run.get("drawn") or []]
+
+
+def exit_series(frames, row, old, new):
+    """The leaving digit `old` and the entering `new` over a roll, from the first frame that draws
+    the old one leaving: [ms, old opacity, old travel, old visible share, new opacity, new travel],
+    travel as a share of the line (0 at rest, 1 a whole line away), visible share the part of the
+    digit's height the line's clip leaves."""
+    out, t0 = [], None
+    for at, f in frames:
+        r = f.get(row, {}).get("rect")
+        o, n = f.get(old), f.get(new)
+        if not r or not o or not o.get("exiting"):
+            continue
+        t0 = at if t0 is None else t0
+        h = r[3] or 1
+        vis = o.get("visible")
+        out.append([round(at - t0, 1), round(o["opacity"], 2), round(abs(o["rect"][1] - r[1]) / h, 2),
+                    round((vis[3] if vis else 0) / max(o["rect"][3], 1), 2),
+                    round(n["opacity"], 2) if n else None, round(abs(n["rect"][1] - r[1]) / h, 2) if n else None])
+    return out
+
+
 def press(a, id):
     a.action(id, "press")
 
@@ -142,7 +176,10 @@ def main():
         check("animated-number.first-render", bool(am) and not moved and not faded, {"frames": len(am), "moved": moved, "faded": faded[:10]})
 
         # 9 to 10: the units roll up, the tens come in from below; the label is the text.
-        frames = record(a, lambda: press(a, "b-inc"))
+        timed = record_timed(a, lambda: press(a, "b-inc"))
+        frames = [f for _, f in timed]
+        series = exit_series(timed, "an", "an-0-9", "an-0-0")
+        print("MEASURE animated-number.exit: [ms, old opacity, old travel, old visible, new opacity, new travel] " + json.dumps(series), flush=True)
         row = [f["an"]["rect"] for f in frames if "an" in f]
         rest = row[-1] if row else None
         old = [f["an-0-9"] for f in frames if "an-0-9" in f and f["an-0-9"]["exiting"]]
@@ -210,6 +247,20 @@ def main():
         between = [x for x in xs if min(lo, hi) + 0.5 < x < max(lo, hi) - 0.5]
         check("animated-number.slide", abs(hi - lo) > 4 and len(between) >= 2, {"from": lo, "to": hi, "between": len(between), "frames": len(xs)})
         settled_equals_fresh(a, "jump")
+
+        # Two presses at a human pace: which of them roll (1234 -> 1235 -> 1236).
+        pace = {}
+        for gap in (0.2, 0.3, 0.45, 0.7):
+            set_to(a, "b-thousand")
+            frames = record(a, lambda: (press(a, "b-inc"), time.sleep(gap), press(a, "b-inc")), 1.0)
+            rolled = set()
+            for f in frames:
+                r = f.get("an", {}).get("rect")
+                for k, v in digits(f, "an").items():
+                    if r and v["exiting"] and abs(v["rect"][1] - r[1]) > 0.2 * r[3]:
+                        rolled.add(bare(k))
+            pace[f"{int(gap * 1000)} ms"] = sorted(rolled)
+        print("MEASURE animated-number.pace: leaving digits that travelled, two presses apart by " + json.dumps(pace), flush=True)
 
         # Bursts: the latest value wins, nothing is left behind.
         for name, button in (("burst", "b-burst"), ("every-frame", "b-frames")):
