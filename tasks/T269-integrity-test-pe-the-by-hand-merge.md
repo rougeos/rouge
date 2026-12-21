@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:45Z
+updated: 2026-12-21T04:49Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ It is the test's control (that the image would merge if let in), not the product
   - not done: twenty runs of the whole PE case (it needs the x86_64 images and the workflow); the run of this branch is that check.
 - 2026-12-21T04:44Z Correction to the line above: the commit is 35ebb466.
 - 2026-12-21T04:45Z Coordinator: cause found by the agent, and it is the test's: the marker line written to the kernel log had no newline at its end, the kernel keeps such a record open, and dmesg does not show it until another kernel message arrives; so the count of exactly 1 passed only when an unrelated kernel line happened to land in between. In a VM loop of PE's by-hand control: 72 of 80 fail as it was, 0 of 80 with the newline, and 6 of 6 still fail when the marker is really absent. The fix (35ebb466) rides on base/services, so that one run proves it with the services round
+- 2026-12-21T04:49Z The fix is on base/services as 8a538d68 (cherry-picked from 35ebb466), pushed with T213; base/pe-flake was never pushed, and its local branch and worktree are deleted. The base/services run is this fix proof.

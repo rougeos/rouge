@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:45Z
+updated: 2026-12-21T04:49Z
 ---
 
 ## Goal
@@ -233,3 +233,9 @@ With a skeleton service that builds and passes.
   - so it does not happen on aarch64 here, and (a) shows 0: per the coordinator, stopped before any drop-in or push; reported.
 - 2026-12-21T04:44Z Merged main 00511e19 locally (1acb1fca): product-absent keeps every line of both sides (6 elements, check passes on oci/image.bst, self-test passes); base.yml took main side cleanly, YAML parses. Not pushed: step (a) showed 0 slow stops on aarch64, so the drop-in waits on the coordinator.
 - 2026-12-21T04:45Z Coordinator: the slow stop could not be reproduced on aarch64 (0 of 90 quick stops over 15 s, longest 0.3 s; that VM has no Bluetooth and bluetoothd never starts), so it is seen on x86_64 CI only, three times. Decided: the drop-in goes in on the journal's evidence, and the x86_64 guest test gets a lasting loop of 30 start-then-stop pairs that prints how many took over 2 s and the longest: with the drop-in a hit shows as about 3 s, which gives the rate and shows the bound. One push, with the merge of main and PE's fix
+- 2026-12-21T04:49Z Slow stop reproduced on aarch64 after all: with the manager stopped at once after its start (no wait), 30 pairs with the drop-in in place gave 2 stops of 3.6 s, and the journal shows both were mpris-proxy.service: State stop-sigterm timed out, killed after 3 s (the bound holding). The same 30 without the drop-in in another run: 0 over 2 s. Running 90 more without it to count 90 s stops. Earlier tries waited 0 to 2 s via a blocking stop and saw none.
+- 2026-12-21T04:49Z Pushed base/services at 9863e1b6:
+  - the merge of main 00511e19;
+  - the mpris-proxy stop drop-in (presets element) and the quick-stops measure in SV10;
+  - the PE fix (8a538d68, T269);
+  - the D183 lines in os/docs/service.md.
