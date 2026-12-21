@@ -119,9 +119,10 @@ const Actions = tiwi.view`
 //
 
 /** A modal question: the window behind is dimmed and inert until it is answered. Render it while
- *  open. Its controls are large unless given a size; its title is one line. Focus goes to its first control and stays inside; Return presses the default button,
- *  Escape the cancel button; focus goes back to where it was when it closes. In a preview it
- *  draws in place, over its container, and is not modal. */
+ *  open. Its controls are large unless given a size; its title is one line. Focus goes to its
+ *  first control and stays inside; Return presses the default button, Escape the cancel button;
+ *  focus goes back to where it was when it closes. In a preview it draws in place, over its
+ *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
     title, description, confirmLabel = strings.ok, cancelLabel = strings.cancel, isConfirmDisabled, isDestructive, isWide, testID,

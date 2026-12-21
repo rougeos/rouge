@@ -98,6 +98,7 @@ export const ControlSizeContext = createContext<ControlSize>(DEFAULT_SIZE);
 
 /** A control's size: the one given, which always wins, or the size of where it is. */
 export function useControlSize(size?: ControlSize): ControlSize {
+  // Read whether or not a size is given: a hook is called on every render.
   const here = useContext(ControlSizeContext);
   return size ?? here;
 }
