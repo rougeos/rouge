@@ -10,7 +10,11 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18: "Windows have a rounded corner problem. Zoom on one and take screenshots to see the problem. The multiple borders collapse in the middle of the circle." Seen by the coordinator in the Mac GPU renderer's pictures, magnified: along the straight edges the window's light hairline and the dark outline outside it (dark) run side by side at an even width; around the corner they do not follow the same curve, so in the middle of the arc the dark outline swells to several times its width and the light hairline thins and dims (in light, the hairline thins in the middle of the arc too).
+The owner, 2026-12-18: "Windows have a rounded corner problem. Zoom on one and take screenshots to see the problem. The multiple borders collapse in the middle of the circle."
+
+Seen by the coordinator in the Mac GPU renderer's pictures, magnified:
+- along the straight edges the window's light hairline and the dark outline outside it (dark) run side by side at an even width;
+- around the corner they do not follow the same curve, so in the middle of the arc the dark outline swells to several times its width and the light hairline thins and dims (in light, the hairline thins in the middle of the arc too).
 
 ## Done when
 
@@ -34,4 +38,6 @@ The owner, 2026-12-18: "Windows have a rounded corner problem. Zoom on one and t
 
 ## Result
 
-Landed as a451ef62: a window's outline follows its continuous corners; looked at on the Mac's renderer at scale 3. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as a451ef62: a window's outline follows its continuous corners; looked at on the Mac's renderer at scale 3.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

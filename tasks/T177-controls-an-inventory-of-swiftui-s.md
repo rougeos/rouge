@@ -10,7 +10,13 @@ updated: 2026-12-21T02:44Z
 
 ## Goal
 
-The owner, 2026-12-18: "Do an inventory of standard SwiftUI controls, and tell me what we're missing. You can create a task that asks me which ones to implement of that. I think we could also from some 'fancier' SwiftUI-type controls, like the animated numbers (when counting down a time for example)." An inventory of SwiftUI's standard controls and views, each set against what the component library has today, so that the owner can pick what to build; and a second list of the fancier pieces SwiftUI gives (animated number changes, symbol effects, gauges and the like), each with what it would take in our framework.
+The owner, 2026-12-18: "Do an inventory of standard SwiftUI controls, and tell me what we're missing. You can create a task that asks me which ones to implement of that.
+
+I think we could also from some 'fancier' SwiftUI-type controls, like the animated numbers (when counting down a time for example)."
+
+An inventory of SwiftUI's standard controls and views, each set against what the component library has today, so that the owner can pick what to build;
+
+and a second list of the fancier pieces SwiftUI gives (animated number changes, symbol effects, gauges and the like), each with what it would take in our framework.
 
 ## Choice
 
@@ -59,4 +65,11 @@ Pick any number, in your order; sizes are agent-days and rough.
 
 ## Result
 
-The owner's answer recorded as D201 and turned into tasks: the animated number (T283), forms with the standard settings and about panels (T279), data display, lists and search (T282), pickers for dates and colors (T280), and suggestions for the core navigation components our first apps need (T281). System views wait; the file and folder dialogs come with the Files app.
+The owner's answer recorded as D201 and turned into tasks:
+- the animated number (T283),
+- forms with the standard settings and about panels (T279),
+- data display, lists and search (T282),
+- pickers for dates and colors (T280),
+- and suggestions for the core navigation components our first apps need (T281).
+
+System views wait; the file and folder dialogs come with the Files app.

@@ -10,11 +10,37 @@ updated: 2026-12-19T00:13Z
 
 ## Goal
 
-The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome). Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)." This task is the third item: the launcher that shows the installed apps as a grid of icons (macOS's Launchpad and its replacement, GNOME's app grid in its overview, iPadOS's App Library, Windows 11's Start, ChromeOS's launcher, and others worth reading): full screen or a panel, pages or one scrolling list, folders or categories, search in it or not, how it is opened and left, how it relates to the dock and to the quick launcher (T143; the owner has not decided between a Spotlight kind and a GNOME kind, where the grid and the search are one surface). Candidates with made-up apps in the canvas, for the owner to choose.
+The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome).
+
+Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)."
+
+This task is the third item: the launcher that shows the installed apps as a grid of icons (macOS's Launchpad and its replacement, GNOME's app grid in its overview, iPadOS's App Library, Windows 11's Start, ChromeOS's launcher, and others worth reading):
+- full screen or a panel,
+- pages or one scrolling list,
+- folders or categories,
+- search in it or not,
+- how it is opened and left,
+- how it relates to the dock and to the quick launcher (T143; the owner has not decided between a Spotlight kind and a GNOME kind, where the grid and the search are one surface).
+
+Candidates with made-up apps in the canvas, for the owner to choose.
 
 ## Choice
 
-Which app grid launcher? Four candidates are in the canvas under Prototypes / Desktop: 'Desktop: app grid launcher (compare)' is live (switches for the design, the number of apps, open or closed, and a pointer highlight), and 21 more entries show each case. The research is kit/design/app-grid.md. In all of them the first app is selected when it opens, the arrows, Return and typing work, Escape or a press outside leaves, nothing animates, and a tile does not change under the pointer unless the Pointer switch is on. Not built yet, and yours to say if you want them: folders made by the user and arranging apps by hand (today the system's apps come first, then alphabetical, with one system-made Utilities group); one scrolling grid in place of pages; which key opens it.
+Which app grid launcher?
+
+Four candidates are in the canvas under Prototypes / Desktop: 'Desktop: app grid launcher (compare)' is live (switches for the design, the number of apps, open or closed, and a pointer highlight), and 21 more entries show each case.
+
+The research is kit/design/app-grid.md.
+
+In all of them the first app is selected when it opens, the arrows, Return and typing work, Escape or a press outside leaves, nothing animates, and a tile does not change under the pointer unless the Pointer switch is on.
+
+Not built yet, and yours to say if you want them:
+
+folders made by the user and arranging apps by hand (today the system's apps come first, then alphabetical, with one system-made Utilities group);
+
+one scrolling grid in place of pages;
+
+which key opens it.
 
 1. C, an overview where the search field and the grid are one surface, as GNOME (the agent's pick if the quick launcher takes the GNOME form)
 2. A, full screen over a blurred desktop, as Launchpad (the agent's pick if the quick launcher is Spotlight-like)

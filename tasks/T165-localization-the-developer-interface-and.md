@@ -12,18 +12,35 @@ waiting: the owner
 
 ## Goal
 
-The owner, 2026-12-18: "For localization, I want to review the API before we ship anything. I want a devX where we can just specify components directly with an enlish text, and have tooling that can generate the translation files from this, so that agents can then just fill the files with other languages. Something like: <Tr>Hello</Tr> Or <Tr id=\"hello-message\">Hello</Tr> in cases where an ID makes sense. Similar to how js-lingui works. I'm not set on component name, so let me know if you have better. And feel free to also review the leading react frameworks. There might be better ways since JS lingui that I don't know about. I haven't been following the space." A proposal for the owner to review, and nothing shipped: the interface a developer writes (TSX and Rust), the tooling that makes the translation files, and the files themselves.
+The owner, 2026-12-18: "For localization, I want to review the API before we ship anything.
+
+I want a devX where we can just specify components directly with an enlish text, and have tooling that can generate the translation files from this, so that agents can then just fill the files with other languages.
+
+Something like: <Tr>Hello</Tr> Or <Tr id=\"hello-message\">Hello</Tr> in cases where an ID makes sense. Similar to how js-lingui works.
+
+I'm not set on component name, so let me know if you have better. And feel free to also review the leading react frameworks. There might be better ways since JS lingui that I don't know about.
+
+I haven't been following the space."
+
+A proposal for the owner to review, and nothing shipped:
+- the interface a developer writes (TSX and Rust),
+- the tooling that makes the translation files,
+- and the files themselves.
 
 ## Choice
 
-Localization: the four choices that block the first stage, here in full. The names are already yours (Tr, t, and t! in Rust). The other choices come to you here the same way, each when its stage needs it.
+Localization: the four choices that block the first stage, here in full. The names are already yours (Tr, t, and t! in Rust).
+The other choices come to you here the same way, each when its stage needs it.
 
 (1) The syntax of a message in the translation files. Developers do not write it (they write Tr, t and a Plural component); translators and agents read and write it.
-(a) MessageFormat 2, the current Unicode standard. A plural reads: .input {$count :number} .match $count one {{{$count} task}} * {{{$count} tasks}}. Longer, but it carries markup inside a sentence (a bold word, a link) and several choices at once without tricks.
-(b) ICU MessageFormat, the older one that Lingui and most tools use. The same plural: {count, plural, one {# task} other {# tasks}}. Shorter and widely known; markup inside a sentence and several choices at once are awkward.
+(a) MessageFormat 2, the current Unicode standard. A plural reads: .input {$count :number} .match $count one {{{$count} task}} * {{{$count} tasks}}.
+Longer, but it carries markup inside a sentence (a bold word, a link) and several choices at once without tricks.
+(b) ICU MessageFormat, the older one that Lingui and most tools use. The same plural: {count, plural, one {# task} other {# tasks}}.
+Shorter and widely known; markup inside a sentence and several choices at once are awkward.
 Recommended: (a). This cannot change later without redoing every id.
 
-(2) Ids. As you described it: an id is generated from the English text (and its context note when there is one), and Tr takes an explicit id where one makes sense. The detail to confirm: the generated id is 8 characters, and editing the English text makes a new id, so that sentence is translated again.
+(2) Ids. As you described it: an id is generated from the English text (and its context note when there is one), and Tr takes an explicit id where one makes sense.
+The detail to confirm: the generated id is 8 characters, and editing the English text makes a new id, so that sentence is translated again.
 Recommended: yes.
 
 (3) A computed value inside a message, such as Tr around Total: {a + b}.
@@ -32,7 +49,8 @@ Recommended: yes.
 Recommended: (a).
 
 (4) What t gives back.
-(a) A message value that is turned into text where it is shown. Text then follows a change of language by itself, and TSX and Rust work the same. Where plain text is needed at once (a file name, a log line) there is t.string.
+(a) A message value that is turned into text where it is shown. Text then follows a change of language by itself, and TSX and Rust work the same.
+Where plain text is needed at once (a file name, a log line) there is t.string.
 (b) A plain string, as Lingui does. Simpler to reason about, but text already on screen does not follow a change of language unless the app redraws it.
 Recommended: (a).
 

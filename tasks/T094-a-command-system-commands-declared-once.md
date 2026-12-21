@@ -14,7 +14,9 @@ waiting: the owner
 
 The owner, 2026-12-17: "we'll need a command system similar to what was built for [the reference app] so that we can easily declare shortcut mappings and populate menus based on that."
 
-An app declares its commands once (an id, a title, a shortcut per platform, when it is enabled or ticked, what it does); key handling, the menu bar, context menus and anything else that lists actions are built from those declarations, so a shortcut and its menu item cannot disagree.
+An app declares its commands once (an id, a title, a shortcut per platform, when it is enabled or ticked, what it does);
+
+key handling, the menu bar, context menus and anything else that lists actions are built from those declarations, so a shortcut and its menu item cannot disagree.
 
 It is also the natural source for what an app publishes to the shell's global menu bar (D80), and the declared-menu fallback for apps that publish nothing (T083) is the same idea seen from outside.
 
@@ -27,7 +29,8 @@ Today the pieces are separate:
 
 The command system is on main and in your canvas: Code examples / Commands shows it live with the TSX and the proposed Rust side by side (kit/docs/commands.md has the whole design).
 
-Commands are declared once (an id, a title, optionally a typed input); one shortcut table gives every command its keys per platform, and the type checker names a command with no entry; handlers register in scopes that follow the React tree; the menu bar, context menus and command buttons are built from the same declarations.
+Commands are declared once (an id, a title, optionally a typed input); one shortcut table gives every command its keys per platform, and the type checker names a command with no entry;
+handlers register in scopes that follow the React tree; the menu bar, context menus and command buttons are built from the same declarations.
 
 The Files prototype runs on it.
 

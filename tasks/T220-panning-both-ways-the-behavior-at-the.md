@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:54Z
+updated: 2026-12-21T03:57Z
 parent: T134
 ---
 
@@ -16,11 +16,22 @@ The owner, 2026-12-18, on the canvas's stage, which pans freely in both directio
 ## Choice
 
 The two-way pan's edges are fixed and live in your canvas (restarted a moment ago).
+
 Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all.
-Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content.
+
+Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back;
+
+a flick back out of a stretch glides on into the content.
+
 Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift).
+
 Try it on the canvas stage.
-Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far.
+
+Two things are yours to choose:
+
+(1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider.
+
+(2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far.
 
 1. Good as it is; leave the lists alone
 2. Good, and give ordinary lists the same flick-back glide
@@ -61,3 +72,4 @@ Two things are yours to choose: (1) an entry smaller than the stage now stretche
 - 2026-12-21T03:43Z Lift rule numbers corrected (my earlier count read one recording three times) and extended with the owner's newest recording since the canvas reopened: 735 lifts, macOS sent momentum after 550. Before: 81% agreement, 130 drifts (median 24 pt, up to 204). With 'no glide when the last movement is under 100 pt/s' on top: 94%, 9 drifts (one over 20 pt), 38 missed glides (three over 20 pt). The sidebar's own gestures since the owner's remark (103 lifts): 71% before (30 drifts, median 34 pt, up to 170), 93% with the rule (none left; 8 missed glides, all under 20 pt). The sidebar's frames are not recorded (its list, testID canvas-list, is not in KIT_SCROLL_RECORD_KEYS).
 - 2026-12-21T03:52Z Workflow run 50721698123 on d57b6ce2 (kit/t220-scroll, arm64) passed: build, unit-pictures, conformance, both behaviour shards. With the pinned renderer the new checks print KNOWN (scroll.same.* where the paths differ, pan.fits.small/small-flick, scroll.lift.stays); with the proposed patch they pass (remote build machine). Later commits on the branch are docs only (4aa72475). Not fixed, reported: a touch during a glide stops ours on the next finger event, 41 to 110 ms after macOS's momentum-end event that stops a native list (median 3 pt further, up to 40); the event-to-screen tail (18% of frames two refreshes late); a vertical stroke starting horizontal scrolls nothing (7 of 2,447). Handing back to the coordinator.
 - 2026-12-21T03:54Z The coordinator read the proposed renderer patch whole and pushed it to the fork: 65f15ce8 on patched, tag pin-2026-12-21d (on the toplevel patch and the selection shape). The agent moves the pin and removes the PATCH marks; the Mac module is rebuilt when its run is green. One-way views keep the opt-in until the owner says; fingers touching during a glide, the late-frame tail and the direction-lock case become follow-up notes.
+- 2026-12-21T03:57Z Pin moved to 65f15ce8 (pin-2026-12-21d) on kit/t220-scroll after merging main (head 76c5f642): proposed patch file and KNOWN marks removed, README records the pin, follow-up note at the end of scrolling.md, canvas-list in the default record keys. Waiting for the workflow run (the pin move adds x86_64 and macOS).

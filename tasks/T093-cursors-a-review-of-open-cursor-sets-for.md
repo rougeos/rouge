@@ -10,11 +10,17 @@ updated: 2026-12-17T23:48Z
 
 ## Goal
 
-The owner, 2026-12-17: "We're also going to need to do a choice of cursors at some point. Have an agent run a review of open cursor sets like we did for icons so that I can pick one." and "Let's also include the macOS cursor set so that I can compare." The desktop needs a pointer cursor set (arrow, hand, text, resize, wait and the rest). Open sets are reviewed (licence, upkeep, source format, sizes and high density, coverage, look), and the owner compares them in the canvas, beside the macOS set, and picks.
+The owner, 2026-12-17: "We're also going to need to do a choice of cursors at some point. Have an agent run a review of open cursor sets like we did for icons so that I can pick one." and "Let's also include the macOS cursor set so that I can compare."
+
+The desktop needs a pointer cursor set (arrow, hand, text, resize, wait and the rest).
+
+Open sets are reviewed (licence, upkeep, source format, sizes and high density, coverage, look), and the owner compares them in the canvas, beside the macOS set, and picks.
 
 ## Choice
 
-The cursor review is ready as a private page (the link is in the coordinator's message): six open sets beside the macOS set, at 1x and 2x on light and dark, with pads where the pointer becomes each set's cursor. Which set do we take as the desktop's cursors?
+The cursor review is ready as a private page (the link is in the coordinator's message): six open sets beside the macOS set, at 1x and 2x on light and dark, with pads where the pointer becomes each set's cursor.
+
+Which set do we take as the desktop's cursors?
 
 1. Adwaita 51.0 (recommended): closest to the classic Mac without copying it; drawn at 24, 36 and 48 px; LGPL-3.0 or CC-BY-SA-3.0; lacks two kinds we would add; frozen upstream, so we keep our own copy
 2. Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0

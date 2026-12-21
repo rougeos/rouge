@@ -41,4 +41,12 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 
 ## Result
 
-On main (cd32787a). No focus ring on a list, table or sidebar whose accent selection shows the focus; gray and tint keep the ring on the keyboard's row. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. Open for the owner: a focused list with nothing selected keeps the renderer's default ring around itself (keep, use our token, or drop).
+On main (cd32787a). No focus ring on a list, table or sidebar whose accent selection shows the focus; gray and tint keep the ring on the keyboard's row.
+
+Main's run 50258584269 on c8580417 passed:
+- arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs);
+- one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
+
+Looked at on the Mac's GPU renderer in dark.
+
+Open for the owner: a focused list with nothing selected keeps the renderer's default ring around itself (keep, use our token, or drop).

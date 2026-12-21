@@ -11,7 +11,9 @@ parent: T031
 
 ## Goal
 
-The owner chose (T031, 2026-12-16): "All three redraws: calendar, share and copy". The redrawn filled calendar, share and copy shown in the canvas entry "Icon twins: the weak three redrawn (compare)" replace the first versions in the icon set that ships; the compare entry is retired.
+The owner chose (T031, 2026-12-16): "All three redraws: calendar, share and copy".
+
+The redrawn filled calendar, share and copy shown in the canvas entry "Icon twins: the weak three redrawn (compare)" replace the first versions in the icon set that ships; the compare entry is retired.
 
 ## Done when
 
@@ -29,4 +31,6 @@ The owner chose (T031, 2026-12-16): "All three redraws: calendar, share and copy
 
 ## Result
 
-The redrawn filled calendar, share and copy are in the icon set; the compare entry is retired. Checked by the coordinator on Linux (type check, 128 unit tests, both icon entries' pictures in light and dark, looked at) and on main; the open canvas hot-reloaded it.
+The redrawn filled calendar, share and copy are in the icon set; the compare entry is retired.
+
+Checked by the coordinator on Linux (type check, 128 unit tests, both icon entries' pictures in light and dark, looked at) and on main; the open canvas hot-reloaded it.

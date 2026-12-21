@@ -10,7 +10,11 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-Found on 2026-12-18 while a blur check failed in the workflow (T135): a screenshot taken through the inspect interface can show a frame older than the state the tree already reports, so a picture check compares the wrong frame on a slow runner. Every picture check lives with idle-and-sleep waits because of it. The fix proposed by the agent who found it: the screenshot request does the work itself.
+Found on 2026-12-18 while a blur check failed in the workflow (T135): a screenshot taken through the inspect interface can show a frame older than the state the tree already reports, so a picture check compares the wrong frame on a slow runner.
+
+Every picture check lives with idle-and-sleep waits because of it.
+
+The fix proposed by the agent who found it: the screenshot request does the work itself.
 
 ## Done when
 
@@ -32,4 +36,6 @@ Found on 2026-12-18 while a blur check failed in the workflow (T135): a screensh
 
 ## Result
 
-Landed with T168 (a451ef62): the pin moved to 950b7f0a, since moved again to 30d8d9a9. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed with T168 (a451ef62): the pin moved to 950b7f0a, since moved again to 30d8d9a9.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

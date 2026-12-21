@@ -12,15 +12,27 @@ waiting: the owner
 
 ## Goal
 
-The owner, 2026-12-18, adding to the explorations started the same day (notifications, the quick launcher, the app grid): "Also: - Lock screen, with user selection. I think I'd like something that in addition to user-selected wallpapers, also supports animated background. Let's try something in the style of the PS5 menu background for example." The screen shown when the machine is locked or nobody is signed in: who is on this machine (user selection), the field for the password or other secret, the clock, and what else belongs there; over a wallpaper the user chose, or over an animated background drawn by our renderer, in the manner of that console's menu background (slow drifting light and particles). Candidates in the canvas, for the owner to choose; nothing is built into a real session before that. Tracker Q65 (the sign-in screen, the lock screen and fast user switching) is the open question this serves.
+The owner, 2026-12-18, adding to the explorations started the same day (notifications, the quick launcher, the app grid): "Also: - Lock screen, with user selection.
+
+I think I'd like something that in addition to user-selected wallpapers, also supports animated background. Let's try something in the style of the PS5 menu background for example."
+
+The screen shown when the machine is locked or nobody is signed in:
+- who is on this machine (user selection), the field for the password or other secret, the clock, and what else belongs there;
+- over a wallpaper the user chose, or over an animated background drawn by our renderer, in the manner of that console's menu background (slow drifting light and particles).
+
+Candidates in the canvas, for the owner to choose; nothing is built into a real session before that.
+
+Tracker Q65 (the sign-in screen, the lock screen and fast user switching) is the open question this serves.
 
 ## Choice
 
 Which lock screen layout, and which animated background?
-Live and moving in the canvas under Prototypes / Desktop, 'Lock screen (compare)': switches for the layout, the background and one, three or twelve people; type anything and Return to see a refusal, 'letmein' to be let in; Left and Right choose a person while the field is empty.
+Live and moving in the canvas under Prototypes / Desktop, 'Lock screen (compare)': switches for the layout, the background and one, three or twelve people;
+type anything and Return to see a refusal, 'letmein' to be let in; Left and Right choose a person while the field is empty.
 Four more entries show every case, and 'Lab / Lock screen' shows what each background costs to draw.
 The research is kit/design/lock-screen.md.
-The animated backgrounds are made of the renderer's shapes (a shader would allow real ribbons of light, and is not built): the light bands cost about a third of a processor core in software at 1080p, the dunes about the same; the soft glows cost three times more and are off by default.
+The animated backgrounds are made of the renderer's shapes (a shader would allow real ribbons of light, and is not built): the light bands cost about a third of a processor core in software at 1080p, the dunes about the same;
+the soft glows cost three times more and are off by default.
 Proposed for both: still on battery and with reduced motion, settling to a still picture after a minute.
 Pick a layout here and say the background in a note (light bands, dunes, both as a choice, or neither until a shader exists).
 

@@ -25,4 +25,8 @@ The owner: "Let's try one size up for the controls in the toolbar, so that they'
 
 ## Result
 
-A control in a toolbar with no size given is 28 pt (buttons, icon buttons, fields, selects, segmented controls); a compare entry shows it beside 24. Checked by the coordinator on Linux (type check, unit tests, all pictures with the drawn-height check, 248 behaviour checks) and on main; the owner's canvas hot-reloaded it. Still to look at beside the 28 pt sidebar rows once T012 lands.
+A control in a toolbar with no size given is 28 pt (buttons, icon buttons, fields, selects, segmented controls); a compare entry shows it beside 24.
+
+Checked by the coordinator on Linux (type check, unit tests, all pictures with the drawn-height check, 248 behaviour checks) and on main; the owner's canvas hot-reloaded it.
+
+Still to look at beside the 28 pt sidebar rows once T012 lands.

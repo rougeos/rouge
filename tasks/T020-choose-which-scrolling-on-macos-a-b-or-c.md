@@ -34,4 +34,6 @@ In the canvas, "Scrolling: compare": which list feels right on macOS? A native A
 
 ## Result
 
-The owner chose D (2026-12-17): our own scrolling with the glide, stretch and return of a native Mac list. Recorded as a refinement of D62, in the design notes and spec 13; making it the default is T080. The Linux touchpad question it leaves is Q97.
+The owner chose D (2026-12-17): our own scrolling with the glide, stretch and return of a native Mac list.
+
+Recorded as a refinement of D62, in the design notes and spec 13; making it the default is T080. The Linux touchpad question it leaves is Q97.

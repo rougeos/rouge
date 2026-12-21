@@ -10,7 +10,13 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sure the linux feel is right too." A Linux guest in UTM on the owner's Mac has run the canvas since 2026-12-15 (kit/apps/canvas/dev/open: it starts the VM, copies kit/ into the guest, builds what is stale there, starts a compositor on the VM's display with the canvas full screen, and keeps copying edits). Its scripts have not been touched since that day, while the renderer's pin, the toolchain and the canvas have all moved. Wanted: today's main running there again, for the owner to try, with what can and cannot be judged in a VM said plainly.
+The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sure the linux feel is right too."
+
+A Linux guest in UTM on the owner's Mac has run the canvas since 2026-12-15 (kit/apps/canvas/dev/open: it starts the VM, copies kit/ into the guest, builds what is stale there, starts a compositor on the VM's display with the canvas full screen, and keeps copying edits).
+
+Its scripts have not been touched since that day, while the renderer's pin, the toolchain and the canvas have all moved.
+
+Wanted: today's main running there again, for the owner to try, with what can and cannot be judged in a VM said plainly.
 
 ## Done when
 
@@ -38,4 +44,8 @@ The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sur
 
 ## Result
 
-Landed as the Linux guest scripts and kit/docs/linux-vm.md: the canvas opens in the guest on the OpenGL painter; the guest's pictures read by the coordinator. The feel is the owner's to judge; real hardware is needed for the trackpad and the blur. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as the Linux guest scripts and kit/docs/linux-vm.md: the canvas opens in the guest on the OpenGL painter; the guest's pictures read by the coordinator.
+
+The feel is the owner's to judge; real hardware is needed for the trackpad and the blur.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

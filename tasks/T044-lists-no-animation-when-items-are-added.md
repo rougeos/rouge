@@ -10,7 +10,13 @@ updated: 2026-12-17T05:52Z
 
 ## Goal
 
-The owner (2026-12-16): "the list animations (new items/removed items/moved items) are buggy. Either we do no animations at all for now, or we need to properly fade in/out the new/old items, and properly move the items, even when scroll moves at the same time." For now: none. Every list (children of a view, List, Table, Sidebar, the template list) shows an added, removed or moved item at its final place in the first frame that shows the change, with nothing fading or sliding, also while the list is scrolling. The proper animation is T045, later.
+The owner (2026-12-16): "the list animations (new items/removed items/moved items) are buggy. Either we do no animations at all for now, or we need to properly fade in/out the new/old items, and properly move the items, even when scroll moves at the same time."
+
+For now: none.
+
+Every list (children of a view, List, Table, Sidebar, the template list) shows an added, removed or moved item at its final place in the first frame that shows the change, with nothing fading or sliding, also while the list is scrolling.
+
+The proper animation is T045, later.
 
 ## Done when
 
@@ -36,4 +42,12 @@ The owner (2026-12-16): "the list animations (new items/removed items/moved item
 
 ## Result
 
-On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). lists.py: every kind of list lands added, removed and moved rows in one frame, at rest and during a glide (Linux, drawn frames). On the Mac the canvas was opened and its pictures looked at; a list change frame by frame was not measured there, the owner's eyes in the canvas are that check.
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log).
+
+Checked by the coordinator on Linux on the combined tree:
+- components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches;
+- conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067).
+
+lists.py: every kind of list lands added, removed and moved rows in one frame, at rest and during a glide (Linux, drawn frames).
+
+On the Mac the canvas was opened and its pictures looked at; a list change frame by frame was not measured there, the owner's eyes in the canvas are that check.

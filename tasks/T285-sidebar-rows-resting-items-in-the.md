@@ -10,7 +10,9 @@ updated: 2026-12-21T03:25Z
 
 ## Goal
 
-Owner, 2026-12-21: 'I [want] less shades of grey in the sidebar. Can we make even nonselected items white/black?' A sidebar row that is not selected takes the primary ink (as the selected one), light and dark; counts and group labels are not asked about and stay.
+Owner, 2026-12-21: 'I [want] less shades of grey in the sidebar. Can we make even nonselected items white/black?'
+
+A sidebar row that is not selected takes the primary ink (as the selected one), light and dark; counts and group labels are not asked about and stay.
 
 ## Done when
 

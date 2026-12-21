@@ -5,20 +5,28 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:32Z
+updated: 2026-12-21T04:04Z
 parent: T223
 ---
 
 ## Goal
 
-The owner, 2026-12-18, on seeing the dust (T223): "Dust animation is MUCH better than first try. Let's keep this one around and let's try another with: More of a gold look. More shinny particles. Integrate the time in the 3D scene so that it reacts to the particles and they're in front and behind. The rays of light should also animate. Look at this for reference: https://www.youtube.com/watch?v=32WxbXS1YQI. When logging in, we should slightly zoom through the particles as it fades out and the desktop zooms in."
+The owner, 2026-12-18, on seeing the dust (T223): "Dust animation is MUCH better than first try. Let's keep this one around and let's try another with: More of a gold look. More shinny particles.
+
+Integrate the time in the 3D scene so that it reacts to the particles and they're in front and behind. The rays of light should also animate.
+
+Look at this for reference: https://www.youtube.com/watch?v=32WxbXS1YQI. When logging in, we should slightly zoom through the particles as it fades out and the desktop zooms in."
 
 The sign-in motion is asked for by the owner, so it is a named exception to "no entrance animation by default".
 
 ## Choice
 
 The second lock screen scene is in your canvas: Prototypes / Desktop, 'Lock screen (compare)' now opens on the gold (the dust you asked to keep is unchanged, one click away in the Background switch).
-What you asked for: a gold look with shinier flakes that flare as they turn; the time inside the scene (flakes near the clock's depth part around the digits and catch their light, some pass in front, the rays take the digits' shadow; the time stays real text); rays of light that wander and shimmer; and at sign-in the camera moves forward through the flakes while the lock screen fades and the desktop scales in from 94% (press a key or click, then sign in; knobs for its length, how far it travels and where the desktop starts).
+What you asked for:
+a gold look with shinier flakes that flare as they turn;
+the time inside the scene (flakes near the clock's depth part around the digits and catch their light, some pass in front, the rays take the digits' shadow; the time stays real text);
+rays of light that wander and shimmer;
+and at sign-in the camera moves forward through the flakes while the lock screen fades and the desktop scales in from 94% (press a key or click, then sign in; knobs for its length, how far it travels and where the desktop starts).
 Four more entries: the gold around the clock, at four moments, its rays/shine/density, and the sign-in held at four moments.
 Tell me what to change in a note, or pick.
 
@@ -64,3 +72,4 @@ Tell me what to change in a note, or pick.
 - 2026-12-21T02:52Z Restarted on the owner's feedback of 2026-12-21 (color from the chosen person, rays like real sunlight, the clock lit by the scene and no effect on the flakes' motion, near flakes as in the reference). Also taken: the coordinator's layout trial for the same files (one person in the middle, one bar at the top right with indicators, power and the other people as small avatars), as a separate commit on kit/t232-scene.
 - 2026-12-21T03:00Z Reference video fetched and studied frame by frame inside a container (40 s, 1920x1080 at 60 fps; one still a second, runs of consecutive frames at 2 and 6 a second, crops at full size, pixel values measured); kept only under the main checkout's gitignored build/, nothing of it tracked. What it shows: the light is one source just above the top edge, about a sixth of the way in from the left; a bundle of shafts fans down and to the right from it, wide and soft, with fine streaks of brighter and darker light inside the bundle (light through gaps, not separate cones), a fairly defined outer edge on the left and fading out by about half the height; the shafts barely move over the 40 s. The ground is a lifted warm gray (sRGB about #2c292e in the middle, #50-#60 on the lit left, a lighter hazy band along the bottom like lit floor mist), falling to blue-black at the far right corner. Every particle is an out-of-focus disc (flat fill, soft edge, a slightly brighter rim, a few with a sharp hot spot), in three depths: far, tiny discs of 3 to 8 px, dense, in a river rising from lower left to upper right; mid, discs of 10 to 40 px in cream, pale olive, white, taupe and rust; near, a few huge faint discs of 200 to 500 px that fade in and out over two or three seconds as they pass. Discs drift only a few pixels a second; what moves is their brightness: each brightens and dims over about half a second to a second and a half, many at once, the brightest reaching white. A large rust disc with a colored fringe stays nearly still (a lens ghost). Palette nearly neutral. Pace: slow.
 - 2026-12-21T03:32Z Gold, iterating by eye on the macOS test machine's GPU (eight rounds of stills so far): first round was blown out (shafts far too strong); shafts now laid out by angle in the light's plane so they fan from one point above the top-left edge as parallel light does in perspective; forward scattering g=0.6; bloom of a flare capped and its blur tapered (a flare's glow showed as a square); a separate wide aperture for the motes near the lens; the far field lifted so it reads as points. Proof so far: the scene with the clock and with an empty clock differs only inside the clock's box (0 pixels outside, at 40, 60 and 140 s, scales 1 and 2).
+- 2026-12-21T04:04Z Frame cost of the gold on the macOS test VM's GPU (Metal, live canvas, 4 s each; asked the agent using that VM's screen to keep off it for those minutes): medium 1920x1080, 60 fps, interval median 16.7 ms, p95 19.6, longest 20.1; encode 0.32 ms median; 0.09 cores. High 1920x1080: 60 fps, longest 36.0 ms once. Medium 2560x1440: 60 fps, longest 20.4. Live entry (both layers, the time drawn by the scene, 1440x900): 60 fps, longest 22.7 ms, encode 0.27 ms, 0.08 cores. Still: one frame, then nothing. Unit tests of the scene (7) pass on the remote machine; typecheck passes.

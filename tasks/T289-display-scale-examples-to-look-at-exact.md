@@ -5,16 +5,24 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:49Z
+updated: 2026-12-21T04:05Z
 ---
 
 ## Goal
 
-The owner chose, as trials, that apps able to draw at any scale draw at the exact one (T268, 1a) and that a 1 pt line is the nearest whole number of device pixels between 1x and 2x (4b), and asked for examples to look at: 'you can also show me examples. The Macbook native screen is scaled, so that can be one way to test.' Show, in the canvas, our own interface at 1.25, 1.5 and 1.75 drawn at the exact scale beside the same drawn at 2 and shrunk (the macOS way), one picture pixel on one screen pixel when the canvas is on a screen running at exactly 2, and the three ways to draw a 1 pt line; and draft the decision record for the two trial choices.
+The owner chose, as trials, that apps able to draw at any scale draw at the exact one (T268, 1a) and that a 1 pt line is the nearest whole number of device pixels between 1x and 2x (4b), and asked for examples to look at: 'you can also show me examples.
+
+The Macbook native screen is scaled, so that can be one way to test.'
+
+Show, in the canvas,
+- our own interface at 1.25, 1.5 and 1.75 drawn at the exact scale beside the same drawn at 2 and shrunk (the macOS way), one picture pixel on one screen pixel when the canvas is on a screen running at exactly 2,
+- and the three ways to draw a 1 pt line;
+
+and draft the decision record for the two trial choices.
 
 ## Done when
 
-- [ ] A canvas entry shows exact beside shrunk at 1.25, 1.5 and 1.75, light and dark, with small text, a hairline, an icon and a rounded corner in view, and a check proves that a picture's pixels reach the window unchanged at scale 2
+- [x] A canvas entry shows exact beside shrunk at 1.25, 1.5 and 1.75, light and dark, with small text, a hairline, an icon and a rounded corner in view, and a check proves that a picture's pixels reach the window unchanged at scale 2
 - [x] The entry shows a 1 pt line drawn the three ways (one device pixel, nearest whole pixels, exact width) at each scale
 - [x] The decision record for 1a and 4b is drafted, with what stays open (the scales offered, X11 apps)
 - [ ] The owner has looked
@@ -27,3 +35,5 @@ The owner chose, as trials, that apps able to draw at any scale draw at the exac
 - 2026-12-21T03:48Z checked: The decision record for 1a and 4b is drafted, with what stays open (the scales offered, X11 apps)
 - 2026-12-21T03:48Z checked: The entry shows a 1 pt line drawn the three ways (one device pixel, nearest whole pixels, exact width) at each scale
 - 2026-12-21T03:49Z Waiting on run 50723613801 (arm64 build then pictures; usual 15 min, bounded at 25).
+- 2026-12-21T04:05Z Run 50723613801 (arm64): build, unit-pictures, behaviour-1 and conformance green; behaviour-2 still running. In unit-pictures, display-scale.mjs on the Linux CPU painter: 36 PASS of 36, every picture byte for byte (0 pixels differ), light and dark. The same 36 passed on the Mac's GPU path. Conformance's canvas snapshot of every canvas entry passed with the new entries.
+- 2026-12-21T04:05Z checked: A canvas entry shows exact beside shrunk at 1.25, 1.5 and 1.75, light and dark, with small text, a hairline, an icon and a rounded corner in view, and a check proves that a picture's pixels reach the window unchanged at scale 2

@@ -10,11 +10,20 @@ updated: 2026-12-19T09:37Z
 
 ## Goal
 
-Brick 3 and 5 meet here. A kit app must be able to open a surface that is not a window: the desktop's background, a bar along an edge, a dock, an overlay, a banner. On Wayland that is a layer-shell surface (our renderer already has support for it underneath); on macOS, where the pieces are only prototyped in the canvas, there is nothing to open. What a developer writes names no protocol and nothing of the renderer: the kind of surface, the edges it is attached to, the space it reserves, whether it takes the keyboard. Also here, because it is the same code (T238): a window carries its app's id on Wayland.
+Brick 3 and 5 meet here. A kit app must be able to open a surface that is not a window: the desktop's background, a bar along an edge, a dock, an overlay, a banner.
+
+On Wayland that is a layer-shell surface (our renderer already has support for it underneath); on macOS, where the pieces are only prototyped in the canvas, there is nothing to open.
+
+What a developer writes names no protocol and nothing of the renderer: the kind of surface, the edges it is attached to, the space it reserves, whether it takes the keyboard.
+
+Also here, because it is the same code (T238): a window carries its app's id on Wayland.
 
 ## Choice
 
-A small naming choice that will be hard to change later: every app gets an id in reverse-domain form (the dock, the window switcher, desktop files and Flatpak all identify an app by it), and our own apps and services need one prefix. The base system's account service already calls itself io.rouge.Accounts. Which prefix should everything of ours use? Flatpak's convention is a domain the project controls; if there is one I should use, write it in the note.
+A small naming choice that will be hard to change later: every app gets an id in reverse-domain form (the dock, the window switcher, desktop files and Flatpak all identify an app by it), and our own apps and services need one prefix.
+The base system's account service already calls itself io.rouge.Accounts.
+Which prefix should everything of ours use?
+Flatpak's convention is a domain the project controls; if there is one I should use, write it in the note.
 
 1. io.rouge (what the account service already uses)
 2. A domain the project holds: I'll write it in the note
@@ -79,4 +88,22 @@ A small naming choice that will be hard to change later: every app gets an id in
 
 ## Result
 
-A kit app can draw the desktop's own pieces: ShellSurface in the framework (levels, edges, reserved space, the keyboard on its own terms, presses passing through), an app's declared id, a refusal that exits 69 where no such surface can be had, and a state that says 'shown' only once the first frame is on screen. The desktop's background is the first piece (kit/apps/shell-background). On main as a95dccb6 (the element) and 3ea9dbe1 (the background), with the renderer's pin at pin-2026-12-19a. Proven in the workflow under a headless compositor (10 shell checks) and on our image in a VM under our own compositor with the canvas's window over it (pictures read by the coordinator). Main's run on the last landing (50469855188) is green on arm64; its x86_64 unit-and-pictures job failed on a 60 s limit in the inline-text pictures at scale 2, a part this work does not touch (x86_64 does not decide a run; noted for the performance review). Limits: one surface a process, no display by name, no Rust interface crate, the refusal proven by hand and by a unit test and not in the workflow, the background a gradient until there is an image element (T252), 291 MB for the background's process on the VM's software GPU.
+A kit app can draw the desktop's own pieces:
+- ShellSurface in the framework (levels, edges, reserved space, the keyboard on its own terms, presses passing through),
+- an app's declared id,
+- a refusal that exits 69 where no such surface can be had,
+- and a state that says 'shown' only once the first frame is on screen.
+
+The desktop's background is the first piece (kit/apps/shell-background). On main as a95dccb6 (the element) and 3ea9dbe1 (the background), with the renderer's pin at pin-2026-12-19a.
+
+Proven in the workflow under a headless compositor (10 shell checks) and on our image in a VM under our own compositor with the canvas's window over it (pictures read by the coordinator).
+
+Main's run on the last landing (50469855188) is green on arm64;
+
+its x86_64 unit-and-pictures job failed on a 60 s limit in the inline-text pictures at scale 2, a part this work does not touch (x86_64 does not decide a run; noted for the performance review).
+
+Limits:
+- one surface a process, no display by name, no Rust interface crate,
+- the refusal proven by hand and by a unit test and not in the workflow,
+- the background a gradient until there is an image element (T252),
+- 291 MB for the background's process on the VM's software GPU.

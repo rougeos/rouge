@@ -29,4 +29,10 @@ The owner: "scrollers should have an option to bounce scroll even when not overf
 
 ## Result
 
-On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). bounce-always-y, -x and bounce-always, off by default; the bounce prop on List, Table and Sidebar.
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log).
+
+Checked by the coordinator on Linux on the combined tree:
+- components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches;
+- conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067).
+
+bounce-always-y, -x and bounce-always, off by default; the bounce prop on List, Table and Sidebar.

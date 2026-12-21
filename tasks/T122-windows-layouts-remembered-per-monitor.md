@@ -10,7 +10,23 @@ updated: 2026-12-18T01:44Z
 
 ## Goal
 
-For the longer term, not for now. The owner, 2026-12-18: "For the DE: we should have very robust systems to remember window layouts per monitor and avoid user frustration. We will write core principles and then build software based on that. We should also make sure that a window can never fully be off screen, and also offer some snapping to make it easy to position windows. We will also offer a tiling mode." (D172). The order the owner gives: core principles first, written down, then the software built on them. Four things named: window layouts remembered per monitor; a window is never fully off screen; snapping; a tiling mode. Open points are Q167. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
+For the longer term, not for now.
+
+The owner, 2026-12-18: "For the DE: we should have very robust systems to remember window layouts per monitor and avoid user frustration.
+
+We will write core principles and then build software based on that.
+
+We should also make sure that a window can never fully be off screen, and also offer some snapping to make it easy to position windows. We will also offer a tiling mode." (D172).
+
+The order the owner gives: core principles first, written down, then the software built on them.
+
+Four things named:
+- window layouts remembered per monitor;
+- a window is never fully off screen;
+- snapping;
+- a tiling mode.
+
+Open points are Q167. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 
 ## Done when
 

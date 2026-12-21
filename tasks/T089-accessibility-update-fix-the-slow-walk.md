@@ -11,7 +11,11 @@ parent: T088
 
 ## Goal
 
-The owner chose option 1 of T088 (2026-12-17). With an assistive client reading a window, 70% of the accessibility update on a first visit is the library's shared core walking to the root for each node's inherited hidden flag, repeated at each level (T075's profile). Fix that walk in a patched copy of the library's consumer crate carried in our renderer fork: same thread, same tree for an assistive client.
+The owner chose option 1 of T088 (2026-12-17).
+
+With an assistive client reading a window, 70% of the accessibility update on a first visit is the library's shared core walking to the root for each node's inherited hidden flag, repeated at each level (T075's profile).
+
+Fix that walk in a patched copy of the library's consumer crate carried in our renderer fork: same thread, same tree for an assistive client.
 
 ## Done when
 
@@ -44,4 +48,16 @@ The owner chose option 1 of T088 (2026-12-17). With an assistive client reading 
 
 ## Result
 
-On main since 2026-12-17 (e7832dc), landed on run 50180392011, read by the coordinator: all ten jobs green on arm64 and x86_64, 189 conformance and 570 behaviour checks pass on each, one known difference (T098). On the Mac the native module rebuilt at the new pin in 136 s and the canvas reopened from main with 125 entries from 27 files and no errors. The accessibility library's filter finds a node's hidden ancestors in one walk (our fork, bb1be3717, with a test over 1,500 generated trees); the tree an assistive client reads is byte-identical before and after on four screens. On hosted runners what accessibility adds to a first visit fell by about 3 to 8 ms on the toolbar screens (arm64 Bar 8.6 to 4.9 ms, Compare 10.6 to 4.3; x86_64 Bar 10.5 to 3.9, Compare 8.7 to 1.8), about half. Not measured on macOS. Also landed with it: the test session's sockets go under a short path when the checkout's path is long (the crash once reported as a broken session), and tests/tools/a11y-dump.py.
+On main since 2026-12-17 (e7832dc), landed on run 50180392011, read by the coordinator: all ten jobs green on arm64 and x86_64, 189 conformance and 570 behaviour checks pass on each, one known difference (T098).
+
+On the Mac the native module rebuilt at the new pin in 136 s and the canvas reopened from main with 125 entries from 27 files and no errors.
+
+The accessibility library's filter finds a node's hidden ancestors in one walk (our fork, bb1be3717, with a test over 1,500 generated trees);
+
+the tree an assistive client reads is byte-identical before and after on four screens.
+
+On hosted runners what accessibility adds to a first visit fell by about 3 to 8 ms on the toolbar screens (arm64 Bar 8.6 to 4.9 ms, Compare 10.6 to 4.3; x86_64 Bar 10.5 to 3.9, Compare 8.7 to 1.8), about half.
+
+Not measured on macOS.
+
+Also landed with it: the test session's sockets go under a short path when the checkout's path is long (the crash once reported as a broken session), and tests/tools/a11y-dump.py.

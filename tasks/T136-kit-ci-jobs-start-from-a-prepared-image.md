@@ -10,7 +10,11 @@ updated: 2026-12-18T04:56Z
 
 ## Goal
 
-Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a bare Fedora image and installs its packages, Node and (for two of them) Rust from the network before doing anything: 33 to 84 seconds per job, about two and a half minutes of a 15-minute run because the build and the test jobs each pay it in turn; and when a mirror stalls it costs much more (one arm64 build spent exactly 10 minutes in that step, run 50210445770; an x86_64 build ran past 18 minutes the same night). The jobs should start from an image that already holds everything, and a stalled download should cost seconds, not minutes.
+Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a bare Fedora image and installs its packages, Node and (for two of them) Rust from the network before doing anything:
+- 33 to 84 seconds per job, about two and a half minutes of a 15-minute run because the build and the test jobs each pay it in turn;
+- and when a mirror stalls it costs much more (one arm64 build spent exactly 10 minutes in that step, run 50210445770; an x86_64 build ran past 18 minutes the same night).
+
+The jobs should start from an image that already holds everything, and a stalled download should cost seconds, not minutes.
 
 ## Done when
 
@@ -41,4 +45,10 @@ Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a 
 
 ## Result
 
-On main at 7264f61. Main's own run on it, 50223761719, read by the coordinator: all 16 jobs passed from the prepared image, the image jobs skipped because the image existed; the arm64 jobs' set-up no longer shows in the totals (unit 1m38s, pictures 4m01s, behaviour shards 4m01s to 5m42s, conformance 7m58s), against jobs of 25 to 41 minutes earlier the same night when the package mirror was slow. The landing stack's run from the image (50226140545) had every arm64 test job under 6 minutes as well.
+On main at 7264f61.
+
+Main's own run on it, 50223761719, read by the coordinator:
+- all 16 jobs passed from the prepared image, the image jobs skipped because the image existed;
+- the arm64 jobs' set-up no longer shows in the totals (unit 1m38s, pictures 4m01s, behaviour shards 4m01s to 5m42s, conformance 7m58s), against jobs of 25 to 41 minutes earlier the same night when the package mirror was slow.
+
+The landing stack's run from the image (50226140545) had every arm64 test job under 6 minutes as well.

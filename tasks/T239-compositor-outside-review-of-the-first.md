@@ -10,7 +10,17 @@ updated: 2026-12-19T04:13Z
 
 ## Goal
 
-Before our compositor (desktop/compositor/, T236) enters an image: a review by two outside harnesses, one reading for correctness and one for security, as the working rules ask for anything that every local process can reach. The compositor is the boundary between apps: what one client can learn about or do to another, what a hostile client can do to the compositor (requests out of order, huge sizes, floods, a client that never reads), the control socket, the session's side (environment, notify socket, files in the runtime folder). The material is sent with the project's names replaced and nothing but the crate's sources. Findings that are real become fixes on a branch, each with a check where one can hold it.
+Before our compositor (desktop/compositor/, T236) enters an image: a review by two outside harnesses, one reading for correctness and one for security, as the working rules ask for anything that every local process can reach.
+
+The compositor is the boundary between apps:
+- what one client can learn about or do to another,
+- what a hostile client can do to the compositor (requests out of order, huge sizes, floods, a client that never reads),
+- the control socket,
+- the session's side (environment, notify socket, files in the runtime folder).
+
+The material is sent with the project's names replaced and nothing but the crate's sources.
+
+Findings that are real become fixes on a branch, each with a check where one can hold it.
 
 ## Done when
 
@@ -38,4 +48,8 @@ Before our compositor (desktop/compositor/, T236) enters an image: a review by t
 
 ## Result
 
-Two outside harnesses read the compositor's first stage: 20 findings of correctness and 18 of security, 37 real or partly real, fixed on main (d29227e7) with the check for each written first where a headless run can hold it (17 steps failing before, 93 passing after, with overflow checks on). The worst were between apps: a popup grab that gave any client the keyboard and the clipboard, and layer-shell open to every client. Left open on purpose and written in the README: focus on map until activation tokens, unbounded object counts, and the fixes of the screen backend that only real hardware can try.
+Two outside harnesses read the compositor's first stage: 20 findings of correctness and 18 of security, 37 real or partly real, fixed on main (d29227e7) with the check for each written first where a headless run can hold it (17 steps failing before, 93 passing after, with overflow checks on).
+
+The worst were between apps: a popup grab that gave any client the keyboard and the clipboard, and layer-shell open to every client.
+
+Left open on purpose and written in the README: focus on map until activation tokens, unbounded object counts, and the fixes of the screen backend that only real hardware can try.

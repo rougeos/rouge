@@ -11,7 +11,11 @@ parent: T022
 
 ## Goal
 
-The owner (T022, 2026-12-16): "Check what is done in [the reference app]. We use a variant of the accent." Read from the reference: the sender's own bubble is the accent at 30% in the light appearance and 60% in the dark one, with the primary text color, not white. Ours in the Messages prototype follow that; the monochrome variant, its prop and the compare entry "Messages: our bubbles (compare)" are removed.
+The owner (T022, 2026-12-16): "Check what is done in [the reference app]. We use a variant of the accent."
+
+Read from the reference: the sender's own bubble is the accent at 30% in the light appearance and 60% in the dark one, with the primary text color, not white.
+
+Ours in the Messages prototype follow that; the monochrome variant, its prop and the compare entry "Messages: our bubbles (compare)" are removed.
 
 ## Done when
 
@@ -28,4 +32,6 @@ The owner (T022, 2026-12-16): "Check what is done in [the reference app]. We use
 
 ## Result
 
-Our message bubbles are a tint of the accent (30% in light, 60% in dark) with the primary text color; measured text contrast 14.6:1 and 5.4:1. Checked by the coordinator on Linux (type check, unit tests, all pictures, 248 behaviour checks) and on main; the owner's canvas hot-reloaded it.
+Our message bubbles are a tint of the accent (30% in light, 60% in dark) with the primary text color; measured text contrast 14.6:1 and 5.4:1.
+
+Checked by the coordinator on Linux (type check, unit tests, all pictures, 248 behaviour checks) and on main; the owner's canvas hot-reloaded it.

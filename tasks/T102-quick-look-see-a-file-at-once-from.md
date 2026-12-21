@@ -10,7 +10,19 @@ updated: 2026-12-17T23:27Z
 
 ## Goal
 
-For the desktop's vision, not for now. The owner, 2026-12-17: "To add to the DE vision: quick look/preview equivalents." (D168). This task is the Quick Look half: from a selected file anywhere the desktop shows files (the Files app, an open or save panel, the desktop, an attachment), one key shows the file at once in a light panel, without opening an app, and the same key or Escape dismisses it. Open points are Q163: which key and where it works, which kinds of file are shown at launch and how an app adds a kind (the previewer runs on files the user has not opened, so it must be sandboxed), what the panel offers (paging, zoom, play, open with, share, markup), and how it is drawn so that it appears instantly. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
+For the desktop's vision, not for now.
+
+The owner, 2026-12-17: "To add to the DE vision: quick look/preview equivalents." (D168).
+
+This task is the Quick Look half: from a selected file anywhere the desktop shows files (the Files app, an open or save panel, the desktop, an attachment), one key shows the file at once in a light panel, without opening an app, and the same key or Escape dismisses it.
+
+Open points are Q163:
+- which key and where it works,
+- which kinds of file are shown at launch and how an app adds a kind (the previewer runs on files the user has not opened, so it must be sandboxed),
+- what the panel offers (paging, zoom, play, open with, share, markup),
+- and how it is drawn so that it appears instantly.
+
+Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 
 ## Done when
 

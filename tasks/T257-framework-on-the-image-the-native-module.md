@@ -12,17 +12,34 @@ waiting: the owner
 
 ## Goal
 
-The compositor is an element of the dev image and reads the desktop's pieces from the image's folder, but nothing of the framework is in the image: every run so far copied a payload in by hand (the native module from a workflow artifact, node_modules, an app's bundle). This task puts the framework on the TEST/dev image as elements, built from pinned sources with no network at build time: the native module (Rust, with the renderer's fork as a pinned source and its large compile measured on the runner that builds the image), the JavaScript side (React and its few dependencies, our packages, and how TSX becomes JavaScript in such a build), the launcher at /usr/bin/kit-react, and the desktop's background installed as the first piece, with its declaration written at build time by the CLI into /usr/share/rouge/shell.d/. Proposal first: the hard choices are how the JavaScript side is built and vendored without a package manager in the image or the network in the build, where the files live under /usr, what is shared between apps, and what the compile costs the image build (time, memory, cache). Done in stages on base/ branches with the base system's coordinator, who merges; TEST and dev images only, checked by the image's lint that product images carry none of it yet. It replaces the remaining part 2 of T074 and meets the base system's T210 and T245.
+The compositor is an element of the dev image and reads the desktop's pieces from the image's folder, but nothing of the framework is in the image: every run so far copied a payload in by hand (the native module from a workflow artifact, node_modules, an app's bundle).
+
+This task puts the framework on the TEST/dev image as elements, built from pinned sources with no network at build time:
+- the native module (Rust, with the renderer's fork as a pinned source and its large compile measured on the runner that builds the image),
+- the JavaScript side (React and its few dependencies, our packages, and how TSX becomes JavaScript in such a build),
+- the launcher at /usr/bin/kit-react,
+- and the desktop's background installed as the first piece, with its declaration written at build time by the CLI into /usr/share/rouge/shell.d/.
+
+Proposal first: the hard choices are how the JavaScript side is built and vendored without a package manager in the image or the network in the build, where the files live under /usr, what is shared between apps, and what the compile costs the image build (time, memory, cache).
+
+Done in stages on base/ branches with the base system's coordinator, who merges; TEST and dev images only, checked by the image's lint that product images carry none of it yet.
+
+It replaces the remaining part 2 of T074 and meets the base system's T210 and T245.
 
 ## Choice
 
 Your questions on the spell checker, answered, then the choice again.
 How big is it: small. About 10,500 lines of Rust in one crate, with one small dependency. The renderer's layer over it is a few files.
 What it does: it reads Hunspell dictionaries (a rules file and a word list per language), says whether a word is right, and suggests corrections.
-Can we write our own with international support: yes. The engine is the small part. The languages come from the dictionaries, and nearly every open dictionary (the ones LibreOffice, Firefox and Chrome use, over a hundred languages) is in that Hunspell format, so our own engine should read the same format.
-My estimate for a clean-room engine that matches on the major languages, proven against word lists: two to three weeks of one agent. The long tail is where it is hard: compounding in German, Hungarian or Finnish, and languages written without spaces (Chinese, Japanese, Thai), which need word splitting that the Hunspell model does not give.
+Can we write our own with international support: yes. The engine is the small part.
+The languages come from the dictionaries, and nearly every open dictionary (the ones LibreOffice, Firefox and Chrome use, over a hundred languages) is in that Hunspell format, so our own engine should read the same format.
+My estimate for a clean-room engine that matches on the major languages, proven against word lists: two to three weeks of one agent.
+The long tail is where it is hard: compounding in German, Hungarian or Finnish, and languages written without spaces (Chinese, Japanese, Thai), which need word splitting that the Hunspell model does not give.
 Owning it is worth it in the long run, I agree: suggestion quality, speed, a personal dictionary, language detection per paragraph, and later grammar.
-Two things owning it does not change. (a) The dictionaries are data files with licenses of their own, several of them copyleft (from memory: English is permissive, German is GPL, French is MPL); they are shipped beside the code and not linked, but each one we ship is a choice to make. (b) It is not one of the bricks others are waiting for, so I would place it after window frames and the first desktop pieces.
+Two things owning it does not change.
+(a) The dictionaries are data files with licenses of their own, several of them copyleft (from memory: English is permissive, German is GPL, French is MPL);
+they are shipped beside the code and not linked, but each one we ship is a choice to make.
+(b) It is not one of the bricks others are waiting for, so I would place it after window frames and the first desktop pieces.
 So the choice is what text fields on our OS do until our own exists.
 
 1. Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now

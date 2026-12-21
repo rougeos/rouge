@@ -10,7 +10,19 @@ updated: 2026-12-18T22:46Z
 
 ## Goal
 
-For the future vision, not for now. The owner, 2026-12-17: "make sure the ChatGPT and Claude desktop apps run on rouge. If flatpaks don't exist for these, create some." (D164). Checked on the web that day: both vendors ship an official Linux desktop app (Claude in beta since June 2026 from an apt repository; ChatGPT in preview since August 2026 as .deb and .rpm), for x64 and arm64, and neither ships a Flatpak. Open points are Q160: each vendor's terms on redistribution (a Flatpak that downloads the vendor's own file at install is the other way), following the vendors' releases automatically, how the apps' coding agents reach files and tools from inside the sandbox on an OS with no host terminal, and where the Flatpaks are published. Created by the OS coordinator from the owner's message; the apps coordinator owns it.
+For the future vision, not for now.
+
+The owner, 2026-12-17: "make sure the ChatGPT and Claude desktop apps run on rouge. If flatpaks don't exist for these, create some." (D164).
+
+Checked on the web that day: both vendors ship an official Linux desktop app (Claude in beta since June 2026 from an apt repository; ChatGPT in preview since August 2026 as .deb and .rpm), for x64 and arm64, and neither ships a Flatpak.
+
+Open points are Q160:
+- each vendor's terms on redistribution (a Flatpak that downloads the vendor's own file at install is the other way),
+- following the vendors' releases automatically,
+- how the apps' coding agents reach files and tools from inside the sandbox on an OS with no host terminal,
+- and where the Flatpaks are published.
+
+Created by the OS coordinator from the owner's message; the apps coordinator owns it.
 
 ## Done when
 

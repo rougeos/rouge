@@ -10,11 +10,29 @@ updated: 2026-12-21T03:31Z
 
 ## Goal
 
-Brick 4 of the desktop part's plan, the piece with no task yet: the written path for an app that does not live in kit/apps. The apps' coordinator, on its first day, needs to know how an app on the framework is created, laid out, built, run while developing (on macOS and on our OS), tested, and packaged for our OS. Spec 13 says packaging is not designed ('a Node app as a Flatpak', spec 03: every app the user installs is a Flatpak, D21). This task is the proposal, with the options and their costs measured where they can be, and the questions that are the owner's put to the owner; then the skeleton itself (a template app and the command that makes one), once the proposal is agreed.
+Brick 4 of the desktop part's plan, the piece with no task yet: the written path for an app that does not live in kit/apps.
+
+The apps' coordinator, on its first day, needs to know how an app on the framework is created, laid out, built, run while developing (on macOS and on our OS), tested, and packaged for our OS.
+
+Spec 13 says packaging is not designed ('a Node app as a Flatpak', spec 03: every app the user installs is a Flatpak, D21).
+
+This task is the proposal, with the options and their costs measured where they can be, and the questions that are the owner's put to the owner;
+
+then the skeleton itself (a template app and the command that makes one), once the proposal is agreed.
 
 ## Choice
 
-Recorded from your answer: our apps live in this repository; installed apps share one framework Flatpak that we deliver and sign; the desktop and Settings ship in the OS image; permission reasons are shown when an app provides one. Two things in your third point need your word before I plan on them.
+Recorded from your answer:
+
+our apps live in this repository;
+
+installed apps share one framework Flatpak that we deliver and sign;
+
+the desktop and Settings ship in the OS image;
+
+permission reasons are shown when an app provides one.
+
+Two things in your third point need your word before I plan on them.
 
 (1) Files and the app store. You named the OS, Settings and the desktop for the image, and not these two. The proposal had both in the image.
 (a) Both in the image, like Settings: Files is tied to the desktop (its preloading, later the file dialogs), and the store has to be there to install anything else.
@@ -22,11 +40,24 @@ Recorded from your answer: our apps live in this repository; installed apps shar
 (c) Both as installed apps.
 Recommended: (a).
 
-(2) Pure Rust for everything in the image, so the image carries no Node. It fits what you decided before (the desktop is written in Rust eventually and may be prototyped in TypeScript). What it costs, measured today: the Rust interface for writing apps is not built yet. Only its style macro exists. The component library is 43 components, all in TSX. So a Node-free image needs the Rust interface and the components those pieces use: the largest piece of work not yet started. What it saves: Node and the JavaScript side in the image (about 200 MB on disk) and memory in every desktop process (the frame painter is about 100 MB resident on Node today; the Rust figure is not measured).
+(2) Pure Rust for everything in the image, so the image carries no Node. It fits what you decided before (the desktop is written in Rust eventually and may be prototyped in TypeScript).
+
+What it costs, measured today: the Rust interface for writing apps is not built yet. Only its style macro exists. The component library is 43 components, all in TSX.
+
+So a Node-free image needs the Rust interface and the components those pieces use: the largest piece of work not yet started.
+
+What it saves: Node and the JavaScript side in the image (about 200 MB on disk) and memory in every desktop process (the frame painter is about 100 MB resident on Node today; the Rust figure is not measured).
+
 The question is the order.
-(a) Keep designing in TSX on the canvas, where you judge things, and let the test image carry Node meanwhile. Start the Rust interface now as its own track, design proposal first. Each built-in piece is rewritten in Rust once its design has settled, and Node leaves the image with the last one.
+
+(a) Keep designing in TSX on the canvas, where you judge things, and let the test image carry Node meanwhile. Start the Rust interface now as its own track, design proposal first.
+
+Each built-in piece is rewritten in Rust once its design has settled, and Node leaves the image with the last one.
+
 (b) Rust interface first: no new built-in piece is written in TSX, and the first desktop on the image comes later.
+
 (c) Keep TSX for the built-in pieces and Node in the image; no pure Rust.
+
 Recommended: (a).
 
 1. As recommended: Files and the store in the image (1a); design in TSX now, Rust interface started as its own track (2a)

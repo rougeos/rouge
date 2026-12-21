@@ -10,7 +10,18 @@ updated: 2026-12-21T03:25Z
 
 ## Goal
 
-D93 (owner, 2026-12-18): "yes, support server side decorators. And we will need an option for apps that don't support it so that they can't get stuck." The compositor offers the decoration protocol in server-side mode and draws the title bar, buttons, borders and shadow of every app that accepts it, in our look (D80, D63). For apps that draw their own frame (most GTK apps with a header bar, and our own apps with a unified toolbar), the compositor keeps a way that never depends on the app: to move, resize, minimize and close the window, also when the app has stopped answering. First a design put to the owner (Q211): what that way is (for example a key held while dragging anywhere in the window, window commands in the dock and the window overview, a frame the compositor draws around a window that has stopped answering), how our own framework's windows hand the compositor their draggable region so that it moves them itself, and who draws the shadow and corners of client-drawn windows. For when the shell's compositor is built (D66); the design can come earlier. It serves the guarantees D84 and D86 (the OS coordinator's).
+D93 (owner, 2026-12-18): "yes, support server side decorators. And we will need an option for apps that don't support it so that they can't get stuck."
+
+The compositor offers the decoration protocol in server-side mode and draws the title bar, buttons, borders and shadow of every app that accepts it, in our look (D80, D63).
+
+For apps that draw their own frame (most GTK apps with a header bar, and our own apps with a unified toolbar), the compositor keeps a way that never depends on the app: to move, resize, minimize and close the window, also when the app has stopped answering.
+
+First a design put to the owner (Q211):
+- what that way is (for example a key held while dragging anywhere in the window, window commands in the dock and the window overview, a frame the compositor draws around a window that has stopped answering),
+- how our own framework's windows hand the compositor their draggable region so that it moves them itself,
+- and who draws the shadow and corners of client-drawn windows.
+
+For when the shell's compositor is built (D66); the design can come earlier. It serves the guarantees D84 and D86 (the OS coordinator's).
 
 ## Choice
 
@@ -18,9 +29,15 @@ Three choices for windows, from the design (desktop/compositor/docs/window-frame
 Each has a recommendation.
 
 (1) Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung?
-(a) Control and Command held. Correction: this is not what macOS does out of the box; macOS has it only behind a hidden setting that is off by default, so almost nobody knows it. It is still my pick because nothing else uses those two keys with a drag.
+
+(a) Control and Command held. Correction: this is not what macOS does out of the box; macOS has it only behind a hidden setting that is off by default, so almost nobody knows it.
+
+It is still my pick because nothing else uses those two keys with a drag.
+
 (b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection. (Other Linux desktops use this one: the Super key, which is our Command, with a drag.)
+
 (c) None: only the dock and the window overview can move a stuck window.
+
 Recommended: (a).
 
 (2) What does minimize do until there is a dock?

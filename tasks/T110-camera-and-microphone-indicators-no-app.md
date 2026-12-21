@@ -10,7 +10,18 @@ updated: 2026-12-18T02:43Z
 
 ## Goal
 
-D87 (owner, 2026-12-17): "We will also need camera/microphone indicators like on macOS. An app should never be able to silently listen without the user seeing it in some way." First a design put to the owner (Q202): the indicator (on macOS, a dot in the menu bar while the microphone or the camera is in use, and the app's name in Control Center), where it sits in our menu bar (D80), that it names the app, that the desktop shows it and no app can cover or suppress it (also over a full-screen app), and whether the same covers screen recording and location. How the system knows is the base system's: apps reach the camera and the microphone only through the system's media service and its permission prompts (the app model, spec 03), so the design is agreed with the OS coordinator. For when the shell is built (D66); the design can come earlier.
+D87 (owner, 2026-12-17): "We will also need camera/microphone indicators like on macOS. An app should never be able to silently listen without the user seeing it in some way."
+
+First a design put to the owner (Q202):
+- the indicator (on macOS, a dot in the menu bar while the microphone or the camera is in use, and the app's name in Control Center),
+- where it sits in our menu bar (D80),
+- that it names the app,
+- that the desktop shows it and no app can cover or suppress it (also over a full-screen app),
+- and whether the same covers screen recording and location.
+
+How the system knows is the base system's: apps reach the camera and the microphone only through the system's media service and its permission prompts (the app model, spec 03), so the design is agreed with the OS coordinator.
+
+For when the shell is built (D66); the design can come earlier.
 
 ## Done when
 

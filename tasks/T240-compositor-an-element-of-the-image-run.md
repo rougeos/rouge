@@ -10,7 +10,13 @@ updated: 2026-12-19T11:14Z
 
 ## Goal
 
-Our compositor (desktop/compositor/, T236) as an element of the image, so that the dev image's session runs it instead of the example compositor, with nothing copied by hand: a BuildStream element that builds the crate with its crates vendored (the base system's cargo-vendor plugin), installed where the session's unit expects a compositor; the dev and TEST images' session unit pointing at it (the example compositor kept as a named alternative for the base system's own tests if its coordinator wants that); the build's time and memory on the hosted runner measured; and the VM test of the session passing with it. Every change under os/ and to the base workflows is agreed with the base system's coordinator first and made on a base/ branch; nothing is pushed there while a base run is in progress.
+Our compositor (desktop/compositor/, T236) as an element of the image, so that the dev image's session runs it instead of the example compositor, with nothing copied by hand:
+- a BuildStream element that builds the crate with its crates vendored (the base system's cargo-vendor plugin), installed where the session's unit expects a compositor;
+- the dev and TEST images' session unit pointing at it (the example compositor kept as a named alternative for the base system's own tests if its coordinator wants that);
+- the build's time and memory on the hosted runner measured;
+- and the VM test of the session passing with it.
+
+Every change under os/ and to the base workflows is agreed with the base system's coordinator first and made on a base/ branch; nothing is pushed there while a base run is in progress.
 
 ## Done when
 
@@ -64,4 +70,12 @@ Our compositor (desktop/compositor/, T236) as an element of the image, so that t
 
 ## Result
 
-The desktop's compositor is an element of the TEST, dev and lab images (rouge/compositor.bst, built from main's pinned commit with its vendored crates and their 143 licences in about 2 minutes 20 seconds; product images carry none of it, by the lint), and a user's session can be started with it: rouge-session start USER --compositor rouge. Three branches merged by the base system's coordinator: the element (a5799213), the session's option and its VM test G6 (7c3bb2a1), and the pin at 4e4231d0 with the shell's processes and the declarations reader (ae7adcd7). Proven in the image's own test (G6, 14 checks) and on real hardware by the base system's coordinator (the lab desktop's Nvidia card at 2560x1440: about 61 frames a second with GPU buffers, a killed compositor back in 1.4 s, a clean stop). Not done here: the framework and the desktop's pieces in the image (T257), and input, a second screen and sleep on real hardware.
+The desktop's compositor is an element of the TEST, dev and lab images (rouge/compositor.bst, built from main's pinned commit with its vendored crates and their 143 licences in about 2 minutes 20 seconds; product images carry none of it, by the lint), and a user's session can be started with it:
+
+rouge-session start USER --compositor rouge.
+
+Three branches merged by the base system's coordinator: the element (a5799213), the session's option and its VM test G6 (7c3bb2a1), and the pin at 4e4231d0 with the shell's processes and the declarations reader (ae7adcd7).
+
+Proven in the image's own test (G6, 14 checks) and on real hardware by the base system's coordinator (the lab desktop's Nvidia card at 2560x1440: about 61 frames a second with GPU buffers, a killed compositor back in 1.4 s, a clean stop).
+
+Not done here: the framework and the desktop's pieces in the image (T257), and input, a second screen and sleep on real hardware.

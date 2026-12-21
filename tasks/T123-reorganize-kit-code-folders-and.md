@@ -10,7 +10,15 @@ updated: 2026-12-18T21:12Z
 
 ## Goal
 
-The owner, 2026-12-18: "The project is growing in size. Let's have a background agent look over everything in kit and re-org the code and folders and interfaces so that things are well organized and make sense". Kit grew task by task: about 640 tracked files in eight crates, six packages, five apps, with tests, tools, benches and docs in several places. An agent reads all of it and first writes a map (what each part is for, what depends on what, which interfaces a developer writes against and which are internal) and a list of what is out of place (code in the wrong crate or package, a thing done twice, files grown too large, names that disagree, tests and tools scattered, docs that no longer match, anything of the renderer's outside the backend crate), then a plan in small stages. After the coordinator has read the plan, the stages are carried out one at a time, each a branch that passes the full workflow with no change in behaviour, pictures or number of checks, landed between other work so that branches in flight are not broken. A change to what a developer writes (names of components, properties, the Rust interface, the protocol, the inspect interface) is proposed with its reason and decided by the coordinator, or by the owner where it touches a decision.
+The owner, 2026-12-18: "The project is growing in size. Let's have a background agent look over everything in kit and re-org the code and folders and interfaces so that things are well organized and make sense".
+
+Kit grew task by task: about 640 tracked files in eight crates, six packages, five apps, with tests, tools, benches and docs in several places.
+
+An agent reads all of it and first writes a map (what each part is for, what depends on what, which interfaces a developer writes against and which are internal) and a list of what is out of place (code in the wrong crate or package, a thing done twice, files grown too large, names that disagree, tests and tools scattered, docs that no longer match, anything of the renderer's outside the backend crate), then a plan in small stages.
+
+After the coordinator has read the plan, the stages are carried out one at a time, each a branch that passes the full workflow with no change in behaviour, pictures or number of checks, landed between other work so that branches in flight are not broken.
+
+A change to what a developer writes (names of components, properties, the Rust interface, the protocol, the inspect interface) is proposed with its reason and decided by the coordinator, or by the owner where it touches a decision.
 
 ## Done when
 

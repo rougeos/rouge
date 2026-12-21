@@ -37,4 +37,6 @@ In the canvas, under Prototypes/Desktop, two entries show the desktop shell with
 
 ## Result
 
-The owner chose A (2026-12-17): a global menu bar at the top and a dock at the bottom, window controls at the top start, and added that the desktop starts with a Mac layout and may offer a choice of layouts later. Recorded as D80, in spec 13, the design notes and the tracker.
+The owner chose A (2026-12-17): a global menu bar at the top and a dock at the bottom, window controls at the top start, and added that the desktop starts with a Mac layout and may offer a choice of layouts later.
+
+Recorded as D80, in spec 13, the design notes and the tracker.

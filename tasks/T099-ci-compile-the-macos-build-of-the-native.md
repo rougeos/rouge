@@ -10,7 +10,13 @@ updated: 2026-12-18T01:05Z
 
 ## Goal
 
-Nothing compiles kit's macOS code before it lands: the workflow builds Linux only, and agents may not build on the owner's Mac, so a change to a macOS-only branch of the backend is first compiled when the coordinator rebuilds the owner's canvas, after stopping it (found 2026-12-17 with the scrolling default, whose macOS branch was reviewed by eye only). Add a job on a hosted macOS runner that type-checks or builds the native module for macOS.
+Nothing compiles kit's macOS code before it lands:
+- the workflow builds Linux only,
+- and agents may not build on the owner's Mac,
+- so a change to a macOS-only branch of the backend is first compiled when the coordinator rebuilds the owner's canvas,
+- after stopping it (found 2026-12-17 with the scrolling default, whose macOS branch was reviewed by eye only).
+
+Add a job on a hosted macOS runner that type-checks or builds the native module for macOS.
 
 ## Done when
 
@@ -40,4 +46,6 @@ Nothing compiles kit's macOS code before it lands: the workflow builds Linux onl
 
 ## Result
 
-A macOS job compiles the native module on every run (cold about 10 minutes, warm under 5, ending before the Linux jobs) and was seen to fail on a deliberate macOS-only type error while Linux passed. Nothing is run or drawn there. Read by the coordinator in run 50195615396; on main as 76969ea.
+A macOS job compiles the native module on every run (cold about 10 minutes, warm under 5, ending before the Linux jobs) and was seen to fail on a deliberate macOS-only type error while Linux passed.
+
+Nothing is run or drawn there. Read by the coordinator in run 50195615396; on main as 76969ea.

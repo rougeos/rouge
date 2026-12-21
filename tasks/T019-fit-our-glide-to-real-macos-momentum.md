@@ -10,7 +10,9 @@ updated: 2026-12-17T06:15Z
 
 ## Goal
 
-Our glide was fitted to synthetic momentum; the owner made a trackpad recording over the three lists of "Scrolling: compare". Fit the curve from it, show the fit as a candidate, and say what the recording cannot tell (no glide in it ran to rest).
+Our glide was fitted to synthetic momentum; the owner made a trackpad recording over the three lists of "Scrolling: compare".
+
+Fit the curve from it, show the fit as a candidate, and say what the recording cannot tell (no glide in it ran to rest).
 
 ## Done when
 
@@ -42,4 +44,10 @@ Our glide was fitted to synthetic momentum; the owner made a trackpad recording 
 
 ## Result
 
-On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log). Checked by the coordinator on Linux on the landed tree: npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches; conformance still running at the time of writing. The fit is list D of "Scrolling: compare" (as a native Mac list: cubic glide, stretch and return as measured), a candidate and not the default; the choice is the owner's (T020).
+On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log).
+
+Checked by the coordinator on Linux on the landed tree:
+- npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches;
+- conformance still running at the time of writing.
+
+The fit is list D of "Scrolling: compare" (as a native Mac list: cubic glide, stretch and return as measured), a candidate and not the default; the choice is the owner's (T020).

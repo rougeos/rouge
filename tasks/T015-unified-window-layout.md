@@ -10,7 +10,9 @@ updated: 2026-12-17T05:15Z
 
 ## Goal
 
-The owner: "The toolbar doesn't have a separator, the top background and sidebar background are just one background. The content section is rounded, and has a padding in all directions (small right/bottom)." A trial, built as a choice of the window component.
+The owner: "The toolbar doesn't have a separator, the top background and sidebar background are just one background. The content section is rounded, and has a padding in all directions (small right/bottom)."
+
+A trial, built as a choice of the window component.
 
 ## Done when
 
@@ -32,4 +34,10 @@ The owner: "The toolbar doesn't have a separator, the top background and sidebar
 
 ## Result
 
-The unified window layout: one background for the bar and the sidebar (a tone of its own, since we have no material yet), the content on a rounded card inset at the right and the bottom, a hairline on the card; Files and Messages use it, with compare entries beside the divided layout and for the tone. Checked by the coordinator on Linux (type check, all pictures with the layout check at both scales, 248 behaviour checks) and on main; the owner's open canvas hot-reloaded it (114 entries, no errors) and the Mac's own rendering of Files was looked at.
+The unified window layout:
+- one background for the bar and the sidebar (a tone of its own, since we have no material yet), the content on a rounded card inset at the right and the bottom, a hairline on the card;
+- Files and Messages use it, with compare entries beside the divided layout and for the tone.
+
+Checked by the coordinator on Linux (type check, all pictures with the layout check at both scales, 248 behaviour checks) and on main;
+
+the owner's open canvas hot-reloaded it (114 entries, no errors) and the Mac's own rendering of Files was looked at.

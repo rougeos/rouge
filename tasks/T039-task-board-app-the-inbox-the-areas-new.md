@@ -11,7 +11,12 @@ parent: T010
 
 ## Goal
 
-The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks waiting on the owner, with their number), All Tasks and one row per area; New Task in the toolbar (title, area, goal) that runs tools/task new; in the inbox, an open question is answered in writing and a choice by option, both through tools/task answer. Nothing is drawn ahead of the file.
+The app's half of the owner's vision (D78):
+- a sidebar with Inbox (the tasks waiting on the owner, with their number), All Tasks and one row per area;
+- New Task in the toolbar (title, area, goal) that runs tools/task new;
+- in the inbox, an open question is answered in writing and a choice by option, both through tools/task answer.
+
+Nothing is drawn ahead of the file.
 
 ## Done when
 
@@ -42,4 +47,10 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 
 ## Result
 
-The app has the sidebar (Inbox, All Tasks, areas), the choice and open-question forms with notes, the unassigned notice, area names and New Task; the tool has ask, answer, assign, watch and list --waiting, lets an unassigned task wait for its goal, and reports a failed write in one plain line. Checked by the coordinator on Linux (type check, unit tests, 90 behaviour checks, pictures) and on main; the app runs on the owner's Mac from main, where the owner has answered twelve choices with it. New Task and Send Reply were checked with real input on Linux only.
+The app has the sidebar (Inbox, All Tasks, areas), the choice and open-question forms with notes, the unassigned notice, area names and New Task;
+
+the tool has ask, answer, assign, watch and list --waiting, lets an unassigned task wait for its goal, and reports a failed write in one plain line.
+
+Checked by the coordinator on Linux (type check, unit tests, 90 behaviour checks, pictures) and on main; the app runs on the owner's Mac from main, where the owner has answered twelve choices with it.
+
+New Task and Send Reply were checked with real input on Linux only.

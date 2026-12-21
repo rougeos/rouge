@@ -5,12 +5,26 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:53Z
+updated: 2026-12-21T04:05Z
 ---
 
 ## Goal
 
-A window can be fullscreen in our compositor, and a person can always leave it without the app's help (an owner's principle: an app can never trap the user). A minimal fullscreen was added beside the shape protocol (T120) to test its rules and came back from two outside readings with faults each time: decisions read from the state the client asked for and not the one in force, a restore rectangle lost between maximize and fullscreen, a window dragged out of fullscreen snapping back at the client's next commit, a client that never acknowledges staying fullscreen. The coordinator took it out of that change. This task builds it on one rule: the compositor's own mode for a window (normal, maximized, fullscreen, with one saved place and size) is the truth, for drawing, hit-testing and placement; the client's acknowledgement only decides when its buffer's size follows. A window the compositor has taken out of fullscreen is out, whatever its client does.
+A window can be fullscreen in our compositor, and a person can always leave it without the app's help (an owner's principle: an app can never trap the user).
+
+A minimal fullscreen was added beside the shape protocol (T120) to test its rules and came back from two outside readings with faults each time:
+- decisions read from the state the client asked for and not the one in force,
+- a restore rectangle lost between maximize and fullscreen,
+- a window dragged out of fullscreen snapping back at the client's next commit,
+- a client that never acknowledges staying fullscreen.
+
+The coordinator took it out of that change.
+
+This task builds it on one rule:
+- the compositor's own mode for a window (normal, maximized, fullscreen, with one saved place and size) is the truth, for drawing, hit-testing and placement;
+- the client's acknowledgement only decides when its buffer's size follows.
+
+A window the compositor has taken out of fullscreen is out, whatever its client does.
 
 ## Done when
 
@@ -55,3 +69,4 @@ A window can be fullscreen in our compositor, and a person can always leave it w
 - 2026-12-21T03:41Z Second outside reading read by the coordinator: the mark still leaks (four ways) and a popup grab blocks the escape. Rulings sent to the compositor's agent as one list: the escape happens at the press, before any client grab; the per-client mark is removed for a flag on the toplevel taken out (lifted only by a pointer press hit-tested onto it) and one global quiet time of 10 s after any take-out; a grab and a mode never overlap; the crop cannot go stale; bounds. Stated limit: an app that returns every ten seconds with a new window or connection is ended with Force Quit (stage 5). A narrow outside reading of the take-out rule only follows; the lows become a follow-up. Also: the reading's first launch was started inside the repository and the first harness sent the instructions file and its working path; stopped after two minutes, rerun from outside the tree; the rule is now in AGENTS.md.
 - 2026-12-21T03:42Z Second reading received (coordinator's rulings 1 to 5). Starting rulings 1 and 2: the escape at the press, and the per-client mark replaced by a per-toplevel flag plus a ten-second quiet time after any take-out.
 - 2026-12-21T03:53Z Rulings 1 and 2, checks first: nine new or changed checks in the modes step (the escape at the press with an unmap and map before the release, and with a stopped client; a popup grab on the fullscreen window, answering and stopped; keys lift nothing; a popup press lifts nothing and a content press does; the quiet time across another app and a new connection, then after ten seconds; a layer mapped under a still pointer). Seen failing on pixman before the fix: 9 failed.
+- 2026-12-21T04:05Z Rulings 1 and 2 committed on kit/t120 (7b50b43d checks, 20171926 the change and the design text). Pixman: the full suite passes (353). Unit tests pass. GLES full suite running; pushing once it is read.

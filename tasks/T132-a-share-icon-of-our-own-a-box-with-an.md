@@ -10,7 +10,13 @@ updated: 2026-12-18T03:39Z
 
 ## Goal
 
-The owner, 2026-12-18, after the coordinator explained why Lucide's share sits oddly in the Files toolbar (it runs from 2 to 22 on the 24 grid where the folder runs from 3 to 20, so its bottom line hangs lower and it stands taller): "For the share icon, I think I don't love the lucide look in general. Can you make a new one in the lucide style, more aligned with other icons, and with the SF Symbols idea for share? (closed box with arrow)." A new drawing in Lucide's construction (24 grid, 2 unit stroke, round caps and joins): a box with an arrow rising out of it, its bottom line and its top on the folder's, as an override of the outline with a filled twin that matches it. The coordinator drew four candidates; the lead becomes the icon and the others are shown beside it in the canvas for the owner to compare.
+The owner, 2026-12-18, after the coordinator explained why Lucide's share sits oddly in the Files toolbar (it runs from 2 to 22 on the 24 grid where the folder runs from 3 to 20, so its bottom line hangs lower and it stands taller):
+
+"For the share icon, I think I don't love the lucide look in general. Can you make a new one in the lucide style, more aligned with other icons, and with the SF Symbols idea for share? (closed box with arrow)."
+
+A new drawing in Lucide's construction (24 grid, 2 unit stroke, round caps and joins): a box with an arrow rising out of it, its bottom line and its top on the folder's, as an override of the outline with a filled twin that matches it.
+
+The coordinator drew four candidates; the lead becomes the icon and the others are shown beside it in the canvas for the owner to compare.
 
 ## Done when
 
@@ -33,4 +39,8 @@ The owner, 2026-12-18, after the coordinator explained why Lucide's share sits o
 
 ## Result
 
-On main since 5376c41: the share icon is our own drawing (a box open at the top, the arrow rising out of it), outline and filled, level with the folder icons at every toolbar size. Main's run 50211631209 on that commit passed and was read by the coordinator; the canvas entry Foundations / Share icon was looked at from main on the Mac's renderer. Other icons with the same misalignment are listed in the task's log, not redrawn.
+On main since 5376c41: the share icon is our own drawing (a box open at the top, the arrow rising out of it), outline and filled, level with the folder icons at every toolbar size.
+
+Main's run 50211631209 on that commit passed and was read by the coordinator; the canvas entry Foundations / Share icon was looked at from main on the Mac's renderer.
+
+Other icons with the same misalignment are listed in the task's log, not redrawn.

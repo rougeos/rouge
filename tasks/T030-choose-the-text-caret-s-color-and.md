@@ -18,7 +18,11 @@ macOS draws the caret in the accent color and fades it in over 250 ms when a fie
 
 ## Choice
 
-One point left on the caret. When a field takes the keyboard focus, should the caret appear at once (the option you picked), or fade in over 250 ms as macOS does (your note said to match macOS for the behavior)? The accent color and the macOS height are recorded and being built (T048).
+One point left on the caret.
+
+When a field takes the keyboard focus, should the caret appear at once (the option you picked), or fade in over 250 ms as macOS does (your note said to match macOS for the behavior)?
+
+The accent color and the macOS height are recorded and being built (T048).
 
 1. Appear at once
 2. Fade in over 250 ms, as macOS
@@ -40,4 +44,6 @@ Lean: 2
 
 ## Result
 
-The owner: the accent color, macOS's height, appearing at once on focus. Recorded in D62 (two refinements); the work is T048, which also measures again whether macOS fades the caret in on focus, since the owner doubts it.
+The owner: the accent color, macOS's height, appearing at once on focus.
+
+Recorded in D62 (two refinements); the work is T048, which also measures again whether macOS fades the caret in on focus, since the owner doubts it.

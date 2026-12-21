@@ -11,7 +11,9 @@ parent: T006
 
 ## Goal
 
-A press from the keyboard (Space held) does not show the pressed thumb, because the renderer reports pointer presses only. Needs a small renderer change; then the switch, the checkbox and the radio show a keyboard press as they show a pointer press.
+A press from the keyboard (Space held) does not show the pressed thumb, because the renderer reports pointer presses only.
+
+Needs a small renderer change; then the switch, the checkbox and the radio show a keyboard press as they show a pointer press.
 
 ## Done when
 
@@ -33,4 +35,10 @@ A press from the keyboard (Space held) does not show the pressed thumb, because 
 
 ## Result
 
-On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log). Checked by the coordinator on Linux on the landed tree: npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches; conformance still running at the time of writing. switch, checkbox and radio space-held-shows-press pass: the key's pressed color equals the pointer's, and rest after. Renderer commit 247f801a5 on the fork.
+On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log).
+
+Checked by the coordinator on Linux on the landed tree:
+- npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches;
+- conformance still running at the time of writing.
+
+switch, checkbox and radio space-held-shows-press pass: the key's pressed color equals the pointer's, and rest after. Renderer commit 247f801a5 on the fork.

@@ -5,17 +5,19 @@ status: in-progress
 owner: liquid overlay agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:06Z
 parent: T194
 ---
 
 ## Goal
 
-The owner, 2026-12-18, after seeing the desktop with the black menu bar (T133) and the overlay candidates (T194): "Continuing with these theme of having the menu bar be black and 'outside' the main area: could we try the sound overlay be a rounded pill that is centered on screen and 'comes out' of the black area with a sort of fluid animation (a little like what Apple does with liquid glass, but black instead) where it looks like the two shapes start merged, but then separate in a way that reminds of a liquid."
+The owner, 2026-12-18, after seeing the desktop with the black menu bar (T133) and the overlay candidates (T194):
 
-A motion asked for by the owner, so it is a named exception to "no entrance animation by default"; the reason is the owner's request and the idea that the bar and what comes out of it are one black material outside the desktop.
+"Continuing with these theme of having the menu bar be black and 'outside' the main area: could we try the sound overlay be a rounded pill that is centered on screen and 'comes out' of the black area with a sort of fluid animation (a little like what Apple does with liquid glass, but black instead) where it looks like the two shapes start merged, but then separate in a way that reminds of a liquid."
+
+A motion asked for by the owner, so it is a named exception to "no entrance animation by default";
+
+the reason is the owner's request and the idea that the bar and what comes out of it are one black material outside the desktop.
 
 ## Choice
 
@@ -23,11 +25,20 @@ The liquid pill is in your canvas: Prototypes / Desktop, 'Desktop: overlay from 
 Press Volume Up/Down, Mute or the brightness buttons: the pill swells out of the black bar, necks, pinches off and settles 8 pt under it, and goes back into the bar after 1.5 s.
 Sliders change the duration (0.72 s out), the stretch, the neck's width, the pill's size and its distance from the bar; 'Hold' freezes the motion at any moment.
 A second entry shows the motion in stills.
-What to tell me, in a note or by picking: (1) the motion: as drawn, without the stretch and spring-back, or shorter (0.45 s) for something seen many times a day; (2) where it rests: 8 pt under the bar, further down (16 to 20 pt), or never quite separating; (3) the way back: into the bar as drawn, or a plain fade; (4) its size: 232 by 44 as the earlier overlays, or smaller (200 by 36); (5) whether other things should leave the bar the same way (notification banners, the bar's menus).
+What to tell me, in a note or by picking:
+(1) the motion: as drawn, without the stretch and spring-back, or shorter (0.45 s) for something seen many times a day;
+(2) where it rests: 8 pt under the bar, further down (16 to 20 pt), or never quite separating;
+(3) the way back: into the bar as drawn, or a plain fade;
+(4) its size: 232 by 44 as the earlier overlays, or smaller (200 by 36);
+(5) whether other things should leave the bar the same way (notification banners, the bar's menus).
 
 1. Good as built: keep it as the overlay for the black-bar desktop
 2. Right direction: I'll give changes in a note
 3. Not this: keep the earlier overlay candidates
+
+## Answer
+
+- 2026-12-21T03:54Z option 2: Right direction: I'll give changes in a note; Not sure yet if I like it or not. But a few things to change for now: Animation needs to be faster, with less bounce, and a smooth end. We also need the content to move with the pill (it can start appearing earlier). Also: the pill shape should use curvature continuity.
 
 ## Done when
 
@@ -53,3 +64,8 @@ What to tell me, in a note or by picking: (1) the motion: as drawn, without the 
 - 2026-12-19T02:51Z Landed on main as 71fe8485 (branch run 50431615696 read: every job green with macOS, first-frame judging 177 entries with none failing, the lock screen's backgrounds grid among them; the agent's one-by-one comparison of the 19 desktop entries already shown, 38 pictures, identical). The coordinator read the stills taken on the macOS test VM's GPU (the bulge at 15%, the neck at 30%, the pinch at 45%, the content from 60%; the way back joining the bar) and removed the renderer's name from one comment in the core before landing. Merged tree type-checked, structure and style tests 10/10. Mac module rebuilt (136 s), the owner's canvas and Tasks app reopened (healthy, 229 entries; recording rec-63); 452 of 454 pictures equal the set from before (the motion loops only). The live entry and the stills entry read on the Mac. One difference from the coordinator's wording, accepted: without a GPU the liquid's plain form is the pill at rest (not nothing), because an app cannot know whether scenes are drawn. The five questions of the design note go to the owner's inbox.
 - 2026-12-19T02:51Z asked: The liquid pill is in your canvas: Prototypes / Desktop, 'Desktop: overlay from the black bar (compare)'. Press Volume Up/Down, Mute or the brightness buttons: the pill swells out of the black bar, necks, pinches off and settles 8 pt under it, and goes back into the bar after 1.5 s. Sliders change the duration (0.72 s out), the stretch, the neck's width, the pill's size and its distance from the bar; 'Hold' freezes the motion at any moment. A second entry shows the motion in stills. What to tell me, in a note or by picking: (1) the motion: as drawn, without the stretch and spring-back, or shorter (0.45 s) for something seen many times a day; (2) where it rests: 8 pt under the bar, further down (16 to 20 pt), or never quite separating; (3) the way back: into the bar as drawn, or a plain fade; (4) its size: 232 by 44 as the earlier overlays, or smaller (200 by 36); (5) whether other things should leave the bar the same way (notification banners, the bar's menus). (1: Good as built: keep it as the overlay for the black-bar desktop; 2: Right direction: I'll give changes in a note; 3: Not this: keep the earlier overlay candidates)
 - 2026-12-21T02:07Z reworded: The liquid pill is in your canvas: Prototypes / Desktop, 'Desktop: overlay from the black bar (compare)'. Press Volume Up/Down, Mute or the brightness buttons: the pill swells out of the black bar, necks, pinches off and settles 8 pt under it, and goes back into the bar after 1.5 s. Sliders change the duration (0.72 s out), the stretch, the neck's width, the pill's size and its distance from the bar; 'Hold' freezes the motion at any moment. A second entry shows the motion in stills. What to tell me, in a note or by picking: (1) the motion: as drawn, without the stretch and spring-back, or shorter (0.45 s) for something seen many times a day; (2) where it rests: 8 pt under the bar, further down (16 to 20 pt), or never quite separating; (3) the way back: into the bar as drawn, or a plain fade; (4) its size: 232 by 44 as the earlier overlays, or smaller (200 by 36); (5) whether other things should leave the bar the same way (notification banners, the bar's menus). (1: Good as built: keep it as the overlay for the black-bar desktop; 2: Right direction: I'll give changes in a note; 3: Not this: keep the earlier overlay candidates)
+- 2026-12-21T03:54Z answered: option 2 (Right direction: I'll give changes in a note); Not sure yet if I like it or not. But a few things to change for now: Animation needs to be faster, with less bounce, and a smooth end. We also need the content to move with the pill (it can start appearing earlier). Also: the pill shape should use curvature continuity.
+- 2026-12-21T03:55Z Owner, 2026-12-21: right direction, changes in a note: 'Animation needs to be faster, with less bounce, and a smooth end. We also need the content to move with the pill (it can start appearing earlier). Also: the pill shape should use curvature continuity.' An agent makes these the entry's defaults on kit/t226-pill, changing nothing else.
+- 2026-12-21T03:55Z started
+- 2026-12-21T04:02Z Agent on the owner's 2026-12-21 changes (branch kit/t226-pill). Read: the motion is our closed form (kit_core::liquid) drawn by the scene; the content is ordinary elements placed at rest. Gap found: the framework has no way to move an ordinary element on a curve of ours in step with a scene without the interface doing work per frame (a transition with a curve that settles inside 0..1 becomes the renderer's spring, enter/exit effects are fixed kinds, a bind follows values that only drags and scrolls publish). Proposed to the coordinator before building it: the liquid scene publishes its pill's offset as a shared value each frame and the pill (an ordinary black element, continuous corners, clipping its content) follows it with an ordinary bind; the scene takes the pill's drawn place from the frame (its shape, as the gold's clock) and draws only the neck and the bar's edge around it.
+- 2026-12-21T04:06Z Coordinator approved the three framework points (shapeOf on the liquid, a shared value the scene publishes and an ordinary bind, the bound-offset fix in view.rs), with conditions: a check for the view.rs fix alone, the gold's pictures and checks unchanged, the plain form checked to be the pill at rest with nothing else drawn, and the shared value and shapeOf written in docs/protocol.md. Building it.

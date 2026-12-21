@@ -10,7 +10,11 @@ updated: 2026-12-21T02:26Z
 
 ## Goal
 
-A shell app's first-frame event never fires: the reconciler waits for Presented of its first batch, which the node host asks of the window's transaction, and a shell app has no window (its tree moves into the overlay in that same batch). Found by the image agent in the VM and confirmed under sway. Fix it so a shell app's first-frame comes from the surface that shows its first batch; branch kit/first-frame-shell.
+A shell app's first-frame event never fires: the reconciler waits for Presented of its first batch, which the node host asks of the window's transaction, and a shell app has no window (its tree moves into the overlay in that same batch).
+
+Found by the image agent in the VM and confirmed under sway.
+
+Fix it so a shell app's first-frame comes from the surface that shows its first batch; branch kit/first-frame-shell.
 
 ## Done when
 
@@ -32,4 +36,6 @@ A shell app's first-frame event never fires: the reconciler waits for Presented 
 
 ## Result
 
-A shell app's first-frame event is reported: a batch that asks to be told when presented before any surface exists waits for the first frame presented after the surface is shown. Check shell.first-frame written first and seen failing; run 50711637274 green; on main as 5d1c5efc.
+A shell app's first-frame event is reported: a batch that asks to be told when presented before any surface exists waits for the first frame presented after the surface is shown.
+
+Check shell.first-frame written first and seen failing; run 50711637274 green; on main as 5d1c5efc.

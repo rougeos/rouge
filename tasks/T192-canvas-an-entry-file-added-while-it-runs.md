@@ -10,7 +10,13 @@ updated: 2026-12-18T13:41Z
 
 ## Goal
 
-Found by the coordinator on 2026-12-18 in the owner's running canvas: three entry files added to the folder after the canvas had started (landed one after another during the morning) were listed after their own hot update, then all three dropped out of the list at the next hot update of an unrelated file; health still answered ok with no failed file (156 entries from 34 files, where a fresh listing of the folder finds 37 files). A restart brought them back. So an entry file created while the canvas runs is not kept across later updates, and health does not notice that the list is short.
+Found by the coordinator on 2026-12-18 in the owner's running canvas:
+- three entry files added to the folder after the canvas had started (landed one after another during the morning) were listed after their own hot update, then all three dropped out of the list at the next hot update of an unrelated file;
+- health still answered ok with no failed file (156 entries from 34 files, where a fresh listing of the folder finds 37 files).
+
+A restart brought them back.
+
+So an entry file created while the canvas runs is not kept across later updates, and health does not notice that the list is short.
 
 ## Done when
 
@@ -29,4 +35,6 @@ Found by the coordinator on 2026-12-18 in the owner's running canvas: three entr
 
 ## Result
 
-Landed as ce514035. Main's run 50300663009 on that commit read by the coordinator: passed, both architectures and the macOS compile, the new canvas control checks included. The owner's canvas has run on it since, healthy, through three landings without a restart for an entry or an example.
+Landed as ce514035. Main's run 50300663009 on that commit read by the coordinator: passed, both architectures and the macOS compile, the new canvas control checks included.
+
+The owner's canvas has run on it since, healthy, through three landings without a restart for an entry or an example.

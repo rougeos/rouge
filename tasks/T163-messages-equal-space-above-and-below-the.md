@@ -10,7 +10,11 @@ updated: 2026-12-18T08:16Z
 
 ## Goal
 
-The owner, 2026-12-18, on the Messages prototype after the compose button landed (T153): "Messages: compose button looks good. We need to have the same spacing under the button before the bar that we have above the button. Bar is too low. We also need to find a way to align the text (name) in the header with the button (and window controls)."
+The owner, 2026-12-18, on the Messages prototype after the compose button landed (T153): "Messages: compose button looks good.
+
+We need to have the same spacing under the button before the bar that we have above the button. Bar is too low.
+
+We also need to find a way to align the text (name) in the header with the button (and window controls)."
 
 ## Done when
 
@@ -31,4 +35,6 @@ The owner, 2026-12-18, on the Messages prototype after the compose button landed
 
 ## Result
 
-On main (fd609036). Equal space above and below the compose button; the header's name on the line of the button and the window's lights. Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). Looked at on the Mac's GPU renderer in dark.
+On main (fd609036). Equal space above and below the compose button; the header's name on the line of the button and the window's lights.
+
+Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). Looked at on the Mac's GPU renderer in dark.

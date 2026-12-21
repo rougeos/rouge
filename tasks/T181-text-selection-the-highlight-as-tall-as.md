@@ -11,7 +11,17 @@ parent: T048
 
 ## Goal
 
-The owner, 2026-12-18: "I see that we've decreased the caret size, but not the text selection size. They should be the same size. Let me know if that's a problem for multi-line selection." Since T048 the caret stands from the font's ascender to its descender, hung from the baseline, as AppKit's does (about 15.7 pt for 13 pt text); the selection's highlight is still the whole line box (18 pt at that size), so in a field the highlight is taller than the caret beside it. Wanted: one height for both. The coordinator's answer on several lines, to be confirmed by measurement: a highlight only as tall as the caret on every line would leave an unpainted stripe between two selected lines (about 2 pt at 13 on 18); proposed instead: the highlight's top edge on the first selected line and its bottom edge on the last are the caret's, and between lines the highlight is continuous, so that a selection on one line is exactly as tall as the caret and a selection over several lines has no stripes.
+The owner, 2026-12-18: "I see that we've decreased the caret size, but not the text selection size. They should be the same size. Let me know if that's a problem for multi-line selection."
+
+Since T048 the caret stands from the font's ascender to its descender, hung from the baseline, as AppKit's does (about 15.7 pt for 13 pt text);
+
+the selection's highlight is still the whole line box (18 pt at that size), so in a field the highlight is taller than the caret beside it.
+
+Wanted: one height for both.
+
+The coordinator's answer on several lines, to be confirmed by measurement:
+- a highlight only as tall as the caret on every line would leave an unpainted stripe between two selected lines (about 2 pt at 13 on 18);
+- proposed instead: the highlight's top edge on the first selected line and its bottom edge on the last are the caret's, and between lines the highlight is continuous, so that a selection on one line is exactly as tall as the caret and a selection over several lines has no stripes.
 
 ## Done when
 
@@ -38,4 +48,8 @@ The owner, 2026-12-18: "I see that we've decreased the caret size, but not the t
 
 ## Result
 
-Landed as 82e97140, the fork tagged pin-2026-12-18c: a field's selection is as tall as its caret, joined between lines. Open for the owner: the notches between lines; highlighting to the text area's edge. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as 82e97140, the fork tagged pin-2026-12-18c: a field's selection is as tall as its caret, joined between lines.
+
+Open for the owner: the notches between lines; highlighting to the text area's edge.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

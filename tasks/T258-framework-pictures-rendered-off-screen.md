@@ -5,12 +5,24 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:39Z
+updated: 2026-12-21T04:01Z
 ---
 
 ## Goal
 
-The compositor's window frames, shadows, corner masks and pointer pictures are painted by a shell process of ours, the painter, with the framework's renderer, and handed to the compositor as small pictures (the design in desktop/compositor/docs/window-frames.md, 'Stage 2 in detail'; task T120). The framework cannot do the painter's half today: a kit app renders one window or one shell surface. This task adds what the painter needs and nothing more: a kit app with nothing on screen renders a given tree at a given size, scale and appearance off screen and gets its pixels back in memory (in TSX something like renderPicture(tree, { width, height, scale, appearance }), with its Rust twin described), several at once; and the client side of the painter's protocol in the Linux backend, so that the painter app answers each request with a tree. Drawn with the CPU painter if that keeps the process well under 100 MB (the background's process takes 291 MB on the software GPU): measured. Then the painter app itself in our look (title bar parts, the three buttons in their states, the shadow, the corner mask, a title; cursors later, T106). Nothing of the renderer or of the protocol in what the app writes.
+The compositor's window frames, shadows, corner masks and pointer pictures are painted by a shell process of ours, the painter, with the framework's renderer, and handed to the compositor as small pictures (the design in desktop/compositor/docs/window-frames.md, 'Stage 2 in detail'; task T120).
+
+The framework cannot do the painter's half today: a kit app renders one window or one shell surface.
+
+This task adds what the painter needs and nothing more:
+- a kit app with nothing on screen renders a given tree at a given size, scale and appearance off screen and gets its pixels back in memory (in TSX something like renderPicture(tree, { width, height, scale, appearance }), with its Rust twin described), several at once;
+- and the client side of the painter's protocol in the Linux backend, so that the painter app answers each request with a tree.
+
+Drawn with the CPU painter if that keeps the process well under 100 MB (the background's process takes 291 MB on the software GPU): measured.
+
+Then the painter app itself in our look (title bar parts, the three buttons in their states, the shadow, the corner mask, a title; cursors later, T106).
+
+Nothing of the renderer or of the protocol in what the app writes.
 
 ## Done when
 
@@ -62,3 +74,4 @@ The compositor's window frames, shadows, corner masks and pointer pictures are p
 - 2026-12-21T03:25Z Shape protocol, framework half (branch kit/t258-shape): plan approved by the coordinator. Renderer patch rune::wayland_toplevel() written (kit/patches/rune/proposed/wayland-toplevel.patch, 17 lines); type-checking it on Linux against the fork's 64c5dbfc before it is pushed. Canvas entries regrouped under Desktop/Window frame.
 - 2026-12-21T03:33Z Shape: renderer pin moved to pin-2026-12-21c (65c4b770, the toplevel patch) on kit/t258-shape; the shape checks (packages/components/test/shape.py, behaviour part 'shape', shard 2) pushed before the implementation, to be seen failing in CI (99b101ff).
 - 2026-12-21T03:39Z Shape: framework side written (crates/backend-rune/src/shape.rs: probe bounded at 300 ms on its own connection, closed before the window opens; borderless window on our compositor; region = moves_window nodes less press-taking nodes inside them, the controls node and overlays; controls from the window_controls node; radius from a new window_radius field, WindowFrame gives the rounded-window token). Type-checks on Linux; tsc and the components' unit tests pass. Waiting for the checks-only run (50721926266) to show the checks failing before pushing it.
+- 2026-12-21T04:01Z Shape: run 50721926266 (checks only, 99b101ff) shows every shape check failing on arm64 as expected (no shape declared, server frame kept, the stopped window not moved by its bar, no zoom, the app hung behind a silent first connection, no 'shaped' in the window report) and nothing else failing. Implementation pushed (aa74...).

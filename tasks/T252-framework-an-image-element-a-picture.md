@@ -10,7 +10,20 @@ updated: 2026-12-19T14:09Z
 
 ## Goal
 
-The framework has no image element (kit/packages/react/src/elements.ts says so): a kit app cannot draw a picture from a file or from bytes. Found when the desktop's background, the first shell piece, had to draw a gradient in place of a wallpaper (T242). The desktop needs it before its next pieces: a wallpaper from a file, app icons in the dock and the launcher, thumbnails; and every app will need it. This task is the element end to end: the interface a developer writes (an Image in React and its Rust form: a source that is a path or bytes, how it fits its box (cover, contain, fill, none), a size it has before it loads so layout does not jump, what it shows while loading and when it fails, rounded corners with the rest of the style system, an accessible label), the wire format and the core, and the backend drawing it; decoding off the frame's path; which formats (PNG, JPEG, WebP and SVG at least; say what the renderer gives and what is missing); memory for large pictures (a wallpaper at the display's size, not the file's). Nothing specific to the renderer in the interface.
+The framework has no image element (kit/packages/react/src/elements.ts says so): a kit app cannot draw a picture from a file or from bytes.
+
+Found when the desktop's background, the first shell piece, had to draw a gradient in place of a wallpaper (T242).
+
+The desktop needs it before its next pieces: a wallpaper from a file, app icons in the dock and the launcher, thumbnails; and every app will need it.
+
+This task is the element end to end:
+- the interface a developer writes (an Image in React and its Rust form: a source that is a path or bytes, how it fits its box (cover, contain, fill, none), a size it has before it loads so layout does not jump, what it shows while loading and when it fails, rounded corners with the rest of the style system, an accessible label),
+- the wire format and the core, and the backend drawing it;
+- decoding off the frame's path;
+- which formats (PNG, JPEG, WebP and SVG at least; say what the renderer gives and what is missing);
+- memory for large pictures (a wallpaper at the display's size, not the file's).
+
+Nothing specific to the renderer in the interface.
 
 ## Done when
 
@@ -65,4 +78,22 @@ The framework has no image element (kit/packages/react/src/elements.ts says so):
 
 ## Result
 
-The framework has an Image element: a picture from a file or from bytes, four fits and nine alignments, a label or a decorative mark, decoded off the frame's path at the size drawn, a failure reported by kind, shown in the inspect interface, with canvas entries, behaviour checks and docs (kit/docs/images.md). The desktop's background draws a wallpaper from a file with it, cover; seen by the coordinator in a picture from the compositor's own output in a VM of our image (a 5K picture decoded once at screen size, 46 ms after the first frame, 7 MB more resident memory than the gradient). On main as f57621ff, 3424b0ef and 24faa758. Found on the way and fixed: main's canvas.switch check failing on slow hosted runners; it is now judged against the runner's measured speed, and a would-be failure on a slow runner is unjudged. Not done here: the background started from a declaration with a wallpaper on the image (T257's last stage), a setting for which wallpaper, and the two reference figures of the speed guard, which come from one run each (weekly performance review).
+The framework has an Image element:
+- a picture from a file or from bytes,
+- four fits and nine alignments,
+- a label or a decorative mark,
+- decoded off the frame's path at the size drawn,
+- a failure reported by kind,
+- shown in the inspect interface,
+- with canvas entries,
+- behaviour checks and docs (kit/docs/images.md).
+
+The desktop's background draws a wallpaper from a file with it, cover;
+
+seen by the coordinator in a picture from the compositor's own output in a VM of our image (a 5K picture decoded once at screen size, 46 ms after the first frame, 7 MB more resident memory than the gradient).
+
+On main as f57621ff, 3424b0ef and 24faa758.
+
+Found on the way and fixed: main's canvas.switch check failing on slow hosted runners; it is now judged against the runner's measured speed, and a would-be failure on a slow runner is unjudged.
+
+Not done here: the background started from a declaration with a wallpaper on the image (T257's last stage), a setting for which wallpaper, and the two reference figures of the speed guard, which come from one run each (weekly performance review).

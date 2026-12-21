@@ -10,7 +10,17 @@ updated: 2026-12-18T22:46Z
 
 ## Goal
 
-For the desktop's vision, not for now. The owner, 2026-12-17: "To add to the DE vision: quick look/preview equivalents." (D168). This task is the Preview half: a built-in app that opens images and PDFs, the default for both, in the manner of Preview on macOS. What it covers beyond viewing is not decided (Q163): on macOS, Preview also marks up and signs PDFs, fills forms, reorders and merges pages, crops, resizes and converts images. It shares its rendering of each kind of file with Quick Look. Created by the OS coordinator from the owner's message; the apps coordinator owns it.
+For the desktop's vision, not for now.
+
+The owner, 2026-12-17: "To add to the DE vision: quick look/preview equivalents." (D168).
+
+This task is the Preview half: a built-in app that opens images and PDFs, the default for both, in the manner of Preview on macOS.
+
+What it covers beyond viewing is not decided (Q163): on macOS, Preview also marks up and signs PDFs, fills forms, reorders and merges pages, crops, resizes and converts images.
+
+It shares its rendering of each kind of file with Quick Look.
+
+Created by the OS coordinator from the owner's message; the apps coordinator owns it.
 
 ## Done when
 

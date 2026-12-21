@@ -14,7 +14,9 @@ waiting: the owner
 
 The owner (2026-12-16): "we will need some realtime blurring."
 
-Raised by the unified window layout (T015): in the reference its bar and sidebar sit on a translucent material. Blur of a window's own content behind an element exists (backdrop-blur classes, frosted tokens).
+Raised by the unified window layout (T015): in the reference its bar and sidebar sit on a translucent material.
+
+Blur of a window's own content behind an element exists (backdrop-blur classes, frosted tokens).
 
 First: measure what that costs per frame while content scrolls under a bar and behind a popup (the lab's graphics are not available to us yet: on the owner's Mac natively, in the Linux VM with and without a GPU, and with the CPU renderer), and show a bar and a popup with it in the canvas.
 

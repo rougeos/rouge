@@ -5,12 +5,14 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:42Z
+updated: 2026-12-21T04:06Z
 ---
 
 ## Goal
 
-Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/proposals/controls-inventory.md): 'Let us start with just the animated numbers.' A number whose digits move when it changes, as when counting down a time; an allowed exception to the motion rules for this one piece.
+Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/proposals/controls-inventory.md): 'Let us start with just the animated numbers.'
+
+A number whose digits move when it changes, as when counting down a time; an allowed exception to the motion rules for this one piece.
 
 ## Done when
 
@@ -29,3 +31,5 @@ Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/propos
 - 2026-12-21T03:35Z checked: Canvas entries (a countdown, a counter, a price), checks and docs
 - 2026-12-21T03:35Z Workflow run 50720020924 at a87c5896 (with x86_64 and macOS): every arm64 job and the macOS compile passed, x86_64 all passed but behaviour-2, which was still running when read (it does not decide). Pictures read at scale 1 and 2 (light and dark): the canvas entries and the code example page draw as intended. Ready for the coordinator; the owner has not seen it yet.
 - 2026-12-21T03:42Z Merged origin/main into the branch (f0a7cb58; one conflict in the components index: main's toolbar export kept, the animated number's two added; the reconciler change on main merged cleanly). 4d0cd442: the canvas note names the four proposals one a line; the component's docs name no renderer. Pushed; waiting for the workflow.
+- 2026-12-21T04:03Z Workflow run 50722993589 at 4d0cd442 (after the merge of main): passed, every arm64 job and the macOS compile. Ready to land.
+- 2026-12-21T04:06Z Landed on main (signed) from 4d0cd442 on run 50722993589 (every arm64 job and the macOS compile green). The two list files conflicted with the day's other landings (each branch adds its part to the same line); the coordinator kept both sides' parts and the partition check passes (24 parts in 2 shards, each in one). Main's own run is to be read. Not yet in the owner's canvas: the core changed, so it comes with the Mac rebuild.

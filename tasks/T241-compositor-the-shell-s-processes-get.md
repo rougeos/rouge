@@ -10,7 +10,17 @@ updated: 2026-12-19T09:13Z
 
 ## Goal
 
-Brick 3, next stage. The desktop's own pieces (background, menu bar, dock, overlays, notifications, the launcher) are kit apps drawing layer-shell surfaces, in processes separate from the compositor, so that none of them can take the compositor down. An ordinary app must never be able to do the same (the outside review, T239: layer-shell open to every client lets any app cover the screen). The coordinator's design, 2026-12-19: the shell's processes are those the compositor starts itself, each on a connection the compositor creates and hands over as a descriptor (never a path another process could open); layer-shell and any later privileged protocol are offered on those connections only. The compositor restarts a shell process that dies, with a limit, and the desktop stays usable without it.
+Brick 3, next stage.
+
+The desktop's own pieces (background, menu bar, dock, overlays, notifications, the launcher) are kit apps drawing layer-shell surfaces, in processes separate from the compositor, so that none of them can take the compositor down.
+
+An ordinary app must never be able to do the same (the outside review, T239: layer-shell open to every client lets any app cover the screen).
+
+The coordinator's design, 2026-12-19:
+- the shell's processes are those the compositor starts itself, each on a connection the compositor creates and hands over as a descriptor (never a path another process could open);
+- layer-shell and any later privileged protocol are offered on those connections only.
+
+The compositor restarts a shell process that dies, with a limit, and the desktop stays usable without it.
 
 ## Done when
 
@@ -42,4 +52,8 @@ Brick 3, next stage. The desktop's own pieces (background, menu bar, dock, overl
 
 ## Result
 
-The compositor starts the desktop's pieces itself, each on a connection it hands over, and only those may draw shell surfaces: on main as 9772de71 (the stage) and 4afd210e (the cascade found on the lab's card, and two checks). Proven by the headless check (203 steps on both renderers, in the desktop workflow, green on main), and on the dev image in a VM with the framework's background as the shell process and the canvas's window over it (T242's run, picture read by the coordinator: shown 829 ms after ready, started again 100 ms after a kill with the window keeping its place, a clean stop). Not proven: a second screen, the configure on a change of the output's size; a shell process that hands its connection to a child of its own gives it shell rights, which is written in the README.
+The compositor starts the desktop's pieces itself, each on a connection it hands over, and only those may draw shell surfaces: on main as 9772de71 (the stage) and 4afd210e (the cascade found on the lab's card, and two checks).
+
+Proven by the headless check (203 steps on both renderers, in the desktop workflow, green on main), and on the dev image in a VM with the framework's background as the shell process and the canvas's window over it (T242's run, picture read by the coordinator: shown 829 ms after ready, started again 100 ms after a kill with the window keeping its place, a clean stop).
+
+Not proven: a second screen, the configure on a change of the output's size; a shell process that hands its connection to a child of its own gives it shell rights, which is written in the README.

@@ -11,7 +11,13 @@ parent: T115
 
 ## Goal
 
-Found in T115: while an element is dragged, every pointer move is sent to the app as its own event; when the app answers slowly (40 ms a move in the test) the moves queue up and the dragged thing trails by 0.67 s at the median and 1.29 s at worst, though it lands right in the end. Only the latest position matters: pending moves of one gesture are merged before the app sees them (in the queue to the worker or in the reconciler), keeping down, up and cancel in order and exact. The same holds for any stream where only the latest value counts (track, pointer move, scroll position reports): say which were covered and which were not.
+Found in T115:
+- while an element is dragged, every pointer move is sent to the app as its own event;
+- when the app answers slowly (40 ms a move in the test) the moves queue up and the dragged thing trails by 0.67 s at the median and 1.29 s at worst, though it lands right in the end.
+
+Only the latest position matters: pending moves of one gesture are merged before the app sees them (in the queue to the worker or in the reconciler), keeping down, up and cancel in order and exact.
+
+The same holds for any stream where only the latest value counts (track, pointer move, scroll position reports): say which were covered and which were not.
 
 ## Done when
 
@@ -35,4 +41,6 @@ Found in T115: while an element is dragged, every pointer move is sent to the ap
 
 ## Result
 
-On main since f9fcaa3. Moves, pointer and scroll events are merged per element when the app is behind; press, release and cancel are never merged or reordered. With an app answering 40 ms late, a drag trails by about 70 ms instead of 660. Main's run 50211631209 on the tree with it passed and was read by the coordinator; the owner's canvas runs it.
+On main since f9fcaa3. Moves, pointer and scroll events are merged per element when the app is behind; press, release and cancel are never merged or reordered.
+
+With an app answering 40 ms late, a drag trails by about 70 ms instead of 660. Main's run 50211631209 on the tree with it passed and was read by the coordinator; the owner's canvas runs it.

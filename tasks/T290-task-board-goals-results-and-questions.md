@@ -5,14 +5,16 @@ status: in-progress
 owner: board agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:53Z
+updated: 2026-12-21T04:02Z
 ---
 
 ## Goal
 
 The owner, 2026-12-21: "I see some tasks that have big blobs of text with no new lines. Can you update them so that they're more readable?"
 
-What was found: about 125 goals, 40 results and 15 questions of the desktop's tasks are one paragraph of 450 to 1,300 characters. The Tasks app already draws paragraphs and lists; the text was simply written as one block, and a result is folded to one line by the tool.
+What was found: about 125 goals, 40 results and 15 questions of the desktop's tasks are one paragraph of 450 to 1,300 characters.
+
+The Tasks app already draws paragraphs and lists; the text was simply written as one block, and a result is folded to one line by the tool.
 
 To do:
 - Give the tool a way to lay a section out again in lines, paragraphs and lists, that refuses any change of words.
@@ -32,3 +34,5 @@ To do:
 - 2026-12-21T03:50Z started: reading the tool, the app's Markdown and Choice parsing
 - 2026-12-21T03:53Z tools/task reflow ID --section Goal|Result|Choice (text on standard input, --dry-run): same words in the same order or refused; a bullet '- ' is the one marker a goal or a result may gain, a question none; no log line, updated kept; done keeps a result's lines. 27 tool tests pass (5 new)
 - 2026-12-21T03:53Z checked: The tool lays a section out again and refuses a change of words, with tests
+- 2026-12-21T03:56Z laid out the waiting and in-progress tasks' long goals and questions (about 50 sections in 40 tasks) with tools/task reflow from branch kit/t290-board; validate passes; three examples sent to the coordinator: T135, T257, T074
+- 2026-12-21T04:02Z The owner looked and did not see it fixed ('I just need more newlines in the .md files'). Measured: the goals of tasks in progress are laid out, but 730 Log lines over 300 characters remain in the open kit tasks, with long paragraphs the first pass left alone. The agent's scope is widened to the Log, Done-when items and Answers, with a lower bar (200 characters).

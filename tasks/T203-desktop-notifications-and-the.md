@@ -5,28 +5,53 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:02Z
 ---
 
 ## Goal
 
-The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome). Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)." This task is the first item: a notification as it arrives (the banner: where on the screen, its size and material, what it holds, its actions, how several stack, how long it stays, what a press does) and the place where past notifications are read (the notification center: a panel at the end of the screen as macOS, a panel under the middle of the menu bar with the calendar as GNOME, and what other systems do), drawn by the shell. Candidates with made-up notifications in the canvas, for the owner to choose; nothing is built into a shell before that.
+The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome).
+
+Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)."
+
+This task is the first item:
+- a notification as it arrives (the banner: where on the screen, its size and material, what it holds, its actions, how several stack, how long it stays, what a press does)
+- and the place where past notifications are read (the notification center: a panel at the end of the screen as macOS, a panel under the middle of the menu bar with the calendar as GNOME, and what other systems do), drawn by the shell.
+
+Candidates with made-up notifications in the canvas, for the owner to choose; nothing is built into a shell before that.
 
 ## Choice
 
 Where should notifications appear, and where are they kept?
-Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center.
+
+Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)':
+
+switches for the banner's place, the center, the close control and the time;
+
+buttons post each kind of notice;
+
+the clock opens the center.
+
 Four more entries show every kind of banner, three at once, and the centers.
+
 The research is kit/design/notifications.md.
-Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead.
+
+Two uses of hover are proposed, each named there:
+
+the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it;
+
+the entry's switch shows the close control always visible instead.
+
 In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible.
 
 1. Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick)
 2. Top end, with the month and today's events in the clock's panel
 3. Top middle, as GNOME: banners under the clock, a middle panel with a calendar
 4. Bottom end, as Windows
+
+## Answer
+
+- 2026-12-21T03:59Z option 1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); I like the "on black" option. All controls show only on hover, but without dropdown like the macos notifications (too much clicks). For the "on black" exploration, a few tweaks: The zone to the right should have an actual black background. No need to keep the controls and notifications in grey boxes. That will let us use more of the space. Also, let's design better quick controls for action center. Let's maybe take some inspiration from Android for that. Also: the open/exit animation doesn't feel good. I want a softer end for the curve of the movement, and I want the control under to be revealed with a zoom + fade in. Also, let's have another agent work on standard animation curves that we can use throughout the system (and offer to apps) so that we stop re-inventing the wheel every time. Let's make sure to find reference and best practices online for this work.
 
 ## Done when
 
@@ -50,3 +75,6 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
 - 2026-12-18T23:30Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
 - 2026-12-18T23:30Z asked: Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible. (1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); 2: Top end, with the month and today's events in the clock's panel; 3: Top middle, as GNOME: banners under the clock, a middle panel with a calendar; 4: Bottom end, as Windows)
 - 2026-12-21T02:07Z reworded: Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible. (1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); 2: Top end, with the month and today's events in the clock's panel; 3: Top middle, as GNOME: banners under the clock, a middle panel with a calendar; 4: Bottom end, as Windows)
+- 2026-12-21T03:59Z answered: option 1 (Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick)); I like the "on black" option. All controls show only on hover, but without dropdown like the macos notifications (too much clicks). For the "on black" exploration, a few tweaks: The zone to the right should have an actual black background. No need to keep the controls and notifications in grey boxes. That will let us use more of the space. Also, let's design better quick controls for action center. Let's maybe take some inspiration from Android for that. Also: the open/exit animation doesn't feel good. I want a softer end for the curve of the movement, and I want the control under to be revealed with a zoom + fade in. Also, let's have another agent work on standard animation curves that we can use throughout the system (and offer to apps) so that we stop re-inventing the wheel every time. Let's make sure to find reference and best practices online for this work.
+- 2026-12-21T04:00Z Owner, 2026-12-21: option 1 (top end, as macOS: banners under the status items, a side panel from the clock), with: 'I like the "on black" option. All controls show only on hover, but without dropdown like the macos notifications (too much clicks). For the "on black" exploration, a few tweaks: The zone to the right should have an actual black background. No need to keep the controls and notifications in grey boxes. That will let us use more of the space. Also, let's design better quick controls for action center. Let's maybe take some inspiration from Android for that. Also: the open/exit animation doesn't feel good. I want a softer end for the curve of the movement, and I want the control under to be revealed with a zoom + fade in.' The standard animation curves asked for in the same answer are T291. An agent takes this and T225 together.
+- 2026-12-21T04:02Z Started on the owner's answer of 2026-12-21: banners at the top end, the column on black from the clock as the default; work in a worktree, branch kit/t203-notifications, in three stages (hover controls, black column and motion; quick controls; the record).

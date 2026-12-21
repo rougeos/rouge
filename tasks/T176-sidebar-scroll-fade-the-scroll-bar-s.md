@@ -10,7 +10,15 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified picture of the sidebar's scroll bar beside the content panel's top corner: the thumb's end sits a few points below the panel's top line): "In the scrollfade page, the scrollbars are still not aligned with the top of the panel. When there are no rounded corners, the scrollbar insets should be 0. At the bottom, let's extend the list to the bottom, with the scrollfade touching the edge, and the bottom padding inside the list. But let's have a scrollbar inset so that the scrollbar aligns with the panel (which it also doesn't do today, a few px off)." After T167 the bar's track ran between the panel's two lines but the thumb kept the bar's usual gap inside them (42.5 to 387.5 against 38 to 392).
+The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified picture of the sidebar's scroll bar beside the content panel's top corner: the thumb's end sits a few points below the panel's top line):
+
+"In the scrollfade page, the scrollbars are still not aligned with the top of the panel.
+
+When there are no rounded corners, the scrollbar insets should be 0. At the bottom, let's extend the list to the bottom, with the scrollfade touching the edge, and the bottom padding inside the list.
+
+But let's have a scrollbar inset so that the scrollbar aligns with the panel (which it also doesn't do today, a few px off)."
+
+After T167 the bar's track ran between the panel's two lines but the thumb kept the bar's usual gap inside them (42.5 to 387.5 against 38 to 392).
 
 ## Done when
 
@@ -35,4 +43,6 @@ The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified pict
 
 ## Result
 
-Landed as bd9d6227: a scroll bar's ends at the edge where nothing is rounded and clear of a corner where one is; the faded sidebar's thumb on the panel's lines. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as bd9d6227: a scroll bar's ends at the edge where nothing is rounded and clear of a corner where one is; the faded sidebar's thumb on the panel's lines.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

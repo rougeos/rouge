@@ -11,13 +11,35 @@ parent: T204
 
 ## Goal
 
-The owner, 2026-12-18, after seeing the app grid's candidates (T204) and the quick launcher's (T143): "Let's maybe try a combined app launcher + quick launcher. A little bit like the windows start menu. Essentially, Option B of the app grid launcher, always centered above the dock (or in the middle of the screen of opened from a keyboard shortcut, or if the dock in auto-hiding). But with the big search of the quick launcher instead of a small textbox. When opened, the search is selected so the user can just start typing."
+The owner, 2026-12-18, after seeing the app grid's candidates (T204) and the quick launcher's (T143): "Let's maybe try a combined app launcher + quick launcher.
+
+A little bit like the windows start menu.
+
+Essentially, Option B of the app grid launcher, always centered above the dock (or in the middle of the screen of opened from a keyboard shortcut, or if the dock in auto-hiding).
+
+But with the big search of the quick launcher instead of a small textbox. When opened, the search is selected so the user can just start typing."
 
 A new candidate beside the existing ones, built from their parts: nothing the owner has already seen changes.
 
 ## Choice
 
-The combined launcher you asked for is in the canvas: Prototypes / Desktop, 'Desktop: combined launcher (compare)', live. The app grid's panel with the quick launcher's large search: the field has the keyboard as soon as it opens; nothing typed shows the apps in pages; typing shows apps, files and calculations in the same panel, which keeps one size (560 by 488 pt). Switches: opened from the dock's button (above the dock), by a key (middle of the screen), by a key with the dock hidden; the number of apps; files arriving late; and whether an app is selected on open. Eleven more entries show the cases. If you take it, it answers the app grid's question (T204) and the quick launcher's (T143) together. Still open after that, for a note if you have a view: recent or pinned apps above the grid when nothing is typed; which key opens it.
+The combined launcher you asked for is in the canvas: Prototypes / Desktop, 'Desktop: combined launcher (compare)', live.
+
+The app grid's panel with the quick launcher's large search:
+
+the field has the keyboard as soon as it opens;
+
+nothing typed shows the apps in pages;
+
+typing shows apps, files and calculations in the same panel, which keeps one size (560 by 488 pt).
+
+Switches: opened from the dock's button (above the dock), by a key (middle of the screen), by a key with the dock hidden; the number of apps; files arriving late; and whether an app is selected on open.
+
+Eleven more entries show the cases.
+
+If you take it, it answers the app grid's question (T204) and the quick launcher's (T143) together.
+
+Still open after that, for a note if you have a view: recent or pinned apps above the grid when nothing is typed; which key opens it.
 
 1. Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick)
 2. Take it, with the first app selected on open: Return opens it at once
@@ -55,4 +77,6 @@ The combined launcher you asked for is in the canvas: Prototypes / Desktop, 'Des
 
 ## Result
 
-The combined launcher is in the canvas on main (2f90fa1c) and the owner took it as the starting point (D99). Building it as a piece of the shell belongs to T143 (the search, its speed and the file index) and T204 (the grid), after the compositor's brick.
+The combined launcher is in the canvas on main (2f90fa1c) and the owner took it as the starting point (D99).
+
+Building it as a piece of the shell belongs to T143 (the search, its speed and the file index) and T204 (the grid), after the compositor's brick.

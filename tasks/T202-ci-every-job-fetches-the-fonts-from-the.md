@@ -10,7 +10,21 @@ updated: 2026-12-18T22:49Z
 
 ## Goal
 
-Main's run 50373841161 failed in five jobs on both architectures with no check run: each job's set-up fetches the interface and code fonts from a release page on the network (kit/fonts/fetch.sh), one connection was refused ('Failed to connect ... after 26 ms'), and curl's plain --retry does not retry a refusal. First: retry every error (done on main). Then the real cut: the fonts are the same files in every job of every run, checked against fixed hashes, so they belong in the prepared image the jobs start from (as the packages and the toolchain are since T136), keyed on the fetch script, and a job should need the network for nothing but its checkout and its artifacts. Say how many seconds and how many downloads a run spends on fonts today.
+Main's run 50373841161 failed in five jobs on both architectures with no check run:
+- each job's set-up fetches the interface and code fonts from a release page on the network (kit/fonts/fetch.sh),
+- one connection was refused ('Failed to connect ... after 26 ms'),
+- and curl's plain --retry does not retry a refusal.
+
+First: retry every error (done on main).
+
+Then the real cut:
+- the fonts are the same files in every job of every run,
+- checked against fixed hashes,
+- so they belong in the prepared image the jobs start from (as the packages and the toolchain are since T136),
+- keyed on the fetch script,
+- and a job should need the network for nothing but its checkout and its artifacts.
+
+Say how many seconds and how many downloads a run spends on fonts today.
 
 ## Done when
 
@@ -45,4 +59,10 @@ Main's run 50373841161 failed in five jobs on both architectures with no check r
 
 ## Result
 
-Landed as c08ee0e1 (the retry) and 3b121b5f. By the owner's decision D97 the fonts are files of the repository and not part of the prepared image, as this task's second item first said: no job, build script or set-up downloads a font (a run on main made 24 downloads, about 290 MB). The unit job's cargo runs offline from an artifact the build job hands over (kept one day; cargo-test 38 s to about 22 s; the build job about 6 s longer). Proven on main's run 50400987028, both architectures; all 586 pictures identical.
+Landed as c08ee0e1 (the retry) and 3b121b5f.
+
+By the owner's decision D97 the fonts are files of the repository and not part of the prepared image, as this task's second item first said: no job, build script or set-up downloads a font (a run on main made 24 downloads, about 290 MB).
+
+The unit job's cargo runs offline from an artifact the build job hands over (kept one day; cargo-test 38 s to about 22 s; the build job about 6 s longer).
+
+Proven on main's run 50400987028, both architectures; all 586 pictures identical.

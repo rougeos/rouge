@@ -10,7 +10,11 @@ updated: 2026-12-18T07:32Z
 
 ## Goal
 
-The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch doesn't have the same animation curve in both directions. Make sure to sure to the use [the reference app's] animation." The reference app's switch moves its thumb over 250 ms on one curve, cubic-bezier(0.34, 1.4, 0.64, 1) (a small overshoot), the same turning on and turning off, and fades the track's colour over the same 250 ms. Ours moves the thumb with a spring (0.25 s, bounce 0.3) on its inset, which was the nearest thing the style compiler offered when the component was written.
+The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch doesn't have the same animation curve in both directions. Make sure to sure to the use [the reference app's] animation."
+
+The reference app's switch moves its thumb over 250 ms on one curve, cubic-bezier(0.34, 1.4, 0.64, 1) (a small overshoot), the same turning on and turning off, and fades the track's colour over the same 250 ms.
+
+Ours moves the thumb with a spring (0.25 s, bounce 0.3) on its inset, which was the nearest thing the style compiler offered when the component was written.
 
 ## Done when
 
@@ -43,4 +47,6 @@ The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch do
 
 ## Result
 
-Landed as dc2f55ce; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. The motion was measured on macOS by the agent (both directions within 2.5 ms); the owner's eye is the last word.
+Landed as dc2f55ce; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator.
+
+The motion was measured on macOS by the agent (both directions within 2.5 ms); the owner's eye is the last word.

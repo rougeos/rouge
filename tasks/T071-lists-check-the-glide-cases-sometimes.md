@@ -10,7 +10,15 @@ updated: 2026-12-17T12:07Z
 
 ## Goal
 
-In the components behaviour suite, lists.py's glide cases (regroup, remount, rekey during a glide) fail as a group for one kind of list per run with "not gliding at the change" and scroll [0, 0]: the fling the check sends did not move the list, so the case has nothing to judge. Seen for the virtual list on one run (machine under load, tree without the glide fix) and for the template list on the next (quiet machine, tree with the glide fix, T066), 3 cases each; the other kinds pass in the same runs, and the same checks passed on the run before. Find why the fling does not take (the pointer not over the list, the events' timing against the new release estimate with its 2 ms minimum gap and 0.2 s reset, a first scroll swallowed), make the case set up what it depends on and retry or fail with the reason, and say whether the product has a fault here: a fling that sometimes does not glide on Linux would be one, and after T066 that question is real.
+In the components behaviour suite, lists.py's glide cases (regroup, remount, rekey during a glide) fail as a group for one kind of list per run with "not gliding at the change" and scroll [0, 0]: the fling the check sends did not move the list, so the case has nothing to judge.
+
+Seen for the virtual list on one run (machine under load, tree without the glide fix) and for the template list on the next (quiet machine, tree with the glide fix, T066), 3 cases each;
+
+the other kinds pass in the same runs, and the same checks passed on the run before.
+
+Find why the fling does not take (the pointer not over the list, the events' timing against the new release estimate with its 2 ms minimum gap and 0.2 s reset, a first scroll swallowed), make the case set up what it depends on and retry or fail with the reason, and say whether the product has a fault here:
+
+a fling that sometimes does not glide on Linux would be one, and after T066 that question is real.
 
 ## Done when
 
@@ -43,4 +51,10 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 
 ## Result
 
-The list-glide failures had two causes, both fixed and on main since 2026-12-17. (1) The test session's held keyboard died after about 500 s (a day asked of the tool overflowed), so the window lost focus mid-suite: the session now holds it for the session and fails by name if its keyboard or pointer has gone (3349056). (2) A real renderer fault on every platform: a window that lost focus forgot the pointer's place, so a scroll over an inactive window, or after refocus with the pointer at rest, did nothing until the pointer moved: fixed on the fork (e9b387047, pinned in 00da743), held on drawn frames by four blur checks. Read by the coordinator: runs 50008701998 (pin and blur checks) and 50025892936 (the glide cases without the temporary pointer move), all ten jobs green on both architectures; main's own run 50015895385 green. On the Mac the canvas runs the fixed renderer; the macOS path is confirmed by code reading and by the owner's own try, not by a check (no synthetic input on the owner's Mac).
+The list-glide failures had two causes, both fixed and on main since 2026-12-17.
+- (1) The test session's held keyboard died after about 500 s (a day asked of the tool overflowed), so the window lost focus mid-suite: the session now holds it for the session and fails by name if its keyboard or pointer has gone (3349056).
+- (2) A real renderer fault on every platform: a window that lost focus forgot the pointer's place, so a scroll over an inactive window, or after refocus with the pointer at rest, did nothing until the pointer moved: fixed on the fork (e9b387047, pinned in 00da743), held on drawn frames by four blur checks.
+
+Read by the coordinator: runs 50008701998 (pin and blur checks) and 50025892936 (the glide cases without the temporary pointer move), all ten jobs green on both architectures; main's own run 50015895385 green.
+
+On the Mac the canvas runs the fixed renderer; the macOS path is confirmed by code reading and by the owner's own try, not by a check (no synthetic input on the owner's Mac).

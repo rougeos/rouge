@@ -11,7 +11,11 @@ parent: T146
 
 ## Goal
 
-The owner, 2026-12-18, after trying the window animations page: "There are some configurations that I like of the window entrance, but I need more control over the opacity curve and timing to nail the feel." Today the window's opacity is a spring whose duration is a fixed share of the movement's (0.3, 0.7, 0.9 or 1, by kind) from a fixed start (0, or 0.4 for the stretch); the page offers no control of it. Wanted: the opacity's curve and timing set from the page, separately for opening and closing, with everything else on the page as it is.
+The owner, 2026-12-18, after trying the window animations page: "There are some configurations that I like of the window entrance, but I need more control over the opacity curve and timing to nail the feel."
+
+Today the window's opacity is a spring whose duration is a fixed share of the movement's (0.3, 0.7, 0.9 or 1, by kind) from a fixed start (0, or 0.4 for the stretch); the page offers no control of it.
+
+Wanted: the opacity's curve and timing set from the page, separately for opening and closing, with everything else on the page as it is.
 
 ## Done when
 
@@ -45,4 +49,6 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 
 ## Result
 
-Landed as ce497170: the window animations page controls the fade's start, delay, duration and curve. The feel is the owner's to judge. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as ce497170: the window animations page controls the fade's start, delay, duration and curve. The feel is the owner's to judge.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

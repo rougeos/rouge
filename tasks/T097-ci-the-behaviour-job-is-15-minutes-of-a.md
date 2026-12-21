@@ -10,7 +10,11 @@ updated: 2026-12-18T01:05Z
 
 ## Goal
 
-Measured 2026-12-17: a green run of the framework's checks takes a median of 20 minutes, and the behaviour job alone is about 15 (the components suite 12m56s, the Tasks app 0m59s, the worker 0m43s, the rest setup), where kit/docs/ci.md still says about 7. Every landing waits for one such run on the combined tree, so this job sets how fast work lands. Split the components suite into parallel jobs (by group of checks, each with its own session) so that a run is bounded by the build plus the longest shard, and correct the doc.
+Measured 2026-12-17: a green run of the framework's checks takes a median of 20 minutes, and the behaviour job alone is about 15 (the components suite 12m56s, the Tasks app 0m59s, the worker 0m43s, the rest setup), where kit/docs/ci.md still says about 7.
+
+Every landing waits for one such run on the combined tree, so this job sets how fast work lands.
+
+Split the components suite into parallel jobs (by group of checks, each with its own session) so that a run is bounded by the build plus the longest shard, and correct the doc.
 
 ## Done when
 
@@ -44,4 +48,10 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 
 ## Result
 
-The behaviour job is three shards per architecture with a guard that every part ran once; a green run takes about 15 minutes from push to the last arm64 result (median 14m47s over five runs, against 20m48s). The coordinator read run 50195615396 on the branch merged with main: 569 PASS, 0 FAIL in the shards on both architectures, the same counts as main's unsplit run; landed on main as 76969ea with the tree identical to the tested one. Left as the next limits: the conformance job (9 to 10 minutes, about 83 s of it one wait), runs on main queueing behind each other, and 16 jobs a run against the organization's 60.
+The behaviour job is three shards per architecture with a guard that every part ran once; a green run takes about 15 minutes from push to the last arm64 result (median 14m47s over five runs, against 20m48s).
+
+The coordinator read run 50195615396 on the branch merged with main:
+- 569 PASS, 0 FAIL in the shards on both architectures, the same counts as main's unsplit run;
+- landed on main as 76969ea with the tree identical to the tested one.
+
+Left as the next limits: the conformance job (9 to 10 minutes, about 83 s of it one wait), runs on main queueing behind each other, and 16 jobs a run against the organization's 60.

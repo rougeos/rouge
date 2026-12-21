@@ -10,7 +10,20 @@ updated: 2026-12-19T12:01Z
 
 ## Goal
 
-Today the compositor learns which shell processes to start from --shell arguments in its unit, which meant a drop-in written by hand for the first run of the background on our image (T242). The design (spec 02): each piece of the desktop is declared in a small file in a folder the compositor reads, one file a piece, made at build time from the app's own declaration by the element that installs the piece; a piece can be added, removed or replaced for an image or for a user without touching the unit; --shell stays for tests. This task builds the compositor's side and the framework's side of that: the format (kept as small as it can be: a name, the command, an order), where the files live (the image's folder under /usr/share, overridable by the machine and by the user), how a file that cannot be read or names a missing program is reported without stopping the others, and a command of the framework's CLI that writes a piece's file from its package.json. Checked in the headless check and proven on the dev image in a VM with the background started with no drop-in by hand.
+Today the compositor learns which shell processes to start from --shell arguments in its unit, which meant a drop-in written by hand for the first run of the background on our image (T242).
+
+The design (spec 02):
+- each piece of the desktop is declared in a small file in a folder the compositor reads, one file a piece, made at build time from the app's own declaration by the element that installs the piece;
+- a piece can be added, removed or replaced for an image or for a user without touching the unit;
+- --shell stays for tests.
+
+This task builds the compositor's side and the framework's side of that:
+- the format (kept as small as it can be: a name, the command, an order),
+- where the files live (the image's folder under /usr/share, overridable by the machine and by the user),
+- how a file that cannot be read or names a missing program is reported without stopping the others,
+- and a command of the framework's CLI that writes a piece's file from its package.json.
+
+Checked in the headless check and proven on the dev image in a VM with the background started with no drop-in by hand.
 
 ## Done when
 
@@ -54,4 +67,18 @@ Today the compositor learns which shell processes to start from --shell argument
 
 ## Result
 
-The compositor learns the shell's pieces from declarations: one NAME.shell file a piece (a command and an order) in the image's folder /usr/share/rouge/shell.d and the machine's /etc/rouge/shell.d, the later folder replacing or removing by name; nothing under a person's control is read. A declaration and the program it names must be root's and not writable by others, are read through one descriptor with a bound, and a bad one is logged and skipped with the earlier good one kept. Pieces start with a cleared environment and a fixed list of variables. The framework's command line writes a declaration for an installed app (kit-react shell-piece) and starts one from its folder (kit-react start --app). Both outside reviews read it before it landed (fourteen points, all fixed, each with a check seen failing first). On main as 4e4231d0, in the image's pin since ae7adcd7; seen in a VM of our image drawing the background from a declaration in /etc. Not done here: the pieces themselves in the image (T257), and a rule for which declared piece may be the painter (T120).
+The compositor learns the shell's pieces from declarations:
+- one NAME.shell file a piece (a command and an order) in the image's folder /usr/share/rouge/shell.d and the machine's /etc/rouge/shell.d, the later folder replacing or removing by name;
+- nothing under a person's control is read.
+
+A declaration and the program it names must be root's and not writable by others, are read through one descriptor with a bound, and a bad one is logged and skipped with the earlier good one kept.
+
+Pieces start with a cleared environment and a fixed list of variables.
+
+The framework's command line writes a declaration for an installed app (kit-react shell-piece) and starts one from its folder (kit-react start --app).
+
+Both outside reviews read it before it landed (fourteen points, all fixed, each with a check seen failing first).
+
+On main as 4e4231d0, in the image's pin since ae7adcd7; seen in a VM of our image drawing the background from a declaration in /etc.
+
+Not done here: the pieces themselves in the image (T257), and a rule for which declared piece may be the painter (T120).

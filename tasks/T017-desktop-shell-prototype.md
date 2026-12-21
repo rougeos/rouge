@@ -30,4 +30,12 @@ The third whole-screen prototype: a simulated desktop in the canvas holding File
 
 ## Result
 
-On main since 2026-12-17 (landing head 44ec988). Read by the coordinator before landing: run 50049242223 on the combined branch, all ten jobs green on arm64 and x86_64 (components behaviour 438, the Tasks app 90, conformance 187, pictures 86 at both scales). After landing, on the Mac: the native module rebuilt, the canvas reopened from main with 122 entries from 26 files and no errors in its log; pictures rendered from main by our renderer and looked at. Two layouts in the canvas to compare: a global menu bar with a dock, and menus in the window with a taskbar; 15 behaviour checks. The choice between them, and the sizes and colors the agent chose, are the owner's (asked as T079).
+On main since 2026-12-17 (landing head 44ec988).
+
+Read by the coordinator before landing: run 50049242223 on the combined branch, all ten jobs green on arm64 and x86_64 (components behaviour 438, the Tasks app 90, conformance 187, pictures 86 at both scales).
+
+After landing, on the Mac: the native module rebuilt, the canvas reopened from main with 122 entries from 26 files and no errors in its log; pictures rendered from main by our renderer and looked at.
+
+Two layouts in the canvas to compare: a global menu bar with a dock, and menus in the window with a taskbar; 15 behaviour checks.
+
+The choice between them, and the sizes and colors the agent chose, are the owner's (asked as T079).

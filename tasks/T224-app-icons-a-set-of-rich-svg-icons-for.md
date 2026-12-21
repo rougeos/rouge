@@ -12,15 +12,21 @@ waiting: the owner
 
 ## Goal
 
-The owner, 2026-12-18: "Let's use Astra, or some other agent, to start building a set of high quality SVG icons for the core apps we'll use. Let's go for a more rich style than the minimalist icons. Different apps can have different color to make it easier to tell apart."
+The owner, 2026-12-18: "Let's use Astra, or some other agent, to start building a set of high quality SVG icons for the core apps we'll use. Let's go for a more rich style than the minimalist icons.
 
-These are the apps' own icons (dock, app grid, launcher, window switcher), not the line glyphs of the icon set (D68). Today the desktop prototype stands in for them with a glyph on a colored tile. Drawn by an outside drawing agent under the direction of one of ours, which looks at every result as a picture; all of it our own drawing, with no other system's icon copied or traced.
+Different apps can have different color to make it easier to tell apart."
+
+These are the apps' own icons (dock, app grid, launcher, window switcher), not the line glyphs of the icon set (D68). Today the desktop prototype stands in for them with a glyph on a colored tile.
+
+Drawn by an outside drawing agent under the direction of one of ours, which looks at every result as a picture; all of it our own drawing, with no other system's icon copied or traced.
 
 ## Choice
 
-The first set of sixteen app icons is ready to judge on its review page (private; the link is in the coordinator's session). It shows the family together at 64, 32 and 16 on light and dark, in a dock, each icon at every size, the open colors with their alternatives, and macOS's icons as reference.
+The first set of sixteen app icons is ready to judge on its review page (private; the link is in the coordinator's session).
+It shows the family together at 64, 32 and 16 on light and dark, in a dock, each icon at every size, the open colors with their alternatives, and macOS's icons as reference.
 
-(1) The set as a family: good enough to move on, or which ones to redraw? Two were redrawn after being judged together at 16: Tasks is now a checklist (a check in a ring read as the Browser's globe), and Software is a cube seen from a corner (a box seen from the front read as the Files folder).
+(1) The set as a family: good enough to move on, or which ones to redraw?
+Two were redrawn after being judged together at 16: Tasks is now a checklist (a check in a ring read as the Browser's globe), and Software is a cube seen from a corner (a box seen from the front read as the Files folder).
 
 (2) Terminal's tile: (a) dark, as proposed; (b) a lighter graphite, which sits closer to Settings' gray.
 

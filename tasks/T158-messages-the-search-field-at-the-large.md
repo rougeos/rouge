@@ -32,4 +32,6 @@ The owner, 2026-12-18: "Messages: use the large textbox for search."
 
 ## Result
 
-On main (fd609036). Messages' search field is the large size. Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). Looked at on the Mac's GPU renderer in dark.
+On main (fd609036). Messages' search field is the large size. Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152).
+
+Looked at on the Mac's GPU renderer in dark.

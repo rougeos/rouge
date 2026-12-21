@@ -11,11 +11,23 @@ parent: T020
 
 ## Goal
 
-The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with the glide, the stretch under the fingers and the return to the edge of a native Mac list. Today it is a candidate mode. It becomes the scrolling of every scrolling element on every platform; the modes that lean on the system's momentum are removed; the launch (the weakest number) is checked again against the recordings of the native list the owner scrolled beside ours.
+The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with the glide, the stretch under the fingers and the return to the edge of a native Mac list.
+
+Today it is a candidate mode.
+
+It becomes the scrolling of every scrolling element on every platform;
+
+the modes that lean on the system's momentum are removed;
+
+the launch (the weakest number) is checked again against the recordings of the native list the owner scrolled beside ours.
 
 ## Choice
 
-Scrolling as a native Mac list is the default everywhere and in your canvas. One choice is left, on the entry Scrolling / "Glide and stretch": how hard a flick launches the glide. As you chose it, a flick carries about 2.5 times as far as in a native list (median of your 22 recorded native flicks; a single flick can be nearer 1.6). Fitted, it matches the native list's distance within about 1%. Which is the default?
+Scrolling as a native Mac list is the default everywhere and in your canvas.
+One choice is left, on the entry Scrolling / "Glide and stretch": how hard a flick launches the glide.
+As you chose it, a flick carries about 2.5 times as far as in a native list (median of your 22 recorded native flicks; a single flick can be nearer 1.6).
+Fitted, it matches the native list's distance within about 1%.
+Which is the default?
 
 1. As I chose it: the livelier launch stays
 2. Fitted to a native list: the same distance as a Mac list

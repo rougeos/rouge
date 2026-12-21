@@ -11,7 +11,13 @@ parent: T123
 
 ## Goal
 
-The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have duplicate pages, and tons of pages with outdated UI. Remove what doesn't make sense anymore, and clean up the organization." The canvas has about 140 entries from 30 files, grown one task at a time: compare entries whose question was answered long ago, entries showing a look that has since changed, the same thing shown in two places, and a sidebar whose groups follow the order things were built in.
+The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have duplicate pages, and tons of pages with outdated UI. Remove what doesn't make sense anymore, and clean up the organization."
+
+The canvas has about 140 entries from 30 files, grown one task at a time:
+- compare entries whose question was answered long ago,
+- entries showing a look that has since changed,
+- the same thing shown in two places,
+- and a sidebar whose groups follow the order things were built in.
 
 ## Done when
 
@@ -53,4 +59,6 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 
 ## Result
 
-Landed as 7342c06e: the canvas's entries cleaned up and regrouped in six groups; the rule is in the canvas's README. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as 7342c06e: the canvas's entries cleaned up and regrouped in six groups; the rule is in the canvas's README.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

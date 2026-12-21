@@ -11,13 +11,27 @@ parent: T205
 
 ## Goal
 
-The owner, 2026-12-18, on the lock screen's animated backgrounds (T205): "the Light Bands animated wallpaper is a good first try, but it's nowhere near the quality that we need. When I look at the PS5 background, it looks like a high quality video game. It's like very smoothly animated with sub pixel positioning and depth of field effects, and it looks like actual dusts of sand just going around. So, I think I don't think we're going to be able to get something this high quality with the current renderer. So, we might need something where like we use an actual 3D engine, like 3GS or I don't know, some kind of actual GPU 3D engine to drive that texture in the background."
+The owner, 2026-12-18, on the lock screen's animated backgrounds (T205): "the Light Bands animated wallpaper is a good first try, but it's nowhere near the quality that we need.
 
-The coordinator's reading, to be confirmed or refuted by the work: the quality asked for comes from the technique (thousands of particles in three dimensions moved by a flow field, a camera with depth of field, light added in a wide-range buffer, dithering against banding), not from a particular engine; our renderer already draws through a GPU interface (wgpu) and already brings video frames into a scene as textures, so a scene drawn by our own pipelines on the same device is the shortest path, and an engine made for a browser would bring a second GPU stack with it.
+When I look at the PS5 background, it looks like a high quality video game.
+
+It's like very smoothly animated with sub pixel positioning and depth of field effects, and it looks like actual dusts of sand just going around.
+
+So, I think I don't think we're going to be able to get something this high quality with the current renderer.
+
+So, we might need something where like we use an actual 3D engine, like 3GS or I don't know, some kind of actual GPU 3D engine to drive that texture in the background."
+
+The coordinator's reading, to be confirmed or refuted by the work:
+- the quality asked for comes from the technique (thousands of particles in three dimensions moved by a flow field, a camera with depth of field, light added in a wide-range buffer, dithering against banding), not from a particular engine;
+- our renderer already draws through a GPU interface (wgpu) and already brings video frames into a scene as textures, so a scene drawn by our own pipelines on the same device is the shortest path, and an engine made for a browser would bring a second GPU stack with it.
 
 ## Choice
 
-The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock screen (compare)', Background: Dust, now first in the switch; the knobs set depth of field, brightness, density, speed and color. It is drawn by our own GPU code on the renderer's device, at the display's rate: thousands of grains placed between pixels by a function of time, a wind and a swirl, a drifting camera with depth of field, a shaft of light, tone-mapped and dithered against banding. Two more entries show stills (four moments; depth of field and density). No 3D engine was needed and none was added. Is this the quality you meant?
+The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock screen (compare)', Background: Dust, now first in the switch; the knobs set depth of field, brightness, density, speed and color.
+It is drawn by our own GPU code on the renderer's device, at the display's rate: thousands of grains placed between pixels by a function of time, a wind and a swirl, a drifting camera with depth of field, a shaft of light, tone-mapped and dithered against banding.
+Two more entries show stills (four moments; depth of field and density).
+No 3D engine was needed and none was added.
+Is this the quality you meant?
 
 1. Yes, this is the direction: keep tuning it (I will say what)
 2. Closer, but not there: I will describe what is missing

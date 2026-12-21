@@ -10,7 +10,13 @@ updated: 2026-12-18T06:15Z
 
 ## Goal
 
-The owner, 2026-12-18: "I'd think that I'd like to try the look of for the desktop: rounded corners for the entire desktop (with curvature continuity). And adapting the topbar in consequence to that. It might be an option, and maybe only on laptops." A look to try, not a decision: in the canvas's desktop entries a switch rounds the four corners of the whole desktop with continuous-curvature corners (black outside them, as a display's bezel), at a few radii, and the top bar adapts (its items clear the curve, its ends follow it). Shown also: a window filling the screen and the dock near the bottom corners. Default stays square. What it would mean in the real compositor (drawn above everything, left out of screenshots and screen sharing, per display, off on external displays) is written down as notes for the shell work, not built.
+The owner, 2026-12-18: "I'd think that I'd like to try the look of for the desktop: rounded corners for the entire desktop (with curvature continuity). And adapting the topbar in consequence to that. It might be an option, and maybe only on laptops."
+
+A look to try, not a decision: in the canvas's desktop entries a switch rounds the four corners of the whole desktop with continuous-curvature corners (black outside them, as a display's bezel), at a few radii, and the top bar adapts (its items clear the curve, its ends follow it).
+
+Shown also: a window filling the screen and the dock near the bottom corners. Default stays square.
+
+What it would mean in the real compositor (drawn above everything, left out of screenshots and screen sharing, per display, off on external displays) is written down as notes for the shell work, not built.
 
 ## Done when
 
@@ -42,4 +48,6 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 
 ## Result
 
-Five top-bar fits for rounded screen corners are in the canvas, on the materials desktop and on the Desktop prototype (070136a6); main's run 50234058768, which covers it, passed in full. Left with the owner: which fit, whether it is the default on some laptops, and which corners to round on a panel that is itself rounded only at the top.
+Five top-bar fits for rounded screen corners are in the canvas, on the materials desktop and on the Desktop prototype (070136a6); main's run 50234058768, which covers it, passed in full.
+
+Left with the owner: which fit, whether it is the default on some laptops, and which corners to round on a panel that is itself rounded only at the top.

@@ -10,7 +10,11 @@ updated: 2026-12-18T10:36Z
 
 ## Goal
 
-The owner, 2026-12-18: "Let's do a test of a new style of button just for when used on transclucent material that has a solid white background. Maybe even raised a little (like the segmented selected state), and have a canvas show it with the files app." Today a button on a window's translucent chrome is drawn with the same translucent gray fill as on an opaque surface (and a bare icon button with none), so over a wallpaper it takes the wallpaper's tone. To try: a button style for translucent material with a solid white fill, and a second with the small raise the segmented control's selected segment has.
+The owner, 2026-12-18: "Let's do a test of a new style of button just for when used on transclucent material that has a solid white background. Maybe even raised a little (like the segmented selected state), and have a canvas show it with the files app."
+
+Today a button on a window's translucent chrome is drawn with the same translucent gray fill as on an opaque surface (and a bare icon button with none), so over a wallpaper it takes the wallpaper's tone.
+
+To try: a button style for translucent material with a solid white fill, and a second with the small raise the segmented control's selected segment has.
 
 ## Done when
 

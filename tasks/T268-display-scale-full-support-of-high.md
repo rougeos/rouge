@@ -12,27 +12,44 @@ waiting: the owner
 
 ## Goal
 
-Owner, 2026-12-21: 'One thing to write down for DE work: we need full support of hidpi displays. Let's make sure you explore different options so that I can pick based on pros and cons. I know some DEs do fractional scaling, whereas others do the macOS approach of 2x scaling and then scale down of the resulting image.' The desktop environment must be right on high-density displays of every kind (a 2x laptop panel, a panel between 1x and 2x, a 4K desktop screen, two screens of different densities). The ways to do it are laid out for the owner to choose from, with what each costs, measured on our own renderer and compositor where it can be.
+Owner, 2026-12-21: 'One thing to write down for DE work: we need full support of hidpi displays. Let's make sure you explore different options so that I can pick based on pros and cons.
+
+I know some DEs do fractional scaling, whereas others do the macOS approach of 2x scaling and then scale down of the resulting image.'
+
+The desktop environment must be right on high-density displays of every kind (a 2x laptop panel, a panel between 1x and 2x, a 4K desktop screen, two screens of different densities).
+
+The ways to do it are laid out for the owner to choose from, with what each costs, measured on our own renderer and compositor where it can be.
 
 ## Choice
 
-Your two questions on display scale, answered, and what is left to choose. Recorded already: (1) a, apps that can draw at the exact scale do, for now; (4) b, a 1 pt line is the nearest whole number of device pixels, as a trial.
+Your two questions on display scale, answered, and what is left to choose.
+Recorded already: (1) a, apps that can draw at the exact scale do, for now; (4) b, a 1 pt line is the nearest whole number of device pixels, as a trial.
 
 (2) Which scales I propose to offer.
-Steps of 25 percent, from 100 up to 200 (up to 300 on a screen dense enough for it), each nudged to the nearest scale that divides that screen into whole points, so a maximized window fills it exactly. Settings shows them as macOS does: four or five steps from larger text to more space, with the size each looks like, and no number to type.
+Steps of 25 percent, from 100 up to 200 (up to 300 on a screen dense enough for it), each nudged to the nearest scale that divides that screen into whole points, so a maximized window fills it exactly.
+Settings shows them as macOS does: four or five steps from larger text to more space, with the size each looks like, and no number to type.
 On your own screens that gives:
 MacBook Air, 2560x1664: 2040x1326 (125), 1700x1105 (150), 1460x949 (175; macOS's own default there is 1470x956), 1280x832 (200).
 The 5K screen, 5120x2880: 3408x1917 (150), 2928x1647 (175), 2560x1440 (200, as you run it today), 2272x1278 (225), 2048x1152 (250).
 A 27-inch 4K, 3840x2160: 3072x1728 (125), 2560x1440 (150), 2192x1233 (175), 1920x1080 (200).
 A Framework 13, 2256x1504: 1806x1204 (125), 1500x1000 (150), 1290x860 (175), 1128x752 (200).
-The default is picked from the screen's physical size: the step nearest to about 125 points per inch on a laptop's own panel and about 110 on a desktop screen. That gives 175 on the MacBook Air (as macOS), 150 on the Framework and on a 27-inch 4K, 200 on a 27-inch 5K. The two targets are my proposal, not measured on people.
-One technical point not settled: apps are told the scale in 120ths, so a scale nudged to fill the screen is not always one an app can match to the last pixel; which side loses a pixel has to be tried on each panel.
+The default is picked from the screen's physical size: the step nearest to about 125 points per inch on a laptop's own panel and about 110 on a desktop screen.
+That gives 175 on the MacBook Air (as macOS), 150 on the Framework and on a 27-inch 4K, 200 on a 27-inch 5K. The two targets are my proposal, not measured on people.
+One technical point not settled: apps are told the scale in 120ths, so a scale nudged to fill the screen is not always one an app can match to the last pixel;
+which side loses a pixel has to be tried on each panel.
 
 (3) Does X11 have a way to pass a scale so apps scale themselves?
-Not one standard, and not per window or per screen: X11 has no notion of a window's scale. There are conventions, and current toolkits read them: a resource named Xft.dpi (96 times the scale), read by GTK, Qt, Chromium and Electron apps; the XSETTINGS values GTK reads; and environment variables per toolkit (GDK_SCALE, QT_SCALE_FACTOR). A desktop sets all of them and gives X11 apps the screen's real pixels; those apps then draw sharp at the right size. KDE and COSMIC do this by default. The limits: one scale for all X11 apps (on two screens of different density it is right on one), GTK 3 takes only whole scales for its controls (text follows the fraction), and an old app that reads none of them comes out small. This is from the proposal's reading and my own knowledge; nothing is tried, since our compositor has no X11 support yet.
+Not one standard, and not per window or per screen: X11 has no notion of a window's scale.
+There are conventions, and current toolkits read them: a resource named Xft.dpi (96 times the scale), read by GTK, Qt, Chromium and Electron apps; the XSETTINGS values GTK reads;
+and environment variables per toolkit (GDK_SCALE, QT_SCALE_FACTOR).
+A desktop sets all of them and gives X11 apps the screen's real pixels; those apps then draw sharp at the right size. KDE and COSMIC do this by default.
+The limits: one scale for all X11 apps (on two screens of different density it is right on one), GTK 3 takes only whole scales for its controls (text follows the fraction), and an old app that reads none of them comes out small.
+This is from the proposal's reading and my own knowledge; nothing is tried, since our compositor has no X11 support yet.
 So I still propose: real pixels with every hint set, and, only if a real app needs it, a per-app switch that stretches it instead (right size, blurry).
 
-Examples are coming (T289): our interface drawn at the exact scale beside the same drawn at 2 and shrunk, pixel for pixel, in the canvas. They are true only on your 5K screen, which runs at exactly 2 (one picture pixel on one screen pixel); the MacBook's own screen runs scaled, so macOS smooths everything there, which is itself the macOS way at 1.74 on the panel of one of our first machines.
+Examples are coming (T289): our interface drawn at the exact scale beside the same drawn at 2 and shrunk, pixel for pixel, in the canvas.
+They are true only on your 5K screen, which runs at exactly 2 (one picture pixel on one screen pixel);
+the MacBook's own screen runs scaled, so macOS smooths everything there, which is itself the macOS way at 1.74 on the panel of one of our first machines.
 
 1. As proposed: 25 percent steps nudged to fill the screen, default from the screen's density; X11 apps get real pixels with the hints set
 2. I'll answer after seeing the examples

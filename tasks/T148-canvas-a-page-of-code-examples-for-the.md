@@ -10,7 +10,9 @@ updated: 2026-12-18T07:32Z
 
 ## Goal
 
-The owner, 2026-12-18: "As part of the canvas: let's also add a page with code examples for components, so that I can provide feedback on the dev-X. With syntax coloring. In both TS and Rust." A page in the canvas that shows, for the components a developer uses most, the code that makes them: the TSX and the Rust side by side, colored, next to the live result, so that the owner can read the developer experience and say what should change.
+The owner, 2026-12-18: "As part of the canvas: let's also add a page with code examples for components, so that I can provide feedback on the dev-X. With syntax coloring. In both TS and Rust."
+
+A page in the canvas that shows, for the components a developer uses most, the code that makes them: the TSX and the Rust side by side, colored, next to the live result, so that the owner can read the developer experience and say what should change.
 
 ## Done when
 
@@ -40,4 +42,6 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 
 ## Result
 
-Landed as 32e7125a; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Sixteen pages rendered on the Mac's renderer at landing. The pages could not be panned (fixed in T159) and do not yet follow the component structure (T162).
+Landed as 32e7125a; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Sixteen pages rendered on the Mac's renderer at landing.
+
+The pages could not be panned (fixed in T159) and do not yet follow the component structure (T162).

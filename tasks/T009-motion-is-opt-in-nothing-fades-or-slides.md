@@ -10,7 +10,9 @@ updated: 2026-12-17T05:52Z
 
 ## Goal
 
-The owner saw the Files and Messages content fade in ("I said I didn't want these kind of animations for now") and then decided: "Can we disable the 'default fade' behavior across the board? It should be opt-in, not opt-out." The renderer's default fade and spring are turned off at the root.
+The owner saw the Files and Messages content fade in ("I said I didn't want these kind of animations for now") and then decided: "Can we disable the 'default fade' behavior across the board? It should be opt-in, not opt-out."
+
+The renderer's default fade and spring are turned off at the root.
 
 ## Done when
 
@@ -49,4 +51,10 @@ The owner saw the Files and Messages content fade in ("I said I didn't want thes
 
 ## Result
 
-On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). The three row-slide cases marked known in the settled checks now print FIXED; their marks come off in a follow-up by the components agent.
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log).
+
+Checked by the coordinator on Linux on the combined tree:
+- components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches;
+- conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067).
+
+The three row-slide cases marked known in the settled checks now print FIXED; their marks come off in a follow-up by the components agent.

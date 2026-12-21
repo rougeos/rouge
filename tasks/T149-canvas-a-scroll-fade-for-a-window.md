@@ -10,7 +10,11 @@ updated: 2026-12-18T07:32Z
 
 ## Goal
 
-The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect like we have in [the reference app] for a window sidebar." In the reference app the sidebar's scrolling content fades out toward the top and bottom edges instead of being cut by a line: the content itself is masked (it fades to transparent, so it works over a translucent sidebar), the fade is small while the list rests at that end and grows as the list is scrolled away from it.
+The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect like we have in [the reference app] for a window sidebar."
+
+In the reference app the sidebar's scrolling content fades out toward the top and bottom edges instead of being cut by a line:
+
+the content itself is masked (it fades to transparent, so it works over a translucent sidebar), the fade is small while the list rests at that end and grows as the list is scrolled away from it.
 
 ## Done when
 
@@ -45,4 +49,6 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 
 ## Result
 
-Landed as 2c7ab5e6; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Looked at on the Mac's GPU renderer. The owner's first feedback is T167 (the faded sidebar's edges on the content panel's).
+Landed as 2c7ab5e6; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Looked at on the Mac's GPU renderer.
+
+The owner's first feedback is T167 (the faded sidebar's edges on the content panel's).

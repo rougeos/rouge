@@ -10,7 +10,11 @@ updated: 2026-12-21T03:54Z
 
 ## Goal
 
-The owner, 2026-12-18, on the change of T181: "You've fixed the text selection height so that it matches the cursor, but now multi line selection looks weird. I explicitely called that out. Can you first analyze how macOS does it (cursor size vs selection size vs. multiple selection) and present options? Also, is it a line height problem?" Analysis first, options to the owner, then the chosen one built.
+The owner, 2026-12-18, on the change of T181: "You've fixed the text selection height so that it matches the cursor, but now multi line selection looks weird. I explicitely called that out.
+
+Can you first analyze how macOS does it (cursor size vs selection size vs. multiple selection) and present options? Also, is it a line height problem?"
+
+Analysis first, options to the owner, then the chosen one built.
 
 ## Choice
 

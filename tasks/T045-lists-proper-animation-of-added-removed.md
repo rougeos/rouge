@@ -11,7 +11,9 @@ blocked: after T044, and when the owner asks for list animation
 
 ## Goal
 
-Later, once lists are frame-perfect without animation (T044) and the owner asks for it. The owner's bar (2026-12-16): "properly fade in/out the new/old items, and properly move the items, even when scroll moves at the same time." Opt-in per list. Not started; a design note first.
+Later, once lists are frame-perfect without animation (T044) and the owner asks for it.
+
+The owner's bar (2026-12-16): "properly fade in/out the new/old items, and properly move the items, even when scroll moves at the same time." Opt-in per list. Not started; a design note first.
 
 ## Done when
 

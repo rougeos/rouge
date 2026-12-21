@@ -10,7 +10,11 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (light mode) or lighter (dark mode). I'm tired of too many shades of grey." Today an icon button's icon is drawn in the secondary ink at rest and turns to the primary ink while pressed or open; a text button's label is in the primary ink. Wanted: the icon in a stronger ink, so that an icon button reads as strongly as a text button beside it, and one shade of gray fewer in a toolbar.
+The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (light mode) or lighter (dark mode). I'm tired of too many shades of grey."
+
+Today an icon button's icon is drawn in the secondary ink at rest and turns to the primary ink while pressed or open; a text button's label is in the primary ink.
+
+Wanted: the icon in a stronger ink, so that an icon button reads as strongly as a text button beside it, and one shade of gray fewer in a toolbar.
 
 ## Done when
 
@@ -35,4 +39,8 @@ The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (l
 
 ## Result
 
-Landed as 858d0583 (the compare) and b1510c5d (the owner's choice): an icon button's icon is the primary ink at rest. Open for the owner: the other secondary inks beside the buttons; the disabled look in dark. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as 858d0583 (the compare) and b1510c5d (the owner's choice): an icon button's icon is the primary ink at rest.
+
+Open for the owner: the other secondary inks beside the buttons; the disabled look in dark.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

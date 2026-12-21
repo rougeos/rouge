@@ -10,7 +10,9 @@ updated: 2026-12-18T08:16Z
 
 ## Goal
 
-The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the code example pages, so I can't actually see the code." The pages are taller and wider than the stage, and in the owner's canvas they cannot be moved: find out why from the running thing (the owner's scroll gestures are recorded), fix the cause where it lies (the page, the code view's own scrolling, or the stage), and prove it with real scroll input.
+The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the code example pages, so I can't actually see the code."
+
+The pages are taller and wider than the stage, and in the owner's canvas they cannot be moved: find out why from the running thing (the owner's scroll gestures are recorded), fix the cause where it lies (the page, the code view's own scrolling, or the stage), and prove it with real scroll input.
 
 ## Done when
 
@@ -37,4 +39,10 @@ The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the cod
 
 ## Result
 
-On main. A content-sized entry (the code example pages) pans freely in both directions in the canvas. Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). The owner's canvas loads it healthy; a pan with a trackpad was not tried by the coordinator (no synthetic input on the owner's Mac): the behaviour part canvas-pan holds it. Left: a diagonal swipe that starts over a code view moves one axis; at a zoom other than 100% the old path is kept.
+On main. A content-sized entry (the code example pages) pans freely in both directions in the canvas.
+
+Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152).
+
+The owner's canvas loads it healthy; a pan with a trackpad was not tried by the coordinator (no synthetic input on the owner's Mac): the behaviour part canvas-pan holds it.
+
+Left: a diagonal swipe that starts over a code view moves one axis; at a zoom other than 100% the old path is kept.

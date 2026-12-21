@@ -10,7 +10,13 @@ updated: 2026-12-21T02:43Z
 
 ## Goal
 
-Owner, 2026-12-21, answering the controls inventory (T177, D201): the form controls a settings app needs (group 1 of kit/docs/proposals/controls-inventory.md: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert), and with them 'standard ways to lay out settings panel, like iOS/macOS have, so that apps can easily have a standard looking settings panel. Same for an about panel.'
+Owner, 2026-12-21, answering the controls inventory (T177, D201):
+- the form controls a settings app needs (group 1 of kit/docs/proposals/controls-inventory.md: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert),
+- and with them 'standard ways to lay out settings panel,
+- like iOS/macOS have,
+- so that apps can easily have a standard looking settings panel.
+
+Same for an about panel.'
 
 ## Done when
 

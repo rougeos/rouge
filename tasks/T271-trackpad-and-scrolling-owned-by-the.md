@@ -10,11 +10,35 @@ updated: 2026-12-21T03:50Z
 
 ## Goal
 
-Relayed by the coordinator of Apple Silicon support on 2026-12-21 as the owner's direction (a message between agents; not yet confirmed by the owner to this coordinator): the trackpad and scrolling must feel as good as macOS or better, and no individual app decides it. Today on Linux the input library stops at finger lift and each toolkit (GTK, Qt, Firefox, Chromium and Electron) applies its own scroll speed and its own glide. Proposed split: the compositor owns the touchpad and gesture pipeline (pointer acceleration, scroll distance from physical millimeters, the glide after the fingers lift with an instant stop at the next touch, multi-finger gestures, palm and thumb rejection from contact shape and pressure, the click-strength setting), so that our apps and every other toolkit scroll the same. The Apple Silicon kernel already gives full-rate multi-touch contacts with physical resolution for built-in and wireless trackpads.
+Relayed by the coordinator of Apple Silicon support on 2026-12-21 as the owner's direction (a message between agents; not yet confirmed by the owner to this coordinator): the trackpad and scrolling must feel as good as macOS or better, and no individual app decides it.
+
+Today on Linux the input library stops at finger lift and each toolkit (GTK, Qt, Firefox, Chromium and Electron) applies its own scroll speed and its own glide.
+
+Proposed split:
+
+the compositor owns the touchpad and gesture pipeline (pointer acceleration, scroll distance from physical millimeters, the glide after the fingers lift with an instant stop at the next touch, multi-finger gestures, palm and thumb rejection from contact shape and pressure, the click-strength setting), so that our apps and every other toolkit scroll the same.
+
+The Apple Silicon kernel already gives full-rate multi-touch contacts with physical resolution for built-in and wireless trackpads.
 
 ## Choice
 
-The coordinator of Apple Silicon support relayed this as your direction: trackpad feel and scrolling at macOS level or better, owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection), with no app or toolkit deciding any of it. I have written it down as this task and not started it. Is that your direction, and when should it start? Today the compositor has keyboard and pointer only, through the stock input library; window frames, fullscreen and the painter are in work. Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor: a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
+The coordinator of Apple Silicon support relayed this as your direction:
+
+trackpad feel and scrolling at macOS level or better,
+
+owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection),
+
+with no app or toolkit deciding any of it.
+
+I have written it down as this task and not started it.
+
+Is that your direction, and when should it start?
+
+Today the compositor has keyboard and pointer only, through the stock input library; window frames, fullscreen and the painter are in work.
+
+Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor:
+
+a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
 
 1. Yes, and start the design now, beside the current work
 2. Yes, but after window frames and the desktop's first pieces are on the image

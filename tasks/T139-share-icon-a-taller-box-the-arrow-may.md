@@ -11,7 +11,11 @@ parent: T132
 
 ## Goal
 
-The owner, 2026-12-18, on our share icon in the canvas: "For the share icon: better. The box can be a little taller, it's okay if the arrow ends a little higher than the folder. It's the when the main box shape is off that it looks bad." So the rule for an icon made of a box and something rising out of it: the box is what must sit right beside its neighbours (its bottom on their line, its height and weight close to theirs); the arrow may pass their top line.
+The owner, 2026-12-18, on our share icon in the canvas: "For the share icon: better. The box can be a little taller, it's okay if the arrow ends a little higher than the folder. It's the when the main box shape is off that it looks bad."
+
+So the rule for an icon made of a box and something rising out of it:
+- the box is what must sit right beside its neighbours (its bottom on their line, its height and weight close to theirs);
+- the arrow may pass their top line.
 
 ## Done when
 
@@ -34,4 +38,6 @@ The owner, 2026-12-18, on our share icon in the canvas: "For the share icon: bet
 
 ## Result
 
-The share icon with a taller box is on main (b89993cc); main's run 50229435476 on that commit passed in full, read by the coordinator; the entry rendered from main with the Mac's renderer and looked at. Left with the owner: whether the other icons the box rule would apply to (upload, download, import, external link, the drive arrows) are redrawn.
+The share icon with a taller box is on main (b89993cc); main's run 50229435476 on that commit passed in full, read by the coordinator; the entry rendered from main with the Mac's renderer and looked at.
+
+Left with the owner: whether the other icons the box rule would apply to (upload, download, import, external link, the drive arrows) are redrawn.

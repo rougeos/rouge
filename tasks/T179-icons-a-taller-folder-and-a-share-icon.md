@@ -10,7 +10,17 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18: "I'm still not a big fan of the share icon. The box is too rectangular. Either it needs to be taller (while keeping the bottom ligne alignment), or narrower. But maybe the problem is that the folder is too squat. Can you check if we overrode the folder in [the reference app] and if so use that folder instead? (If the folder is taller, that would give us more options for Share)." Checked by the coordinator: the reference app does not override the plain folder; it has one folder of its own, a folder with a plus at its corner, drawn one unit taller than the stock one (y 3 to 21 on the 24 grid, where the stock folder ends at 20) so that it lines up with the other title bar icons. Our folder is the stock one (20 wide, 17 tall); our share icon's box is 18 wide and 12 tall.
+The owner, 2026-12-18: "I'm still not a big fan of the share icon. The box is too rectangular. Either it needs to be taller (while keeping the bottom ligne alignment), or narrower.
+
+But maybe the problem is that the folder is too squat. Can you check if we overrode the folder in [the reference app] and if so use that folder instead?
+
+(If the folder is taller, that would give us more options for Share)."
+
+Checked by the coordinator:
+- the reference app does not override the plain folder;
+- it has one folder of its own, a folder with a plus at its corner, drawn one unit taller than the stock one (y 3 to 21 on the 24 grid, where the stock folder ends at 20) so that it lines up with the other title bar icons.
+
+Our folder is the stock one (20 wide, 17 tall); our share icon's box is 18 wide and 12 tall.
 
 ## Done when
 
@@ -37,4 +47,8 @@ The owner, 2026-12-18: "I'm still not a big fan of the share icon. The box is to
 
 ## Result
 
-Landed as 7c5e5850 and 79e7549c: the taller folder, the share icon with a squarer box, folder-plus on the same body. Open for the owner: folder-open; crispness at 16 pt at scale 1. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as 7c5e5850 and 79e7549c: the taller folder, the share icon with a squarer box, folder-plus on the same body.
+
+Open for the owner: folder-open; crispness at 16 pt at scale 1.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

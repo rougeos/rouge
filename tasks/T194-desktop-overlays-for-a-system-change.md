@@ -12,12 +12,17 @@ waiting: the owner
 
 ## Goal
 
-The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar controls. - UI for overlays (audio change, brightness change, etc)." This task is the second item: the overlay the desktop shows when a system value is changed from the keyboard or a device (the sound's volume and mute, the screen's and the keyboard's brightness, the microphone's mute, an output device that changed, caps lock, a disc ejected), drawn by the shell above every window, full screen apps included, and never taking the focus.
+The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar controls. - UI for overlays (audio change, brightness change, etc)."
+
+This task is the second item:
+
+the overlay the desktop shows when a system value is changed from the keyboard or a device (the sound's volume and mute, the screen's and the keyboard's brightness, the microphone's mute, an output device that changed, caps lock, a disc ejected), drawn by the shell above every window, full screen apps included, and never taking the focus.
 
 ## Choice
 
 Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)?
-All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch; two more entries show every change over a bright and a dark wallpaper.
+All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch;
+two more entries show every change over a bright and a dark wallpaper.
 None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place.
 
 1. B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.

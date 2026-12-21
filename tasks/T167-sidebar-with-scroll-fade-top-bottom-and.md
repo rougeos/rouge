@@ -10,7 +10,9 @@ updated: 2026-12-18T08:16Z
 
 ## Goal
 
-The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small changes to the sidebar with scrollfade: - Align the top with the black panel to the right. - Align the bottom with the black panel to the right. - That also means aligning the scrollbar start/end." (The black panel is the window's content panel, as it looks in dark.)
+The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small changes to the sidebar with scrollfade: - Align the top with the black panel to the right. - Align the bottom with the black panel to the right. - That also means aligning the scrollbar start/end."
+
+(The black panel is the window's content panel, as it looks in dark.)
 
 ## Done when
 
@@ -37,4 +39,8 @@ The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small ch
 
 ## Result
 
-On main (65c318c1). A faded sidebar's list starts and ends on the content panel's edges, and the scroll bar's track runs between them. Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). Looked at magnified on the Mac's GPU renderer in dark, both ends. Open for the owner: whether sidebars without the fade should follow.
+On main (65c318c1). A faded sidebar's list starts and ends on the content panel's edges, and the scroll bar's track runs between them.
+
+Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). Looked at magnified on the Mac's GPU renderer in dark, both ends.
+
+Open for the owner: whether sidebars without the fade should follow.

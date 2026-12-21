@@ -41,4 +41,12 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 
 ## Result
 
-On main (23689948). The title and its subtitle sit 4 pt apart; the subtitle's size is unchanged, and the entry 'Toolbar title: subtitle size (compare)' puts 13, 12 and 11 pt to the owner. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. Open for the owner: the size.
+On main (23689948). The title and its subtitle sit 4 pt apart; the subtitle's size is unchanged, and the entry 'Toolbar title: subtitle size (compare)' puts 13, 12 and 11 pt to the owner.
+
+Main's run 50258584269 on c8580417 passed:
+- arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs);
+- one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
+
+Looked at on the Mac's GPU renderer in dark.
+
+Open for the owner: the size.

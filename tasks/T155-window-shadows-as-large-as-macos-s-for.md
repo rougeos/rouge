@@ -10,7 +10,9 @@ updated: 2026-12-18T07:40Z
 
 ## Goal
 
-The owner, 2026-12-18, after seeing the dark shadows of T142: "The new dark mode shadows are better, but the ones on windows are too small. MacOS windows have much bigger shadows when selected. I'm sure you can find the actual values for the different states. No need to match macOS 100%, but the general feel should be similar."
+The owner, 2026-12-18, after seeing the dark shadows of T142: "The new dark mode shadows are better, but the ones on windows are too small. MacOS windows have much bigger shadows when selected.
+
+I'm sure you can find the actual values for the different states. No need to match macOS 100%, but the general feel should be similar."
 
 ## Done when
 

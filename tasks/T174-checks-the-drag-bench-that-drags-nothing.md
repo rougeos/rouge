@@ -10,7 +10,9 @@ updated: 2026-12-18T12:45Z
 
 ## Goal
 
-Two small faults in the checks, found by agents on 2026-12-18. (1) tests/bench/window_drag.py presses the middle of the Files window's top, which is now the toolbar's view control, so it drags nothing and records 0 frames (found in T155). (2) The picture check checks.control-sizes fails now and then on the remote build machine by 0.01 pt ('Search, C small', text off center), on trees that do not touch it, and passes in the workflow (seen in T155 and T157).
+Two small faults in the checks, found by agents on 2026-12-18.
+- (1) tests/bench/window_drag.py presses the middle of the Files window's top, which is now the toolbar's view control, so it drags nothing and records 0 frames (found in T155).
+- (2) The picture check checks.control-sizes fails now and then on the remote build machine by 0.01 pt ('Search, C small', text off center), on trees that do not touch it, and passes in the workflow (seen in T155 and T157).
 
 ## Done when
 

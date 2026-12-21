@@ -10,11 +10,18 @@ updated: 2026-12-18T09:08Z
 
 ## Goal
 
-The owner, 2026-12-18: "Let's have a page to test entrance/exit animations for windows. I want to try something inspired by iOS 27 where we have a subtle 3D effect where the top of the window arrives first. Make sure to do some research to really understand the design first." A page in the canvas where window open and close animations can be tried and tuned. This is a trial for the desktop's windows, not a change to the rule that components have no entrance animation by default (D62).
+The owner, 2026-12-18: "Let's have a page to test entrance/exit animations for windows.
+
+I want to try something inspired by iOS 27 where we have a subtle 3D effect where the top of the window arrives first. Make sure to do some research to really understand the design first."
+
+A page in the canvas where window open and close animations can be tried and tuned.
+
+This is a trial for the desktop's windows, not a change to the rule that components have no entrance animation by default (D62).
 
 ## Choice
 
-The research could not find the iOS effect you describe (a subtle 3D arrival, top first) in any documentation or write-up, so the page is being built from your words: a small tilt about the window's top edge with perspective, the top landing first. Can you point at the exact transition so it can be matched?
+The research could not find the iOS effect you describe (a subtle 3D arrival, top first) in any documentation or write-up, so the page is being built from your words: a small tilt about the window's top edge with perspective, the top landing first.
+Can you point at the exact transition so it can be matched?
 
 1. It is the app-open animation from the home screen
 2. It is a sheet or card presentation inside an app

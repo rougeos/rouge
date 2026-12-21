@@ -10,7 +10,11 @@ updated: 2026-12-18T22:46Z
 
 ## Goal
 
-The owner's goal (D161): a built-in screenshot and screen capture tool with the same flexibility as the one in macOS, where a capture of a window includes the window's shadow, in a PNG. The shadow is drawn by our compositor, so the compositor must be able to render one window with its shadow on a transparent background; the tool is part of the desktop. Open points are in tracker Q158.
+The owner's goal (D161): a built-in screenshot and screen capture tool with the same flexibility as the one in macOS, where a capture of a window includes the window's shadow, in a PNG.
+
+The shadow is drawn by our compositor, so the compositor must be able to render one window with its shadow on a transparent background; the tool is part of the desktop.
+
+Open points are in tracker Q158.
 
 ## Done when
 

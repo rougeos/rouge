@@ -11,7 +11,13 @@ parent: T125
 
 ## Goal
 
-On a Mac a menu can be used in one gesture: press a title in the menu bar, drag into the menu with the button held, and release on an item to choose it (the same for a pop-up button and a context menu opened by a held press). Ours does nothing while the button is held: a press acts on release, and the held press stays with the title, which the modal menu then covers. Found while building menu-bar switching (T125); it did not work before either. It needs a change in the core (a press that opens an overlay hands the held pointer to it), so it is its own piece of work. Behaviour follows the classic macOS guidelines (D63).
+On a Mac a menu can be used in one gesture: press a title in the menu bar, drag into the menu with the button held, and release on an item to choose it (the same for a pop-up button and a context menu opened by a held press).
+
+Ours does nothing while the button is held: a press acts on release, and the held press stays with the title, which the modal menu then covers.
+
+Found while building menu-bar switching (T125); it did not work before either.
+
+It needs a change in the core (a press that opens an overlay hands the held pointer to it), so it is its own piece of work. Behaviour follows the classic macOS guidelines (D63).
 
 ## Done when
 

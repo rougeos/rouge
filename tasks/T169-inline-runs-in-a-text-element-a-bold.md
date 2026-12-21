@@ -10,7 +10,13 @@ updated: 2026-12-18T08:57Z
 
 ## Goal
 
-A text element today holds one string. Localization (D95) needs a sentence with elements inside it: a bold word, a link, an inline icon ("Press Return to save, or read the help."), and it is needed without localization too (spec 13 lists rich text among the gaps to close). The owner, 2026-12-18: "I want to have localization from day one of release, so building and integrating the custom framework will be key." This is the one renderer capability the localization proposal depends on (kit/docs/proposals/localization.md, sections 3.3 and 6.5), so it starts first.
+A text element today holds one string.
+
+Localization (D95) needs a sentence with elements inside it: a bold word, a link, an inline icon ("Press Return to save, or read the help."), and it is needed without localization too (spec 13 lists rich text among the gaps to close).
+
+The owner, 2026-12-18: "I want to have localization from day one of release, so building and integrating the custom framework will be key."
+
+This is the one renderer capability the localization proposal depends on (kit/docs/proposals/localization.md, sections 3.3 and 6.5), so it starts first.
 
 ## Done when
 
@@ -43,4 +49,16 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 
 ## Result
 
-On main (f9c24145). Runs inside a text, slots the core can rearrange for localization, and the Link component with no hover look. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. Open: the owner's choice on a hover look (knob in the entry); a background behind words (inline code) needs a renderer change; the underline under a line's trailing space to check; a build-time check for styles a run cannot take.
+On main (f9c24145). Runs inside a text, slots the core can rearrange for localization, and the Link component with no hover look.
+
+Main's run 50258584269 on c8580417 passed:
+- arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs);
+- one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
+
+Looked at on the Mac's GPU renderer in dark.
+
+Open:
+- the owner's choice on a hover look (knob in the entry);
+- a background behind words (inline code) needs a renderer change;
+- the underline under a line's trailing space to check;
+- a build-time check for styles a run cannot take.

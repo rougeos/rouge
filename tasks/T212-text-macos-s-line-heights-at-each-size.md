@@ -10,7 +10,11 @@ updated: 2026-12-21T03:08Z
 
 ## Goal
 
-The owner, 2026-12-18, after a table showing our text lines taller than macOS's at every size (12 on 16 against 15, 13 on 18 against 16, 14 on 20 against 17, 16 on 24 against about 20, 20 on 28 against about 24): "Could we match the macOS line heights at a same given font size?" The coordinator's proposal, since it changes nearly every screen the owner has reviewed: a switch for the whole canvas, like light and dark, between our line heights and macOS's, so that the owner can walk through the apps and the component pages in both before anything becomes the default. Text inputs and text areas take the font's own line already (T207).
+The owner, 2026-12-18, after a table showing our text lines taller than macOS's at every size (12 on 16 against 15, 13 on 18 against 16, 14 on 20 against 17, 16 on 24 against about 20, 20 on 28 against about 24): "Could we match the macOS line heights at a same given font size?"
+
+The coordinator's proposal, since it changes nearly every screen the owner has reviewed: a switch for the whole canvas, like light and dark, between our line heights and macOS's, so that the owner can walk through the apps and the component pages in both before anything becomes the default.
+
+Text inputs and text areas take the font's own line already (T207).
 
 ## Choice
 
@@ -75,4 +79,6 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
 
 ## Result
 
-The owner chose C2: the subtitle at 11 pt, 4 pt from the title's baseline to its capitals (measured from the pixels; macOS's own pair). On main as 92157d85 (branch run 50716768649 green on arm64); the trial entries and props are removed.
+The owner chose C2: the subtitle at 11 pt, 4 pt from the title's baseline to its capitals (measured from the pixels; macOS's own pair).
+
+On main as 92157d85 (branch run 50716768649 green on arm64); the trial entries and props are removed.

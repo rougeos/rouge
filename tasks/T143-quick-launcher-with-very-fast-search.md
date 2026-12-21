@@ -10,11 +10,33 @@ updated: 2026-12-19T00:13Z
 
 ## Goal
 
-The desktop has a quick launcher with very fast search (D174): one key opens it, typing finds and starts an app at once; it also finds files through the index service, and does simple operations such as arithmetic and unit conversion. Apps first. Design it before building: what it searches at launch, how results are ranked, the speed it must meet (measured from the key press to the results on screen), and how it stays that fast.
+The desktop has a quick launcher with very fast search (D174):
+- one key opens it, typing finds and starts an app at once;
+- it also finds files through the index service, and does simple operations such as arithmetic and unit conversion.
+
+Apps first.
+
+Design it before building: what it searches at launch, how results are ranked, the speed it must meet (measured from the key press to the results on screen), and how it stays that fast.
 
 ## Choice
 
-Which form for the quick launcher (Q168)? Three candidates are live in the canvas under Prototypes / Desktop, 'Desktop: quick launcher (compare)': type, use the arrows, Return and Escape; the 'Files arrive: 150 ms later' switch shows that a late result never changes what Return opens. Six more entries show the cases side by side. All three behave the same: apps first, then files, calculations and conversions as rows; nothing animates; rows do not change under the pointer. The research is kit/design/launcher.md. This goes with the app grid's question (T204): if you pick the GNOME kind here, the app grid's candidate C is the same surface. Smaller points you can answer in a note: whether the empty field shows nothing (the agent's pick) or the recent apps; whether Command-1 to 9 open the n-th row; whether it keeps the last text when opened again.
+Which form for the quick launcher (Q168)?
+
+Three candidates are live in the canvas under Prototypes / Desktop, 'Desktop: quick launcher (compare)':
+
+type, use the arrows, Return and Escape;
+
+the 'Files arrive: 150 ms later' switch shows that a late result never changes what Return opens.
+
+Six more entries show the cases side by side.
+
+All three behave the same: apps first, then files, calculations and conversions as rows; nothing animates; rows do not change under the pointer.
+
+The research is kit/design/launcher.md.
+
+This goes with the app grid's question (T204): if you pick the GNOME kind here, the app grid's candidate C is the same surface.
+
+Smaller points you can answer in a note: whether the empty field shows nothing (the agent's pick) or the recent apps; whether Command-1 to 9 open the n-th row; whether it keeps the last text when opened again.
 
 1. C: a bar attached under the middle of the menu bar, two-line rows, grows with its results (the agent's pick)
 2. A: a panel in the middle of the screen with a preview of the selected row, as Spotlight from 2014 to 2024

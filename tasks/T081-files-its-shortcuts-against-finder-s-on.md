@@ -11,7 +11,11 @@ parent: T001
 
 ## Goal
 
-On the macOS test VM: compare the Files prototype's keyboard shortcuts with Finder's (open, enclosing folder, rename, delete, back and forward, new folder), and report the differences as a table; no change to the prototype without the coordinator. Remove the leftover folder ~/rouge-test/table on the VM.
+On the macOS test VM:
+- compare the Files prototype's keyboard shortcuts with Finder's (open, enclosing folder, rename, delete, back and forward, new folder), and report the differences as a table;
+- no change to the prototype without the coordinator.
+
+Remove the leftover folder ~/rouge-test/table on the VM.
 
 ## Done when
 

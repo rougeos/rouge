@@ -11,7 +11,9 @@ parent: T016
 
 ## Goal
 
-Found while fixing T016: in the entry Text area: growing, the area at its most lines draws the next line below its box instead of clipping it (it did so before the inset fix too). The area clips to its box and scrolls inside; the caret's line stays in view while typing past the last line.
+Found while fixing T016: in the entry Text area: growing, the area at its most lines draws the next line below its box instead of clipping it (it did so before the inset fix too).
+
+The area clips to its box and scrolls inside; the caret's line stays in view while typing past the last line.
 
 ## Done when
 
@@ -36,4 +38,14 @@ Found while fixing T016: in the entry Text area: growing, the area at its most l
 
 ## Result
 
-On main since 2026-12-17 (bc07c52). Read by the coordinator before landing: run 50171532904 on the combined tree, all ten jobs green on arm64 and x86_64 (components behaviour 468, Tasks 90, worker 11). After landing, on the Mac: the native module rebuilt at the new renderer pin in 137 s, the canvas reopened from main on the GPU painter with 122 entries from 26 files and no errors in its log; the entries rendered from main off screen and looked at. A multi-line field is drawn as a scroll area holding the input, so at its most lines it clips to its box and scrolls inside; typing past the fifth line keeps the caret's line inside the box in every drawn frame (13 frames checked), and a picture check holds that nothing is drawn below the box.
+On main since 2026-12-17 (bc07c52).
+
+Read by the coordinator before landing: run 50171532904 on the combined tree, all ten jobs green on arm64 and x86_64 (components behaviour 468, Tasks 90, worker 11).
+
+After landing, on the Mac:
+- the native module rebuilt at the new renderer pin in 137 s, the canvas reopened from main on the GPU painter with 122 entries from 26 files and no errors in its log;
+- the entries rendered from main off screen and looked at.
+
+A multi-line field is drawn as a scroll area holding the input, so at its most lines it clips to its box and scrolls inside;
+
+typing past the fifth line keeps the caret's line inside the box in every drawn frame (13 frames checked), and a picture check holds that nothing is drawn below the box.

@@ -11,7 +11,11 @@ parent: T061
 
 ## Goal
 
-The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials: desktop example. Can we do two things: 1. Make the windows draggable. 2. Make the whole window background transcluent using the new materials. Everything outside of the content part." So in the desktop example the windows can be dragged over the wallpaper and over each other, and a window's whole background (title bar, toolbar, sidebar: everything but its content area) is the translucent material, so that what is behind shows through as it moves; the content part stays opaque.
+The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials: desktop example. Can we do two things: 1. Make the windows draggable. 2. Make the whole window background transcluent using the new materials. Everything outside of the content part."
+
+So in the desktop example the windows can be dragged over the wallpaper and over each other, and a window's whole background (title bar, toolbar, sidebar: everything but its content area) is the translucent material, so that what is behind shows through as it moves;
+
+the content part stays opaque.
 
 ## Done when
 
@@ -37,4 +41,14 @@ The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials
 
 ## Result
 
-The desktop example in the canvas has two windows that drag by their title bars and come to the front when pressed, with everything outside the content as the translucent material and a Today/A/B/C switch (default A). The track event gained the pointer's travel since the press. Run 50198754187 on the combined tree read by the coordinator (578 behaviour PASS, the nine materials drag checks among them, 0 FAIL); landed, the Mac module rebuilt, the canvas restarted healthy (135 entries), and the entry rendered from main on the Mac's renderer and looked at: the wallpaper shows through both windows' chrome and Files through Messages'. Measured on the CPU painter: 2.3 frames behind the pointer with opaque chrome at 1x, 13.6 with the material at 2x (104 ms a frame). Not measured: the Mac GPU. Follow-ups: merging queued moves (T119); whether drags are carried on the interface thread, for the owner after feeling it.
+The desktop example in the canvas has two windows that drag by their title bars and come to the front when pressed, with everything outside the content as the translucent material and a Today/A/B/C switch (default A).
+
+The track event gained the pointer's travel since the press.
+
+Run 50198754187 on the combined tree read by the coordinator (578 behaviour PASS, the nine materials drag checks among them, 0 FAIL);
+
+landed, the Mac module rebuilt, the canvas restarted healthy (135 entries), and the entry rendered from main on the Mac's renderer and looked at: the wallpaper shows through both windows' chrome and Files through Messages'.
+
+Measured on the CPU painter: 2.3 frames behind the pointer with opaque chrome at 1x, 13.6 with the material at 2x (104 ms a frame). Not measured: the Mac GPU.
+
+Follow-ups: merging queued moves (T119); whether drags are carried on the interface thread, for the owner after feeling it.

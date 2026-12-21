@@ -10,7 +10,9 @@ updated: 2026-12-17T01:01Z
 
 ## Goal
 
-The owner: "the background color track should NOT have a pressed color"; the press shows on the thumb. Also a defect the owner found: a switch with a label shows no press at all, because the row is what is pressed and the pressed style was on the track.
+The owner: "the background color track should NOT have a pressed color"; the press shows on the thumb.
+
+Also a defect the owner found: a switch with a label shows no press at all, because the row is what is pressed and the pressed style was on the track.
 
 ## Done when
 
@@ -36,4 +38,8 @@ The owner: "the background color track should NOT have a pressed color"; the pre
 
 ## Result
 
-The switch's track has no pressed color; the press shows on the thumb at once (token knob-pressed), with and without a label; a press on a label reaches its control. Checked on drawn frames (interrupted toggles included). On main as 2bc06c5. Not covered: a press from Space does not show on the thumb (needs a renderer change).
+The switch's track has no pressed color; the press shows on the thumb at once (token knob-pressed), with and without a label; a press on a label reaches its control.
+
+Checked on drawn frames (interrupted toggles included). On main as 2bc06c5.
+
+Not covered: a press from Space does not show on the thumb (needs a renderer change).

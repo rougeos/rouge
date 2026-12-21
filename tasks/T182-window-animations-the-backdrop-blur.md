@@ -11,7 +11,13 @@ parent: T146
 
 ## Goal
 
-The owner, 2026-12-18, after trying the window animations page on the Mac: "Window animation: the blur isn't active during the animation. That's a problem." While a translucent window opens or closes (a turn in depth, a scale, an opacity change), its backdrop blur is not drawn: the window shows the wallpaper sharp through its chrome and the blur comes back when the animation rests. The page does not switch the material off itself. Wanted: the material stays blurred through the whole animation, on the GPU painter first (the owner's Mac), and on the software painter too.
+The owner, 2026-12-18, after trying the window animations page on the Mac: "Window animation: the blur isn't active during the animation. That's a problem."
+
+While a translucent window opens or closes (a turn in depth, a scale, an opacity change), its backdrop blur is not drawn: the window shows the wallpaper sharp through its chrome and the blur comes back when the animation rests.
+
+The page does not switch the material off itself.
+
+Wanted: the material stays blurred through the whole animation, on the GPU painter first (the owner's Mac), and on the software painter too.
 
 ## Done when
 
@@ -54,4 +60,15 @@ The owner, 2026-12-18, after trying the window animations page on the Mac: "Wind
 
 ## Result
 
-Landed as d80f423c, the fork tagged pin-2026-12-18d at 752c5e70: on the GPU a window's material stays blurred while it opens and closes. Main's run 50305523008 on that commit read by the coordinator: all 12 jobs green, both architectures and the macOS compile. Held frames looked at by the coordinator from the macOS test VM's GPU, before and after (not from the owner's Mac, where a frame cannot be held off-screen): the wallpaper is sharp through the chrome before and blurred after. Limits kept on record: the software painter is unchanged (its fade and turn checks stay listed as gaps); the frame is drawn whole while such a blur animates; exact over an opaque window. The feel on the owner's screen is the owner's to judge.
+Landed as d80f423c, the fork tagged pin-2026-12-18d at 752c5e70: on the GPU a window's material stays blurred while it opens and closes.
+
+Main's run 50305523008 on that commit read by the coordinator: all 12 jobs green, both architectures and the macOS compile.
+
+Held frames looked at by the coordinator from the macOS test VM's GPU, before and after (not from the owner's Mac, where a frame cannot be held off-screen): the wallpaper is sharp through the chrome before and blurred after.
+
+Limits kept on record:
+- the software painter is unchanged (its fade and turn checks stay listed as gaps);
+- the frame is drawn whole while such a blur animates;
+- exact over an opaque window.
+
+The feel on the owner's screen is the owner's to judge.

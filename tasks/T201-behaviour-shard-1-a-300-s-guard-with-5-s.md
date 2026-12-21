@@ -10,7 +10,11 @@ updated: 2026-12-18T19:42Z
 
 ## Goal
 
-Main's run 50361012610 (on stage 13 of T161) failed with nothing failing: the first behaviour shard's first run (the components' main, menus and tables parts in one process) was stopped by its own 300 s guard after 230 of its checks. Read from two passing runs of the same day: that run takes 295 s on a runner (builds end to its '0 failures': 18:47:06 to 18:52:01 and 18:26:59 to 18:31:54), so the guard had 5 s of margin and any slower runner fails the whole run. The guard is there to stop a hang, not to budget the checks. Raise it, and say where the 295 s go so the weekly performance review can cut them.
+Main's run 50361012610 (on stage 13 of T161) failed with nothing failing: the first behaviour shard's first run (the components' main, menus and tables parts in one process) was stopped by its own 300 s guard after 230 of its checks.
+
+Read from two passing runs of the same day: that run takes 295 s on a runner (builds end to its '0 failures': 18:47:06 to 18:52:01 and 18:26:59 to 18:31:54), so the guard had 5 s of margin and any slower runner fails the whole run.
+
+The guard is there to stop a hang, not to budget the checks. Raise it, and say where the 295 s go so the weekly performance review can cut them.
 
 ## Done when
 

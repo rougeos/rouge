@@ -11,7 +11,9 @@ parent: T165
 
 ## Goal
 
-Stage 3 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): the crate that parses and formats messages, with no dependency on the renderer, so that the base system's services can use it too. It can be built beside stage 1. Waits on the owner's choice of the message syntax (T165).
+Stage 3 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): the crate that parses and formats messages, with no dependency on the renderer, so that the base system's services can use it too.
+
+It can be built beside stage 1. Waits on the owner's choice of the message syntax (T165).
 
 ## Done when
 

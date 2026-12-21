@@ -38,4 +38,10 @@ The owner, 2026-12-18: "Table feedback: 1. Pressed header should hide separators
 
 ## Result
 
-Landed as 7e901b81: a pressed header hides its separators, columns can be resized with the app holding the widths, Files' other columns are in the secondary ink. Main's run 50288226662 on that commit read by the coordinator: all 12 jobs green, both architectures and the macOS compile. Looked at on the Mac's renderer: the Files window and the entry Table: resizable columns. For the owner to judge: the drag's feel and the cursor. Not built: double click to fit, resizing from the keyboard.
+Landed as 7e901b81: a pressed header hides its separators, columns can be resized with the app holding the widths, Files' other columns are in the secondary ink.
+
+Main's run 50288226662 on that commit read by the coordinator: all 12 jobs green, both architectures and the macOS compile.
+
+Looked at on the Mac's renderer: the Files window and the entry Table: resizable columns.
+
+For the owner to judge: the drag's feel and the cursor. Not built: double click to fit, resizing from the keyboard.

@@ -11,7 +11,12 @@ parent: T010
 
 ## Goal
 
-The tool's half of the owner's vision (D78, spec 14 "Areas, coordinators and the inbox"): the list of areas in tasks/areas.md, an area checked against it, owner unassigned and tools/task assign, the waiting field, tools/task ask (a question with or without options) and answer for both, and tools/task watch --area for a coordinator's session.
+The tool's half of the owner's vision (D78, spec 14 "Areas, coordinators and the inbox"):
+- the list of areas in tasks/areas.md, an area checked against it,
+- owner unassigned and tools/task assign,
+- the waiting field,
+- tools/task ask (a question with or without options) and answer for both,
+- and tools/task watch --area for a coordinator's session.
 
 ## Done when
 
@@ -37,4 +42,6 @@ The tool's half of the owner's vision (D78, spec 14 "Areas, coordinators and the
 
 ## Result
 
-tools/task has areas (tasks/areas.md), assign, ask (a choice or an open question, again after an answer), answer, the waiting field, watch --area and list --waiting. On main as fda27a9 and bfc71d3; the board migrated to os, kit, apps; 19 tool tests.
+tools/task has areas (tasks/areas.md), assign, ask (a choice or an open question, again after an answer), answer, the waiting field, watch --area and list --waiting.
+
+On main as fda27a9 and bfc71d3; the board migrated to os, kit, apps; 19 tool tests.

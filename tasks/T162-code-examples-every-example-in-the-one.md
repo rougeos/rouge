@@ -11,7 +11,10 @@ parent: T161
 
 ## Goal
 
-The code examples (T148) show the structure of D94: each TSX example is a component file in the three sections of kit/docs/component-style.md, with every piece of styling and layout it does declared as a Tiwi component (tiwi(Row) and tiwi(Column) with classes, not gap and align props or class strings), so that the owner reads Tiwi in every example; the Rust column shows the same example in the same three parts with tiwi! as its style, compiled where the Rust interface exists and marked proposed where it does not; one page shows how a library component itself is written (a small one, whole).
+The code examples (T148) show the structure of D94:
+- each TSX example is a component file in the three sections of kit/docs/component-style.md, with every piece of styling and layout it does declared as a Tiwi component (tiwi(Row) and tiwi(Column) with classes, not gap and align props or class strings), so that the owner reads Tiwi in every example;
+- the Rust column shows the same example in the same three parts with tiwi! as its style, compiled where the Rust interface exists and marked proposed where it does not;
+- one page shows how a library component itself is written (a small one, whole).
 
 ## Done when
 
@@ -43,4 +46,16 @@ The code examples (T148) show the structure of D94: each TSX example is a compon
 
 ## Result
 
-On main (e1291096). Every code example is written to the component rules in TSX and in Rust, the Rust style sections compiled and compared with the TSX ones; a new page 'How a component is written' (it shows SettingRow, an app component written as a library one is: the library's own are still being converted in T161). Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. The Overview lists six interface questions the rewrite raised, for the owner's review of the developer experience.
+On main (e1291096).
+
+Every code example is written to the component rules in TSX and in Rust, the Rust style sections compiled and compared with the TSX ones;
+
+a new page 'How a component is written' (it shows SettingRow, an app component written as a library one is: the library's own are still being converted in T161).
+
+Main's run 50258584269 on c8580417 passed:
+- arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs);
+- one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
+
+Looked at on the Mac's GPU renderer in dark.
+
+The Overview lists six interface questions the rewrite raised, for the owner's review of the developer experience.

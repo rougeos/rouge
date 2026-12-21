@@ -10,7 +10,21 @@ updated: 2026-12-18T01:09Z
 
 ## Goal
 
-For the future desktop, once everything works; not for now. The owner, 2026-12-17: "built-in SkyDive mode. Maybe inspired by OpenSkydive, and using our agents harness/app under the hood. Idea is the whole desktop moves down, like the TimeMachine UI, and the agent can be fullscreen to bring up a specific window and use it on a sort of blank canvas separate from the user's UI, and also overlay info where needed." First a design put to the owner (Q204): how the mode is entered and left (D84 holds: the way back always works), what the transition is, how the agent brings a window onto its canvas without taking it from the user's desktop state, what it may overlay, what the user can do meanwhile, and what it needs from the compositor (a second scene, windows shown in two places or moved, overlays above a window) and from the agent manager. The references the owner named are to be studied first; the coordinator has not identified with certainty the open project meant by "OpenSkydive".
+For the future desktop, once everything works; not for now.
+
+The owner, 2026-12-17: "built-in SkyDive mode. Maybe inspired by OpenSkydive, and using our agents harness/app under the hood.
+
+Idea is the whole desktop moves down, like the TimeMachine UI, and the agent can be fullscreen to bring up a specific window and use it on a sort of blank canvas separate from the user's UI, and also overlay info where needed."
+
+First a design put to the owner (Q204):
+- how the mode is entered and left (D84 holds: the way back always works),
+- what the transition is,
+- how the agent brings a window onto its canvas without taking it from the user's desktop state,
+- what it may overlay,
+- what the user can do meanwhile,
+- and what it needs from the compositor (a second scene, windows shown in two places or moved, overlays above a window) and from the agent manager.
+
+The references the owner named are to be studied first; the coordinator has not identified with certainty the open project meant by "OpenSkydive".
 
 ## Done when
 

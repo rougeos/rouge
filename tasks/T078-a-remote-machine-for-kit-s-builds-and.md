@@ -10,7 +10,9 @@ updated: 2026-12-17T23:47Z
 
 ## Goal
 
-The owner has provided a second machine, reached with their remote tool, for remote builds (2026-12-17: not the full Linux build machine yet, but it should already help). Agents and the coordinator can run kit's builds and targeted checks there instead of on the owner's laptop, with one command, and a run there keeps going when the laptop sleeps.
+The owner has provided a second machine, reached with their remote tool, for remote builds (2026-12-17: not the full Linux build machine yet, but it should already help).
+
+Agents and the coordinator can run kit's builds and targeted checks there instead of on the owner's laptop, with one command, and a run there keeps going when the laptop sleeps.
 
 ## Done when
 
@@ -45,4 +47,11 @@ The owner has provided a second machine, reached with their remote tool, for rem
 
 ## Result
 
-On main since 2026-12-17 (e7832dc), landed on run 50180392011, read by the coordinator: all ten jobs green on arm64 and x86_64, 189 conformance and 570 behaviour checks pass on each, one known difference (T098). On the Mac the native module rebuilt at the new pin in 136 s and the canvas reopened from main with 125 entries from 27 files and no errors. The remote build tool is kit/tests/tools/remote (kit/docs/remote.md): a branch's build or suite runs in the workflow's container on the remote machine and its result is read back; measured there, the native module builds cold in 2m23s (the laptop's build machine 5m14s, a hosted runner 6m16s) and warm in 31 s, the behaviour suite takes 13m49s; tried by the coordinator from a clean checkout (the unit suite of a branch, 12 s end to end).
+On main since 2026-12-17 (e7832dc), landed on run 50180392011, read by the coordinator: all ten jobs green on arm64 and x86_64, 189 conformance and 570 behaviour checks pass on each, one known difference (T098).
+
+On the Mac the native module rebuilt at the new pin in 136 s and the canvas reopened from main with 125 entries from 27 files and no errors.
+
+The remote build tool is kit/tests/tools/remote (kit/docs/remote.md):
+- a branch's build or suite runs in the workflow's container on the remote machine and its result is read back;
+- measured there, the native module builds cold in 2m23s (the laptop's build machine 5m14s, a hosted runner 6m16s) and warm in 31 s, the behaviour suite takes 13m49s;
+- tried by the coordinator from a clean checkout (the unit suite of a branch, 12 s end to end).

@@ -5,17 +5,27 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:02Z
 parent: T203
 ---
 
 ## Goal
 
-The owner, 2026-12-18, after seeing the notification candidates (T203): "For the notification center, let's try something else. If we look at the desktop option where the space UNDER the menu bar is rounded, with the menu bar itself black, we can try something in the same direction: The control center + notification center would be to the right, and would open by having the rounded area be cropped to the left. It wouldn't move the windows, it would crop instead. And the notification center/control center would be on the back space to the right."
+The owner, 2026-12-18, after seeing the notification candidates (T203): "For the notification center, let's try something else.
 
-The coordinator's reading: on the rounded-desktop variant with the black menu bar (T133), the desktop is a rounded area under the bar. Opening the panel makes that area narrower from the right (its right edge, with its rounded corners, moves left); everything inside stays where it is and is clipped; the black that appears at the right, continuous with the black bar, holds the quick controls (T193's) and the notifications (T203's). "back space" is read as "black space".
+If we look at the desktop option where the space UNDER the menu bar is rounded, with the menu bar itself black, we can try something in the same direction: The control center + notification center would be to the right, and would open by having the rounded area be cropped to the left.
+
+It wouldn't move the windows, it would crop instead. And the notification center/control center would be on the back space to the right."
+
+The coordinator's reading: on the rounded-desktop variant with the black menu bar (T133), the desktop is a rounded area under the bar.
+
+Opening the panel makes that area narrower from the right (its right edge, with its rounded corners, moves left);
+
+everything inside stays where it is and is clipped;
+
+the black that appears at the right, continuous with the black bar, holds the quick controls (T193's) and the notifications (T203's).
+
+"back space" is read as "black space".
 
 ## Choice
 
@@ -30,6 +40,10 @@ One thing to look at: the controls and the notices are in cards that follow the 
 2. As built, but always dark on the black (no white cards in light mode)
 3. As built, without the motion
 4. Prefer the earlier side panel over the desktop (T203)
+
+## Answer
+
+- 2026-12-21T04:00Z wrote: I gave feedback in a different task, you can move that feedback here. Escape and click anywhere on desktop closes: yes (doesn't give the click to an app). Better controls: feedback given in other task.
 
 ## Done when
 
@@ -54,3 +68,7 @@ One thing to look at: the controls and the notices are in cards that follow the 
 - 2026-12-19T01:16Z checked: Looked at by the coordinator on main and put to the owner
 - 2026-12-19T01:16Z asked: The direction you described is in the canvas: Prototypes / Desktop, 'Desktop: notifications and controls on black (compare)', live. On the black-bar desktop the clock (or the key's stand-in) opens the column: the rounded area gets narrower from its right edge, nothing inside moves (Messages is placed so that you see it cut, not pushed), and the quick controls and the notifications sit on the black at the right. Escape or a press on the wallpaper closes it; a press on a window's visible part goes to the window. Switches: motion (a 0.22 s slide of the edge, or none), width (320, 360, 400), controls or notifications first, the cut edge's corners, the dock staying or re-centering, and banners inside the area or in a small black bay. Seven more entries show the cases. One thing to look at: the controls and the notices are in cards that follow the appearance, so in light mode they are white cards on the black; the alternative is content that is always dark on the black, as the bar is. (1: As built: slide, 360 pt, controls first, cards that follow the appearance; 2: As built, but always dark on the black (no white cards in light mode); 3: As built, without the motion; 4: Prefer the earlier side panel over the desktop (T203))
 - 2026-12-21T02:07Z reworded: The direction you described is in the canvas: Prototypes / Desktop, 'Desktop: notifications and controls on black (compare)', live. On the black-bar desktop the clock (or the key's stand-in) opens the column: the rounded area gets narrower from its right edge, nothing inside moves (Messages is placed so that you see it cut, not pushed), and the quick controls and the notifications sit on the black at the right. Escape or a press on the wallpaper closes it; a press on a window's visible part goes to the window. Switches: motion (a 0.22 s slide of the edge, or none), width (320, 360, 400), controls or notifications first, the cut edge's corners, the dock staying or re-centering, and banners inside the area or in a small black bay. Seven more entries show the cases. One thing to look at: the controls and the notices are in cards that follow the appearance, so in light mode they are white cards on the black; the alternative is content that is always dark on the black, as the bar is. (1: As built: slide, 360 pt, controls first, cards that follow the appearance; 2: As built, but always dark on the black (no white cards in light mode); 3: As built, without the motion; 4: Prefer the earlier side panel over the desktop (T203))
+- 2026-12-21T04:00Z Answered through T203 (owner, 2026-12-21): the on-black column is the direction; the zone is actually black with no boxes around controls and notices; better quick controls, with Android's as inspiration; a softer end to the opening and closing movement; what is under revealed with a zoom and a fade. Next round with T203's agent.
+- 2026-12-21T04:00Z answered: I gave feedback in a different task, you can move that feedback here. Escape and click anywhere on desktop closes: yes (doesn't give the click to an app). Better controls: feedback given in other task.
+- 2026-12-21T04:02Z Owner, 2026-12-21: 'I gave feedback in a different task, you can move that feedback here. Escape and click anywhere on desktop closes: yes (doesn't give the click to an app). Better controls: feedback given in other task.' So a press anywhere on the desktop area closes the column and is not passed to the window under it; sent to the agent with T203's feedback.
+- 2026-12-21T04:02Z Owner's answer folded in (2026-12-21): Escape and a press anywhere on the desktop close the column, and that press is not passed to the window under it; the column on real black without cards; a softer end to the edge's motion and a zoom and fade reveal of the column's content.

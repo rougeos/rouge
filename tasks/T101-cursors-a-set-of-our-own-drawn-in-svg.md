@@ -11,7 +11,16 @@ parent: T093
 
 ## Goal
 
-The owner found the open cursor sets outdated beside macOS's (2026-12-17) and asked whether we could draw our own in SVG and render it, "inspired by the more rounded nature of Apple's, and with the accent color for the spinners". First a draft for the direction: the core kinds (arrow, pointing hand, I-beam, the grab pair, two resize arrows, not-allowed, copy, crosshair, and the two busy cursors animated in the accent) in two or three drawing directions, shown on the private review page beside macOS's and the open sets, with try-it pads. The drawings are ours (MIT like the rest), drawn from scratch: rounded and modern, never traced or copied from Apple's artwork. Once the owner picks a direction, all 36 kinds are drawn, and the build renders them to Xcursor files at 24, 36 and 48 px and ships the SVGs for compositors that draw them.
+The owner found the open cursor sets outdated beside macOS's (2026-12-17) and asked whether we could draw our own in SVG and render it, "inspired by the more rounded nature of Apple's, and with the accent color for the spinners".
+
+First a draft for the direction:
+- the core kinds (arrow, pointing hand, I-beam, the grab pair, two resize arrows, not-allowed, copy, crosshair, and the two busy cursors animated in the accent) in two or three drawing directions,
+- shown on the private review page beside macOS's and the open sets,
+- with try-it pads.
+
+The drawings are ours (MIT like the rest), drawn from scratch: rounded and modern, never traced or copied from Apple's artwork.
+
+Once the owner picks a direction, all 36 kinds are drawn, and the build renders them to Xcursor files at 24, 36 and 48 px and ships the SVGs for compositors that draw them.
 
 ## Done when
 
@@ -75,4 +84,10 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 
 ## Result
 
-On main as b250d68b (signed), on run 50241610273 read by the coordinator (16 of 16). The owner, 2026-12-18: cursors are "good enough for a v1. We'll tweak again after we get some miles on it." The set is as round 10 left it, the four resize cursors 10% larger. 17 of the 36 kinds are drawn; the other 19 are T160, so the third item stays unchecked. Scanned before landing: no binary file, no embedded image, nothing of another system's artwork.
+On main as b250d68b (signed), on run 50241610273 read by the coordinator (16 of 16).
+
+The owner, 2026-12-18: cursors are "good enough for a v1. We'll tweak again after we get some miles on it."
+
+The set is as round 10 left it, the four resize cursors 10% larger. 17 of the 36 kinds are drawn; the other 19 are T160, so the third item stays unchecked.
+
+Scanned before landing: no binary file, no embedded image, nothing of another system's artwork.

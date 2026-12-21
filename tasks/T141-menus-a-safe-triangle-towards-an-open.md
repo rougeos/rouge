@@ -11,7 +11,11 @@ parent: T125
 
 ## Goal
 
-The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make sure we use the triangle technique to keep the hit zone when move the pointer from the item to an item in the submenu." Today a pointer that leaves the parent row diagonally towards the submenu crosses the rows below it, which take the highlight and close the submenu. The technique: while a submenu is open, the triangle between the pointer and the submenu's two near corners is a safe zone; a pointer moving inside it keeps the submenu open and does not move the highlight.
+The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make sure we use the triangle technique to keep the hit zone when move the pointer from the item to an item in the submenu."
+
+Today a pointer that leaves the parent row diagonally towards the submenu crosses the rows below it, which take the highlight and close the submenu.
+
+The technique: while a submenu is open, the triangle between the pointer and the submenu's two near corners is a safe zone; a pointer moving inside it keeps the submenu open and does not move the highlight.
 
 ## Done when
 
@@ -37,4 +41,8 @@ The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make 
 
 ## Result
 
-On main as 3ed85ab3; main's run 50236785100 (on the later 906ab854, which contains it) passed. The diagonal path, the path that leaves the zone and the pause are driven by the behaviour checks; the canvas reloaded it healthy. The coordinator cannot move a pointer in the owner's canvas, so the feel is the owner's to judge.
+On main as 3ed85ab3; main's run 50236785100 (on the later 906ab854, which contains it) passed.
+
+The diagonal path, the path that leaves the zone and the pause are driven by the behaviour checks; the canvas reloaded it healthy.
+
+The coordinator cannot move a pointer in the owner's canvas, so the feel is the owner's to judge.

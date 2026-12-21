@@ -10,7 +10,11 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18: "Let's used joined buttons in the file app for the back forward." The Files window has both forms behind a switch since T126 (Back and Forward as two buttons 4 pt apart, the default; or joined in one shape with a short separator), shown side by side in a compare entry. Wanted: joined is what the Files window uses.
+The owner, 2026-12-18: "Let's used joined buttons in the file app for the back forward."
+
+The Files window has both forms behind a switch since T126 (Back and Forward as two buttons 4 pt apart, the default; or joined in one shape with a short separator), shown side by side in a compare entry.
+
+Wanted: joined is what the Files window uses.
 
 ## Done when
 
@@ -32,4 +36,6 @@ The owner, 2026-12-18: "Let's used joined buttons in the file app for the back f
 
 ## Result
 
-Landed as 8fcb77bf: Files joins Back and Forward and spaces its toolbar evenly; looked at on the Mac's renderer. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as 8fcb77bf: Files joins Back and Forward and spaces its toolbar evenly; looked at on the Mac's renderer.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

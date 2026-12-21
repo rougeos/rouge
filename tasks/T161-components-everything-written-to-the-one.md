@@ -12,7 +12,9 @@ waiting: the owner
 
 ## Goal
 
-The owner, 2026-12-18, on reading the code examples: "Neither of the code examples use Tiwi. Have we not been using Tiwi at all? It was part of the design to have tiwi in both TSX in rust. Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed."
+The owner, 2026-12-18, on reading the code examples: "Neither of the code examples use Tiwi. Have we not been using Tiwi at all? It was part of the design to have tiwi in both TSX in rust.
+
+Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed."
 
 Decided as D94; the rules are kit/docs/component-style.md.
 
@@ -20,12 +22,14 @@ Every component file under kit/ (the library, the apps, the prototypes, the canv
 
 ## Choice
 
-Point (1), the names for uncontrolled props, and point (3), the code view's exception: both settled as you answered. Here are the actual examples you asked for on point (2), the two spreads that remain.
+Point (1), the names for uncontrolled props, and point (3), the code view's exception: both settled as you answered.
+Here are the actual examples you asked for on point (2), the two spreads that remain.
 
 Spread A: a menu's trigger, which APP code writes. Today:
 <Menu label="Edit" entries={EDIT} onAction={setChosen}
 trigger={(props) => <Button {...props}>Edit</Button>} />
-The menu hands the app a bag of props (the handler that opens it, whether it is open, the popup kind, a test id) and the app must spread the bag onto its button. Forget the spread and the menu never opens.
+The menu hands the app a bag of props (the handler that opens it, whether it is open, the popup kind, a test id) and the app must spread the bag onto its button.
+Forget the spread and the menu never opens.
 
 Proposed, with a useMenuTrigger() hook that our Button and IconButton read by themselves:
 <Menu label="Edit" entries={EDIT} onAction={setChosen}
@@ -34,11 +38,13 @@ The app writes an ordinary button. An app that makes its own kind of trigger cal
 const trigger = useMenuTrigger();
 return <Chip isOpen={trigger.isOpen} onPress={trigger.onPress}>Filters</Chip>;
 
-Spread B: inside the LIBRARY only, never in app code. Every pressable control (button, icon button, checkbox, joined member) builds its accessibility and press props with one helper and spreads the result onto its own element. In button.tsx today:
+Spread B: inside the LIBRARY only, never in app code.
+Every pressable control (button, icon button, checkbox, joined member) builds its accessibility and press props with one helper and spreads the result onto its own element. In button.tsx today:
 const host = pressable(press, forced);
 return (
 <ButtonFrame $variant={variant} style={controlStyle(m)} {...host}>
-The helper returns about ten props (role, name, pressed, disabled, open, the press handlers, focus). Without the spread, each of the four controls would list those ten by hand, and a new one added to the helper would have to be added in four places.
+The helper returns about ten props (role, name, pressed, disabled, open, the press handlers, focus).
+Without the spread, each of the four controls would list those ten by hand, and a new one added to the helper would have to be added in four places.
 
 My recommendation: change A (app code then spreads nothing), keep B as the one exception, inside the library only.
 

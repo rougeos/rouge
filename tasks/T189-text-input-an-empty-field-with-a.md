@@ -10,7 +10,12 @@ updated: 2026-12-18T12:01Z
 
 ## Goal
 
-Found by the coordinator on 2026-12-18 in the entry Components, Text input (the Empty column, on the Mac's GPU renderer; the same in the renders of 2026-12-17): a text input with a placeholder and no value, in a row sized by its content, collapses to a few points wide and clips the placeholder to its first letter. A field with a value sizes to its text.
+Found by the coordinator on 2026-12-18 in the entry Components, Text input (the Empty column, on the Mac's GPU renderer; the same in the renders of 2026-12-17):
+- a text input with a placeholder and no value,
+- in a row sized by its content,
+- collapses to a few points wide and clips the placeholder to its first letter.
+
+A field with a value sizes to its text.
 
 ## Done when
 
@@ -30,4 +35,6 @@ Found by the coordinator on 2026-12-18 in the entry Components, Text input (the 
 
 ## Result
 
-Landed as 87cd60f8: an empty text input is as wide as its placeholder. Main's run 50285756368 on that commit read by the coordinator: passed, both architectures and the macOS compile. The entry's Empty column looked at: whole placeholders in all five rows.
+Landed as 87cd60f8: an empty text input is as wide as its placeholder. Main's run 50285756368 on that commit read by the coordinator: passed, both architectures and the macOS compile.
+
+The entry's Empty column looked at: whole placeholders in all five rows.

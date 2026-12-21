@@ -10,7 +10,13 @@ updated: 2026-12-18T08:57Z
 
 ## Goal
 
-Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight kit workflow runs were in flight at once (three running, five queued, main's among them) beside two OS runs, about 130 jobs against the organization's limit of 60 at a time; the drag branch's run had its builds done at 12 minutes and then every test job queued for 15 minutes and more. A kit run is 16 jobs for about 15 minutes, so the limit carries about three runs at a time, and with eight agents pushing, a change waits 30 to 45 minutes for a verdict that takes 15. Seven of a run's 16 jobs are the x86_64 ones, which report without deciding the run (D79).
+Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC:
+- eight kit workflow runs were in flight at once (three running, five queued, main's among them) beside two OS runs, about 130 jobs against the organization's limit of 60 at a time;
+- the drag branch's run had its builds done at 12 minutes and then every test job queued for 15 minutes and more.
+
+A kit run is 16 jobs for about 15 minutes, so the limit carries about three runs at a time, and with eight agents pushing, a change waits 30 to 45 minutes for a verdict that takes 15.
+
+Seven of a run's 16 jobs are the x86_64 ones, which report without deciding the run (D79).
 
 ## Done when
 
@@ -46,4 +52,12 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 
 ## Result
 
-On main (b14f2b6f, and c8580417 for the x86_64 test jobs on main). A branch run is 7 jobs (proven on kit/t166, run 50252013181, and every branch run since), a run on main 12 (proven on run 50258584269). Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Follow-ups: shard 1 is as long as the conformance job, so new parts go in shard 2; the x86_64 timing failure above to watch.
+On main (b14f2b6f, and c8580417 for the x86_64 test jobs on main).
+
+A branch run is 7 jobs (proven on kit/t166, run 50252013181, and every branch run since), a run on main 12 (proven on run 50258584269).
+
+Main's run 50258584269 on c8580417 passed:
+- arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs);
+- one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
+
+Follow-ups: shard 1 is as long as the conformance job, so new parts go in shard 2; the x86_64 timing failure above to watch.

@@ -10,9 +10,15 @@ updated: 2026-12-19T03:20Z
 
 ## Goal
 
-Brick 3 of the desktop part's plan (specs/kit-plan.md): our own compositor, in its smallest variant, running as the one compositor unit of a signed-in user's session on our image (specs/34-session.md), in place of the example compositor the image carries today. The plan is section 4 of kit/docs/on-our-image.md; the earlier proof is spec 02 section 10.1 (branches spike/compositor and spike/compositor-gpu). Everything of the desktop environment that is not an app's window will live in it or beside it, and the pointer path (T106), the action that always returns to the desktop (T107) and window frames (T120) are built on it.
+Brick 3 of the desktop part's plan (specs/kit-plan.md): our own compositor, in its smallest variant, running as the one compositor unit of a signed-in user's session on our image (specs/34-session.md), in place of the example compositor the image carries today.
 
-This first stage is the smallest thing worth having: one output, the seat from logind, one window of ours with input, started and stopped by the session's own tool, on the dev image in a VM. Not in this stage: a background scene, layer-shell panels, effects, several outputs, hot-plug, Xwayland, real hardware, the image element (a later stage, with the base system's coordinator).
+The plan is section 4 of kit/docs/on-our-image.md; the earlier proof is spec 02 section 10.1 (branches spike/compositor and spike/compositor-gpu).
+
+Everything of the desktop environment that is not an app's window will live in it or beside it, and the pointer path (T106), the action that always returns to the desktop (T107) and window frames (T120) are built on it.
+
+This first stage is the smallest thing worth having: one output, the seat from logind, one window of ours with input, started and stopped by the session's own tool, on the dev image in a VM.
+
+Not in this stage: a background scene, layer-shell panels, effects, several outputs, hot-plug, Xwayland, real hardware, the image element (a later stage, with the base system's coordinator).
 
 ## Done when
 
@@ -44,4 +50,14 @@ This first stage is the smallest thing worth having: one output, the seat from l
 
 ## Result
 
-Our own compositor's first stage is on main (9e975c82) in desktop/compositor/, checked by the workflow 'desktop' (run 50436689660 on main green). On the dev image in a VM it runs as the session's compositor unit, started by rouge-session through a drop-in, with the canvas as its window (keyboard, pointer, scroll, moving, a popup); a stop leaves the unit inactive with status 0, a kill is followed by a restart in 1.3 s, and it leaves when logind removes its session. pixman is its own choice on a software device (199 ms to ready, 51 MB with the canvas, no frame when idle). Results in spec 02 section 10.13; the points the session contract leaves open went to the base system's coordinator (their T237). Next stages are new tasks: an outside review, the element in the image, a background drawn by a kit app, the hand-over from the start-up picture.
+Our own compositor's first stage is on main (9e975c82) in desktop/compositor/, checked by the workflow 'desktop' (run 50436689660 on main green).
+
+On the dev image in a VM it runs as the session's compositor unit, started by rouge-session through a drop-in, with the canvas as its window (keyboard, pointer, scroll, moving, a popup);
+
+a stop leaves the unit inactive with status 0, a kill is followed by a restart in 1.3 s, and it leaves when logind removes its session.
+
+pixman is its own choice on a software device (199 ms to ready, 51 MB with the canvas, no frame when idle).
+
+Results in spec 02 section 10.13; the points the session contract leaves open went to the base system's coordinator (their T237).
+
+Next stages are new tasks: an outside review, the element in the image, a background drawn by a kit app, the hand-over from the start-up picture.

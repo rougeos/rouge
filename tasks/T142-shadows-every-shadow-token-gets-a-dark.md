@@ -11,7 +11,9 @@ parent: T127
 
 ## Goal
 
-The owner, 2026-12-18: "For the request I had to strengthen the window shadow in dark mode, we might need to strengthen the base token we use, since that shadow is just pretty much invisible in dark mode. Actually: all the shadow tokens need adjusting in dark mode." So the fix is at the tokens, for every elevation (controls, popovers and menus, tooltips, dialogs and sheets, windows), not in the window alone: on a dark ground a shadow of the light appearance's strength does not show, so each token gets a dark value of its own.
+The owner, 2026-12-18: "For the request I had to strengthen the window shadow in dark mode, we might need to strengthen the base token we use, since that shadow is just pretty much invisible in dark mode. Actually: all the shadow tokens need adjusting in dark mode."
+
+So the fix is at the tokens, for every elevation (controls, popovers and menus, tooltips, dialogs and sheets, windows), not in the window alone: on a dark ground a shadow of the light appearance's strength does not show, so each token gets a dark value of its own.
 
 ## Done when
 
@@ -40,4 +42,12 @@ The owner, 2026-12-18: "For the request I had to strengthen the window shadow in
 
 ## Result
 
-On main as 77fef2d4; main's run 50237207287 on that commit passed. Every shadow token has light and dark layers; the window's dark shadow comes from its token; the entry 'Shadows: every elevation, before and after' rendered with the Mac's renderer and looked at by the coordinator (a dark popup menu over an image keeps its outline). Gradients found drawn about 45 degrees off on the way: T151.
+On main as 77fef2d4; main's run 50237207287 on that commit passed.
+
+Every shadow token has light and dark layers;
+
+the window's dark shadow comes from its token;
+
+the entry 'Shadows: every elevation, before and after' rendered with the Mac's renderer and looked at by the coordinator (a dark popup menu over an image keeps its outline).
+
+Gradients found drawn about 45 degrees off on the way: T151.

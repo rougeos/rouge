@@ -31,4 +31,10 @@ The owner: "don't have a focus ring on the whole sidebar, only on a row. Also: f
 
 ## Result
 
-On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). The Sidebar entry was looked at on the Mac; a ring from the keyboard is drawn on the row, none around the list.
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log).
+
+Checked by the coordinator on Linux on the combined tree:
+- components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches;
+- conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067).
+
+The Sidebar entry was looked at on the Mac; a ring from the keyboard is drawn on the row, none around the list.

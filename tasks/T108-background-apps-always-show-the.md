@@ -10,7 +10,17 @@ updated: 2026-12-18T02:43Z
 
 ## Goal
 
-D85 (owner, 2026-12-17): "Apps cannot run fully in the background without some indicator to the user. That will most likely be a status bar icon at the very least. A user can never be surprised of 'oh there were 10 apps starting at login and running in the background'." First a design put to the owner (Q200): what counts as running in the background (an app with no window, an app's helper, something started at login, an agent), what the indicator is and where it sits in the menu bar (D80), what the user can do from it (see what it is, stop it, stop it starting at login), and how the system knows (apps run in containers, so the app model in spec 03 can tell which processes belong to which app). The app model is the OS coordinator's: the design is agreed with it. For when the shell is built (D66); the design can come earlier.
+D85 (owner, 2026-12-17): "Apps cannot run fully in the background without some indicator to the user. That will most likely be a status bar icon at the very least. A user can never be surprised of 'oh there were 10 apps starting at login and running in the background'."
+
+First a design put to the owner (Q200):
+- what counts as running in the background (an app with no window, an app's helper, something started at login, an agent),
+- what the indicator is and where it sits in the menu bar (D80),
+- what the user can do from it (see what it is, stop it, stop it starting at login),
+- and how the system knows (apps run in containers, so the app model in spec 03 can tell which processes belong to which app).
+
+The app model is the OS coordinator's: the design is agreed with it.
+
+For when the shell is built (D66); the design can come earlier.
 
 ## Done when
 

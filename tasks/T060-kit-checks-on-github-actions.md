@@ -10,7 +10,13 @@ updated: 2026-12-17T07:36Z
 
 ## Goal
 
-The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions on standard runners, "so that we're never blocked on them"; "there are ways to free up A LOT of space on github runners. Look at our Davinci Resolve flatpak for inspiration." A workflow that runs for every kit work branch and for main: build, unit tests, behaviour on drawn frames, pictures, conformance, in parallel jobs, with the results and pictures as artifacts and a summary an agent can read with gh. Measured cause of the move: one compile of the renderer's main crate takes about 14 GB.
+The owner (2026-12-16, D79):
+- the framework's full checks run on GitHub Actions on standard runners, "so that we're never blocked on them";
+- "there are ways to free up A LOT of space on github runners. Look at our Davinci Resolve flatpak for inspiration."
+
+A workflow that runs for every kit work branch and for main: build, unit tests, behaviour on drawn frames, pictures, conformance, in parallel jobs, with the results and pictures as artifacts and a summary an agent can read with gh.
+
+Measured cause of the move: one compile of the renderer's main crate takes about 14 GB.
 
 ## Done when
 
@@ -45,4 +51,14 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 
 ## Result
 
-On main since 2026-12-17: .github/workflows/kit.yml, kit/tests/ci/, kit/tests/tools/ci, kit/docs/ci.md; AGENTS.md and spec 13 say how agents use it. Checked by the coordinator: read the workflow and scripts; two runs on today's main as branch kit/ci-on-main (49995057481, 49999111291). Second run: build, unit, pictures and conformance pass on both architectures (conformance 186 PASS; canvas.switch median 0.83 and 1.09 frames); behaviour fails on both on list glide cases that sometimes do not start (T071, a fault in the product or its check, on main since T066, not in the workflow). The first run found a picture check that now and then never exited; fixed. Warm run about 15 minutes; cold build about 12.
+On main since 2026-12-17: .github/workflows/kit.yml, kit/tests/ci/, kit/tests/tools/ci, kit/docs/ci.md; AGENTS.md and spec 13 say how agents use it.
+
+Checked by the coordinator: read the workflow and scripts; two runs on today's main as branch kit/ci-on-main (49995057481, 49999111291).
+
+Second run:
+- build, unit, pictures and conformance pass on both architectures (conformance 186 PASS; canvas.switch median 0.83 and 1.09 frames);
+- behaviour fails on both on list glide cases that sometimes do not start (T071, a fault in the product or its check, on main since T066, not in the workflow).
+
+The first run found a picture check that now and then never exited; fixed.
+
+Warm run about 15 minutes; cold build about 12.

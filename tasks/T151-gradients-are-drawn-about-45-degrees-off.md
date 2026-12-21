@@ -10,7 +10,11 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees off. bg-linear-to-b runs from the top end corner to the bottom start corner, bg-linear-to-br runs straight down, bg-linear-to-r leans. The style compiler hands over the right angle (180 for to-b), and no conformance case covers gradients, which is how it went unseen. Probe pictures are under build/t142/grad/ in the main checkout.
+Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees off. bg-linear-to-b runs from the top end corner to the bottom start corner, bg-linear-to-br runs straight down, bg-linear-to-r leans.
+
+The style compiler hands over the right angle (180 for to-b), and no conformance case covers gradients, which is how it went unseen.
+
+Probe pictures are under build/t142/grad/ in the main checkout.
 
 ## Done when
 
@@ -40,4 +44,6 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 
 ## Result
 
-Landed with T168 (a451ef62): the gradient corner fix is in the pin. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed with T168 (a451ef62): the gradient corner fix is in the pin.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

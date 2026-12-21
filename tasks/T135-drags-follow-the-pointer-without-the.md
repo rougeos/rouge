@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:54Z
+updated: 2026-12-21T04:03Z
 parent: T115
 ---
 
@@ -13,7 +13,11 @@ parent: T115
 
 The owner, 2026-12-18, on the desktop example in the canvas: "There's a fairly big delay when dragging a window (inside the fake desktop) on mac. Any way we can improve that?"
 
-What is known: a drag's position goes pointer event, worker thread, the app's handler, a React commit, back to the interface thread, the next frame; on Linux with the CPU painter that is 2.3 frames behind the pointer with plain chrome and far more with the translucent material (T115). The app's own part is small on the owner's Mac (read from the live canvas: 0.8 ms a commit, 0.1 ms for the bridge), so the delay is the trip and the frame.
+What is known:
+- a drag's position goes pointer event, worker thread, the app's handler, a React commit, back to the interface thread, the next frame;
+- on Linux with the CPU painter that is 2.3 frames behind the pointer with plain chrome and far more with the translucent material (T115).
+
+The app's own part is small on the owner's Mac (read from the live canvas: 0.8 ms a commit, 0.1 ms for the bridge), so the delay is the trip and the frame.
 
 Three steps:
 - (1) the delay from a pointer move to the frame that shows it becomes a number any running app records and the inspect interface reads, so that it can be read from the owner's own canvas after they drag, with no synthetic input;
@@ -22,15 +26,65 @@ Three steps:
 
 ## Choice
 
-Your question: how does an app say how a thing may be dragged, if the interface thread moves it before the app answers? A set of declared constraints enforced on that thread (as Floating UI does for placement), or app code running on that thread (worklets in JS, native code in Rust)? What I think: both, in that order.
+Your question: how does an app say how a thing may be dragged, if the interface thread moves it before the app answers?
 
-What exists today. The opt-in drag that follows the pointer already takes declared constraints, enforced on the interface thread: which part is the handle, the axes, a rectangle or an element it must stay within, a step, a list of stops it snaps to, and a number it drives (a slider's value, a column's width) that other elements can be bound to in the same frame. The slider uses it. The app still gets every move and has the last word: the element always ends where the app puts it. So when the declared constraints and the app's own rule agree, nothing is seen; when they differ, the element corrects itself one trip later.
+A set of declared constraints enforced on that thread (as Floating UI does for placement), or app code running on that thread (worklets in JS, native code in Rust)? What I think: both, in that order.
 
-Declared constraints first. They cover what we have and what the first apps need: window chrome, slider, split view, column resize, a sheet that snaps to heights, a reorder along one axis. They cost nothing per frame, cannot make a frame late, and read the same in TSX and in Rust. Where a case is missing I would add a named constraint (for example: stay within a parent while leaving a margin, resist past an edge with the scroll's own stretch, snap to the nearest of other elements' edges) before reaching for code.
+What exists today.
 
-Code on the interface thread as the escape hatch, in Rust first. In Rust it is natural: a function the component hands over, called on that thread with the pointer's position, returning where the element goes. It arrives with the Rust interface, which you have just put later. In JS it is a much bigger thing: a second JavaScript engine instance on the interface thread, a build step that lifts the marked function and what it captures out of the component, rules for what such a function may touch, and, the real cost, a garbage collector that can pause the one thread whose whole purpose is never to be late. I would not build JS worklets until a real case has shown that declared constraints cannot express it and that it cannot wait for Rust.
+The opt-in drag that follows the pointer already takes declared constraints, enforced on the interface thread:
 
-So the proposal: say yes to the opt-in follow with declared constraints for our components now; write down, in the drag's document, the escape hatch as designed-for (a constraint can later be a Rust function with the same inputs and outputs as the declared ones, so nothing in the protocol has to change shape); no JS worklets for now.
+which part is the handle,
+
+the axes,
+
+a rectangle or an element it must stay within,
+
+a step,
+
+a list of stops it snaps to,
+
+and a number it drives (a slider's value, a column's width) that other elements can be bound to in the same frame.
+
+The slider uses it. The app still gets every move and has the last word: the element always ends where the app puts it.
+
+So when the declared constraints and the app's own rule agree, nothing is seen; when they differ, the element corrects itself one trip later.
+
+Declared constraints first. They cover what we have and what the first apps need: window chrome, slider, split view, column resize, a sheet that snaps to heights, a reorder along one axis.
+
+They cost nothing per frame, cannot make a frame late, and read the same in TSX and in Rust.
+
+Where a case is missing I would add a named constraint (for example: stay within a parent while leaving a margin, resist past an edge with the scroll's own stretch, snap to the nearest of other elements' edges) before reaching for code.
+
+Code on the interface thread as the escape hatch, in Rust first.
+
+In Rust it is natural: a function the component hands over, called on that thread with the pointer's position, returning where the element goes.
+
+It arrives with the Rust interface, which you have just put later.
+
+In JS it is a much bigger thing:
+
+a second JavaScript engine instance on the interface thread,
+
+a build step that lifts the marked function and what it captures out of the component,
+
+rules for what such a function may touch,
+
+and,
+
+the real cost,
+
+a garbage collector that can pause the one thread whose whole purpose is never to be late.
+
+I would not build JS worklets until a real case has shown that declared constraints cannot express it and that it cannot wait for Rust.
+
+So the proposal:
+
+say yes to the opt-in follow with declared constraints for our components now;
+
+write down, in the drag's document, the escape hatch as designed-for (a constraint can later be a Rust function with the same inputs and outputs as the declared ones, so nothing in the protocol has to change shape);
+
+no JS worklets for now.
 
 1. As proposed: declared constraints now, our components opt in; Rust code on the interface thread later as the escape hatch; no JS worklets for now
 2. Declared constraints now, and design JS worklets now too (a proposal with costs first)
@@ -91,3 +145,5 @@ Lean: 1
 - 2026-12-21T03:52Z answered: option 2 (Declared constraints now, and design JS worklets now too (a proposal with costs first)); Let's take some inspiration from FloatingUI for the API. And yeah, let's look at the feasibility for worklets.
 - 2026-12-21T03:53Z Constraints API and interface-thread code: two proposals for the owner (Floating UI-inspired declared constraints; feasibility and costs of code on the interface thread) and a draft decision record, on kit/t135-constraints. Started.
 - 2026-12-21T03:54Z Owner, 2026-12-21: option 2, 'Declared constraints now, and design JS worklets now too (a proposal with costs first)'; 'Let's take some inspiration from FloatingUI for the API. And yeah, let's look at the feasibility for worklets.' An agent writes both proposals (the constraints API; code on the interface thread: feasibility and costs) and drafts the record; nothing is built before the owner's choice.
+- 2026-12-21T03:57Z Spike started on the remote build machine (run 20261221-035727-8d74, branch kit/t135-constraints, throwaway files under kit/tests/spikes/, to be removed from the branch's head): JavaScript functions called from native code on Node's main thread, as the drawing loop holds it, while a worker stands in for a busy app; per-call cost and the worst pause over a minute at 120 frames a second.
+- 2026-12-21T04:03Z Spike, first part (remote run 20261221-035727-8d74, Linux arm64 container, Node 26.15, a busy worker standing in for the app): a small JavaScript function called from native code on Node's main thread while that thread is held inside a native call, as the drawing loop holds it. One call, Node-API round trip included: 0.1 to 0.3 us median. Over a minute at 120 frames a second, 4 calls a frame: a clamp returning an array, worst 40 us; writing into shared memory, worst 0.98 ms (one call); snap to 200 guides, worst 1.46 ms (one call); a careless function making 2,000 objects a call, worst 2.7 ms, 593 minor collections of the main isolate a minute, longest 2.66 ms. Node's vm timeout as the budget costs 50 us a call median, 8.7 ms worst: not usable per call. A function that never returns under a 5 ms vm timeout is stopped after 7.1 ms median, 17 ms worst. A second part is running: a control with no call (the machine's own pauses) and a budget kept by V8's own TerminateExecution from a watchdog thread.

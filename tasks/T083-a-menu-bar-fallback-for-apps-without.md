@@ -10,7 +10,20 @@ updated: 2026-12-17T21:45Z
 
 ## Goal
 
-For the future vision, not for now; a proposal of the owner's, not a decision. The owner, 2026-12-17: "We might also want to create a fallback system for apps that don't support system level menus (like on macOS). Maybe something declared in the flatpak that defines the menu and for each item maps it to a keyboard shortcut. On such apps, the OS would send the shortcut on click." This is point (e) of Q149 (apps that export no menu), now with a proposed answer; its open points are Q161: where the declaration lives when the app's vendor will not write one (in the Flatpak, or in a file the project ships for that app), how the compositor delivers the shortcut to the app's window, what to do with items that have no shortcut, and with state the OS cannot know (ticked, greyed-out and changing items). The ChatGPT and Claude apps (D164) are the first candidates. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
+For the future vision, not for now; a proposal of the owner's, not a decision.
+
+The owner, 2026-12-17: "We might also want to create a fallback system for apps that don't support system level menus (like on macOS).
+
+Maybe something declared in the flatpak that defines the menu and for each item maps it to a keyboard shortcut. On such apps, the OS would send the shortcut on click."
+
+This is point (e) of Q149 (apps that export no menu), now with a proposed answer; its open points are Q161:
+- where the declaration lives when the app's vendor will not write one (in the Flatpak, or in a file the project ships for that app),
+- how the compositor delivers the shortcut to the app's window,
+- what to do with items that have no shortcut, and with state the OS cannot know (ticked, greyed-out and changing items).
+
+The ChatGPT and Claude apps (D164) are the first candidates.
+
+Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 
 ## Done when
 

@@ -10,7 +10,11 @@ updated: 2026-12-18T12:45Z
 
 ## Goal
 
-Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job on canvas.switch: switching to the code example entry SmallApp took 6.49 frames in round 1 (76 switches, median 1.9 frames), on a runner with 3.9 of 4 cores free. The same check has failed on x86_64 since the morning on another code example entry (LongLists: worst 6.2 and 6.5 frames, runs 50258584269 and 50265376461), where it does not fail the run. Each branch's own run passed it on arm64, so it is at the edge, and main goes red when it falls on the wrong side. The code example entries are the slow ones: each draws two long colored listings.
+Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job on canvas.switch: switching to the code example entry SmallApp took 6.49 frames in round 1 (76 switches, median 1.9 frames), on a runner with 3.9 of 4 cores free.
+
+The same check has failed on x86_64 since the morning on another code example entry (LongLists: worst 6.2 and 6.5 frames, runs 50258584269 and 50265376461), where it does not fail the run.
+
+Each branch's own run passed it on arm64, so it is at the edge, and main goes red when it falls on the wrong side. The code example entries are the slow ones: each draws two long colored listings.
 
 ## Done when
 
@@ -34,4 +38,6 @@ Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job o
 
 ## Result
 
-Landed as 61820d9a: a page of code is a paragraph a line (304 elements instead of 1258 for the smallest example), so the first switch to a code example is no longer late; the limit is unchanged. Main's run 50292653961 on that commit read by the coordinator: all 12 jobs green on both architectures and the macOS compile, the switch check included.
+Landed as 61820d9a: a page of code is a paragraph a line (304 elements instead of 1258 for the smallest example), so the first switch to a code example is no longer late; the limit is unchanged.
+
+Main's run 50292653961 on that commit read by the coordinator: all 12 jobs green on both architectures and the macOS compile, the switch check included.

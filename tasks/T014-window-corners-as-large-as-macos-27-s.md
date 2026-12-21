@@ -10,7 +10,9 @@ updated: 2026-12-17T02:27Z
 
 ## Goal
 
-The owner: "I'm going to want bigger rounded corners on the window itself to match macOS 27. With curvature continuity of course." Measured in the test VM and set as one token that everything in a window's corner follows.
+The owner: "I'm going to want bigger rounded corners on the window itself to match macOS 27. With curvature continuity of course."
+
+Measured in the test VM and set as one token that everything in a window's corner follows.
 
 ## Done when
 
@@ -31,4 +33,8 @@ The owner: "I'm going to want bigger rounded corners on the window itself to mat
 
 ## Result
 
-Window corners at macOS 27's radius (16 pt on macOS, matched by our continuous corner at 18), the window controls on the corner's diagonal, a compare entry beside today's 12. Checked by the coordinator on Linux (build, type check, all pictures with the corner check at both scales, 248 behaviour checks) and on main; the owner's open canvas hot-reloaded it and its own picture of Files was looked at.
+Window corners at macOS 27's radius (16 pt on macOS, matched by our continuous corner at 18), the window controls on the corner's diagonal, a compare entry beside today's 12.
+
+Checked by the coordinator on Linux (build, type check, all pictures with the corner check at both scales, 248 behaviour checks) and on main;
+
+the owner's open canvas hot-reloaded it and its own picture of Files was looked at.

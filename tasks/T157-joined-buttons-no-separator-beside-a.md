@@ -44,4 +44,12 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 
 ## Result
 
-On main (5e1b0be2). No separator beside a pressed or an on member of joined buttons, with no gap. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark, every state at both sizes. Not shown in a right-to-left layout: the framework does not mirror layouts yet (Q86); the classes are start/end, so it follows when it does.
+On main (5e1b0be2). No separator beside a pressed or an on member of joined buttons, with no gap.
+
+Main's run 50258584269 on c8580417 passed:
+- arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs);
+- one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
+
+Looked at on the Mac's GPU renderer in dark, every state at both sizes.
+
+Not shown in a right-to-left layout: the framework does not mirror layouts yet (Q86); the classes are start/end, so it follows when it does.

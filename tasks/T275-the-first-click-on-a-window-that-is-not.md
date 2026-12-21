@@ -10,12 +10,18 @@ updated: 2026-12-21T03:52Z
 
 ## Goal
 
-Owner, 2026-12-21: 'One thing to explore: whether windows that are unfocused accept the first click right away, or is the first click only to focus, and doesn't actually perform an action. I have a feeling macOS is a little all over the place for this. Can you have an agent do some research of different systems/OSes/Apps, and then present me with a choice?'
+Owner, 2026-12-21: 'One thing to explore: whether windows that are unfocused accept the first click right away, or is the first click only to focus, and doesn't actually perform an action.
+
+I have a feeling macOS is a little all over the place for this. Can you have an agent do some research of different systems/OSes/Apps, and then present me with a choice?'
 
 ## Choice
 
 When you click in a window that is not the active one, should that click also act?
-Today every click acts, as on Windows and GNOME. Classic Mac OS never acted. macOS leaves it to each control, which is why its apps disagree (your feeling is right: Safari's toolbar acts and its page does not; Mail's Reply acts and Delete does not; the Finder's toolbar does not act but its icons select).
+
+Today every click acts, as on Windows and GNOME.
+
+Classic Mac OS never acted. macOS leaves it to each control, which is why its apps disagree (your feeling is right: Safari's toolbar acts and its page does not; Mail's Reply acts and Delete does not; the Finder's toolbar does not act but its icons select).
+
 The research and the options in full: desktop/compositor/docs/proposals/first-click.md on main.
 
 Recommended with any option, unless you say otherwise in a note:

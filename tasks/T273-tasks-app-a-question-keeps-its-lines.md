@@ -10,7 +10,9 @@ updated: 2026-12-21T02:30Z
 
 ## Goal
 
-Owner, 2026-12-21: 'In the task app: can we make it so that the text under "your choice" respected the new lines from the source task file? Here it's rendered as just one big blob.' Found: the app joined the question's lines with spaces, and the tool that writes a question folded it to one line first, so no task file had lines to respect.
+Owner, 2026-12-21: 'In the task app: can we make it so that the text under "your choice" respected the new lines from the source task file? Here it's rendered as just one big blob.'
+
+Found: the app joined the question's lines with spaces, and the tool that writes a question folded it to one line first, so no task file had lines to respect.
 
 ## Done when
 
@@ -30,4 +32,8 @@ Owner, 2026-12-21: 'In the task app: can we make it so that the text under "your
 
 ## Result
 
-A question keeps its lines: tools/task ask keeps the lines and paragraphs of a question and can write an unanswered one again (--reword); the Tasks app shows each line and paragraph break. The 22 questions waiting on the owner were written again in lines with the same words and options. Run 50712297701 green; on main as a3fc9243; seen in the owner's running app from its tree.
+A question keeps its lines: tools/task ask keeps the lines and paragraphs of a question and can write an unanswered one again (--reword); the Tasks app shows each line and paragraph break.
+
+The 22 questions waiting on the owner were written again in lines with the same words and options.
+
+Run 50712297701 green; on main as a3fc9243; seen in the owner's running app from its tree.

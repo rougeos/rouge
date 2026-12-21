@@ -10,7 +10,17 @@ updated: 2026-12-18T07:32Z
 
 ## Goal
 
-The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header should be in a material that appears the same color as the background when nothing is under, but it blurs what's under when something is under. So it appears completely white when there's nothing under, but as you scroll, you see a little bit the shapes, or it appears completely black when there's nothing under, and you see the shapes as you scroll. This is like [the reference app]. Also, the name of the person should be at the left side and center aligned. vertically." And: "For the Tasks app, I don't want the first item in the sidebar to be aligned with the top of the panels, I want to be aligned with the first item in the panels. Also, let's try to have the list and the details be two different panels instead of one segmented panel." The reference app's bars that content scrolls under are the content surface's own color at 80% over a 12 px backdrop blur: our token frosted-1, which the design notes already assign to such bars.
+The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header should be in a material that appears the same color as the background when nothing is under, but it blurs what's under when something is under.
+
+So it appears completely white when there's nothing under, but as you scroll, you see a little bit the shapes, or it appears completely black when there's nothing under, and you see the shapes as you scroll.
+
+This is like [the reference app]. Also, the name of the person should be at the left side and center aligned. vertically."
+
+And: "For the Tasks app, I don't want the first item in the sidebar to be aligned with the top of the panels, I want to be aligned with the first item in the panels.
+
+Also, let's try to have the list and the details be two different panels instead of one segmented panel."
+
+The reference app's bars that content scrolls under are the content surface's own color at 80% over a 12 px backdrop blur: our token frosted-1, which the design notes already assign to such bars.
 
 ## Done when
 
@@ -38,4 +48,6 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 
 ## Result
 
-Landed; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Messages and the Tasks app rendered from main with the Mac's GPU renderer and looked at in dark: the header over the thread with the name at its start, the Tasks list and details as two panels, the sidebar's first row level with the panels' first rows.
+Landed; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator.
+
+Messages and the Tasks app rendered from main with the Mac's GPU renderer and looked at in dark: the header over the thread with the name at its start, the Tasks list and details as two panels, the sidebar's first row level with the panels' first rows.

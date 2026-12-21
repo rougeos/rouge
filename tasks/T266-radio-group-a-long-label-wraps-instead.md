@@ -10,7 +10,9 @@ updated: 2026-12-21T01:41Z
 
 ## Goal
 
-Owner, 2026-12-21: 'The tasks app is truncating the options radio buttons. When they're [long], I can't actually read them.' A radio's label that does not fit was cut with an ellipsis; an option has to be read to be chosen.
+Owner, 2026-12-21: 'The tasks app is truncating the options radio buttons. When they're [long], I can't actually read them.'
+
+A radio's label that does not fit was cut with an ellipsis; an option has to be read to be chosen.
 
 ## Done when
 

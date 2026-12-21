@@ -11,7 +11,14 @@ parent: T075
 
 ## Goal
 
-Measured under T075 (run 50163353157, hosted runners, accessibility off): React's development build is almost all of dev mode's cost on a first visit, 8 to 10 ms of about 30 on the toolbar screens, 7 to 8 of it in React's render; our own source positions cost 1 to 2 ms; the rest of dev mode nothing measurable. A switch makes the canvas load React's production build while keeping our source positions and hot updates (an edited entry is remounted, so its local state resets; the canvas's own state is kept). Off by default: the owner tries it and decides whether the canvas they review runs that way.
+Measured under T075 (run 50163353157, hosted runners, accessibility off):
+- React's development build is almost all of dev mode's cost on a first visit, 8 to 10 ms of about 30 on the toolbar screens, 7 to 8 of it in React's render;
+- our own source positions cost 1 to 2 ms;
+- the rest of dev mode nothing measurable.
+
+A switch makes the canvas load React's production build while keeping our source positions and hot updates (an edited entry is remounted, so its local state resets; the canvas's own state is kept).
+
+Off by default: the owner tries it and decides whether the canvas they review runs that way.
 
 ## Done when
 
@@ -32,4 +39,10 @@ Measured under T075 (run 50163353157, hosted runners, accessibility off): React'
 
 ## Result
 
-Not taken, by the owner's decision (D82, 2026-12-17): "we'll simply use the dev build when developing, and the prod build when making prod releases of our apps." The switch was built and measured (run 50171691619 green; first visits off screen on the Mac: the largest React list 55.6 to 16.6 ms, toolbar insets 30.3 to 15.5, the median of all 29 entries 10.0 to 7.6); it stays on branch kit/t087 and is not landed. Timings are judged on the production bundle.
+Not taken, by the owner's decision (D82, 2026-12-17): "we'll simply use the dev build when developing, and the prod build when making prod releases of our apps."
+
+The switch was built and measured (run 50171691619 green; first visits off screen on the Mac: the largest React list 55.6 to 16.6 ms, toolbar insets 30.3 to 15.5, the median of all 29 entries 10.0 to 7.6);
+
+it stays on branch kit/t087 and is not landed.
+
+Timings are judged on the production bundle.

@@ -10,7 +10,16 @@ updated: 2026-12-18T11:41Z
 
 ## Goal
 
-The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and position the traffic lights at the same location that we do in kit so that the alignment works for the task app." Today a kit app's window on macOS is an ordinary titled window: macOS's title bar sits above our content, so the Tasks app's own toolbar and sidebar start below it and nothing lines up with the lights. Wanted: on macOS the content fills the window under a transparent title bar with no title, macOS's own three lights stay (real ones, not drawn by us), and they sit where the Window component puts its lights, so that the Tasks app's header, sidebar and panels line up with them as in the canvas's pictures of it.
+The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and position the traffic lights at the same location that we do in kit so that the alignment works for the task app."
+
+Today a kit app's window on macOS is an ordinary titled window: macOS's title bar sits above our content, so the Tasks app's own toolbar and sidebar start below it and nothing lines up with the lights.
+
+Wanted:
+- on macOS the content fills the window under a transparent title bar with no title,
+- macOS's own three lights stay (real ones, not drawn by us),
+- and they sit where the Window component puts its lights,
+- so that the Tasks app's header,
+- sidebar and panels line up with them as in the canvas's pictures of it.
 
 ## Done when
 
@@ -44,4 +53,6 @@ The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and po
 
 ## Result
 
-Landed as 780eefca, recorded as D96: on macOS the Tasks app has no title bar, the system's buttons at the drawn lights' place. The canvas app keeps its title bar. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
+Landed as 780eefca, recorded as D96: on macOS the Tasks app has no title bar, the system's buttons at the drawn lights' place. The canvas app keeps its title bar.
+
+Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

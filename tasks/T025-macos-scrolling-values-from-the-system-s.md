@@ -11,7 +11,13 @@ parent: T019
 
 ## Goal
 
-The owner: "Feel free to do a clean room analysis of the native macOS scroll binaries if you need to pull magic values out of it" (and earlier: "The values themselves aren't copyrighted"). The owner's trackpad recording cannot show where a glide stops, and fitting curves to frames leaves the constants uncertain. One agent reads the system's scrolling code in the macOS test VM and writes down only values and formulas, in our own words, each checked against measured behavior; the scrolling agent implements from that document and never sees the system's code.
+The owner: "Feel free to do a clean room analysis of the native macOS scroll binaries if you need to pull magic values out of it" (and earlier: "The values themselves aren't copyrighted").
+
+The owner's trackpad recording cannot show where a glide stops, and fitting curves to frames leaves the constants uncertain.
+
+One agent reads the system's scrolling code in the macOS test VM and writes down only values and formulas, in our own words, each checked against measured behavior;
+
+the scrolling agent implements from that document and never sees the system's code.
 
 ## Done when
 
@@ -42,4 +48,6 @@ The owner: "Feel free to do a clean room analysis of the native macOS scroll bin
 
 ## Result
 
-kit/docs/macos-scrolling-values.md: the glide, the rubber band and the scroll bar's geometry from a clean-room reading, each checked against behavior. On main as 5343633. Not established: the mouse wheel, the scroll bar's fade timings.
+kit/docs/macos-scrolling-values.md: the glide, the rubber band and the scroll bar's geometry from a clean-room reading, each checked against behavior. On main as 5343633.
+
+Not established: the mouse wheel, the scroll bar's fade timings.
