@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T08:28Z
+updated: 2026-12-21T08:39Z
 ---
 
 ## Goal
@@ -353,3 +353,4 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Desktop run 50757751435 is in progress.
 - 2026-12-21T08:28Z Desktop run 50757751435 on 1bc3fe9e: success.
 - 2026-12-21T08:28Z The stuck state, minimize drawn disabled and the first place are on main as b260992b (run 50757751435 read by the coordinator; the last fix round's source read by the coordinator; two outside readings, answers under build/t120/reading-d202). The spinner's sheet from our painter lands next (T258, its branch built on this one).
+- 2026-12-21T08:39Z The spinner drawn by our painter is on main as 86c74d7d. The desktop workflow's set-up step was broken on main from 4a2c6d0a to ffc527d4 (a script called by a path that does not resolve from the job's working folder); fixed, the OS coordinator told.

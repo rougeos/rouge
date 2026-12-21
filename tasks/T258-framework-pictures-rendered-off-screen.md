@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T08:13Z
+updated: 2026-12-21T08:39Z
 ---
 
 ## Goal
@@ -209,3 +209,7 @@ Nothing of the renderer or of the protocol in what the app writes.
   - The run was started with ci painter: a push touching only desktop/compositor starts no kit run.
   - Reported to the coordinator. It lands after kit/t120-d202.
 - 2026-12-21T08:13Z Spinner: kit/t120-d202 moved to 1bc3fe9e (its last fix round; the protocol XML and kit are unchanged). Merged once as 72c6a148 and pushed; the painter run was started with ci painter.
+- 2026-12-21T08:38Z Spinner: run 50757973732 on 72c6a148 (with kit/t120-d202 at 1bc3fe9e, now on main as b260992b) passed on arm64, the compositor job and the macOS compile.
+  - Painter part: 38 passes; spinner-sheet and spinner-bound pass at scale 1 and 2.
+  - Sent to the coordinator for landing. Next for this agent: the display scale's control request (T292), when the coordinator brings it.
+- 2026-12-21T08:39Z The spinner's sheet (kind 8) is on main as 86c74d7d (kit run 50757973732 on 72c6a148 read by the coordinator: 9 of 9, the painter's 38 checks among them).
