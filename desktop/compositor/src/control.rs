@@ -44,6 +44,7 @@ use std::{
     cell::RefCell,
     io::{Read, Write},
     os::unix::{
+        ffi::OsStrExt,
         fs::MetadataExt,
         net::{UnixListener, UnixStream},
     },
@@ -151,6 +152,85 @@ impl Drop for ControlFile {
     }
 }
 
+/// The socket's file for the fatal signals' handler: its path and identity.
+/// And the process that made it: a child between its fork and its exec
+/// runs the handler too, and must not remove it.
+static FATAL_FILE: std::sync::OnceLock<(std::ffi::CString, u64, u64, libc::pid_t)> = std::sync::OnceLock::new();
+/// The handlers before ours, by signal number (Rust's own for SIGSEGV and
+/// SIGBUS: its report of a stack overflow).
+static FATAL_OLD: std::sync::OnceLock<Vec<(i32, libc::sigaction)>> = std::sync::OnceLock::new();
+const FATAL: [i32; 8] = [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT, libc::SIGQUIT, libc::SIGHUP, libc::SIGSYS];
+
+/// A death that skips `Drop` (a fault, an abort, a signal whose default is
+/// to end the process; SIGTERM and SIGINT end the loop and come back
+/// through `Drop`) still removes the socket's file, if it is still ours,
+/// and then dies of the same signal. SIGKILL cannot be caught: the next
+/// start takes the file over (`listen`), and the session's stop hook
+/// removes it.
+fn remove_on_fatal(file: &ControlFile) {
+    let Ok(c) = std::ffi::CString::new(file.path.as_os_str().as_bytes()) else { return };
+    // SAFETY: getpid cannot fail.
+    let pid = unsafe { libc::getpid() };
+    if FATAL_FILE.set((c, file.id.0, file.id.1, pid)).is_err() {
+        return;
+    }
+    let mut old = Vec::new();
+    for sig in FATAL {
+        // SAFETY: a plain sigaction query and install at start-up; the
+        // handler only calls async-signal-safe functions.
+        unsafe {
+            let mut prev: libc::sigaction = std::mem::zeroed();
+            if libc::sigaction(sig, std::ptr::null(), &mut prev) != 0 || prev.sa_sigaction == libc::SIG_IGN {
+                continue;
+            }
+            old.push((sig, prev));
+        }
+    }
+    let _ = FATAL_OLD.set(old);
+    for (sig, _) in FATAL_OLD.get().into_iter().flatten() {
+        // SAFETY: as above.
+        unsafe {
+            let mut act: libc::sigaction = std::mem::zeroed();
+            act.sa_sigaction = on_fatal as *const () as libc::sighandler_t;
+            act.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK | libc::SA_NODEFER;
+            libc::sigemptyset(&mut act.sa_mask);
+            libc::sigaction(*sig, &act, std::ptr::null_mut());
+        }
+    }
+}
+
+extern "C" fn on_fatal(sig: i32, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
+    // SAFETY: getpid, lstat, unlink, sigaction and raise are async-signal-safe; the
+    // statics were set before the handler was installed and are only read.
+    unsafe {
+        if let Some((path, dev, ino, pid)) = FATAL_FILE.get()
+            && libc::getpid() == *pid
+        {
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::lstat(path.as_ptr(), &mut st) == 0 && (st.st_dev as u64, st.st_ino as u64) == (*dev, *ino) {
+                libc::unlink(path.as_ptr());
+            }
+        }
+        // A fault raised by the processor (si_code above zero) goes back to
+        // the handler before ours, which the faulting instruction meets
+        // again on return; a signal sent by someone gets the default action
+        // at once.
+        let prev = FATAL_OLD.get().and_then(|o| o.iter().find(|(s, _)| *s == sig)).map(|(_, a)| *a);
+        let from_fault = !info.is_null() && (*info).si_code > 0 && matches!(sig, libc::SIGSEGV | libc::SIGBUS | libc::SIGILL | libc::SIGFPE);
+        match prev {
+            Some(prev) if from_fault => {
+                libc::sigaction(sig, &prev, std::ptr::null_mut());
+            }
+            _ => {
+                let mut dfl: libc::sigaction = std::mem::zeroed();
+                dfl.sa_sigaction = libc::SIG_DFL;
+                libc::sigaction(sig, &dfl, std::ptr::null_mut());
+                libc::raise(sig);
+            }
+        }
+    }
+}
+
 /// Listen at `path`, which must be inside `runtime` (the user's own 0700
 /// folder). The socket is made with mode 0600 from the start (umask 0177),
 /// so it is never open to others and never changed after.
@@ -181,6 +261,7 @@ pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -
     let listener = bound?;
     let m = std::fs::symlink_metadata(&path)?;
     let file = ControlFile { path, id: (m.dev(), m.ino()) };
+    remove_on_fatal(&file);
     listener.set_nonblocking(true)?;
     let token: Rc<RefCell<Option<RegistrationToken>>> = Rc::default();
     let token2 = token.clone();

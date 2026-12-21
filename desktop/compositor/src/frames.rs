@@ -264,7 +264,11 @@ impl Comp {
         }
 
         // The spinner: 32 points centered on the content, clipped to it.
-        if content.size.w < SPINNER_MIN || content.size.h < SPINNER_MIN {
+        // On a rounded window it is drawn only whole: centered on a content
+        // of at least its size, its disc is inside the rounded body; cut by
+        // a smaller one, it would reach into the cut corners (F8).
+        let min = if frame.body.is_empty() { SPINNER_MIN } else { SPINNER_SIDE };
+        if content.size.w < min || content.size.h < min {
             return false;
         }
         let at = Rectangle::<i32, Logical>::new(
@@ -561,8 +565,14 @@ fn corner_copies(
                 let o = ((y * n + x) * 4) as usize;
                 for c in 0..4 {
                     let v = if opaque && c == 3 { 255 } else { src[o + c] as u32 };
-                    // The color channels under black at STUCK_DIM: 65%.
-                    let v = if dim && c < 3 { v * 65 / 100 } else { v };
+                    // Under the black layer at STUCK_DIM, as over the body
+                    // (premultiplied "over"): the colors at 65%, the
+                    // opacity at 65% plus the layer's 35% (Astra 8).
+                    let v = match (dim, c) {
+                        (false, _) => v,
+                        (true, 3) => (v * 65 + 255 * 35 + 50) / 100,
+                        (true, _) => v * 65 / 100,
+                    };
                     px[o + c] = ((v * m + 127) / 255) as u8;
                 }
             }

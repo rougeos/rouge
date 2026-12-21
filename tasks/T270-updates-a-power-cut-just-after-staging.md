@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T07:11Z
+updated: 2026-12-21T09:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -240,3 +240,11 @@ Lean: 1
   - one result against my request: a check of the partition that hangs stops the start on main today, cleaner or not, because two of systemd's own units read the partition before sysinit.target. Not this task's: a task of its own, queued
   - the two folder names' directory entries were in the same sector of loader/ at all four moments looked at (after an install, three updates and a rollback), so the exchange was one sector write each time; not ruled out for a fuller loader/, not measured on a disk made by the install command
   - I read the round's diff when the run is green, then merge
+- 2026-12-21T08:34Z Run 50748802913 on 8cd45177: failure, 82 min. Part P passed on x86_64: P-a, P-b, P-c and P-clean, with the new check that boot.mount begins after local-fs.target. Integrity, F and MS passed. Part I failed.
+  - Cause: my ordering-cycle hook (7c5f3813) was installed when integrity.py was imported. updates.py part I imports integrity for helpers, so every install test failed with AttributeError ('NoneType' object has no attribute 'out'). I2 and I3 failed after it: no installed disk.
+  - Fixed in 4cc1ea05: the hook is installed by integrity's main only. Checked locally that importing integrity no longer replaces vmtest's login (before the fix it did).
+  - Run 50761201774 started about 08:38Z; waiting until 10:10Z.
+- 2026-12-21T09:23Z Run 50761201774 on 4cc1ea05: updates all green on x86_64 (F, I, MS, P; I1-I3 now pass). Integrity: 6 of 7 jobs green.
+  - The memory job failed on D3's timing bound: the machine area took 2.02 s and 2.12 s at disk X's starts, against a bound of 2 s. The other three starts took 0.55-0.99 s.
+  - Nothing of T270 touches the machine area, and the same job passed in run 50748802913 an hour earlier. I read it as runner load.
+  - Started a re-run of the failed jobs (attempt 2). Waiting until about 10:15Z.
