@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:46Z
+updated: 2026-12-21T13:21Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -398,3 +398,7 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - Fixed in 68f7ed1b-era commit below: the variants one class a line, and the two live entries declared moving: true (as the lock screen's entry is).
   - main merged in (9932921a, the renderer's pin fa381538 from main, no conflict); type check clean; pushed, run 50803775608 started 12:46Z.
 - 2026-12-21T12:46Z Correction to the entry above: the fixes are dd379172 (not "68f7ed1b-era"); the branch head is 9932921a.
+- 2026-12-21T13:21Z Run 50803775608 (9932921a): the fixes held (the fade's variants pass; the two live entries are skipped as moving), and two more faults showed.
+  - conformance, first-frame: the every-state and 1280 pt entries drew the bar's item fading in on a switch to them; its place entered with a blur fade on mount. It now enters only when something starts playing after nothing was (as CrossFade's first layer is drawn at rest).
+  - unit-pictures: the picture checks measured the desktop's windows under the 1280 pt strip's clip, outside its 200 pt picture (it failed the same way in the first run, hidden behind the structure failure). The strip shows only the bar, so its desktop draws no windows: a previews-only hasWindows on Desktop, as hasDock. Rendered off-screen: the bar, the menus, the item and the status as before, the wallpaper under it.
+  - aa7042e2 pushed; run 50809748309 started 13:20Z.

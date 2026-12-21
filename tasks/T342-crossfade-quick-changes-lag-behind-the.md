@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:05Z
+updated: 2026-12-21T13:34Z
 ---
 
 ## Goal
@@ -46,3 +46,9 @@ The round's preview now lets the owner compare the three. This task takes the an
   - Seen, a renderer matter and not changed here: a layer taken away mid-entrance holds its opacity for two frames (40 to 70 ms) before it fades, the entrance's momentum carried into the exit. The hand-written fade in T313 went through the same path.
   - conformance failed on canvas.switch (the Panning entry, 6.28 frames on its first visit), the timing line that failed the same way in T283's runs; nothing here touches it.
   - Pushed e28b9895; a new run follows.
+- 2026-12-21T13:32Z Run 50807004783 on e28b9895: every arm64 job passed; the cross-fade part 20 PASS (quick: the latest drawn 152 ms after the first; flood: at most 2 drawn, every-frame: 3).
+  - Found in the same run: under a continuous flood (a change every 5 ms) at most one layer is ever above 5% opacity, so the box is near blank until the flood stops; held changes (wait) showed a readable layer every 250 ms. So wait has a use after all: a text that changes faster than its fade, without stop.
+  - Told the coordinator, with three options: accept it, keep a prop, or one rule that replaces the arriving content in place while it is young (never more than two layers, never blank). The owner's call; nothing built for it.
+  - f3cefde1 adds a measurement of how readable a stream is while it runs; its run is going.
+- 2026-12-21T13:34Z Measured (three changes 60 ms apart in a 250 ms fade): held, the latest content comes 269 ms after the first change and the change takes two fades; at once, 152 ms. Under a flood (a change every 5 ms) 'at once' is near blank until the flood stops, where 'held' showed a readable layer every 250 ms.
+  - Coordinator: neither is right alone. A third rule is built as a setting to compare, not as the default (a change while the arriving content is young replaces it in place; never more than two layers, never blank), and the three go to the owner as a design round.

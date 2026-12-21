@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T13:06Z
+updated: 2026-12-21T13:26Z
 ---
 
 ## Goal
@@ -172,3 +172,9 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Ready for the coordinator to land. The probe branches (kit/t042-probe-a to h) are deleted once it has landed.
 - 2026-12-21T13:06Z Part 1 landed on main as 4d2b81f3 (branch head ed0e5c41, run 50802153071 green; read by the coordinator): the table of what proves each patch with no pending row, two new behaviour checks (a frame's presentation confirmed on the CPU painter; a layer surface or nothing), the assistive tree against a stored one, the single-context variant in the conformance defaults, the steps of a gated rebase, the reading of upstream's week with its tripwires, and a proposed patch for a dead Wayland display.
   - The seven probe branches (never merged, used to prove checks by taking a patch off) are left in place: an unmerged branch is not deleted without the owner's word.
+- 2026-12-21T13:13Z port: the coordinator's rulings of the hour carried out.
+  - The lift's carry is ported, as ruled once T331 was on main: fork d3c6b3cc (7a0aeb0b) and 43560130 (d4eb1a3f), pushed on patched-2026-12-21. Nothing else on patched is missing: 3c837460..patched is c1e61dbb, 7a0aeb0b, d4eb1a3f, fa381538 and b928a1ff, all ported now.
+  - kit/t042-rebase merged main (a merge; Part 1 with it): 4f9c027e (patch-checks) and the merge of main after it. The port's pin, lock and caret text are kept; the behaviour shards take main's new parts (edge-fade, spelling, shell-appearance). The pin is 43560130 at 5786a02f, and the README's lift row names the two commits at the port.
+  - Rows built on demand: new checks lists.side.fling, .bar-drag, lists.tmpl.fling and .bar-drag (lists.py, kit 7f86e5bc). All four pass at today's pin b928a1ff (remote 20261221-130703-d80a). The direction is in the reading doc (8b51a788), with 4c426d10 and f901e6fb.
+  - Running at the port (remote 20261221-131321-7e7f): lists, mac-list conformance (scroll.edge.lifts), cap-centring, and a probe of the Wayland group (wl-debug.sh).
+- 2026-12-21T13:26Z port: both remote slots are taken by other branches (t283-round3, t292-scale) since about 13:24, so I'm not queuing. A workflow run on the merged port (main, the lift's carry, the lists fix) with the painter's job instead, as the remote rule says.
