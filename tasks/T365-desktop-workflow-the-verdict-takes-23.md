@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:42Z
+updated: 2026-12-21T23:46Z
 ---
 
 ## Goal
@@ -29,3 +29,7 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
 ## Log
 
 - 2026-12-21T23:42Z started
+- 2026-12-21T23:46Z Measured from main's run 50921910956 (job log timestamps): pixman 10m22s, gles 10m25s of the 21-minute check step; build 69 s, clippy 24 s, unit tests 3 s.
+  - The two renderers take the same time almost step for step, so the time is not the renderers' drawing: the largest gaps are steps that take many pictures (12 s for each scale of scale_follow's moved-window check).
+  - A synthetic 1200x900 picture takes 0.5 s to decode in the script's pure-Python PNG decoder on this Mac; likely 1 to 1.5 s on the runner.
+  - Pushed a30baf45 to kit/t365-desktop-time: the check prints each step's time (fixed sleeps, polling pauses, pictures decoded and decoding time) with a sorted summary, and the workflow runs the two renderers as a matrix (unit tests and clippy in the pixman leg). Its run gives the table.

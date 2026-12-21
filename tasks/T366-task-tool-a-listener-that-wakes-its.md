@@ -5,7 +5,7 @@ status: in-progress
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:42Z
+updated: 2026-12-21T23:47Z
 ---
 
 ## Goal
@@ -26,3 +26,12 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 - [ ] The tool's own tests cover each, including two listeners at once and a task file caught half written
 - [ ] specs/14-task-board.md describes them; the sentences for AGENTS.md proposed to the coordinator; the three coordinators told how to move from their watch
 - [ ] Checked by the coordinator in its own session for a day; landed on main
+
+## Log
+
+- 2026-12-21T23:43Z started: reading the tool, its tests, the spec and the hand-made pipelines; a proposal first
+- 2026-12-21T23:47Z Proposal sent to the coordinator by agentcom.
+  - Three commands: listen (--area for a coordinator, --task for an agent; new, answered, quiet, unread, thread, done), inbox, status (--stale).
+  - What a listener has told is kept per name under the main checkout's gitignored build/task-listen/; no change to the task files' format; watch unchanged.
+  - The caller's own new tasks: new --as NAME records them as told for NAME.
+  - Starting on the read commands and tests while the coordinator reads it.
