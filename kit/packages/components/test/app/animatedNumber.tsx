@@ -31,6 +31,7 @@ import { AnimatedNumber, Button, Column, Row } from "../../src/index.ts";
 interface NumberLineProps {
   readonly value: number;
   readonly isPlain: boolean;
+  readonly isPoints?: boolean;
   readonly hasSteadyWidth?: boolean;
   readonly testID: string;
 }
@@ -133,12 +134,12 @@ const Buttons = tiwi(Row)`
 //
 
 const NumberLine: FC<NumberLineProps> = props => {
-  const { value, isPlain, hasSteadyWidth, testID } = props;
+  const { value, isPlain, isPoints, hasSteadyWidth, testID } = props;
 
   return (
     <Line>
       <Words testID={`${testID}-before`}>Total</Words>
-      <AnimatedNumber value={value} blurFade={isPlain ? "none" : "bySize"} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+      <AnimatedNumber value={value} blurFade={isPlain ? "none" : isPoints ? 2 : "bySize"} hasSteadyWidth={hasSteadyWidth} testID={testID} />
       <Words testID={`${testID}-after`}>items</Words>
     </Line>
   );
@@ -151,6 +152,7 @@ const App: FC = () => {
   const [areFadersShown, setAreFadersShown] = useState(false);
   const [faders, setFaders] = useState(0);
   const [isPlain, setIsPlain] = useState(false);
+  const [isPoints, setIsPoints] = useState(false);
   // `count` changes, one every `every` ms, each to `at(i)`, the last to 1234.
   const run = (count: number, every: number, at: (i: number) => number) => {
     Array.from({ length: count }, (_, i) => setTimeout(() => setValue(i === count - 1 ? 1234 : at(i)), every * (i + 1)));
@@ -159,8 +161,8 @@ const App: FC = () => {
   return (
     <Page>
       <Numbers key={generation}>
-        <NumberLine value={value} isPlain={isPlain} testID="an" />
-        <NumberLine value={value} isPlain={isPlain} hasSteadyWidth testID="as" />
+        <NumberLine value={value} isPlain={isPlain} isPoints={isPoints} testID="an" />
+        <NumberLine value={value} isPlain={isPlain} isPoints={isPoints} hasSteadyWidth testID="as" />
       </Numbers>
       {isThirdShown ? <NumberLine value={value} isPlain={isPlain} testID="am" /> : undefined}
       <Faders key={faders}>
@@ -180,6 +182,7 @@ const App: FC = () => {
         <Button testID="b-fresh" onPress={() => instantly(() => setGeneration((g) => g + 1))}>Fresh</Button>
         <Button testID="am-show" onPress={() => setIsThirdShown(true)}>Show</Button>
         <Button testID="bf-toggle" onPress={() => setAreFadersShown((s) => !s)}>Faders</Button>
+        <Button testID="bf-points" onPress={() => setIsPoints((p) => !p)}>Points</Button>
         <Button testID="bf-no-blur" onPress={() => setIsPlain((p) => !p)}>No blur</Button>
         <Button testID="bf-fresh" onPress={() => instantly(() => { setAreFadersShown(true); setFaders((f) => f + 1); })}>Faders at once</Button>
       </Buttons>

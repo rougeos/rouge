@@ -333,6 +333,8 @@ def main():
         time.sleep(0.4)
         if os.environ.get("AN_NO_BLUR"):  # DEBUG T283
             press(a, "bf-no-blur")
+        if os.environ.get("AN_POINTS"):  # DEBUG T283
+            press(a, "bf-points")
 
         # The first render: mounted in an animated batch, drawn at rest.
         frames = record(a, lambda: press(a, "am-show"), 0.6)

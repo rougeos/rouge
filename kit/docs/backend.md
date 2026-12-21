@@ -264,7 +264,8 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
 - A blur fade (the core's `Presence::blur`) sets the effect's blur on both the insertion and the
   removal: `Effect::blur` for a radius in points, `Effect::sized_blur = 1.0` for a radius by size
   (the renderer reads the node's size each frame). `blur` is `Transition::opacity()` with that
-  blur. Both need the renderer patch `kit/patches/rune/proposed/presence-blur.patch`: before it,
+  blur. Both need the renderer patch `kit/patches/rune/presence-blur.patch` (in the pin since
+  3c837460): before it,
   the renderer dropped a presence blur on anything that travels (a roll), capped it at 4 points,
   and blurred linearly across the whole presence rather than within the fade window.
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
