@@ -1,0 +1,639 @@
+Subject: A ceiling on what an app may be granted
+
+Flatpak merges an app's permissions from its metadata, then the system
+and per-user overrides, then the command line; each later layer may
+widen what the earlier ones gave, and D-Bus names have no form that
+drops every name an app lists. This adds a last step that only narrows:
+the merged permissions are intersected with a ceiling read from a path
+compiled in here (/usr/share/rouge/flatpak/ceiling), plus the app's
+grant file under /var/lib/rouge/flatpak/grants, if any. It is applied
+after the command line in flatpak_run_app and in
+flatpak_context_load_for_deploy (flatpak info), so every start that goes
+through "flatpak run" is capped, the Flatpak portal's sub-sandboxes
+included. The bus proxy's call rules for org.freedesktop.portal.* are
+the ceiling's list of portals; --devel and a runtime other than the
+app's own need the ceiling's "run devel" and "run runtime".
+
+The files are read strictly: a file that cannot be opened, is reached
+through a symlink, is not a root-owned regular file that only root may
+write, is larger than 1 MiB, or holds a line that does not parse makes
+the ceiling grant nothing, and the start says why. An absent grant file
+grants nothing more. The format is in os/docs/flatpak-ceiling.md of the
+Rouge repository. Against Flatpak 1.18.6, after 0002.
+
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index fcd17ba..73ed497 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -104,6 +104,11 @@ struct FlatpakContext
+   GHashTable            *generic_policy;
+   GHashTable            *enumerable_usb_devices;
+   GHashTable            *hidden_usb_devices;
++  /* Set by flatpak_context_apply_ceiling: the portals the bus proxy lets
++   * the app reach. Until a ceiling is applied, none. */
++  gboolean               ceiling_applied;
++  gboolean               ceiling_portals_any;
++  GStrv                  ceiling_portals;
+ };
+ 
+ /* Gets a single condition as param and returns whether the condition is true. */
+@@ -195,6 +200,20 @@ gboolean flatpak_context_parse_env_fd (FlatpakContext *context,
+ 
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakContext, flatpak_context_free)
+ 
++/* The ceiling: what an app may be granted at most, whatever its metadata,
++ * the overrides and the command line ask for. */
++typedef struct FlatpakCeiling FlatpakCeiling;
++
++FlatpakCeiling *flatpak_ceiling_load          (const char     *app_id);
++void            flatpak_ceiling_free          (FlatpakCeiling *ceiling);
++const char     *flatpak_ceiling_get_error     (FlatpakCeiling *ceiling);
++gboolean        flatpak_ceiling_allows_run    (FlatpakCeiling *ceiling,
++                                               const char     *what);
++void            flatpak_context_apply_ceiling (FlatpakContext *context,
++                                               FlatpakCeiling *ceiling);
++
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
++
+ GFile *flatpak_get_user_base_dir_location (void);
+ GFile *flatpak_get_data_dir (const char *app_id);
+ GFile *flatpak_get_data_dirs_parent (void);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index 878f305..c4fb0ba 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -34,6 +34,9 @@
+ #include <sys/personality.h>
+ #include <grp.h>
+ #include <unistd.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <linux/openat2.h>
+ #include <gio/gunixfdlist.h>
+ 
+ #include <glib/gi18n-lib.h>
+@@ -43,6 +46,7 @@
+ 
+ #include "flatpak-error.h"
+ #include "flatpak-metadata-private.h"
++#include "flatpak-ref-utils-private.h"
+ #include "flatpak-usb-private.h"
+ #include "flatpak-utils-base-private.h"
+ #include "flatpak-utils-private.h"
+@@ -1178,6 +1182,7 @@ flatpak_context_free (FlatpakContext *context)
+   g_hash_table_destroy (context->device_permissions);
+   g_hash_table_destroy (context->socket_permissions);
+   g_hash_table_destroy (context->features_permissions);
++  g_strfreev (context->ceiling_portals);
+   g_slice_free (FlatpakContext, context);
+ }
+ 
+@@ -4623,3 +4628,437 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+                                               flatpak_context_features,
+                                               evaluator);
+ }
++
++/* The ceiling (Rouge). Read from a path compiled in here, never from the
++ * environment: the image's file, then the app's grant file, if any. Each
++ * line after the header is "KIND VALUE"; the effective permissions are the
++ * merged ones intersected with what the lines name. A file that cannot be
++ * read, is not a root-owned regular file that only root may write, is
++ * reached through a symlink, or does not parse grants nothing. */
++
++#define CEILING_FILE "/usr/share/rouge/flatpak/ceiling"
++#define CEILING_GRANTS_DIR "/var/lib/rouge/flatpak/grants"
++#define CEILING_HEADER "rouge-flatpak-ceiling 1"
++#define CEILING_GRANT_HEADER "rouge-flatpak-grant 1"
++#define CEILING_OPEN_ANY "OPEN-ANY"
++#define CEILING_MAX_SIZE (1024 * 1024)
++
++typedef enum {
++  CEILING_SHARED, CEILING_SOCKET, CEILING_DEVICE, CEILING_FEATURE,
++  CEILING_FILESYSTEM, CEILING_SEE, CEILING_TALK, CEILING_OWN,
++  CEILING_SYSTEM_SEE, CEILING_SYSTEM_TALK, CEILING_SYSTEM_OWN,
++  CEILING_A11Y_OWN, CEILING_POLICY, CEILING_USB, CEILING_PORTAL, CEILING_RUN,
++  CEILING_N_KINDS
++} CeilingKind;
++
++static const char *ceiling_kinds[] = {
++  "shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
++  "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
++  "portal", "run", NULL
++};
++
++static const char *ceiling_run_values[] = { "devel", "runtime", NULL };
++
++struct FlatpakCeiling
++{
++  char       *error;
++  gboolean    any[CEILING_N_KINDS];
++  GHashTable *values[CEILING_N_KINDS]; /* value => GINT (a mode for filesystems, else 1) */
++};
++
++void
++flatpak_ceiling_free (FlatpakCeiling *ceiling)
++{
++  for (int k = 0; k < CEILING_N_KINDS; k++)
++    g_hash_table_destroy (ceiling->values[k]);
++  g_free (ceiling->error);
++  g_free (ceiling);
++}
++
++const char *
++flatpak_ceiling_get_error (FlatpakCeiling *ceiling)
++{
++  return ceiling->error;
++}
++
++static gboolean
++ceiling_has (FlatpakCeiling *ceiling, CeilingKind kind, const char *value)
++{
++  return ceiling->any[kind] || g_hash_table_contains (ceiling->values[kind], value);
++}
++
++gboolean
++flatpak_ceiling_allows_run (FlatpakCeiling *ceiling, const char *what)
++{
++  return ceiling_has (ceiling, CEILING_RUN, what);
++}
++
++static gboolean
++ceiling_add_value (FlatpakCeiling *ceiling, CeilingKind kind, const char *value, GError **error)
++{
++  int mode = 1;
++
++  switch (kind)
++    {
++    case CEILING_SHARED:
++    case CEILING_SOCKET:
++    case CEILING_DEVICE:
++    case CEILING_FEATURE:
++      {
++        const char **names[] = { flatpak_context_shares, flatpak_context_sockets,
++                                 flatpak_context_devices, flatpak_context_features };
++        if (!g_strv_contains (names[kind - CEILING_SHARED], value))
++          return glnx_throw (error, "unknown %s \"%s\"", ceiling_kinds[kind], value);
++        break;
++      }
++
++    case CEILING_FILESYSTEM:
++      {
++        g_autofree char *fs = NULL;
++        FlatpakFilesystemMode fs_mode;
++        gpointer old;
++
++        if (!flatpak_context_parse_filesystem (value, FALSE, &fs, &fs_mode, error))
++          return FALSE;
++        if (fs_mode == FLATPAK_FILESYSTEM_MODE_NONE || strcmp (fs, "host-reset") == 0)
++          return glnx_throw (error, "\"%s\" grants nothing", value);
++        if (g_hash_table_lookup_extended (ceiling->values[kind], fs, NULL, &old))
++          fs_mode = MAX (fs_mode, GPOINTER_TO_INT (old));
++        g_hash_table_insert (ceiling->values[kind], g_steal_pointer (&fs), GINT_TO_POINTER (fs_mode));
++        return TRUE;
++      }
++
++    case CEILING_SEE:
++    case CEILING_TALK:
++    case CEILING_OWN:
++    case CEILING_SYSTEM_SEE:
++    case CEILING_SYSTEM_TALK:
++    case CEILING_SYSTEM_OWN:
++    case CEILING_A11Y_OWN:
++      if (!flatpak_verify_dbus_name (value, error))
++        return FALSE;
++      break;
++
++    case CEILING_POLICY:
++      {
++        const char *eq = strchr (value, '=');
++        const char *dot = strchr (value, '.');
++        if (eq == NULL || dot == NULL || dot > eq || dot == value || dot + 1 == eq ||
++            eq[1] == '\0' || eq[1] == '!')
++          return glnx_throw (error, "policy \"%s\" is not SUBSYSTEM.KEY=VALUE", value);
++        break;
++      }
++
++    case CEILING_USB:
++      {
++        g_autoptr(FlatpakUsbQuery) query = NULL;
++        g_autoptr(GString) printed = g_string_new (NULL);
++        if (!flatpak_usb_parse_usb (value, &query, error))
++          return FALSE;
++        flatpak_usb_query_print (query, printed);
++        if (strcmp (printed->str, value) != 0)
++          return glnx_throw (error, "usb \"%s\" is not written as \"%s\"", value, printed->str);
++        break;
++      }
++
++    case CEILING_PORTAL:
++      if (!g_str_has_prefix (value, "org.freedesktop.portal.") || !g_dbus_is_name (value) ||
++          g_dbus_is_unique_name (value))
++        return glnx_throw (error, "portal \"%s\" is not a name under org.freedesktop.portal.", value);
++      break;
++
++    case CEILING_RUN:
++      if (!g_strv_contains (ceiling_run_values, value))
++        return glnx_throw (error, "unknown run \"%s\"", value);
++      break;
++
++    case CEILING_N_KINDS:
++    default:
++      g_assert_not_reached ();
++    }
++
++  g_hash_table_insert (ceiling->values[kind], g_strdup (value), GINT_TO_POINTER (mode));
++  return TRUE;
++}
++
++static gboolean
++ceiling_parse (FlatpakCeiling *ceiling, const char *data, gsize len,
++               const char *header, gboolean allow_open_any, GError **error)
++{
++  g_auto(GStrv) lines = NULL;
++  guint n;
++
++  if (len == 0 || data[len - 1] != '\n')
++    return glnx_throw (error, "does not end with a newline");
++  if (memchr (data, '\0', len) != NULL)
++    return glnx_throw (error, "holds a NUL byte");
++
++  lines = g_strsplit (data, "\n", -1);
++  n = g_strv_length (lines) - 1; /* the last is what follows the final newline */
++
++  if (strcmp (lines[0], header) != 0)
++    return glnx_throw (error, "line 1 is not \"%s\"", header);
++
++  for (guint i = 1; i < n; i++)
++    {
++      const char *line = lines[i];
++      const char *space;
++      g_autofree char *kind_name = NULL;
++      const char *value;
++      int kind = -1;
++      g_autoptr(GError) local_error = NULL;
++
++      if (*line == '\0' || *line == '#')
++        continue;
++
++      for (const char *c = line; *c != '\0'; c++)
++        if (*c < 0x20 || *c > 0x7e)
++          return glnx_throw (error, "line %u: a character other than printable ASCII", i + 1);
++
++      space = strchr (line, ' ');
++      if (space == NULL || space == line || space[1] == '\0' || strchr (space + 1, ' ') != NULL)
++        return glnx_throw (error, "line %u: not \"KIND VALUE\"", i + 1);
++
++      kind_name = g_strndup (line, space - line);
++      value = space + 1;
++      for (int k = 0; ceiling_kinds[k] != NULL; k++)
++        if (strcmp (ceiling_kinds[k], kind_name) == 0)
++          kind = k;
++      if (kind < 0)
++        return glnx_throw (error, "line %u: unknown kind \"%s\"", i + 1, kind_name);
++
++      if (strcmp (value, CEILING_OPEN_ANY) == 0)
++        {
++          if (!allow_open_any)
++            return glnx_throw (error, "line %u: " CEILING_OPEN_ANY " is not allowed here", i + 1);
++          ceiling->any[kind] = TRUE;
++          continue;
++        }
++
++      if (!ceiling_add_value (ceiling, kind, value, &local_error))
++        return glnx_throw (error, "line %u: %s", i + 1, local_error->message);
++    }
++
++  return TRUE;
++}
++
++static int
++ceiling_openat (int dirfd, const char *path, int flags, guint64 resolve)
++{
++  struct open_how how = { 0, };
++
++  how.flags = flags | O_CLOEXEC | O_NOCTTY;
++  how.resolve = resolve | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS;
++  return syscall (SYS_openat2, dirfd, path, &how, sizeof how);
++}
++
++static gboolean
++ceiling_check_owner (int fd, gboolean want_dir, GError **error)
++{
++  struct stat st;
++
++  if (fstat (fd, &st) < 0)
++    return glnx_throw_errno_prefix (error, "fstat");
++  if (want_dir ? !S_ISDIR (st.st_mode) : !S_ISREG (st.st_mode))
++    return glnx_throw (error, want_dir ? "is not a directory" : "is not a regular file");
++  if (st.st_uid != 0)
++    return glnx_throw (error, "is not owned by root");
++  if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0)
++    return glnx_throw (error, "is writable by others than root");
++  return TRUE;
++}
++
++/* Reads PATH (relative to DIRFD) into the ceiling. With MISSING_OK, a file
++ * that does not exist adds nothing and is not an error. */
++static gboolean
++ceiling_load_file (FlatpakCeiling *ceiling, int dirfd, const char *path, guint64 resolve,
++                   const char *header, gboolean allow_open_any, gboolean missing_ok,
++                   GError **error)
++{
++  glnx_autofd int fd = -1;
++  g_autofree char *data = g_malloc (CEILING_MAX_SIZE + 1);
++  gsize len = 0;
++
++  fd = ceiling_openat (dirfd, path, O_RDONLY, resolve);
++  if (fd < 0)
++    {
++      if (errno == ENOENT && missing_ok)
++        return TRUE;
++      return glnx_throw (error, "%s: %s", path, g_strerror (errno));
++    }
++
++  if (!ceiling_check_owner (fd, FALSE, error))
++    return glnx_prefix_error (error, "%s", path);
++
++  while (len <= CEILING_MAX_SIZE)
++    {
++      ssize_t r = TEMP_FAILURE_RETRY (read (fd, data + len, CEILING_MAX_SIZE + 1 - len));
++      if (r < 0)
++        return glnx_throw (error, "%s: %s", path, g_strerror (errno));
++      if (r == 0)
++        break;
++      len += r;
++    }
++  if (len > CEILING_MAX_SIZE)
++    return glnx_throw (error, "%s: larger than %d bytes", path, CEILING_MAX_SIZE);
++  data[len] = '\0';
++
++  if (!ceiling_parse (ceiling, data, len, header, allow_open_any, error))
++    return glnx_prefix_error (error, "%s", path);
++
++  return TRUE;
++}
++
++static gboolean
++ceiling_load_grants (FlatpakCeiling *ceiling, const char *app_id, GError **error)
++{
++  glnx_autofd int dirfd = -1;
++
++  dirfd = ceiling_openat (AT_FDCWD, CEILING_GRANTS_DIR, O_RDONLY | O_DIRECTORY, 0);
++  if (dirfd < 0)
++    {
++      if (errno == ENOENT)
++        return TRUE;
++      return glnx_throw (error, "%s: %s", CEILING_GRANTS_DIR, g_strerror (errno));
++    }
++  if (!ceiling_check_owner (dirfd, TRUE, error))
++    return glnx_prefix_error (error, "%s", CEILING_GRANTS_DIR);
++  if (!flatpak_is_valid_name (app_id, -1, error))
++    return FALSE;
++
++  if (!ceiling_load_file (ceiling, dirfd, app_id, RESOLVE_BENEATH, CEILING_GRANT_HEADER,
++                          FALSE, TRUE, error))
++    return glnx_prefix_error (error, "%s", CEILING_GRANTS_DIR);
++  return TRUE;
++}
++
++/* Never NULL. When the files cannot be read, the ceiling grants nothing and
++ * flatpak_ceiling_get_error() says why. */
++FlatpakCeiling *
++flatpak_ceiling_load (const char *app_id)
++{
++  FlatpakCeiling *ceiling = g_new0 (FlatpakCeiling, 1);
++  g_autoptr(GError) error = NULL;
++
++  for (int k = 0; k < CEILING_N_KINDS; k++)
++    ceiling->values[k] = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++
++  if (!ceiling_load_file (ceiling, AT_FDCWD, CEILING_FILE, 0, CEILING_HEADER, TRUE, FALSE, &error) ||
++      (app_id != NULL && !ceiling_load_grants (ceiling, app_id, &error)))
++    {
++      for (int k = 0; k < CEILING_N_KINDS; k++)
++        {
++          ceiling->any[k] = FALSE;
++          g_hash_table_remove_all (ceiling->values[k]);
++        }
++      ceiling->error = g_strdup (error->message);
++    }
++
++  return ceiling;
++}
++
++static void
++ceiling_cap_permissions (FlatpakCeiling *ceiling, CeilingKind kind, GHashTable *permissions)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, permissions);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    if (!ceiling_has (ceiling, kind, key))
++      flatpak_permission_set_not_allowed (value);
++}
++
++static void
++ceiling_cap_policy (FlatpakCeiling *ceiling, int see, int talk, int own, GHashTable *policy)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, policy);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      FlatpakPolicy max = FLATPAK_POLICY_NONE;
++
++      if (ceiling_has (ceiling, own, key))
++        max = FLATPAK_POLICY_OWN;
++      else if (talk >= 0 && ceiling_has (ceiling, talk, key))
++        max = FLATPAK_POLICY_TALK;
++      else if (see >= 0 && ceiling_has (ceiling, see, key))
++        max = FLATPAK_POLICY_SEE;
++
++      /* A name capped to nothing is dropped, so that no proxy is set up for it */
++      if (GPOINTER_TO_INT (value) > (int) max && max == FLATPAK_POLICY_NONE)
++        g_hash_table_iter_remove (&iter);
++      else if (GPOINTER_TO_INT (value) > (int) max)
++        g_hash_table_iter_replace (&iter, GINT_TO_POINTER (max));
++    }
++}
++
++void
++flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  ceiling_cap_permissions (ceiling, CEILING_SHARED, context->shares_permissions);
++  ceiling_cap_permissions (ceiling, CEILING_SOCKET, context->socket_permissions);
++  ceiling_cap_permissions (ceiling, CEILING_DEVICE, context->device_permissions);
++  ceiling_cap_permissions (ceiling, CEILING_FEATURE, context->features_permissions);
++
++  if (!ceiling->any[CEILING_FILESYSTEM])
++    {
++      g_hash_table_iter_init (&iter, context->filesystems);
++      while (g_hash_table_iter_next (&iter, &key, &value))
++        {
++          gpointer max;
++
++          if (GPOINTER_TO_INT (value) == FLATPAK_FILESYSTEM_MODE_NONE)
++            continue; /* takes away, as does host-reset */
++          if (!g_hash_table_lookup_extended (ceiling->values[CEILING_FILESYSTEM], key, NULL, &max))
++            g_hash_table_iter_remove (&iter);
++          else if (GPOINTER_TO_INT (value) > GPOINTER_TO_INT (max))
++            g_hash_table_iter_replace (&iter, max);
++        }
++    }
++
++  ceiling_cap_policy (ceiling, CEILING_SEE, CEILING_TALK, CEILING_OWN, context->session_bus_policy);
++  ceiling_cap_policy (ceiling, CEILING_SYSTEM_SEE, CEILING_SYSTEM_TALK, CEILING_SYSTEM_OWN,
++                      context->system_bus_policy);
++  ceiling_cap_policy (ceiling, -1, -1, CEILING_A11Y_OWN, context->a11y_bus_policy);
++
++  if (!ceiling->any[CEILING_POLICY])
++    {
++      g_hash_table_iter_init (&iter, context->generic_policy);
++      while (g_hash_table_iter_next (&iter, &key, &value))
++        {
++          g_autoptr(GPtrArray) kept = g_ptr_array_new ();
++          GStrv values = value;
++
++          for (int i = 0; values[i] != NULL; i++)
++            {
++              g_autofree char *entry = g_strconcat (key, "=", values[i], NULL);
++              if (values[i][0] == '!' ||
++                  g_hash_table_contains (ceiling->values[CEILING_POLICY], entry))
++                g_ptr_array_add (kept, g_strdup (values[i]));
++            }
++          g_ptr_array_add (kept, NULL);
++          g_hash_table_iter_replace (&iter, g_ptr_array_free (g_steal_pointer (&kept), FALSE));
++        }
++    }
++
++  if (!ceiling->any[CEILING_USB])
++    {
++      g_hash_table_iter_init (&iter, context->enumerable_usb_devices);
++      while (g_hash_table_iter_next (&iter, &key, &value))
++        if (!g_hash_table_contains (ceiling->values[CEILING_USB], key))
++          g_hash_table_iter_remove (&iter);
++    }
++
++  context->ceiling_applied = TRUE;
++  context->ceiling_portals_any = ceiling->any[CEILING_PORTAL];
++  g_strfreev (context->ceiling_portals);
++  context->ceiling_portals = (GStrv) g_hash_table_get_keys_as_array (ceiling->values[CEILING_PORTAL], NULL);
++  for (int i = 0; context->ceiling_portals[i] != NULL; i++)
++    context->ceiling_portals[i] = g_strdup (context->ceiling_portals[i]);
++}
+diff --git a/common/flatpak-run-dbus.c b/common/flatpak-run-dbus.c
+index 5d3c963..29e9d4d 100644
+--- a/common/flatpak-run-dbus.c
++++ b/common/flatpak-run-dbus.c
+@@ -292,11 +292,27 @@ flatpak_run_add_session_dbus_args (FlatpakBwrap          *app_bwrap,
+         {
+           flatpak_context_add_bus_filters (context, app_id, FLATPAK_SESSION_BUS, flags & FLATPAK_RUN_FLAG_SANDBOX, proxy_arg_bwrap);
+ 
+-          /* Allow calling any interface+method on all portals, but only receive broadcasts under /org/desktop/portal */
+-          flatpak_bwrap_add_arg (proxy_arg_bwrap,
+-                                 "--call=org.freedesktop.portal.*=*");
+-          flatpak_bwrap_add_arg (proxy_arg_bwrap,
+-                                 "--broadcast=org.freedesktop.portal.*=@/org/freedesktop/portal/*");
++          /* Allow calling any interface+method on the portals the ceiling
++           * lists (all of them only if it says so; none if no ceiling was
++           * applied), but only receive broadcasts under /org/desktop/portal */
++          if (context->ceiling_applied && context->ceiling_portals_any)
++            {
++              flatpak_bwrap_add_arg (proxy_arg_bwrap,
++                                     "--call=org.freedesktop.portal.*=*");
++              flatpak_bwrap_add_arg (proxy_arg_bwrap,
++                                     "--broadcast=org.freedesktop.portal.*=@/org/freedesktop/portal/*");
++            }
++          else if (context->ceiling_applied)
++            {
++              for (int i = 0; context->ceiling_portals[i] != NULL; i++)
++                {
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap, "--call=%s=*",
++                                                context->ceiling_portals[i]);
++                  flatpak_bwrap_add_arg_printf (proxy_arg_bwrap,
++                                                "--broadcast=%s=@/org/freedesktop/portal/*",
++                                                context->ceiling_portals[i]);
++                }
++            }
+         }
+ 
+       if ((flags & FLATPAK_RUN_FLAG_LOG_SESSION_BUS) != 0)
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 487a8ff..45df6c8 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -2832,7 +2832,9 @@ flatpak_context_load_for_deploy (FlatpakDeploy *deploy,
+ {
+   g_autoptr(FlatpakContext) context = NULL;
+   g_autoptr(FlatpakContext) overrides = NULL;
++  g_autoptr(FlatpakCeiling) ceiling = NULL;
+   g_autoptr(GKeyFile) metakey = NULL;
++  g_autofree char *app_id = NULL;
+ 
+   metakey = flatpak_deploy_get_metadata (deploy);
+   context = flatpak_app_compute_permissions (metakey, NULL, error);
+@@ -2842,6 +2844,14 @@ flatpak_context_load_for_deploy (FlatpakDeploy *deploy,
+   overrides = flatpak_deploy_get_overrides (deploy);
+   flatpak_context_merge (context, overrides);
+ 
++  app_id = g_key_file_get_string (metakey, FLATPAK_METADATA_GROUP_APPLICATION,
++                                  FLATPAK_METADATA_KEY_NAME, NULL);
++  ceiling = flatpak_ceiling_load (app_id);
++  if (flatpak_ceiling_get_error (ceiling) != NULL)
++    g_printerr (_("Nothing is granted to %s: %s\n"), app_id ? app_id : "this runtime",
++                flatpak_ceiling_get_error (ceiling));
++  flatpak_context_apply_ceiling (context, ceiling);
++
+   return g_steal_pointer (&context);
+ }
+ 
+@@ -3253,6 +3263,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   g_autofree char *instance_id = NULL;
+   g_autoptr(FlatpakContext) app_context = NULL;
+   g_autoptr(FlatpakContext) overrides = NULL;
++  g_autoptr(FlatpakCeiling) ceiling = NULL;
+   g_autoptr(FlatpakExports) exports = NULL;
+   g_autofree char *commandline = NULL;
+   g_autofree char *doc_mount_path = NULL;
+@@ -3318,6 +3329,14 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   app_arch = flatpak_decomposed_dup_arch (app_ref);
+   g_return_val_if_fail (app_arch != NULL, FALSE);
+ 
++  /* The ceiling (Rouge): what this app may be granted at most. */
++  ceiling = flatpak_ceiling_load (app_id);
++  if (flatpak_ceiling_get_error (ceiling) != NULL)
++    g_printerr (_("Nothing is granted to %s: %s\n"), app_id, flatpak_ceiling_get_error (ceiling));
++  if ((flags & FLATPAK_RUN_FLAG_DEVEL) != 0 && !flatpak_ceiling_allows_run (ceiling, "devel"))
++    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                               _("The permission ceiling does not allow --devel for %s"), app_id);
++
+   /* Check the user is allowed to run this flatpak. */
+   if (!check_parental_controls (app_ref, app_deploy, cancellable, error))
+     return FALSE;
+@@ -3395,6 +3414,11 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   else
+     runtime_ref = flatpak_decomposed_ref (default_runtime);
+ 
++  if (!flatpak_decomposed_equal (runtime_ref, default_runtime) &&
++      !flatpak_ceiling_allows_run (ceiling, "runtime"))
++    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                               _("The permission ceiling does not allow another runtime for %s"), app_id);
++
+   runtime_deploy = flatpak_find_deploy_for_ref (flatpak_decomposed_get_ref (runtime_ref), custom_runtime_commit, NULL, cancellable, error);
+   if (runtime_deploy == NULL)
+     return FALSE;
+@@ -3432,6 +3456,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       flatpak_context_merge (app_context, extra_context);
+     }
+ 
++  /* Last, after the command line: nothing above may widen past it. */
++  flatpak_context_apply_ceiling (app_context, ceiling);
++
+   flatpak_context_dump (app_context, "Final context");
+ 
+   shares = flatpak_run_compute_allowed_shares (app_context);

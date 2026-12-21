@@ -5,6 +5,7 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+- test/flatpak-ceiling.bst
 # The development door: SSH with the key given to the machine, the test
 # account signed in (task T216).
 - test/dev.bst

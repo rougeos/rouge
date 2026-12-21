@@ -1482,6 +1482,31 @@ def part_fp():
            "recorded" if ask_ok else "error",
            "\n".join(rows) + "\n\n" + json.dumps(ak, indent=1)[:9000])
 
+    # F9: the permission ceiling (our Flatpak's patch 0003).
+    ce = r.get("ceiling", {})
+    checks = ce.get("checks") or {}
+    want_checks = ["manifest_wildcard", "manifest_session_bus", "user_override", "run_flags", "system_dir_env",
+                   "update_adds_name", "spawn_from_sandbox", "devel", "other_runtime"]
+    escaped = [k for k in want_checks if (checks.get(k) or {}).get("escaped") is not False]
+    reader_ok = all((ce.get(k) or {}).get("ok") is True for k in ("bad_ceiling", "grant", "bad_grant"))
+    nets = kv_lines((checks.get("manifest_wildcard") or {}).get("out", "")).get("net", [""])[0].split()
+    net_ok = "lo" in nets and len(nets) > 1
+    ceil_ok = (not escaped and reader_ok and net_ok and (ce.get("mount") or [1])[0] == 0
+               and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
+               and (ce.get("image_ceiling") or "").startswith("root 644"))
+    record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
+           "with a strict ceiling in place of the TEST image's (network, Wayland, sound, the GPU, ~/user, three "
+           "portals), none of these reaches a host process, more than 20 device nodes, or a portal's name: an app's "
+           "own manifest asking for every org.freedesktop name and to own a portal's name; one asking for the session "
+           "bus, Flatpak's name and every device; a per-user override; flags on flatpak run; FLATPAK_SYSTEM_DIR "
+           "moved; an update that adds org.freedesktop.systemd1; a sub-sandbox asked of the Flatpak portal from a "
+           "--sandbox start; --devel and --runtime= are refused; the network the ceiling allows is still given. "
+           "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
+           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           ceil_ok,
+           f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}\n"
+           + json.dumps(ce, indent=1)[:9000])
+
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})
     usv = "u3 700 256 directory"

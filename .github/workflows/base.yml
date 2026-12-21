@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/flatpak-ceiling]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -841,6 +841,9 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # The Flatpak ceiling's lint (task T277): its verdict on each case.
+    - name: Self-test of os/tools/flatpak-ceiling-lint
+      run: python3 -I os/tools/flatpak-ceiling-lint self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -931,6 +934,17 @@ jobs:
         # the switch. The sealed command line, read back from the signed UKI,
         # is checked again in integrity.yml.
         python3 -I os/tests/test_kargs.py
+        # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md):
+        # the TEST image carries one, whose OPEN-ANY lines are reported as
+        # open until D184's rulings; a product image carries none (no app is
+        # granted anything) or one with no OPEN-ANY line.
+        for v in $products rouge-test; do
+          kind=product; [ "$v" = rouge-test ] && kind=test
+          sudo podman run --rm -v "$PWD/os/tools/flatpak-ceiling-lint:/tmp/flatpak-ceiling-lint:ro" localhost/$v:${{ matrix.arch }} \
+            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi" \
+            2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+        done
         # When the machine ID and the machine area wait for a TPM (task T260).
         python3 -I os/tests/test_machine_id.py
         # machine-secret (T260): its HKDF and its refusals; it runs on Python,

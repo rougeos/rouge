@@ -1,0 +1,26 @@
+rouge-flatpak-ceiling 1
+# The TEST image's Flatpak ceiling (os/docs/flatpak-ceiling.md, task T277).
+# It is not a product ceiling and must not become one: until the owner rules
+# on the permission audit (decision D184), it keeps Flatpak's behaviour as
+# closely as a list can, and each OPEN-ANY line below is a kind left as broad
+# as Flatpak makes it. os/tools/flatpak-ceiling-lint reports every OPEN-ANY
+# line as open on a TEST image and refuses any on a product image.
+shared OPEN-ANY
+socket OPEN-ANY
+device OPEN-ANY
+feature devel
+feature bluetooth
+feature canbus
+feature per-app-dev-shm
+filesystem OPEN-ANY
+see OPEN-ANY
+talk OPEN-ANY
+own OPEN-ANY
+system-see OPEN-ANY
+system-talk OPEN-ANY
+system-own OPEN-ANY
+a11y-own OPEN-ANY
+policy OPEN-ANY
+usb OPEN-ANY
+portal OPEN-ANY
+run OPEN-ANY

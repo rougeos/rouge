@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""The lint of an image's Flatpak ceiling (os/docs/flatpak-ceiling.md; task T277).
+
+    os/tools/flatpak-ceiling-lint test|product FILE
+    os/tools/flatpak-ceiling-lint test|product --absent
+    os/tools/flatpak-ceiling-lint self-test
+
+Reads the ceiling as our Flatpak reads it (the same header, kinds and line
+form; a file our Flatpak would refuse is refused here too). Every
+OPEN-ANY line keeps a kind as broad as Flatpak's own behaviour: it is
+reported as "open, awaiting D184's rulings". On a TEST image that is a
+note; on a product image it fails. An image with no ceiling file grants
+nothing to any app: that passes on a product image (nothing is open) and
+fails on a TEST image, which must carry its file.
+"""
+import sys
+
+HEADER = "rouge-flatpak-ceiling 1"
+OPEN = "OPEN-ANY"
+KINDS = ["shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
+         "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
+         "portal", "run"]
+NAMES = {
+    "shared": {"network", "ipc"},
+    "socket": {"x11", "wayland", "pulseaudio", "session-bus", "system-bus", "fallback-x11",
+               "ssh-auth", "pcsc", "cups", "gpg-agent", "inherit-wayland-socket"},
+    "device": {"dri", "all", "kvm", "shm", "input", "usb"},
+    "feature": {"devel", "multiarch", "bluetooth", "canbus", "per-app-dev-shm"},
+    "run": {"devel", "runtime"},
+}
+
+
+def parse(data):
+    """Returns (open lines, errors). Mirrors ceiling_parse in our Flatpak patch
+    0003 for the form; the values of the free-form kinds are checked there."""
+    errors, opens = [], []
+    if not data.endswith(b"\n"):
+        return opens, ["does not end with a newline"]
+    if b"\0" in data:
+        return opens, ["holds a NUL byte"]
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        return opens, ["a character other than printable ASCII"]
+    lines = text.split("\n")[:-1]
+    if not lines or lines[0] != HEADER:
+        return opens, [f'line 1 is not "{HEADER}"']
+    for n, line in enumerate(lines[1:], start=2):
+        if line == "" or line.startswith("#"):
+            continue
+        if any(not 0x20 <= ord(c) <= 0x7e for c in line):
+            errors.append(f"line {n}: a character other than printable ASCII")
+            continue
+        parts = line.split(" ")
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            errors.append(f'line {n}: not "KIND VALUE"')
+            continue
+        kind, value = parts
+        if kind not in KINDS:
+            errors.append(f'line {n}: unknown kind "{kind}"')
+        elif value == OPEN:
+            opens.append((n, kind))
+        elif kind in NAMES and value not in NAMES[kind]:
+            errors.append(f'line {n}: unknown {kind} "{value}"')
+    return opens, errors
+
+
+def lint(image, data):
+    """Prints the findings; returns the exit status."""
+    if data is None:
+        if image == "product":
+            print("flatpak-ceiling: no ceiling file: nothing is granted to any app")
+            return 0
+        print("flatpak-ceiling: the TEST image carries no ceiling file", file=sys.stderr)
+        return 1
+    opens, errors = parse(data)
+    for e in errors:
+        print(f"flatpak-ceiling: {e}", file=sys.stderr)
+    if errors:
+        print("flatpak-ceiling: our Flatpak would grant nothing with this file", file=sys.stderr)
+        return 1
+    for n, kind in opens:
+        msg = f"flatpak-ceiling: line {n}: {kind} {OPEN}: open, awaiting D184's rulings"
+        print(msg, file=sys.stderr if image == "product" else sys.stdout)
+    if opens and image == "product":
+        print(f"flatpak-ceiling: refused: a product image may not carry {OPEN} "
+              f"({len(opens)} line(s))", file=sys.stderr)
+        return 1
+    print(f"flatpak-ceiling: {image}: {len(opens)} kind(s) open")
+    return 0
+
+
+def self_test():
+    good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.Desktop\n").encode()
+    opened = good + b"talk OPEN-ANY\n"
+    cases = [
+        ("product, explicit lists", "product", good, 0),
+        ("test, explicit lists", "test", good, 0),
+        ("test, OPEN-ANY reported", "test", opened, 0),
+        ("product, OPEN-ANY refused", "product", opened, 1),
+        ("product, no file", "product", None, 0),
+        ("test, no file", "test", None, 1),
+        ("unknown kind", "test", good + b"sockets wayland\n", 1),
+        ("unknown name", "test", good + b"socket nonsense\n", 1),
+        ("two spaces", "test", good + b"shared  network\n", 1),
+        ("no final newline", "test", good + b"shared network", 1),
+        ("wrong header", "test", good.replace(b" 1\n", b" 2\n", 1), 1),
+        ("tab", "test", good + b"shared\tnetwork\n", 1),
+    ]
+    bad = 0
+    for name, image, data, want in cases:
+        got = lint(image, data)
+        ok = got == want
+        bad += not ok
+        print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    return 1 if bad else 0
+
+
+def main(argv):
+    if argv[1:] == ["self-test"]:
+        return self_test()
+    if len(argv) != 3 or argv[1] not in ("test", "product"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    if argv[2] == "--absent":
+        return lint(argv[1], None)
+    with open(argv[2], "rb") as f:
+        return lint(argv[1], f.read())
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
