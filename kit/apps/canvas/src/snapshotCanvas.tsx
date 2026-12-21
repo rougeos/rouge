@@ -86,7 +86,8 @@ export const SnapshotCanvas: FC<SnapshotCanvasProps> = props => {
         <view testID="snap-next" role="button" aria-label="Next entry" onPress={() => setAt((a) => a + 1)} style={{ w: 4, h: 4 }} />
       </Marks>
       {item ? (
-        <Stage style={content ? undefined : { w: size[0], h: size[1] }}>
+        // An entry is a preview: its fields do not take the focus at start (T353).
+        <Stage ignoresAutoFocus style={content ? undefined : { w: size[0], h: size[1] }}>
           <Frame key={item.id} item={item} settings={settings} version={version} onError={onError} onReady={onReady} />
         </Stage>
       ) : null}

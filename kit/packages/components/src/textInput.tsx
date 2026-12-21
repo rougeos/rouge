@@ -39,6 +39,11 @@ export interface TextInputProps {
    *  token (an email address, a URL, a user name, a code) passes `off`. A secure field does
    *  nothing, whatever it is given. */
   readonly spelling?: "off" | "check" | "correct";
+  /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
+   *  later (once its data has loaded). Only the first field in tree order that asks takes it,
+   *  and only when nothing in the window has the focus and the same change moves none. A field
+   *  inside an `ignoresAutoFocus` container never takes it this way (the canvas's stage: an
+   *  entry is a preview). In a dialog, it is the field the dialog focuses as it opens. */
   readonly shouldAutoFocus?: boolean;
   /** An icon inside the field, before the text (a search glass). */
   readonly leading?: IconData;

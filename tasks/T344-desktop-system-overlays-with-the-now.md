@@ -1,11 +1,11 @@
 ---
 id: T344
 title: Desktop: system overlays with the now-playing motion, instead of the liquid pills (prototype)
-status: in-progress
+status: done
 owner: now-playing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:20Z
+updated: 2026-12-21T16:23Z
 preview: canvas kit/t344-overlays-motion: Desktop: overlay with the now-playing motion (compare)
 ---
 
@@ -62,9 +62,9 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
 
 ## Done when
 
-- [ ] A canvas entry shows the volume and brightness overlays with the now-playing motion, beside the liquid pills, in the bar and around a notch; previewed from this task
-- [ ] The owner has said which they prefer, or what to change; their words are in the log
-- [ ] After the owner's word: checks, the workflow run, landed
+- [x] A canvas entry shows the volume and brightness overlays with the now-playing motion, beside the liquid pills, in the bar and around a notch; previewed from this task
+- [x] The owner has said which they prefer, or what to change; their words are in the log
+- [x] After the owner's word: checks, the workflow run, landed
 
 ## Log
 
@@ -115,3 +115,17 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - The two screens show strips through ScreenMask's viewport (2f2965bb), as T313's entries do.
   - Type check clean; pushed, the workflow run started 15:20Z.
   - To carry: if T342 removes CrossFade's interrupt mode, the overlay's CrossFade use is told what it becomes.
+- 2026-12-21T15:47Z Run 50832557451 on 269a0b3e passed, every arm64 job. Ready to land; reported to the coordinator.
+  - The 9 go checks pass in the workflow: last steps to rest 0.03 to 0.06 pt, at most 0.72 pt past rest; the content's middle within 0.016 pt of the pill's in 46 frames; volume to brightness leaves the pill 0.0 pt off rest.
+  - The picture checks count 82 controls hidden by a declared viewport on the prototypes (T313's 20 plus 31 under each of T344's two strips).
+  - The pill's end stays with T347.
+- 2026-12-21T15:47Z Landed on main as 1a4bb9a1 (branch head 269a0b3e, run 50832557451 green on every arm64 job; the owner's word in the thread: 'That's pretty good! Let's go with this for now.'). The pill's ends, which the owner asked to be longer and smoother in the same message, are T347's.
+- 2026-12-21T15:47Z On main as 1a4bb9a1 (the coordinator's landing of 269a0b3e). My leftover build folders in my worktree removed.
+- 2026-12-21T16:23Z checked: A canvas entry shows the volume and brightness overlays with the now-playing motion, beside the liquid pills, in the bar and around a notch; previewed from this task
+- 2026-12-21T16:23Z checked: The owner has said which they prefer, or what to change; their words are in the log
+- 2026-12-21T16:23Z checked: After the owner's word: checks, the workflow run, landed
+- 2026-12-21T16:23Z done
+
+## Result
+
+The volume and brightness overlays grow out of the black bar with the now-playing motion. Landed as 1a4bb9a1 after the owner's word; the pill's ends are T347's.

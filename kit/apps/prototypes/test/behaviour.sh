@@ -15,6 +15,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry corners.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry overlay.tsx --css app.css --out dist/overlay.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry liquidOverlay.tsx --css app.css --out dist/liquidOverlay.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry nowPlaying.tsx --css app.css --out dist/nowPlaying.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry grownOverlay.tsx --css app.css --out dist/grownOverlay.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appGrid.tsx --css app.css --out dist/appGrid.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry launcher.tsx --css app.css --out dist/launcher.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notifications.tsx --css app.css --out dist/notifications.mjs
