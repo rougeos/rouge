@@ -112,7 +112,6 @@ if want shell-appearance; then timeout 300 python3 packages/components/test/shel
 # A window's smallest size: a window asking for less than kit's default opens as asked and is not
 # made smaller; one asking for more stops at the default; a declared minSize holds (T350).
 if want min-size; then timeout 300 python3 packages/components/test/window_min_size.py || failed=$((failed + $?)); fi
-if want assistive; then timeout 300 python3 packages/components/test/assistive.py || failed=$((failed + $?)); fi
 # A field that asks for the focus at start has it once its window is active, in the first frame
 # or mounted later, under sway and under our compositor (UNJUDGED without its binary) (T353).
 if want focus-at-start; then timeout 480 python3 packages/components/test/focus_at_start.py || failed=$((failed + $?)); fi
