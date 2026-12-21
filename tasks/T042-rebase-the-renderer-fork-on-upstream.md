@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T17:25Z
+updated: 2026-12-21T22:31Z
 ---
 
 ## Goal
@@ -281,3 +281,25 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - So rows are animating their layout after the scroll-to-end's virtual pass remounts them; it is not a measurement.
   - That pass commits with the default (animated) Tx.
   - Probe running (remote 20261221-172546-a8ed): the passes committed with Commit::Instant, a candidate fork patch.
+- 2026-12-21T17:32Z Port (t042-port), 18:55. first-frame found and fixed.
+  - Cause: Tx::scroll_to_bottom_instant's virtual passes committed with the default (animated) transaction. At upstream's head the rows remounted around the end then move to their places over the next frames (traced to step_motion), so the first frame is short of the end.
+  - Fix: a new fork commit, 8f5f1541 on patched-2026-12-21. When every request is instant, the passes commit with Commit::Instant; a glide is unchanged.
+  - Proof: first-frame passed 4 of 4 with it (remote 20261221-172546-a8ed), against 4 of 4 failing without.
+  - Not a fix: Eager fill, ruled out by a probe.
+  - Recorded in the README table and in the reading doc (a second place where upstream settles over several frames).
+  - kit/t042-port/ removed; main merged.
+  - Gate run 3 started on 303d7e7a with [x86_64] [macos] [painter].
+- 2026-12-21T17:32Z The first-frame difference at the port, found and fixed by the agent: the scroll to a list's end commits its passes with the default transaction, which animates at upstream's head, so the rows remounted around the end glide to their places over about eight frames. Fix on the dated branch (8f5f1541, ten lines): when every request in the batch is instant, the passes commit instantly; a glide to the end is unchanged. The check on the desktop entries passed 4 of 4 with it, against every run failing without it; eager fill had been tried first and failed 4 of 4.
+  - Gate run 3 on 303d7e7a, with main merged, on arm64, x86_64, macOS and the compositor job.
+- 2026-12-21T17:33Z Port (t042-port), 19:10.
+  - A measurement on the remote is running at both pins: the port on kit/t042-rebase, and main's pin through kit/t042-check-fixes (main plus a probe file, used only as a vehicle).
+  - It measures the module size, the Tasks app's bundle, the first frame's time and CPU, and memory at rest for the Tasks app and the canvas, three starts each.
+  - Gate run 3 is in flight.
+- 2026-12-21T22:31Z Port (t042-port), 22:35. Resumed after a usage stop at about 17:47.
+  - Gate run 3 (50858930926 on 303d7e7a: main merged, probes removed, pin 8f5f1541, [x86_64] [macos] [painter]) PASSED: every job green on arm64, x86_64 and macOS.
+  - Measured on the remote, the port against main's pin:
+  - Tasks app at rest: 169 MB against 177 MB.
+  - Tasks first frame: about 50 ms after launch at both pins.
+  - Canvas at rest: a median of 1,223 MB against 1,360 MB (noisy, ±120 MB).
+  - Canvas first frame: about 2.9 s warm at both pins.
+  - Now: run 3's pictures against main's, and the gate report.

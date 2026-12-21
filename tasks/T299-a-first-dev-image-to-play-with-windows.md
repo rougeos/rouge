@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:20Z
+updated: 2026-12-21T22:32Z
 ---
 
 ## Goal
@@ -275,3 +275,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T17:03Z Next push plan (OS coordinator, #889): base/kit-play is deleted once main's run 50850819379 is read.
   - The pin move after T351's fix, G7's T351 line back among the checks, and the scale --help fix go on a new branch cut from main (base/kit-pins or as named), using job words while iterating and none on the last push.
 - 2026-12-21T17:20Z Next pin move's floor (kit coordinator, #907): compositor at or after 572bc223 (T352's seams), with T351's fix once it lands, and kit at or after 94a99040 (T353).
+- 2026-12-21T22:31Z Resumed at 22:30Z after the usage-limit stop (17:47Z).
+  - Main's run 50850819379 on the merged play set (583fd0dd) is green.
+  - Next: the Mac VM disk from that run's dev aarch64 image, for the kit coordinator's look before the owner is told.
+- 2026-12-21T22:32Z OS coordinator: main's run 50850819379 on the play set's merge (583fd0dd) is green: every job, 84.5 min, the dev and lab tags moved. base/kit-play and its four cache entries (1.9 GB) deleted
+- 2026-12-21T22:32Z Making the Mac VM disk (build/mac-vm-kit) from main's run 50850819379, artifact image-aarch64.
+  - That artifact is the TEST/dev image (os/docs/dev-image.md: the TEST image is the development image); dev-disk-aarch64 is the installer disk made from the same image.
