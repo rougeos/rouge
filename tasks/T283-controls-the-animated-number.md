@@ -5,7 +5,8 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:31Z
+updated: 2026-12-21T09:33Z
+waiting: the owner
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -48,6 +49,12 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The fade needs to be still a little earlier.
   - I can still see non animated numbers when going fast.
 - 2026-12-21T09:30Z agent, state: seen
+- 2026-12-21T09:31Z agent, state: working on it: the leaving digit fades earlier, and a queue that never shows a digit change without a roll; a rebuild of about three minutes
+- 2026-12-21T09:33Z agent, iteration 5: Two changes for 'the fade still a little earlier' and 'non animated numbers when going fast' (commit on kit/t283-round3, after 4b03c1b5).
+  - The leaving digit now fades from the start of its roll and is gone at 90% of it (it stayed whole for the first 30% before). The blur still trails the fade (Trailing).
+  - The digits that changed without a roll came from Retarget, which put the new digit on the one rolling in. Queue is now the default: a digit that changes while it rolls waits until the digit rolling in has been seen (120 ms), then rolls on to the latest, and the one rolling in leaves from where it is. So every change you see rolls, and the number is never more than 120 ms behind. Retarget stays on the switch to compare.
+  - This changed native code: close the preview and open it again (already built).
+  - Waiting for: the fade's timing, and whether fast presses and the fast counter read right now.
 
 ## Done when
 
@@ -141,3 +148,4 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T09:31Z Owner, 2026-12-21, in the thread (09:30): 'better
   - The fade needs to be still a little earlier.
   - I can still see non animated numbers when going fast.'
+- 2026-12-21T09:33Z Iteration 5 (bfd38d86): the leaving digit fades from the start of its roll, gone at 90% of it (was whole for the first 30%); Queue is the default with a 120 ms wait (every change shown rolls; the digit rolling in leaves from where it is), Retarget kept on the switch. Seen off-screen: a flood every frame and every 100 ms keeps rolling, a few digits in flight per place, never blank.

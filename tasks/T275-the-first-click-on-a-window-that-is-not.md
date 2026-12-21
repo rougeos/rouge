@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:20Z
+updated: 2026-12-21T09:34Z
 ---
 
 ## Goal
@@ -172,3 +172,4 @@ Lean: 1
 - 2026-12-21T09:20Z C1 on kit/t275-c1, from main at c3a79f28.
   - Checks first (d614b650), a new step `first_click` with a probe that logs the order of its press, release, keyboard enter and leave, and activated changes. On main 3 of them fail: the press arrives after kenter and active, the window is raised while the press is held, and a drag out of an inactive window raises it. Two pass on main and are kept as guards: a popup grab and a move with the first press's serial raise at once.
   - The change in button_input, grab, move_request, resize_request and dnd_requested: all of the step passes on pixman, clippy clean. Full suites on both renderers running.
+- 2026-12-21T09:34Z C1's change committed (ffed46a2); both full suites passed on it before the merge (pixman and GLES, 0 failed). Merged main with T303 (conflicts in the new fields and the list of steps, both kept); clippy and unit tests clean on the merged tree, full suites running again.

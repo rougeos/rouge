@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:30Z
+updated: 2026-12-21T09:34Z
 waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
@@ -28,6 +28,14 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - C. A line on the edge: the title alone in the bar and the position as a thin line along the bar's lower edge; a press drops a pill apart from the bar, like the volume overlay.
   - Try them with the Candidate switch, Previous, Next and Play or Pause, and press the indicator.
   - Waiting for: which direction, and what to change.
+- 2026-12-21T09:32Z owner: The "in the bar" option is not bad. We need to blurfade when the text changes, and flip the album art like Apple does, and we need to fade-truncate the end of the title/band name if too long.
+- 2026-12-21T09:32Z agent, state: seen
+- 2026-12-21T09:34Z agent, iteration 2: A track change now flips the artwork over and blur-fades the text; a long title or artist fades out at its end.
+  - Flip: the old artwork turns away to its edge (160 ms) and the new one turns in from the other edge (160 ms), drawn with perspective.
+  - Text: the new title and artist blur-fade in where the old ones blur-fade out (0.3 s), with no travel.
+  - Long text: the title or the artist fades out over its last 16 pt instead of an ellipsis. The title takes up to 62% of the width, the artist the rest.
+  - To see it: press Next in the first entry; Long title shows the fade. The second entry holds a moment of the flip. All three candidates share this, A included.
+  - Waiting for: what to change next, or which direction.
 
 ## Done when
 
@@ -44,3 +52,10 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T09:30Z Iteration 1 posted (local commit 82ffddef on kit/t313-now-playing, not pushed):
   - three entries: the live desktop with a candidate switch, every state side by side, a 1280 pt screen
   - candidates: A in the bar, B a tab from the bar, C a line on the edge, each with its panel
+- 2026-12-21T09:34Z The owner, 2026-12-21T09:32Z, in the thread:
+  - "The \"in the bar\" option is not bad. We need to blurfade when the text changes, and flip the album art like Apple does, and we need to fade-truncate the end of the title/band name if too long."
+  - Done in local commit 4fdef94c (iteration 2):
+  - the artwork flips over on its vertical axis: 160 ms out, 160 ms in, with perspective
+  - the text blur-fades in place (0.3 s)
+  - a long title or artist fades out over its last 16 pt
+  - the fade is a stand-in: an end-only, sideways scroller fade, since the framework has no fade for truncated text (listed in kit/design/gaps.md)
