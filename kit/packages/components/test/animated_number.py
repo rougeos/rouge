@@ -574,8 +574,8 @@ def main():
             check(f"animated-number.{name}", label_of(a, "an") == "1,234" and shown_after == shown_before and not leaving,
                   {"label": label_of(a, "an"), "before": shown_before, "after": shown_after, "leaving": leaving})
             # Each element's first frame, the place's ink in every frame, the glyphs with ink.
-            firsts, least, most, step, prev, rows = {}, 1.0, 0, 0.0, {}, []
-            for f in frames:
+            firsts, least, most, step, prev, rows, dips = {}, 1.0, 0, 0.0, {}, [], []
+            for at, f in [(i, f) for i, f in enumerate(frames)]:
                 r = f.get("an", {}).get("rect")
                 ink, glyphs = {}, {}
                 for p, e, v in elements(f, "an"):
@@ -587,11 +587,14 @@ def main():
                         step = max(step, abs(v["rect"][1] - prev[(p, e)]["rect"][1]))
                 if ink:
                     rows.append(min(ink.values()))
+                    if min(ink.values()) < 0.3:
+                        dips.append([at, {p: [[round(v["opacity"], 2), bool(v["exiting"]), round(v["rect"][1] - r[1], 1) if r else None] for pp, e, v in elements(f, "an") if pp == p] for p, i in ink.items() if i < 0.3}])
                 most = max([most] + list(glyphs.values()))
                 prev = {(p, e): v for p, e, v in elements(f, "an")}
             least = min(rows, default=0)
             swapped = [v for v in firsts.values() if v[1] >= 0.5 and v[2] is not None and v[2] < 1]
             print(f"MEASURE animated-number.{name}: frames {len(frames)}, digits that came in {len(firsts)}, least ink a place had {least:.2f}, most glyphs with ink in one place {most}, largest vertical step {step:.2f} pt", flush=True)
+            print(f"MEASURE animated-number.{name}.dips: frames where a place has under 0.3 ink, [frame, {{place: [[opacity, leaving, offset from the row]]}}] {json.dumps(dips[:40])}", flush=True)
             check(f"animated-number.{name}.rolls", bool(firsts) and not swapped, {"came in at rest": swapped[:6], "came in": len(firsts)})
             check(f"animated-number.{name}.never-blank", bool(rows) and least >= 0.2 and most <= 3, {"least ink": round(least, 3), "most glyphs": most})
             settled_equals_fresh(a, name)
