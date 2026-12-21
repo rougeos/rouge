@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T08:29Z
+updated: 2026-12-21T08:50Z
 ---
 
 ## Goal
@@ -89,3 +89,4 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
 - 2026-12-21T06:43Z Coordinator: a wait of my own making, found by reading the workflow when another coordinator announced a push: on main, runs have not cancelled or waited for one another since 2026-12-17 (each commit has its own run), but I was still holding merges until main's run in progress ended. Today the services merge, ready at 05:38Z, was pushed at 06:15Z: 37 minutes for nothing. AGENTS.md's note on concurrency now says main is the exception; a ready merge goes to main at once. main is therefore not serial, and what I told the owner about a queue of three hours was wrong: the limit is each branch's own run, not main's
 - 2026-12-21T08:15Z Coordinator: a stall of 110 minutes on T277 (2026-12-21, 06:26Z to 08:16Z): the agent sat on one command that never returned. My message at 80 minutes could not wake it, because a message is delivered at the agent's next tool round. Since then: at the limit I read the agent's transcript's last entry and whether its command still runs, and stop and resume it if not; the watch's limit goes back to 70 minutes
 - 2026-12-21T08:29Z Coordinator: the package-list tool was called by a relative path from the desktop workflow's job, whose default working folder is the compositor's: exit 127 in 0 s, and the desktop workflow red on main from 06:16Z to 08:30Z (two runs), found and fixed by the desktop's coordinator. No other workflow calls it from a job with a default working folder (checked, all eight). The tool's header now says how it is called. Nobody was reading the desktop workflow's result on main in those two hours: a red run of a quick workflow on main should wake its coordinator
+- 2026-12-21T08:50Z Coordinator: a fifth cause of random red runs on main, 2026-12-21: the services test SV11's masked case, a journal line read from a window by the clock that did not hold it (run 50756343822; it had passed four runs). T311. Cost: the lab tag held for one run, about 45 minutes of delay for the lab check of T301
