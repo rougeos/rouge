@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:17Z
+updated: 2026-12-21T14:45Z
 ---
 
 ## Goal
@@ -40,3 +40,13 @@ The coordinator's design: the compositor reports the session ready only when eve
   - The new step passes on pixman and GLES: READY at 0.46 s for a zone given at 0.40 s, the tall window's bottom at 564 with the zone from 568; READY at 2.016 s with the warning naming sleep 30; at once with no shell, with a painter only, and with a process that exits 69.
   - Clippy clean, 22 unit tests pass. Full suites running on both renderers.
   - The G7 line for the image is written as a patch against base/kit-play's os/tests/integrity.py (it applies there); it goes to the image agent after the suites.
+- 2026-12-21T14:37Z Committed c2217e27 (the checks first, 0c061b2d) and pushed kit/t351-session-ready; desktop run 50823478012 started.
+  - Full suites before the push: pixman 1 failed, GLES 1 failed, both timing checks in the stuck step, where this change does nothing (no NOTIFY_SOCKET there), with the Mac's load average at 29 to 40. The stuck step alone, run again: 0 failed on both.
+  - The G7 line went to the image agent as a patch against base/kit-play (build/t351/t351-g7.patch in the main checkout), with a copy to the coordinator.
+  - The cost on the remote machine with the real strip and painter: measuring now.
+- 2026-12-21T14:45Z The cost, measured on the remote machine (headless, pixman, 1280x800, kit's real pieces built from this branch; five runs each, warm). READY=1 is sent this much later than the socket listens, as a median:
+  - no shell process: 0 ms (READY at 17 ms from start)
+  - the painter only: 37 ms (24 to 51)
+  - the strip only: 36 ms (33 to 39)
+  - the painter and the strip: 40 ms (35 to 55)
+  - The painter was in by binding its global and the strip by its first layer surface, every run; no run reached the bound. On the image in a VM, cold, it will be longer: the strip's first frame there came at 976 ms, and its first commit comes before that frame.

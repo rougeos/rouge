@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:22Z
+updated: 2026-12-21T14:50Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -424,3 +424,5 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - overflow.test.mjs, 6 cases, all pass on the remote machine: hidden is skipped and counted, cut is measured, an ordinary clipping box hides nothing.
   - np-still-held accepted as done.
   - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
+- 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
+  - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.

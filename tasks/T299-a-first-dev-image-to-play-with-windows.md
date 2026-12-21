@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:31Z
+updated: 2026-12-21T14:54Z
 ---
 
 ## Goal
@@ -230,3 +230,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T14:12Z Kit coordinator on the 8-point band: by design (a press there starts the window's resize; nothing showed it on the first image because its pointer is the built-in arrow). To check on the second image's disk: the pointer over the band shows the resize shape, 9 points above the edge over Demo's tab the arrow, and the tab takes the press.
 - 2026-12-21T14:27Z Third push of base/kit-play, queued: T352's session scale patch (the scale agent's, read by the OS coordinator with three changes asked); its G3 line needs the compositor's set_scale, on main from 23d8fd09, so the third push's pin must be at or after it. Waiting on run 50816662621 and the kit coordinator's target.
 - 2026-12-21T14:31Z Third push, prepared: the scale agent's revised T352 patch applied as local commit e9c4f001 (bash -n and ast parse pass); not pushed. Its pin moves to T351's landing when the kit coordinator names it.
+- 2026-12-21T14:38Z Run 50816662621: both images green (about 35 min); its test jobs queued for runners at 14:37. Making the VM disk from it now.
+  - Third push, prepared locally: T352's scale commit e9c4f001 and T351's G7 line 5f79be85 (start windows above the strip); pins to move to T351's landing when named.
+- 2026-12-21T14:54Z Second image (run 50816662621, pins at 3b40a7a0) in the Mac VM:
+  - The band: over Tasks' top band a resize shape, 9 points above it the arrow, and a press there switches Demo's tab and raises Demo at the release; over a left edge band an ew shape; over the desktop the arrow.
+  - The strip is light beside light windows; 'wrnog' is marked in Messages' field (picture and inspect tree); an I-beam over the field.
+  - Finding: Messages opens with no text field focused; typed keys go nowhere until a click (told the kit coordinator).
+  - My fault: the new G7 spelling line types without focusing, so it most likely fails in this run. Fixed locally in 8916c73b (G7 focuses messages-field through the inspect interface first; tried by hand), for the third push.
