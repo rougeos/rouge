@@ -3,9 +3,11 @@
 // fades out at its end instead of ending in an ellipsis (the owner, 2026-12-21: "we need to
 // fade-truncate the end of the title/band name if too long"). When the track changes the new
 // text comes in with a blur fade where the old one leaves with one ("We need to blurfade when the
-// text changes"). A picture can hold a moment of that change (`change`).
+// text changes"), with the library's CrossFade. A picture can hold a moment of that change
+// (`change`), drawn here since a cross-fade cannot be held.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { CrossFade } from "@rouge-kit/components";
 import type { NowPlayingTrack } from "./nowPlaying.ts";
 
 //
@@ -39,23 +41,13 @@ const Frame = tiwi.view`
   relative
 `;
 
-const Block = tiwi.view`
-  flex
-  flex-col
-  enter-fade
-  exit-fade
-  blur-fade
-  duration-300
-  ease-out
-`;
-
-const Still = tiwi.view`
-  absolute
+const Lines = tiwi.view`
   flex
   flex-col
 `;
 
-const Coming = tiwi.view`
+// A layer of a held moment of the change: the new text in place, the old one over it.
+const Layer = tiwi.view`
   flex
   flex-col
 `;
@@ -134,25 +126,25 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
         <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 }}><LineArtist>{t.artist}</LineArtist></Fade>
       </Line>
     ) : (
-      <>
+      <Lines role="none">
         <Fade horizontal role="none" style={{ max_w: maxWidth }}><Title $dim={dim}>{t.title}</Title></Fade>
         <Fade horizontal role="none" style={{ max_w: maxWidth }}><Artist>{t.artist}</Artist></Fade>
-      </>
+      </Lines>
     );
 
   if (change) {
     const { from, at } = change;
     return (
       <Frame role="none" style={{ h }}>
-        <Coming role="none" style={{ opacity: at, blur: 3 * (1 - at) }}>{text(track)}</Coming>
-        <Still role="none" style={{ abs: [0, 0], opacity: 1 - at, blur: 3 * at }}>{text(from)}</Still>
+        <Layer role="none" style={{ opacity: at, blur: 3 * (1 - at) }}>{text(track)}</Layer>
+        <Layer role="none" style={{ abs: [0, 0], opacity: 1 - at, blur: 3 * at }}>{text(from)}</Layer>
       </Frame>
     );
   }
 
   return (
     <Frame role="none" style={{ h }}>
-      <Block key={track.id} role="none">{text(track)}</Block>
+      <CrossFade contentKey={track.id} duration={300} resize="instant">{text(track)}</CrossFade>
     </Frame>
   );
 };
