@@ -5,8 +5,8 @@ tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (typing.
 
     apps/tasks/test/typing.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
 
-The keys go through one virtual keyboard that stays (`wtype -` fed a key at a time), so each key's
-time is taken when it is handed to the compositor and no keyboard map is sent again per key. Each
+The keys go through the compositor, one `wtype` run a key; a key's time is the end of its run (the
+compositor has taken it by then). Each
 drawn frame is recorded by the inspect interface (`lists` with `record`; KIT_WATCH_NODES names the
 field, so every frame carries the field's text as the user's edits left it, `edited`). A key is
 drawn by the first frame whose field text holds it. KIT_TRACE logs each event as it reaches the
@@ -115,23 +115,17 @@ class Churn:
 
 
 class Keyboard:
-    """One virtual keyboard for the whole run: `wtype -` types what it reads as it reads it."""
-
-    def __init__(self):
-        self.p = subprocess.Popen(["wtype", "-"], stdin=subprocess.PIPE)
+    """Keys through the compositor, one `wtype` a key. A key reaches the window between the start
+    and the end of its run (wtype waits for the compositor to take it before it exits), so the
+    end is the key's time: a measurement from it is short by at most the compositor's hand-over."""
 
     def type(self, ch):
-        t = now()
-        self.p.stdin.write(ch.encode())
-        self.p.stdin.flush()
-        return t
+        t0 = now()
+        subprocess.run(["wtype", ch], timeout=10)
+        return t0, now()
 
     def close(self):
-        try:
-            self.p.stdin.close()
-            self.p.wait(5)
-        except Exception:  # noqa: BLE001
-            self.p.kill()
+        pass
 
 
 def spread(xs):
@@ -161,10 +155,12 @@ def app_inputs(a, since):
 def analyse(rec, sent, base, inputs):
     frames = sorted(rec["frames"], key=lambda f: f["at"])
     drawn, answered, updates, encodes, misses = [], [], [], [], 0
-    for i, (t, _) in enumerate(sent):
+    runs = []
+    for i, ((t0, t), _) in enumerate(sent):
         n = len(base) + i + 1
-        f = next((f for f in frames if f["at"] >= t - 1 and (field_text(f) or "") and len(field_text(f)) >= n), None)
-        a = next((at for at, k in inputs if at >= t - 1 and k >= n), None)
+        runs.append(t - t0)
+        f = next((f for f in frames if f["at"] >= t0 and (field_text(f) or "") and len(field_text(f)) >= n), None)
+        a = next((at for at, k in inputs if at >= t0 and k >= n), None)
         if f is None:
             misses += 1
         else:
@@ -173,7 +169,7 @@ def analyse(rec, sent, base, inputs):
             encodes.append(f.get("encode"))
         answered.append(a - t if a else None)
     gaps = [b["at"] - a["at"] for a, b in zip(frames, frames[1:])]
-    return {"keys": len(sent), "not_drawn": misses, "key_to_frame_ms": spread(drawn), "key_to_app_ms": spread(answered),
+    return {"keys": len(sent), "not_drawn": misses, "wtype_run_ms": spread(runs), "key_to_frame_ms": spread(drawn), "key_to_app_ms": spread(answered),
             "frame_update_ms": spread(updates), "frame_encode_ms": spread(encodes), "frames": len(frames),
             "frame_gap_ms": spread(gaps)}
 
@@ -199,7 +195,8 @@ def clear_field(kb):
 
 
 def select(a, file):
-    """Shows the task in the details pane and puts the keyboard in its answer field."""
+    """Shows the task in the details pane, brings its answer field into view (below a long
+    question it is under the window's edge) and puts the keyboard in it."""
     x, y = centre(a, f"tasks-list-{file}")
     pointer("move", int(x), int(y))
     pointer("click")
@@ -208,6 +205,11 @@ def select(a, file):
             break
         time.sleep(0.05)
     time.sleep(0.4)
+    fb = find(a.tree(), FIELD)["bounds"]
+    sb = find(a.tree(), "tasks-details-scroll")["bounds"]
+    if fb[1] + fb[3] > sb[1] + sb[3]:
+        a.inspect.call("scroll", id="tasks-details-scroll", y=fb[1] - sb[1] - 120)
+        time.sleep(0.5)
     x, y = centre(a, FIELD)
     pointer("move", int(x), int(y))
     pointer("click")
@@ -222,8 +224,9 @@ def type_case(a, kb, keys, gap_ms):
     sent = []
     for i in range(keys):
         ch = TEXT[i % len(TEXT)]
-        sent.append((kb.type(ch), ch))
-        time.sleep(gap_ms / 1000)
+        t = kb.type(ch)
+        sent.append((t, ch))
+        time.sleep(max(0, gap_ms - (t[1] - t[0])) / 1000)
     time.sleep(1.5)
     rec = a.inspect.call("lists", record=False)
     return analyse(rec, sent, "", app_inputs(a, since))
