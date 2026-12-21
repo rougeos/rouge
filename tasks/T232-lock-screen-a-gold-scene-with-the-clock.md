@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:21Z
+updated: 2026-12-21T06:46Z
 parent: T223
 ---
 
@@ -209,3 +209,6 @@ Tell me what to change in a note, or pick.
   - Layout D's small avatars now start from tiwi(Pressable) (label, isFocusable false, testID, onPress); the +n menu's trigger is a plain element. No old form (spread trigger props, pressable()) is left in the branch's files.
   - Remote 20261221-061554-c20d: typecheck and the structure test pass; scene tests 8 pass; the lock screen entries' pictures and checks at scale 1 and 2 pass; behaviour lock and lock_bar 0 failures.
   - Workflow run 50742178927 dispatched on a62d346c.
+- 2026-12-21T06:45Z Run 50742178927 on a62d346c (merged with main after the pressable context) is green: all arm64 jobs and macOS.
+  - Ready to land; the scenes agent's work is finished.
+- 2026-12-21T06:46Z On main as d3b4e083, on run 50742178927 read by the coordinator (8 of 8 on a62d346c). The canvas's module is being rebuilt on the Mac from main; the coordinator looks at the live entry from main before the owner is told.

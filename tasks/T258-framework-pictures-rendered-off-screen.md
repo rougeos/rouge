@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:42Z
+updated: 2026-12-21T06:43Z
 ---
 
 ## Goal
@@ -189,3 +189,4 @@ Nothing of the renderer or of the protocol in what the app writes.
 - 2026-12-21T06:42Z The shape branch is on main as e2a5325d, on run 50740932460 read by the coordinator (14 of 14: arm64, x86_64, the macOS compile and the compositor job; the shape part 47 passes). The only conflicts were the two lists of behaviour parts, both sides kept (28 parts in 2 shards).
   - With it our apps state the region that moves their window, their controls' place and their corner radius, so the compositor draws no bar for them.
   - Next for this agent: the spinner kind (8) in our painter, against the compositor agent's branch, then the painter as a piece on the image (T299).
+- 2026-12-21T06:43Z Spinner (kind 8, D202) in kit's painter: started on kit/t258-spinner from main (after the shape branch landed as e2a5325d), against the compositor's kit/t120-d202 at cd400a3b.

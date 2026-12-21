@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:35Z
+updated: 2026-12-21T06:45Z
 ---
 
 ## Goal
@@ -285,3 +285,8 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - A design note on what D202 replaced: cd400a3b.
   - Local: full suites passed on pixman and GLES (0 failed), with clippy -D warnings and the unit tests. The earlier head's runs both succeeded: desktop 50740500079 and kit 50740500106. The desktop run on the head is 50743816416.
 - 2026-12-21T06:35Z kit/t120-d202 at cd400a3b (D202's three points and the first place): the outside reading by both harnesses is started by the coordinator, from an empty folder outside the repository, with the agent's list of client-reachable paths, the diff and two files whole, the project's names replaced. The branch lands after its findings are answered and its run is read.
+- 2026-12-21T06:45Z Outside readings of kit/t120-d202 at cd400a3b are back (both harnesses, five and nine minutes; the answers and the prompt are kept in the main checkout's build/t120/reading-d202/, the scratch folder is emptied). The second reader gave 14 findings with sequences, four of them high; the first gave 11 of correctness and declined the hostile reading.
+  - High: a stuck client keeps or gains a popup grab, so presses reach it and the window cannot be moved; one stuck client with many windows costs N squared a frame and a spinner buffer a window; the fit timer and a window clone survive a destroy; an overflow in the placement on a height near the integer's limit.
+  - Medium: a client makes itself stuck with no act of the person (the ping is sent before a move request's serial is checked); the stuck state is per shell bind, not per connection; a stuck client's popup over the bar eats the press on close; a waiting window lands under a strip that appears meanwhile.
+  - The coordinator's ruling: the hidden wait for a fitted first size is removed (nine findings came from it): a window too big is mapped at once at the usable area's top left and sent one configure; the room is told beforehand by configure_bounds. The covered test for the spinner is dropped, and the spinner cell is one buffer for the whole compositor.
+  - One round of fixes, checks first, then a short second pass by the second reader on the stuck state only.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:31Z
+updated: 2026-12-21T06:44Z
 ---
 
 ## Goal
@@ -100,3 +100,7 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T06:31Z Kit CI on kit/t299-dev-strip at 2806f12c failed one check, shell.app-id, on both architectures
   - The cause: the test harness starts every app in the demo's folder, so once the demo declared io.rouge.Demo, that id replaced the shell test window's KIT_APP_ID.
   - The fix, fbeb0119: the shell check's window starts in its own folder, which declares nothing. Pushed; a waiter is on the new run.
+- 2026-12-21T06:44Z kit/play.bst drafted on the local branch base/kit-play (e68b5c7a, from main, not pushed)
+  - What it does: builds tasks, demo, dev-strip and the two prototypes at the module's commit (checked like the launcher's). It installs them under /usr/lib/rouge/apps, with the list, the opener, the sample task folder, dev-strip.shell (order 90), and rouge-dev-apps.service with its graphical-session wants link. It also installs Lucide's licence.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - Waits on: the strip landing on main, stage 4 on main, and the one main commit the coordinator names (after e2a5325d and the animated number's pin) for the module, the launcher and the play set together.
