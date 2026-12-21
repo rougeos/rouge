@@ -37,9 +37,10 @@
 //!     included), everything is composed at that scale into a buffer of
 //!     its own, and that buffer is shrunk to the screen in one pass with
 //!     the renderer's linear filter (render.rs). The pointer is drawn after,
-//!     at the screen's own resolution.
-//!   At a whole scale the two are the same. `--scale-way` sets it at start,
-//!   `set_scale`'s `way` at run time.
+//!     at the screen's own resolution. Only above 1, and within a bound on
+//!     the picture's size (`shrink_size`).
+//!   - *Either*: at a whole scale the two are the same. `--scale-way` sets
+//!     it at start, `set_scale`'s `way` at run time.
 //! - **Nudging** (D208, the proposal's (e1)): a step is moved to the
 //!   nearest scale, in 120ths and within 8% of it, at which the screen is a
 //!   whole number of points each way (`nudge`). `steps` are the 25% steps
@@ -82,6 +83,28 @@ impl Way {
             _ => None,
         }
     }
+}
+
+/// The largest picture the shrink way composes into: 16384 pixels a side
+/// and 64 million pixels (256 MB) in all. Past it (a dense screen at a
+/// scale just above a whole number), the scene is composed the exact way,
+/// and `set_scale` refuses the shrink way.
+pub const SHRINK_MAX_SIDE: i64 = 16384;
+pub const SHRINK_MAX_PIXELS: i64 = 64 << 20;
+
+/// The size of the shrink way's picture for a screen of `px` pixels at
+/// `scale`, if it is drawn that way (a scale above 1 between whole
+/// numbers) and within the bounds above; None otherwise.
+pub fn shrink_size(px: (i32, i32), scale: f64) -> Option<(i32, i32)> {
+    if scale <= 1.0 || scale.fract() == 0.0 || !scale.is_finite() {
+        return None;
+    }
+    let to = scale.ceil();
+    // The output's size in points as Smithay makes it (rounded up), drawn
+    // at the next whole scale.
+    let side = |p: i32| ((p.max(1) as f64 / scale).ceil() * to) as i64;
+    let (w, h) = (side(px.0), side(px.1));
+    (w <= SHRINK_MAX_SIDE && h <= SHRINK_MAX_SIDE && w * h <= SHRINK_MAX_PIXELS).then_some((w as i32, h as i32))
 }
 
 /// The way in force, kept on the output (its user data).
@@ -211,8 +234,9 @@ impl Comp {
     /// shrink way (the composed picture is then shrunk to the screen).
     pub fn draw_scale(&self) -> f64 {
         let s = self.scale();
+        let px = self.output.current_mode().map_or((0, 0), |m| (m.size.w, m.size.h));
         match self.scale_way() {
-            Way::Shrink if s.fract() != 0.0 => s.ceil(),
+            Way::Shrink if shrink_size(px, s).is_some() => s.ceil(),
             _ => s,
         }
     }
@@ -240,6 +264,13 @@ impl Comp {
         let old = self.scale();
         let old_way = self.scale_way();
         let way = way.unwrap_or(old_way);
+        let px = self.output.current_mode().map_or((0, 0), |m| (m.size.w, m.size.h));
+        if way == Way::Shrink && new > 1.0 && new.fract() != 0.0 && shrink_size(px, new).is_none() {
+            return Err(format!(
+                "the shrink way at {new} would compose a picture over {SHRINK_MAX_SIDE} pixels a side or {} million pixels",
+                SHRINK_MAX_PIXELS >> 20
+            ));
+        }
         if (new - old).abs() < f64::EPSILON {
             if way != old_way {
                 self.set_way(way);
@@ -411,6 +442,29 @@ mod tests {
         for (step, got) in steps((2560, 1600)) {
             assert!((got - step).abs() <= step * 0.08 + 1e-9, "{step} -> {got}");
         }
+    }
+
+    #[test]
+    fn shrink_bounded() {
+        // 2560x1600 at 1.6: 1600x1000 points, composed at 2.
+        assert_eq!(shrink_size((2560, 1600), 1.6), Some((3200, 2000)));
+        // 3840x2160 at 1.5: 5120x2880.
+        assert_eq!(shrink_size((3840, 2160), 1.5), Some((5120, 2880)));
+        // Whole scales and scales up to 1 are not shrunk.
+        assert_eq!(shrink_size((3840, 2160), 2.0), None);
+        assert_eq!(shrink_size((3840, 2160), 0.75), None);
+        assert_eq!(shrink_size((3840, 2160), 0.25), None);
+        // 4K just above 1: 3809x2143 points at 2 is 7618x4286, 32.6 million
+        // pixels: within.
+        assert!(shrink_size((3840, 2160), 121.0 / 120.0).is_some());
+        // 8K just above 1: 15234x8570, over the bounds.
+        assert_eq!(shrink_size((7680, 4320), 121.0 / 120.0), None);
+        // 8K at 1.5: 10240x5760, 59 million pixels: within.
+        assert_eq!(shrink_size((7680, 4320), 1.5), Some((10240, 5760)));
+        // At 7.5 the next whole scale is 8: 4K is 512x288 points, 4096x2304.
+        assert_eq!(shrink_size((3840, 2160), 7.5), Some((4096, 2304)));
+        // A screen of no size.
+        assert_eq!(shrink_size((0, 0), 1.5), Some((2, 2)));
     }
 
     #[test]

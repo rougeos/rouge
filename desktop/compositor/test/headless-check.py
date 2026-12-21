@@ -4350,6 +4350,10 @@ def scale_ways(renderer, target, work):
                   f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
         got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
         check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+        got = q(ctl, {"cmd": "set_scale", "scale": 0.75, "way": "shrink"})
+        o = out(ctl)
+        check(got.get("ok") and o.get("drawn_at") == 0.75 and pic(ctl) is not None,
+              f"{name}: below 1 the shrink way composes at the scale itself (no picture larger than the screen): drawn at {o.get('drawn_at')} (switch, below 1)")
     finally:
         finish(comp, log, probes)
 

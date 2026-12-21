@@ -74,7 +74,10 @@ shares no build with the renderer.
       (it keeps no damage of its own yet). Its size is the screen's in points times 2: at 2560x1600
       and 1.6, 3200x2000 (26 MB); at 3840x2160 and 1.5, 5120x2880 (59 MB), each besides the
       screen's own buffers. What it costs in time is measured by the check's `scale_cost` (below),
-      on the build machines' software renderers only.
+      on the build machines' software renderers only. It applies only above 1, and only while the
+      picture is at most 16384 pixels a side and 64 million pixels (256 MB): past that (an 8K screen
+      at a scale just above 1) the scene is composed the exact way and `set_scale` refuses the
+      shrink way. Nothing a client sends changes that size; it depends on the screen and the scale.
     - `--scale-way exact|shrink` sets it at start; `set_scale` with `way` switches at run time,
       without a restart: every surface is told the scale it is now to draw at and the output is
       drawn again.

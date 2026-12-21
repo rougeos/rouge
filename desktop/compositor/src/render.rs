@@ -209,7 +209,9 @@ pub fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>) -> Vec<OutElem
 
 /// The shrink way's sizes, when it is in force: the output's own scale,
 /// the composed picture's size in pixels, the output's size in points.
-fn shrink_sizes(s: &SceneInput<'_>) -> Option<(f64, Size<i32, BufferCoords>, Size<i32, Logical>)> {
+type ShrinkSizes = (f64, Size<i32, BufferCoords>, Size<i32, Logical>);
+
+fn shrink_sizes(s: &SceneInput<'_>) -> Option<ShrinkSizes> {
     let outer = s.output.current_scale().fractional_scale();
     if s.scale == outer {
         return None;
@@ -248,7 +250,11 @@ where
             out.push(OutElems::Shrunk(e));
         }
         Err(e) => {
-            tracing::warn!("the shrink way's picture: {e}; composed at the output's scale instead");
+            // Said once, not at every frame.
+            static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                tracing::warn!("the shrink way's picture: {e}; composed at the output's scale instead");
+            }
             out.extend(content(r, s, outer));
         }
     }
