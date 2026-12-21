@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:42Z
+updated: 2026-12-21T10:43Z
 ---
 
 ## Goal
@@ -58,3 +58,4 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Probe A, run 50782851073 (kit/t042-probe-a, on the new checks' commit 2debe776): fork reverts 950b7f0a, da7da3d4, e969bf63, e9b38704, 247f801a, 5ebad690, a1be6a52, 65f15ce8; kit without the corner gradient, the caret's baseline, the blur by size.
   - Probe C on the remote machine (kit-side only, warm builds, one ablation at a time): the scroll physics and its preset's fields, cross_axis_inert, min_lift_speed, free_pan, always_bounce, the four scroll bar commits, presence opt-in.
   - New checks on kit/t042-patch-checks: the conformance suite now runs its single group (the single-context variant, a1be6a52) by default; it was left out since the skeleton. A behaviour part patches (shard 2) checks that present is confirmed by the compositor (950b7f0a).
+- 2026-12-21T10:43Z Part 1, first result from the rebase agent: of about 33 patches (42 commits), three had no check of ours (the event loop off the main thread, whose check was written and excluded from every run; the software painter's presentation feedback; a headless scope), four cannot be checked on Linux CI (macOS or GPU only) and get a named check in the macOS test VM as a step of every rebase, and three are unused by the framework and are dropped at the rebase once a run proves it. The rest are being proven by reverting each.

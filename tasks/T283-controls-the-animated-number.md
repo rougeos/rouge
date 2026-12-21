@@ -5,7 +5,8 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:38Z
+updated: 2026-12-21T10:43Z
+waiting: the owner
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -65,6 +66,12 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T10:37Z owner: New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.
 - 2026-12-21T10:37Z agent, state: seen
 - 2026-12-21T10:38Z agent, state: working on it: the blur later and the fade a little earlier; a rebuild of about two minutes
+- 2026-12-21T10:43Z agent, iteration 6: Less blur and an earlier fade (commit on kit/t283-round3).
+  - The blur trails later by default: at half opacity it is an eighth of the radius (Late), and there is a fourth preset, Later (a sixteenth).
+  - The leaving digit is gone at 75% of its roll (90% before).
+  - The Blur trail switch and the radius slider change it live if it still needs a touch, so tell me the setting that reads right.
+  - This changed native code: close the preview and open it again (already built).
+  - your turn: the fade's timing and the amount of blur; and still open: unclipped or clipped by default.
 
 ## Done when
 
@@ -161,3 +168,4 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T09:33Z Iteration 5 (bfd38d86): the leaving digit fades from the start of its roll, gone at 90% of it (was whole for the first 30%); Queue is the default with a 120 ms wait (every change shown rolls; the digit rolling in leaves from where it is), Retarget kept on the switch. Seen off-screen: a flood every frame and every 100 ms keeps rolling, a few digits in flight per place, never blank.
 - 2026-12-21T10:38Z Owner, 2026-12-21, in the thread (10:37): 'New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.'
   - Settled: Queue (a digit that changes while it rolls waits 120 ms, then rolls on to the latest).
+- 2026-12-21T10:43Z Iteration 6: blur trail 3 by default for every blur fade (at half opacity an eighth of the radius), a 4th preset; the number's leaving digit gone at 75% of its roll. Seen off-screen: entering digits nearly sharp, leaving ones faint before they blur.
