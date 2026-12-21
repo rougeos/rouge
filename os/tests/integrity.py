@@ -1341,8 +1341,9 @@ def t_graphics():
              "the screen read "
              "through QEMU shows, for each client alone (shm, egl, vulkan, wgpu on Vulkan, wgpu on OpenGL ES), between "
              "90 % and 101 % of its window's area in its exact colour (280x176 at scale 1; 420x264 at scale 1.5 for "
-             "wgpu and egl), and each client reports at least 10 frames; with the four clients together each colour "
-             "covers at least 5 % of a window; kmscube reports frames and the screen shows its cube (its grey and "
+             "wgpu and egl), and each client reports at least 10 frames; with the four clients together each reports "
+             "at least 5 frames and one colour at least covers half a window (anvil places windows at random, so "
+             "any of them may lie under the others); kmscube reports frames and the screen shows its cube (its grey and "
              "over 1000 other colours). Frame rates and buffer paths are recorded")
     title2 = "Driver switch for the lab (rouge-test-gpu-driver): applied at the next boot, before udev loads drivers"
     crit2 = ("Without the choice file the unit changes nothing; with 'nouveau' written and one restart it reads "
@@ -1464,7 +1465,14 @@ def t_graphics():
             exp = size[0] * size[1]
             together = {m: count(px, colours[m]) for m in logs}
             frames = {m: result(o)[0] for m, o in outs.items()}
-            checks["together"] = all(n >= 0.05 * exp for n in together.values()) and all(f >= 5 for f in frames.values())
+            # anvil places a new window at a place it draws at random, so with
+            # four at once any of them may lie under the others (seen
+            # 2026-12-21: 402 pixels of the first one's 49280 showing, with
+            # all four drawing). What can be asked of the picture is that the
+            # screen is composed while the four draw: one window at least
+            # mostly in view. That each client's pixels reach the screen is
+            # what the parts above prove, one client at a time.
+            checks["together"] = max(together.values()) >= 0.5 * exp and all(f >= 5 for f in frames.values())
             ev.append(f"--- together: pixels per colour {together} (window {exp}); frames {frames}; "
                       f"fps {({m: result(o)[1] for m, o in outs.items()})}")
             _, alive = v.run("systemctl is-active rouge-test-anvil")
