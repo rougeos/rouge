@@ -18,8 +18,9 @@ import type { NowPlayingTrack } from "./nowPlaying.ts";
 //
 
 /** How the text changes on a new track, for the entries' switch: as first written here
- *  (`before`), or with the library's CrossFade (`library`). */
-export const NowPlayingTextChangeContext = createContext<"before" | "library">("before");
+ *  (`before`), with the library's CrossFade as it ships (`library`: a change that arrives while
+ *  one plays waits for it), or with CrossFade told to start each change at once (`interrupt`). */
+export const NowPlayingTextChangeContext = createContext<"before" | "library" | "interrupt">("before");
 
 //
 // Constants.
@@ -168,8 +169,10 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
 
   return (
     <Frame role="none" style={{ h }}>
-      {textChange === "library" ? (
-        <CrossFade contentKey={track.id} duration={300} resize="instant">{text(track)}</CrossFade>
+      {textChange !== "before" ? (
+        <CrossFade contentKey={track.id} duration={300} resize="instant" whileChanging={textChange === "interrupt" ? "interrupt" : "wait"}>
+          {text(track)}
+        </CrossFade>
       ) : (
         <Block key={track.id} role="none">{text(track)}</Block>
       )}

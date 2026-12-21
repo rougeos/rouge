@@ -70,10 +70,11 @@ const MOTIONS: { value: NowPlayingMotion; label: string }[] = [
   { value: "current", label: "Current" },
   { value: "reference", label: "Reference app's" },
 ];
-type TextChange = "before" | "library";
+type TextChange = "before" | "library" | "interrupt";
 const TEXT_CHANGES: { value: TextChange; label: string }[] = [
   { value: "before", label: "As before" },
-  { value: "library", label: "Library's CrossFade" },
+  { value: "library", label: "CrossFade" },
+  { value: "interrupt", label: "CrossFade, at once" },
 ];
 const BLURS = [
   { value: "off", label: "Plain" },
@@ -242,7 +243,7 @@ const Notch: FC = () => {
     growCurve: knob<(typeof NOW_PLAYING_GROW_CURVES)[number]>("strong", [...NOW_PLAYING_GROW_CURVES]),
     motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
     blur: knob<string>("off", ["off", "on"]),
-    textChange: knob<TextChange>("before", ["before", "library"]),
+    textChange: knob<TextChange>("before", ["before", "library", "interrupt"]),
   });
   // A fade to black: the panel's content comes in from halfway.
   const fades = { out: 100, in: 100, inAt: Number(k.growTime) / 2 };
