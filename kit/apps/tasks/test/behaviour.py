@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, find  # noqa: E402
+from kitapp import App, centre, find, pointer  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
@@ -627,6 +627,136 @@ def choice_checks(folder):
         a.stop()
 
 
+def answer_lines(folder, f):
+    """The answers in a task's file, oldest first: 'option N: ...' or 'wrote: ...'."""
+    text = open(os.path.join(folder, f)).read()
+    if "## Answer" not in text:
+        return []
+    return re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[1].split("\n## ", 1)[0], re.M)
+
+
+def owner_messages(folder, f):
+    """The owner's messages in a task's thread, oldest first."""
+    text = open(os.path.join(folder, f)).read()
+    if "## Thread" not in text:
+        return []
+    return re.findall(r"^- \S+ owner: (.*)$", text.split("## Thread", 1)[1].split("\n## ", 1)[0], re.M)
+
+
+def settle(read, n0, wait=1.5):
+    """What `read()` gives once it has more than `n0` items (or after a few seconds), and then a
+    second later again, so that a second write from the same key press is seen too."""
+    for _ in range(int(wait * 3 / 0.05)):
+        if len(read()) > n0:
+            break
+        time.sleep(0.05)
+    time.sleep(wait)
+    return read()
+
+
+def send_command(a):
+    """The Send Answer command as the window publishes it: (whether it can run, its keys)."""
+    doc = a.inspect.call("commands") or {}
+    c = next((c for c in doc.get("commands", []) if c.get("id") == "answer.send"), None)
+    return (c.get("isEnabled"), c.get("shortcuts")) if c else (None, None)
+
+
+def shortcut_checks(folder):
+    """Command-Return sends the answer (T336; Control-Return here, on Linux): from the written
+    answer's field, from a picked option with the focus on the group, never when Send is disabled,
+    once for one press, never from New Task; the design round's field keeps its own Command-Return,
+    which sends the thread's message and not the answer."""
+    a = open_app(folder, 5)
+    f = file_of(folder, "T010")
+    C = "tasks-details-choice"
+    try:
+        show(a, "all")
+        click(a, f"tasks-list-{f}")
+        # Nothing picked or written: the key does nothing, and the command says it cannot run.
+        click(a, f"{C}-text")
+        state = send_command(a)
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 0, 1.0)
+        send = node(a, f"{C}-send")
+        check("shortcut.not-sent-when-empty", got == [] and state[0] is False and len(state[1] or []) == 1 and "Enter" in state[1][0]
+              and "disabled" in (send.get("states") or [])
+              and f"{C}-text" in focused(a), {"answers": got, "command": state, "send": send.get("states"), "focused": focused(a)})
+
+        # An option picked with the pointer: the focus on the group, one press, one answer.
+        click(a, f"{C}-options-2")
+        state = send_command(a)
+        on_group = [i for i in focused(a) if i.startswith(f"{C}-options")]
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 0)
+        check("shortcut.sent-from-option", got == ["option 2: 14 pt, closer to current macOS"] and state[0] is True and on_group,
+              {"answers": got, "command": state, "focused": on_group})
+        check("shortcut.disabled-once-answered", send_command(a)[0] is False and not node(a, f"{C}-send"), send_command(a))
+
+        # From the field: its own submit, and the window's command not as well.
+        click(a, f"{C}-change")
+        click(a, f"{C}-text")
+        typed("Thirteen in the end")
+        # Send tells its shortcut: its tooltip, the label and the keys.
+        x, y = centre(a, f"{C}-send")
+        pointer("move", int(x), int(y))
+        time.sleep(1.2)
+        tip = node(a, f"{C}-send-tip-tip")
+        tip_texts = [n.get("label") for n in walk(tip) if n.get("label")]
+        check("shortcut.send-tooltip", tip.get("role") == "tooltip" and tip.get("label") == "Send Answer" and "Ctrl+Enter" in tip_texts,
+              {"tip": tip.get("label"), "texts": tip_texts})
+        click(a, f"{C}-text")
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 1)
+        check("shortcut.sent-from-field-once", got[1:] == ["wrote: Thirteen in the end"], got)
+
+        # New Task is modal for commands: the key in it never sends the answer behind it. Not from
+        # a field (a multi-line field keeps the key), but from its Area menu, where the key would
+        # otherwise reach the window.
+        click(a, f"{C}-change")
+        click(a, f"{C}-options-1")
+        click(a, "tasks-new")
+        for _ in range(100):
+            if node(a, "tasks-new-task"):
+                break
+            time.sleep(0.02)
+        key("Tab")
+        on = focused(a)
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 2, 1.0)
+        check("shortcut.not-from-new-task", len(got) == 2 and bool(node(a, "tasks-new-task")) and on and all(i.startswith("tasks-new-task-") for i in on),
+              {"answers": got, "focused": on})
+        click(a, "tasks-new-task-cancel")
+        time.sleep(0.3)
+
+        # An open question with a design round beside it: the thread's field sends its message on
+        # the key, once, and the reply waiting in the answer's field is not sent with it.
+        q = file_of(folder, "T012")
+        R = "tasks-details-round-composer"
+        tool(folder, "thread", "say", "T012", "Have a look at the first disk.")
+        show(a, "inbox")
+        click(a, f"tasks-list-{q}")
+        for _ in range(100):
+            if node(a, f"{R}-text"):
+                break
+            time.sleep(0.02)
+        click(a, f"{C}-text")
+        typed("Only the first")
+        click(a, f"{R}-text")
+        typed("Looks right")
+        key("ctrl+Return")
+        msgs = settle(lambda: owner_messages(folder, q), 0)
+        check("shortcut.thread-field-unchanged", msgs == ["Looks right"] and answer_lines(folder, q) == [],
+              {"thread": msgs, "answers": answer_lines(folder, q)})
+        # And then from the reply's field: the reply, once, and no message.
+        click(a, f"{C}-text")
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, q), 0)
+        check("shortcut.sent-reply-once", got == ["wrote: Only the first"] and owner_messages(folder, q) == ["Looks right"],
+              {"answers": got, "thread": owner_messages(folder, q)})
+    finally:
+        a.stop()
+
+
 def new_task_checks(folder):
     """New Task: a failure shows the tool's reason and the form stays; a task created closes the
     dialog only once the watch has it in, with it selected in its area's list."""
@@ -732,6 +862,9 @@ def main():
         d = os.path.join(work, "choice")
         shutil.copytree(FIXTURE, d)
         choice_checks(d)
+        k = os.path.join(work, "shortcut")
+        shutil.copytree(FIXTURE, k)
+        shortcut_checks(k)
         n = os.path.join(work, "new")
         shutil.copytree(FIXTURE, n)
         new_task_checks(n)

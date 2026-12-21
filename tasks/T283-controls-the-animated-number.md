@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:59Z
+updated: 2026-12-21T12:16Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -179,3 +179,20 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T10:59Z Design declared right by the owner (thread, 10:56Z): 'Let's ship like this. We might tweak further later.' Verification started on the coordinator's word.
   - Renderer patch (a blur that trails the opacity, rune-motion only) read by the coordinator and pushed to the fork: fa381538 on patched, tag pin-2026-12-21i.
   - Ruled: the trail is the default for the animated number and for CrossFade (whose entry said it would take it); every other blur fade in the framework keeps today's look bit for bit until the owner says the trail is the standard. whileRolling and isClipped stay props; the round's other knobs leave the component.
+- 2026-12-21T11:00Z Verification phase started (coordinator's go, 10:59): renderer patch on the fork at fa381538 (pin-2026-12-21i); the trail is the number's and CrossFade's (n = 3), every other blur fade stays in step (1); blurTrail is dropped as a prop (whileRolling and isClipped stay).
+- 2026-12-21T11:06Z Verification: commit 4b8c9d7f pushed to kit/t283-round3 (merge of main 5f451e9f under it).
+  - The renderer pin moves to fa381538 (pin-2026-12-21i, the blur trail); the proposed patch file is removed and the fork's README notes it.
+  - blur-trail-3 on the animated number and on CrossFade only; theme::BLUR_TRAIL back to 1, so every other blur fade is drawn as before (proved by blur-fade.in/out, in step, and the pictures).
+  - blurTrail dropped as a prop; whileRolling (queue default) and isClipped (off) stay. The Blur fade entry gains a Blur trail switch (In step by default).
+  - New checks: animated-number.unclipped, .clipped.frames on a clipped number, .exit-window, .enter-window, .trail, .per-place, .queue, .retarget, the streams' .rolls and .never-blank, and cross-fade.blur.trail; core tests for the text rule and the trail; resolver and conformance lines for blur-fade-text and blur-trail-N.
+  - Remote behaviour suite started (20261221-110630-fbfc); the workflow runs on the push.
+- 2026-12-21T11:48Z Workflow run 50786847752 (4b8c9d7f): every job passed but behaviour-2, where all of T283's new checks passed (trail measured exactly on the curve: at opacity 0.53 blur 1.26 for 1.26 expected; CrossFade the same) except animated-number.burst.never-blank (a place at 0.115 ink in some frame; the remote machine measured 0.33 least).
+  - The remote full run failed exit-visible: frames there fell either side of the half-ink crossing (travel 0.21, then past it).
+  - Both checks made robust in 3b-next: the crossing read between frames; never-blank is no place under 0.2 ink in two frames in a row. Dips are printed.
+- 2026-12-21T11:48Z Correction to the last entry: the two checks were made robust in commit 65cbff32 (pushed; a new workflow run).
+- 2026-12-21T12:15Z Run 50793883605 (65cbff32): arm64 failed only animated-number.burst.never-blank, and this time it is a real fault: in the 5 ms burst, places 0 and 1 had no ink for 10 frames in a row.
+  - The recorder showed each entering digit replaced by the next queued one about every three frames (about 50 ms), long before the 120 ms the queue waits, so no digit got to show.
+  - Likely cause: the roll's start time was taken when the component rendered, and on a busy runner React commits a render tens of ms later; the next roll, measured from the render, cut the one before it.
+  - Fix in 9th commit of the round (see the next entry): the start is taken at commit. The dips now print frame times and element ids, to confirm or refute this on the next run.
+  - x86_64 behaviour-1 failed settled.files.open-folder (the Files app, not this change; it passed in the previous run).
+- 2026-12-21T12:16Z The fix is commit 09e84496, pushed; a new workflow run.

@@ -38,6 +38,7 @@ mod pointer;
 mod range;
 mod scroll_bar;
 mod scroll_fade;
+mod edge_fade;
 mod scroll_record;
 pub mod surface;
 mod rows;
@@ -160,6 +161,12 @@ pub fn scroll_physics(p: kit_core::backend::ScrollPhysics) -> rune::ScrollPhysic
 #[doc(hidden)]
 pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunch) -> rune::ScrollPhysics {
     platform::with_launch(p, launch)
+}
+
+/// The same physics with a lift past an end returning as `lift` says (examples/scroll_trace.rs).
+#[doc(hidden)]
+pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) -> rune::ScrollPhysics {
+    platform::with_lift(p, lift)
 }
 
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
@@ -432,6 +439,10 @@ impl Backend for RuneBackend {
             Request::Drags => drags::report(),
             Request::Launch { launch } => {
                 platform::set_launch(launch);
+                json!(true)
+            }
+            Request::LiftReturn { lift } => {
+                platform::set_lift_return(lift);
                 json!(true)
             }
             Request::Marks => {

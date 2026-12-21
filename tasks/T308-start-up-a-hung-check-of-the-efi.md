@@ -1,11 +1,11 @@
 ---
 id: T308
 title: Start-up: a hung check of the EFI partition stops the start
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T07:11Z
+updated: 2026-12-21T12:25Z
 ---
 
 ## Goal
@@ -22,3 +22,8 @@ What is wanted: a bound, so that a machine whose EFI partition cannot be checked
 
 - [ ] A start with the partition's check made to hang reaches login within a stated time, on both architectures, as an integrity test
 - [ ] The start's time on a healthy disk is unchanged (S1's figures)
+
+## Log
+
+- 2026-12-21T12:11Z started
+- 2026-12-21T12:25Z VM: aarch64 TEST disk from main's green run 50781808702 (download 511 s, seal and install 228 s) in my own folder under build/esp-check

@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:57Z
+updated: 2026-12-21T12:24Z
 ---
 
 ## Goal
@@ -80,3 +80,8 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
 - 2026-12-21T10:57Z The patch is on the fork (c1e61dbb, tag pin-2026-12-21f); the pin moved on kit/t315-edge-fade at f1ce8fbd (12 lines of kit/Cargo.toml and the lock; cargo update -p rune changes nothing more, the lock checks with --locked). proposed/edge-fade.patch is gone and its note is in the pin.
   - At the new pin on the remote: truncate-fade and edge-fade parts, 50 checks passed.
   - Workflow run 50785296032 started.
+- 2026-12-21T11:46Z Stage 2 at the new pin: kit/t315-edge-fade at f7858393, workflow run 50788716690.
+  - arm64: build, unit-pictures, conformance, behaviour-1 and behaviour-2 (with truncate-fade and edge-fade) passed; macOS compile passed; x86_64 build, unit-pictures, conformance and behaviour-1 passed, behaviour-2 still running when reported.
+  - The first run (50785296032) failed one picture check: the canvas entry's faded bar was wider than the stage. The bar now fills its box (f7858393).
+- 2026-12-21T11:47Z Main merged in (its pin had moved to d4eb1a3f) and the renderer's pin set to fa381538 (tag pin-2026-12-21i), the fork's head: it holds c1e61dbb, the scroll commits and one motion commit. - kit/t315-edge-fade at 07fd841d, workflow run 50793711892. - Both patch notes kept in kit/patches/rune/README.md, each saying kit pins fa381538.
+- 2026-12-21T12:24Z Run 50793711892 on 07fd841d (main merged, pin fa381538) passed: every job on arm64 and x86_64, and the macOS compile.

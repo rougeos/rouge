@@ -648,6 +648,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if let Some(f) = kit_core::scroll_fade::ScrollFade::of(&st) {
             e = crate::scroll_fade::apply(e, &f)
         }
+    } else if let Some(f) = kit_core::edge_fade::EdgeFade::of(&st) {
+        // Any other element's content fades toward the edges it asks (edge-fade-*): a soft clip
+        // of what it contains (a text's glyphs, a box's children).
+        e = crate::edge_fade::apply(e, &f)
     }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.

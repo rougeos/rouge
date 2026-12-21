@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:58Z
+updated: 2026-12-21T11:48Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ Then make it match, and add the case to the fixtures so it stays matched.
 
 ## Done when
 
-- [ ] From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
-- [ ] The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
-- [ ] The fix, with a fixture for each case that fails before and passes after, against the native list's recording
+- [x] From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
+- [x] The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
+- [x] The fix, with a fixture for each case that fails before and passes after, against the native list's recording
 - [ ] A switch in the canvas entry 'Glide and stretch' to compare before and after; the owner has tried it
 
 ## Log
@@ -67,3 +67,17 @@ Then make it match, and add the case to the fixtures so it stays matched.
 - 2026-12-21T10:58Z Before the fix, on the remote build machine (76f6725e, the old pin): scroll.edge.lifts FAILS as it should.
   - 34 lifts: deepest stretch ours over native median 1.083 (1.006 to 1.142); run rms median 2.57 pt, worst 9.02.
   - The coordinator pushed the renderer patch: d4eb1a3f (tag pin-2026-12-21h, the outward-only revision) on 7a0aeb0b (pin-2026-12-21g, the first version). The branch pins d4eb1a3f (bce792b7); the proposed file is removed and the patch's note says what is in the pin.
+- 2026-12-21T10:59Z checked: From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
+- 2026-12-21T10:59Z checked: The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
+- 2026-12-21T11:04Z After the fix, on the remote build machine (bce792b7, pin d4eb1a3f): 75 PASS, 0 FAIL; the only KNOWN is T098's regrab-bounce, as on main.
+  - scroll.edge.lifts PASS: 34 lifts, deepest stretch ours over native median 0.984 (0.915 to 1.039); run rms median 1.31 pt, worst 5.42 (before: 1.083, 2.57, 9.02).
+  - scroll.edge.lifts.earlier PASS: the switch's other side still gives 1.083.
+  - Unchanged and passing: scroll-replay (glide-into-top, native-flicks), mac-list (pulls, returns, into-top 22.39 against 22.39, drawn in the canvas), pan-both, scroll.same.*, pan.fits.*; kit-core's protocol tests; the workspace typecheck.
+  - Workflow run started on the branch with the macOS job (kit/tests/tools/ci macos).
+- 2026-12-21T11:04Z checked: The fix, with a fixture for each case that fails before and passes after, against the native list's recording
+- 2026-12-21T11:41Z Workflow run 50786462531 on 856f8b0a (arm64, x86_64, macOS): every job green.
+  - scroll.edge.lifts PASS on both architectures (median 0.984, 0.915 to 1.039); scroll.edge.lifts.earlier PASS.
+  - UNJUDGED lines, none about scrolling: canvas.switch on x86_64 (a runner 1.59 times slower than its reference), and painter and shape (skipped: no compositor on a branch run without the painter's files).
+  - Left for the coordinator: landing, the Mac module rebuilt on the new pin, and the owner trying the switch (the fourth Done when item).
+- 2026-12-21T11:48Z Landed on main (899e233d), run 50786462531 read by the coordinator (every job green on arm64, x86_64 and macOS) and the code read. The main checkout's module is rebuilt on the new pin (277 s) and the owner's canvas swapped onto it; an off-screen render of 'Glide and stretch' from main draws the new 'Lift past an edge' switch (looked at). Left: the owner tries it.
+- 2026-12-21T11:48Z checked: From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers

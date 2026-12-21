@@ -123,5 +123,10 @@ put_failed() {
 [[ -x $wt/kit/apps/canvas/dev/focus-mac ]] || put_failed "$branch has no focused canvas yet: merge main into it"
 args=()
 for e in "${entries[@]}"; do args+=(--entry "$e"); done
+# The Tasks app that starts this script runs from the main checkout and hands down that checkout's
+# own build folders (mac-env.sh exports them). Left in place, the branch's canvas took them for
+# its own: its native module replaced the main checkout's, and a build would have gone into the
+# main checkout's target folder. Without them the branch's scripts work out their own.
+unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
 exec "$wt/kit/apps/canvas/dev/focus-mac" --task "$tid" --title "$title" --branch "$branch" --folder "$main/tasks" --tool "$tool" \
   --status "$status" "${args[@]}" "${background[@]+"${background[@]}"}"

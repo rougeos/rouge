@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T02:51Z
+updated: 2026-12-21T12:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -42,15 +42,26 @@ Kit keeps the parts that are built in the compositor, the shell and the app fram
 
 ## Choice
 
-Three follow-up questions from your answers on the guarantees (spec 32, section 7). My leaning for each is in brackets.
-N1. When memory runs out and apps are paused, what about agents and development environments, which have no window?
-[They are paused with the apps and listed in the same dialog, by name, so you choose; nothing is ended without asking.] N2. What if nobody answers the dialog (you are away, the screen is locked)?
-[Apps stay paused until you answer: nothing is lost, and the kernel's own last resort stays underneath. The alternative ends the biggest app after a deadline, which can lose work.]
-N3. May an app that was allowed input devices also create virtual ones (a virtual keyboard or controller; Steam's controller support does this) and read controllers at the raw level?
-[Only as a separate line in the first-launch dialog, since such an app can type into other apps.]
+On N3, your question: could Steam keep its virtual devices inside its sandbox, so that nothing special is needed?
 
-1. All three as you lean
-2. I'll answer each in a note
+Not as Linux works today, but we can make it so.
+
+Today:
+- A virtual controller or keyboard is not created inside a sandbox. It is created in the kernel, for the whole machine, through one device file.
+- Everything that reads input devices then sees it, the desktop first. So a virtual keyboard made by an app types into every other app. That was the reason for my separate line.
+- Flatpak has no narrow permission for this: its own source says virtual and raw input need 'all devices', and that is what Steam's package asks for today.
+
+What would make your picture true (ours to build, not built or tried):
+- our compositor never accepts as a keyboard or mouse a device that an app created. A virtual controller then reaches only programs that read controllers themselves, which is what games do;
+- each app is shown only its own virtual devices and the real devices you approved for it, not every input device of the machine.
+
+With both, Steam and its games share their virtual controllers inside Steam's sandbox, and no extra line is needed in the first-launch dialog.
+
+The cost: work in the compositor and in how devices are shown to an app, done with the device approval dialog you already asked for. Until it is built, controller remapping in Steam does not work; plain controllers do, once approved.
+
+1. Build it that way: no separate line, virtual devices stay with the app that made them
+2. Keep a separate line in the first-launch dialog
+3. Never allow virtual devices
 
 Lean: 1
 
@@ -126,3 +137,10 @@ Lean: 1
   - [Apps stay paused until you answer: nothing is lost, and the kernel's own last resort stays underneath. The alternative ends the biggest app after a deadline, which can lose work.]
   - N3. May an app that was allowed input devices also create virtual ones (a virtual keyboard or controller; Steam's controller support does this) and read controllers at the raw level?
   - [Only as a separate line in the first-launch dialog, since such an app can type into other apps.] (1: All three as you lean; 2: I'll answer each in a note)
+- 2026-12-21T12:24Z answered: N1. Yes. N2: Yes. N3: I'm not sure that's really needed. Steam will be in a flatpak, so games will run inside the same sandbox and will have access to the virtual devices inside the sandbox without steam needing to create outside the sandbox, right?
+- 2026-12-21T12:25Z started
+- 2026-12-21T12:25Z Coordinator: the owner's answer read here. N1 and N2 are yes: recorded as D197 (spec 32 sections 2.2 and 7).
+  - N3 is not decided: the owner asked whether Steam, being a Flatpak, could keep its virtual devices inside its sandbox.
+  - Checked before answering: Flatpak 1.18.6's input permission exposes /dev/input only, and its source says raw and virtual input need all devices; Steam's package on Flathub asks for all devices. A virtual input device is made in the kernel for the whole machine, so today it is not inside any sandbox.
+  - Put again with a way to make the owner's picture true
+- 2026-12-21T12:25Z asked: On N3, your question: could Steam keep its virtual devices inside its sandbox, so that nothing special is needed? Not as Linux works today, but we can make it so. Today: - A virtual controller or keyboard is not created inside a sandbox. It is created in the kernel, for the whole machine, through one device file. - Everything that reads input devices then sees it, the desktop first. So a virtual keyboard made by an app types into every other app. That was the reason for my separate line. - Flatpak has no narrow permission for this: its own source says virtual and raw input need 'all devices', and that is what Steam's package asks for today. What would make your picture true (ours to build, not built or tried): - our compositor never accepts as a keyboard or mouse a device that an app created. A virtual controller then reaches only programs that read controllers themselves, which is what games do; - each app is shown only its own virtual devices and the real devices you approved for it, not every input device of the machine. With both, Steam and its games share their virtual controllers inside Steam's sandbox, and no extra line is needed in the first-launch dialog. The cost: work in the compositor and in how devices are shown to an app, done with the device approval dialog you already asked for. Until it is built, controller remapping in Steam does not work; plain controllers do, once approved. (1: Build it that way: no separate line, virtual devices stay with the app that made them; 2: Keep a separate line in the first-launch dialog; 3: Never allow virtual devices)
