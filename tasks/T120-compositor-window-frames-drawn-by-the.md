@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T01:38Z
+updated: 2026-12-21T01:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,4 @@ Three choices for windows, from the design (desktop/compositor/docs/window-frame
 - 2026-12-21T00:42Z The shape protocol's compositor half is on main as 6c6d82e7 (kit/t120 at 2614d68b, desktop run 50498966099 green), read by the coordinator: what is drawn and hit follows the committed state through one helper; fullscreen is out (T263). The reviewer's loophole of a geometry declared larger than the surface does not exist at our Smithay pin, which already bounds the geometry by the surface tree's box: the check with a 1x1 surface and a 4000x4000 geometry shows a 1x1 window, no buttons, and the press reaching the window beneath. Stage 4's framework half (the Linux backend sending radius, drag region and controls' place) is still to do.
 - 2026-12-21T00:42Z Cleanup: one compositor left by the stopped GLES suite of 12-19 (a headless one, no lock held) was found in the build machine and stopped; nothing else of mine was running.
 - 2026-12-21T01:38Z Side question (layer surfaces' first frame): the compositor sends a layer surface's first buffer its frame callback and wp_presentation presented in the same frame (0-1 ms after the commit, pixman and GLES, headless; the DRM path takes the same feedback at the same point and presents it at the flip, or discards it if the flip is lost; the same code at the image's pin). No check asserted this for a layer surface before (T253's waited on connections only); new step layer_first. Found a fault: a covered surface's frame callback waited until something redrew (an idle screen: for ever); fixed with a wake at the 1 s throttle, check seen failing first.
+- 2026-12-21T01:49Z Side question: committed as 2f70ec93 on kit/t120 (check layer_first, covered-surface frame callbacks); run 50709922850.
