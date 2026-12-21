@@ -37,6 +37,23 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
   shares hold.
 - `animated-number.label`: assistive technology sees the number as one element named by its
   text, and no digit of it.
+- `animated-number.blur.leaving`, `.entering`: the blur fade (the default, by size: 2 points for
+  these digits). The leaving digit is drawn blurred in some frame, never by more than the radius,
+  and not while it is still whole (the blur follows its fade); the entering one is drawn blurred
+  while it fades in, and sharp once at its place. `.rest`: once settled, nothing is drawn
+  blurred. `.reduced`: with reduced motion no frame is drawn blurred. The blur is read from the
+  frame recorder (the radius each digit is drawn with). Also printed: the blur against the
+  opacity, frame by frame.
+- `blur-fade.in`, `.out`: the blur fade on things that are not digits (test/app/animatedNumber.tsx,
+  "Faders"): a 300 by 200 point panel by size, a square at 4 points, a square with enter-blur
+  (by size, 5 points) and a square with a plain fade. In every frame of the entrance and of the
+  exit, each is drawn with the blur its radius gives at its opacity, R times (1 - opacity),
+  within a quarter of a point (the blur follows the fade, on its curve); each blurs by at least
+  a third of its radius in some frame and never by more than it; the plain one never blurs.
+  Printed: the blur at fixed moments (opacity 0.25, 0.5, 0.75) for each. `.rest`: once settled,
+  nothing is drawn blurred, and the faders' picture is byte for byte the picture of the same
+  faders shown at once from nothing. `.reduced`: with reduced motion, they fade and no frame
+  is drawn blurred.
 
 Timing: the mid-roll picture is taken about 60 ms after the change; on a loaded machine it may
 come after the roll has settled, and then that part prints UNJUDGED (not a pass).
@@ -177,6 +194,76 @@ def leaving_seen(timed, row, old, new, name):
     check(f"animated-number.exit-visible.{name}", ok, {"roll_ms": roll_ms, "drawn_ms": round(drawn_ms, 1), "travel_whole": round(travel_whole, 2), "frames": len(series)})
 
 
+# The blur fade's radius by size for the test app's digits: an eighth of a digit's smaller side
+# (its width, about 8 points) is under the floor of 2 points.
+BLUR_RADIUS = 2.0
+
+
+def blur_fades(timed, row, old, new):
+    frames = [f for _, f in timed]
+    gone = [f[old] for f in frames if old in f and f[old]["exiting"]]
+    come = [f[new] for f in frames if new in f]
+    print("MEASURE animated-number.blur: leaving " + " ".join(f"{o['opacity']:.2f}/{o.get('blur', 0):.2f}" for o in gone)
+          + " | entering " + " ".join(f"{n['opacity']:.2f}/{n.get('blur', 0):.2f}" for n in come), flush=True)
+    most = max((o.get("blur", 0) for o in gone), default=0)
+    whole_blurred = [o.get("blur", 0) for o in gone if o["opacity"] > 0.999 and o.get("blur", 0) > 0.01]
+    check("animated-number.blur.leaving", 0.3 < most <= BLUR_RADIUS + 0.01 and not whole_blurred,
+          {"most": most, "blurred while whole": whole_blurred[:6], "frames": len(gone)})
+    fading_in = [n.get("blur", 0) for n in come if n["opacity"] < 0.95]
+    check("animated-number.blur.entering", any(b > 0.1 for b in fading_in) and bool(come) and come[-1].get("blur", 0) == 0,
+          {"while fading in": fading_in[:8], "last": come[-1].get("blur") if come else None})
+    last = frames[-1] if frames else {}
+    blurred = {k: v.get("blur") for k, v in last.items() if isinstance(v, dict) and v.get("blur", 0) > 0}
+    check("animated-number.blur.rest", bool(last) and not blurred, blurred)
+
+
+# The faders and the radius each is drawn with at opacity 0 (test/app/animatedNumber.tsx).
+FADERS = {"bf-panel": 12.0, "bf-box": 4.0, "bf-blur": 5.0, "bf-plain": 0.0}
+
+
+def fader_frames(frames, id, leaving):
+    return [f[id] for f in frames if id in f and bool(f[id]["exiting"]) == leaving and f[id]["opacity"] < 0.999]
+
+
+def blur_follows_fade(frames, name, leaving):
+    off, low, seen = {}, {}, {}
+    for id, radius in FADERS.items():
+        fs = fader_frames(frames, id, leaving)
+        off[id] = [[round(n["opacity"], 3), round(n.get("blur", 0), 3)] for n in fs
+                   if abs(n.get("blur", 0) - radius * (1 - n["opacity"])) > 0.25 or n.get("blur", 0) > radius + 0.01]
+        most = max((n.get("blur", 0) for n in fs), default=0)
+        if not fs or (radius > 0 and most < radius / 3):
+            low[id] = [len(fs), most]
+        at = lambda o: min(fs, key=lambda n: abs(n["opacity"] - o), default=None)
+        seen[id] = {str(o): (lambda n: n and [round(n["opacity"], 2), round(n.get("blur", 0), 2)])(at(o)) for o in (0.25, 0.5, 0.75)}
+    print(f"MEASURE blur-fade.{name}: [opacity, blur] at fixed moments {json.dumps(seen)}", flush=True)
+    check(f"blur-fade.{name}", not any(off.values()) and not low, {"off": {k: v[:6] for k, v in off.items() if v}, "too little": low})
+
+
+def snapshot_rect(a, rect, name):
+    path = os.path.join(OUT, name)
+    a.inspect.call("snapshot", path=path, rect=rect)
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def faders(a):
+    frames = record(a, lambda: press(a, "bf-toggle"))
+    blur_follows_fade(frames, "in", False)
+    last = frames[-1] if frames else {}
+    blurred = {k: v.get("blur") for k, v in last.items() if k in FADERS and v.get("blur", 0) > 0}
+    p = find(a.tree(), "bf-panel")
+    area = p and [p["bounds"][0], p["bounds"][1], 600, p["bounds"][3]]
+    shown = area and snapshot_rect(a, area, "faders-shown.png")
+    press(a, "bf-fresh")
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    fresh = area and snapshot_rect(a, area, "faders-fresh.png")
+    check("blur-fade.rest", bool(last) and not blurred and bool(shown) and shown == fresh, {"blurred": blurred, "same picture": shown == fresh})
+    frames = record(a, lambda: press(a, "bf-toggle"))
+    blur_follows_fade(frames, "out", True)
+
+
 def snapshot(a, id, name):
     path = os.path.join(OUT, name)
     a.inspect.call("snapshot", path=path, id=id)
@@ -204,7 +291,7 @@ def label_of(a, id):
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "animatedNumber.mjs")
-    a = App(bundle=bundle, size="720x420", env={"KIT_WATCH_DRAWN": "an,as,am,an-*,as-*,am-*"})
+    a = App(bundle=bundle, size="720x680", env={"KIT_WATCH_DRAWN": "an,as,am,an-*,as-*,am-*,bf-*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -257,6 +344,7 @@ def main():
         set_to(a, "b-inc")
         timed = record_timed(a, lambda: press(a, "b-inc"))
         leaving_seen(timed, "an", "an-0-0", "an-0-1", "made-by-a-change")
+        blur_fades(timed, "an", "an-0-0", "an-0-1")
 
         # A picture mid-roll: no ink above or below the row.
         set_to(a, "b-thousand")
@@ -364,6 +452,8 @@ def main():
             new = [f["an-0-5"] for f in frames if "an-0-5" in f and not f["an-0-5"]["exiting"]]
             check(f"animated-number.{name}.resumes", bool(rest) and any(n["rect"][1] > rest[1] + 1 for n in new), [n["rect"] for n in new][:6])
 
+        faders(a)
+
         # Reduced motion: no travel.
         a.inspect.call("reduced_motion", on=True)
         try:
@@ -375,6 +465,11 @@ def main():
             print(f"MEASURE animated-number.reduced-motion: frames {len(frames)}, opacities seen {fades[:12]}", flush=True)
             # What the product does: a short fade, and no travel.
             check("animated-number.reduced-motion", bool(frames) and not travel and any(0.05 < o < 0.95 for o in fades), {"travel": travel[:8], "fades": fades[:12]})
+            blurred = sorted({round(v.get("blur", 0), 2) for f in frames for v in digits(f, "an").values() if v.get("blur", 0) > 0})
+            check("animated-number.blur.reduced", bool(frames) and not blurred, blurred[:12])
+            frames = record(a, lambda: press(a, "bf-toggle"))
+            seen = [[k, round(v["opacity"], 2), v.get("blur", 0)] for f in frames for k, v in f.items() if k in FADERS and v["opacity"] < 0.999]
+            check("blur-fade.reduced", any(0.05 < o < 0.95 for _, o, _ in seen) and not any(b > 0 for _, _, b in seen), [s for s in seen if s[2] > 0][:8] or seen[:4])
         finally:
             a.inspect.call("reduced_motion", on=None)
     finally:

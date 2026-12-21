@@ -11,6 +11,12 @@
 //   b-frames a count by one every 16 ms for one second (1175 to 1234);
 //   b-fresh draws both again from nothing at their value (a fresh render, at once);
 //   am-show mounts the third number.
+// And the blur fade on things that are not digits, shown and hidden by bf-toggle (bf-fresh shows
+// them again at once, from nothing), each fading in and out over 600 ms:
+//   bf-panel  300 by 200 points, blur-fade (by size: 12 points)
+//   bf-box    64 points square, blur-fade-4
+//   bf-blur   40 points square, enter-blur exit-blur (a blur fade by size: 5 points)
+//   bf-plain  64 points square, a plain fade
 import { useState, type FC } from "react";
 import { instantly, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -55,6 +61,52 @@ const Words = tiwi.text`
   text-primary
 `;
 
+const Faders = tiwi(Row)`
+  items-start
+  gap-6
+  h-[200px]
+`;
+
+// A fade of 600 ms each way, so that a check reads many frames of it.
+const Panel = tiwi.view`
+  w-[300px]
+  h-[200px]
+  rounded-xl
+  bg-fill-3
+  enter-fade
+  exit-fade
+  blur-fade
+  duration-600
+  ease-out
+`;
+
+const Square = tiwi.view`
+  size-16
+  rounded-lg
+  bg-black
+  enter-fade
+  exit-fade
+  duration-600
+  ease-out
+
+  ${{
+    blur: {
+      four: `blur-fade-4`,
+      none: ``,
+    },
+  }}
+`;
+
+const BlurSquare = tiwi.view`
+  size-10
+  rounded-lg
+  bg-black
+  enter-blur
+  exit-blur
+  duration-600
+  ease-out
+`;
+
 const Buttons = tiwi(Row)`
   flex-wrap
   gap-2
@@ -80,6 +132,8 @@ const App: FC = () => {
   const [value, setValue] = useState(9);
   const [generation, setGeneration] = useState(0);
   const [isThirdShown, setIsThirdShown] = useState(false);
+  const [areFadersShown, setAreFadersShown] = useState(false);
+  const [faders, setFaders] = useState(0);
   // `count` changes, one every `every` ms, each to `at(i)`, the last to 1234.
   const run = (count: number, every: number, at: (i: number) => number) => {
     Array.from({ length: count }, (_, i) => setTimeout(() => setValue(i === count - 1 ? 1234 : at(i)), every * (i + 1)));
@@ -92,6 +146,12 @@ const App: FC = () => {
         <NumberLine value={value} hasSteadyWidth testID="as" />
       </Numbers>
       {isThirdShown ? <NumberLine value={value} testID="am" /> : undefined}
+      <Faders key={faders}>
+        {areFadersShown && <Panel testID="bf-panel" />}
+        {areFadersShown && <Square $blur="four" testID="bf-box" />}
+        {areFadersShown && <BlurSquare testID="bf-blur" />}
+        {areFadersShown && <Square $blur="none" testID="bf-plain" />}
+      </Faders>
       <Buttons>
         <Button testID="b-inc" onPress={() => setValue((v) => v + 1)}>+1</Button>
         <Button testID="b-dec" onPress={() => setValue((v) => v - 1)}>−1</Button>
@@ -102,6 +162,8 @@ const App: FC = () => {
         <Button testID="b-frames" onPress={() => run(60, 16, (i) => 1175 + i)}>Every frame</Button>
         <Button testID="b-fresh" onPress={() => instantly(() => setGeneration((g) => g + 1))}>Fresh</Button>
         <Button testID="am-show" onPress={() => setIsThirdShown(true)}>Show</Button>
+        <Button testID="bf-toggle" onPress={() => setAreFadersShown((s) => !s)}>Faders</Button>
+        <Button testID="bf-fresh" onPress={() => instantly(() => { setAreFadersShown(true); setFaders((f) => f + 1); })}>Faders at once</Button>
       </Buttons>
     </Page>
   );
