@@ -826,7 +826,7 @@ fn dispatch(req: &Value) -> R {
 
 /// How long a floor asked for by `room` is held at most: a fetch of a whole
 /// image on a slow line (2 GB at 2 Mbit/s takes 2.2 h) fits.
-const ROOM_CEILING: Duration = Duration::from_secs(4 * 3600);
+const ROOM_CEILING: std::time::Duration = std::time::Duration::from_secs(4 * 3600);
 
 /// The user ID of the process at the other end, as the kernel recorded it
 /// when it connected (`SO_PEERCRED`); None if it cannot be read.
@@ -868,7 +868,7 @@ fn wait_closed(s: &mut UnixStream, until: Instant) -> &'static str {
         if left.is_zero() {
             return "ceiling";
         }
-        let _ = s.set_read_timeout(Some(left.min(Duration::from_secs(60))));
+        let _ = s.set_read_timeout(Some(left.min(std::time::Duration::from_secs(60))));
         match s.read(&mut b) {
             Ok(0) => return "closed",
             Ok(_) => {}
