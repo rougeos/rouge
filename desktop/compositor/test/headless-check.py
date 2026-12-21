@@ -4387,6 +4387,198 @@ def scale_ways(renderer, target, work):
         finish(comp, log, probes)
 
 
+def scale_follow(renderer, target, work):
+    """T352, what the outside reading of T292 left (C1, C2 and the sibling),
+    on a 1200x900 output with the test painter. Each check names its item;
+    written before the fixes and seen to fail at the head they were found
+    on."""
+    rt = os.path.join(work, renderer + "-scale-follow")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    PX = (1200, 900)
+    GREEN = (0x00, 0xff, 0x40)
+    seq = [0]
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    def comp_at(args):
+        seq[0] += 1
+        extra = ("--no-shell-folders", "--size", f"{PX[0]}x{PX[1]}", "--shell", f"{tp} --set s --styled --line") + tuple(args)
+        return start(renderer, target, rt, f"{renderer}-f{seq[0]}", env, extra)
+
+    def pic(ctl):
+        a = q(ctl, {"cmd": "picture"})
+        return png_rgba(a["png"])[2] if a.get("ok") else None
+
+    def windows(ctl):
+        return q(ctl, {"cmd": "windows"}).get("windows", [])
+
+    def byid(ctl, i):
+        return next((w for w in windows(ctl) if w["id"] == i), None)
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in windows(ctl)}
+        pr(line)
+        new = [w for w in windows(ctl) if w["id"] not in before]
+        return pr, (new[0] if new else None)
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    def stable(ctl, timeout=8):
+        last = [None]
+
+        def ok():
+            r = pic(ctl)
+            if r is None:
+                return None
+            same = r == last[0]
+            last[0] = r
+            return r if same else None
+        return wait_for(ok, timeout, 0.4)
+
+    def mod_drag(ctl, x, y, dx, dy):
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+
+    def content_box(rows, cx, cy):
+        """The probe's pattern around (cx, cy), in pixels: its first and
+        last column and row, followed by the pattern's own steps (red goes
+        up by one a column, green by one a row; blue is 0x33)."""
+        def at(x, y):
+            return pixel(rows, x, y) if 0 <= x < PX[0] and 0 <= y < PX[1] else (0, 0, 0)
+        if at(cx, cy)[2] != 0x33:
+            return None
+        x0 = cx
+        while at(x0 - 1, cy)[2] == 0x33 and at(x0 - 1, cy)[0] == (at(x0, cy)[0] - 1) & 255:
+            x0 -= 1
+        x1 = cx
+        while at(x1 + 1, cy)[2] == 0x33 and at(x1 + 1, cy)[0] == (at(x1, cy)[0] + 1) & 255:
+            x1 += 1
+        y0 = cy
+        while at(cx, y0 - 1)[2] == 0x33 and at(cx, y0 - 1)[1] == (at(cx, y0)[1] - 1) & 255:
+            y0 -= 1
+        y1 = cy
+        while at(cx, y1 + 1)[2] == 0x33 and at(cx, y1 + 1)[1] == (at(cx, y1)[1] + 1) & 255:
+            y1 += 1
+        return x0, y0, x1, y1, at(x0, cy)[0], at(cx, y0)[1]
+
+    # The sibling: in the shrink way, a window opened after the switch is
+    # told the scale the screen is composed at (2), as the ones open at the
+    # switch are, and not the screen's (1.5).
+    comp, ctl, cenv, log = comp_at(("--scale", "1.5"))
+    probes = []
+    try:
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "shrink"})
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa fractional")
+        told = pr("scale-told")
+        check(w is not None and told.endswith("fractional 240"),
+              f"{name}: in the shrink way at 1.5, a window opened after the switch is told 2 (240 in 120ths): {told} (T352 sibling)")
+    finally:
+        finish(comp, log, probes)
+
+    # C1 and C2 (b): a framed window at 1.25, 1.5 and 1.75 is drawn the
+    # same wherever it sits: moved a point at a time, everything of it
+    # (bar, line, buttons, shadow, content) is the same picture shifted by
+    # whole pixels, its bar's line runs exactly over its content's columns,
+    # and its content starts on the row under the line. At 1 and 2 this
+    # held before; they are the control.
+    for scale in (1, 2, 1.25, 1.5, 1.75):
+        comp, ctl, cenv, log = comp_at(("--scale", str(scale)))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa fractional")
+            pr("decoration server")
+            pr("frame 500")
+            seen, faults, ref = [], [], None
+            for k in range(4):
+                if k:
+                    w = byid(ctl, w["id"]) if w else None
+                    if w:
+                        mod_drag(ctl, w["x"] + 100, w["y"] + 50, 1, 1)
+                w = byid(ctl, w["id"]) if w else None
+                if not w:
+                    faults.append("no window")
+                    break
+                q(ctl, {"cmd": "test_motion", "x": (PX[0] - 4) / scale, "y": (PX[1] - 4) / scale})
+                rows = stable(ctl)
+                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale)) if rows else None
+                if not box:
+                    faults.append(f"{(w['x'], w['y'])}: no content")
+                    continue
+                x0, y0, x1, y1, r0, g0 = box
+                seen.append(((w["x"], w["y"]), (x0, y0, x1, y1)))
+                if (r0, g0) != (0, 0):
+                    faults.append(f"{(w['x'], w['y'])}: the content's first column or row is covered ({r0}, {g0})")
+                line = [x for x in range(x0, x1 + 1) if pixel(rows, x, y0 - 1) != GREEN]
+                beyond = [x for x in (x0 - 1, x1 + 1) if pixel(rows, x, y0 - 1) == GREEN]
+                if line or beyond:
+                    faults.append(f"{(w['x'], w['y'])}: the line over the content's columns {x0}..{x1} is not green at {line[:4]}, green beyond at {beyond}")
+                # The window's picture, from its content's first pixel.
+                patch = [pixel(rows, x0 + i, y0 + j) for j in range(-80, 0) for i in range(-30, x1 - x0 + 31)
+                         if 0 <= x0 + i < PX[0] and 0 <= y0 + j < PX[1]]
+                if ref is None:
+                    ref = patch
+                elif patch != ref:
+                    n = sum(1 for a, b in zip(patch, ref) if a != b) + abs(len(patch) - len(ref))
+                    faults.append(f"{(w['x'], w['y'])}: the bar and its surroundings differ from the first place's in {n} pixels")
+            check(not faults and len(seen) == 4,
+                  f"{name}: at {scale}, a framed window moved a point at a time is drawn the same, its bar's line exactly over its content: {faults[:3]} at {seen} (T352 C1, C2 b)")
+        finally:
+            finish(comp, log, probes)
+
+    # C2 (a): the filter. A window whose buffer is at 2 on a screen at 3 (it
+    # has not drawn again since the change) is enlarged 1.5 times, smoothed:
+    # where its pattern's red wraps from 255 to 0 (column 256 of its buffer)
+    # a pixel between the two is drawn. A window drawn at 1 alone at 3 is
+    # still enlarged sharp, each pixel a 3x3 block (the control).
+    comp, ctl, cenv, log = comp_at(("--scale", "2"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 300 200 3355aa whole")
+        q(ctl, {"cmd": "set_scale", "scale": 3})
+        w = byid(ctl, w["id"]) if w else None
+        q(ctl, {"cmd": "test_motion", "x": 390, "y": 290})
+        rows = stable(ctl)
+        if rows and w:
+            x0, y = int(w["x"] * 3), int(w["y"] * 3) + 30
+            reds = [pixel(rows, x0 + 384 + i, y)[0] for i in range(-3, 4)]
+            ok = any(30 <= v <= 225 for v in reds)
+        else:
+            reds, ok = None, False
+        check(ok, f"{name}: a buffer at 2 on a screen at 3 is enlarged smoothed: around its red's wrap {reds} (T352 C2 a)")
+    finally:
+        finish(comp, log, probes)
+    comp, ctl, cenv, log = comp_at(("--scale", "3"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 100 60 55aa33 pattern")
+        q(ctl, {"cmd": "test_motion", "x": 390, "y": 290})
+        rows = stable(ctl)
+        if rows and w:
+            x0, y0 = int(w["x"] * 3), int(w["y"] * 3)
+            blocks = [pixel(rows, x0 + 3 * i + d, y0 + 3 * j + e)[:2] == (i, j) for i in range(0, 20, 3) for j in range(0, 20, 3) for d in range(3) for e in range(3)]
+            ok = all(blocks)
+        else:
+            ok = False
+        check(ok, f"{name}: a buffer at 1 alone on a screen at 3 is enlarged sharp, each pixel a 3x3 block (T352 C2 a, control)")
+    finally:
+        finish(comp, log, probes)
+
+
 def scale_cost(renderer, target, work):
     """T292 stage 2: what the shrink way costs, measured and not judged
     (MEASURE lines): the time to draw a whole frame with two windows, one
@@ -6462,7 +6654,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
