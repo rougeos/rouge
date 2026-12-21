@@ -5,8 +5,9 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T09:19Z
-preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a detail open (compare)
+updated: 2026-12-21T09:36Z
+waiting: the owner
+preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
 ## Goal
@@ -63,6 +64,16 @@ Lean: 1
   - The animation is good, and the blur fade works. We can even try 0.25s IMO.
   - The notification layout still looks a bit messy, and the overlay buttons alignments/margins are bad. See if you can improve the situation and if needed I'll give more precise feedback during next round.
 - 2026-12-21T09:18Z agent, state: seen
+- 2026-12-21T09:36Z agent, iteration 2: Second iteration: Control Center menus, the column as one scroll, banner-identical notices, tidier controls under the pointer, 0.25 s.
+  - What to look at:
+  - The chevrons on Wi-Fi, Bluetooth, Accessibility and Low Power, and the round button beside the volume, now open an ordinary menu under them, the same kind the bar's status items will open. It lists turning the setting off, the choices with a check, and its Settings page. The second lines a status item's menu will have (a lock, "Connected") need a richer menu row that the kit does not have yet, so they are left out.
+  - The whole black column is one scroll: the controls and the notifications together, fading at its ends, bouncing even when everything fits.
+  - Each notification has its app icon and is laid out exactly as a banner, 360 pt wide; only the background differs. The column is fixed at 392 pt, with the Width and Notices switches removed. An unread dot now sits before the time.
+  - Controls under the pointer: 12 pt from the card's end, the same margin as the text at the start. The close button is centered on the app's line (over the time), and the actions on the last line of text, which fades under them.
+  - The motion: 0.25 s for the edge and the blur fade.
+  - Still a known limit of the preview: on a banner over the desktop, the fade behind the buttons shows as a darker patch. Notifications from one app with several notices still have a line with the app's name above them; tell me if it should go.
+  - The menus alone: "Desktop: Control Center, a menu open (compare)".
+  - Your turn: yes, or what to change (including precise notes on the notification layout).
 
 ## Done when
 
@@ -227,3 +238,11 @@ Lean: 1
   - "For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI."
   - "The scroll area is going to be the full height of the black side panel, side just the notifications. With a scrollfade effect, and bounce allowed even when there aren't many notifications."
   - Still open: "The notification layout still looks a bit messy, and the overlay buttons alignments/margins are bad. See if you can improve the situation and if needed I'll give more precise feedback during next round."
+- 2026-12-21T09:36Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
+- 2026-12-21T09:36Z Round 3, iteration 2 posted (local commit 046cf7c6, not pushed). Covers the owner's 09:18Z remarks:
+  - tile menus as ordinary menus, the same as the status items';
+  - the column as one full-height scroll with scroll fade and bounce-always;
+  - each notice with its tile, laid out as a banner at 360 pt, in a fixed 392 pt column;
+  - the overlaid controls 12 pt from the end, centered on the lines they cover;
+  - the motion at 0.25 s.
+  - Preview entries now: the on-black compare, and "Desktop: Control Center, a menu open (compare)" (renamed from "a detail open").

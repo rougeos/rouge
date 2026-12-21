@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:08Z
+updated: 2026-12-21T09:52Z
 ---
 
 ## Goal
@@ -112,3 +112,6 @@ What is missing:
 - 2026-12-21T09:07Z Measured on the first real round (T310, 2026-12-21): the owner's first remarks at 08:59Z, iteration 2 on screen at 09:01Z, iteration 3 at 09:02Z; a second remark at 09:03Z, its iteration at 09:05Z; a change in the shader (a rebuild) at 09:07Z. So two minutes from a remark to its iteration for interface changes, with no push, run or landing. Three rounds run at once (T310, T203, T283).
 - 2026-12-21T09:08Z checked: Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
 - 2026-12-21T09:08Z checked: The owner has used it
+- 2026-12-21T09:36Z The owner, in T283's thread: 'When you say "waiting for", are you waiting for me, or waiting for something to compile?' An iteration's last line now starts 'your turn:' (docs on main, 74cff986; the four rounds' agents told).
+- 2026-12-21T09:51Z A cost of each round, seen 2026-12-21: the off-screen picture tool in a fresh worktree does not reuse the main checkout's native module even when the worktree changed no Rust, and compiles the workspace again (about four minutes at low priority, and a build folder of its own each time). To fix in the tool: reuse a module built from the same Rust inputs (a hash of the crates, the lock file and the pin), whichever worktree built it.
+- 2026-12-21T09:52Z A second cost of the rounds, from the lock screen's agent (2026-12-21): the native build's lock is taken on the shared build folder, not on the worktree's own, so one worktree's build made another worktree's picture wait three minutes though they share nothing. With the first (no reuse of a module built from the same Rust inputs), both to fix in the build script.

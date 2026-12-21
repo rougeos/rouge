@@ -222,6 +222,12 @@ pub struct Comp {
     /// that ends at the release (`press_kept`): their release goes to no
     /// client either.
     pub kept_presses: Vec<u32>,
+    /// A press on an inactive window's own surface, sent to its app before
+    /// the window is activated (`button_input`; T275, C1; D213): the window
+    /// is raised and activated at that button's release, at once if the
+    /// app answers the press with a popup grab, a move or a resize
+    /// (`activate_for`), and never if it starts a drag with it.
+    pub activating: Option<Activating>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -381,6 +387,7 @@ impl Comp {
             grab_window: None,
             client_grab: None,
             kept_presses: Vec::new(),
+            activating: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
             control_conns: 0,
@@ -1052,6 +1059,7 @@ impl Comp {
             self.press_kept(button);
             return;
         }
+        let mut first_click = None;
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
             if self.surface_under(pos).is_none()
                 && let crate::decorations::WinHit::Frame(w, part) = self.window_hit(pos)
@@ -1066,20 +1074,31 @@ impl Comp {
             }
             if let Some((s, _)) = self.surface_under(pos) {
                 if let Some(w) = self.window_of(&s) {
-                    self.focus_window(&w);
                     self.ping_window(&w);
                     // The window's drag region (shape.rs): the compositor
                     // moves it, as a press on a bar does; the client sees none.
                     // The primary button alone, with no other held, and
                     // never under a popup (the surface hit is the toplevel's).
+                    // It raises and activates at the press, as a bar does.
                     if button == 0x110
                         && !others_held
                         && !self.in_popup(&s)
                         && self.in_drag_region(&w, pos)
                     {
+                        self.focus_window(&w);
                         self.frame_press(&w, crate::decorations::Part::Bar, button, time);
                         self.press_kept(button);
                         return;
+                    }
+                    // The first click (D213): a press on an inactive window
+                    // goes to its app first, so that the app reads its
+                    // window as inactive at the press; the window comes
+                    // forward afterwards (`activating`). While a layer
+                    // holds the keyboard, as before.
+                    if self.window_active(&w) || self.exclusive_layer().is_some() {
+                        self.focus_window(&w);
+                    } else {
+                        first_click = Some(w);
                     }
                 } else if let Some(root) = self.layer_root(&s)
                     && self.layer_takes_keyboard(&root)
@@ -1108,10 +1127,42 @@ impl Comp {
         }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
-        if let Some(s) = hit
-            && target.as_ref() == Some(&s)
+        if let Some(s) = hit.as_ref()
+            && target.as_ref() == Some(s)
         {
-            self.mode_press_delivered(&s, pos);
+            self.mode_press_delivered(s, pos);
+        }
+        if let Some(w) = first_click {
+            // Delivered to the window's own surface: it waits for the
+            // release. Gone elsewhere (the focus moved under the press):
+            // forward now, as before.
+            if target.as_ref().and_then(|t| self.window_of(t)).as_ref() == Some(&w) {
+                self.activating = Some(Activating { window: w, button, serial });
+            } else {
+                self.focus_window(&w);
+            }
+        } else if !pressed && self.activating.as_ref().is_some_and(|a| a.button == button) {
+            let a = self.activating.take().unwrap();
+            if self.space.element_location(&a.window).is_some() {
+                self.focus_window(&a.window);
+            }
+        }
+    }
+
+    /// Whether the keyboard is on `w` (its toplevel or one of its popups).
+    fn window_active(&self, w: &Window) -> bool {
+        let kb = self.seat.get_keyboard().unwrap();
+        kb.current_focus().and_then(|f| self.window_of(&f)).as_ref() == Some(w)
+    }
+
+    /// The app answered its window's first click (serial `serial`) with a
+    /// popup grab, a move or a resize: the window comes forward now.
+    fn activate_for(&mut self, serial: Serial) {
+        if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
+            let a = self.activating.take().unwrap();
+            if self.space.element_location(&a.window).is_some() {
+                self.focus_window(&a.window);
+            }
         }
     }
 
@@ -1227,6 +1278,12 @@ pub struct Ping {
 }
 
 /// A grab given to a client (`Comp::client_grab`).
+pub struct Activating {
+    window: Window,
+    button: u32,
+    serial: Serial,
+}
+
 pub struct ClientGrab {
     pub client: ClientId,
     pub serial: Serial,
@@ -1733,6 +1790,8 @@ impl XdgShellHandler for Comp {
             }
         }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        // A menu opened by the first click: its window comes forward first.
+        self.activate_for(serial);
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
         let Ok(grab) = self.popups.grab_popup(root.clone(), kind, &seat, serial) else {
@@ -1768,6 +1827,7 @@ impl XdgShellHandler for Comp {
             tracing::debug!("window {}: move request refused (fullscreen)", win_id(&window));
             return;
         }
+        self.activate_for(serial);
         let pointer = seat.get_pointer().unwrap();
         pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
         self.grab_window = Some(window);
@@ -1790,6 +1850,7 @@ impl XdgShellHandler for Comp {
             return;
         }
         let rect = Rectangle::new(loc, crate::shape::geometry(&window).size);
+        self.activate_for(serial);
         let grab = ResizeGrab::start(start_data, window.clone(), edges, rect);
         let pointer = seat.get_pointer().unwrap();
         pointer.set_grab(self, grab, serial, Focus::Clear);
@@ -1991,6 +2052,11 @@ impl WaylandDndGrabHandler for Comp {
                 }
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
                 ptr.set_grab(self, grab, serial, Focus::Keep);
+                // A drag out of a window behind leaves it behind, through
+                // the drop (D213).
+                if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
+                    self.activating = None;
+                }
                 self.client_grab = Some(ClientGrab { client, serial, popup_root: None });
             }
             GrabType::Touch => source.cancel(),

@@ -1,0 +1,66 @@
+---
+id: T315
+title: Framework: an edge fade on any element, and a fade for cut-off text
+status: in-progress
+owner: framework agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T09:54Z
+---
+
+## Goal
+
+Two design rounds on 2026-12-21 needed the same thing the framework does not have, and each stood in for it with something that shows:
+
+- Notifications (T203), the owner: "The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left." Stood in for by a ramp in the box's color, which shows as a lighter patch on a banner's see-through material.
+- Now playing (T313), the owner: "we need to fade-truncate the end of the title/band name if too long." Stood in for by a sideways scroller, which lets a cut-off title be scrolled.
+
+So: an alpha fade at an element's edge, without a scroller (which edge, its length, an inset before the edge, and a band across the other axis so that only part of the edge fades), and for a text that is cut off, a fade at its end in place of the ellipsis.
+
+It is an alpha fade of the content, as the scroll fade is, so it is right over a translucent material.
+
+## Done when
+
+- [ ] A short proposal of the classes and props, read by the coordinator before the build (names without anything of the renderer)
+- [ ] The edge fade on any element and the fade for a cut-off text, in core, the style system and the backend; the renderer's part as a patch file for the coordinator to push to the fork
+- [ ] Checks: pictures over an opaque and a translucent ground, right-to-left, a text that fits (no fade) and one that does not; cost stated
+- [ ] The two rounds' stand-ins replaced once it is on main
+
+## Log
+
+- 2026-12-21T09:38Z started
+- 2026-12-21T09:38Z Proposal (framework agent), for the coordinator's reading before the build. Branch kit/t315-edge-fade from main.
+  - What the renderer has today, read in the fork at the pin (3c837460):
+  - The scroll fade is not the only soft alpha clip. Any element can carry a soft clip with a fade width per side (clip_fade, and a linear twin). It is applied per drawn piece (each glyph run, each box) by the same clip maths as the scroll fade, with no offscreen layer, so it is right over a translucent material and costs about what a plain clip does. The notifications agent's reading (scrollers only) is not right.
+  - It lacks two things the edge fade needs: an inset before the edge (clear between), and a band so that only part of an edge fades.
+  - Cut-off text: the renderer has a one-line fade truncation. It fades only when the text overflows, at the end of the paragraph's own direction (the start for right-to-left), 1.5 em by default, again per glyph. It has no fade for a clamped multi-line text: a line clamp turns it off.
+  - (a) The edge fade on any element. Classes, logical so right-to-left mirrors:
+  - edge-fade-s-N, edge-fade-e-N, edge-fade-t-N, edge-fade-b-N: the fade's length at that edge (spacing values or [24px]); edge-fade-N for all four.
+  - edge-fade-inset-e-N (and -s, -t, -b): how far before the edge the fade ends, clear between (the controls' room).
+  - edge-fade-band-e-b-N: on that edge, only a band N long fades, measured from the cross axis's bottom (-t- from its top; for the t and b edges, -s- and -e-). The notification case: edge-fade-e-6 edge-fade-inset-e-[60px] edge-fade-band-e-b-5.
+  - edge-fade-none.
+  - Inline: edge_fade_s/e/t/b, edge_fade_inset_s/e/t/b, edge_fade_band_s/e/t/b with edge_fade_band_from_* (start or end), beside the scroll fade's fade_* fields.
+  - The curve is the scroll fade's ease-in-out (the soft clip's eased ramp).
+  - (b) A cut-off text that fades at its end in place of the ellipsis:
+  - truncate-fade: one line, fades only when cut off, at the end of the text's own direction (the start for right-to-left), 1.5 em; truncate-fade-N for its length.
+  - With line-clamp-N, only the last visible line fades, and only when lines were cut.
+  - Inline: truncate: "fade" beside true and false, and truncate_fade for the length. It works with lines (line-clamp).
+  - What the fork needs, one patch file under kit/patches/rune/proposed/ for you to read:
+  - 1. An inset per side for the soft clip: the clip's rectangle drawn in from the element's box by that much on that side.
+  - 2. A band per side: the side's fade and inset apply only to pieces drawn within the band, judged by each piece's rectangle on the other axis. That decision is made when the pieces are built (once per layout), not in the shader. It is exact for text lines and rows, the cases at hand. A single drawn box straddling the band's edge is faded whole or not at all, which I will state in the docs.
+  - 3. The fade truncation on the last visible line of a clamped text, the line clamp keeping its cut with no ellipsis.
+  - No shader changes, so the software painter needs no change of its own; the cost check will say whether that holds.
+  - Open choices: none, unless you prefer the band named another way. I go on with this in ten minutes without an answer.
+- 2026-12-21T09:47Z Stage 1 (one-line fade truncation) split onto its own branch, as the coordinator asked: kit/t315-truncate-fade.
+  - Needs no fork change: the renderer's own one-line fade truncation, reached through the style system.
+  - Core: truncate is now a mode (true, false or "fade") and truncate_fade its length in points; the style resolvers, utilities.css, the backend, the README, a test app, a check (truncate-fade part) and a bench.
+  - Work in progress at 25d932e2; checks on the remote machine next.
+- 2026-12-21T09:54Z Stage 1 checked on the remote machine (head a later commit on kit/t315-truncate-fade): the new behaviour part truncate-fade passes, 26 checks.
+  - The fade's alpha, read column by column against the same title clipped hard, follows the eased ramp over 21 pt (1.5 times 14 pt) within 0.006, and over 32 pt with truncate-fade-8; the same over the opaque ground and the translucent pane, light and dark.
+  - Its last device pixel shows the ground exactly; a title that fits is the same picture as without the class; a Hebrew title fades at its left and keeps its right.
+  - The whole string is the accessible name, faded, cut or not. There is no overflow tooltip in the framework today, for truncate or for this, so there is nothing more to keep.
+  - Style conformance: 715 class lines equal in the two resolvers.
+  - Cost (tests/bench/truncate_fade.py, 400 cut titles scrolled, CPU painter, 12 rounds):
+  - scale 1: 3.41 ms of CPU a frame with the fade against 3.77 with the ellipsis; the paint thread 0.58 against 0.29.
+  - scale 2: 4.55 against 4.89; the paint thread 1.03 against 0.95.
+  - No GPU on the remote machine: not measured there.

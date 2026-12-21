@@ -112,7 +112,7 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 
 - 2026-12-21T05:10Z agent, iteration 1: the gold is warmer
   - look at the top edge, in dark
-  - waiting for: your eyes
+  - your turn: look, and say yes or what to change
 - 2026-12-21T05:12Z owner: a bit less saturated
 - 2026-12-21T05:12Z agent, state: seen
 - 2026-12-21T05:13Z agent, iteration 2: less saturated, 8% instead of 14%
@@ -120,7 +120,7 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 
 - `owner: text` is the owner's message, written by the app (the details, and the panel of the focused canvas) through `tools/task thread owner`: one writer, the folder's lock, as answers are.
 - `agent: text` is the agent's message (`thread say`); `agent, state: text` a short state of its work ("working on it", "needs a rebuild, about two minutes"; `thread state`); `agent, iteration N: text` says something new is on screen: what changed, what to look at, what it waits for (`thread iteration`, numbered by the tool from 1).
-- An iteration sets `waiting: the owner`, so the task is in the inbox until the owner has looked; the owner's next message removes `waiting` again, unless a question in `Choice` is still unanswered. Between a remark and the next iteration, the thread itself says that the agent is at work (its last entry is the owner's, or a state). No other field is added.
+- An iteration sets `waiting: the owner`, so the task is in the inbox until the owner has looked; the owner's next message removes `waiting` again, unless a question in `Choice` is still unanswered. A message of the agent's (`thread say`) sets it again, since the agent has answered and it is the owner's turn; a state does not, and neither does a message sent with `--fyi`. Between a remark and the next iteration, the thread itself says that the agent is at work (its last entry is the owner's, or a state). No other field is added.
 - `tools/task thread wait ID [--timeout S]` is the agent's side: it exits when the owner has written, printing the owner's messages since the agent's last entry, and posts the state `seen`. `thread show ID` prints the thread.
 - The thread is not the record: what the owner settles in it is copied by the agent into the log, in the owner's words. Nothing of the thread is written to the log by the tool.
 - A message from the owner in the thread is the owner's word for that change only (its look, its behavior, its values); anything else asked there goes to the coordinator, and the thread is never an approval for anything outside the change.
