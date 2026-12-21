@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T14:20Z
+updated: 2026-12-21T14:35Z
 ---
 
 ## Goal
@@ -214,3 +214,15 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Next: the probe's tree diff, then the reference commit and the reading-doc paragraph; the zoom's sorting; then the gate run once stage-sizes and T350 are on main.
 - 2026-12-21T14:20Z The port's accessibility, answered by the port agent: on macOS upstream has its own bridge to the system's accessibility (about 7,200 lines, added 2026-12-15 in place of AccessKit's); it compiles in our macOS job and has never been run under VoiceOver. So the gate gains a line: the port's canvas under VoiceOver on the macOS test VM, compared with the old pin on the same controls.
   - The two held AccessKit patches are dropped at the port by their own row's rule: with accessibility on, the port adds 1 to 2 ms to the three scroll benches where the old pin with the patches added 3 to 9.
+- 2026-12-21T14:28Z Port (t042-port), 14:31.
+  - Accessibility: the reference tree moved on the port (8aa55813), with each difference judged in the reading doc. The diff is five lines, none worse.
+  - The tree check's state numbers are shifted by 32 because it parses gdbus's type word. The parse fix is the coordinator's call.
+  - VoiceOver gate line and the AccessKit pair's drop are in the README (def2670d).
+  - zoomed sorted as our check's race: the double press came while the stopped app's pong was still in flight, so the window was still marked not answering. Fix f9a7d48f (wait for answering).
+  - main merged into the port (7bb91bc7).
+  - In flight: remote 20261221-142812-c7e2 (shape with the fix; then first-frame on the failing entry, as pinned and with upstream's instant-pose cap lifted); stage-sizes rerun 50815362341 (conformance).
+  - Tips: fork 4356013040; kit/t042-rebase b6cdebc2+1 (pushed); kit/t042-stage-sizes 292c6792.
+  - Next: read the probe and sort first-frame; land stage-sizes on the rerun's verdict; merge main again, then the gate run with [x86_64] [macos] [painter].
+- 2026-12-21T14:28Z From the port agent: the accessibility tree's difference at the port, read correctly (the check's parse shifted every state number by 32), is five lines, roles and names all the same: the frame is no longer focusable (same for a reader), the frame and a list gain the collection interface, two text fields gain the text interfaces (a reader gets the text and the caret), a row out of view is no longer marked showing. 39 other accessibility checks ran green at the port on both architectures, but they read the renderer's tree, not what a screen reader gets. The zoomed shape check was our check's race (a press sent before the app was seen answering again).
+  - Ruled by the coordinator: a branch from main with the parse fix and the race fix; and, since one check over 43 objects is all that reads the Linux bridge, a second reference over a richer screen and three live cases (an action, a value, a focus move), captured at today's pin first and then judged at the port. The VoiceOver line runs both pins in one session on the macOS test VM.
+- 2026-12-21T14:35Z The agent canvas's fit to content landed on main (branch kit/t042-stage-sizes at 292c6792, run 50815362341 green after one rerun of a timing check in the interactive canvas, which this change does not run; no picture changed). The count in the branch's own commit message (47) is the scan's over every kind of entry; the entries sized by their content that ran past the window were 30, as the landing's message says. The zoomed shape check's fix is proven at the port, twice at each scale.

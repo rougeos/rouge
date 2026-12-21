@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:12Z
+updated: 2026-12-21T14:31Z
 ---
 
 ## Goal
@@ -228,3 +228,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T14:12Z By-hand checks on the first image, by the image agent: the first click in a window behind (ours and a GTK 3 one) acts and brings it forward at the release; a context menu opens at once; a text drag out of a window behind leaves it behind; a window asking 980 by 1400 is fitted above the strip; shadows under each window. Three starts of three show T351's fault.
   - One remark kept for the owner's play: a press within 8 points outside a window's edge belongs to that window's resize, so what shows there of a window behind takes no click; our cursors (second image) show the resize shape there.
 - 2026-12-21T14:12Z Kit coordinator on the 8-point band: by design (a press there starts the window's resize; nothing showed it on the first image because its pointer is the built-in arrow). To check on the second image's disk: the pointer over the band shows the resize shape, 9 points above the edge over Demo's tab the arrow, and the tab takes the press.
+- 2026-12-21T14:27Z Third push of base/kit-play, queued: T352's session scale patch (the scale agent's, read by the OS coordinator with three changes asked); its G3 line needs the compositor's set_scale, on main from 23d8fd09, so the third push's pin must be at or after it. Waiting on run 50816662621 and the kit coordinator's target.
+- 2026-12-21T14:31Z Third push, prepared: the scale agent's revised T352 patch applied as local commit e9c4f001 (bash -n and ast parse pass); not pushed. Its pin moves to T351's landing when the kit coordinator names it.
