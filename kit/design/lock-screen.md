@@ -170,11 +170,13 @@ Under Prototypes / Desktop, from `kit/apps/prototypes/lock-screen/` (one compone
 
 | Entry | What it shows |
 | --- | --- |
-| Lock screen (compare) | The whole 1440 by 900 screen, live. Switches for the design (A, B, C), the background (light bands, dunes, the desktop's wallpaper, a bright wallpaper) and the number of people (one, three, twelve); in the canvas's knob panel, the background's color (the chosen person's, the accent, blue, rose, teal), its speed (still, slow, normal, fast) and density (low, medium, high), the screen's corners (square, 16, 22) and caps lock. Moves by itself (marked `moving`); its snapshot is drawn still. |
+| Lock screen (compare) | The whole 1440 by 900 screen, live, opening on layout D over the gold (T232). Switches for the design (D, A, B, C), the background (the gold, the dust, light bands, dunes, the desktop's wallpaper, a bright wallpaper) and the number of people (one, three, eight, twelve); in the canvas's knob panel, the background's color (the chosen person's, the accent, blue, rose, teal), its speed (still, slow, normal, fast) and density (low, medium, high), the screen's corners (square, 16, 22) and caps lock. Moves by itself (marked `moving`); its snapshot is drawn still. |
 | Lock screen: A, B and C over each background (compare) | Twelve screens at 30%: each design over each background, three people, B after a key. |
 | Lock screen: one, three and twelve people (compare) | Nine screens at 34%: each design with one, three and twelve people, over the dunes. |
 | Lock screen: the field, the people and the controls (compare) | At full size: the field empty, typing, checking, refused, too many attempts, caps lock on; the people's tiles signed in and not, chosen and not, before anyone is chosen, and small; B's clock alone and A at rest at 40%; the controls at the edges. Light and dark follow the canvas's appearance. |
 | Lock screen: square and rounded screen (compare) | A over the light bands, square and with 22 pt corners. |
+| Lock screen: one person, a bar at the top right (compare) | Layout D (T232) with one, three and eight people at 50%, and its bar with eight people at full size. Light and dark follow the canvas's appearance. |
+| Lock screen: the scene in each person's color, the rays three ways, the clock in the light at four moments, near mid and far (compare) | The gold (T232, section 5). |
 | Lab / Lock screen / Lock screen backgrounds: frame cost | A background alone at a stage's size, for `tests/bench/lock_frames.mjs`. Still unless its `moving` knob is on. |
 
 Every entry but the first draws its backgrounds frozen, so its pictures are the same from run to run and can be compared.
@@ -201,6 +203,21 @@ The clock and the date alone at the middle (128 pt), "Press any key or click to 
 ### C: one person first
 
 The clock at the top tenth (96 pt) and, at once, the last person at 96 pt with the field focused under them; the others at 32 pt under the field. From the research (section 3): no curtain, the field ready, others one arrow away. Suited to a machine one person uses most of the time, which is most machines.
+
+### D: one person, a bar at the top right (a trial, T232)
+
+Asked by the owner on 2026-12-21: "I do prefer when there's only one account in the middle, and the other accounts we can try with small icons next to the power controls at the bottom. And also let's try having all the indicators and controls in the same bar at the and actually move that bar to the top right. So instead of having the controls at the bottom right, let's have hold all the controls and the indicators at the top right. And let's have the small avatars to the left of that."
+
+Built as a fourth layout, D, and the live entry opens on it; A, B and C are one press away on the design switch and unchanged. The still entry is "Lock screen: one person, a bar at the top right" (one, three and eight people, light and dark, and the bar at full size).
+
+- **One person in the middle.** As C, without the row: the clock 96 pt at the top tenth, the chosen person at 96 pt with the name and the field under them. Nothing else in the middle.
+- **One bar at the top right**, 24 pt from the edges (more on a rounded screen, as the pills before it), on the popup material: the other people first, a hairline, then the network and the battery (which say their state and open nothing), then accessibility, the keyboard layout and power (Sleep, Restart, Shut Down). Nothing at the bottom. Named "System", a toolbar, as the bottom pill was.
+- **The other people** are pictures of 28 pt, as tall as the bar's buttons, in the order of the list, the chosen person not among them (they are already in the middle; showing them twice would make the bar say two things about who is chosen). Up to five fit; beyond five, the first four and a "+n" button that opens a menu of the rest by name (so the bar is never wider than about 420 pt; at eight people it shows four and "+3"). Ten and more is the list of section 6, not built.
+- **Choosing.** A press on a picture makes that person the one in the middle, empties the field, and the scene takes their color (the gold and the dust follow the chosen person). From the keyboard, Left and Right in the empty field go through everyone in order, as in every layout; Escape with the field empty goes back to the first person, as in C.
+- **For assistive technology** the pictures are a group named "Other People", each a button named by the person ("Mei Tanaka, signed in"); the "+n" button is named "3 more people" and its menu lists the names. Like the row's tiles, the pictures take no keyboard focus (the field keeps the keys; Left and Right reach everyone); the "+n" menu, like the bar's other menus, does.
+- **The clock** stays where it is: the bar is 391 pt wide with eight people (four pictures and "+3") and 38 pt tall, its top 24 pt from the edge (measured in the behaviour check), while the clock's 96 pt digits start at the top tenth (90 pt at 900 tall) and are about 340 pt wide; at 1440 wide the bar's left end (about x 1025) is 135 pt from the clock's right end (about x 890), at 1280 about 50 pt, and on a screen narrower than about 1170 pt they would overlap sideways, though the bar ends above the digits' top (62 pt against 90). A smaller screen would show fewer pictures before the "+n".
+- **Unchanged rules**: no hover change, no entrance animation, focus rings from the keyboard only.
+- Checked by `lock_bar_checks` in `apps/prototypes/test/behaviour.py` (eight people): one bar named "System" at the top right holding the people, the network, the battery and the menus, no row and no second pill; the group's and the buttons' names; Right, a press on a picture and Escape choosing as above.
 
 ## 5. The animated backgrounds
 
