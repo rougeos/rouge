@@ -4834,7 +4834,7 @@ def scale_follow_review(renderer, target, work):
                 rows = settle(ctl)
                 states.append((blended(rows, x, ys, PX), log_of(ctl).get("sharp")))
                 for n in (2, 1):
-                    _, rows = after(ctl, lambda: pb(f"buffer-scale {n}"))
+                    _, rows = after(ctl, lambda: pb(f"rescale {n}"))
                     states.append((blended(rows, x, ys, PX), log_of(ctl).get("sharp")))
             want = [False, True, False]
             check([s[0] for s in states] == want,
@@ -4854,13 +4854,13 @@ def scale_follow_review(renderer, target, work):
         q(ctl, {"cmd": "test_motion", "x": 1190, "y": 890})
         settle(ctl)
         first = log_of(ctl).get("sharp")
-        after(ctl, lambda: pr("viewport-source 0 0 60 60"))
+        after(ctl, lambda: pr("view 0 0 60 60 100 100 100 100"))
         cropped = log_of(ctl).get("sharp")
         check(w is not None and first and first[0] is True and cropped and cropped[0] is False,
               f"{name}: at 1, a window showing 60x60 of its buffer at 100x100 is enlarged smoothed: filters {first} then {cropped} (T352 review 3)")
-        after(ctl, lambda: pr("viewport-source 0 0 100 100"))
+        after(ctl, lambda: pr("view 0 0 100 100 100 100 100 100"))
         whole = log_of(ctl).get("sharp")
-        after(ctl, lambda: pr("viewport 101 101"))
+        after(ctl, lambda: pr("view 0 0 100 100 101 101 100 100"))
         bigger = log_of(ctl).get("sharp")
         check(whole and whole[0] is True and bigger and bigger[0] is False,
               f"{name}: at 1, a window's whole buffer of 100x100 shown at 101x101 is enlarged smoothed: filters {whole} then {bigger} (T352 review 8)")
@@ -4876,7 +4876,7 @@ def scale_follow_review(renderer, target, work):
         q(ctl, {"cmd": "test_motion", "x": 398, "y": 298})
         after(ctl, lambda: pr("popup 40 40 ff0000"))
         one = log_of(ctl).get("sharp")
-        after(ctl, lambda: pr("popup-buffer-scale 2"))
+        after(ctl, lambda: pr("popup-rescale 2 40 40 ff0000"))
         two = log_of(ctl).get("sharp")
         check(w is not None and one and one[0] is True and two and two[0] is False,
               f"{name}: at 3, a popup drawn at 1 leaves the frame sharp, at 2 makes it smoothed: filters {one} then {two} (T352 review B)")
@@ -4897,7 +4897,7 @@ def scale_follow_review(renderer, target, work):
         if w:
             q(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 50})
         pr("cursor ff00ff")
-        after(ctl, lambda: pr("cursor-buffer-scale 2"))
+        after(ctl, lambda: pr("cursor-rescale 2"))
         over = log_of(ctl).get("sharp")
         x, ys = (int(w["x"] * 3) + 768, [int(w["y"] * 3) + 15, int(w["y"] * 3) + 280]) if w else (0, [0])
         _, rows = after(ctl, lambda: q(ctl, {"cmd": "test_motion", "x": 398, "y": 298}))
@@ -4916,7 +4916,7 @@ def scale_follow_review(renderer, target, work):
         if w:
             q(ctl, {"cmd": "test_motion", "x": w["x"] + 100, "y": w["y"] + 50})
         pr("cursor ff00ff")
-        after(ctl, lambda: pr("cursor-buffer-scale 2"))
+        after(ctl, lambda: pr("cursor-rescale 2"))
         both = log_of(ctl).get("sharp")
         check(w is not None and both and both[1] is True,
               f"{name}: in the shrink way at 2.5, a client's cursor at buffer scale 2 leaves the picture (composed at 3) sharp: filters {both} (T352 review 4)")
@@ -4954,8 +4954,9 @@ def scale_follow_review(renderer, target, work):
         rows = settle(ctl)
         edges = [(x, y) for (x, y) in [(5, 767), (680, 767), (1360, 767), (1365, 5), (1365, 400), (1365, 767)]
                  if rows is None or pixel(rows, x, y)[:3] != (0, 0, 0)]
-        check(rows is not None and not edges,
-              f"{name}: a centered fullscreen window at 1.25 on 1366x768 (at {(w or {}).get('x')}, {(w or {}).get('y')}): its backdrop black to the last row and column; not black at {edges} (T352 review 5)")
+        top = next((y for y in range(768) if rows and pixel(rows, 683, y)[:3] == (0x33, 0x55, 0xaa)), None)
+        check(rows is not None and not edges and top == 126,
+              f"{name}: a fullscreen window of 400x412 points at 1.25 on 1366x768, centered (its first row {top}, want 126: 101 points down): its backdrop black to the last row and column; not black at {edges} (T352 review 5)")
     finally:
         finish(comp, log, probes)
 
@@ -4987,7 +4988,9 @@ def scale_follow_review(renderer, target, work):
                 x1 = cx
                 while rows and x1 + 1 < PX[0] and pixel(rows, x1 + 1, cy)[2] == 0x33:
                     x1 += 1
-                first = next((x for x in range(x1 - 3, x1 + 4) if rows and pixel(rows, x, cy)[:3] == (0xff, 0, 0)), None)
+                # The popup's first column: red over what is under it (an
+                # edge pixman blends with the outside is still red first).
+                first = next((x for x in range(x1 - 3, x1 + 5) if rows and (lambda p: p[0] >= 0x60 and p[1] < 0x30 and p[2] < 0x30)(pixel(rows, x, cy))), None)
                 seen.append(((w["x"], w["y"]), x1, first))
                 if first != x1 + 1:
                     faults.append(f"{(w['x'], w['y'])}: content ends at {x1}, popup starts at {first}")
