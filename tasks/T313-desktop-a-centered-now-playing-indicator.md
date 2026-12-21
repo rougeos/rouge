@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:54Z
+updated: 2026-12-21T12:18Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -212,6 +212,28 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - We need to be able to use the standard crossfade control.
   - When expanded, the pill layout looks kind of bad. Let's try having only one font size, and the tiiming texts are too close to the edges (I already said that).
 - 2026-12-21T11:53Z agent, state: seen
+- 2026-12-21T11:57Z agent, iteration 15: Iteration 15, after your note of 11:53.
+  - The bar's spring is now 0.3 s by default, since that felt good.
+  - Which Motion were you on: Current at 0.3 s, or Reference app's (also 0.3 s)? I set Current to 0.3 s and kept its bounce of 0.15.
+  - The title change uses the standard CrossFade by default, in both entries ("CrossFade, at once": the control told to start each Next at once).
+  - CrossFade as it ships waits for a change in progress to end before starting the next one, which is what read as glitchy on quick presses.
+  - If the standard control should behave like this without being told, that is a change to CrossFade itself; I have passed it to the coordinator and not touched the control here.
+  - "As before" and "CrossFade" stay on the switch to compare.
+  - The panel's text is one size: the title, the artist and the two times are all 12 pt. The title is told apart by its weight and its brighter ink.
+  - The times are 16 pt in from the panel's sides (they were 8), the played time aligned to its start and the time left to its end.
+  - The time left now starts with a true minus sign; the hyphen stood apart from the digits.
+  - your turn: does the panel read better with one size and the times further in, and does the standard CrossFade (at once) feel right on quick Next presses?
+- 2026-12-21T11:58Z owner: For the content of the pill: this is better, bet let's try two font sizes. One bigger for title/artist, and one smaller for the times.
+- 2026-12-21T11:58Z agent, state: seen
+- 2026-12-21T11:59Z agent, iteration 16: Iteration 16, after your note of 11:58.
+  - Two sizes in the panel now:
+  - the title and the artist at 13 pt (the title in its heavier weight and brighter ink, the artist quieter);
+  - the two times at 11 pt, still 16 pt in from the sides.
+  - Everything else as in 15: the spring at 0.3 s and the standard CrossFade (at once) by default.
+  - your turn: is this the right pair of sizes, or should the times go smaller still (10 pt, as they first were)?
+- 2026-12-21T12:01Z owner: Ok. Let's ship it in the canvas like that. Actual implementation will come later.
+  - Let's also have an agent try a version of the system overlays using this same animation instead of the liquid pills.
+- 2026-12-21T12:01Z agent, state: seen
 
 ## Done when
 
@@ -335,3 +357,38 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - "Still off:"
   - "We need to be able to use the standard crossfade control."
   - "When expanded, the pill layout looks kind of bad. Let's try having only one font size, and the tiiming texts are too close to the edges (I already said that)."
+- 2026-12-21T11:57Z Iteration 15 (local commit 918824a9), after the owner's 11:53Z note:
+  - The bar's spring defaults to 0.3 s (bounce 0.15 kept).
+  - The library's CrossFade, told to start each change at once, is the default title change in both entries; the other two stay on the switch.
+  - The panel's text is one size (12 pt for title, artist and times); the times sit 16 pt in, aligned to their sides; the time left uses a minus sign.
+  - Type check clean; four entries rendered off-screen, none failed, read in light and dark.
+- 2026-12-21T11:58Z Owner, 2026-12-21 11:58Z, in the thread:
+  - "For the content of the pill: this is better, bet let's try two font sizes. One bigger for title/artist, and one smaller for the times."
+- 2026-12-21T11:59Z Iteration 16 (local commit 42f0, see git log), after the owner's 11:58Z note:
+  - Title and artist at 13 pt, times at 11 pt; the rest as in iteration 15.
+  - Type check clean; four entries rendered off-screen, none failed, read in dark at scale 2.
+- 2026-12-21T11:59Z Correction to the last entry: iteration 16 is local commit d86bf6d9.
+- 2026-12-21T12:01Z Owner, 2026-12-21 12:01Z, in the thread:
+  - "Ok. Let's ship it in the canvas like that. Actual implementation will come later."
+  - "Let's also have an agent try a version of the system overlays using this same animation instead of the liquid pills."
+  - The design is declared right at iteration 16 (d86bf6d9). Settled values:
+  - Bar: the item grows from a pill around it (bar height, 6 pt each side) into the 320 by 90 pt panel 8 pt under the bar, on a spring of 0.3 s with a bounce of 0.15; the item and the content each fade over 0.2 s, half over each other, with a blur; back 90 ms after the pointer leaves.
+  - Notch: 0.3 s on the strong eased stand-in curve (T339), a fade to black from halfway.
+  - Title change: the library's CrossFade, 0.3 s, each change starting at once.
+  - Panel text: title and artist 13 pt, times 11 pt and 16 pt in from the sides; time left with a minus sign.
+  - The switches (Motion, fades, Title change, times, bounce, overlap, curve) stay in the entries.
+  - The second request (overlays on this animation) is passed to the coordinator: it is outside this change.
+- 2026-12-21T12:02Z The owner declared the design right at 12:01Z: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.' (read in the task file by the coordinator). Verification started on the coordinator's word. The owner's further request in the same message is T344.
+- 2026-12-21T12:04Z Verification started, with the coordinator's word (#659):
+  - Merged main into the branch (clean); pushed kit/t313-now-playing at 284def50 with [skip ci].
+  - New checks: test app apps/prototypes/test/app/nowPlaying.tsx and now_playing_checks in apps/prototypes/test/behaviour.py (the item's name and place, a press opens the panel to its place, Next and a quick double Next, the pointer leaving, the shape starting as a pill around the item and coming to rest with its last step under half a point).
+  - Running the prototypes' behaviour part on the remote machine first; the workflow run follows once they pass.
+- 2026-12-21T12:11Z Remote run of the prototypes' behaviour part on 284def50:
+  - Passed: np.item, np.starts-as-a-pill-around-the-item (first frame 247.8 pt wide for an item of 235.8 + 12, 27.8 pt high, at the bar's top), np.comes-to-rest (35 frames, last steps 0.09 to 0.03 pt, 0.44 pt past rest at most, ending at 340, 36, 320, 90), all liquid checks.
+  - Failed, faults of the checks: the shape has no role, so it is not in the tree (rest place read as nothing), and the item, faded out while the panel is out, is not in it either (its states and name read as nothing). Fixed in 540c487969: the panel is read in the tree, the titles in the panel, and the item's name once it is back.
+  - Also failed: onblack.edge-eases-into-rest (T225's check, not touched here; one rise between frames on the loaded remote machine). To be read again in the workflow run.
+  - Rerunning on the remote machine.
+- 2026-12-21T12:18Z Remote rerun on 540c4879: all eight np checks pass, 0 failures in the prototypes' part (onblack.edge-eases-into-rest passed this time).
+  - np.starts-as-a-pill-around-the-item: first frame 247.6 by 28 at the bar's top, for an item 235.6 wide.
+  - np.comes-to-rest: last steps 0.09, 0.06, 0.06, 0.03, 0.05, 0.03 pt; at most 0.44 pt past rest; ends at 340, 36, 320, 90.
+  - main has no kit change since the merge; workflow run 50798907054 started by hand on 540c4879 (the head commit carries [skip ci]).

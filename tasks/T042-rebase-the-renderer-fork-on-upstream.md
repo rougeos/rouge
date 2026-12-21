@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:51Z
+updated: 2026-12-21T12:35Z
 ---
 
 ## Goal
@@ -118,3 +118,29 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - run 50792101900 (fork 91a388c5): rune-runtime, one private method across the crate split (the caret cycle's timing); fixed in bc11faec
   - run 50793121599 (fork bc11faec): rune-runtime compiles; rune-runtime-paint 4 errors (the edge fade's inset, its motion gate and band path; the glide step's decay) and rune-host 1 (wayland_toplevel, now through upstream's wayland_display_ptr); fixed in 7b25bdb0
   - probe D passed with system_momentum, release_gain and selection_follows reverted: the three are dropped (never ported); scroll_trace loses its RELEASE_GAIN line (6d618798)
+- 2026-12-21T11:57Z Probes read.
+  - D (run 50788566341) passed with system_momentum, release_gain and selection_follows all reverted: the three are unused and are dropped at the port.
+  - G (run 50789520412): patches.layer-only FAILS with LayerOnly unused (the background stays up as a window), so ec0203aa is proven.
+  - C, second batch, on the remote: each of the four scroll bar patches fails its own scroll-bar checks, and the presence opt-in fails first-frame.entries (all 193 entries) and the settled.* checks.
+  - The README's table now has no PENDING row.
+  - The Part 1 branch merged main (pin d4eb1a3f) and runs all jobs; the a11y tree's walk now goes on past a method the application's root does not answer (seen on G).
+- 2026-12-21T12:04Z The port's first full compile: kit/t042-rebase builds on arm64 and x86_64 Linux (run 50794459437, tests running); the macOS compile fails on one missing feature name, fix ready. 40 of our commits ported in 38, 5 dropped, 2 partly given by upstream, 3 held, 1 parked.
+  - Ruled by the coordinator: the four unused features (web browser, web video, PDF preview, the JS bridge) are turned off; three others ride along with features we use. One remote slot for the size, time and memory measurement, only when nobody is queued.
+  - The Metal libraries (held patch): without regenerated libraries a changed shader is compiled at run time from the same translator (same picture, slower start; from upstream's source, not yet run). So the gate does not wait for them: the coordinator measures the start time on the Mac before and after, and the regeneration tool is written only if the cost is over about 100 ms. The renderer's own tests are not compiled for this, as everywhere.
+- 2026-12-21T12:11Z Waiting, not on my own work:
+  - Part 1's run 50794172791 (all jobs, pushed 11:50) has had test jobs queued for a runner since about 12:05; the organization's runners look full.
+  - The compile of the proposed Wayland drag-source fix (probe H) is queued on the remote machine behind other kit jobs since 12:04.
+  - Added to Part 1 meanwhile: D215's tripwires at the end of the reading, which patches are worth offering upstream, and the Metal libraries' row as the coordinator ruled.
+- 2026-12-21T12:14Z The proposed Wayland drag-source fix (kit/patches/rune/proposed/wayland-dead-display.patch, upstream f61b535cf4 taken onto the base) compiles with kit's native module on Linux at the old pin 3c837460 (remote, 168 s warm, peak 6.7 GB). It also applies unchanged to d4eb1a3f and fa381538. Not yet run: it is for the coordinator to carry on patched.
+- 2026-12-21T12:15Z port: patched gained fa381538 (blur trail, T283) and b928a1ff (shell appearance, T330): both ported onto patched-2026-12-21, now db06518f (the trail into upstream's finite_or clamps, with the shared transition cache comparing it; the appearance into rune-host). d4eb1a3f and 7a0aeb0b stay unported, as ruled.
+  - Features: web-browser, web-video, pdf-preview and jspi off (coordinator's ruling); devtools, terminal-grid and memory-inspect stay on with tooling and desktop-shell, which imply them. The cost is being measured on the remote: run 20261221-121501-f446, two cold builds of the native module (all on, then four off), T042's only remote job.
+  - Metal libraries (5c1ddd2d): from the source, a changed shader source never matches a stale library, so macOS compiles it from WGSL at run time (same picture, slower start); the gate does not wait for them (the coordinator's #662).
+- 2026-12-21T12:29Z The port's first full arm64 run (50794459437, kit/t042-rebase 6d618798 on the fork's 7b25bdb0) failed, as a first run of a port may: the builds, the compositor, behaviour-1 and all 714 pictures pass; six groups fail:
+  - (1) the sidebar's rows off their place during a glide (9 checks) and (2) the end fade above an inset after a scroll (2 checks), likely one cause in our ported fade patch;
+  - (3) a window not zoomed by a double press on its bar, (4) a shell overlay not covering its button, (5) capture rectangles empty at scale 1 for some controls: a Wayland group, where upstream now has its own stack;
+  - (6) one canvas entry of 193 changing between its first two frames.
+  - Ruled: sort each into our port's fault, a changed assumption, or upstream's own regression before fixing, in that order; an upstream regression goes into the reading's tripwires as evidence. The pin on main does not move.
+- 2026-12-21T12:35Z Measured on the remote machine (cold release build of the native module, arm64, 6 jobs, no compile cache), the port against today's pin:
+  - build time 1:32 against 1:54 (19% less); peak memory of one compile 3.25 GB against 5.93 GB (45% less: upstream split its main crate); module 37.9 MB against 41.0 MB (7.7% smaller).
+  - The four unused features off save about 6% of build time and nothing in size (the link already drops what kit never calls); they stay off. The three that ride along with features we use cost nothing measurable once linked.
+  - First two failing groups sorted: the fade above an inset (and probably the sidebar's glide) is our port missing upstream's new scroll-only path of 2026-12-20, which recomputes the edge fade without our insets: our port's fault, fix on the port's fork branch, being proven.

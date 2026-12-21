@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:53Z
+updated: 2026-12-21T12:09Z
 ---
 
 ## Goal
@@ -76,3 +76,6 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
   - 48f7b072 the change, compositor and kit painter.
   - 2c2321d1 painter.py also checks that cursorSet.ts agrees with the SVGs.
   - Locally on 48f7b072's compositor: clippy, the full suite pixman 0 failed, GLES 0 failed but the wait reading (fixed since, cursors step 3 of 3 on GLES).
+- 2026-12-21T12:09Z Merged main (T329) into the branch: conflicts in the README, the suite's step list and painter.py, kept both sides (painter.py: T329's shadows-accepted, and our cursor painted where its cursor-refused was).
+  - Locally after the merge: clippy, 13 unit tests, full suite pixman 0 failed and GLES 0 failed.
+  - Pushed kit/t312-cursors at 0d06fadd (per the coordinator: not waiting on T292). Runs: desktop 50797329982, kit 50797330127 (with the painter's job).

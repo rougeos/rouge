@@ -342,6 +342,15 @@ jobs:
     - name: Merge
       run: |
         mkdir -p out/results out/groups
+        # With one group (the input only), the one artifact is unpacked into
+        # groups/ itself, not into a folder of its name (as in accounts.yml's
+        # verdict): moved into that folder, named from its group.txt (base
+        # run 50782278896 found no result without this; task T327).
+        if [ -f groups/group.txt ]; then
+          g=$(sed -n 's/^group=\([^ ]*\).*/\1/p' groups/group.txt)
+          mkdir -p "groups/report-integrity-x86_64-$g"
+          find groups -mindepth 1 -maxdepth 1 ! -name 'report-integrity-x86_64-*' -exec mv {} "groups/report-integrity-x86_64-$g/" \;
+        fi
         # results/: the merged results.json and results.md and every test's
         # serial log, as before; groups/<group>/: everything else each job
         # wrote (its keys' certificates, sealing and install logs, timing).
