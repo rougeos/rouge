@@ -173,6 +173,9 @@ export interface BaseProps {
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** In a window opened without its title bar: the window's corners are this round, in points,
+   *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
+  windowRadius?: number;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

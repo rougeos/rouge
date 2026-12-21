@@ -29,6 +29,9 @@ const CONTROL = 20;
 const CONTROL_START = 9;
 const TITLE_INSET = 81;
 
+/** The entries' place in the canvas: beside the desktop's other pieces. */
+const OPTIONS = { group: "Desktop/Window frame", size: "content" as const };
+
 const TITLES = {
   normal: "Documents",
   long: "Quarterly planning notes for the design review, with every attachment from the last meeting",
@@ -346,7 +349,7 @@ const PiecesPage: FC<PiecesPageProps> = props => {
   );
 };
 
-export const Light1x = entry("Window frame: pieces, light, 1x", () => <PiecesPage appearance="light" scale={1} />);
-export const Light2x = entry("Window frame: pieces, light, 2x", () => <PiecesPage appearance="light" scale={2} />);
-export const Dark1x = entry("Window frame: pieces, dark, 1x", () => <PiecesPage appearance="dark" scale={1} />);
-export const Dark2x = entry("Window frame: pieces, dark, 2x", () => <PiecesPage appearance="dark" scale={2} />);
+export const Light1x = entry("Pieces, light, 1x", () => <PiecesPage appearance="light" scale={1} />, OPTIONS);
+export const Light2x = entry("Pieces, light, 2x", () => <PiecesPage appearance="light" scale={2} />, OPTIONS);
+export const Dark1x = entry("Pieces, dark, 1x", () => <PiecesPage appearance="dark" scale={1} />, OPTIONS);
+export const Dark2x = entry("Pieces, dark, 2x", () => <PiecesPage appearance="dark" scale={2} />, OPTIONS);
