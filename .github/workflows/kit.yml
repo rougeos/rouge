@@ -219,6 +219,7 @@ jobs:
             kit/crates/backend-rune/src/shape.rs|kit/crates/backend-rune/src/window.rs|kit/packages/components/test/shape.py|\
             kit/packages/components/test/app/appWindow.tsx|kit/packages/components/src/windowFrame.tsx|\
             kit/packages/components/test/focus_at_start.py|kit/packages/components/test/app/focusAtStart.tsx|\
+            kit/packages/components/test/session_start.py|kit/apps/dev-strip/*|\
             desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
           esac
           return 1

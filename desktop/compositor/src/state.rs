@@ -287,6 +287,9 @@ pub struct Comp {
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// The usable area last written to the log (T351: a session's start is
+    /// read from these lines).
+    pub usable_logged: Option<Rectangle<i32, Logical>>,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -431,6 +434,7 @@ impl Comp {
             held_zones: Vec::new(),
             shell: Vec::new(),
             ready_wait: None,
+            usable_logged: None,
             failure: None,
             painter,
             shape_global,
@@ -575,6 +579,11 @@ impl Comp {
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
         self.note_layer_zones();
+        let u = self.usable_rect();
+        if self.usable_logged != Some(u) {
+            self.usable_logged = Some(u);
+            tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
+        }
         // Maximized windows fill what is left.
         self.mode_refit();
         // The keyboard: an exclusive layer surface takes it; when the layer

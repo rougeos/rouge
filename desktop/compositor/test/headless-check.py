@@ -1006,6 +1006,44 @@ def session_ready(renderer, target, work):
 
     case("ready-late", [f"{probe} --connect {os.path.join(rt, 'late.sock')}"], late)
 
+    # (f) The image's case (kit's shell surface, read on the remote machine):
+    # the first commit and the first buffer carry no zone (Neutral), the zone
+    # comes on a later commit, after the client's first layout. READY waits
+    # for the zone; a window opened at READY lies above it.
+    def zone_later(ready, lines, ctl, cenv, t0, name):
+        sock = os.path.join(rt, "zone-later.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(1)
+        sh = pr = None
+        try:
+            sh = ShellProbe(listener)
+            asked = time.monotonic() - t0
+            # Sent without waiting: the probe answers once the zone is in.
+            sh.s.sendall(f"layer strip top 0 {ZONE} cc0000 anchor=blr exclusive={ZONE} zone-later=300\n".encode())
+            got = ready(BOUND + 1 - (time.monotonic() - t0))
+            pr = Probe(target, cenv)
+            pr(f"toplevel 300 {SIZE[1] - 40} 3355aa")
+            answer = sh("layer-size")
+            check(got is not None and got >= asked + 0.3,
+                  f"{renderer}: READY=1 waits for a zone that comes after the first commit and the first buffer: layer asked at {asked:.2f} s, "
+                  f"its zone 0.3 s after its configure, READY at {got} s ({answer}) (T351 f)")
+            w = window(ctl)
+            bottom = w and w["y"] + w["height"]
+            check(w is not None and bottom <= SIZE[1] - ZONE,
+                  f"{renderer}: a window opened at READY lies above a zone given after the first buffer: bottom {bottom}, zone from {SIZE[1] - ZONE} (T351 f)")
+            said = lines("READY=1 sent", "usable area")
+            check(said and f"usable area 0,0 {SIZE[0]}x{SIZE[1] - ZONE}" in said[-1],
+                  f"{renderer}: READY's line names the usable area with the zone: {said} (T351 f)")
+        finally:
+            if pr:
+                pr.close()
+            if sh:
+                sh.close()
+            listener.close()
+
+    case("ready-zone-later", [f"{probe} --connect {os.path.join(rt, 'zone-later.sock')}"], zone_later)
+
     # (b) A shell process that never makes a surface: READY at the bound,
     # not before and not much after, with a warning naming it.
     def never(ready, lines, ctl, cenv, t0, name):

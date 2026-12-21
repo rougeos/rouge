@@ -6,4 +6,4 @@
 # A new shard here needs its job in kit.yml's behaviour matrix too (the check fails without it).
 #
 1 main,menus,tables,prototypes,settled,prototypes-settled,tasks,worker
-2 lists,desktop,caret,blur,switch,fade,canvas-pan,canvas-reload,windows,inline-text,table-columns,shell,images,pictures,painter,animated-number,cross-fade,dialogs,motion-set,prototype-windows,shape,truncate-fade,edge-fade,spelling,shell-appearance,min-size,focus-at-start,patches,assistive
+2 lists,desktop,caret,blur,switch,fade,canvas-pan,canvas-reload,windows,inline-text,table-columns,shell,images,pictures,painter,animated-number,cross-fade,dialogs,motion-set,prototype-windows,shape,truncate-fade,edge-fade,spelling,shell-appearance,min-size,focus-at-start,patches,assistive,session-start
