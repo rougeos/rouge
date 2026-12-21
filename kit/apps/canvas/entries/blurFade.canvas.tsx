@@ -36,7 +36,8 @@ const ROWS = ["Inbox", "Drafts", "Sent"] as const;
 // Types.
 //
 
-type Radius = (typeof RADII)[number] | "none";
+// A variant of `Appearing`: by size, none, or a radius in points.
+type Radius = "bySize" | "none" | `pt${Exclude<(typeof RADII)[number], "bySize">}`;
 
 type Duration = (typeof DURATIONS)[number]["value"];
 
@@ -129,13 +130,13 @@ const Appearing = tiwi(Column)`
     blur: {
       none: `blur-fade-none`,
       bySize: `blur-fade`,
-      1: `blur-fade-1`,
-      2: `blur-fade-2`,
-      3: `blur-fade-3`,
-      4: `blur-fade-4`,
-      6: `blur-fade-6`,
-      8: `blur-fade-8`,
-      12: `blur-fade-12`,
+      pt1: `blur-fade-1`,
+      pt2: `blur-fade-2`,
+      pt3: `blur-fade-3`,
+      pt4: `blur-fade-4`,
+      pt6: `blur-fade-6`,
+      pt8: `blur-fade-8`,
+      pt12: `blur-fade-12`,
     },
     duration: {
       default: ``,
@@ -223,7 +224,7 @@ const BlurFadePage: FC = () => {
     cycle: knob<"on" | "off">("on", ["on", "off"]),
   });
   const radius = RADII[Math.round(k.radius)] ?? "bySize";
-  const blur: Radius = k.fade === "plain" ? "none" : radius;
+  const blur: Radius = k.fade === "plain" ? "none" : typeof radius === "number" ? `pt${radius}` : radius;
   // A picture shows everything at rest, shown.
   const [isShown, setShown] = useState(true);
 

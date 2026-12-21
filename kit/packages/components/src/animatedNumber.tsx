@@ -85,13 +85,13 @@ const Layout = tiwi(Row)`
     blur: {
       bySize: `blur-fade`,
       none: `blur-fade-none`,
-      1: `blur-fade-1`,
-      2: `blur-fade-2`,
-      3: `blur-fade-3`,
-      4: `blur-fade-4`,
-      6: `blur-fade-6`,
-      8: `blur-fade-8`,
-      12: `blur-fade-12`,
+      pt1: `blur-fade-1`,
+      pt2: `blur-fade-2`,
+      pt3: `blur-fade-3`,
+      pt4: `blur-fade-4`,
+      pt6: `blur-fade-6`,
+      pt8: `blur-fade-8`,
+      pt12: `blur-fade-12`,
     },
     steady: `tabular-nums`,
     size: {
@@ -127,13 +127,13 @@ const Digit = tiwi.text`
     blur: {
       bySize: `blur-fade`,
       none: `blur-fade-none`,
-      1: `blur-fade-1`,
-      2: `blur-fade-2`,
-      3: `blur-fade-3`,
-      4: `blur-fade-4`,
-      6: `blur-fade-6`,
-      8: `blur-fade-8`,
-      12: `blur-fade-12`,
+      pt1: `blur-fade-1`,
+      pt2: `blur-fade-2`,
+      pt3: `blur-fade-3`,
+      pt4: `blur-fade-4`,
+      pt6: `blur-fade-6`,
+      pt8: `blur-fade-8`,
+      pt12: `blur-fade-12`,
     },
   }}
 `;
@@ -151,6 +151,7 @@ const Mark = tiwi.text`
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   const { value, format = { kind: "number" }, locale, direction = "byValue", blurFade = "bySize", hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
+  const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const cells = numberCells(text);
   // What was last drawn, and how each digit drawn then entered: read here, written once the
   // change is committed, so a render React throws away changes nothing.
@@ -182,9 +183,9 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   });
 
   return (
-    <Layout $roll={isQuick ? undefined : roll} $blur={blurFade} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+    <Layout $roll={isQuick ? undefined : roll} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => (c.isDigit
-        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} $blur={blurFade} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
+        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} $blur={blur} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
         : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
     </Layout>
   );

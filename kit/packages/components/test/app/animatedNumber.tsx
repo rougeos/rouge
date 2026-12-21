@@ -17,6 +17,8 @@
 //   bf-box    64 points square, blur-fade-4
 //   bf-blur   40 points square, enter-blur exit-blur (a blur fade by size: 5 points)
 //   bf-plain  64 points square, a plain fade
+// bf-no-blur turns every blur fade here off, digits included (plain fades), for measuring what
+// the blur costs.
 import { useState, type FC } from "react";
 import { instantly, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -28,6 +30,7 @@ import { AnimatedNumber, Button, Column, Row } from "../../src/index.ts";
 
 interface NumberLineProps {
   readonly value: number;
+  readonly isPlain: boolean;
   readonly hasSteadyWidth?: boolean;
   readonly testID: string;
 }
@@ -75,9 +78,15 @@ const Panel = tiwi.view`
   bg-fill-3
   enter-fade
   exit-fade
-  blur-fade
   duration-600
   ease-out
+
+  ${{
+    blur: {
+      size: `blur-fade`,
+      none: `blur-fade-none`,
+    },
+  }}
 `;
 
 const Square = tiwi.view`
@@ -105,6 +114,13 @@ const BlurSquare = tiwi.view`
   exit-blur
   duration-600
   ease-out
+
+  ${{
+    blur: {
+      size: ``,
+      none: `blur-fade-none`,
+    },
+  }}
 `;
 
 const Buttons = tiwi(Row)`
@@ -117,12 +133,12 @@ const Buttons = tiwi(Row)`
 //
 
 const NumberLine: FC<NumberLineProps> = props => {
-  const { value, hasSteadyWidth, testID } = props;
+  const { value, isPlain, hasSteadyWidth, testID } = props;
 
   return (
     <Line>
       <Words testID={`${testID}-before`}>Total</Words>
-      <AnimatedNumber value={value} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+      <AnimatedNumber value={value} blurFade={isPlain ? "none" : "bySize"} hasSteadyWidth={hasSteadyWidth} testID={testID} />
       <Words testID={`${testID}-after`}>items</Words>
     </Line>
   );
@@ -134,6 +150,7 @@ const App: FC = () => {
   const [isThirdShown, setIsThirdShown] = useState(false);
   const [areFadersShown, setAreFadersShown] = useState(false);
   const [faders, setFaders] = useState(0);
+  const [isPlain, setIsPlain] = useState(false);
   // `count` changes, one every `every` ms, each to `at(i)`, the last to 1234.
   const run = (count: number, every: number, at: (i: number) => number) => {
     Array.from({ length: count }, (_, i) => setTimeout(() => setValue(i === count - 1 ? 1234 : at(i)), every * (i + 1)));
@@ -142,14 +159,14 @@ const App: FC = () => {
   return (
     <Page>
       <Numbers key={generation}>
-        <NumberLine value={value} testID="an" />
-        <NumberLine value={value} hasSteadyWidth testID="as" />
+        <NumberLine value={value} isPlain={isPlain} testID="an" />
+        <NumberLine value={value} isPlain={isPlain} hasSteadyWidth testID="as" />
       </Numbers>
-      {isThirdShown ? <NumberLine value={value} testID="am" /> : undefined}
+      {isThirdShown ? <NumberLine value={value} isPlain={isPlain} testID="am" /> : undefined}
       <Faders key={faders}>
-        {areFadersShown && <Panel testID="bf-panel" />}
-        {areFadersShown && <Square $blur="four" testID="bf-box" />}
-        {areFadersShown && <BlurSquare testID="bf-blur" />}
+        {areFadersShown && <Panel $blur={isPlain ? "none" : "size"} testID="bf-panel" />}
+        {areFadersShown && <Square $blur={isPlain ? "none" : "four"} testID="bf-box" />}
+        {areFadersShown && <BlurSquare $blur={isPlain ? "none" : "size"} testID="bf-blur" />}
         {areFadersShown && <Square $blur="none" testID="bf-plain" />}
       </Faders>
       <Buttons>
@@ -163,6 +180,7 @@ const App: FC = () => {
         <Button testID="b-fresh" onPress={() => instantly(() => setGeneration((g) => g + 1))}>Fresh</Button>
         <Button testID="am-show" onPress={() => setIsThirdShown(true)}>Show</Button>
         <Button testID="bf-toggle" onPress={() => setAreFadersShown((s) => !s)}>Faders</Button>
+        <Button testID="bf-no-blur" onPress={() => setIsPlain((p) => !p)}>No blur</Button>
         <Button testID="bf-fresh" onPress={() => instantly(() => { setAreFadersShown(true); setFaders((f) => f + 1); })}>Faders at once</Button>
       </Buttons>
     </Page>

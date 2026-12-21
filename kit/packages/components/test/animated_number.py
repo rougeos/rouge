@@ -264,6 +264,40 @@ def faders(a):
     blur_follows_fade(frames, "out", True)
 
 
+def work(a, act, settle=0.9):
+    """Each frame's own work while `act` runs and settles (update plus encode, ms), and the
+    intervals between frames."""
+    a.inspect.idle(5)
+    time.sleep(0.2)
+    a.inspect.call("lists", record=True)
+    time.sleep(0.05)
+    act()
+    time.sleep(settle)
+    a.inspect.idle(5)
+    run = a.inspect.call("lists", record=False)
+    fs = [f for f in run.get("frames") or [] if f.get("update") is not None]
+    own = sorted(f["update"] + f["encode"] for f in fs)
+    ats = [f["at"] for f in fs]
+    gaps = sorted(b - c for c, b in zip(ats, ats[1:]))
+    mid = lambda v: v[len(v) // 2] if v else None
+    return {"frames": len(fs), "work median": mid(own), "work max": own[-1] if own else None,
+            "interval median": mid(gaps), "interval max": gaps[-1] if gaps else None}
+
+
+def cost(a):
+    """What a blur fade costs a frame, against a plain fade: the faders in and out, and a roll of
+    the digits. A measurement, not a check: printed only."""
+    seen = {}
+    for kind in ("blur", "plain"):
+        set_to(a, "b-nine")
+        seen[f"{kind} faders in"] = work(a, lambda: press(a, "bf-toggle"))
+        seen[f"{kind} faders out"] = work(a, lambda: press(a, "bf-toggle"))
+        seen[f"{kind} roll"] = work(a, lambda: press(a, "b-jump"))
+        press(a, "bf-no-blur")
+    for k, v in seen.items():
+        print(f"MEASURE blur-fade.cost {k}: {json.dumps(v)}", flush=True)
+
+
 def snapshot(a, id, name):
     path = os.path.join(OUT, name)
     a.inspect.call("snapshot", path=path, id=id)
@@ -297,6 +331,8 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.4)
+        if os.environ.get("AN_NO_BLUR"):  # DEBUG T283
+            press(a, "bf-no-blur")
 
         # The first render: mounted in an animated batch, drawn at rest.
         frames = record(a, lambda: press(a, "am-show"), 0.6)
@@ -327,6 +363,7 @@ def main():
         check("animated-number.clipped.frames", bool(frames) and not outside, outside[:6])
         check("animated-number.label", label_of(a, "an") == "10" and not any(
             find(a.tree(), f"an-{p}-{d}") for p in (0, 1) for d in "01"), {"label": label_of(a, "an")})
+        print("DEBUG after 9-to-10:", sorted((k, round(v["opacity"], 2), v["exiting"], round(v["rect"][1], 1)) for k, v in digits(frames[-1], "an").items()) if frames else None, flush=True)  # DEBUG T283
         settled_equals_fresh(a, "9-to-10")
 
         # 10 to 9: down; the tens leave.
@@ -335,6 +372,7 @@ def main():
         old = [f["an-0-0"] for f in frames if "an-0-0" in f and f["an-0-0"]["exiting"]]
         new = [f["an-0-9"] for f in frames if "an-0-9" in f and not f["an-0-9"]["exiting"]]
         down = rest and any(o["rect"][1] > rest[1] + 1 for o in old) and any(n["rect"][1] < rest[1] - 1 for n in new)
+        print("DEBUG after 10-to-9:", sorted((k, round(v["opacity"], 2), v["exiting"], round(v["rect"][1], 1)) for k, v in digits(frames[-1], "an").items()) if frames else None, flush=True)  # DEBUG T283
         check("animated-number.roll-down", bool(down), {"rest": rest, "old": [o["rect"] for o in old][:6], "new": [n["rect"] for n in new][:6]})
         settled_equals_fresh(a, "10-to-9")
 
@@ -472,6 +510,8 @@ def main():
             check("blur-fade.reduced", any(0.05 < o < 0.95 for _, o, _ in seen) and not any(b > 0 for _, _, b in seen), [s for s in seen if s[2] > 0][:8] or seen[:4])
         finally:
             a.inspect.call("reduced_motion", on=None)
+        press(a, "bf-toggle")
+        cost(a)
     finally:
         a.stop()
     return len(failures)
