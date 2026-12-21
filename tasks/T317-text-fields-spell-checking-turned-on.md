@@ -5,7 +5,7 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:52Z
+updated: 2026-12-21T10:28Z
 ---
 
 ## Goal
@@ -57,3 +57,9 @@ A field says whether it is checked with a prop; the default follows the kind of 
   - It needs no new feature, dictionary or setting: os/elements/kit/node-host.bst already builds the module with --features hunspell (D211), the image carries freedesktop-sdk's dictionaries under /usr/share/hunspell (en_US among them), and its locale is en_US.UTF-8 (in a C locale the checker adds en_US by itself).
   - What it needs: the element's kit source moved to a main commit that holds T317 (os/tools/bst source track kit/node-host.bst); its ref is cfbc1682 today. T317 changes no Cargo.lock, so the cargo-vendor ref should not move.
   - Not verified on the image: the spelling check runs only in the kit container, with its own eight-word dictionary. On the image, a TEST/dev boot with a text area holding a misspelled word would show it (or the check, run there with DICPATH unset).
+- 2026-12-21T10:19Z Workflow run 50774142937 (d116ddb5): the spelling part passed in behaviour-2 on arm64, 13 PASS (read from the job's logs); behaviour-1, conformance and macOS (compile) passed.
+  - One FAIL, in the pictures' checks: the new canvas entry's filled password field. Its dots are not text the centring check can read (1.14 pt off), so the entry's password field is now empty. Pushed as 17119027, with the entry's switch made as wide as a field. Run 50778918035 started.
+- 2026-12-21T10:19Z checked: Checks: a misspelled word is marked and a right one is not, in a prose field; no mark in a password, search or code field; the mark is in the inspect tree or a picture; on the image's module too (the dictionaries the image carries)
+- 2026-12-21T10:19Z unchecked: Checks: a misspelled word is marked and a right one is not, in a prose field; no mark in a password, search or code field; the mark is in the inspect tree or a picture; on the image's module too (the dictionaries the image carries)
+- 2026-12-21T10:19Z Item 2 left open: the checks are true in the kit container (with the check's own dictionary), but nothing was run on the image's module with the image's dictionaries; that is for the coordinator with the OS coordinator, after the element's kit source moves past this change.
+- 2026-12-21T10:28Z The prop's final shape waits for the owner's answer on T314 (one prop, spelling off, check or correct, against two booleans; and whether a single-line input checks by default). The agent builds as agreed and keeps the shape in one place; the coordinator holds the landing until that answer.

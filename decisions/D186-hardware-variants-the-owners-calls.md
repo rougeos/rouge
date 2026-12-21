@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D187]
+refined_by: [D187, D193]
 refines: [D177]
 specs:
   - specs/28-hardware-profiles.md

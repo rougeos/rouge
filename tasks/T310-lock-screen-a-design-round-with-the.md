@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:58Z
+updated: 2026-12-21T09:59Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -84,6 +85,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:53Z agent, state: looking at the power menu's icons
 - 2026-12-21T09:58Z agent: Yes: the power menu is the library's standard Menu, unchanged (the same component as the File menu in Components / Menu); its icons sit in the menu's icon column, 14 pt, 8 pt before the label. Drawn off screen here it matches the File menu exactly, so what you see may be the Menu itself.
   - One question: what looks off to you: the icons' size, their height against the text, the space between icon and label, or the space at the menu's left edge? (If it is the Menu itself, the fix goes to the library, through the coordinator.)
+- 2026-12-21T09:59Z agent: your turn: the question just above about the power menu (this note only puts the task back in your inbox; a reply of the agent's did not do that until a fix a minute ago).
+- 2026-12-21T09:59Z agent: your turn: in the power menu, what looks off: the icons' size, their height against the text, the space between icon and label, or the menu's left edge? (It is the library's standard Menu, drawn the same as the File menu.)
 
 ## Done when
 
