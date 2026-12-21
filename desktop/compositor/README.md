@@ -210,6 +210,11 @@ shares no build with the renderer.
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
+- **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
+  the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
+  names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
+  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the spinner cursors turning from the painter's spinner sheet; a client's own surface
+  cursor as it is; and without a painter, the built-in arrow.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
   compositor handles itself, so both work on a window whose app reads nothing. There is no key
@@ -776,6 +781,14 @@ as placed; a configure sent, or held back, before the client acknowledges the fi
 it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
+
+Then our cursors (T312, `cursors`), at 1x and 2x against the test painter's stand-ins (a box in
+the name's own color, its hot spot a quarter of the way in, marked by one white pixel): the arrow
+over nothing with its hot spot at the pointer; a shape a client names, a near name, and a name with
+none (the arrow); the arrow again off the client's window; a resize grab's edge and a move's arrow;
+the resize shapes over our frame's left edge and bottom-left corner; the wait cursor centred on the pointer
+and turning, progress with its spinner over its disc, and nothing turning once it is another;
+and with no painter, still a pointer.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

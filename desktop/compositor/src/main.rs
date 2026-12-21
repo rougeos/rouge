@@ -282,7 +282,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
-    pointer.set_location(center);
+    // The check may start the pointer off the output, where nothing of it
+    // is drawn or asked (the painter's checks count the pieces shown).
+    let off = state.test_input && std::env::var("ROUGE_COMPOSITOR_TEST_POINTER").as_deref() == Ok("off");
+    pointer.set_location(if off { (-1.0, -1.0).into() } else { center });
 
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
     // manager's environment, then READY=1.

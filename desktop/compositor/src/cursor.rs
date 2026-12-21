@@ -1,10 +1,117 @@
-//! The built-in pointer: a plain arrow drawn from a small bitmap, used for
-//! every shape a client names (the image has no cursor theme; the real
-//! cursor set is a later task). A client may still set its own cursor
-//! surface, which is drawn instead.
+//! The pointer (T312, D83): our cursor set (kit/design/cursors/ours),
+//! drawn by the painter at the output's scale and asked of it by name (a
+//! piece of kind `cursor`), placed by its hot spot; the spinner cursors
+//! turn from the painter's spinner sheet, as a stuck window's spinner
+//! does. A client names a standard shape (cursor-shape-v1), and the near
+//! names share one of ours (`ours`, and the table in docs/cursors.md); a
+//! client's own surface cursor is drawn as it is. Without a painter, or
+//! while a piece is being asked, the built-in arrow below.
 
 use smithay::backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer};
-use smithay::utils::Transform;
+use smithay::input::pointer::CursorIcon;
+use smithay::utils::{Physical, Point, Transform};
+
+/// One of our cursors: its name in the set, its box in points (the
+/// drawing's own size), and for a spinner cursor where its turning disc is
+/// (`Spin`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub name: &'static str,
+    pub size: (u32, u32),
+    pub spin: Option<Spin>,
+    /// Drawn by the spinner's cell alone (the wait cursor): no piece.
+    pub cell_only: bool,
+}
+
+/// A spinner cursor's disc: its centre and its cell's side, in points.
+/// The cell is the stuck window's spinner drawing (the wait cursor's), at
+/// that side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spin {
+    pub centre: (f64, f64),
+    pub side: u32,
+}
+
+/// Our set's cursors and their boxes (the SVGs' own width and height).
+const SET: [(&str, (u32, u32)); 17] = [
+    ("default", (24, 24)),
+    ("context-menu", (28, 40)),
+    ("help", (28, 40)),
+    ("pointer", (28, 28)),
+    ("progress", (28, 40)),
+    ("wait", (28, 28)),
+    ("crosshair", (24, 24)),
+    ("text", (24, 24)),
+    ("alias", (28, 40)),
+    ("copy", (28, 40)),
+    ("not-allowed", (28, 40)),
+    ("grab", (28, 28)),
+    ("grabbing", (28, 28)),
+    ("ew-resize", (24, 24)),
+    ("ns-resize", (24, 24)),
+    ("nesw-resize", (24, 24)),
+    ("nwse-resize", (24, 24)),
+];
+
+/// Our cursor for a shape's CSS name: its own, a near one, or the arrow
+/// (the gaps of the set: docs/cursors.md).
+pub fn ours(css: &str) -> &'static str {
+    match css {
+        "e-resize" | "w-resize" | "col-resize" => "ew-resize",
+        "n-resize" | "s-resize" | "row-resize" => "ns-resize",
+        "ne-resize" | "sw-resize" => "nesw-resize",
+        "nw-resize" | "se-resize" => "nwse-resize",
+        "no-drop" => "not-allowed",
+        other => SET.iter().find(|(n, _)| *n == other).map_or("default", |(n, _)| n),
+    }
+}
+
+/// The look of one of our cursors by its name in the set (the arrow's for
+/// a name not in it).
+pub fn look(name: &str) -> Look {
+    let (name, size) = SET.iter().copied().find(|(n, _)| *n == name).unwrap_or(SET[0]);
+    let spin = match name {
+        // The whole drawing turns: the cell fills its box.
+        "wait" => Some(Spin { centre: (14.0, 14.0), side: 28 }),
+        // The arrow with the disc of the wait cursor at nine tenths of its
+        // size, centred at (15, 25): a cell of 25 points.
+        "progress" => Some(Spin { centre: (15.0, 25.0), side: 25 }),
+        _ => None,
+    };
+    Look { name, size, spin, cell_only: name == "wait" }
+}
+
+/// The cursor for a shape a client names.
+pub fn for_icon(icon: CursorIcon) -> Look {
+    look(ours(icon.name()))
+}
+
+/// The cursor of a resize from these edges (xdg_toplevel's bits: top 1,
+/// bottom 2, left 4, right 8).
+pub fn for_edges(edges: u32) -> &'static str {
+    let (v, h) = (edges & 3 != 0, edges & 12 != 0);
+    match (v, h) {
+        (true, true) if (edges & 1 != 0) == (edges & 4 != 0) => "nwse-resize",
+        (true, true) => "nesw-resize",
+        (true, false) => "ns-resize",
+        _ => "ew-resize",
+    }
+}
+
+/// What the pointer shows this frame, made before the scene
+/// (`Comp::cursor_prepare`): the piece and the spinner's cell, each with
+/// its top-left corner from the pointer, in pixels, its size in points
+/// and in pixels. Empty: the scene draws as before (the built-in arrow, or
+/// a client's surface).
+#[derive(Default)]
+pub struct Draw {
+    pub piece: Option<Shown>,
+    pub cell: Option<Shown>,
+}
+
+/// A picture of the pointer's: the buffer, its corner from the pointer
+/// (pixels), its size in points and in pixels.
+pub type Shown = (MemoryRenderBuffer, Point<i32, Physical>, (i32, i32), (i32, i32));
 
 /// `#` outline, `.` fill, anything else transparent. The hot spot is the
 /// top-left pixel.
@@ -53,4 +160,65 @@ pub fn arrow(scale: i32) -> MemoryRenderBuffer {
         }
     }
     MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (bw as i32, bh as i32), scale as i32, Transform::Normal, None)
+}
+
+impl crate::state::Comp {
+    /// The cursor the pointer shows now, by our name: a grab of ours names
+    /// its own (a resize its edge's, a move the arrow); over no client's
+    /// surface, ours (a frame's edge its resize shape, else the arrow);
+    /// over a client's, the shape it names. None for a client's own
+    /// surface or a hidden pointer.
+    fn cursor_shown(&self) -> Option<Look> {
+        use smithay::input::pointer::CursorImageStatus;
+        if let Some(name) = self.grab_cursor {
+            return Some(look(name));
+        }
+        let pointer = self.seat.get_pointer()?;
+        if pointer.current_focus().is_none() {
+            return Some(look(match self.window_hit(pointer.current_location()) {
+                crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e)) => for_edges(e),
+                _ => "default",
+            }));
+        }
+        match &self.cursor_status {
+            CursorImageStatus::Hidden => None,
+            CursorImageStatus::Named(icon) => Some(for_icon(*icon)),
+            CursorImageStatus::Surface(s) if crate::render::cursor_surface_ok(s) => None,
+            CursorImageStatus::Surface(_) => Some(look("default")),
+        }
+    }
+
+    /// Before each frame (frames.rs): the cursor's piece and a spinner
+    /// cursor's cell, asked of the painter at the output's scale. True if
+    /// the cell turns (a sheet, motion not reduced): the next frame is
+    /// asked for.
+    pub(crate) fn cursor_prepare(&mut self, scale: f64, s120: u32) -> bool {
+        self.cursor_draw = Draw::default();
+        // Off the output nothing of the pointer is drawn, nor asked.
+        if self.scene_pointer().is_none() {
+            return false;
+        }
+        let Some(l) = self.cursor_shown() else { return false };
+        let px = |pt: f64| (pt * scale).round() as i32;
+        // The hot spot, in pixels from the box's corner: the piece's, or
+        // the disc's centre for the wait cursor (no piece).
+        let mut hot = None;
+        if !l.cell_only {
+            let (w, h) = (px(l.size.0 as f64).max(1) as u32, px(l.size.1 as f64).max(1) as u32);
+            let Some(key) = crate::painter::Key::new(crate::painter::CURSOR, 0, w, h, s120, crate::painter::Appearance::Light, l.name) else { return false };
+            self.painter.want(&key);
+            // Not painted yet, or no painter: the built-in arrow.
+            let Some((buf, a, b)) = self.painter.cursor(&key) else { return false };
+            self.cursor_draw.piece = Some((buf, Point::from((-a, -b)), (l.size.0 as i32, l.size.1 as i32), (w as i32, h as i32)));
+            hot = Some((a, b));
+        }
+        let Some(spin) = l.spin else { return false };
+        let side = px(spin.side as f64).clamp(1, crate::painter::SPINNER_CELL_MAX as i32) as u32;
+        let Some((buf, sheet)) = self.spinner_cell(true, side, s120) else { return false };
+        let (cx, cy) = (px(spin.centre.0), px(spin.centre.1));
+        let (hx, hy) = hot.unwrap_or((cx, cy));
+        let corner = Point::from((cx - side as i32 / 2 - hx, cy - side as i32 / 2 - hy));
+        self.cursor_draw.cell = Some((buf, corner, (spin.side as i32, spin.side as i32), (side as i32, side as i32)));
+        sheet && !self.reduced_motion
+    }
 }
