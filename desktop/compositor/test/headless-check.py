@@ -4494,7 +4494,9 @@ def scale_follow(renderer, target, work):
         finish(comp, log, probes)
 
     # C1 and C2 (b): a framed window at 1.25, 1.5 and 1.75 is drawn the
-    # same wherever it sits: moved a point at a time, everything of it
+    # same wherever it sits: moved by 7 and 5 points at a time (a move of
+    # a point is under the drag's threshold; 7 and 5 put its corner on
+    # every fraction of a pixel these scales have), everything of it
     # (bar, line, buttons, shadow, content) is the same picture shifted by
     # whole pixels, its bar's line runs exactly over its content's columns,
     # and its content starts on the row under the line. At 1 and 2 this
@@ -4508,14 +4510,15 @@ def scale_follow(renderer, target, work):
             pr("frame 500")
             seen, faults, ref = [], [], None
             for k in range(4):
-                if k:
-                    w = byid(ctl, w["id"]) if w else None
-                    if w:
-                        mod_drag(ctl, w["x"] + 100, w["y"] + 50, 1, 1)
+                before = (w["x"], w["y"]) if w else None
+                if k and w:
+                    mod_drag(ctl, w["x"] + 100, w["y"] + 50, 7, 5)
                 w = byid(ctl, w["id"]) if w else None
                 if not w:
                     faults.append("no window")
                     break
+                if k and (w["x"], w["y"]) != (before[0] + 7, before[1] + 5):
+                    faults.append(f"not moved by (7, 5) from {before}: at {(w['x'], w['y'])}")
                 q(ctl, {"cmd": "test_motion", "x": (PX[0] - 4) / scale, "y": (PX[1] - 4) / scale})
                 rows = stable(ctl)
                 box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale)) if rows else None
@@ -4543,7 +4546,7 @@ def scale_follow(renderer, target, work):
             differ = [f for f in faults if "differ" in f]
             other = [f for f in faults if "differ" not in f]
             check(not faults and len(seen) == 4,
-                  f"{name}: at {scale}, a framed window moved a point at a time is drawn the same, its bar's line exactly over its content: {other[:2]} {differ[:3]} at {seen} (T352 C1, C2 b)")
+                  f"{name}: at {scale}, a framed window moved 7 and 5 points at a time is drawn the same, its bar's line exactly over its content: {other[:2]} {differ[:3]} at {seen} (T352 C1, C2 b)")
         finally:
             finish(comp, log, probes)
 
