@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // What each motion moves, how it is read, its travel, and the purposes whose curves time it.
 const MOTIONS = [
   { key: "panel", id: "ms-panel", read: (d) => d.bounds?.[0], travel: PLACES.panel.hidden - PLACES.panel.shown, uses: [["move", "space"]] },
-  { key: "popover", id: "ms-popover", read: (d) => d.scale, travel: 1 - PLACES.popover.scale, uses: [["appear", "space"], ["appear", "fade"]], fade: "ms-popover-fade" },
+  { key: "popover", id: "ms-popover", read: (d) => d.scale, travel: 1 - PLACES.popover.scale, uses: [["appear", "space"], ["appear", "fade"]], fade: "ms-popover-fade", isScaled: true },
   { key: "card", id: "ms-card", read: (d) => d.bounds?.[2], travel: PLACES.card.large[0] - PLACES.card.small[0], uses: [["resize", "space"]] },
   { key: "toggle", id: "ms-thumb", read: (d) => d.bounds?.[0], travel: PLACES.toggle.on - PLACES.toggle.off, uses: [["state", "space"], ["state", "fade"]] },
   { key: "row", id: "ms-row", read: (d) => d.bounds?.[3], travel: PLACES.row.h, uses: [["resize", "space"], ["dismiss", "space"], ["dismiss", "fade"]] },
@@ -43,14 +43,20 @@ const span = (set, m) => Math.max(...m.uses.flatMap(([p, part]) => ["in", "out"]
 async function play(c, m, isIn, ms) {
   const r = await c.drawn(`#${m.id}`, { for: ms, during: { op: "knobs", set: { [m.key]: isIn } } });
   // A busy runner can leave the last frame a little late: read again until it has stopped, for
-  // at most a second, and report how long that took.
-  let end, waited = 0;
+  // at most a second, and report how long that took. A scaled element at rest can still be
+  // reported as moving, because its drawn rectangle (scaled) differs from its layout's, which
+  // the inspect interface lists as a target: for it, two reads 200 ms apart that agree, in
+  // bounds, scale and opacity, are at rest.
+  let end, previous, waited = 0;
   for (; waited <= 1000; waited += 200) {
     await sleep(200);
     end = await c.drawn(`#${m.id}`);
-    if (!end.moving) {
+    const isStill = previous && JSON.stringify([end.bounds, end.scale, end.opacity]) === JSON.stringify([previous.bounds, previous.scale, previous.opacity]);
+    if (!end.moving || (m.isScaled && isStill && end.scale !== 1)) {
+      end = { ...end, moving: false };
       break;
     }
+    previous = end;
   }
   const fade = m.fade ? await c.drawn(`#${m.fade}`) : null;
   return { values: r.samples.map((s) => m.read(s)).filter((v) => v != null), end, fade, waited };
