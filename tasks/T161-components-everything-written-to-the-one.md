@@ -2,7 +2,7 @@
 id: T161
 title: Components: everything written to the one structure, styled through Tiwi (D94)
 status: in-progress
-owner: component structure agent
+owner: guidelines agent
 area: kit
 created: 2026-12-18
 updated: 2026-12-21T04:33Z
@@ -409,3 +409,4 @@ Lean: 1
 - 2026-12-21T04:33Z Owner, 2026-12-21, on the two spreads: 'Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable. This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.'
   - The coordinator's reading: a context that a parent (a menu for its trigger, later a tooltip, a popover, a group) fills with press and accessibility props; the library's pressable controls read it through one hook, usePressable, which replaces the pressable() helper and merges the parent's props with the control's own; the spread of that hook's result onto the control's own element stays, inside the library only; app code spreads nothing.
   - Given to the agent that wrote the app-structure rules, on branch kit/t161-pressable.
+- 2026-12-21T04:33Z started

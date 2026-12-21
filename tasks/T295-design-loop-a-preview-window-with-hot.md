@@ -1,11 +1,11 @@
 ---
 id: T295
 title: Design loop: a preview window with hot reload for visual work, verification only after the design is right
-status: queued
+status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:31Z
+updated: 2026-12-21T04:37Z
 ---
 
 ## Goal
@@ -37,3 +37,19 @@ What is missing:
 - [ ] A Rust-drawn scene's values can be adjusted live in the preview, without a rebuild
 - [ ] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
 - [ ] The owner has used it
+
+## Log
+
+- 2026-12-21T04:34Z Owner, 2026-12-21, on how the remarks travel: 'For the fast feedback thing, I don't want to have to go into the subagents conversation. So maybe in that case we open a canvas that contains ONLY what we're working on, and we add a back and forth panel to the right (in the window) that lets me reply directly there and have some back and forth with the agent, but only within the context of that one change.'
+  - So the preview is a window of its own that shows only the entry being worked on, with a conversation panel at its right: the owner writes there, the agent answers there, and the exchange is limited to that one change.
+  - The coordinator's design for the first stage: the thread is a file under the gitignored build/ that the window appends to and the agent waits on (as the Tasks app writes an answer into a task file); what the owner decides in it is copied into the task's log, so it is not lost with the window; anything outside the change (another task, a permission, a landing) goes back to the coordinator.
+  - Started now as a first stage (the window, the panel, the thread, the commands); live values for scenes drawn in Rust are the second stage.
+- 2026-12-21T04:34Z started
+- 2026-12-21T04:36Z Owner, 2026-12-21, two more remarks on the design: 'Actually, can we make it part of the tasks app? Directly as part of a decision can be a built-in canvas that shows the thing interactively?', then: 'Or maybe a button to open that focused canvas. (So that we don't have to restart the tasks app)'.
+  - The design the coordinator takes from the three remarks: the decision lives in the Tasks app, as a task; that task has a button that opens the focused canvas, a window of its own showing only the entry being worked on, run from the agent's worktree with hot reload.
+  - The back and forth is one thread per task, shown in the task and as the panel at the right of the focused canvas, so the owner answers where they are looking.
+  - The owner opens the window with the button, which settles who opens it; a separate window also means work in progress cannot take the Tasks app down, and a change drawn in Rust can run on its own native module.
+  - The Tasks app is restarted once to gain the button, and not again for each design.
+- 2026-12-21T04:37Z Owner, 2026-12-21: 'And subagents can update the task directly as they make iterations.'
+  - So the thread is part of the task file itself, written by the agent at each iteration and by the app for the owner, and the task shows the latest iteration; given to the agent.
+  - An agent is at work on the first stage: the preview field and thread commands in the task tool, the focused canvas with the thread at its right, the Tasks app's button, the way of working written down.
