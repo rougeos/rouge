@@ -1,9 +1,11 @@
-// The other people of the lock screen's layout D (T232, a trial asked for on T205): small pictures
-// at the start of the bar at the top right, the chosen person not among them (they are in the
-// middle). Up to five are shown; beyond five, the first four and a "+n" menu that lists the rest by
-// name. Each picture is a button named by the person (and the session), which makes them the person
-// in the middle; like the row's tiles they take no keyboard focus (Left and Right in the field
-// choose, through everyone in order), while the "+n" menu is a control of the bar and does. Nothing
+// The people of the lock screen's layout D (T232, a trial asked for on T205; T310): small pictures
+// to the left of the bar at the top right, everyone in order, the chosen person among them. Each
+// sits in a thin ring, gray, and the accent's color around the chosen one, so that the pictures
+// read at the bar's height and the chosen person is found at a glance. Up to five are shown; beyond
+// five, four (the chosen person always among them) and a "+n" menu that lists the rest by name.
+// Each picture is a button named by the person (and the session), which makes them the person in
+// the middle; like the row's tiles they take no keyboard focus (Left and Right in the field choose,
+// through everyone in order), while the "+n" menu is a control of the bar and does. Nothing
 // changes on hover; a press is not animated.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -23,15 +25,16 @@ const SHOWN = 5;
 // Props.
 //
 
-interface OtherPeopleProps {
+interface BarPeopleProps {
   readonly users: readonly LockUser[];
-  /** The person in the middle, left out here. */
+  /** The person in the middle, ringed in the accent's color. */
   readonly chosen: number;
   readonly onChoose: (index: number) => void;
 }
 
-interface OtherPersonProps {
+interface BarPersonProps {
   readonly user: LockUser;
+  readonly isChosen: boolean;
   readonly onPress: () => void;
 }
 
@@ -41,42 +44,54 @@ interface OtherPersonProps {
 
 const Layout = tiwi(Row)`
   items-center
-  gap-1
+  gap-1.5
 `;
 
+// 32 pt, the bar's height: a 2 pt ring, 2 pt of space, a 24 pt picture.
 const Person = tiwi(Pressable)`
   flex
   items-center
   justify-center
+  w-8
+  h-8
   rounded-full
+  border-2
+
+  ${{
+    chosen: {
+      yes: `border-accent`,
+      no: `border-white/35`,
+    },
+  }}
 `;
 
 //
 // Component.
 //
 
-const OtherPerson: FC<OtherPersonProps> = props => {
-  const { user, onPress } = props;
+const BarPerson: FC<BarPersonProps> = props => {
+  const { user, isChosen, onPress } = props;
 
   return (
-    <Person label={strings.userLabel(user.name, user.isSignedIn)} isFocusable={false} testID={`lock-other-${user.id}`} onPress={onPress}>
+    <Person label={strings.userLabel(user.name, user.isSignedIn)} isSelected={isChosen} isFocusable={false} testID={`lock-other-${user.id}`} $chosen={isChosen ? "yes" : "no"} onPress={onPress}>
       <Avatar name={user.name} color={user.color} size="bar" />
     </Person>
   );
 };
 
-export const OtherPeople: FC<OtherPeopleProps> = props => {
+export const BarPeople: FC<BarPeopleProps> = props => {
   const { users, chosen, onChoose } = props;
-  const others = users.map((u, i) => ({ u, i })).filter(o => o.i !== chosen);
-  const shown = others.length > SHOWN ? others.slice(0, SHOWN - 1) : others;
-  const rest = others.slice(shown.length);
+  const all = users.map((u, i) => ({ u, i }));
+  // Beyond five: the first four, or the first three and the chosen person when they are further.
+  const shown = all.length <= SHOWN ? all : chosen < SHOWN - 1 ? all.slice(0, SHOWN - 1) : [...all.slice(0, SHOWN - 2), all[chosen]!];
+  const rest = all.filter(o => !shown.includes(o));
 
-  if (others.length === 0) {
+  if (all.length <= 1) {
     return null;
   }
   return (
-    <Layout role="group" aria-label={strings.otherPeople} testID="lock-others">
-      {shown.map(o => <OtherPerson key={o.u.id} user={o.u} onPress={() => onChoose(o.i)} />)}
+    <Layout role="group" aria-label={strings.people} testID="lock-others">
+      {shown.map(o => <BarPerson key={o.u.id} user={o.u} isChosen={o.i === chosen} onPress={() => onChoose(o.i)} />)}
       {rest.length > 0 ? (
         <Menu
           label={strings.otherPeople}

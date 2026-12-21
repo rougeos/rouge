@@ -33,7 +33,7 @@ import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { LockControls } from "./lockControls.tsx";
-import { OtherPeople } from "./otherPeople.tsx";
+import { BarPeople } from "./barPeople.tsx";
 import { AVATAR, TILE_GAP, TILE_W, rowSize, rowWindow, slotX, type AvatarSize } from "./metrics.ts";
 import { ATTEMPTS, PASSWORD, type LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
@@ -383,7 +383,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </Place>
       )}
       <LockControls inset={inset} isOneBar={isOneBar}>
-        {isOneBar && !isUnlocked ? <OtherPeople users={users} chosen={chosen} onChoose={choose} /> : null}
+        {isOneBar && !isUnlocked ? <BarPeople users={users} chosen={chosen} onChoose={choose} /> : null}
       </LockControls>
     </Layout>
   );

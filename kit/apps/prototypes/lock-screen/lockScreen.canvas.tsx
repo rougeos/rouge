@@ -20,7 +20,7 @@ import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
-import { OtherPeople } from "./otherPeople.tsx";
+import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
@@ -636,7 +636,7 @@ export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top
       </Shrunk>
       <Crop w={680} h={86} caption="The bar with 8 people, at full size (over the light bands)">
         <LockControls inset={24} isOneBar>
-          <OtherPeople users={usersOf(8)} chosen={0} onChoose={() => undefined} />
+          <BarPeople users={usersOf(8)} chosen={0} onChoose={() => undefined} />
         </LockControls>
       </Crop>
     </GridRow>
