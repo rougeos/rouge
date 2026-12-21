@@ -117,12 +117,13 @@ That second case was seen in every such cut in VMs (x86_64 and aarch64), and the
 
 What changed:
 
-- Our bootc carries a patch (`os/files/bootc/patches/0002-…`) that syncs the partition after the staged entries are written, before the exchange of the old and new entries, and after it, before the old ones are removed. Its cost was a few milliseconds in a VM.
-- `rouge-staged-entries` runs at each start, before bootc can stage an update. It removes a `loader/entries.staged` that a cut left behind, and logs what it removed (`journalctl -u rouge-staged-entries`). This is for disks cut before they had the patch.
+- Our bootc carries a patch (`os/files/bootc/patches/0002-…`). It puts the partition on the disk after the staged entries are written, before the exchange of the old and new entries, after it (before the old ones are removed), and after each removal. Each time it calls syncfs and then fsync: on vfat syncfs writes everything but sends no cache flush to the drive, and the fsync does. Its cost was a few milliseconds in a VM.
+- `rouge-staged-entries` runs once at each start, after `/boot` is mounted and checked, off the way to the login, and before bootc's unit that stages updates. It removes a `loader/entries.staged` that a cut left behind, and logs what it removed (`journalctl -u rouge-staged-entries`). This is for disks cut before they had the patch. It removes nothing when in doubt: unless every current entry names an existing, non-empty UKI, and unless `entries.staged` is shown not to be the same folder as `entries` (a cut inside the exchange can leave both names on one folder). It also does nothing while an update is staged or a bootc command is running.
 
 What remains:
 
-- A cut in the middle of one of these syncs leaves the step before it on the disk, which starts. The exception would be a disk that writes half of a sector or reorders writes across a flush; that is believed not to strand a machine, and is not proven.
+- What was measured: 60 cuts in VMs (30 on each architecture) with a first form of the patch (syncfs alone), none left anything wrong; the same cuts with bootc as built stranded the machine or broke bootc every time. Not measured: cuts inside the sync calls, and real drives with a volatile write cache. A killed VM keeps what it had written in the host's cache, so these cuts could not show a missing cache flush; the fsync was added on the strength of the kernel's source.
+- A cut in the middle of one of the syncs leaves the step before it on the disk. A drive that tears a sector or ignores flushes may still leave both sets of entries unreadable.
 - A disk already stranded by the earlier bootc is not repaired by anything on it, since nothing of ours runs. It needs a person.
 - The staged UKI that a cut after staging leaves under `EFI/Linux/bootc` stays there (whole now, empty before the patch) until bootc's own clean-up.
 
