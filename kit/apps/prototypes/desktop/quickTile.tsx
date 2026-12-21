@@ -44,6 +44,8 @@ interface QuickTileProps {
   readonly isAction?: boolean;
   /** The detail's name, when the tile has one ("Wi-Fi Networks"): its chevron's accessible name. */
   readonly detailLabel?: string;
+  /** The tile's toggle, for the focus to go to (the first tile, when the Control Center opens). */
+  readonly toggleRef?: RefObject<HostNode | null>;
   /** The chevron, for the focus to come back to when the detail closes. */
   readonly detailRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -256,7 +258,7 @@ const Square = tiwi.view`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, shape, state, isAction, detailLabel, detailRef, testID, onToggle, onDetail } = props;
+  const { label, status, icon, shape, state, isAction, detailLabel, toggleRef, detailRef, testID, onToggle, onDetail } = props;
   const forced = useForced(undefined);
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
@@ -271,7 +273,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
   if (shape === "round") {
     return (
       <RoundBox role="none">
-        <Circle {...press} $look={state}>
+        <Circle ref={toggleRef} {...press} $look={state}>
           <Icon icon={icon} size={20} stroke={1.75} />
         </Circle>
         <Caption>{label}</Caption>
@@ -280,14 +282,14 @@ export const QuickTile: FC<QuickTileProps> = props => {
   }
   if (shape === "square") {
     return (
-      <Square {...press} $look={state}>
+      <Square ref={toggleRef} {...press} $look={state}>
         <Icon icon={icon} size={20} stroke={1.75} />
       </Square>
     );
   }
   return (
     <Wide role="group" aria-label={label} $look={state}>
-      <Toggle {...press} $look={isOn ? "on" : "off"}>
+      <Toggle ref={toggleRef} {...press} $look={isOn ? "on" : "off"}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           <Icon icon={icon} size={18} stroke={1.75} />
         </Disc>

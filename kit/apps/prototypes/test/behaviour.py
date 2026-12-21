@@ -2110,9 +2110,9 @@ def on_black_checks(a):
           and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
     lst = node(a, "ob-panel-list")
     items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
-    named = {n.get("label") for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox")}
+    named = {str(n.get("label")).split(",")[0] for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox", "button")}
     check("onblack.roles", lst.get("role") == "list" and len(items) >= 3 and all(n.get("label") for n in items)
-          and {"Wi-Fi", "Bluetooth", "Do Not Disturb", "Sound", "Display"} <= named,
+          and {"Wi-Fi", "Bluetooth", "Do Not Disturb", "Brightness", "Volume"} <= named,
           [lst.get("role"), len(items), sorted(str(n) for n in named)])
     clock = node(a, "ob-clock")
     check("onblack.clock-expanded", "expanded" in (clock.get("states") or []), clock.get("states"))
@@ -2221,6 +2221,67 @@ def on_black_checks(a):
     pointer("click")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
     check("onblack.background-closes", bool(closed), None)
+    control_center_checks(a)
+
+
+def control_center_checks(a):
+    """The Control Center (desktop/quickControls.tsx, T203 stage two) in the column: its item
+    before the clock opens the same column with the focus on the first tile, and reports itself
+    expanded (not the clock); a tile toggles in one press and says so; turning Wi-Fi on passes
+    through a busy state; a chevron opens the detail in the column, the focus on its way back,
+    and Escape returns to the tiles with the focus on that chevron, the column still open; a bar
+    moves by 5% with an arrow; Escape on the tiles closes the column, the focus back on the item."""
+    def states(i):
+        return node(a, i).get("states") or []
+
+    def value(i):
+        try:
+            return float(node(a, i).get("value"))
+        except (TypeError, ValueError):
+            return None
+    a.inspect.act("ob-control-center", "focus")
+    time.sleep(0.2)
+    key("space")
+    wait_for(lambda: node(a, "ob-cc-tiles"), tries=20)
+    time.sleep(0.8)
+    on = focused(a)
+    check("cc.item-opens-on-the-controls", any(str(i).startswith("ob-cc-wifi") for i in on) and bool(node(a, "ob-panel-list")), on)
+    check("cc.item-expanded", "expanded" in states("ob-control-center") and "expanded" not in states("ob-clock"),
+          {"item": states("ob-control-center"), "clock": states("ob-clock")})
+    was = states("ob-cc-focus")
+    a.inspect.act("ob-cc-focus", "press")
+    now = wait_for(lambda: "checked" in states("ob-cc-focus"))
+    check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and str(node(a, "ob-cc-focus").get("label")).startswith("Do Not Disturb, On"),
+          [was, states("ob-cc-focus"), node(a, "ob-cc-focus").get("label")])
+    a.inspect.act("ob-cc-focus", "press")
+    a.inspect.act("ob-cc-wifi", "press")
+    off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Off")
+    a.inspect.act("ob-cc-wifi", "press")
+    busy = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Turning On…", tries=6)
+    on_again = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Home", tries=20)
+    check("cc.radio-busy-then-on", bool(off) and bool(busy) and bool(on_again), node(a, "ob-cc-wifi").get("label"))
+    a.inspect.act("ob-cc-bluetooth-detail", "focus")
+    time.sleep(0.2)
+    key("space")
+    opened = wait_for(lambda: node(a, "ob-cc-detail") and not node(a, "ob-cc-tiles"))
+    time.sleep(0.3)
+    check("cc.detail-in-the-column", bool(opened) and bool(node(a, "ob-panel")) and "ob-cc-detail-back" in focused(a)
+          and node(a, "ob-cc-detail").get("label") == "Bluetooth", [focused(a), node(a, "ob-cc-detail").get("label")])
+    key("Escape")
+    back = wait_for(lambda: node(a, "ob-cc-tiles") and not node(a, "ob-cc-detail"))
+    time.sleep(0.3)
+    check("cc.detail-escape-returns", bool(back) and bool(node(a, "ob-panel")) and "ob-cc-bluetooth-detail" in focused(a), focused(a))
+    a.inspect.act("ob-cc-volume", "focus")
+    time.sleep(0.2)
+    v0 = value("ob-cc-volume")
+    key("Right")
+    time.sleep(0.3)
+    v1 = value("ob-cc-volume")
+    check("cc.bar-arrow-steps", v0 is not None and v1 is not None and abs((v1 - v0) - (0.05 if v0 <= 1 else 5)) < 0.011 * (1 if v0 <= 1 else 100),
+          {"before": node(a, "ob-cc-volume").get("value") if v0 is None else v0, "after": v1})
+    key("Escape")
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("cc.escape-closes-to-the-item", bool(closed) and "ob-control-center" in focused(a), focused(a))
 
 
 def on_black():

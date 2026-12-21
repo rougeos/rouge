@@ -138,5 +138,12 @@ export const strings = {
     wifiSettings: "Wi-Fi Settings…",
     bluetoothSettings: "Bluetooth Settings…",
     soundSettings: "Sound Settings…",
+    turningOn: "Turning On…",
+    accessibility: "Accessibility",
+    accessibilitySettings: "Accessibility Settings…",
+    lowPower: "Low Power",
+    battery: "82%, 4 h 10 min left",
+    batteryTitle: "Battery",
+    batterySettings: "Battery Settings…",
   },
 };

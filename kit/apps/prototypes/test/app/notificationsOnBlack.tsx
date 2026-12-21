@@ -4,7 +4,9 @@
 // that the focus moves into the column when the keyboard opens it and back to the clock on
 // Escape, the roles and names, clearing, that a press anywhere on the cropped desktop closes the
 // column and reaches nothing under it, that the column is the bar's black in both appearances,
-// and that the edge eases into rest.
+// and that the edge eases into rest. The Control Center (T203, stage two): its item before the
+// clock opens the same column with the focus in the tiles; a tile toggles in one press; a chevron
+// opens its detail in the column and the way back returns; the bars move with the arrows.
 import { useEffect, useRef, useState, type FC } from "react";
 import { native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -12,6 +14,7 @@ import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
 import { CROP_MOTION, Desktop } from "../../desktop/desktop.tsx";
 import { NotificationCenter } from "../../desktop/notificationCenter.tsx";
+import { QuickControls } from "../../desktop/quickControls.tsx";
 import { IN_CENTER, type Notice, type NoticeSource } from "../../desktop/notifications.ts";
 import { barFrame, type BarMetrics } from "../../desktop/screen-corners.ts";
 import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";
@@ -43,12 +46,24 @@ const Screen = tiwi.view`
 
 const App: FC = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [opener, setOpener] = useState<"clock" | "controls">("clock");
+  const [isDoNotDisturb, setIsDoNotDisturb] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([...IN_CENTER]);
   const [openSources, setOpenSources] = useState<NoticeSource[]>([]);
   const clockRef = useRef<HostNode | null>(null);
   const panelRef = useRef<HostNode | null>(null);
-  useEffect(() => { if (isOpen && panelRef.current) native.focus(panelRef.current); }, [isOpen]);
-  const close = () => { setIsOpen(false); if (clockRef.current) native.focus(clockRef.current); };
+  const controlCenterRef = useRef<HostNode | null>(null);
+  const tilesRef = useRef<HostNode | null>(null);
+  useEffect(() => {
+    const target = opener === "controls" ? tilesRef.current : panelRef.current;
+    if (isOpen && target) native.focus(target);
+  }, [isOpen, opener]);
+  const close = () => {
+    setIsOpen(false);
+    const back = opener === "controls" ? controlCenterRef.current : clockRef.current;
+    if (back) native.focus(back);
+  };
+  const press = (by: "clock" | "controls") => (isOpen && opener === by ? close() : (setOpener(by), setIsOpen(true)));
 
   const panel = (
     <NotificationCenter
@@ -56,9 +71,10 @@ const App: FC = () => {
       isControlsFirst
       notices={notices}
       openSources={openSources}
-      isDoNotDisturb={false}
+      isDoNotDisturb={isDoNotDisturb}
       noticeControls="always"
       noticeLook="under-app"
+      quickControls={<QuickControls layout="pairs" isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID="ob-cc" onDoNotDisturb={setIsDoNotDisturb} />}
       height={H - FRAME.h}
       testID="ob-panel"
       focusRef={panelRef}
@@ -68,7 +84,7 @@ const App: FC = () => {
       onClearGroup={source => setNotices(ns => ns.filter(n => n.source !== source))}
       onClearAll={() => setNotices([])}
       onToggleGroup={source => setOpenSources(os => (os.includes(source) ? os.filter(s => s !== source) : [...os, source]))}
-      onDoNotDisturb={noop}
+      onDoNotDisturb={setIsDoNotDisturb}
       onAction={noop}
     />
   );
@@ -79,7 +95,8 @@ const App: FC = () => {
         layout="bar-and-dock"
         initialFocus="files"
         barFrame={FRAME}
-        clock={{ isOpen, isDoNotDisturb: false, focusRef: clockRef, onPress: () => (isOpen ? close() : setIsOpen(true)) }}
+        clock={{ isOpen: isOpen && opener === "clock", isDoNotDisturb, focusRef: clockRef, onPress: () => press("clock") }}
+        controlCenter={{ isOpen: isOpen && opener === "controls", focusRef: controlCenterRef, onPress: () => press("controls") }}
         crop={{ width: PANEL, isOpen, screenWidth: W, screenHeight: H, edgeRadius: 16, motion: CROP_MOTION, isDockRecentered: false, panel, onDesktopPress: () => setIsOpen(false) }}
         testID="ob"
       />

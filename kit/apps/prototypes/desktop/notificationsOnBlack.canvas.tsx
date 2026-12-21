@@ -15,6 +15,7 @@ import { CROP_MOTION, Desktop, type DesktopCropMotion } from "./desktop.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
 import type { NotificationCardControls } from "./notificationCard.tsx";
 import { NotificationCenter, type NotificationNoticeLook } from "./notificationCenter.tsx";
+import { QuickControls, type QuickControlsLayout } from "./quickControls.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
 import { barFrame, cornerRadius, type BarMetrics, type CornerChoice } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
@@ -29,6 +30,10 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 type Motion = "none" | "slide";
 type Edge = "same" | "larger" | "square";
 type BannerPlace = "area" | "bay";
+
+/** What opened the column: the clock (on the notifications) or the Control Center's item (on the
+ *  controls). The same column either way. */
+type Opener = "clock" | "controls";
 
 interface Banner {
   readonly key: string;
@@ -71,6 +76,12 @@ const LOOKS: { value: NotificationNoticeLook; label: string }[] = [
   { value: "tiles", label: "Each with its tile" },
 ];
 
+const QUICK: { value: QuickControlsLayout; label: string }[] = [
+  { value: "pairs", label: "A. Wide tiles (proposed)" },
+  { value: "round", label: "B. Round toggles" },
+  { value: "sizes", label: "C. Two sizes" },
+];
+
 const ORDERS: { value: string; label: string }[] = [
   { value: "controls", label: "Controls first (proposed)" },
   { value: "notices", label: "Notifications first" },
@@ -106,7 +117,8 @@ const NOTES = [
   "What changed after the owner's answer: the column is really black, the bar's own black in both appearances, with no gray or white boxes; the controls and the notices sit straight on it, always in the dark treatment (as the bar), and use the width the boxes' padding took. Notices are told apart by space and type: 16 pt between them, the title semibold, the body in the secondary ink, an accent dot in the start gutter for one not yet seen. Two ways a notice reads, a switch: under its app's name (proposed: the app's mark and name head its notices, each notice the time beside its title) or each with its own tile, as a banner.",
   "Controls on hover: a notice's close control and its actions (Reply, Mark as Read, Snooze…) show only while the pointer is over it or the keyboard is in it, as buttons, never behind a menu: one press does the action. Up to three, as the desktop allows an app; at the column's and a banner's width two or three short labels fit on a line, longer ones wrap to a second. A banner also waits while the pointer is over it.",
   "The motion (proposed values; the curve is provisional until the system's standard curves, T291): the edge moves on a critically damped spring of 0.45 s, longer than the first 0.22 s, so it eases into rest with no visible stop (its last frames move less than a point). The column's content is revealed by a zoom from 96% and a fade in, 60 ms behind the edge, on the same spring; closing, it zooms back and fades at once while the edge returns. The sliders set the duration, the zoom's start and the fade's delay; None makes everything land at once.",
-  "Still the owner's: the width (320, 360, 400), controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners. The quick controls are redesigned next (T203, stage two).",
+  "Still the owner's: the width (320, 360, 400), controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
+  "The Control Center (T203, stage two; T193's option 2, the owner's choice): the controls at the top of the column are now tiles that toggle in one press, after Android's quick settings, with the brightness and the volume as bars and the output device beside the volume; a chevron opens a tile's detail in the column. Two ways in (proposed): the clock opens the column on its notifications, the Control Center's item (the sliders icon before the clock) on its controls. The Controls switch shows the three layouts; A, wide tiles, is proposed. The tiles alone, their states and details: \"Desktop: Control Center (compare)\" and the two entries after it.",
 ];
 
 //
@@ -128,14 +140,19 @@ interface SceneProps {
   readonly bannerPlace: BannerPlace;
   readonly noticeLook: NotificationNoticeLook;
   readonly controls: NotificationCardControls;
+  readonly quickLayout: QuickControlsLayout;
+  readonly opener: Opener;
   readonly banners: ReactNode;
   readonly notices: readonly Notice[];
   readonly openSources: readonly NoticeSource[];
   readonly isDoNotDisturb: boolean;
   readonly clockRef?: RefObject<HostNode | null>;
   readonly panelRef?: RefObject<HostNode | null>;
+  readonly controlCenterRef?: RefObject<HostNode | null>;
+  readonly tilesRef?: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onToggle: () => void;
+  readonly onControlCenter: () => void;
   readonly onClose: () => void;
   readonly onOpenNotice: (id: string) => void;
   readonly onClear: (id: string) => void;
@@ -158,6 +175,8 @@ interface CaseProps {
   readonly noticeLook?: NotificationNoticeLook;
   /** "always": the controls drawn as under the pointer, for a still picture. */
   readonly controls?: NotificationCardControls;
+  readonly quickLayout?: QuickControlsLayout;
+  readonly opener?: Opener;
   readonly banners?: readonly Notice[];
   readonly notices?: readonly Notice[];
   readonly openSources?: readonly NoticeSource[];
@@ -265,9 +284,9 @@ const Caption = tiwi.text`
 /** The screen: the desktop cropped (or not) with the column on its black, and the banners. */
 const Scene: FC<SceneProps> = props => {
   const {
-    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, banners,
-    notices, openSources, isDoNotDisturb, clockRef, panelRef, testID,
-    onToggle, onClose, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
+    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, quickLayout, opener, banners,
+    notices, openSources, isDoNotDisturb, clockRef, panelRef, controlCenterRef, tilesRef, testID,
+    onToggle, onControlCenter, onClose, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
   const frame = barFrame(CORNER, "black", bar(screenW))!;
   const r = cornerRadius(CORNER);
@@ -281,6 +300,7 @@ const Scene: FC<SceneProps> = props => {
       isDoNotDisturb={isDoNotDisturb}
       noticeControls={controls}
       noticeLook={noticeLook}
+      quickControls={<QuickControls layout={quickLayout} isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID={`${testID}-cc`} onDoNotDisturb={onDoNotDisturb} />}
       height={screenH - frame.h}
       testID={`${testID}-panel`}
       focusRef={panelRef}
@@ -301,7 +321,8 @@ const Scene: FC<SceneProps> = props => {
         initialFocus={isFilesAlone ? "files" : "messages"}
         showsFocusedOnly={isFilesAlone}
         barFrame={frame}
-        clock={{ isOpen, isDoNotDisturb, focusRef: clockRef, onPress: onToggle }}
+        clock={{ isOpen: isOpen && opener === "clock", isDoNotDisturb, focusRef: clockRef, onPress: onToggle }}
+        controlCenter={{ isOpen: isOpen && opener === "controls", focusRef: controlCenterRef, onPress: onControlCenter }}
         crop={{
           width,
           isOpen,
@@ -340,6 +361,8 @@ const Compare: FC = () => {
   const [width, setWidth] = useState("360");
   const [edge, setEdge] = useState<Edge>("same");
   const [order, setOrder] = useState("controls");
+  const [quickLayout, setQuickLayout] = useState<QuickControlsLayout>("pairs");
+  const [opener, setOpener] = useState<Opener>("clock");
   const [dock, setDock] = useState("stays");
   const [bannerPlace, setBannerPlace] = useState<BannerPlace>("area");
   const [corners, setCorners] = useState("on");
@@ -352,6 +375,8 @@ const Compare: FC = () => {
   const count = useRef(0);
   const clockRef = useRef<HostNode | null>(null);
   const panelRef = useRef<HostNode | null>(null);
+  const controlCenterRef = useRef<HostNode | null>(null);
+  const tilesRef = useRef<HostNode | null>(null);
   const bannerRefs = useRef(new Map<string, RefObject<HostNode | null>>());
   const refFor = (key: string) => {
     let ref = bannerRefs.current.get(key);
@@ -359,16 +384,21 @@ const Compare: FC = () => {
     return ref;
   };
 
-  // The panel takes the focus when it opens; it goes back to the clock when it closes from inside.
+  // The column takes the focus when it opens: from the clock, the column itself (its notices);
+  // from the Control Center's item, its tiles. It goes back to what opened it when it closes from
+  // inside. A press on the other item while it is open moves the focus there and keeps it open.
   useEffect(() => {
-    if (isOpen && shouldFocusPanel && panelRef.current) { native.focus(panelRef.current); setShouldFocusPanel(false); }
-  }, [isOpen, shouldFocusPanel]);
-  const open = () => { setIsOpen(true); setBanners([]); setShouldFocusPanel(true); };
+    const target = opener === "controls" ? tilesRef.current : panelRef.current;
+    if (isOpen && shouldFocusPanel && target) { native.focus(target); setShouldFocusPanel(false); }
+  }, [isOpen, shouldFocusPanel, opener]);
+  const open = (by: Opener) => { setOpener(by); setIsOpen(true); setBanners([]); setShouldFocusPanel(true); };
   const close = (shouldRestore: boolean) => {
     setIsOpen(false);
-    if (shouldRestore && clockRef.current) native.focus(clockRef.current);
+    const back = opener === "controls" ? controlCenterRef.current : clockRef.current;
+    if (shouldRestore && back) native.focus(back);
   };
-  const toggle = () => (isOpen ? close(true) : open());
+  const press = (by: Opener) => (isOpen && opener === by ? close(true) : open(by));
+  const toggle = () => press("clock");
 
   const post = (kind: NoticeKind | "burst") => {
     const kinds: NoticeKind[] = kind === "burst" ? ["burst1", "burst2", "burst3"] : [kind];
@@ -426,6 +456,10 @@ const Compare: FC = () => {
         <Control>
           <ControlLabel>Notices</ControlLabel>
           <SegmentedControl label="Notices" options={LOOKS} value={noticeLook} size="small" testID="nb-look" onChange={setNoticeLook} />
+          <ControlLabel>Controls</ControlLabel>
+          <SegmentedControl label="Control Center layout" options={QUICK} value={quickLayout} size="small" testID="nb-quick" onChange={setQuickLayout} />
+        </Control>
+        <Control>
           <ControlLabel>Order</ControlLabel>
           <SegmentedControl label="Order" options={ORDERS} value={order} size="small" testID="nb-order" onChange={setOrder} />
           <ControlLabel>Dock</ControlLabel>
@@ -440,7 +474,7 @@ const Compare: FC = () => {
           {POSTS.map(p => <Button key={p.kind} size="small" testID={`nb-post-${p.kind}`} onPress={() => post(p.kind)}>{p.label}</Button>)}
           <Button size="small" variant="light" testID="nb-key" onPress={desktopKey}>Super+N</Button>
         </Control>
-        <Feedback testID="nb-feedback">{feedback || "The clock opens and closes the column; Escape, or a press anywhere on the desktop, closes it."}</Feedback>
+        <Feedback testID="nb-feedback">{feedback || "The clock opens the column on its notifications, the Control Center's item (before the clock) on its controls; Escape, or a press anywhere on the desktop, closes it."}</Feedback>
         <Scene
           screenW={1440}
           screenH={900}
@@ -455,6 +489,8 @@ const Compare: FC = () => {
           bannerPlace={bannerPlace}
           noticeLook={noticeLook}
           controls="hover"
+          quickLayout={quickLayout}
+          opener={opener}
           banners={banners.length ? banners.map(b => (
             <NotificationBanner
               key={b.key}
@@ -474,8 +510,11 @@ const Compare: FC = () => {
           isDoNotDisturb={isDoNotDisturb}
           clockRef={clockRef}
           panelRef={panelRef}
+          controlCenterRef={controlCenterRef}
+          tilesRef={tilesRef}
           testID="nb"
           onToggle={toggle}
+          onControlCenter={() => press("controls")}
           onClose={() => close(false)}
           onOpenNotice={id => opened(byId(id))}
           onClear={remove}
@@ -499,7 +538,7 @@ const noop = () => undefined;
 const Case: FC<CaseProps> = props => {
   const {
     caption, screenW = 1440, screenH = 900, hasCorners = true, width = 360, isOpen, isControlsFirst = true, bannerPlace = "area",
-    noticeLook = "under-app", controls = "hover", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
+    noticeLook = "under-app", controls = "hover", quickLayout = "pairs", opener = "clock", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
   } = props;
   return (
     <CaseBox>
@@ -518,6 +557,8 @@ const Case: FC<CaseProps> = props => {
         bannerPlace={bannerPlace}
         noticeLook={noticeLook}
         controls={controls}
+        quickLayout={quickLayout}
+        opener={opener}
         banners={banners.length ? banners.map(n => (
           <NotificationBanner key={n.id} bannerKey={`case-${n.id}`} notice={n} controls={controls} time={600000} focusRef={{ current: null }} onExpire={noop} onOpen={noop} onClose={noop} onAction={noop} />
         )) : undefined}
@@ -526,6 +567,7 @@ const Case: FC<CaseProps> = props => {
         isDoNotDisturb={isDoNotDisturb}
         testID="nbc"
         onToggle={noop}
+        onControlCenter={noop}
         onClose={noop}
         onOpenNotice={noop}
         onClear={noop}
@@ -549,7 +591,7 @@ export const OnBlackClosed = entry("Desktop: notifications and controls on black
 ), OPTIONS);
 
 export const OnBlackFew = entry("Desktop: notifications and controls on black, open with a few (compare)", () => (
-  <Case caption="Open, 360 pt, controls first, straight on the black: the area cropped from its end; Messages, partly under the crop, is clipped where it was. Each app's notices under its name; a dot for the two not yet seen." isOpen />
+  <Case caption="Open, 360 pt, controls first, straight on the black: the area cropped from its end; Messages, partly under the crop, is clipped where it was. The Control Center's wide tiles (A) on top; each app's notices under its name; a dot for the two not yet seen." isOpen />
 ), OPTIONS);
 
 export const OnBlackTiles = entry("Desktop: notifications and controls on black, each notice with its tile (compare)", () => (
@@ -562,6 +604,10 @@ export const OnBlackControlsShown = entry("Desktop: notifications and controls o
 
 export const OnBlackControlsShownOpen = entry("Desktop: notifications and controls on black, open, controls shown (compare)", () => (
   <Case caption="Open, the controls of every notice shown as under the pointer, for this picture." isOpen controls="always" />
+), OPTIONS);
+
+export const OnBlackFromControls = entry("Desktop: notifications and controls on black, opened from the Control Center (compare)", () => (
+  <Case caption="Opened from the Control Center's item before the clock: the same column, the item pressed, the focus on the first tile. Layout C, tiles of two sizes, for comparison." isOpen opener="controls" quickLayout="sizes" />
 ), OPTIONS);
 
 export const OnBlackMany = entry("Desktop: notifications and controls on black, open with many (compare)", () => (

@@ -17,7 +17,7 @@
 // the newest, with a button for the others; its header clears the group. Clear All clears
 // everything. Nothing in it changes on hover except a row's controls (its close control and its
 // actions) when that is chosen (notificationCard.tsx).
-import type { FC, RefObject } from "react";
+import type { FC, ReactNode, RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
@@ -67,6 +67,9 @@ interface NotificationCenterProps {
   readonly noticeControls: NotificationCardControls;
   /** The column only (T225); the other designs have tiles. */
   readonly noticeLook?: NotificationNoticeLook;
+  /** The column only: the Control Center (quickControls.tsx, T203) in place of the rows of
+   *  switches and sliders the other designs show. */
+  readonly quickControls?: ReactNode;
   /** The panel's height, in points (the list scrolls inside it). */
   readonly height: number;
   readonly testID: string;
@@ -433,7 +436,7 @@ const EventTitle = tiwi.text`
 //
 
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeLook = "tiles", height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
   const isBlack = design === "column";
   const isUnderApp = isBlack && noticeLook === "under-app";
@@ -503,7 +506,9 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
     </ListSide>
   );
 
-  const controls = (
+  const controls = isBlack && quickControls ? (
+    <Controls role="none" $look="black">{quickControls}</Controls>
+  ) : (
     <Controls role="group" aria-label={strings.status} $look={isBlack ? "black" : "inset"}>
       <ControlRow role="group" aria-label={S.wifi}>
         <ControlName>{S.wifi}</ControlName>

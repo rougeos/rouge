@@ -356,7 +356,7 @@ The design's general principle is that nothing changes on hover (D62). The owner
 - **What:** a notice's close control and its own actions (Reply, Mark as Read, Snooze, Join, Show in Files…) are absent at rest. They appear while the pointer is over the notice, and while the keyboard's focus is in it, on a banner and in the column alike. At rest a notice is its tile (or its app's name), its title, its body and its time.
 - **No menu, one press:** the actions are buttons on the notice, under its text. macOS shows "Options" and a menu when a banner has more than one action; here every action is its own button and one press does it. Reply opens its field in place, as before.
 - **How many:** at most three, the desktop's limit for an app (section 1). At the banner's and the column's width there is about 290 pt for them: two or three short labels fit on one line ("Reply", "Mark as Read", "Archive"); longer ones wrap to a second line, never to a menu. An app that asks for more gets the first three; the rest are in the app, opened by a press on the notice.
-- **Without a pointer:** the desktop key (Super+N) moves the focus to the newest banner, and the clock opens the column with the focus in it; with the focus in a notice, its controls show, Tab walks them, and they stay while the focus moves among them. Delete clears a notice, Escape closes a banner.
+- **Without a pointer:** the desktop key (Super+N) moves the focus to the newest banner, and the clock opens the column with the focus in it; with the focus in a notice, its controls show, Tab walks them, and they stay while the focus moves among them. Delete clears a notice, Escape closes a banner. The framework could not tell a part of a window that the focus had entered or left it (only the focused element heard it); a host prop `onFocusWithin` was added for it (`docs/protocol.md`, "Events": true when the focus enters the element or a descendant, false when it leaves, nothing between descendants; also false when the window loses the keyboard or the focused descendant is removed; checked by `focuswithin.*`).
 - **What it costs:** a notice grows by one line of buttons when its actions appear, which pushes the notices under it down by about 30 pt while the pointer is on it. The pointer stays on the notice it is reading (it grows downward, away from the pointer's place). A banner also waits while the pointer is over it (section 5).
 - **Not on hover:** a group's header ("2 more", its clear control) stays visible; it is the list's own control, not a notice's.
 
@@ -365,7 +365,7 @@ Checked by `notification_checks`: the controls absent at rest, present under the
 ### The column on black, without boxes
 
 - **Black:** the column's ground is the bar's own black (`bg-black`), in the light and the dark appearance, continuous with the bar. Checked on the pixels in both appearances (`onblack.column-is-the-bar-black`).
-- **Always the dark treatment:** everything in the column is drawn in the dark appearance whatever the window's, as the bar is: the library's text, switches, sliders and buttons on the black with their dark values. The framework had no way to draw a part of a window in the other appearance; a host prop `dark` was added for it (the twin of `inactive`: `docs/protocol.md`, "Props"). Checked: the heading's ink is light on the black in both appearances (`onblack.dark-treatment`).
+- **Always the dark treatment:** everything in the column is drawn in the dark appearance whatever the window's, as the bar is: the library's text, switches, sliders and buttons on the black with their dark values. The framework had no way to draw a part of a window in the other appearance; a host prop `appearance` (`"dark"` or `"light"`, absent for the window's) was added for it, beside `inactive` (`docs/protocol.md`, "Props"; the components' README, "A part of a window in the other appearance"). Popovers and menus opened from inside take it too. Checked: the heading's ink is light on the black in both appearances (`onblack.dark-treatment`); a dark box in a light window is drawn as the same box in a dark window, and a select's menu from inside it is dark (`appearance.*`). The bar's status items still set their light inks by hand; moving them to the prop is a follow-up, not done here.
 - **No boxes:** the two cards are gone. The quick controls and the notices sit straight on the black, 16 pt from the screen's edge and 4 pt from the cropped edge, plus a 12 pt gutter before every line for the unread mark: about 340 pt of the 360 for content, where the cards left about 300.
 - **How a notice reads without a card:** by space and type. 16 pt between one notice (or one app's group) and the next; the title semibold in the primary ink, the body in the secondary ink, four lines at most; the time in the tertiary ink. **Not yet seen:** a 6 pt dot in the accent color in the start gutter, level with the first line (a notice that arrived while the column was closed). Two ways, a switch in the live entry:
   - **Under the app's name (proposed):** each app's notices under a line with its mark (an 18 pt tile) and its name, with "2 more" and the group's clear control when it has several; each notice without a tile, its time at the end of its title's line. It uses the most width and repeats nothing.
@@ -387,14 +387,52 @@ The feel is the owner's to judge: the checks say the end is smooth, not that it 
 
 ### Still open
 
-- The quick controls' design (next, in this section).
+- The Control Center's layout and first set of tiles (section 14).
 - The width (320, 360 or 400), controls or notifications first, the cut edge's corners, the dock, banners in the area or in a bay: as in section 11, unanswered.
 - Under the app's name or each with its tile.
 - The values of the motion, until T291 sets the standard curves.
 
+## 14. The Control Center: the quick controls on the black (T203, stage two)
+
+The owner, 2026-12-21: "let's design better quick controls for action center. Let's maybe take some inspiration from Android for that." The same day, on the menu bar's status items (T193), they chose option 2, "Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.", and added: "Some icons that need quick access are directly in the menu bar, but they'll also get larger controls in the control center (another task tracks the control center I believe)." So the quick controls at the top of the column are that Control Center. Built in `desktop/quickControls.tsx`, `quickTile.tsx` and `levelBar.tsx`; the entries "Desktop: Control Center (compare)", "…, a tile's states (compare)" and "…, a detail open (compare)", and the Controls switch in "Desktop: notifications and controls on black (compare)".
+
+### What Android's quick settings do well (read for this; nothing of ours sent anywhere)
+
+- **A tile is a setting in one press.** A tile has three states: active, inactive and unavailable, the active one drawn the strongest; a tap toggles it, or, for a tile that is not a toggle, opens a small dialog. Each tile has an icon, a short label (Android asks for under about 18 characters) and a subtitle that says the state ("Home", "2 devices"), and its state description is read by assistive technology.
+- **More is one step away, without leaving.** The Internet and Bluetooth tiles open their list (networks, devices) in a panel over the shade, with the switch at the top and a link to the full settings at the bottom; a long press goes to the setting's page.
+- **Levels are bars.** The brightness is a bar the shade's width, thick, filled from the start, its icon inside the fill; a drag anywhere on it sets the level.
+- **Editable.** A pencil opens a grid where tiles are added, removed and moved; recent versions let a tile be wide or small.
+- **What we do not take:** the long press as the only way to the detail (a pointer user does not find it; D63 prefers a visible control), the pages of tiles swiped sideways, and Material's look and artwork.
+
+### Ours
+
+- **The set** (made-up values, none reaching the system): Wi-Fi (its network on the state line; detail: the networks), Bluetooth (its devices; detail: the devices), Do Not Disturb, Night Light ("Until 7:00 AM"), Accessibility (the aids that are on; its press opens its detail: Zoom, Increase Contrast, Reduce Motion, Screen Reader, each one press), Low Power (the battery's charge and time left on its state line; detail: Automatic or Low Power), Dark Appearance, Airplane Mode (turns Wi-Fi and Bluetooth off), Screen Recording, Keep Awake ("For 1 hour"). Under them the brightness and the volume as bars, and beside the volume a round button showing the output device, which opens the list of outputs. Wi-Fi, the sound and the battery are the bar's own items as well (T193); here they get their larger controls.
+- **A tile:** 56 pt tall, rounded 18 pt with continuous corners; the icon in a 36 pt circle at its start, the name (12 pt semibold) and the state line (11 pt, 70% ink) beside it. **On:** filled with the accent, its ink the accent's ink. **Off:** the black's lightest fill (`fill-2`), primary ink. **Busy** (turning Wi-Fi or Bluetooth on, connecting): off, with a 1.5 pt accent edge, and the state line says what is happening ("Turning On…"); no spinner, no motion. **Unavailable** (no adapter, a policy): off and faded to the disabled opacity, and it takes no press. A press darkens the fill (the accent's pressed value on an on tile); nothing changes on hover.
+- **The detail, in the column:** a tile with more to it has a chevron at its end, a button of its own (32 pt wide, a hairline before it). It replaces the tiles by the detail, in the column: a way back with the title, the setting's switch (Wi-Fi, Bluetooth), the choices (the one in use filled with the accent and checked; a lock for a network with a password), and the setting's page in Settings. The bars and the notices stay where they are.
+- **The bars:** 36 pt tall, full width, the level in the accent from the start with a rounded end, the icon inside the fill so the fill is never shorter than its circle; a press or a drag anywhere sets the level there, the arrows move it by 5%, Home and End to its ends.
+- **The keyboard:** Tab enters the tiles once and the arrows move among the tiles and their chevrons (a focus group); Space toggles a tile; Space or Return on a chevron opens the detail and the focus goes to its way back; Escape in a detail returns to the tiles with the focus on the chevron that opened it (the column stays open); Escape elsewhere closes the column. For assistive technology each tile is a toggle button named with its state line ("Wi-Fi, Home") that reports pressed when on; a chevron is "Wi-Fi Details"; a bar is a slider named "Brightness" or "Volume".
+- **Two ways in:** the clock opens the column on its notifications (the focus on the column, as before); the Control Center's item, a sliders icon before the clock, opens the same column with the focus on the first tile. The item that opened it shows pressed; a press on it again closes the column, a press on the other moves the focus there and keeps it open, and closing gives the focus back to the item that opened it. This is the coordinator's proposal and is the owner's to confirm.
+
+### Three layouts (the owner's to choose)
+
+- **A. Two columns of wide tiles (proposed).** Every tile reads its name and state at a glance, and a chevron is always in the same place. Ten tiles take five rows (312 pt with the gaps): the most room, which leaves the notices less on a short screen.
+- **B. Wide tiles over round toggles.** The four with a state worth reading (Wi-Fi, Bluetooth, Low Power, Accessibility) wide; the six plain switches as 48 pt circles named under them. 264 pt; a round toggle says only on or off.
+- **C. Tiles of two sizes.** A grid of four: wide tiles for what has a state line or a detail, 56 pt squares with the icon alone for the rest (named for assistive technology). 256 pt, the densest; a square must be learned by its icon.
+
+I would pick **A**: it is the one where every control says what it is and what state it is in without learning icons, which is what the classic guidelines ask of a control (D63), and the column has the height for it at 900 pt. If the notices need more room, C is the fallback, not B.
+
+### Still open
+
+- The layout (A proposed), the tiles shown by default and their order.
+- An edit mode, as Android's: proposed in Settings first (add, remove, order), not in the column; not built.
+- Whether a press and hold on a tile also opens its detail, as on Android, besides the chevron.
+- The battery's power modes need a power-profiles service, which the image does not have (T193's inventory); Low Power is a placeholder for it.
+
 ## Sources
 
 Read 2026-12-18; nothing of this project was sent in any query.
+
+- Read 2026-12-21 for section 14: Android Developers, "Create custom Quick Settings tiles for your app" (developer.android.com/develop/ui/views/quicksettings-tiles): the tile's states, label, subtitle and state description, a tap and a long press, toggleable tiles, the edit mode. From knowledge, not read again: the Internet and Bluetooth tiles' panels, the brightness bar, the resizable tiles of recent versions.
 
 - Apple, Human Interface Guidelines, "Notifications" (developer.apple.com/design/human-interface-guidelines/notifications).
 - GNOME Shell, `js/ui/messageTray.js` on the main branch (github.com/GNOME/gnome-shell mirror): `NOTIFICATION_TIMEOUT`, `HIDE_TIMEOUT`, `LONGER_HIDE_TIMEOUT`, `MAX_NOTIFICATIONS_IN_QUEUE`, `MAX_NOTIFICATIONS_PER_SOURCE`, critical urgency.

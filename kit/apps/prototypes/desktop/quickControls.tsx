@@ -126,7 +126,8 @@ interface QuickControlsProps {
   readonly initialDetail?: QuickDetailKind;
   /** Still pictures: tiles drawn in a given state (unavailable, busy) whatever their setting. */
   readonly forcedStates?: Partial<Record<QuickTileId, QuickTileState>>;
-  /** Where the focus goes when the column opens on its controls (the Control Center's item). */
+  /** The first tile, where the focus goes when the column opens on its controls (the Control
+   *  Center's item). */
   readonly tilesRef?: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onDoNotDisturb: (isOn: boolean) => void;
@@ -439,6 +440,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
         icon={t.icon}
         shape={shape}
         state={forcedStates?.[id] ?? t.state}
+        toggleRef={id === "wifi" ? tilesRef : undefined}
         detailLabel={t.detail ? S.detailOf(t.label) : undefined}
         detailRef={t.detail ? openers[t.detail] : undefined}
         testID={`${testID}-${id}`}
@@ -518,7 +520,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
         <QuickControlsDetail detail={details[detail]} backRef={backRef} testID={`${testID}-detail`} onBack={back} />
       ) : (
         <>
-          <Tiles ref={tilesRef} role="group" aria-label={S.tiles} focusGroup testID={`${testID}-tiles`}>
+          <Tiles role="group" aria-label={S.tiles} focusGroup testID={`${testID}-tiles`}>
             {grid}
           </Tiles>
           <Bars role="none">

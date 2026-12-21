@@ -587,13 +587,16 @@ const CropColumn: FC<CropColumnProps> = props => {
   }
   const isFull = motion ? isRevealed && isOpen : isOpen;
   const zoom = motion ? motion.zoomFrom : 1;
+  // The fade starts from 1%, not from nothing: an element at no opacity cannot take the focus,
+  // and the column takes it as it opens, before the fade has begun. 1% of the column's ink on
+  // the black is under three levels of 255, not seen.
 
   return (
     <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
       <CropReveal
         role="none"
         spring={motion?.edge}
-        style={{ opacity: isFull ? 1 : 0, scale: isFull ? 1 : zoom, transformOrigin: "top" }}
+        style={{ opacity: isFull ? 1 : 0.01, scale: isFull ? 1 : zoom, transformOrigin: "top" }}
         testID={`${testID}-reveal`}
       >
         {panel}
