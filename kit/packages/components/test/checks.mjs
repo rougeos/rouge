@@ -429,6 +429,10 @@ export function checkFolder(dir) {
         // A trigger whose popup is open is measured closed in its own entry: the popup's edge and
         // shadow, 2 pt away, fall inside the box the label is measured in.
         if ((n.states ?? []).includes("expanded")) continue;
+        // A control wholly outside its entry's picture (a part of a whole screen shown at full
+        // size, the rest cut off: the lock screen's clock at four moments, T232) is not drawn there,
+        // so there is nothing to measure.
+        if (box[0] >= pic.w / scale || box[1] >= pic.h / scale || box[0] + box[2] <= 0 || box[1] + box[3] <= 0) continue;
         // Text buttons and segments: a label (wider than tall); icon buttons: square.
         const square = Math.abs(box[2] - box[3]) < 0.5;
         if (n.role === "button" && !square && box[3] <= 32) {
