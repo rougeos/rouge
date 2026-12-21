@@ -192,12 +192,15 @@ shares no build with the renderer.
 - **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
   output less the layer surfaces' exclusive zones, and later windows cascade from there by the
   first step no shown window holds (a closed window frees its step); one
-  opened maximized fills that area. Its whole frame, bar included, is kept inside that area, the
-  cascade stopping at its edges; a window that fits is never resized for it. One whose first size
-  does not fit is not shown yet: it is asked to take the area less 8 points a side (its bar
-  counted), and shown when it has drawn that size, or acknowledged the size and kept its own, or a
-  second after the asking whatever it has drawn, its left edge and bar at the area's left and top
-  (T299). It is told that area's size as its bounds, gets the keyboard (unless a menu
+  opened maximized fills that area. A window that fits has its whole frame, bar included, kept
+  inside that area, the cascade stopping at its edges, and is never resized for it. One whose
+  first size does not fit is never held back: it is shown at once at the area's top left (8 points
+  in where its fitted size leaves room) and sent one configure for the fitted size, each side on
+  its own (a side that fits is kept; one that does not is the area's less 8 points at each end, the
+  bar counted); it shrinks if it obeys and stays as placed if not, and later configures do not
+  repeat the size (T299). When the area is shorter than a bar and a point, the output is used
+  instead. Its first configure tells it that area's size as its bounds, less the bar when it asked
+  for a server frame. It gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
@@ -457,6 +460,9 @@ Xwayland; the session lock; screen capture protocols; input injection; the point
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
 BuildStream element.
+
+Known and accepted: after an app that was not answering answers again, a spinner timer already
+armed asks for one more frame, drawn with nothing changed.
 
 ## Build
 
@@ -746,12 +752,16 @@ press that pinged it, and the three keys typed meanwhile reach it; the layer and
 within a second of its reading again. A server-framed one: its content darkened, its bar not, and
 the bar still moves it. A rounded one: its corners darkened as the rest. Maximized: a drag in it
 takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
-`ROUGE_REDUCED_MOTION=1`, one phase held. Then a new window's first place (T299, `first_place`),
-under a bottom strip with an exclusive zone: windows that fit are not resized, and each one's whole
-frame, bar included, is inside the usable area as the cascade goes on; one too tall or too wide is
-not shown at its own size, and is shown at the usable area less 8 points a side (its bar counted)
-when it has drawn that size; an app that does not draw it is shown after about a second at its own
-size, its bar at the area's top.
+`ROUGE_REDUCED_MOTION=1`, one phase held. Then the outside reading's points on it (S1 to S8, in
+[docs/window-frames.md](docs/window-frames.md)), and two hundred stuck windows of one client: one
+copy of the spinner's cell a frame, and the frame time. Then a new window's first place (T299,
+`first_place`), under a bottom strip with an exclusive zone: windows that fit are not resized, and
+each one's whole frame, bar included, is inside the usable area as the cascade goes on; one too
+tall or too wide is shown at once at the area's top left, 8 points in, asked for the fitted size
+(a side that fits kept, the bar counted), and inside the area when it obeys; one that does not stays
+as placed; the size asked is not repeated by a later configure; a client that keeps within its
+bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
+without overflow; and with a usable area shorter than the bar, a window is placed on the output.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

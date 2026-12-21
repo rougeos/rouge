@@ -63,7 +63,7 @@ use smithay::{
     desktop::Window,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Point, Rectangle, Serial, Size},
     wayland::{
@@ -471,7 +471,6 @@ impl Comp {
     /// several, "every fullscreen window" becomes those on the output where
     /// it happened.
     pub fn take_out(&mut self) {
-        use smithay::desktop::PopupManager;
         let pointer = self.seat.get_pointer().unwrap();
         let keyboard = self.seat.get_keyboard().unwrap();
         let at = pointer.current_location();
@@ -490,22 +489,7 @@ impl Comp {
                 touched.push(w);
             }
         }
-        for w in &touched {
-            if let Some(tl) = w.toplevel() {
-                let root = tl.wl_surface().clone();
-                let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
-                for p in popups {
-                    let _ = PopupManager::dismiss_popup(&root, &p);
-                }
-            }
-        }
-        if pointer.is_grabbed() {
-            let time = smithay::backend::input::InputTime::now();
-            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
-        }
-        if keyboard.is_grabbed() {
-            keyboard.unset_grab(self);
-        }
+        self.release_input(&touched, None);
         self.recent_input.clear();
         for w in &full {
             if under.as_ref() == Some(w) {
@@ -520,6 +504,40 @@ impl Comp {
                 escape(tl, |e| e.taken_out = true);
                 tracing::info!("window {}: taken out by the person", crate::state::win_id(w));
             }
+        }
+    }
+
+    /// The person's input taken back from windows (the take-out; a client
+    /// marked not answering, state.rs): their popups dismissed, then the
+    /// pointer's and the keyboard's grabs ended: every grab (`client`
+    /// None), or only those of that client (one it holds the keyboard's
+    /// focus in, or a pointer grab started on one of its surfaces: a popup
+    /// grab, a drag and drop, a move or resize it asked for; the
+    /// compositor's own moves start on no surface and are kept). A drag and
+    /// drop ended this way is cancelled. Never from inside a grab.
+    pub fn release_input(&mut self, windows: &[Window], client: Option<&ClientId>) {
+        use smithay::desktop::PopupManager;
+        let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        for w in windows {
+            if let Some(tl) = w.toplevel() {
+                let root = tl.wl_surface().clone();
+                let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
+                for p in popups {
+                    let _ = PopupManager::dismiss_popup(&root, &p);
+                }
+            }
+        }
+        let theirs = |s: Option<&WlSurface>| match client {
+            None => true,
+            Some(id) => s.and_then(|s| s.client()).is_some_and(|c| &c.id() == id),
+        };
+        if pointer.is_grabbed() && theirs(pointer.grab_start_data().and_then(|d| d.focus.map(|(s, _)| s)).as_ref()) {
+            let time = smithay::backend::input::InputTime::now();
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
+        }
+        if keyboard.is_grabbed() && theirs(keyboard.current_focus().as_ref()) {
+            keyboard.unset_grab(self);
         }
     }
 
