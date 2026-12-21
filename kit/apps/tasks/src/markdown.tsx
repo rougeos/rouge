@@ -5,7 +5,7 @@
 // made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
-import { Icon } from "@rouge-kit/components";
+import { Column, Icon, Row } from "@rouge-kit/components";
 import { useMemo, type FC } from "react";
 import { parseMarkdown, withLogTimes, type Block, type Run } from "./markdown.ts";
 import { strings } from "./strings.ts";
@@ -42,9 +42,7 @@ interface MarkdownProps {
 // Style.
 //
 
-const Blocks = tiwi.view`
-  flex
-  flex-col
+const Blocks = tiwi(Column)`
   w-full
   gap-2
 `;
@@ -93,9 +91,7 @@ const RunText = tiwi.text`
   }}
 `;
 
-const Item = tiwi.view`
-  flex
-  flex-row
+const Item = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -119,12 +115,9 @@ const Marker = tiwi.text`
   text-end
 `;
 
-const ItemBody = tiwi.view`
-  flex
-  flex-col
+const ItemBody = tiwi(Column)`
   grow
   w-0
-  min-w-0
 `;
 
 const Box = tiwi.view`
