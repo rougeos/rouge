@@ -493,6 +493,9 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
             json!({
                 "fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect,
                 "opacity": e.opacity * e.layer_opacity, "scale": e.scale, "exiting": e.exiting,
+                // The blur it is drawn with, in points: its own and its ancestors' summed (a
+                // blur fade's radius as it is drawn this frame; 0 at rest).
+                "blur": e.blur,
                 // How far its scroll views carry it: `rect` plus this is its place in the content.
                 "scrolled": e.scrolled,
                 // The part of `rect` its ancestors' clips leave visible (a multi-line field's

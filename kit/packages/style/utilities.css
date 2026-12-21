@@ -35,6 +35,20 @@
    removed children leave, overriding their own exit. */
 @utility exit-children-roll-up { --ui-child-exit: roll-up; }
 @utility exit-children-roll-down { --ui-child-exit: roll-down; }
+/* A blur fade: the element blurs as it fades, in every entrance and exit above that fades (a
+   roll included, and how its removed children leave): fully blurred when invisible, sharp when
+   whole, on the opacity's curve. blur-fade blurs by the element's size (an eighth of its
+   smaller side, 2 to 12 points); blur-fade-N by N points; blur-fade-none fades alone (and turns
+   off enter-blur's blur). Reduced motion drops the blur and keeps the fade. */
+@utility blur-fade { --ui-blur-fade: auto; }
+@utility blur-fade-none { --ui-blur-fade: none; }
+@utility blur-fade-1 { --ui-blur-fade: 1; }
+@utility blur-fade-2 { --ui-blur-fade: 2; }
+@utility blur-fade-3 { --ui-blur-fade: 3; }
+@utility blur-fade-4 { --ui-blur-fade: 4; }
+@utility blur-fade-6 { --ui-blur-fade: 6; }
+@utility blur-fade-8 { --ui-blur-fade: 8; }
+@utility blur-fade-12 { --ui-blur-fade: 12; }
 
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the

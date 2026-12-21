@@ -70,8 +70,8 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   reply) does not matter.
 - **The element.** In an animated batch, an element moves only if it asks: a `spring` prop, a
   motion style (`motion`, from the `transition`, `duration-*`, `ease-*` and `spring-*` classes),
-  or the `layout` prop (on a default spring). Its size, place, colours, opacity and transforms
-  then move on that curve; everything else lands at once. The asking is not inherited, with one
+  or the `layout` prop (on a default spring). Its size, place, colours, opacity, blur and
+  transforms then move on that curve; everything else lands at once. The asking is not inherited, with one
   exception that keeps a layout whole while it moves (`motion::flow`): an element without motion
   of its own moves its size and place on the curve of the box it is in, or else of the first of
   its siblings that asks, so a dot pushed by a growing spacer travels with it instead of jumping
@@ -92,6 +92,15 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   curve), so a counter's old digit leaves the way the change that removes it goes, also when it
   came in on a roll and has no exit of its own. Children still present and children
   already leaving keep their own. A backend that cannot draw a roll fades instead.
+- **Blur fade.** `blur_fade` (`blur-fade`, `blur-fade-<points>`, `blur-fade-none`) adds a blur
+  to every entrance and exit of the element that fades (`enter`, `exit` and its `child_exit`, a
+  roll included): full when the element is invisible, none when it is whole, on the opacity's
+  curve and within its fade window (a roll's leaving digit is sharp while it is still whole).
+  `"auto"` blurs by the element's size, an eighth of its smaller side within 2 to 12 points (the
+  core's `BlurFade::radius`), read from the size it is drawn at; a number is a radius in points,
+  at most 12. `blur` (`enter-blur`, `exit-blur`) is a fade with a blur by size unless
+  `blur_fade` says otherwise. At rest nothing is blurred and no layer is kept for it. Reduced
+  motion drops the blur and keeps the fade; a backend that cannot blur fades alone.
 - **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
   ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
   (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
