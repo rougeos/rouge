@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:40Z
+updated: 2026-12-21T13:41Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -59,3 +59,5 @@ The round's preview now lets the owner compare the three. This task takes the an
   - cross_fade.py measures all three side by side (cf wait, cx interrupt, cr replace) on the three quick changes, the 5 ms flood and the 16 ms stream; unit tests 7 pass, tsc clean, picture looked at.
   - Run 50813191742 for the numbers.
 - 2026-12-21T13:40Z preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
+- 2026-12-21T13:41Z Merged main (renderer pin b928a1ff) as 0e024fcf, so the preview reuses main's native module with no build (checked: addon-inputs matches main's stamp; the entry rendered off screen with KIT_ADDON_REUSE, light and dark, from that module).
+  - Run 50813432837 replaces the cancelled 50813191742 and measures the three settings.

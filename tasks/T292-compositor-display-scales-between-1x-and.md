@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:37Z
+updated: 2026-12-21T13:44Z
 ---
 
 ## Goal
@@ -160,3 +160,4 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T13:37Z The cursor merge faa14c16 on the remote machine: 1146 passes, 22 unit tests, clippy clean, and one check that failed on both renderers, stage 1's pointer at 2.
   - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
   - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
+- 2026-12-21T13:44Z a939ea4d on the remote machine: the scale, cursor, way and review steps green on both renderers (239 checks), the pointer at 2 included. Pushed kit/t292-scale at a939ea4d (merges main c8c89a75 with T312's cursors); desktop run 50814006237.

@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:41Z
+updated: 2026-12-21T13:45Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The coordinator's design: kit always passes a minimum of its own. The app's decl
 ## Log
 
 - 2026-12-21T13:41Z started
+- 2026-12-21T13:45Z The check (part min-size, kit/t350-min-size at 4f2f6f30) at today's pin, without the kit change (remote run 20261221-134210-5e76): - The opening half passes in all three cases (400x300, 600x500, 400x300). - The resize half fails in all three: sway's resize set to 200x150 gives 200x150, even with a declared 360x280 that the renderer is given. - At the port's pin (the port agent's run): small opens at 420x400, and the resize half fails the same way. - Reading: resize set is the compositor's own command, and sway applies it without the client's minimum (only its own floating minimum). Kit has no call by which an app resizes its own window. Trying a user resize by pointer next, which sway holds to the client's minimum.
