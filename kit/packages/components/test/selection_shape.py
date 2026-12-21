@@ -80,8 +80,9 @@ def share(p, hl, bg):
 
 
 def caret_x(a, fid, keys, scale, tag):
-    for k in keys:
-        key(k)
+    # The keys in one call, 30 ms apart, in order (T359): a call a key, each followed by 0.25 s, took
+    # most of this check's time.
+    key(*keys)
     time.sleep(0.25)
     p = os.path.join(SHOTS, f"{tag}.caret.png")
     a.inspect.call("snapshot", path=p, id=fid)
@@ -109,8 +110,7 @@ def case(a, fid, tag, scale, ref):
     # Where the caret stands: it is drawn from there, a caret's width (2 pt) to the right, and
     # read at its centre.
     xs, xe, home = [None if v is None else v - 1.0 * scale for v in (xs, xe, home)]
-    for k in select:
-        key(k)
+    key(*select)
     time.sleep(0.25)
     p = os.path.join(SHOTS, f"{tag}.png")
     a.inspect.call("snapshot", path=p, id=fid)
