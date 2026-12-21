@@ -134,6 +134,8 @@ const Long = tiwi.text`
 `;
 
 const Clamped = tiwi.text`
+  w-[160px]
+  shrink-0
   text-sm
   text-primary
   whitespace-normal
@@ -142,6 +144,8 @@ const Clamped = tiwi.text`
 `;
 
 const Wrapped = tiwi.text`
+  w-[160px]
+  shrink-0
   text-sm
   text-primary
   whitespace-normal

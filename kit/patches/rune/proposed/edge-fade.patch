@@ -244,6 +244,37 @@ index 1852a43e6..c6b282338 100644
          }
      }
  }
+diff --git a/crates/rune/src/runtime/commit/text_layout/custom_elision.rs b/crates/rune/src/runtime/commit/text_layout/custom_elision.rs
+index 453db70af..8d85b6a4b 100644
+--- a/crates/rune/src/runtime/commit/text_layout/custom_elision.rs
++++ b/crates/rune/src/runtime/commit/text_layout/custom_elision.rs
+@@ -744,6 +744,10 @@ pub(in crate::runtime) fn clamped_custom_with_limit(
+     full: &crate::text::CustomTextLayout,
+     probe_end: usize,
+ ) -> Option<(Rc<crate::text::CustomTextLayout>, Elision)> {
++    // A fading clamp (`El::max_lines_fade`): see `fitting::clamped_with_limit`.
++    if spec.truncate_fade {
++        return None;
++    }
+     let lines = spec.max_lines as usize;
+     let max_w = w.max(0.0) * full.scale;
+     let mt = spec_middle_options(spec);
+diff --git a/crates/rune/src/runtime/commit/text_layout/elision/fitting.rs b/crates/rune/src/runtime/commit/text_layout/elision/fitting.rs
+index 9da959f4e..6caf9607d 100644
+--- a/crates/rune/src/runtime/commit/text_layout/elision/fitting.rs
++++ b/crates/rune/src/runtime/commit/text_layout/elision/fitting.rs
+@@ -581,6 +581,11 @@ pub(super) fn clamped_with_limit(
+     full: &Layout<Ink>,
+     probe_end: usize,
+ ) -> Option<(Rc<Layout<Ink>>, Elision)> {
++    // A fading clamp (`El::max_lines_fade`) keeps its full layout and fades its last kept line
++    // where it is drawn, in place of the ellipsis.
++    if spec.truncate_fade {
++        return None;
++    }
+     let lines = spec.max_lines as usize;
+     let mt = spec_middle_options(spec);
+     let ellipsis = mt.map_or(Elision::ELLIPSIS, crate::text::MiddleTruncate::ellipsis_str);
 diff --git a/crates/rune/src/runtime/paint.rs b/crates/rune/src/runtime/paint.rs
 index bd8ed52c0..b4ae4d9b7 100644
 --- a/crates/rune/src/runtime/paint.rs
@@ -356,10 +387,10 @@ index 5edecdfc1..85c16d506 100644
                  intersect(clip, r)
 diff --git a/crates/rune/src/runtime/paint/clip_band.rs b/crates/rune/src/runtime/paint/clip_band.rs
 new file mode 100644
-index 000000000..3ee3b9b8b
+index 000000000..1c15b5bc2
 --- /dev/null
 +++ b/crates/rune/src/runtime/paint/clip_band.rs
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,114 @@
 +//! A soft clip's inset and bands (`El::clip_inset`, `El::clip_band`).
 +//!
 +//! The inset moves the clip rectangle a node gives its subtree in from its box. A band limits a
@@ -431,6 +462,7 @@ index 000000000..3ee3b9b8b
 +            let byte = (packed[2] >> (side * 8)) & 0xff;
 +            sides[side] = Some(BandSide { lo, hi, inner: inner[side], outer: plain[side], half, byte });
 +        }
++        if std::env::var_os("RUNE_DEBUG_BANDS").is_some() { eprintln!("OPEN node={} start={} inner={:?} box={:?}", i, self.instances.len(), inner, box_rs); }
 +        if sides.iter().any(Option::is_some) {
 +            let start = self.instances.len();
 +            self.paint.open_bands.push(OpenBand { node: i, start, sides });
@@ -453,6 +485,12 @@ index 000000000..3ee3b9b8b
 +            }
 +            self.paint.open_bands.pop();
 +            let end = self.instances.len();
++            if std::env::var_os("RUNE_DEBUG_BANDS").is_some() {
++                eprintln!("BAND node={} start={} end={} sides={:?}", band.node, band.start, end, band.sides);
++                for (j, inst) in self.instances[band.start.min(end)..].iter().enumerate() {
++                    eprintln!("  inst {} rect={:?} clip={:?} fade={:?}", j, inst.rect, inst.clip, inst.fade);
++                }
++            }
 +            for inst in &mut self.instances[band.start.min(end)..] {
 +                for (side, b) in band.sides.iter().enumerate() {
 +                    let Some(b) = b else { continue };
