@@ -26,6 +26,7 @@ Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 import argparse
 import select
 import json
+import math
 import os
 import re
 import shutil
@@ -3767,13 +3768,208 @@ def modes(renderer, target, work):
             stop(*run["comp"])
 
 
+def stuck(renderer, target, work):
+    """D202 point 2: a window whose app is not answering is darkened, with a
+    spinner, and moves from anywhere in it (not fullscreen); with the styled
+    test painter, without a painter, and with reduced motion. Each check
+    names its point."""
+    rt = os.path.join(work, renderer + "-stuck")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    BAR, BACK, C1, ACTIVE = 28, (40, 46, 58), (0x33, 0x55, 0xaa), (0x33, 0x66, 0xcc)
+    DARK = tuple(round(c * 0.65) for c in C1)
+
+    def run_one(name, body, painter=True, extra_env=None):
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600", **(extra_env or {})}
+        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
+        probes = []
+
+        def new(mode=None, rgb="3355aa"):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            pr(f"toplevel 300 200 {rgb}")
+            i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+            if mode == "server":
+                pr("decoration server")
+            pr("frame 500")
+            return pr, i
+
+        try:
+            body(ctl, new)
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    def pic(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def byid(ctl, i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def near(a, b, tol=4):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    def ring(rows, cx, cy, r=10):
+        """The pixels on a circle round the spinner's centre, for comparing phases."""
+        return [pixel(rows, int(cx + r * math.cos(k * math.tau / 24)), int(cy + r * math.sin(k * math.tau / 24))) for k in range(24)]
+
+    def park(ctl):
+        """The pointer out of the pictures' way (it is drawn)."""
+        ask(ctl, {"cmd": "test_motion", "x": 795, "y": 5})
+
+    def stop_answering(ctl, pr, i):
+        """The probe stops reading; a press pings it; marked within the delay."""
+        pr("freeze")
+        w = byid(ctl, i)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+        park(ctl)
+        return wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
+
+    def main(ctl, new):
+        name = renderer
+        # A window that draws itself: darkened whole, with a turning spinner.
+        p1, i1 = new()
+        b0 = int(p1("pointer").split()[3])
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        cx, cy = x + 150, y + 100
+        marked = stop_answering(ctl, p1, i1)
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        rows = pic(ctl)
+        spin = [p for p in ring(rows, cx, cy) if not near(p, DARK)]
+        check(marked and ok and len(spin) >= 6,
+              f"{name}: a window whose app stops answering is darkened ({pixel(rows, x + 20, y + 20)}, {DARK} wanted) and has a spinner at its centre "
+              f"({len(spin)} of 24 points round it not the layer) (D202 2, look)")
+        r1 = ring(rows, cx, cy)
+        time.sleep(0.2)
+        r2 = ring(pic(ctl), cx, cy)
+        check(r1 != r2, f"{name}: the spinner turns: two pictures 200 ms apart differ round it (D202 2, spinner)")
+        # Keys still go to the app and queue; a press and a drag anywhere in
+        # it move it, and the app sees no button.
+        for c in (30, 31, 32):
+            ask(ctl, {"cmd": "test_key", "code": c})
+        ask(ctl, {"cmd": "test_drag", "x": x + 40, "y": y + 150, "to_x": x + 140, "to_y": y + 200})
+        park(ctl)
+        moved = byid(ctl, i1)
+        check((moved["x"], moved["y"]) == (x + 100, y + 50),
+              f"{name}: a drag from anywhere in it moves it: {(x, y)} -> {(moved['x'], moved['y'])} (D202 2, move)")
+        p1("thaw")
+        back = wait_for(lambda: byid(ctl, i1).get("answering") is True, 2)
+        mx, my = moved["x"], moved["y"]
+        clear = wait_for(lambda: near(pixel(pic(ctl), mx + 20, my + 20), C1) and near(pixel(pic(ctl), mx + 150, my + 100), C1), 1.5)
+        b1 = int(p1("pointer").split()[3])
+        keys = p1("keys")
+        check(back and clear, f"{name}: when it reads again the layer and the spinner are gone within a second (D202 2, back)")
+        check(b1 - b0 == 2 and keys.startswith("keys 3 "),
+              f"{name}: the app got only the press that pinged it (buttons {b1 - b0}, 2 wanted), and the three keys typed meanwhile ({keys}) (D202 2, input)")
+        p1.close()
+        time.sleep(0.2)
+        # A server-framed window: the content darkened, the bar not.
+        p2, i2 = new("server")
+        marked = stop_answering(ctl, p2, i2)
+        w = byid(ctl, i2)
+        x, y = w["x"], w["y"]
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        rows = pic(ctl)
+        bar = pixel(rows, x + w["width"] - 4, y - BAR // 2)
+        check(marked and ok and near(bar, ACTIVE), f"{name}: a server-framed window: its content darkened, its bar live ({bar}) (D202 2, look)")
+        # The bar still moves it, as before.
+        ask(ctl, {"cmd": "test_drag", "x": x + 100, "y": y - 14, "to_x": x + 60, "to_y": y + 16})
+        park(ctl)
+        check((byid(ctl, i2)["x"], byid(ctl, i2)["y"]) == (x - 40, y + 30), f"{name}: and its bar moves it (D202 2, move)")
+        p2("thaw")
+        wait_for(lambda: byid(ctl, i2).get("answering") is True, 2)
+        p2.close()
+        time.sleep(0.2)
+        # A rounded window: its corners darkened as the rest.
+        p3, i3 = new()
+        ask(ctl, {"cmd": "test_radius", "id": i3, "radius": 12})
+        p3("frame 500")
+        marked = stop_answering(ctl, p3, i3)
+        w = byid(ctl, i3)
+        x, y = w["x"], w["y"]
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        corner = pixel(pic(ctl), x + 6, y + 6)
+        check(marked and ok and near(corner, DARK), f"{name}: a rounded window's corners are darkened as the rest: {corner} (D202 2, look)")
+        p3("thaw")
+        wait_for(lambda: byid(ctl, i3).get("answering") is True, 2)
+        p3.close()
+        time.sleep(0.2)
+        # Maximized: the drag takes it out at its first motion; fullscreen:
+        # nothing moves.
+        p4, i4 = new()
+        p4("maximize")
+        p4("frame 500")
+        marked = stop_answering(ctl, p4, i4)
+        ask(ctl, {"cmd": "test_drag", "x": 400, "y": 300, "to_x": 450, "to_y": 330})
+        m = (byid(ctl, i4).get("mode") or {}).get("mode")
+        check(marked and m == "normal", f"{name}: a maximized window whose app is not answering is taken out by a drag in it: {m} (D202 2, maximized)")
+        p4("thaw")
+        wait_for(lambda: byid(ctl, i4).get("answering") is True, 2)
+        p4.close()
+        time.sleep(0.2)
+        p5, i5 = new()
+        p5("fullscreen on")
+        p5("frame 500")
+        marked = stop_answering(ctl, p5, i5)
+        w0 = byid(ctl, i5)
+        ask(ctl, {"cmd": "test_drag", "x": 400, "y": 300, "to_x": 450, "to_y": 330})
+        w1 = byid(ctl, i5)
+        check(marked and (w1.get("mode") or {}).get("mode") == "fullscreen" and (w0["x"], w0["y"]) == (w1["x"], w1["y"]),
+              f"{name}: a fullscreen one: nothing moves: {(w1.get('mode') or {}).get('mode')} (D202 2, fullscreen)")
+        p5("thaw")
+        wait_for(lambda: byid(ctl, i5).get("answering") is True, 2)
+
+    run_one(renderer + "-stuck", main)
+
+    def fallback(ctl, new):
+        name = renderer
+        p1, i1 = new()
+        marked = stop_answering(ctl, p1, i1)
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        cx, cy = x + 150, y + 100
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        rows = pic(ctl)
+        r1 = ring(rows, cx, cy, 9)
+        time.sleep(0.2)
+        r2 = ring(pic(ctl), cx, cy, 9)
+        light = [p for p in r1 if p[0] > 0x90]
+        check(marked and ok and len(light) >= 20 and r1 == r2,
+              f"{name}: with no painter, the darkening, and a still ring drawn in code ({len(light)} of 24 light) (D202 2, fallback)")
+        p1("thaw")
+
+    run_one(renderer + "-stuck-np", fallback, painter=False)
+
+    def reduced(ctl, new):
+        name = renderer
+        p1, i1 = new()
+        marked = stop_answering(ctl, p1, i1)
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        cx, cy = x + 150, y + 100
+        wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        # The painter's sheet, once it has come.
+        wait_for(lambda: any(p[0] > 0xf0 for p in ring(pic(ctl), cx, cy)), 3)
+        r1 = ring(pic(ctl), cx, cy)
+        time.sleep(0.2)
+        r2 = ring(pic(ctl), cx, cy)
+        check(marked and r1 == r2 and any(p[0] > 0xf0 for p in r1), f"{name}: with reduced motion the spinner holds one phase (D202 2, reduced motion)")
+        p1("thaw")
+
+    run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
