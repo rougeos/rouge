@@ -27,8 +27,8 @@ export const NOW_PLAYING_PANEL = { w: 320, h: 90 } as const;
 // (14 pt in, as its own corner is 8 pt), and next is centered on its corner's circle across (8 pt
 // from the side). The times sit 16 pt in from the sides (the owner, the same
 // day: "the tiiming texts are too close to the edges (I already said that)"), the one before the
-// position from its start, the one after it to its end, at the panel's one size of text ("Let's try
-// having only one font size", NowPlayingTitle).
+// position from its start, the one after it to its end, in the smaller of the panel's two sizes of
+// text ("let's try two font sizes. One bigger for title/artist, and one smaller for the times").
 const ART = 40;
 const ART_IN = 14;
 const SIDE_IN = 8;
@@ -124,8 +124,8 @@ const Played = tiwi.view`
 
 const Time = tiwi.text`
   w-8
-  text-[12px]
-  leading-[15px]
+  text-[11px]
+  leading-[12px]
   text-white/50
   tabular-nums
 

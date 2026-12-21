@@ -117,12 +117,13 @@ const LineArtist = tiwi.text`
   text-white/45
 `;
 
-// On two lines, in the panel: one size of text for all of it (the owner, 2026-12-21: "Let's try
-// having only one font size"), the title told apart by its weight and ink.
+// On two lines, in the panel: the title and the artist in one size, the larger of the panel's two
+// (the owner, 2026-12-21: "let's try two font sizes. One bigger for title/artist, and one smaller
+// for the times"), the title told apart by its weight and ink.
 const Title = tiwi.text`
   shrink-0
-  text-[12px]
-  leading-[15px]
+  text-[13px]
+  leading-4
   font-semibold
 
   ${{
@@ -135,8 +136,8 @@ const Title = tiwi.text`
 
 const Artist = tiwi.text`
   shrink-0
-  text-[12px]
-  leading-[15px]
+  text-[13px]
+  leading-4
   text-white/55
 `;
 
@@ -147,7 +148,7 @@ const Artist = tiwi.text`
 export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   const { track, lines, maxWidth, isDim, change } = props;
   const textChange = useContext(NowPlayingTextChangeContext);
-  const h = lines === "one" ? 16 : 30;
+  const h = lines === "one" ? 16 : 32;
   const dim = isDim ? "yes" : "no";
   const text = (t: NowPlayingTrack) =>
     lines === "one" ? (

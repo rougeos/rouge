@@ -112,7 +112,7 @@ const PANEL_STILLS: Still[] = [
   { caption: "The pointer over the item, 30 ms in: the item starts to grow and to fade out with a blur", state: "playing", track: SALT, hold: { at: 0.1, isReturning: false } },
   { caption: "75 ms: half grown, the item fading; the panel's content not in yet", state: "playing", track: SALT, hold: { at: 0.25, isReturning: false } },
   { caption: "150 ms: nearly grown, the item's last and the panel's first over each other", state: "playing", track: SALT, hold: { at: 0.5, isReturning: false } },
-  { caption: "At rest, 8 pt under the bar: the artwork, the title and the artist in one size of text, previous, play or pause, next, and the position with its times 16 pt in", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
+  { caption: "At rest, 8 pt under the bar: the artwork, the title and the artist in one size, previous, play or pause, next, and the position with its times 16 pt in, in a smaller size", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
   { caption: "The pointer gone, 150 ms back: the panel's content leaving as the item comes back", state: "playing", track: SALT, hold: { at: 0.5, isReturning: true } },
   { caption: "Nothing playing: nothing in the middle of the bar", state: "none", track: SALT },
 ];
