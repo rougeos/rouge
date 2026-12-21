@@ -257,7 +257,9 @@ The checks `scroll.lift.stays` and `scroll.lift.glides` (in the `mac-list` group
 by `tests/bench/scroll_lift_fixture.py`, numbers only): 40 after which macOS sent no momentum but
 the launch alone glides, of which at least 80% must stay within 2 pt of where the fingers left
 the list (2 of 40 did before, 35 with the rule), and 40 after which it sent momentum and the
-launch glides at least 20 pt, of which at least 90% must glide (39).
+launch glides at least 20 pt, of which at least 90% must glide (39). The rule is in the renderer
+patch `patches/rune/proposed/one-scroll-path.patch`; until the pin carries it, `scroll.lift.stays`
+prints KNOWN (2 of 40).
 
 ### A plain list against AppKit, under the owner's fingers
 
@@ -699,7 +701,9 @@ locked view matched the list on all 16 and the free view differed on 9 (the flic
 caught return and every glide's end); with the change, all 16 match. `pan.fits.small` (a 400 by
 300 entry on a 600 by 500 stage, pulled diagonally: the stage stretches 11 pt vertically and
 does not move sideways; it moved 11 pt sideways before), `pan.fits.small-flick` (a sideways flick
-moves nothing; 17 pt before) and `pan.fits.wide` (a 1,000 by 300 entry stretches both ways).
+moves nothing; 17 pt before) and `pan.fits.wide` (a 1,000 by 300 entry stretches both ways). All of this is the renderer patch
+`patches/rune/proposed/one-scroll-path.patch`; until the pin carries it, the checks that differ
+print KNOWN.
 
 ## Frames on Linux: the sidebar check
 
