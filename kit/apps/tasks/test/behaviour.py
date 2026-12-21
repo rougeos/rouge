@@ -292,7 +292,7 @@ def fixture_checks(folder):
         words = [n.get("label") or "" for n in walk(a.tree())]
         stamps = [w for w in words if re.search(r"\d{4}-\d\d-\d\dT\d\d:\d\dZ", w)]
         clocks = [w for w in words if re.match(r"\d{1,2}:\d\d ", w)]
-        check("tasks.log-times", not stamps and len(clocks) >= 2, [stamps[:3], clocks[:5]])
+        check("tasks.log-times", not stamps and len(clocks) >= 2, [stamps[:3], clocks[:5], [w for w in words if "started" in w or "checked:" in w][:3]])
         # A paragraph or a list item is one text, its styled runs inside it, not a text per word:
         # a long log was thousands of elements, and every key typed in the window cost a frame
         # (T293). So a log line's time is never a text of its own.
