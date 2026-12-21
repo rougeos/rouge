@@ -6,6 +6,8 @@ import { Column, Row, Sidebar } from "@rouge-kit/components";
 import type { Answerer } from "./choice.ts";
 import { Details } from "./details.tsx";
 import type { Creator } from "./folder.ts";
+import type { Previewer } from "./preview.ts";
+import type { Replier } from "./thread.ts";
 import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
 import { strings } from "./strings.ts";
@@ -27,6 +29,8 @@ interface TasksBodyProps {
   readonly card: (children: ReactNode, testID: string) => ReactNode;
   readonly onAnswer?: Answerer;
   readonly onCreate?: Creator;
+  readonly onReply?: Replier;
+  readonly onPreview?: Previewer;
 }
 
 //
@@ -125,7 +129,7 @@ const DetailsScroll = tiwi.scroll`
 //
 
 export const TasksBody: FC<TasksBodyProps> = props => {
-  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate } = props;
+  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
   const listEmpty = isEmpty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
@@ -155,7 +159,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
         <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
       ) : (
         <DetailsScroll key={s.shown} testID={`${testID}-details-scroll`}>
-          <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} />
+          <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} onReply={onReply} onPreview={onPreview} />
         </DetailsScroll>
       )}
     </Main>
