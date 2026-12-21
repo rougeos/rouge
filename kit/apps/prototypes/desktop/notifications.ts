@@ -30,6 +30,8 @@ export interface Notice {
    *  taken as normal. It is announced at once, stays until answered, and shows through Do Not
    *  Disturb. */
   readonly isCritical?: boolean;
+  /** Not yet seen: it arrived while the column was closed (T225's column marks it). */
+  readonly isUnread?: boolean;
 }
 
 /** How each source is drawn: its name, its tile's color and its icon. */
@@ -139,8 +141,8 @@ export type NoticeKind = keyof typeof NOTICES;
 
 /** The center's notices at the start of the live entry, newest first: a few from three apps. */
 export const IN_CENTER: readonly Notice[] = [
-  NOTICES.event,
-  { ...NOTICES.burst2, id: "c-b2", time: "4:31 PM" },
+  { ...NOTICES.event, isUnread: true },
+  { ...NOTICES.burst2, id: "c-b2", time: "4:31 PM", isUnread: true },
   { ...NOTICES.burst1, id: "c-b1", time: "4:30 PM" },
   { ...NOTICES.long, id: "c-long" },
   { ...NOTICES.download, id: "c-download", time: "3:58 PM" },

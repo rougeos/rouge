@@ -13,7 +13,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons | `button.tsx`, `iconButton.tsx`, `buttonGroup.tsx`, `toolbarGroup.tsx`, `joinedButtons.tsx` (a joined member: `joinedMember.tsx`) | The shared pressable behavior is `usePressable` (`usePressable.ts`), which every pressable control calls: it merges what a parent gives through `PressableContext` (a menu, for its trigger) with the control's own props (D212) |
-| Pressable | `pressable.tsx` | An element that presses in a look of its own (`tiwi(Pressable)`), for app code: it takes what a parent gives as every control does (D212) |
+| Pressable | `pressable.tsx` | An element that presses in a look of its own (`tiwi(Pressable)`), for app code: it takes what a parent gives as every control does (D212); `isPressed` makes it a toggle that reports pressed when on (its look from a `$` variant) |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
 | TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `searchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
@@ -45,6 +45,15 @@ Some entry files measure or compare rather than show a component: `Contrast`, `F
 No control changes on hover (D63). A press changes the fill (and the ink where the design says
 so), never the size or the position. Keyboard focus shows a 2 px ring that follows the control's
 corners; open looks pressed; disabled fades to 40%.
+
+## A part of a window in the other appearance
+
+Every component follows the window's light or dark appearance. A part of a window can take the
+other one: `appearance="dark"` (or `"light"`) on any element draws it and everything in it, the
+popovers and menus opened from inside included, as in that appearance (`kit/docs/protocol.md`,
+the `appearance` prop; the innermost that says wins). It is for content on a surface that does
+not change with the appearance, such as the desktop's column on black, where switches, sliders
+and buttons keep their dark look in a light window (T225).
 
 ## Forced states, for previews
 

@@ -257,3 +257,15 @@ test("a Pressable's element is what usePressable makes, with its own few props a
   assert.deepEqual(element.props.keys, ["Delete"]);
   act(() => r.unmount());
 });
+
+test("a Pressable that is a toggle reports pressed when on and not when off", () => {
+  for (const isPressed of [true, false]) {
+    const r = render(h(m.Pressable, { label: "Wi-Fi", testID: "tile", isPressed, onPress: () => {} }));
+    const [element] = byTestID(r, "tile");
+    assert.equal(element.props["aria-pressed"], isPressed);
+    act(() => r.unmount());
+  }
+  const r = render(h(m.Pressable, { label: "Open", testID: "plain", onPress: () => {} }));
+  assert.equal(byTestID(r, "plain")[0].props["aria-pressed"], undefined);
+  act(() => r.unmount());
+});
