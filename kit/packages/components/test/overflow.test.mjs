@@ -1,0 +1,91 @@
+// The picture checks' rule for a declared viewport (checks.mjs, VIEWPORT_PREFIX: the desktop
+// prototypes' ScreenMask showing a strip of a taller screen, T313), in its two uses. overflow():
+// a node that reaches outside the stage is reported, except what a scroll view holds beyond its
+// edges and what a declared viewport hides; what a viewport cuts is judged by its drawn part.
+// nodes(), the controls measured: one a declared viewport hides is skipped and counted, one it
+// cuts is measured. An ordinary box that clips its content declares nothing, so a label it cuts
+// off at the stage's edge is still caught and its controls are still measured.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { VIEWPORT_PREFIX, nodes, overflow } from "./checks.mjs";
+
+const STAGE = [0, 0, 400, 200];
+
+/** A stage holding one box at [20, 20, 360, 120] with `id`, and in it a 360 by 800 screen whose
+ *  label sits at y 300, under the box's edge and the stage's. */
+const strip = (id, role = "group") => ({
+  role: "group",
+  bounds: STAGE,
+  children: [{
+    id,
+    role,
+    bounds: [20, 20, 360, 120],
+    children: [{
+      id: "screen-bezel",
+      role: "group",
+      bounds: [20, 20, 360, 800],
+      children: [{ role: "text", label: "Under the strip", bounds: [40, 300, 120, 16] }],
+    }],
+  }],
+});
+
+test("a declared viewport clips what it holds, like a scroll view", () => {
+  assert.deepEqual(overflow(strip(`${VIEWPORT_PREFIX}screen`)), []);
+  assert.deepEqual(overflow(strip("list", "scroll")), []);
+});
+
+test("an ordinary box that clips its content declares nothing: what it cuts off is reported", () => {
+  const out = overflow(strip("box"));
+  assert.deepEqual(out.map((n) => n.id ?? n.label), ["screen-bezel", "Under the strip"]);
+});
+
+test("a label cut off by the stage inside an ordinary box is reported", () => {
+  const tree = {
+    role: "group",
+    bounds: STAGE,
+    children: [{ id: "box", role: "group", bounds: [300, 20, 100, 40], children: [{ role: "text", label: "A long label", bounds: [310, 30, 140, 16] }] }],
+  };
+  assert.deepEqual(overflow(tree).map((n) => n.label), ["A long label"]);
+});
+
+test("a declared viewport is itself judged against the stage", () => {
+  const tree = { role: "group", bounds: STAGE, children: [{ id: `${VIEWPORT_PREFIX}screen`, role: "group", bounds: [20, 20, 360, 400], children: [] }] };
+  assert.deepEqual(overflow(tree).map((n) => n.id), [`${VIEWPORT_PREFIX}screen`]);
+});
+
+// The measurement of controls (nodes()) follows the same rule: a control wholly outside the
+// declared viewport it lies in is not measured, and counted; one the viewport cuts is measured.
+
+/** A stage holding a box at [20, 20, 360, 120] with `id`, a screen in it, and in the screen a
+ *  button under the box (y 300), one cut by its edge (y 130) and one inside it (y 40). */
+const controls = (id) => ({
+  role: "group",
+  bounds: STAGE,
+  children: [{
+    id,
+    role: "group",
+    bounds: [20, 20, 360, 120],
+    children: [{
+      id: "screen-bezel",
+      role: "group",
+      bounds: [20, 20, 360, 800],
+      children: [
+        { id: "under", role: "button", bounds: [40, 300, 24, 24] },
+        { id: "cut", role: "button", bounds: [80, 130, 24, 24] },
+        { id: "inside", role: "button", bounds: [120, 40, 24, 24] },
+      ],
+    }],
+  }],
+});
+
+test("a control wholly hidden by a declared viewport is not measured, and counted", () => {
+  const measured = nodes(controls(`${VIEWPORT_PREFIX}screen`));
+  assert.deepEqual(measured.map((n) => n.id), ["cut", "inside"]);
+  assert.equal(measured.hidden, 1);
+});
+
+test("a control an ordinary clipping box hides is measured as before", () => {
+  const measured = nodes(controls("box"));
+  assert.deepEqual(measured.map((n) => n.id), ["under", "cut", "inside"]);
+  assert.equal(measured.hidden, 0);
+});
