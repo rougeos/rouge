@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:03Z
+updated: 2026-12-21T10:32Z
 preview: canvas kit/t318-cross-fade: Blur cross-fade
 ---
 
@@ -74,3 +74,8 @@ Designed with the owner in a round (kit/docs/design-rounds.md), then checked and
   - Measured: the leaving layer is drawn for about 263 ms of a 250 ms fade; a line of 18-point text blurs by 2.6 pt by size; interrupt under a 5 ms flood draws up to 12 to 13 layers in a frame (bound 55).
   - Self-review against the checklist and component-style: no finding to change. No hand-rolled cross-fade on main (motion.canvas.tsx and blurFade.canvas.tsx show presence, not changing content).
   - Merged main (bd0f1564), pushed; workflow run 50776112732 started by hand (the last push held only docs, which the path filter skips).
+- 2026-12-21T10:32Z Verification, step 3: workflow run 50776112732 on bd0f1564 passed, every arm64 job (x86_64 and macOS not run: nothing architecture-specific and no Rust changed).
+  - behaviour-2: the 17 cross-fade checks PASS (none UNJUDGED). The shard took 20m51s, the run's longest job (conformance 12m42s); the part itself takes about 30 s (27 s for the whole run on the remote machine).
+  - unit-pictures: the entry rendered at scale 1 and 2, light and dark; looked at scale 1 light: every section at rest, the half-way still blurred by the software painter.
+  - Not checked: the motion on a GPU (the workflow draws with the software painter; the middle of a change was seen on the Mac's GPU only as a still drawn by hand at half way, and on Linux frame by frame through the frame recorder); right-to-left (the layout does not map it yet).
+  - Ready for the coordinator to land.

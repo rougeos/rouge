@@ -5,7 +5,9 @@ status: in-progress
 owner: autocorrect research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:10Z
+updated: 2026-12-21T10:27Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -22,12 +24,36 @@ First a proposal, with the choices that are the owner's: what counts as high con
 
 Then the build, in the order the plan gives it.
 
+## Choice
+
+Autocorrect is possible, for typing slips only. The proposal is in kit/docs/proposals/autocorrect.md on the branch kit/t314-autocorrect.
+
+Measured: the recommended rule fixes about half of typing slips, 97% of its corrections right. It wrongly changes about 0.2 to 0.5 correct words per 10,000 words of everyday English, and 1.3 in encyclopedic text. In German it is about 0.4.
+
+Five choices, my recommendation first in each:
+
+(a) The rule on our OS: careful (above); or bolder (56% of slips fixed, two to three times the wrong changes); or no autocorrect for now, red marks only.
+
+(b) macOS: Apple's correction, its bubble and the user's system switch, as for cursors; or ours everywhere.
+
+(c) Taking a correction back: Backspace right after restores what was typed, plus Undo, a small bubble under the word and Change Back in the menu; or the Mac's own Backspace (it deletes the space, then shows the bubble); or no bubble.
+
+(d) The word-frequency data: a permissive source, measured again before shipping; or accept a CC BY-SA (copyleft) list, the one measured here.
+
+(e) The prop: one prop, spelling, with off, check or correct (on by default for TextArea, check for TextInput, off for search and passwords); or two booleans.
+
+1. All five as recommended
+2. As recommended, with changes I'll write
+3. No autocorrect for now
+
+Lean: 1
+
 ## Done when
 
-- [ ] What exists today: what the spell checker gives on Linux (suggestions, their order, no score) and what the framework uses on macOS, read from the code at our pin
-- [ ] A confidence rule proposed and measured on a public list of real typos: corrections made, wrong corrections made, words left alone
-- [ ] A proposal (kit/docs/proposals/autocorrect.md): the rule, the interaction (how a correction shows, how it is undone), the prop and the setting, macOS, the data it needs and its licenses, the effort
-- [ ] The choices put to the owner
+- [x] What exists today: what the spell checker gives on Linux (suggestions, their order, no score) and what the framework uses on macOS, read from the code at our pin
+- [x] A confidence rule proposed and measured on a public list of real typos: corrections made, wrong corrections made, words left alone
+- [x] A proposal (kit/docs/proposals/autocorrect.md): the rule, the interaction (how a correction shows, how it is undone), the prop and the setting, macOS, the data it needs and its licenses, the effort
+- [x] The choices put to the owner
 - [ ] Built and checked, after the owner's answer
 
 ## Log
@@ -50,3 +76,16 @@ Then the build, in the order the plan gives it.
   - Taking only a word one edit away, the most frequent by far, keeping the first letter, cuts the changes on text to 5 to 8 per 10,000 words, with 96 to 98% of corrections right on Wikipedia's list and on synthetic typing slips.
   - What is left on text: names at the start of a sentence, newer words the 2020 dictionary lacks (crypto, influencers, esports), British spellings under an American dictionary, and one correction into a slur: a never-into list is needed.
   - Round two adds: never a word with a capital, a larger list of known words to protect, British spellings counted apart; German with it.
+- 2026-12-21T10:27Z Round two of the measurement finished (English and German), and every change of the recommended rule on correct text was read by hand.
+  - Recommended rule P: the most frequent dictionary word one edit away, at least 30 times the next and in the top 20,000; first letter kept; the typed word not among the 300,000 most common; never a word with a capital; a never-into list.
+  - English slips: 51% fixed, 97.3% of corrections right. Wikipedia's list: 98.2% right. Large Birkbeck file (30,497 typos): 15% corrected, 75% right (people who do not know the word: left to the red mark on purpose).
+  - Correct words wrongly changed, read by hand: about 0.2 per 10,000 words of English news, 0.5 of web text, 1.3 of Wikipedia (specialist and foreign words).
+  - German: 97% right on slips, about 0.4 per 10,000 words of German news. Never touching capitals costs German most of its nouns; a German rule needs a way to tell names from nouns.
+  - Bolder rule M: 56% of English slips fixed, two to three times the wrong changes.
+- 2026-12-21T10:27Z Proposal pushed: kit/docs/proposals/autocorrect.md on branch kit/t314-autocorrect (one signed commit, docs only).
+  - It covers what exists, the rule and its measurement, the interaction (three options, the Mac's way plus Backspace recommended), the prop (spelling: off, check, correct), the setting, macOS (Apple's there, as for cursors), data and licenses, and six stages of about 18 to 27 days.
+- 2026-12-21T10:27Z checked: What exists today: what the spell checker gives on Linux (suggestions, their order, no score) and what the framework uses on macOS, read from the code at our pin
+- 2026-12-21T10:27Z checked: A confidence rule proposed and measured on a public list of real typos: corrections made, wrong corrections made, words left alone
+- 2026-12-21T10:27Z checked: A proposal (kit/docs/proposals/autocorrect.md): the rule, the interaction (how a correction shows, how it is undone), the prop and the setting, macOS, the data it needs and its licenses, the effort
+- 2026-12-21T10:27Z asked: Autocorrect is possible, for typing slips only. The proposal is in kit/docs/proposals/autocorrect.md on the branch kit/t314-autocorrect. Measured: the recommended rule fixes about half of typing slips, 97% of its corrections right. It wrongly changes about 0.2 to 0.5 correct words per 10,000 words of everyday English, and 1.3 in encyclopedic text. In German it is about 0.4. Five choices, my recommendation first in each: (a) The rule on our OS: careful (above); or bolder (56% of slips fixed, two to three times the wrong changes); or no autocorrect for now, red marks only. (b) macOS: Apple's correction, its bubble and the user's system switch, as for cursors; or ours everywhere. (c) Taking a correction back: Backspace right after restores what was typed, plus Undo, a small bubble under the word and Change Back in the menu; or the Mac's own Backspace (it deletes the space, then shows the bubble); or no bubble. (d) The word-frequency data: a permissive source, measured again before shipping; or accept a CC BY-SA (copyleft) list, the one measured here. (e) The prop: one prop, spelling, with off, check or correct (on by default for TextArea, check for TextInput, off for search and passwords); or two booleans. (1: All five as recommended; 2: As recommended, with changes I'll write; 3: No autocorrect for now)
+- 2026-12-21T10:27Z checked: The choices put to the owner

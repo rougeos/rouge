@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:24Z
+updated: 2026-12-21T10:31Z
 ---
 
 ## Goal
@@ -34,3 +34,18 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - The owner, the same minute: 'We need to make sure we have a strong anti-regression test suite for our changes by the way, as they may break some of them as they make changes.'
   - So the rebase has a second part: for each patch we carry, the check of ours that fails when the patch's behavior is gone, in a table beside the patch notes; a patch with no such check gets one before the rebase is trusted.
 - 2026-12-21T10:24Z started
+- 2026-12-21T10:25Z Fork cloned. Upstream head at the start of the rebase: 3df7625150d05d5b8a1f9b7b5abf056893e9d7f5 (2026-12-21, 2,563 commits past our base 2276b3de).
+  - Our fork's patched (3c837460) carries 42 commits on the base.
+  - Part 1 first: the table of which check of ours proves each patch.
+- 2026-12-21T10:26Z Owner, 2026-12-21: 'Let's also be critical of what they've changed. If it goes in directions that conflict with the project, we might decide to fork at some point.'
+  - So each rebase carries a third part: a reading of where upstream went since our base, judged against this project's needs, with a plain verdict (follow, follow with care, or the case for a hard fork and what it would cost). It becomes a step of the rebase in the patches' README, so that every weekly rebase does it.
+- 2026-12-21T10:27Z Owner, 2026-12-21: 'You can bring the results in a blocked task so that it's in my inbox.' So when the reading of upstream's direction is done, the coordinator puts it in the owner's inbox as a question on a task (the verdict, the evidence in short lines, and the choices: follow, follow with care, or look at a hard fork), whatever the verdict is.
+- 2026-12-21T10:31Z First reading of the rebase's size (git merge-tree, our 42 commits replayed in order, nothing pushed):
+  - Upstream head 3df76251: 7 commits apply cleanly, 36 conflict, about 205 conflict blocks.
+  - Upstream split its main crate into many (rune-el, rune-runtime, rune-runtime-paint, rune-host, rune-cpu-boot, rune-render-core and -fx; 2026-12-17 and 18), removed every vendored crate (wgpu, winit, naga, parley, accesskit: replaced by its own rune-gpu, rune-window, rune-a11y and others) and dropped rune-render, which kit depends on by name.
+  - Intermediate points do not shrink the work: 129 commits past our base (before the move to rune-gpu) 15 conflict (99 blocks); end of 2026-12-16 (484 commits) 25 conflict (168 blocks); from 2026-12-17 on 35 to 36 (about 205).
+  - Part 1 (the table of checks) goes on first; the rebase plan goes to the coordinator.
+- 2026-12-21T10:31Z Early numbers from the rebase agent (2026-12-21T10:31Z), before any decision: replaying our 42 fork commits on upstream's head, 7 apply cleanly and 36 conflict (about 205 conflict blocks).
+  - Upstream reworked its structure on 12-17 and 12-18: its main crate split into about ten; all the vendored crates removed in favor of its own (GPU, windowing, accessibility); the render crate our Cargo file names removed.
+  - Rebasing onto an earlier point does not shrink it much: 129 commits past our base, 15 patches conflict; at the end of 12-16, 25; from 12-17 on, 35 to 36.
+  - So this is a port of each patch onto a reworked interface, not a replay. The agent finishes the regression table first, then brings a plan patch by patch; the reading of upstream's direction runs alongside.

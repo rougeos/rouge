@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:59Z
+updated: 2026-12-21T10:32Z
 ---
 
 ## Goal
@@ -132,3 +132,19 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The download took 66 s and its checksum matched. rouge-install finished in 116 s. After the first start, rouge-session start dev shows ours with the background.
   - Four unclear places were sent to the OS coordinator: no VM command in section 8; whether --ssh-key may be omitted; the Release's notes and digest changing while its date stays; and install.md not saying how to start the desktop.
 - 2026-12-21T09:59Z From the base system's coordinator, 2026-12-21T09:59Z: the installed lab PC took main's next image (d3345665, with the background piece) by an upgrade in 4 s and a restart. There 'rouge-session start dev' shows our background on the RTX 5080: the compositor started the framework's background piece by itself (the React layer and the native module), ready in 457 ms, the gradient across the whole 2560x1440 screen with the pointer. It read the picture through the KVM. So the framework's first frame on real hardware and an Nvidia card is seen, by the base system's coordinator, not by this session (the lab machine is not ours to touch).
+- 2026-12-21T10:28Z First run of base/kit-play (50766574972, 76.7 min): both image jobs green, accounts, updates and the other integrity groups green. Two failures, both mine, now fixed in cfa11d38 (run 50780190681):
+  - lint: os/tools/service-check wants every rouge-* unit's name reserved in os/files/services/users; rouge-dev-apps added.
+  - G7: its pattern missed the compositor's 'painter: switched to set `rouge-1`' (backticks). Every other G7 check passed: Tasks and the demo opened by themselves, the strip and the painter ours' children, Files, Messages and GTK's dialog from the opener, a failing opener leaving the session up.
+  - The pictures G7-play.png and G7-opened.png show our apps with only their own toolbar and no compositor bar, and zenity framed by the painter.
+  - One painter refusal in the journal (a shadow's corner 58 with reach 104, badNumbers) went to the painter agent.
+- 2026-12-21T10:32Z The coordinator's reading of G7-opened.png (run 50766574972), answered:
+  - Tasks and the demo carry the compositor's frame (the painter's bar, title centered, controls gray). Cause: the play list started them with the title bar shown, the default; Files and Messages had --title-bar hidden. Tasks is made for a window without its title bar (TasksView is WindowFrame's isAppWindow; its own dev/open passes --title-bar hidden --size 1100x720), so its line in apps.list now carries those two options (local, pushed after run 50780190681 ends).
+  - The demo has no bar of its own (the conformance suite's app: tabs, no WindowFrame), so with its title bar hidden it would have no controls and nothing to move it by. It keeps the compositor's frame, like zenity; the coordinator rules whether it stays in the set.
+  - No shadow under any window: the painter's refusal (corner 58, reach 104) is the painter app's (it takes its reach from the shadow token, the compositor allows 48); the painter agent has passed it to the kit coordinator as a T258 follow-up. Not fixed at main's head: paint.tsx is unchanged there.
+  - Messages under the strip: at 54089050 a new window is centered in the usable area plus 32 points a step and never clamped; main's compositor source (b260992b, T120) fits a window too big and clamps it inside the area. But main's rouge/compositor.bst is still at 54089050, so only a move of that element to bac858f4 or later brings it.
+  - The strip is meant in the chrome tone (bg-chrome, ordinary buttons), so light beside light apps; it draws dark, so the appearance does not reach the shell surface as it reaches a window. Not yet traced further than the view's cx.system_dark().
+- 2026-12-21T10:32Z What can be run locally before a base push, and now is:
+  - os/tools/service-check users ROOT on a scratch root holding the play unit and its link (with a one-line etc/passwd and group): passes now; on the tree before cfa11d38 it names rouge-dev-apps.service as not covered by the reserved list, the first run's lint failure.
+  - A check's grep pattern against the producer's own format string: the compositor writes painter: switched to set with the name in backticks (desktop/compositor/src/painter.rs at 54089050); G7's pattern now matches it. The saved artifacts do not hold that journal line, so the source is the reference.
+  - The length of each workflow run block that holds expressions, dedented, against GitHub's 21,000: the refused version measures 21,208 (GitHub said 21,207); the lint step is 20,060 now, 940 to spare.
+  - integrity.py parsed with Python's ast.
