@@ -5,7 +5,9 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:56Z
+updated: 2026-12-21T05:01Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -16,32 +18,30 @@ I have a feeling macOS is a little all over the place for this. Can you have an 
 
 ## Choice
 
-When you click in a window that is not the active one, should that click also act?
+The first click in an inactive window: tried on macOS in the VM, as you asked. Which rule do we take for our apps?
 
-Today every click acts, as on Windows and GNOME.
+What Apple's own apps do today (macOS 27, each case tried three times):
 
-Classic Mac OS never acted. macOS leaves it to each control, which is why its apps disagree (your feeling is right: Safari's toolbar acts and its page does not; Mail's Reply acts and Delete does not; the Finder's toolbar does not act but its icons select).
+(1) Almost everything acts on the first click and the window comes forward: toolbars, tabs, sidebars, list rows and icons, checkboxes, push buttons, Cancel and Done in a sheet.
 
-The research and the options in full: desktop/compositor/docs/proposals/first-click.md on main.
+(2) Four things only bring the window forward: placing the caret in text (TextEdit, Notes), anything in a web page (Safari), mouse input to a terminal program, and a destructive button (Delete in a save sheet waits, Cancel beside it acts).
 
-Recommended with any option, unless you say otherwise in a note:
-(a) Scrolling works in the window under the pointer without bringing it forward, as today.
-(b) A window's close and minimize buttons act on the first click without bringing the window forward; zoom brings it forward.
-(c) Command held while dragging a window moves it without raising it.
-(d) A drag of a file or of text out of a background window leaves that window where it is; otherwise a background window comes forward when the button is released.
+(3) Close and minimize act and the window stays behind. Scrolling works under the pointer. With Command held, a click acts and the window stays behind.
 
-Not verified: how today's macOS apps behave in detail (the reports found are old, and nothing was tried on a Mac).
+So the old reports were wrong for today's macOS, and the option I had recommended (only the toolbar acts) is not what macOS does. One odd case: a click on selected text in TextEdit or Notes collapses the selection.
 
-1. C (recommended): in our apps, the window's buttons and toolbar act; a click in the content only brings the window forward. Other toolkits' apps: every click acts
-2. A: every click acts, in every app (as today, Windows and GNOME)
-3. B: the first click only brings the window forward, in every app (classic Mac OS)
-4. D: in our apps, everything acts except selecting, placing the caret, links and destructive buttons. Other toolkits' apps: every click acts
+The side rules I proposed (scrolling, close and minimize, Command-drag, drags out of a background window) match what macOS does, except that macOS brings the source window forward when a drag is dropped; I would keep ours stricter and leave it behind.
+
+Other toolkits' apps (GTK, Qt, Electron) cannot be told to wait: there, every click acts, whatever we choose.
+
+The full table: desktop/compositor/docs/proposals/first-click.md, section 10.
+
+1. As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward
+2. Every click acts, in every app (Windows, GNOME, and what we have today)
+3. Only the window's buttons and toolbar act; a click in the content only brings the window forward (my earlier recommendation)
+4. The first click never acts, it only brings the window forward (classic Mac OS)
 
 Lean: 1
-
-## Answer
-
-- 2026-12-21T03:36Z wrote: Can you do some macOS research in the vm before I make a call?
 
 ## Done when
 
@@ -105,3 +105,9 @@ Lean: 1
 - 2026-12-21T04:36Z Reminders 7.0 (no list can be made without an account, so one scratch reminder in the empty local list, deleted after): the checkbox toggles on the first click and the window comes forward, 3 of 3; with Command it toggles behind. Its welcome screen's Continue also acted on the first click (once). Scroll wheel over an inactive window: Safari's page, TextEdit's text and Finder's sidebar scroll, nothing comes forward, 3 of 3.
 - 2026-12-21T04:45Z Drags, 3 of 3 each: an inactive window dragged by its title bar comes forward at the press; with Command it moves and stays behind, its app not activated. A file dragged out of an inactive Finder window and dropped on another app's window (the path arrived there) leaves Finder behind during the drag, then Finder comes forward at the release and the file is selected; with Command, nothing comes forward. Selected text dragged out of an inactive TextEdit window (the text arrived in the drop target): the same, forward at the release, behind with Command. A click that closes another app's open menu also reaches what is under it (a Finder icon gets selected and Finder comes forward), 3 of 3. A window partly covered by the active one behaves as an uncovered one (Finder icon, Safari page button, TextEdit text). Pausing input 04:49-04:55 UTC for another agent's slot on the VM.
 - 2026-12-21T04:56Z Tooltips: a toolbar button's tooltip shows in the active window and not in an inactive one (Safari, Finder; 3 of 3 each). Trial written up as section 10 of desktop/compositor/docs/proposals/first-click.md, with corrections through the document marked (T); pushed on kit/t275-macos at 38a456ae. VM cleaned: scratch notes deleted (and emptied from Recently Deleted), the scratch reminder deleted, the apps the trial opened quit, scratch files removed; only the probe tool is left in ~/rouge-test/first-click (168 KB). Finished; result and the trial agent's view are in the report to the coordinator.
+- 2026-12-21T05:01Z Tried on the macOS test VM (macOS 27.0.1), each case 3 of 3 with real presses at points checked against the window under them; the result is section 10 of the document, landed on main (6da65ece).
+  - In Apple's own apps almost every first click on an inactive window acts and brings it forward: toolbars, tabs, sidebars, list rows and icons, checkboxes, push buttons, a sheet's Cancel and Done.
+  - What only brings the window forward: placing the caret in text (TextEdit, Notes), everything in a web page (Safari), a terminal program's mouse reports, and a destructive button (Delete in a save sheet).
+  - Close and minimize act without bringing the window forward; scrolling works under the pointer; Command held acts and leaves the window behind.
+  - So option C is not what macOS does; macOS today is close to option D with fewer exclusions. Not tried: Mail (needs an account), third-party toolkits.
+- 2026-12-21T05:01Z asked: The first click in an inactive window: tried on macOS in the VM, as you asked. Which rule do we take for our apps? What Apple's own apps do today (macOS 27, each case tried three times): (1) Almost everything acts on the first click and the window comes forward: toolbars, tabs, sidebars, list rows and icons, checkboxes, push buttons, Cancel and Done in a sheet. (2) Four things only bring the window forward: placing the caret in text (TextEdit, Notes), anything in a web page (Safari), mouse input to a terminal program, and a destructive button (Delete in a save sheet waits, Cancel beside it acts). (3) Close and minimize act and the window stays behind. Scrolling works under the pointer. With Command held, a click acts and the window stays behind. So the old reports were wrong for today's macOS, and the option I had recommended (only the toolbar acts) is not what macOS does. One odd case: a click on selected text in TextEdit or Notes collapses the selection. The side rules I proposed (scrolling, close and minimize, Command-drag, drags out of a background window) match what macOS does, except that macOS brings the source window forward when a drag is dropped; I would keep ours stricter and leave it behind. Other toolkits' apps (GTK, Qt, Electron) cannot be told to wait: there, every click acts, whatever we choose. The full table: desktop/compositor/docs/proposals/first-click.md, section 10. (1: As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward; 2: Every click acts, in every app (Windows, GNOME, and what we have today); 3: Only the window's buttons and toolbar act; a click in the content only brings the window forward (my earlier recommendation); 4: The first click never acts, it only brings the window forward (classic Mac OS))
