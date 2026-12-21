@@ -339,7 +339,7 @@ const DropdownRoom = tiwi.view`
   ${{
     height: {
       top: "h-[240px]",
-      bottom: "h-[200px]",
+      bottom: "h-[88px]",
     },
   }}
 `;
