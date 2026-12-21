@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and the presence blur below (T283).
 
 ## Moving to a newer upstream
 
@@ -805,6 +805,32 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   pin-2026-12-21c, a Linux-only `wayland_toplevel` patch), which is on 64c5dbfc (tag
   pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
   there.
+
+### Motion: a blur fade with any presence, by the node's size (proposed)
+
+- **What**: `kit/patches/rune/proposed/presence-blur.patch`, against the pin 65f15ce8, in
+  `rune-motion` only (about 100 lines changed in `transition.rs`, `lib.rs` and
+  `scene/{phase,frame,travel,tree,intern,storage/slab}.rs`). (1) `Effect::kit_rules` keeps a
+  presence blur on an effect that travels (it set it to 0: "sliding content stays sharp"), and
+  caps it at 12 points instead of 4. (2) A new lane, `Effect::sized_blur` (0 to 1): at 1 a blur
+  of an eighth of the node's smaller side within 2 to 12 points, resolved in each frame from the
+  size the node is drawn at (`sized_blur_sigma`) and added to `blur`. (3) The blur lanes follow
+  the opacity's fade window (`opacity_window`) as the opacity does, so a roll's leaving digit is
+  sharp while it is still whole. Reduced motion already drops a presence blur (`sample_fx_split`)
+  and so drops the new lane too.
+- **Why**: the owner, 2026-12-21, on the animated number: "It should blur fade and not just
+  fade. That will be the case for many animations, so let's make sure we support that." (T283).
+  A counter's digits roll (they travel), which the renderer's rule kept sharp; a panel's blur
+  fade wants more than 4 points; and a blur fixed in points cannot suit both a 13 pt digit and
+  a 300 pt panel without the framework knowing the size, which only the renderer knows.
+- **Used by**: `kit-backend-rune` (`paint::transition`), for `blur-fade*` and `enter-blur` /
+  `exit-blur`; the framework does not build against the current pin without it.
+- **Defaults**: an effect without `sized_blur` (every one the renderer builds) is unchanged, but
+  for (1): a renderer transition that both travels and blurs (none in the framework before this)
+  now blurs.
+- **Tests**: none in the renderer (its test binary is not built). In the framework:
+  `animated-number.blur.*` and `blur-fade.*` (`packages/components/test/animated_number.py`).
+- **Upstream**: ours.
 
 ## Open
 
