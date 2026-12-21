@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 npm ci --no-audit --no-fund >/dev/null 2>&1
 bash t042-port/use-fork.sh patched-2026-12-21 | tail -2
 R=/src/build/t042-rune/crates/rune-runtime/src/runtime
-python3 - "$R/scroll/bottom.rs" "$R/scroll/requests.rs" crates/backend-rune/src/host.rs <<'PY'
+python3 - "$R/scroll/bottom.rs" "$R/scroll/requests.rs" crates/backend-rune/src/host.rs "$R/motion/tracks/scrolling.rs" <<'PY'
 import sys
 b, r, h = sys.argv[1:4]
 def ms(): return "std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() % 100000)"
@@ -26,13 +26,26 @@ a = "                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_in
 assert a in s
 s = s.replace(a, f'                kit_core::props::ScrollPlace::End => {{ eprintln!("T042T {{}} backend Show End {{}}", {ms()}, key); tx.scroll_to_bottom_instant(key) }},\n', 1)
 open(h, "w").write(s)
+k = open(sys.argv[4]).read()
+a = "                    let prev_max = st.max;\n                    st.max = overflow.max(0.0);\n"
+assert a in k
+k = k.replace(a, a + f'                    if keep_end && (st.max - prev_max).abs() > 1e-6 {{ eprintln!("T042T {{}} keep_end extent {{}} -> {{}} offset {{}} mode_rest {{}} direct {{}}", {ms()}, prev_max, st.max, st.offset, matches!(st.mode, ScrollMode::Rest(_)), was_direct); }}\n', 1)
+open(sys.argv[4], "w").write(k)
+s = open(b).read()
+a = "        for _ in 0..3 {\n            if !self.virtual_window_changed() {\n                break;\n            }\n"
+assert a in s
+s = s.replace(a, f'        for _pass in 0..3 {{\n            let _ch = self.virtual_window_changed();\n            eprintln!("T042T {{}} bottom pass {{}} window changed {{}}", {ms()}, _pass, _ch);\n            if !_ch {{\n                break;\n            }}\n', 1)
+a = "        let mut restored = Vec::with_capacity(targets.len());\n"
+assert a in s
+s = s.replace(a, f'        for t in &targets {{ if let Some(st) = self.scroll.scrolls.get(&t.id) {{ eprintln!("T042T {{}} bottom after passes: offset {{}} max {{}}", {ms()}, st.offset, st.max); }} }}\n' + a, 1)
+open(b, "w").write(s)
 print("traced")
 PY
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; grep -E '^error' -A6 /tmp/addon.log | head -40; exit 1; }
 eval "$(tests/lib/session.sh start 1)"
 for i in 1 2; do
   timeout 300 python3 tests/conformance/first_frame.py "Prototypes/Desktop/" 2>&1 | grep -E '^(PASS|FAIL)|"entry"' | cut -c1-200
-  echo "== trace $i"; grep -h 'T042T\|first-frame\|entry' tests/run/first-frame/canvas.log | grep T042T | head -80
+  echo "== trace $i"; grep -h 'T042T\|first-frame\|entry' tests/run/first-frame/canvas.log | grep T042T | grep -B2 -A12 'task-messages-thread' | head -80
 done
 tests/lib/session.sh stop >/dev/null 2>&1
 rm -f .cargo/config.toml; git checkout -q crates/backend-rune/src/host.rs
