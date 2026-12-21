@@ -2,6 +2,7 @@
 // the task list and the selected task's details, each on a content card, and New Task.
 import { useMemo, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { CommandScope } from "@rouge-kit/commands";
 import { Column, Row, Sidebar } from "@rouge-kit/components";
 import type { Answerer } from "./choice.ts";
 import { Details } from "./details.tsx";
@@ -176,8 +177,11 @@ export const TasksBody: FC<TasksBodyProps> = props => {
         </>
       ) : card(<Split role="none">{list}{details}</Split>, `${testID}-content`)}
       {s.isNewOpen ? (
-        <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
-          testID={`${testID}-new-task`} onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} />
+        // Modal for commands too: Command-Return in the dialog never sends the answer behind it.
+        <CommandScope name="new-task" isModal>
+          <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
+            testID={`${testID}-new-task`} onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} />
+        </CommandScope>
       ) : null}
     </Body>
   );
