@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:51Z
+updated: 2026-12-21T11:57Z
 ---
 
 ## Goal
@@ -118,3 +118,9 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - run 50792101900 (fork 91a388c5): rune-runtime, one private method across the crate split (the caret cycle's timing); fixed in bc11faec
   - run 50793121599 (fork bc11faec): rune-runtime compiles; rune-runtime-paint 4 errors (the edge fade's inset, its motion gate and band path; the glide step's decay) and rune-host 1 (wayland_toplevel, now through upstream's wayland_display_ptr); fixed in 7b25bdb0
   - probe D passed with system_momentum, release_gain and selection_follows reverted: the three are dropped (never ported); scroll_trace loses its RELEASE_GAIN line (6d618798)
+- 2026-12-21T11:57Z Probes read.
+  - D (run 50788566341) passed with system_momentum, release_gain and selection_follows all reverted: the three are unused and are dropped at the port.
+  - G (run 50789520412): patches.layer-only FAILS with LayerOnly unused (the background stays up as a window), so ec0203aa is proven.
+  - C, second batch, on the remote: each of the four scroll bar patches fails its own scroll-bar checks, and the presence opt-in fails first-frame.entries (all 193 entries) and the settled.* checks.
+  - The README's table now has no PENDING row.
+  - The Part 1 branch merged main (pin d4eb1a3f) and runs all jobs; the a11y tree's walk now goes on past a method the application's root does not answer (seen on G).

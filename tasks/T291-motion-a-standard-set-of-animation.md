@@ -5,7 +5,8 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:50Z
+updated: 2026-12-21T12:02Z
+preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
 ## Goal
@@ -111,3 +112,5 @@ Lean: 1
 - 2026-12-21T06:03Z Stage 2 landed on main (signed, d40af1bc) from 6ab977a2; run 50736213974 read through the agent's report and its head checked. An instantly() commit that changes nothing no longer makes the next commit instant.
   - It had been hitting the owner's canvas: after a hot reload that did not change the open entry, that entry's next motion jumped (0 samples between its ends before the fix, 124 after).
 - 2026-12-21T11:50Z answered: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.
+- 2026-12-21T12:02Z The owner answered the choice at 11:50Z: 'Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.' So the choice becomes a design round: a new agent sets up the preview on this task (branch kit/t291-round, the two compare entries) and posts iteration 1; the owner iterates in the thread. The decision is recorded when the owner says the set is right.
+- 2026-12-21T12:02Z preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)

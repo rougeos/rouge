@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:52Z
+updated: 2026-12-21T11:55Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - 2026-12-21T11:52Z Workflow run 50789974115 (on 7ec92fc7): arm64 build, conformance and both behaviour shards passed; unit-pictures failed in npm-test only.
   - The Tasks controllers' test (react-test-renderer, no native host) broke: an active CommandWindow publishes its commands to the host, which is not there.
   - Fixed in f3c8a4ac: the test draws the window inactive, both draws alike. Pushed unmarked; the unit tests rerun on the remote machine too.
+- 2026-12-21T11:55Z Remote: the Tasks unit tests on f3c8a4ac, 45 pass, 0 fail. Waiting for the workflow run on f3c8a4ac.

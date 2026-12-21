@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:51Z
-waiting: the owner
+updated: 2026-12-21T12:00Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -174,6 +173,11 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the camera travels much further, 1.6 instead of 0.4, on the same sine in-out curve, so they rush past
   - beside the screen: Flight through the flakes (0.4, 1, 1.6, 2.4, 3.2) to tune the distance, and Flakes during the move (keep their shape, or streak as before)
   - your turn: the flight
+- 2026-12-21T11:57Z owner: 1. Please take into account my other messages.
+  - 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.
+- 2026-12-21T11:57Z agent, state: seen
+- 2026-12-21T11:57Z agent, state: working on it: reading all your messages again, and a softer start and landing
+- 2026-12-21T12:00Z agent, state: working on it, in order: the curve (rebuilding, about 2 minutes), the desktop with the black bar and rounded corners under it, then each person's own wallpaper or a blurred one as the background
 
 ## Done when
 
@@ -235,3 +239,6 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - One exact sine in-out curve (cubic-bezier 0.37, 0, 0.63, 1) over 1 s for the screen, the desktop and the blur; travel 0.4. Switches to compare. Iteration 17.
 - 2026-12-21T11:51Z Owner, 2026-12-21 11:47Z, in the thread: 'The flake get distorted during the animation. Could we not? But instead increase the Z distances, to give a feeling of acceleration (but without changing their shape).'
   - The streak is a scene parameter (streak, 0 here); travel 1.6; switches for both. Rebuilt in the worktree. Iteration 18.
+- 2026-12-21T11:57Z Owner, 2026-12-21 11:49Z, in the thread (two messages I missed at first): 'Also, a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background.' / 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper, that's what we're going for anyway.'
+  - Owner, 11:57Z: '1. Please take into account my other messages. 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.'
+  - Flakes keeping their shape and flying further: settled ('Yes that's better for the flakes'), iteration 18 (75510bcb).

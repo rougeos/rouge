@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:47Z
+updated: 2026-12-21T11:55Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ A shell surface follows the system's appearance, at start and when it changes.
   - Our test session answers light through a fallback the image does not have, so no check saw it.
   - Ruled: (b) a renderer patch on the fork (an overlay follows the portal's changes as windows do, and with no answer resolves as windows do), check first, by the framework agent after the edge fade's push. (a) a Settings backend on the image, so that there is a system appearance at all, is raised with the OS coordinator; (b) alone makes the strip match the apps on the first image.
 - 2026-12-21T11:47Z Fix agreed with the coordinator: (b) a renderer patch, so that an overlay on Linux registers with the portal worker, rechecks on a change, and with no answer resolves as windows do. Check first, seen to fail. - (a), a Settings backend on the image, is raised with the OS coordinator by the kit coordinator.
+- 2026-12-21T11:55Z The check, written first and seen to fail at the current pin (remote run 20261221-115303-e450, kit/t330-shell-appearance at 102c99df): a top bar and a window under a stand-in Settings portal on the session bus. - light and dark: PASS (the answer comes before the bar is shown). - change (light, then dark while shown): FAIL, the window turns black and the bar stays white. - late (light answered 4 s after each app asks): FAIL, the bar stays black and the window is white. This is the image's case. - none (a portal with no Settings interface): PASS, both white. - Correction to the earlier entry: the renderer's fallback does answer (light). What it answers comes after the strip is shown, and a shell surface never hears it.
