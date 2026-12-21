@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:39Z
+updated: 2026-12-21T08:49Z
 ---
 
 ## Goal
@@ -119,3 +119,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The new crate digest is d73d42cc.
   - A local aarch64 build of kit/play.bst and kit/painter.bst is running under the heavy lock.
 - 2026-12-21T08:39Z For the pins of the play image: the window behaviors (b260992b) and the painter's spinner (86c74d7d) landed after the commit the play set is pinned at. The first play image goes out at its present pins; the compositor's and the framework's pins move together to a later main once it has been looked at.
+- 2026-12-21T08:49Z The local build of the play set and the painter ran out at the heavy lock's 40 minutes, still building Node (rouge/nodejs.bst, not in the local cache).
+  - Measured: fetches done by 08:15, Node's build had the rest. So the first build at 3242d26a will be the branch's CI run, once stage 4 is on main.

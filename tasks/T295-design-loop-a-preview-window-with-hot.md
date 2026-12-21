@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:07Z
+updated: 2026-12-21T08:54Z
 ---
 
 ## Goal
@@ -108,3 +108,4 @@ What is missing:
 - 2026-12-21T07:07Z Stage one is on main as 32c3614e (run 50744407836 read by the coordinator, 7 of 7; the coordinator read what the button runs: never a string from the task file, only the focused canvas script of a worktree that has the named branch checked out on this machine, or the default browser on an https address kept in an untracked file).
   - The rules for design rounds are in AGENTS.md (4ea94b7c).
   - Not yet done: the owner's Tasks app is still the earlier build, so the button is not on screen yet; it is restarted with the next module rebuild, when the owner has nothing unsent in it. The first round is set on the next visual change the owner asks for.
+- 2026-12-21T08:54Z First real round (T310, the lock screen): the owner pressed Open Preview and the window opened in 1.4 s. The owner: 'For the quick preview window: it's great, just one thing: on mac the window layout is a little messed up, and I can't drag the window.' Cause: the Tasks app's launcher sets KIT_TITLE_BAR=hidden in its own environment and the preview inherited it. Fixed on main as 9c557451 (focus-mac unsets it) and merged into the round's branch. Not seen by the coordinator on screen: the owner's next press is the check. The status file kept 'open' with a dead process after the window was closed: to look at.
