@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:31Z
+updated: 2026-12-21T10:38Z
 ---
 
 ## Goal
@@ -49,3 +49,7 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Upstream reworked its structure on 12-17 and 12-18: its main crate split into about ten; all the vendored crates removed in favor of its own (GPU, windowing, accessibility); the render crate our Cargo file names removed.
   - Rebasing onto an earlier point does not shrink it much: 129 commits past our base, 15 patches conflict; at the end of 12-16, 25; from 12-17 on, 35 to 36.
   - So this is a port of each patch onto a reworked interface, not a replay. The agent finishes the regression table first, then brings a plan patch by patch; the reading of upstream's direction runs alongside.
+- 2026-12-21T10:38Z Part 1 method (the coordinator agreed, with four conditions): throwaway branches kit/t042-probe-*, never merged, change only kit/tests/ci/suite.sh's build stage and kit/t042-probe/.
+  - Each builds kit against the pinned fork checkout with a batch of patches reverted (git revert) or neutralized, or with kit's call of a patch's option removed, patched in through an uncommitted .cargo/config.toml; then reads which checks fail.
+  - A probe never uploads a renderer another branch can use: the build job uploads only when it found no artifact, and renderer.sh find takes artifacts of main or the run's own branch only.
+  - Probe B pushed (209ea975, [skip ci]); its build is being checked on the remote machine before a workflow run. It takes away: fork 65f15ce8, ecae9f02, 4ea55727, 7d2a0b9a + 2743f23a (reverted), 3c837460's travel rule (edited back); kit's selection_one_shape, caret cycle, keep_end_in_view, LayerOnly, reveal fade, premultiplied surfaces.

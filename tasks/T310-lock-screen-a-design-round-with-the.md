@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:59Z
+updated: 2026-12-21T10:35Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -87,6 +87,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - One question: what looks off to you: the icons' size, their height against the text, the space between icon and label, or the space at the menu's left edge? (If it is the Menu itself, the fix goes to the library, through the coordinator.)
 - 2026-12-21T09:59Z agent: your turn: the question just above about the power menu (this note only puts the task back in your inbox; a reply of the agent's did not do that until a fix a minute ago).
 - 2026-12-21T09:59Z agent: your turn: in the power menu, what looks off: the icons' size, their height against the text, the space between icon and label, or the menu's left edge? (It is the library's standard Menu, drawn the same as the File menu.)
+- 2026-12-21T10:35Z agent, iteration 11: The picture and name now use the new standard CrossFade component (300 ms), as you asked; the look should be the same as before
+  - your turn: the power menu question above, and anything else
 
 ## Done when
 
@@ -127,3 +129,5 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Are the avatars exactly the same height as the bar? Because of the color, they read as bigger. Could we maybe have a little grey circle around them, that switches to accent color when selected? (Show current user too).'
   - Done: iteration 10, 7835dc62 (power menu icons moon / rotateCw / power; accessibility personArmsSpread, was hand) and fc4bd814 (everyone in the row, chosen included; 24 pt picture in a 2 pt ring, 32 pt in all; ring white/35, accent when chosen; otherPeople.tsx renamed barPeople.tsx).
   - The crossfade component: the person and field move to it once it exists (not built here).
+- 2026-12-21T10:35Z Iteration 11 (68a95cc7): main merged (CrossFade on main, a9c54312, D214); the chosen person crosses with CrossFade (contentKey the person's id, 300 ms) in place of the hand-written keyed fade. 'Signed in' under the field still appears and leaves with its own blur fade.
+  - Owner, 09:53Z, in the thread: 'That's pretty good! Are we using standard dropdown components for the power menu? The icon placement looks off.' Answered: it is the library's Menu, drawn off screen identical to the File menu; asked what looks off.

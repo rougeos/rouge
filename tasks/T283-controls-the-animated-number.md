@@ -5,8 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:59Z
-waiting: the owner
+updated: 2026-12-21T10:38Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -63,6 +62,9 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Close the preview and open it again to load it: the leaving digit fades earlier, and Queue is the default so every change rolls.
   - your turn: the fade's timing; fast presses and the fast counter; and still open: which blur trail, unclipped or clipped by default, queue or retarget.
 - 2026-12-21T09:59Z agent: Your turn: iteration 5 is ready (the leaving digit fades earlier; Queue by default, so every change you see rolls). Close the preview and open it again to load it.
+- 2026-12-21T10:37Z owner: New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.
+- 2026-12-21T10:37Z agent, state: seen
+- 2026-12-21T10:38Z agent, state: working on it: the blur later and the fade a little earlier; a rebuild of about two minutes
 
 ## Done when
 
@@ -157,3 +159,5 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The fade needs to be still a little earlier.
   - I can still see non animated numbers when going fast.'
 - 2026-12-21T09:33Z Iteration 5 (bfd38d86): the leaving digit fades from the start of its roll, gone at 90% of it (was whole for the first 30%); Queue is the default with a 120 ms wait (every change shown rolls; the digit rolling in leaves from where it is), Retarget kept on the switch. Seen off-screen: a flood every frame and every 100 ms keeps rolling, a few digits in flight per place, never blank.
+- 2026-12-21T10:38Z Owner, 2026-12-21, in the thread (10:37): 'New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.'
+  - Settled: Queue (a digit that changes while it rolls waits 120 ms, then rolls on to the latest).

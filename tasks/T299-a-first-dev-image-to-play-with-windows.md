@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:34Z
+updated: 2026-12-21T10:35Z
 ---
 
 ## Goal
@@ -160,3 +160,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - No push while run 50780190681 is in progress. When it is green, one push: 42516b57, the compositor and the painter at main's head (the kit pin with them), and G7 checks for what that pin makes checkable (a too-tall window fitted above the strip; a shadow once T329 is in).
   - Then, by hand in the VM, the first click with a GTK window and one of ours.
   - Found: neither Cargo input set moved since the pins, so only the git refs move; the commit to pin is asked of the kit coordinator.
+- 2026-12-21T10:35Z G7's new check written (local commit, not pushed): a Messages window asking 980x1400 on the 1280x800 screen must be listed within 60 s shorter than 1400, its top at 0 or below it and its bottom at or above the strip's top line, read from G7-play.png; picture G7-fitted.
+  - The strip's top read by the same scan on the saved G7-play.png and G7-opened.png: row 767 of 800 (strip 38,38,38, its line 60,60,60).
+  - On G7-opened.png Messages reaches row 800, so at 54089050 this check fails; it is meant for the compositor at main's head.

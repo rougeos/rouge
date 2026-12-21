@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:54Z
+updated: 2026-12-21T10:39Z
 ---
 
 ## Goal
@@ -64,3 +64,11 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
   - scale 1: 3.41 ms of CPU a frame with the fade against 3.77 with the ellipsis; the paint thread 0.58 against 0.29.
   - scale 2: 4.55 against 4.89; the paint thread 1.03 against 0.95.
   - No GPU on the remote machine: not measured there.
+- 2026-12-21T10:38Z Stage 1 (truncate-fade, one line) is green: kit/t315-truncate-fade at 60a3a7fd, workflow run 50774614603.
+  - arm64: build, unit-pictures, conformance, behaviour-1 and behaviour-2 passed; macOS compile passed.
+  - The fade does not hide the cut text: the accessible name stays the whole string (tf.a11y.*). The framework has no overflow tooltip today, so there is none to keep.
+- 2026-12-21T10:38Z Stage 2 on kit/t315-edge-fade, against the proposed renderer patch (applied on the remote machine through a cargo patch): the truncate-fade and edge-fade parts pass, 50 checks.
+  - The band first culled text past the inset as it was drawn, so lines outside the band were cut. Fixed by giving the subtree the box's clip on a banded side and putting the inset fade only on pieces in the band when the walk leaves it.
+  - A fading clamp no longer gets the ellipsis (the clamp's elision is skipped), a clamp that fits is the same picture as the plain clamp, and a Hebrew clamp fades its last line at the left (the line's end is taken from its drawn pieces).
+  - The checks read the bars' cover (alpha) per column, so they hold on the translucent ground too.
+- 2026-12-21T10:39Z Stage 1 landed on main, 22a51094 (branch head 60a3a7fd; run 50774614603 green, 8 of 8 with the macOS compile; the coordinator read the Rust side; the two behaviour lists merged with the cross-fade's part, partition check passing): truncate-fade and truncate-fade-N for a one-line text. Main's run on the merge is the one to read. Stage 2 (the edge fade on any element, the fading clamp, the fork patch) is in work.

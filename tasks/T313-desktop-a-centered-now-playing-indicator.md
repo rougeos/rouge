@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:00Z
+updated: 2026-12-21T10:35Z
 waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
@@ -73,6 +73,9 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The notch (its own entry): a track change now shows the black growing down only 26 pt, a little wider than the notch with its sides. The artwork and the level move down into it, on either side of the title and artist on one line, for 3 s. Hovering either side brings the same panel out under the notch.
   - One thing I know: under the notch the artist's share of the line is small, so it fades early ("The Long Fie").
   - Your turn: hover the item in the first entry and say how the panel's coming out and going back feel (speed, the neck, the cross-fade), and whether the notch's change is subtle enough.
+- 2026-12-21T10:35Z agent, iteration 5: Iteration 5, a small one: the title and the artist now change with the library's new CrossFade, the standard control you asked for. Before, they used a cross-fade written by hand. It works the same: the old text leaves and the new one comes in, each with a blur fade, in place, over 0.3 s. It is used in the bar, in the notch's drop and in the panel.
+  - Iteration 4 (the panel on hover with the liquid motion, the tighter panel, the notch's quieter change) is unchanged otherwise.
+  - Your turn: press Next in the first entry to see the text change, and answer on iteration 4 when you have looked.
 
 ## Done when
 
@@ -122,3 +125,4 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The notch: a quieter track change, the artwork and the level moving down beside the title.
   - The liquid scene's capsule shape did not need a corner radius: the panel element (corners 22 pt) covers the scene's capsule, and the neck joins on the flat top; checked in held stills at 15, 35, 60 and 100% out and 50% back.
 - 2026-12-21T10:00Z Coordinator: the round's agent reported rule slips on the owner's Mac during iteration 4: it ran node and perl for the icon mirror and regeneration, and once a search that started at the root of the file system instead of the repository. Asked what the search was for and whether its output held paths outside the repository; told that searches stay inside the repository. Reported to the owner.
+- 2026-12-21T10:35Z Iteration 5 (local commit 98d008e3, after merging main 63784d8a): the title's live change uses the library's CrossFade (D214) instead of the hand-written cross-fade. The held moment in the stills is still drawn by hand, since a cross-fade cannot be held.
