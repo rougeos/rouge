@@ -5,7 +5,7 @@ status: in-progress
 owner: materials agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:10Z
+updated: 2026-12-21T02:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,7 +16,10 @@ The owner (2026-12-16): "we will need some realtime blurring." Raised by the uni
 
 ## Choice
 
-Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates". Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times. Which material do popups and menus get? Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry).
+Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates".
+Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times.
+Which material do popups and menus get?
+Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry).
 
 1. A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8)
 2. B: today's white tint with macOS's blur and saturation: brighter than A
@@ -49,3 +52,4 @@ Lean: 1
 - 2026-12-18T00:10Z On main since 2026-12-18T00:15Z (5e39157), landed by the coordinator on run 50185720021, read: all ten jobs green on both architectures; blur widths on the CPU painter 4.02, 7.75, 20.06, 28.18 and 56.57 pt for radius 4, 8, 20, 30 and 60, and an element's own blur now drawn. Type-checked for macOS on the Mac before landing; the native module rebuilt at pin e969bf634 in 146 s; the canvas reopened from main with 135 entries from 29 files and no errors. The ten Materials entries rendered from main off screen on the Mac GPU and looked at: the frost candidates show the backdrop's colours through the menu where today's reads grey. The choice of material is put to the owner. Open: the Mac GPU's frame cost under a moving backdrop is not measured; an element's own blur over moving content costs 74 to 160 ms a frame on the CPU painter (T104).
 - 2026-12-18T00:10Z Correction: the task for the CPU painter's slow element blur is T105, not T104.
 - 2026-12-18T00:10Z asked: Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates". Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times. Which material do popups and menus get? Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry). (1: A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8); 2: B: today's white tint with macOS's blur and saturation: brighter than A; 3: C: more see-through (60% tint, 30 pt blur, saturation 1.8); 4: Keep today's)
+- 2026-12-21T02:07Z reworded: Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates". Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times. Which material do popups and menus get? Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry). (1: A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8); 2: B: today's white tint with macOS's blur and saturation: brighter than A; 3: C: more see-through (60% tint, 30 pt blur, saturation 1.8); 4: Keep today's)

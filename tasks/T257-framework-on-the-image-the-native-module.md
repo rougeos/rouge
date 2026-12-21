@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:03Z
+updated: 2026-12-21T02:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,7 +16,16 @@ The compositor is an element of the dev image and reads the desktop's pieces fro
 
 ## Choice
 
-A license question, the first time it decides something we ship (it is the open question Q71: are MPL-2.0 dependencies acceptable?). The renderer under our framework includes a spell checker for text fields (a Hunspell-compatible one, written in Rust). That crate is under MPL-2.0. Everything else in the framework's native module (about 400 crates) is MIT, Apache, BSD or similar. What MPL-2.0 asks: if we change that crate's own files and distribute the result, we publish those files' changes. It does not reach our code or the image; we link it unchanged. It is the same license Firefox is under. Our project is MIT for now (D122). Until you answer, the framework on our image is built with that spell checker turned off: text fields on our OS do no spell checking. macOS builds use the system's checker and are not affected. Note for later, same question: the dev-mode tooling (not shipped on the image) also pulls one MPL-2.0 package for CSS.
+A license question, the first time it decides something we ship (it is the open question Q71: are MPL-2.0 dependencies acceptable?).
+The renderer under our framework includes a spell checker for text fields (a Hunspell-compatible one, written in Rust).
+That crate is under MPL-2.0.
+Everything else in the framework's native module (about 400 crates) is MIT, Apache, BSD or similar.
+What MPL-2.0 asks: if we change that crate's own files and distribute the result, we publish those files' changes.
+It does not reach our code or the image; we link it unchanged.
+It is the same license Firefox is under.
+Our project is MIT for now (D122).
+Until you answer, the framework on our image is built with that spell checker turned off: text fields on our OS do no spell checking. macOS builds use the system's checker and are not affected.
+Note for later, same question: the dev-mode tooling (not shipped on the image) also pulls one MPL-2.0 package for CSS.
 
 1. MPL-2.0 dependencies are fine when used unchanged (recommended): turn spell checking on
 2. Keep it off for now; decide MPL later
@@ -92,3 +101,4 @@ A license question, the first time it decides something we ship (it is the open 
 - 2026-12-21T01:58Z Fixes on main as cfbc1682. Re-pinning base/kit-build-tools: both refs and the vendor hash to cfbc1682, the wip commit reworded, main merged, the branch in base.yml's push list; local sanity next; no push until the base system's coordinator's word.
 - 2026-12-21T02:00Z The base system's coordinator said go for the push of stages 2 and 3 with the pin at cfbc1682, and wants the launcher's refusals as a test that runs in CI; the image agent adds it before pushing.
 - 2026-12-21T02:03Z Pushed base/kit-build-tools at 1cc2559f (the go of the base system's coordinator): stage 2's tools, stage 3's launcher, both refs and the vendor hash at cfbc1682 (vendor 2696d3fc...), the launcher's refusals and the exit 69 checked in N1 (seen judging right on the VM's outputs: the refusals pass, the unfixed module's 69 cases fail, a refusal let through and LD_PRELOAD reaching node fail), the wrapper clearing NODE_*/LD_* before any other program. Local: product stack carries no kit/ element (absence check passes), TEST stack carries node-host and launcher only, tools build-only; keys own-ARCH-kit-917f0dd716c2deb4ccf7, own-ARCH-kitbuild-b81842a3d131b43817be, own-ARCH-node-08f06e0091cb3a6d4933. Base run 50711493999; one waiter, bounded at 90 minutes (to 03:33 UTC), then one question to the coordinator.
+- 2026-12-21T02:07Z reworded: A license question, the first time it decides something we ship (it is the open question Q71: are MPL-2.0 dependencies acceptable?). The renderer under our framework includes a spell checker for text fields (a Hunspell-compatible one, written in Rust). That crate is under MPL-2.0. Everything else in the framework's native module (about 400 crates) is MIT, Apache, BSD or similar. What MPL-2.0 asks: if we change that crate's own files and distribute the result, we publish those files' changes. It does not reach our code or the image; we link it unchanged. It is the same license Firefox is under. Our project is MIT for now (D122). Until you answer, the framework on our image is built with that spell checker turned off: text fields on our OS do no spell checking. macOS builds use the system's checker and are not affected. Note for later, same question: the dev-mode tooling (not shipped on the image) also pulls one MPL-2.0 package for CSS. (1: MPL-2.0 dependencies are fine when used unchanged (recommended): turn spell checking on; 2: Keep it off for now; decide MPL later; 3: No MPL-2.0: find or write another spell checker)

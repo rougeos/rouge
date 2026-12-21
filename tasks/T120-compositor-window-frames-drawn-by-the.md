@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T01:49Z
+updated: 2026-12-21T02:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,7 +16,27 @@ D93 (owner, 2026-12-18): "yes, support server side decorators. And we will need 
 
 ## Choice
 
-Three choices for windows, from the design (desktop/compositor/docs/window-frames.md, section 7). Each has a recommendation. 1. Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held, as macOS does. (b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection. (c) None: only the dock and the window overview can move a stuck window. Recommended: (a). 2. What does minimize do until there is a dock? (a) The window rolls up to its title bar and opens again from it, as Mac OS 8 and 9 did. (b) The window hides and comes back from a menu. (c) No minimize until the dock. The agent recommends (a); I recommend (c): (a) and (b) would be built only to be removed, and nothing waits on minimize. 3. When an app stops answering: how soon does the desktop say so, and what does closing its window do? (a) After 3 seconds: the busy pointer over it and our own bar on its window; closing offers Force Quit. (b) The same after 5 seconds. (c) After 3 seconds, and closing quits it at once without asking. Recommended: (a). Not asked, decided by me as a technical design (say if you want it otherwise): the frames are painted by a separate desktop process using our own renderer and assembled by the compositor, so the look is exactly ours and a crash of that process changes nothing on screen.
+Three choices for windows, from the design (desktop/compositor/docs/window-frames.md, section 7).
+Each has a recommendation.
+
+(1) Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung?
+(a) Control and Command held, as macOS does.
+(b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection.
+(c) None: only the dock and the window overview can move a stuck window.
+Recommended: (a).
+
+(2) What does minimize do until there is a dock?
+(a) The window rolls up to its title bar and opens again from it, as Mac OS 8 and 9 did.
+(b) The window hides and comes back from a menu.
+(c) No minimize until the dock.
+The agent recommends (a); I recommend (c): (a) and (b) would be built only to be removed, and nothing waits on minimize.
+
+(3) When an app stops answering: how soon does the desktop say so, and what does closing its window do?
+(a) After 3 seconds: the busy pointer over it and our own bar on its window; closing offers Force Quit.
+(b) The same after 5 seconds.
+(c) After 3 seconds, and closing quits it at once without asking.
+Recommended: (a).
+Not asked, decided by me as a technical design (say if you want it otherwise): the frames are painted by a separate desktop process using our own renderer and assembled by the compositor, so the look is exactly ours and a crash of that process changes nothing on screen.
 
 1. All as the coordinator recommends: 1a, 2c, 3a
 2. As recommended, but minimize rolls up to the title bar (2a)
@@ -79,3 +99,4 @@ Three choices for windows, from the design (desktop/compositor/docs/window-frame
 - 2026-12-21T00:42Z Cleanup: one compositor left by the stopped GLES suite of 12-19 (a headless one, no lock held) was found in the build machine and stopped; nothing else of mine was running.
 - 2026-12-21T01:38Z Side question (layer surfaces' first frame): the compositor sends a layer surface's first buffer its frame callback and wp_presentation presented in the same frame (0-1 ms after the commit, pixman and GLES, headless; the DRM path takes the same feedback at the same point and presents it at the flip, or discards it if the flip is lost; the same code at the image's pin). No check asserted this for a layer surface before (T253's waited on connections only); new step layer_first. Found a fault: a covered surface's frame callback waited until something redrew (an idle screen: for ever); fixed with a wake at the 1 s throttle, check seen failing first.
 - 2026-12-21T01:49Z Side question: committed as 2f70ec93 on kit/t120 (check layer_first, covered-surface frame callbacks); run 50709922850.
+- 2026-12-21T02:07Z reworded: Three choices for windows, from the design (desktop/compositor/docs/window-frames.md, section 7). Each has a recommendation. (1) Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held, as macOS does. (b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection. (c) None: only the dock and the window overview can move a stuck window. Recommended: (a). (2) What does minimize do until there is a dock? (a) The window rolls up to its title bar and opens again from it, as Mac OS 8 and 9 did. (b) The window hides and comes back from a menu. (c) No minimize until the dock. The agent recommends (a); I recommend (c): (a) and (b) would be built only to be removed, and nothing waits on minimize. (3) When an app stops answering: how soon does the desktop say so, and what does closing its window do? (a) After 3 seconds: the busy pointer over it and our own bar on its window; closing offers Force Quit. (b) The same after 5 seconds. (c) After 3 seconds, and closing quits it at once without asking. Recommended: (a). Not asked, decided by me as a technical design (say if you want it otherwise): the frames are painted by a separate desktop process using our own renderer and assembled by the compositor, so the look is exactly ours and a crash of that process changes nothing on screen. (1: All as the coordinator recommends: 1a, 2c, 3a; 2: As recommended, but minimize rolls up to the title bar (2a); 3: Something else (I'll write it))

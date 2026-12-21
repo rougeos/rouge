@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:30Z
+updated: 2026-12-21T02:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,7 +16,12 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 
 ## Choice
 
-Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible.
+Where should notifications appear, and where are they kept?
+Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center.
+Four more entries show every kind of banner, three at once, and the centers.
+The research is kit/design/notifications.md.
+Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead.
+In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible.
 
 1. Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick)
 2. Top end, with the month and today's events in the clock's panel
@@ -44,3 +49,4 @@ Where should notifications appear, and where are they kept? Live in the canvas u
 - 2026-12-18T23:30Z checked: A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
 - 2026-12-18T23:30Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
 - 2026-12-18T23:30Z asked: Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible. (1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); 2: Top end, with the month and today's events in the clock's panel; 3: Top middle, as GNOME: banners under the clock, a middle panel with a calendar; 4: Bottom end, as Windows)
+- 2026-12-21T02:07Z reworded: Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible. (1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); 2: Top end, with the month and today's events in the clock's panel; 3: Top middle, as GNOME: banners under the clock, a middle panel with a calendar; 4: Bottom end, as Windows)

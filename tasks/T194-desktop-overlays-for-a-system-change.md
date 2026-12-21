@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T13:41Z
+updated: 2026-12-21T02:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,7 +16,9 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 
 ## Choice
 
-Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)? All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch; two more entries show every change over a bright and a dark wallpaper. None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place.
+Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)?
+All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch; two more entries show every change over a bright and a dark wallpaper.
+None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place.
 
 1. B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.
 2. A: the same pill under the menu bar at its end, below the status items, as current macOS.
@@ -42,3 +44,4 @@ Which overlay for a system change (volume, brightness, keyboard light, microphon
 - 2026-12-18T12:59Z asked: Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)? All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch; two more entries show every change over a bright and a dark wallpaper. None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place. (1: B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.; 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.; 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.; 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)
 - 2026-12-18T12:59Z The OS coordinator took the base system's part into T197 (with the status items' needs): the sound server's volume, mute, default output and microphone mute with change notices; the screen's and keyboard's brightness with the right to set them from the session; that the hardware keys arrive as key events. The compositor's part stays with the desktop: delivering those keys to the shell with repeat under a full-screen app, the caps lock state, and the shell layer above every window with an empty input region.
 - 2026-12-18T13:41Z Main's run 50300663009 (on ce514035, which holds the overlay entries) passed on both architectures.
+- 2026-12-21T02:07Z reworded: Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)? All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch; two more entries show every change over a bright and a dark wallpaper. None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place. (1: B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.; 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.; 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.; 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)
