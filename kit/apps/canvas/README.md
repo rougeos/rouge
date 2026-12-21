@@ -92,7 +92,7 @@ The CPU painter repaints only what changed, so these are not full-screen repaint
 
 ### Using the canvas
 
-- **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
+- **Sidebar:** the entries by group, with a filter field (it matches a group, a title or an entry's keywords). ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
 - **Toolbar:** the selected entry's title, group, file, stage size and zoom.
 - **D:** switches between light and dark.
 
@@ -147,6 +147,7 @@ export const States = entry("Button", () =>
 | `now` | The fixed "now" the entry reads through `useNow()` | `2026-01-15T09:30:00Z` |
 | `moving` | What moves on purpose while the entry is otherwise still (ids, or `true`): the first-frame check leaves it out | nothing |
 | `hidden` | A fixture that a check opens, not a page: left out of the sidebar and its filter unless **Show hidden** (at the sidebar's foot) is on. The control API lists and opens it, and `snapshot` draws it | off |
+| `keywords` | Other words the sidebar's filter finds the entry by, besides its group and title: `["dropdown"]` on the menus and selects (T337) | none |
 
 Entries keep the order in which they are declared. Groups are sorted by where they first appear.
 The top-level groups are the exception: they always come in the order below (`TOP_GROUPS` in
@@ -314,6 +315,8 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
 The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scrolling element has on every platform, beside what it is: a long list (60 rows, to flick, glide and reach its ends) and a short one (12 rows in a view 7 rows tall, which a flick takes to its end at once and which stretches less than the long one, as a native list does). It was chosen in this canvas against a native list (T020; kit/docs/scrolling.md, "As a native Mac list", which also says what the earlier four-list comparison held).
 
 The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window: "as a native list" (the default, the owner's choice in T080: fitted on recordings of a native list under a real trackpad) or "as first chosen (longer)" (what was felt when list D was chosen), with which the same flick carries about 2.5 times as far. `kit-canvas knobs launch=chosen` sets it from a tool; opening another entry puts the default back.
+
+Its "Lift past an edge" switch sets how far a list springs on after fingers lift while it is stretched past an end, for the whole window: "as a native list" (the default since T331: fitted on a native list's returns under a real trackpad) or "as before (deeper)", whose return after the same flick goes about 9% deeper. `kit-canvas knobs lift=earlier` sets it from a tool; opening another entry puts the default back (kit/docs/scrolling.md, "A lift past an end").
 
 `kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
 

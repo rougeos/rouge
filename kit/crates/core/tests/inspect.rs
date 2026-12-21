@@ -18,7 +18,10 @@ impl Inspector for Fake {
             id: Some("root".into()),
             role: "group".into(),
             bounds: [0.0, 0.0, 100.0, 50.0],
-            children: vec![InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() }],
+            children: vec![
+                InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() },
+                InspectNode { id: Some("note".into()), role: "textbox".into(), value: Some("a wrnog word".into()), misspelled: vec!["wrnog".into()], ..Default::default() },
+            ],
             ..Default::default()
         })
     }
@@ -46,6 +49,8 @@ fn answers_each_op() {
     let f = Fake::default();
     let tree = handle(&f, r#"{"op":"tree"}"#);
     assert_eq!(tree["ok"]["children"][0], json!({"id": "inc", "role": "button", "label": "+", "bounds": [0.0, 0.0, 0.0, 0.0], "states": ["focusable"]}));
+    // A text field's misspelled words, as marked; a node with none has no such key (T317).
+    assert_eq!(tree["ok"]["children"][1]["misspelled"], json!(["wrnog"]));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc"}"#), json!({"ok": true}));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc","action":"focus"}"#), json!({"ok": true}));
     assert_eq!(*f.acted.lock().unwrap(), vec![("inc".to_string(), Action::Press), ("inc".to_string(), Action::Focus)]);

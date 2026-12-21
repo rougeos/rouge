@@ -5,8 +5,9 @@
 //! through the check's `test_radius`: the shape protocol is stage 4), or
 //! has a server frame (decorations.rs: our radius, the shadow around the
 //! bar and the content, the content's bottom corners cut here), and is not
-//! maximized or fullscreen. Without the painter's pieces it gets
-//! neither (the fallback: square corners and no shadow).
+//! maximized or fullscreen. Without the painter's mask its corners are
+//! square; without its shadow (no painter yet, or a piece refused) it has
+//! a plain shadow made in code (T329: a window is never left without one).
 //!
 //! - **The shadow** is one picture from the painter, a nine-slice: its four
 //!   corners drawn as they are, its four edges stretched, its center never
@@ -49,8 +50,26 @@ use crate::{
     state::{Comp, WinData},
 };
 
-/// The most a shadow may reach outside its window, in points.
-pub const SHADOW_REACH_MAX: u32 = 48;
+/// The most a shadow may reach outside its window, in points: the design's
+/// largest, the active window's in light (`shadow-window`, `0 24px 80px`:
+/// 24 + 80 below the window; T329). Each window's shadow piece is asked
+/// with room for it.
+pub const SHADOW_REACH_MAX: u32 = 104;
+
+/// The shadow made in code, when there is no piece: how far it reaches
+/// (points), and how dark it is at the window's edge, active and inactive.
+const MADE_SHADOW_REACH: u32 = 16;
+const MADE_SHADOW_ALPHA: (f32, f32) = (0.28, 0.14);
+
+/// The shadow piece for a window of radius `r` (points), as a frame asks
+/// it: a square with room for the largest reach around the radius. None
+/// when it is over the piece's bound (a large radius at a large scale).
+pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> Option<Key> {
+    let px = |v: u32| (v as f64 * scale).round() as u32;
+    let s120 = (scale * 120.0).round() as u32;
+    let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
+    Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, appearance, "")
+}
 
 /// One picture to draw: a buffer, the part of it (in its pixels), and
 /// where (logical).
@@ -115,6 +134,9 @@ impl Frame {
 #[derive(Default)]
 pub struct Spin {
     copy: Option<SpinCopy>,
+    /// The pointer's own cell (a spinner cursor's; cursor.rs), apart from
+    /// the windows' so that neither size replaces the other each frame.
+    cursor_copy: Option<SpinCopy>,
     /// The phase of the frame being prepared (read once a frame).
     phase: u32,
     pub timer: bool,
@@ -147,6 +169,9 @@ pub struct WinFrame {
     shadow: Vec<(MemoryRenderBuffer, i32, i32)>,
     shadow_a: i32,
     shadow_b: i32,
+    /// The shadow made in code the slices hold (its radius and reach in
+    /// pixels, and whether active), when there is no piece.
+    shadow_made: Option<(i32, i32, bool)>,
     /// Which mask and which commit the corners were copied from.
     /// (And whether they were darkened: its app not answering.)
     corners_from: Option<(Key, u64, CommitCounter, bool)>,
@@ -212,6 +237,8 @@ impl Comp {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
+        // The pointer's cursor: its piece, and a spinner cursor's cell.
+        spinning |= self.cursor_prepare(scale, s120);
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
@@ -278,7 +305,7 @@ impl Comp {
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
         let turning = !self.reduced_motion && self.output_rect().overlaps(shown);
-        let Some((buf, sheet)) = self.spinner_cell(side, s120) else { return false };
+        let Some((buf, sheet)) = self.spinner_cell(false, side, s120) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
         let src = Rectangle::<f64, Logical>::new(
@@ -293,17 +320,20 @@ impl Comp {
     /// the sheet when the frame's phase or the sheet changes, so once a
     /// frame at most; the still ring when there is no sheet. True with it:
     /// whether a sheet is drawn.
-    fn spinner_cell(&mut self, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
+    /// `pointer`: the pointer's own cell, not the windows'.
+    pub(crate) fn spinner_cell(&mut self, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
         let phase = self.spin.phase;
         let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
         self.painter.want(&key);
         let n = side as i32;
-        if self.spin.copy.as_ref().is_none_or(|(_, s, _)| *s != n) {
-            self.spin.copy = Some((MemoryRenderBuffer::new(Fourcc::Argb8888, (n, n), 1, Transform::Normal, None), n, None));
+        let slot = if pointer { &mut self.spin.cursor_copy } else { &mut self.spin.copy };
+        if slot.as_ref().is_none_or(|(_, s, _)| *s != n) {
+            *slot = Some((MemoryRenderBuffer::new(Fourcc::Argb8888, (n, n), 1, Transform::Normal, None), n, None));
         }
         let sheet = self.painter.current(&key).and_then(|p| Some((p.number, p.px()?)));
         let want = sheet.map(|(number, _)| (number, phase));
-        let (buf, _, holds) = self.spin.copy.as_mut()?;
+        let slot = if pointer { &mut self.spin.cursor_copy } else { &mut self.spin.copy };
+        let (buf, _, holds) = slot.as_mut()?;
         // Tried once a frame at most, whether the copy is made or fails.
         if holds.is_none_or(|(tried, _)| tried != want) {
             let mut copied = false;
@@ -343,29 +373,42 @@ impl Comp {
         let px = |v: u32| (v as f64 * scale).round() as u32;
 
         // The shadow: state is the radius, doubled, plus one when inactive.
-        let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
-        if let Some(key) = Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, Appearance::Light, "") {
-            self.painter.want(&key);
+        let key = shadow_key(r, active, scale, Appearance::Light);
+        if let Some(key) = &key {
+            self.painter.want(key);
+        }
+        {
             let mut wf = data.borrow_mut();
             let wf = &mut wf.frame;
-            match self.painter.current(&key) {
-                Some(p) => {
-                    if wf.shadow_from.as_ref().is_none_or(|(k, n)| *k != key || *n != p.number) {
-                        let n = side as i32;
+            match key.as_ref().and_then(|k| Some((k, self.painter.current(k)?))) {
+                Some((key, p)) => {
+                    let n = key.width() as i32;
+                    if wf.shadow_from.as_ref().is_none_or(|(k, num)| k != key || *num != p.number) {
                         let a = p.a.clamp(1, (n - 1) / 2);
                         let b = p.b.clamp(0, a);
                         wf.shadow = nine_slices(p.px().unwrap_or_default(), n, a);
                         wf.shadow_a = a;
                         wf.shadow_b = b;
-                        wf.shadow_from = Some((key, p.number));
+                        wf.shadow_from = Some((key.clone(), p.number));
+                        wf.shadow_made = None;
                     }
-                    frame.shadow = place_slices(&wf.shadow, side as i32, wf.shadow_a, wf.shadow_b, around, scale);
                 }
+                // No piece (none yet, no painter, or refused): ours.
                 None => {
-                    wf.shadow_from = None;
-                    wf.shadow.clear();
+                    let made = (px(r) as i32, px(MADE_SHADOW_REACH) as i32, active);
+                    if wf.shadow_made != Some(made) {
+                        let (rp, b, _) = made;
+                        let n = 2 * (b + rp) + 1;
+                        let alpha = if active { MADE_SHADOW_ALPHA.0 } else { MADE_SHADOW_ALPHA.1 };
+                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha), n, b + rp);
+                        wf.shadow_a = b + rp;
+                        wf.shadow_b = b;
+                        wf.shadow_made = Some(made);
+                        wf.shadow_from = None;
+                    }
                 }
             }
+            frame.shadow = place_slices(&wf.shadow, 0, wf.shadow_a, wf.shadow_b, around, scale);
         }
 
         // The corners.
@@ -415,6 +458,27 @@ impl Comp {
             }
         }
     }
+}
+
+/// A plain shadow made in code (premultiplied black), `n` pixels a side,
+/// around a window whose corners have radius `r` and whose edges are `b`
+/// in from the picture's: darkest at the window's edge, `alpha`, and fading
+/// to nothing `b` pixels out.
+fn made_shadow(n: i32, r: i32, b: i32, alpha: f32) -> Vec<u8> {
+    let mut px = vec![0u8; (n * n * 4) as usize];
+    let half = n as f32 / 2.0;
+    // The window's rounded rectangle, centered: half its side, less the
+    // radius (the rest is the corner's arc).
+    let inner = half - b as f32 - r as f32;
+    for y in 0..n {
+        for x in 0..n {
+            let (qx, qy) = ((x as f32 + 0.5 - half).abs() - inner, (y as f32 + 0.5 - half).abs() - inner);
+            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r as f32;
+            let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
+            px[((y * n + x) * 4 + 3) as usize] = (alpha * t * t * 255.0).round() as u8;
+        }
+    }
+    px
 }
 
 /// The eight outer slices of a nine-slice picture of `n` pixels a side

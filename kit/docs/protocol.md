@@ -198,6 +198,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
+| `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
 | `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
@@ -404,6 +405,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
+| `{"op":"lift-return","lift":"native"\|"earlier"}` | How much of the fingers' speed a lift past an end carries into the spring back, for the whole process: `native` (the default) or the earlier, deeper one (docs/scrolling.md, "A lift past an end"). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 
 ### Drag delay

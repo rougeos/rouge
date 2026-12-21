@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:00Z
+updated: 2026-12-21T13:49Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -180,3 +180,41 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Renderer patch (a blur that trails the opacity, rune-motion only) read by the coordinator and pushed to the fork: fa381538 on patched, tag pin-2026-12-21i.
   - Ruled: the trail is the default for the animated number and for CrossFade (whose entry said it would take it); every other blur fade in the framework keeps today's look bit for bit until the owner says the trail is the standard. whileRolling and isClipped stay props; the round's other knobs leave the component.
 - 2026-12-21T11:00Z Verification phase started (coordinator's go, 10:59): renderer patch on the fork at fa381538 (pin-2026-12-21i); the trail is the number's and CrossFade's (n = 3), every other blur fade stays in step (1); blurTrail is dropped as a prop (whileRolling and isClipped stay).
+- 2026-12-21T11:06Z Verification: commit 4b8c9d7f pushed to kit/t283-round3 (merge of main 5f451e9f under it).
+  - The renderer pin moves to fa381538 (pin-2026-12-21i, the blur trail); the proposed patch file is removed and the fork's README notes it.
+  - blur-trail-3 on the animated number and on CrossFade only; theme::BLUR_TRAIL back to 1, so every other blur fade is drawn as before (proved by blur-fade.in/out, in step, and the pictures).
+  - blurTrail dropped as a prop; whileRolling (queue default) and isClipped (off) stay. The Blur fade entry gains a Blur trail switch (In step by default).
+  - New checks: animated-number.unclipped, .clipped.frames on a clipped number, .exit-window, .enter-window, .trail, .per-place, .queue, .retarget, the streams' .rolls and .never-blank, and cross-fade.blur.trail; core tests for the text rule and the trail; resolver and conformance lines for blur-fade-text and blur-trail-N.
+  - Remote behaviour suite started (20261221-110630-fbfc); the workflow runs on the push.
+- 2026-12-21T11:48Z Workflow run 50786847752 (4b8c9d7f): every job passed but behaviour-2, where all of T283's new checks passed (trail measured exactly on the curve: at opacity 0.53 blur 1.26 for 1.26 expected; CrossFade the same) except animated-number.burst.never-blank (a place at 0.115 ink in some frame; the remote machine measured 0.33 least).
+  - The remote full run failed exit-visible: frames there fell either side of the half-ink crossing (travel 0.21, then past it).
+  - Both checks made robust in 3b-next: the crossing read between frames; never-blank is no place under 0.2 ink in two frames in a row. Dips are printed.
+- 2026-12-21T11:48Z Correction to the last entry: the two checks were made robust in commit 65cbff32 (pushed; a new workflow run).
+- 2026-12-21T12:15Z Run 50793883605 (65cbff32): arm64 failed only animated-number.burst.never-blank, and this time it is a real fault: in the 5 ms burst, places 0 and 1 had no ink for 10 frames in a row.
+  - The recorder showed each entering digit replaced by the next queued one about every three frames (about 50 ms), long before the 120 ms the queue waits, so no digit got to show.
+  - Likely cause: the roll's start time was taken when the component rendered, and on a busy runner React commits a render tens of ms later; the next roll, measured from the render, cut the one before it.
+  - Fix in 9th commit of the round (see the next entry): the start is taken at commit. The dips now print frame times and element ids, to confirm or refute this on the next run.
+  - x86_64 behaviour-1 failed settled.files.open-folder (the Files app, not this change; it passed in the previous run).
+- 2026-12-21T12:16Z The fix is commit 09e84496, pushed; a new workflow run.
+- 2026-12-21T12:28Z Main merged (d1331ad7: main's pin is fa381538 too, the edge fade landed; conflicts in style.rs's merge list and the fork's README resolved, both notes kept). never-blank back to its strict form (every frame, 0.2 or more), bbd2aae8, pushed; a new workflow run replaces the one on 09e84496.
+  - x86_64 settled.files.open-folder (run 50793883605): one bad sample at 98 ms, frame 2, in the prototypes' Files app, which uses none of what this change touches; it passed in this branch's previous run and in main's last four runs' x86_64 jobs.
+- 2026-12-21T12:55Z Run 50800668617 (bbd2aae8, on today's main): every job passed but behaviour-2's animated-number.burst.never-blank (least ink 0.04, six frames in a row under 0.2). With frame times now printed, this is not the earlier fault:
+  - Queued rolls were 120 ms or more apart, as designed, but the runner drew the 5 ms burst every 20 to 50 ms, so each roll was barely under way (its digit at under 0.3 opacity) when the next took its place.
+  - The queue's wait is counted in the app's time; the renderer starts a roll on its next frame. At 60 frames a second (the remote machine) the least was 0.33.
+  - So never-blank is now a timing check: judged when the stream is drawn every 20 ms or less (median), UNJUDGED otherwise (0b4e78b2, pushed). The every-frame stream passed judged (least 0.22).
+  - Remote run of the part started (20261221-125512-0ebe) for a judged result.
+- 2026-12-21T12:55Z Fourth run on the same check, so ruled by the coordinator instead of another round: the burst's never-blank check becomes a timing check (judged when frames come every 20 ms or less, UNJUDGED on a slower runner, as our other timing checks). The frame times printed show the queue working as the owner settled (rolls 120 ms apart); what failed was a 5 ms burst painted on the CPU at 20 to 50 frames a second, where each roll had barely begun when the next replaced it. Needed to land: a judged pass on the remote machine at this head, the workflow green, and one line in the docs. A queue counted in drawn progress (it needs a frame signal from the core) is filed only if the owner sees the effect on real hardware.
+- 2026-12-21T13:01Z Coordinator decided (12:55): never-blank stays a timing check. Remote run 20261221-125512-0ebe at 0b4e78b2 passed, never-blank judged: burst drawn every 18.4 ms (median), least ink 0.37; every-frame drawn every 16.9 ms, least ink 0.46.
+  - The doc line for slow frames is in the component's README row (0eac080a, Markdown only, no run). Waiting for workflow run on 0b4e78b2.
+- 2026-12-21T13:22Z Run 50805254000 (0b4e78b2) failed never-blank judged: the burst was drawn every 19.2 ms (median), yet a place had no ink for six frames.
+  - The frames show why: a place's rolls were drawn about 80 ms apart although the app spaces them 120 ms, so the runner brought commits to the screen about 40 ms late; each roll had barely started when the next came.
+  - So the check is also left unjudged when a place's rolls are drawn under 100 ms apart (2ac813e6, pushed). Remote run 20261221-132221-7922 started for a judged result.
+- 2026-12-21T13:22Z Fifth run on the burst check: judged at a 19 ms frame pace it still failed, because the runner put commits on screen about 40 ms late (rolls drawn 80 ms apart for 120 ms asked). Coordinator: the check's precondition becomes 'the renderer kept the app's timing' (frames every 20 ms or less and rolls drawn at least 100 ms apart), unjudged with both numbers otherwise; no further narrowing, and the gap itself is filed as its own task (T349).
+- 2026-12-21T13:28Z Remote run 20261221-132221-7922 at 2ac813e6 passed, never-blank judged: burst drawn every 18.0 ms (median), a place's rolls 108 ms apart at the closest, least ink 0.32; every-frame every 18.8 ms, rolls 109 ms apart, least ink 0.46. Waiting for the workflow at 2ac813e6.
+- 2026-12-21T13:48Z Workflow run 50810126540 at 2ac813e6 passed (every arm64 job and the macOS compile; x86_64 not started, the branch changes nothing architecture-specific against main).
+  - animated-number.burst.never-blank printed UNJUDGED: drawn every 19.2 ms (median) but a place's rolls 78 ms apart; least ink 0.094. every-frame was judged and passed (17.3 ms, rolls 109 ms apart).
+  - Judged pass on the remote machine at the same head (20261221-132221-7922): burst 18.0 ms, rolls 108 ms apart, least ink 0.32.
+  - Trail on its curve in CI: digits at opacity 0.53, blur 1.25 (expected 1.25); CrossFade at 0.46, 0.42 (0.42). Other blur fades in step (blur-fade.in/out pass).
+  - Head 2ac813e6 reported to the coordinator for landing. Local scratch removed (the local renderer copy and patches).
+- 2026-12-21T13:49Z Landed on main as 03880564 (branch head 2ac813e6, run 50810126540 green on arm64 with the macOS compile; the judged pass of the burst check on the remote machine at the same head: least ink 0.32, frames every 18 ms, rolls 108 ms apart). Code read by the coordinator; the owner's word read in the thread ('Let's ship like this. We might tweak further later.').
+  - Ships unclipped by default, as shown to the owner; whether every blur fade trails stays the owner's to say (only the animated number and CrossFade do).

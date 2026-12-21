@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:34Z
+updated: 2026-12-21T13:09Z
 ---
 
 ## Goal
@@ -65,3 +65,23 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
   - wait turning on the pointer, and progress with its spinner.
   - Two pass on main and are kept as guards: nothing turns once the cursor is text again, and with no painter a pointer is still drawn.
 - 2026-12-21T10:34Z Paused for T329 (asked ahead of this). The compositor's side is written and its checks pass locally on pixman (23 of the step's, at 1x and 2x); two more checks added since, the edges of our frame showing their resize shape on hover, seen failing, the change for them built but not run yet. Set aside in a local commit on the branch; nothing pushed.
+- 2026-12-21T11:11Z Back on T312 while T329's runs go (T329 pushed).
+  - Compositor: two more checks, seen failing, now passing: over our frame's left edge and bottom-left corner the resize shape (before any press). Over no client's surface the cursor is ours (the frame's edge shape or the arrow), not the client's last.
+  - Kit half written: kit/apps/shell-painter/scripts/cursors.mjs makes src/cursorSet.ts from the set's SVGs (boxes, hot spots from data-hot or metadata.json, layers of path data with rotations and <use> applied; --check says whether the file agrees); src/cursorPiece.tsx draws a cursor as icons, one a layer; paint.tsx answers a cursor by name, its hot spot in points from the set. kit's pictures cannot hold an <image> yet (docs/pictures.md), so the SVG is not drawn as an image.
+  - painter.py: our arrow under the pointer at 1x and 2x (black inside, white edge, the tip at the pointer), and a cursor shown by name painted.
+  - The hardware cursor plane, what would tell (not seen yet; for the OS coordinator's PC once the image carries this): drm_info, or /sys/kernel/debug/dri/0/state as root, while the pointer stands over a still desktop: the cursor plane listed with a framebuffer at the pointer's place. Our pointer's elements are Kind::Cursor and the output is made by DrmOutputManager with the GBM device, so Smithay may already use it when the picture fits the plane (commonly 64x64: a 24-point cursor at 2x fits, a 28x40 one does not).
+- 2026-12-21T11:53Z Local, not pushed (waiting on T292 to land, then merge main):
+  - 4b65d834 checks (seen failing on main, 20).
+  - e0c02ff2 more checks: arrow off the window, frame edges' resize shapes (seen failing, 4), and fixes to checks that the always-shown cursor broke: the stand-in now clear above and left of its hot spot, as an arrow; the painter's store checks start the pointer off the output (they count pieces shown: the cursor is one now); the wait cursor read in its arc's band at uneven times (the first reading aliased with the turn on GLES, 1 of 4 runs).
+  - 48f7b072 the change, compositor and kit painter.
+  - 2c2321d1 painter.py also checks that cursorSet.ts agrees with the SVGs.
+  - Locally on 48f7b072's compositor: clippy, the full suite pixman 0 failed, GLES 0 failed but the wait reading (fixed since, cursors step 3 of 3 on GLES).
+- 2026-12-21T12:09Z Merged main (T329) into the branch: conflicts in the README, the suite's step list and painter.py, kept both sides (painter.py: T329's shadows-accepted, and our cursor painted where its cursor-refused was).
+  - Locally after the merge: clippy, 13 unit tests, full suite pixman 0 failed and GLES 0 failed.
+  - Pushed kit/t312-cursors at 0d06fadd (per the coordinator: not waiting on T292). Runs: desktop 50797329982, kit 50797330127 (with the painter's job).
+- 2026-12-21T12:43Z Runs on 0d06fadd: desktop 50797329982 success. kit 50797330127: every painter check passed (cursor-set agrees; cursor-under-pointer, shadows-accepted and cursor-painted at 1x and 2x). One failure, in behaviour-2: shape.probe.answered.closed-before-window, events [0.037 1 open] [0.038 2 open] [0.038 1 closed]. That is the kit app's own probe connection closing after its window connection opened, within a millisecond. It is in the app's process, not in what T312 changed, as far as I can tell. Re-running the failed jobs once to see whether it repeats.
+- 2026-12-21T13:07Z Re-run of the failed jobs: kit 50797330127 success (attempt 2). shape.probe.answered.closed-before-window passed with the same timings, in the other order within the same millisecond: [0.038 1 closed] [0.038 2 open]. A race in the check's own proxy log, not in T312. Branch kit/t312-cursors ready to land at 0d06fadd.
+- 2026-12-21T13:07Z Landed on main (branch head 0d06fadd; desktop run 50797329982 and kit run 50797330127 green, the second on its second attempt: the first failed one check outside this change, shape.probe.answered.closed-before-window, which races on its own event log). Code read by the coordinator.
+  - Left for later, not this stage: X11 cursors, a size setting, a canvas entry for the cursors; whether the hardware cursor plane is used is read on real hardware.
+  - Display scale (T292) will conflict in the scene's pointer drawing; whichever lands second carries the cursor into the new helper (the cursors agent does that merge).
+- 2026-12-21T13:09Z Landed on main as 3b40a7a0 (coordinator). The hardware cursor plane note stays in docs/cursors.md until someone reads drm_info on real hardware. Next: the merge of our cursor into T292's scene helper when T292 comes to land.

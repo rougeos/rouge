@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:06Z
+updated: 2026-12-21T13:44Z
 ---
 
 ## Goal
@@ -130,3 +130,34 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T11:04Z 6a0b0542's desktop run 50783119067 passed (build, unit tests, clippy, the whole headless check on both renderers, the stuck step's popup grab included).
 - 2026-12-21T11:06Z Head 6a0b0542, desktop run 50783119067 green (the GLES stuck check included); it merges onto main without conflict. Before it lands: the change adds client-reachable code (buffer and cursor scales, viewports, a raw allocation behind the shrink picture), so by the rule for anything a local process can reach, its source diff (2,182 lines, the project's name and ids removed, started from an empty folder outside the repository) is with both outside reviewers since 11:06Z. The wait has an end (50 minutes). Findings are fixed test-first; if none block, it lands as it is.
 - 2026-12-21T11:06Z The coordinator read run 50783119067 (green) and sent the source diff to both outside reviewers (up to 50 minutes). No push meanwhile; waiting for their findings.
+- 2026-12-21T11:19Z Outside review of 6a0b0542 done (both answers kept under build/t292/review/; the scratch folder is emptied).
+  - One reviewer gave six faults of function and declined the hostile-client reading (not worked around); the other did that reading and the unsafe code.
+  - The unsafe allocation and the pixman image hold on every path both could see; what remains is Smithay's own contract not to keep the texture.
+  - Ruled for this round, test-first, one push: four robustness items (an i32 overflow and a clamp that can panic in the bar's span; cursor surface trees walked without a limit; the shrink sizes bound their own inputs; a legal scale that makes the logical output enormous) and five faults of function (one calculation for the shrink picture's size; a popup grab ended at a scale change; popups told the new scale; a maximized window not marked as resized by hand; a pending fitted size not overwritten).
+  - Left for a follow-up task after landing: one-pixel seams between neighbours in the exact way at fractional scales, and two lesser sampling points.
+  - One finding was false (the protocols are registered).
+- 2026-12-21T11:19Z Outside review of 6a0b0542 back. The coordinator's rulings for this round: A1 to A4 (what a client can do: the bar piece's span, a cap on cursor and drag icon trees, shrink_sizes bounding its own inputs, a bound on the logical size) and B1 to B5 (one calculation for the shrink picture's size, popup grabs at a scale change, popups in each_surface, untouched and modes, place_again and a pending fit). Each with its check first. C1 and C2 are a follow-up task.
+- 2026-12-21T11:38Z Checks for this round written and committed locally (40895245), fixes written. The remote machine's two slots are busy: my runs queue there since 11:29 UTC (waiting on other work, not mine). The coordinator asked for one push at the end, so the CI workflow is not used to see the checks fail; I wait for a slot.
+- 2026-12-21T11:50Z This round's checks at the checks-only state (40895245), on the remote machine, both renderers:
+  - fail as they should: A1 (the unit test panics), A2 (the client's cursor drawn: a 101-surface tree), A4 (0.25 on a 4K screen taken, 15360x8640 points), B1 (2688x1512 at 1.4, limit 3840: admitted, then 'failed when drawing'), B2 (both grabs still held after the change of scale, the keyboard on the popup), B4 (untouched true, then false after a maximize across a change of scale).
+  - B3 passes before any change: not a fault at our pin. Smithay's with_surfaces of a window and of a layer surface walks their popups (desktop/wayland/window.rs and layer.rs). The check is kept as a guard; no change to each_surface for it.
+  - B5's first form did not hold the fit pending: the fit clears when its configure is acknowledged, and the probe acknowledges at once. Rewritten with the probe holding its acknowledgements, as the first-place check does; being run before the fix now.
+  - Fixes committed (e0d4b348, 41aa8fd4), not pushed.
+- 2026-12-21T12:11Z Fixed head 41aa8fd4 on the remote machine: build, 21 unit tests, clippy -D warnings clean, the whole check 1076 passes; every p3 check passes but B5.
+  - B5: the decoration request makes first_fit count the bar again (856 high), while the configure the client acknowledges carries the fit first sent (884); the size recorded was not the one the client takes.
+  - Fix (6c0136b5): a window placed again while its fit is pending keeps the fit pending (WinData.fit) as its placed size. Running everything again on it now.
+- 2026-12-21T12:49Z Fixed head 6c0136b5 (a checked upload: the patch's sha256 compared on the remote machine before it is applied), both renderers:
+  - every p3 check passes, B5 included; the whole check 1079 passes, no failure; 21 unit tests; clippy -D warnings clean; stuck, popup_grabs and first_place twice more, all green.
+  - An earlier run had applied a stale patch: two runs uploading at once shared one file. The runner now uploads each run to its own file and checks the sum; the earlier runs printed their applied commit and stand.
+  - main had moved (T329's shadows, f2016807): merged as 261a8bde. Two conflicts, both test requests added side by side (control.rs; the list of steps). TestShadow now asks at draw_scale, the scale the frame asks its shadow at in either way. Running the whole check on the merge now.
+- 2026-12-21T13:06Z The merge 261a8bde on the remote machine, both renderers: the whole check 1091 passes (28 of them main's shadow checks), no failure; 21 unit tests; clippy clean.
+  - Pushed kit/t292-scale at 261a8bde, this round's one push; desktop run 50806966383 started.
+- 2026-12-21T13:19Z T312 (cursors, 3b40a7a0) landed on main just after the push. Merged as faa14c16; done myself, as it was a few lines.
+  - git put main's cursor hunk into this branch's cursor helper on its own. cursor_prepare asks at draw_scale, the scale the helper draws at in both ways, so it needed no change.
+  - Two conflicts: the probe's imports and the list of steps, both sides kept.
+  - Running the whole check on it (cursors included) on the remote machine; it will be pushed when green.
+- 2026-12-21T13:25Z desktop run 50806966383 on 261a8bde: green (build, unit tests, clippy, the headless check on both renderers), 18 minutes.
+- 2026-12-21T13:37Z The cursor merge faa14c16 on the remote machine: 1146 passes, 22 unit tests, clippy clean, and one check that failed on both renderers, stage 1's pointer at 2.
+  - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
+  - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
+- 2026-12-21T13:44Z a939ea4d on the remote machine: the scale, cursor, way and review steps green on both renderers (239 checks), the pointer at 2 included. Pushed kit/t292-scale at a939ea4d (merges main c8c89a75 with T312's cursors); desktop run 50814006237.

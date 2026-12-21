@@ -269,6 +269,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if p.secure {
                 e = e.secure()
             }
+            // Spelling: only when asked, and never in a secure field (the core's rule, T317).
+            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
+            if p.effective_spelling() != kit_core::props::Spelling::Off {
+                e = e.spellcheck(true)
+            }
             if !p.multiline {
                 e = e.single_line()
             } else if p.return_submits {
@@ -648,6 +653,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if let Some(f) = kit_core::scroll_fade::ScrollFade::of(&st) {
             e = crate::scroll_fade::apply(e, &f)
         }
+    } else if let Some(f) = kit_core::edge_fade::EdgeFade::of(&st) {
+        // Any other element's content fades toward the edges it asks (edge-fade-*): a soft clip
+        // of what it contains (a text's glyphs, a box's children).
+        e = crate::edge_fade::apply(e, &f)
     }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.

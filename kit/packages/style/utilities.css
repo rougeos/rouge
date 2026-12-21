@@ -114,6 +114,32 @@
 @utility scroll-fade-inset-s-* { --ui-fade: on; --ui-fade-inset-s: calc(var(--spacing) * --value(number)); --ui-fade-inset-s: --value([length]); }
 @utility scroll-fade-inset-e-* { --ui-fade: on; --ui-fade-inset-e: calc(var(--spacing) * --value(number)); --ui-fade-inset-e: --value([length]); }
 
+/* The edge fade of any element (ours; packages/style/README.md, "Edge fade"; T315): what it
+   contains fades to transparent toward a side, as a soft clip. edge-fade-N fades all four sides;
+   edge-fade-s-N, -e-, -t-, -b- one side (start, end, top, bottom: the start and end mirror in
+   right-to-left); edge-fade-inset-<side>-N ends that side's clip and fade N before the edge,
+   clear between; edge-fade-band-<side>-<from>-N limits that side's fade and inset to a band N
+   long of the other axis, measured from its t(op) or b(ottom) for the s and e sides, from its
+   s(tart) or e(nd) for the t and b sides. Spacing values or [24px]. edge-fade-none turns it off. */
+@utility edge-fade-none { --ui-edge-fade: none; }
+@utility edge-fade-* { --ui-edge-fade: on; --ui-edge-fade-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-s: --value([length]); --ui-edge-fade-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-e: --value([length]); --ui-edge-fade-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-t: --value([length]); --ui-edge-fade-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-b: --value([length]); }
+@utility edge-fade-s-* { --ui-edge-fade: on; --ui-edge-fade-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-s: --value([length]); }
+@utility edge-fade-e-* { --ui-edge-fade: on; --ui-edge-fade-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-e: --value([length]); }
+@utility edge-fade-t-* { --ui-edge-fade: on; --ui-edge-fade-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-t: --value([length]); }
+@utility edge-fade-b-* { --ui-edge-fade: on; --ui-edge-fade-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-b: --value([length]); }
+@utility edge-fade-inset-s-* { --ui-edge-fade: on; --ui-edge-fade-inset-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-s: --value([length]); }
+@utility edge-fade-inset-e-* { --ui-edge-fade: on; --ui-edge-fade-inset-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-e: --value([length]); }
+@utility edge-fade-inset-t-* { --ui-edge-fade: on; --ui-edge-fade-inset-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-t: --value([length]); }
+@utility edge-fade-inset-b-* { --ui-edge-fade: on; --ui-edge-fade-inset-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-b: --value([length]); }
+@utility edge-fade-band-s-t-* { --ui-edge-fade: on; --ui-edge-fade-band-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-s: --value([length]); --ui-edge-fade-band-from-s: t; }
+@utility edge-fade-band-s-b-* { --ui-edge-fade: on; --ui-edge-fade-band-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-s: --value([length]); --ui-edge-fade-band-from-s: b; }
+@utility edge-fade-band-e-t-* { --ui-edge-fade: on; --ui-edge-fade-band-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-e: --value([length]); --ui-edge-fade-band-from-e: t; }
+@utility edge-fade-band-e-b-* { --ui-edge-fade: on; --ui-edge-fade-band-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-e: --value([length]); --ui-edge-fade-band-from-e: b; }
+@utility edge-fade-band-t-s-* { --ui-edge-fade: on; --ui-edge-fade-band-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-t: --value([length]); --ui-edge-fade-band-from-t: s; }
+@utility edge-fade-band-t-e-* { --ui-edge-fade: on; --ui-edge-fade-band-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-t: --value([length]); --ui-edge-fade-band-from-t: e; }
+@utility edge-fade-band-b-s-* { --ui-edge-fade: on; --ui-edge-fade-band-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-b: --value([length]); --ui-edge-fade-band-from-b: s; }
+@utility edge-fade-band-b-e-* { --ui-edge-fade: on; --ui-edge-fade-band-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-b: --value([length]); --ui-edge-fade-band-from-b: e; }
+
 /* A text cut to one line that fades out over its last stretch where it is cut, in place of an
    ellipsis (packages/style/README.md, "Fade truncation"); a text that fits does not fade. The fade
    is at the end of the text's own direction: the left of a Hebrew or Arabic line.

@@ -514,6 +514,15 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     e
 }
 
+/// The length of `truncate: "fade"`'s fade in ems of the text's size, as the renderer takes it:
+/// `truncate_fade` points, or 1.5 ems.
+fn fade_em(s: &Style, inh: &Inherited) -> f32 {
+    match s.truncate_fade {
+        Some(pt) => pt.max(0.0) / inh.text_style().size.max(1.0),
+        None => 1.5,
+    }
+}
+
 /// Text properties that do not inherit, and the inherited colour and alignment.
 pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
@@ -531,13 +540,7 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         // One line, clipped across and faded at its end only when it is cut: the end of the
         // text's own direction, so a Hebrew or Arabic title fades at its left. The length is
         // given in points and the renderer takes it in ems of the text's size.
-        Some(Truncate::Fade) => {
-            let size = inh.text_style().size.max(1.0);
-            e = match s.truncate_fade {
-                Some(pt) => e.truncate_fade_width(pt.max(0.0) / size),
-                None => e.truncate_fade(),
-            }
-        }
+        Some(Truncate::Fade) => e = e.truncate_fade_width(fade_em(s, inh)),
         Some(Truncate::Off) | None => {}
     }
     // OpenType features, in one call (a second would replace the first).
@@ -555,7 +558,12 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         e = e.wrap()
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
-        e = e.wrap().max_lines(n)
+        // A clamp with the fade: the last line it keeps fades out at its end when lines were
+        // cut, in place of the ellipsis.
+        e = match s.truncate {
+            Some(Truncate::Fade) => e.wrap().max_lines_fade_width(n, fade_em(s, inh)),
+            _ => e.wrap().max_lines(n),
+        }
     }
     if s.select == Some(true) {
         e = e.selectable(true)

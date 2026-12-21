@@ -95,7 +95,7 @@ const ScaleRows: FC = () => {
               <Button size={size} isDefault testID={id("default")}>Default</Button>
               <Button size={size} icon={icons.share} testID={id("icon-label")}>Share</Button>
               <IconButton size={size} icon={icons.settings} label="Settings" testID={id("icon")} />
-              <Field><TextInput size={size} label={`Search, ${size}`} placeholder="Search" leading={icons.search} testID={id("field")} /></Field>
+              <Field><TextInput size={size} label={`Search, ${size}`} placeholder="Search" spelling="off" leading={icons.search} testID={id("field")} /></Field>
               <SegmentedControl size={size} label={`View, ${size}`} defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }]} testID={id("segments")} />
               <Checkbox size={size} isInitiallyChecked testID={id("checkbox")}>Check</Checkbox>
               <Select size={size} label={`Size, ${size}`} options={SIZES} defaultValue="medium" width={112} testID={id("select")} />

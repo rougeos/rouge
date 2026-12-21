@@ -397,6 +397,12 @@ export const PROPS = {
     return r(a === "x" ? { bounce_x: true } : a === "y" ? { bounce_y: true } : { bounce_x: true, bounce_y: true });
   },
   "--ui-bar-corners": (v) => r({ bar_corners: v.trim() !== "none" }),
+  // The edge fade of any element (utilities.css, edge-fade-*).
+  "--ui-edge-fade": (v) => r({ edge_fade: v.trim() !== "none" }),
+  "--ui-edge-fade-s": spacing("edge_fade_s"), "--ui-edge-fade-e": spacing("edge_fade_e"), "--ui-edge-fade-t": spacing("edge_fade_t"), "--ui-edge-fade-b": spacing("edge_fade_b"),
+  "--ui-edge-fade-inset-s": spacing("edge_fade_inset_s"), "--ui-edge-fade-inset-e": spacing("edge_fade_inset_e"), "--ui-edge-fade-inset-t": spacing("edge_fade_inset_t"), "--ui-edge-fade-inset-b": spacing("edge_fade_inset_b"),
+  "--ui-edge-fade-band-s": spacing("edge_fade_band_s"), "--ui-edge-fade-band-e": spacing("edge_fade_band_e"), "--ui-edge-fade-band-t": spacing("edge_fade_band_t"), "--ui-edge-fade-band-b": spacing("edge_fade_band_b"),
+  "--ui-edge-fade-band-from-s": (v) => r({ edge_fade_band_from_s: v.trim() }), "--ui-edge-fade-band-from-e": (v) => r({ edge_fade_band_from_e: v.trim() }), "--ui-edge-fade-band-from-t": (v) => r({ edge_fade_band_from_t: v.trim() }), "--ui-edge-fade-band-from-b": (v) => r({ edge_fade_band_from_b: v.trim() }),
   // A text cut to one line that fades at its end (utilities.css, truncate-fade).
   "--ui-truncate": (v) => (v.trim() === "fade" ? r({ truncate: "fade" }) : no(`truncate ${v.trim()}`)),
   "--ui-truncate-fade": spacing("truncate_fade"),

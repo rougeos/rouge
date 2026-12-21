@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T10:55Z
+updated: 2026-12-21T12:26Z
 ---
 
 ## Goal
@@ -52,3 +52,6 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - Preparing local rougeos/linux-apple commits first for os-coordinator pre-push reading before creating/pushing the GitHub fork.
 - 2026-12-21T10:55Z OS coordinator: reading 1 of the kernel commits before their first push (39 commits, by a reader that did not write them, every commit's message and diff): not ready. 12 things to fix before any push, held in a local untracked file: comments and test labels that carry notes in six commits, an internal decision number, a stage name, a debug print, a title that does not match its diff, hardware identifiers readable by every program in sysfs, and a base commit that squashes the stable tree's work under one author. No binary file, no Apple copyright notice, no personal detail, no agent attribution; all added files carry a licence line. Nothing is created or pushed; the fixed range comes back for a second reading
 - 2026-12-21T10:55Z reading 1: 12 must-fix, list held locally
+- 2026-12-21T12:18Z reading 2 requested after fixing all 12 reading-1 items, converting v7.3.9 to a real 2-parent git merge, compile-checking all touched drivers/KUnit targets, and adding the 1-line asahi DRM driver name commit for stock Mesa compatibility
+- 2026-12-21T12:24Z reading 2: 2 minor fixes (R1, R3), list held locally
+- 2026-12-21T12:26Z OS coordinator: the kernel range is cleared for its first push at f1f019ce (41 commits on the merge of v7.3.9, all signed). Two readings by a reader that wrote none of it, then my own read of the last two changed commits; the findings stay in a local untracked file. The fork is created by the Mac coordinator under the owner's answer on T326 (D195), two refs pushed by name

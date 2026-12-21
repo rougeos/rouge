@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T10:40Z
+updated: 2026-12-21T12:54Z
 ---
 
 ## Goal
@@ -23,11 +23,11 @@ D155 already says a system update that needs more than the reserve gets it when 
 
 ## Done when
 
-- [ ] Before an update is staged, the room it needs is asked of the account service, which takes it back from open folders (D155), and the update goes on;
+- [x] Before an update is staged, the room it needs is asked of the account service, which takes it back from open folders (D155), and the update goes on;
   - a test: a 16 GiB disk with a person signed in updates
 - [ ] The reserve has a floor that follows what an update of the running image needs, so that a small update needs no taking back; the rule and its numbers are in spec 31
 - [ ] What bootc requires against what it fetches is written down with the measurement, and whether asking only for what it will fetch is something to raise upstream is put to the owner (we do not file it ourselves)
-- [ ] The update test's disk goes back to a size chosen for a reason, and each update case's free space before the update is in its evidence
+- [x] The update test's disk goes back to a size chosen for a reason, and each update case's free space before the update is in its evidence
 
 ## Log
 
@@ -81,3 +81,65 @@ D155 already says a system update that needs more than the reserve gets it when 
   - dev's free space during: 4.74 then 4.46 GB, against 5.18 GB before; after: 4.70 GB.
 - 2026-12-21T10:29Z Pushed base/update-room at 7ef9b5a4: rouge-update (os/files/update, element rouge/update.bst in the product), the room request (os/accounts), the update test's disk at 16 GiB with R1 to R3 in part MS (--room ours,kernel,kernel), I2 and lab/update.sh through rouge-update, the install guide's section 7. Waiting for its base run (ends by 65 minutes, then one question to the coordinator).
 - 2026-12-21T10:40Z Run 50780653104 failed in 7 min: the product image's account service (built without the test hook) did not compile (Duration imported only with the test hook in own.rs). Fixed in 0b35dc61, checked by building the service three ways on the build machine (product, test hook, homed). Run 50782347336 started; waited for with an end of 65 minutes.
+- 2026-12-21T11:06Z Run 50782347336: both images built; lint (x86_64) failed on one thing: the service check's list of names the base uses did not cover rouge-update.service and .timer. Fixed in a local commit (os/files/services/users: reserved rouge-update); not pushed until the run's tests end, so as not to cancel them.
+- 2026-12-21T11:30Z Run 50782347336 (0b35dc61), 50.7 min: everything passed but the two lints (the reserved name, fixed) and R3; on the 16 GiB disk:
+  - R1 pass: dev signed in, 2,004,983,808 B free; bootc switch alone refused ('available: 2.0 GB required: 2.0 GB'); rouge-update --to ours asked 2,280,373,265 B, took 328 MiB back from dev's folder (8084 to 7756 MiB), staged the layout's digest in 3 s, which ran after the restart; 15 s after, nothing held and the folder grown again.
+  - R2 pass: dev's files leave 810 MB free in the folder; rouge-update exits 3 with 'There is not enough free space on this computer for the update. It needs 2.3 GB free. With the files of the person signed in (7.7 GB), only 2.0 GB can be made free. Delete files ...'; nothing staged or held, folder unchanged, 38,914 B received.
+  - F-hang and F-noroot pass with lab/update.sh going through rouge-update (dev signed in, 2.00 GB free before each, 328 MiB taken back).
+  - S, M and I pass on the 16 GiB disk (I2 through rouge-update).
+  - R3 fail: no cut made, because the take-back did not move any data (the folder's data lay below the new end), so it lasted milliseconds and the watch did not see it. Now the data is written at the top of the folder (a file allocated below it, then deleted), as in the Mac measurement. Pushed with the lint fix: 7c26a995.
+- 2026-12-21T12:17Z Run 50791044970 (7c26a995) green, 44.8 min, every job. On the 16 GiB disk with dev signed in:
+  - R1, R2, F-hang, F-noroot, I2 pass as in the run before.
+  - R3 pass: dev's folder held 1 GiB at its top; the power was cut 0.3 s after the take-back's resize was seen; after the restart dev was signed in, the folder at its old size (8,478,785,536 B: the shrink was not committed), the data read back identical, scrub found no errors, rule_gap 0, nothing held, nothing staged; rouge-update then took 337 MiB back (8086 to 7749 MiB) and staged the layout's digest.
+  - Each update case's free space on the root before the update is in its evidence (2.00 to 2.08 GB on this disk).
+  - Docs commit cc48faa5 ([skip ci]: the R tests and I2 in install.md) pushed after the run.
+- 2026-12-21T12:18Z checked: Before an update is staged, the room it needs is asked of the account service, which takes it back from open folders (D155), and the update goes on;
+- 2026-12-21T12:18Z checked: The update test's disk goes back to a size chosen for a reason, and each update case's free space before the update is in its evidence
+- 2026-12-21T12:18Z Proposed to the coordinator (second Done-when item, not built): the reserve's floor.
+  - Rule: reserve = max(min(4 GiB, P/8), min(N, P/4)), where P is the partition and N is the need rouge-update last computed for an image it staged (its layers plus 256 MiB), kept by rouge-update in one root-owned file.
+  - 16 GiB disk: the reserve goes from 2.01 GB to 2.28 GB (N for today's x86_64 TEST image). The folder gives up 0.27 GB for good, and an update of the same size needs no take-back.
+  - 24 GiB disk (rouge-install's minimum, partition 23 GiB): P/8 is 3.09 GB, above N (2.28 GB x86_64 TEST, 2.41 GB arm64 dev), so nothing changes.
+  - 32 GiB and up: the 4 GiB cap (4.29 GB) holds until the compressed image passes about 4.0 GB; from then the floor follows the image.
+  - It needs the one small piece of state the room request avoided; the other choice is no floor, relying on the take-back, which was measured at 3 s and 330 MiB moved on this disk.
+  - Done-when items 1 and 4 checked: R1 and every update case's free space before the update, run 50791044970.
+- 2026-12-21T12:22Z Coordinator: the agent's report and run 50791044970 (7c26a995, green, 44.8 min) taken in; the service's diff and rouge-update read line by line.
+  - Sound as far as I read: one thread per connection, so a held request blocks nothing else; the hold is in memory only and dropped with the connection; root is read from the socket; every plan that gives folders space uses the held floor.
+  - My points for the fix round, with the outside readings': (1) a folder that is busy for a moment counts as giving nothing, and the person is then told to delete files: that must be 'busy, try again', retried by rouge-update; (2) bootc's check is the compressed sum, but a full image change writes about twice that: what a person sees when the partition runs out during the fetch is bootc's raw error, which goes to T265 with the other failures of the updater; (3) --to IMAGE reaches bootc without a '--'.
+  - Both outside readings started (the service's diff, space.rs whole, serve_one, rouge-update), from an empty folder outside the repository, the project's name replaced; their first lines read: no instructions file loaded, the scratch folder as working folder.
+  - The reserve's floor (item 2): my ruling is no floor. The take-back took 3 s and moved 330 MiB, a floor would cost a file that the update command writes and one more rule in the reserve, and it helps only disks under 24 GiB. Item 2 is closed as not needed in that form; spec 31 says so
+- 2026-12-21T12:30Z Coordinator: both outside readings are in (round 1), and my rulings are written for the agent.
+  - Both confirm that a shrink cannot take a folder below its data, that a killed caller releases its hold at once, that the caller check is right, and that machines that never update see no change.
+  - The faults that matter: rouge-update asks for room before it knows there is an update (on an up-to-date machine every check shrinks and regrows the folder, and a full folder is told 'not enough space for the update' with no update); a full folder is refused sign-in while a hold lasts; the loop restores the held floor as bootc writes and moves a person's data again and again; with two people the take-back equalises and shrinks one far more than needed; busy is reported as 'delete files'.
+  - The design is made smaller to answer several at once: a hold makes the room once and then only stops folders growing; account operations come before an update.
+  - Fifteen fixes, each with its check first; five points left out with the reason. The second reader's harness cut most of rouge-update out of its prompt, so that file was read in full by the first reader and by me only.
+  - One loss, mine to prevent: another agent of mine emptied the session's shared scratch folder at the end of its work, which removed the second reader's output; its findings were already read and are carried in the rulings
+- 2026-12-21T12:32Z Fix round 1 started (the coordinator's rulings: the smaller design, F1 to F15; no floor on the reserve).
+  - origin/main merged into the branch (1668d84e): base.yml keeps main's paths and concurrency lines with this branch's name; updates.py keeps main's power-cut part P beside R.
+  - Way of working: each F gets its check first, seen to fail on the branch as it is, then the fix; the check for each F is named in this log.
+- 2026-12-21T12:36Z F1, seen failing on the branch as it is (VM on the Mac, 16 GiB disk, dev signed in, the branch's service and command put over the image's):
+  - rouge-update --to the very image the machine runs (ghcr.io/rougeos/rouge-dev:304bb097...-aarch64): it asked for 2,405,758,683 B, took dev's folder from 7106 to 6692 MiB, then bootc said 'Image specification is unchanged.', exit 0.
+  - So every check on an up-to-date machine shrinks a signed-in person's folder.
+  - Also read there: skopeo inspect's Digest is the index's digest for a multi-architecture tag (rouge-dev:latest: 179e581e... against the arm64 entry 04b32110...); for a single-manifest tag it is the manifest's own (ee57dd51..., what bootc status shows booted). So the fix reads the raw manifest and picks this machine's entry.
+  - bootc switch accepts -- before IMAGE ('bootc switch -- -x' fails on the reference, not on the arguments): F13 passes --.
+  - F8, measured (same VM, before any change): dev's folder with 2 GiB of random data written at its top (a file allocated below it, then deleted), a room request for the partition's free space plus 2 GiB: answered in 2.37 s, the folder 7118 to 5006 MiB in one shrink of 2.36 s.
+  - Earlier on this VM: 1.5 GiB in 0.73 to 2.48 s.
+  - So the room request gets one deadline of 25 s for its whole take-back (each shrink gets what is left of it), 5 s under the 30 s a sign-in waits for the space lock: a sign-in during a take-back waits and goes on; a take-back that reaches the deadline answers Busy, keeping what it took, and rouge-update asks again.
+- 2026-12-21T12:39Z F3, seen failing on the branch as it is (same VM): a second account r4, its folder filled to 2 MB free and signed out (the sign-out could not shrink it: the folder stays at 2548 MiB with 2 MB free).
+  - Then a room request for everything the open folders could give (less 192 MiB) held open, and r4 signed in during the hold.
+  - r4 signed in after 1.5 s with 204 MB free (level urgent), less than min_free (256 MiB), and could not grow while the hold lasted: the growth it needed was counted against the floor (F3 b). dev's folder was shrunk once more for it (3112 to 2984 MiB).
+  - r4 could delete a file; after the release both folders grew (1.30 GB free each).
+  - (a), a refusal NoDiskSpace, needs a folder under 32 MiB free after the take-back; with no slack left in the hold it is the same code path.
+- 2026-12-21T12:52Z F1 to F15: the checks written first and seen to fail on the branch as it is, then the fixes (local, not pushed).
+  - Rust unit checks, one per finding (space.rs and own.rs): f2_while_held_the_loop_does_not_chase_the_updates_writes, f3_a_sign_in_during_a_hold_gets_what_it_needs, f4_a_plan_reads_the_holds_once, f5_the_take_back_only_shrinks_and_only_what_is_needed, f6_rounding_does_not_refuse_room_that_exists, f7_busy_and_failed_are_not_a_shortage, f9_a_shrink_keeps_the_headroom_of_what_was_written_since, f10_the_headroom_is_out_of_warning, f11_free_exactly_at_the_need_is_taken_back_a_little_more, f15_a_hold_ends_at_its_ceiling_whatever_its_connection (space), f15_a_caller_that_sends_while_holding_is_released_at_once (own).
+  - Against the branch's behaviour (the new functions given the old bodies): 10 of 11 failed; f4 passed, as expected: the fault was two reads of the holds inside one function, which no check can catch without a pause point between them, not worth building; the fix removes the second read (one Floor per plan).
+  - After the fixes: 21 of 21 (cargo test on the build machine, space and own), and the service builds three ways (product, test hook, homed).
+  - rouge-update self-test: 42 new checks (F1, F7, F12, F13, F14), all failing against the branch's command (missing functions, the old answer format, a fake account service on a socket in a temporary folder); after the fixes 0 failed.
+  - F8 has no unit check: its check is the measurement logged above and the deadline.
+  - F1, F2 and F3 seen passing in the VM with the fixed service and command:
+  - F1: rouge-update --to the image the machine runs: 'This computer already runs this version (sha256:ee57dd51...)', exit 0, no room request in the service's log, dev's folder unchanged (4783603712 B before and after). After staging, the same command says it is already staged, exit 0, no request.
+  - The index case: rouge-update --to ghcr.io/rougeos/rouge-dev:latest (an index) resolved this machine's entry, sha256:04b32110..., and bootc staged exactly that digest: bootc records the platform manifest's digest, which is what F1 compares.
+  - F2: during that update the folder was taken back once (7130 to 6640 MiB, 0.02 s), then grew by 115 MiB that the take-back had made above the floor, and was not shrunk again while bootc wrote (before the fix: 271 MiB more taken during the fetch); 4 s after the release it was back at 7126 MiB.
+  - F3: r4's folder full (6.7 MB free), a hold in place, dev's folder already under its headroom: r4 signed in, the space it needed taken from dev down to min_free ('dev: 2651 -> 2544 MiB (for what r4's folder needs)'), 147 MB free, and r4 deleted a file.
+  - F3, what it does not reach: r4 got 147 MB, not min_free (256 MiB), because a sign-in reads its folder's free space from the superblock, which said more than statfs did. That estimate is the first reader's finding 3, older than this change, left to its own task by the rulings.
+  - F13: rouge-update --to '' is a usage error (exit 2).
+- 2026-12-21T12:54Z Round 1 pushed: 513b5698 (the fixes, R1 checking F1 and F2, a new R4 for F3, install.md), then origin/main merged (ab497115, naming [updates] [accounts] [lint]: a selective run). Run 50805086923; waited for with an end of 65 minutes.

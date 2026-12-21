@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
+updated: 2026-12-21T13:33Z
 ---
 
 ## Goal
@@ -163,3 +163,46 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T10:35Z G7's new check written (local commit, not pushed): a Messages window asking 980x1400 on the 1280x800 screen must be listed within 60 s shorter than 1400, its top at 0 or below it and its bottom at or above the strip's top line, read from G7-play.png; picture G7-fitted.
   - The strip's top read by the same scan on the saved G7-play.png and G7-opened.png: row 767 of 800 (strip 38,38,38, its line 60,60,60).
   - On G7-opened.png Messages reaches row 800, so at 54089050 this check fails; it is meant for the compositor at main's head.
+- 2026-12-21T11:14Z Base run 50780190681 green (46.9 min; G7 seven of seven). The pin push is held for the shadow fix (T329, pushed, runs in progress): the first image the owner meets should have window shadows. By-hand VM checks on the green image go ahead meanwhile.
+- 2026-12-21T11:15Z Run 50780190681 (base/kit-play at cfa11d38): green, every job, accounts O included, 46.9 min. G7 passed its seven checks.
+  - Image jobs with the play set and the painter cached: x86_64 21.4 min, aarch64 19.9. The cold run (50766574972) was 50.6 and 32.4, of which node-host at the new pin 18m08s and 13m16s; launcher, play and painter 4 to 8 s each.
+  - TEST image against main's run 50771433539: +1.85 MB x86_64, +1.94 MB aarch64 (uncompressed tar). Product images the same size to the byte.
+  - The report os-coordinator asked for (#430) is sent: the opener's launch line, the failing-unit case, absence by name and by file, the costs, the pictures.
+  - The pin push is held for T329's shadow fix, by the kit coordinator's ruling.
+- 2026-12-21T11:29Z For T330 (the dark strip), asked by the painter agent, read in a session with ours on the play image (run 50780190681, VM):
+  - The image has xdg-desktop-portal 1.22.1 and no backend at all: no /usr/share/xdg-desktop-portal, no portals.conf, no impl.
+  - So the portal exports no org.freedesktop.portal.Settings: ReadOne of org.freedesktop.appearance color-scheme fails at once with 'No such interface'. Outside a session the portal does not start (it wants graphical-session.target) and the call times out after 25 s.
+  - The portal is started by D-Bus activation, asked for by a kit-react process of the shell, about 0.19 s after the strip's process started.
+  - A shell surface draws dark without an answer; a window falls back to light. Sent to the painter agent.
+- 2026-12-21T11:31Z By hand in the VM, on the image of run 50780190681 (compositor at 54089050, so the first click and the fit of a too-tall window wait for the pin push):
+  - Tasks opened as the coming list line opens it (--size 1100x720 --title-bar hidden): its own toolbar with the three controls, no second bar, radius 18, the drag region and controls declared. At this pin its bottom (row 775) is under the strip's top (767), which the compositor at main's head fits.
+  - Tasks' zoom control: maximized to the usable area, 0,0 1280x767, above the strip, no radius. The first press on an inactive window only activated it, as at this pin.
+  - Full screen: no app of ours can ask for it on Linux (the framework has no request for it), and zenity's dialog does not. A GTK 3 window from Python that asks for it: fullscreen at 0,0 1280x800 over the strip. The way out is a pointer press with Control and the logo key held (the keys alone do nothing): it came out at once to normal, 600x400 under the pointer, framed by the painter, flagged as taken out. Its close control then closed it.
+  - The control socket: none left after rouge-session stop (wayland-1, its .control and .lock all gone); after a kill of ours the restarted compositor makes wayland-1 again and the stop after leaves nothing.
+  - Pictures kept locally: Tasks without its bar, the GTK window in full screen and after the way out, Tasks zoomed.
+- 2026-12-21T11:54Z The pin is named to the image agent: main's f2016807, which holds the window shadows (T329) and the scroll edge fix's renderer pin; display scale (T292) is not waited for. One push, then the base run.
+- 2026-12-21T11:57Z The last push of base/kit-play (head 2bf98aec, run 50795208818), with the OS coordinator told its files first:
+  - 42516b57: Tasks opens without its title bar (--size 1100x720 --title-bar hidden).
+  - d35b0b2c: G7 checks that a window asking 980x1400 is fitted above the strip.
+  - 2bf98aec: the compositor, node-host, launcher, play and painter pinned to main's f2016807, the commit the kit coordinator named (the window behaviours, the first click, shadows; the renderer at d4eb1a3f). node-host's cargo-vendor digest moved with kit's Cargo.lock (tracked on main 91b4b01a, whose Cargo inputs are the same; a source fetch at the pinned refs passed). G7 also checks a shadow under the active window and no 'could not paint' line.
+  - Local checks before the push: integrity.py parses; the workflow is unchanged (lint block 20,060 characters).
+  - Waiter bounded at 90 minutes (the cold run took 77).
+- 2026-12-21T13:07Z Second image push prepared on base/kit-play, local only (two commits, not pushed):
+  - the five elements pinned to main 3fe20749; the node-host vendor digest recomputed (kit's Cargo inputs moved with the renderer at b928a1ff); a local source fetch of all five passes; desktop/compositor is the same as at f2016807.
+  - G7 adds: the strip light beside light windows (its colour against Tasks' sidebar), and a misspelled word typed in Messages' field marked in its inspect tree, with en_US.
+  - On today's image the strip reads 38,38,38 against the sidebar's 236,236,236, so the first check fails there as it should.
+  - It waits for run 50795208818 to end and for the kit coordinator's word that main's kit run on 3fe20749 is read.
+- 2026-12-21T13:10Z Second push's target moved to main 3b40a7a0 (kit coordinator, adds the cursor set, T312); the local pin commit now names it; vendored inputs unchanged from 3fe20749; a local source fetch of the five passes.
+  - The cursor line for G7 waits on one fact read on the first image: whether a QEMU screen dump shows the pointer at all (virtio-gpu may put it on its own cursor plane). The check is written from that.
+- 2026-12-21T13:13Z G7 cursor line written (local commit, not pushed), as the kit coordinator asked for the 3b40a7a0 push:
+  - G7's VM gains a USB tablet and keyboard so QMP input reaches the session (the spelling check types through it too).
+  - Two screen dumps per spot, the pointer there and then far away; the changed pixels around the spot give the cursor's box from its hot spot: the arrow over empty desktop, a resize shape 4 points outside a framed window's edge at a spot no other window covers; and no 'could not paint' line.
+  - A dump of the earlier image shows the pointer in the picture (seen in a by-hand picture), so dumps can read it.
+- 2026-12-21T13:25Z Run 50795208818: its x86_64 graphics job sat 38 minutes in an artifact download; the kit coordinator cancelled it and reran that job (attempt 2, the other 20 jobs kept as passed). Waiting on attempt 2, bounded at 40 minutes (the job took 13 minutes in the branch's previous run).
+- 2026-12-21T13:32Z Run 50795208818 attempt 2: every job green but integrity graphics, where G2 to G7 pass (G7 with all its checks) and G1 fails in one part, together:
+  - with anvil's four test clients at once, the shm client's colour covers 402 pixels against a floor of 2464; the shm window was covered by the others.
+  - The branch changes nothing G1 uses; the branch's previous run passed G1. Reported to both coordinators to decide on a rerun.
+  - The VM disk is being made from this run for the by-hand checks.
+- 2026-12-21T13:33Z The first push's run (50795208818, attempt 2 after a hung download) ended red on one check the branch does not touch: G1's four test clients together under the example compositor, where the shm client's window was covered by the others. G2 to G7 passed, G7 in full: the play set, the too-tall window fitted, the shadow under the active window, no could-not-paint line.
+  - Coordinator's reading: no rerun; this run's image is used for the by-hand checks and the coordinator's own boot; the merge rides on the second push's run, which names no job. The OS coordinator decides the merge.
+- 2026-12-21T13:33Z OS coordinator: the red job of run 50795208818 (attempt 2) is G1's part with four clients at once, and the fault is the check's: anvil places new windows at random, so one may lie under the others (402 of 49280 pixels of the first showing, all four drawing). The check is changed to ask for 5 frames from each and one colour over half a window; it rides on the branch's second push as its own commit. No rerun; the merge is judged on that push's run

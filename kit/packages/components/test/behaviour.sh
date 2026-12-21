@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -42,7 +42,9 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx --css app.css --out dist/truncateFade.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
@@ -51,6 +53,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appWindow.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --css app.css --out dist/crossFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --css app.css --out dist/spelling.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
@@ -96,11 +99,15 @@ if want inline-text; then timeout 300 python3 packages/components/test/inline_te
 # Hebrew title, over an opaque and a translucent ground, light and dark; the whole string as
 # the accessible name (T315).
 if want truncate-fade; then timeout 300 python3 packages/components/test/truncate_fade.py || failed=$((failed + $?)); fi
+if want edge-fade; then timeout 300 python3 packages/components/test/edge_fade.py || failed=$((failed + $?)); fi
 # A table's pressed header and its resizable columns, with real pointer input (T191).
 if want table-columns; then timeout 300 python3 packages/components/test/table_columns.py || failed=$((failed + $?)); fi
 # Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
 # panel that holds the keyboard while shown, the window's app id (T242).
 if want shell; then timeout 300 python3 packages/components/test/shell.py || failed=$((failed + $?)); fi
+# The system's appearance on a shell surface beside a window: light, dark, a change while shown, an
+# answer after the show, no answer, under a stand-in Settings portal (T330).
+if want shell-appearance; then timeout 300 python3 packages/components/test/shell_appearance.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
@@ -125,6 +132,13 @@ if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py ||
 # The Files and Messages prototypes as windows of their own: started as they ship, made their
 # minimum size, a middle size and full screen, re-laid out without a fault (T304).
 if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows.py || failed=$((failed + $?)); fi
+# Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
+# a token field and a field turned off mark none; turned off and on again (T317).
+if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi
+# Checks that exist only to prove a patch we carry on the renderer that nothing else sees: a
+# frame's presentation confirmed by the compositor (T042; patches/rune/README.md, "What proves
+# each patch").
+if want patches; then timeout 300 python3 packages/components/test/patches.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

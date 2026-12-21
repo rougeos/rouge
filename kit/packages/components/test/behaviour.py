@@ -471,9 +471,9 @@ def submenu_checks(a):
     early = present()
     time.sleep(0.35)
     check("submenu.opens-after-delay", not early and present() and "expanded" in node(a, "arr-menu-align").get("states", []), [early, present()])
-    # Its first row lines up with its item; it opens SUBMENU_GAP (1 pt) past the menu's end edge.
+    # Its first row lines up with its item; it lies SUBMENU_GAP from the menu's end edge (over it).
     mb, sb, ab, fb = bounds(a, "arr-menu"), bounds(a, sub), bounds(a, "arr-menu-align"), bounds(a, "arr-menu-align-menu-start")
-    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] + 1)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
+    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] + SUBMENU_GAP)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
     # Straight down to Distribute (away from the submenu): Align's closes at once.
     dx, dy, dw, dh = at("arr-menu-distribute")
     pointer("move", int(x + 30), int(dy + dh / 2))
@@ -567,7 +567,7 @@ def submenu_checks(a):
     key("Down")
     key("Right")
     mb, sb = bounds(a, "arr-edge-menu"), bounds(a, "arr-edge-menu-align-menu")
-    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] - 1)) < 0.6, [mb, sb])
+    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] - SUBMENU_GAP)) < 0.6, [mb, sb])
     key("Escape")
 
 
@@ -1040,6 +1040,31 @@ def press_shows_inside(a):
 
 
 MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menu-entry.ts MENU_SIZE)
+SUBMENU_GAP = -4  # a submenu's edge from its menu's (menu-entry.ts): 4 pt over it (the owner, T337)
+ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
+
+
+def row_texts(a, id):
+    """The text nodes a menu row draws inside it: its shortcut if it has one (the label is the row's
+    own name, not a node of its own)."""
+    n = node(a, id)
+    return [c.get("label") for c in walk(n) if c is not n and c.get("role") == "text"]
+
+
+def row_end(a, id):
+    """Where a menu row's content ends, and where it may end (the row's end edge less its padding),
+    both from one source: the end column that holds a check or a chevron (`<row>-end`, no node of
+    the accessibility tree) as drawn, or else the row's last text (its shortcut) in the tree.
+    None for what is not found."""
+    d = a.inspect.call("drawn", ids=[id, f"{id}-end"]) or {}
+    row, col = d.get(id), d.get(f"{id}-end")
+    if row and col:
+        r, c = row["bounds"], col["bounds"]
+        return c[0] + c[2], r[0] + r[2] - ROW_END_PAD
+    n = node(a, id)
+    b = n.get("bounds")
+    ends = [c["bounds"][0] + c["bounds"][2] for c in walk(n) if c is not n and c.get("role") == "text" and c.get("bounds")]
+    return (max(ends) if ends else None), (b[0] + b[2] - ROW_END_PAD if b else None)
 
 
 def item_rows(a):
@@ -1118,7 +1143,7 @@ def triangle_checks(a):
         opened = present(sub)
         sx, sy, sw, sh = at(sub)
         mb, sb = bounds(a, f"{menu}-menu"), bounds(a, sub)
-        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] + 0.6 if end else sb[0] >= mb[0] + mb[2] - 0.6)
+        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] - SUBMENU_GAP + 0.6 if end else sb[0] >= mb[0] + mb[2] + SUBMENU_GAP - 0.6)
         lx, ly, lw, lh = at(f"{sub}-bottom")
         target = (lx + lw - 30, ly + lh / 2) if end else (lx + 30, ly + lh / 2)
         mid = glide(p, target, check_mid=lambda: present(sub))
@@ -1496,18 +1521,32 @@ def menus_checks(a):
     key("Down")
     key("Return")
     check("menubar.right-from-submenu", inside and on == ["view"] and out(a, "bar") == "icons", [inside, on, out(a, "bar")])
+    # View: rows that can be checked draw no shortcut (they are given one), and the check sits at
+    # the row's end, in the end column it shares with Sort By's chevron (T337).
+    to("view")
+    pointer("click")
+    time.sleep(0.3)
+    texts = row_texts(a, "bar-view-menu-list")
+    check("menus.checkable-row-no-shortcut", texts == [] and row_texts(a, "bar-view-menu-icons") == [],
+          [texts, row_texts(a, "bar-view-menu-icons")])
+    end, want = row_end(a, "bar-view-menu-list")
+    check("menus.check-at-end", end is not None and want is not None and abs(end - want) < 0.6, {"drawn_to": end, "edge": want})
+    key("Escape")
 
     gesture_checks(a, titles, bar_open)
     key("Escape")
 
-    # A menu and its submenu, and the submenu 1 pt past the menu's edge.
+    # A menu and its submenu, the submenu over the menu's edge by SUBMENU_GAP; a shortcut and a
+    # chevron both end at the row's end (one end column, kept only on the row with the submenu).
     click(a, "menu")
     pointer("move", 700, 500)
     for k in ("Down", "Down", "Down", "Right"):
         key(k)
     mb, sb = bounds(a, "menu-menu"), bounds(a, "menu-menu-find-menu")
     record()
-    check("submenu.gap", mb and sb and abs(sb[0] - (mb[0] + mb[2] + 1)) < 0.6, [mb, sb])
+    check("submenu.gap", mb and sb and abs(sb[0] - (mb[0] + mb[2] + SUBMENU_GAP)) < 0.6, [mb, sb])
+    ends = {r: row_end(a, f"menu-menu-{r}") for r in ("undo", "copy", "find")}
+    check("menus.shortcut-and-chevron-at-end", all(e is not None and w is not None and abs(e - w) < 0.6 for e, w in ends.values()), ends)
     key("Escape")
     # A context menu and its submenu.
     x, y = centre(a, "ctx")
@@ -1518,7 +1557,7 @@ def menus_checks(a):
         key(k)
     cb, sb = bounds(a, "ctx-menu"), bounds(a, "ctx-menu-case-menu")
     record()
-    check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + 1)) < 0.6, [cb, sb])
+    check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + SUBMENU_GAP)) < 0.6, [cb, sb])
     key("Escape")
 
     # The select opens over its trigger: the chosen row's label exactly where the trigger's is

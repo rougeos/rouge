@@ -1,13 +1,11 @@
 ---
 id: T270
 title: Updates: a power cut just after staging blocks every later update
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T13:03Z
 ---
 
 ## Goal
@@ -55,13 +53,17 @@ May it be reported?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-21T11:55Z option 4: Not now; But let's keep a running list of patches that we should upstream, with this one in it.
+
 ## Done when
 
-- [ ] A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
+- [x] A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
 - [ ] The tidy step is its own small script and unit, ordered before anything that stages;
   - it removes only loader/entries.staged and its temporary files, only when nothing is staged, follows no link, and says what it removed
-- [ ] Both outside readings, with the boot-pieces tool
-- [ ] The owner is asked whether to raise the missing sync with bootc's project
+- [x] Both outside readings, with the boot-pieces tool
+- [x] The owner is asked whether to raise the missing sync with bootc's project
 
 ## Log
 
@@ -286,3 +288,20 @@ Lean: 1
   - f36451b6 patch 0002 v5
   - e15757e0 merge of origin/main (one conflict, base.yml's push trigger: main's paths kept, with the branch line of 9fe80ca2)
   - Run 50779423441 started about 10:23Z. Waiting until 11:28Z (65 minutes), then one question to the coordinator.
+- 2026-12-21T11:26Z 11:26Z: the 65-minute wait for run 50779423441 ended with the run still going. Images (x86_64 and aarch64, so patch v5 builds on both) and lint are green; the updates jobs (F, I, MS, P), integrity and accounts are still running. Asked the coordinator once whether to keep waiting (about 12:10Z) or leave the reading to it.
+- 2026-12-21T11:26Z Run 50779423441's reading is the coordinator's (its waiter reads every job when the run ends); I have stopped waiting and am done unless called. Scratch under build/esp-pieces is kept for the coordinator's clean-up after the merge.
+- 2026-12-21T11:43Z Coordinator: run 50779423441 on e15757e0 read: green, every job, 79.8 min (the images 54 and 42 min, the updater rebuilt). Updates P: P-b pass (3 cuts after a rollback), P-c pass (3 resets inside the finalize), P-a pass (2 cuts after a switch, then the next update); 3 results, 0 failed. Merged to main with no further outside round, as ruled. With the merge: os/tools/make-disk-subvol accepts a partition node that udev made in between, and the kernel's required options gain the system calls a slimmed kernel can drop
+- 2026-12-21T11:55Z answered: option 4 (Not now); But let's keep a running list of patches that we should upstream, with this one in it.
+- 2026-12-21T11:57Z started
+- 2026-12-21T11:57Z Coordinator: the owner's answer read here, on reporting the missing sync to the updater's project: 'Not now; But let's keep a running list of patches that we should upstream, with this one in it.'
+  - Nothing is reported. The list is os/docs/upstream.md, with this patch first and the three other changes that belong in their projects (the updater's stale-state fix, two of Flatpak's); the rule is in AGENTS.md
+- 2026-12-21T11:57Z checked: A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
+- 2026-12-21T11:57Z checked: Both outside readings, with the boot-pieces tool
+- 2026-12-21T11:57Z checked: The owner is asked whether to raise the missing sync with bootc's project
+- 2026-12-21T13:03Z Coordinator: main's run 50793112269 on the merge (e7d151f4) is green, every job, 73.5 min; the dev image is published with the patched updater.
+  - On the lab PC (NVMe with a volatile write cache, the dev account signed in): the update to that image staged in 5 s and ran after one restart, 0 failed units, start in 16.1 s, the staged folder gone, two entries and two kernel images on the EFI partition and nothing foreign beside them.
+  - With the patched updater running there: a rollback queued and then undone, no restart: 58 and 57 ms, 12 and 11 flush requests on the disk during each (the disk's own counter), the entries back to their first contents.
+  - A rollback and return across two restarts also done: each came up in the expected version, 0 failed units.
+  - My first count read the wrong column of the disk's statistics (discards) and showed 0; counted again on the right one.
+  - Item 2 of this task (the tidy step as its own unit) was set aside after three review rounds and is carried by T265 as a step of the update command; the cleaner is parked on base/staged-cleaner
+- 2026-12-21T13:03Z done

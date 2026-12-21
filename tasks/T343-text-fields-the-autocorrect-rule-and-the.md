@@ -1,0 +1,77 @@
+---
+id: T343
+title: Text fields: the autocorrect rule and the field's correction (stages 2 and 3)
+status: in-progress
+owner: spell-check agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T13:38Z
+---
+
+## Goal
+
+Decided by the owner on 2026-12-21 (D216, answering T314: 'All five as recommended'; on the data: 'CC BY-SA might be acceptable, but let's try permissive first.'): our text fields correct a typing slip by themselves when the correction is near certain.
+
+The study, with the rule, its measurements and the stages, is kit/docs/proposals/autocorrect.md. Spell checking with the one spelling prop lands first (T317).
+
+This task builds stages 2 and 3: the rule beside the checker's suggestions, and the field's correction with its own undo step, Backspace right after restoring what was typed, never in a composition, a secure field or with several carets. Both are commits on our fork of the renderer, on today's base, handed to the coordinator as patch files.
+
+Before anything ships: a permissive source for the frequency list and the list of known words, its license read directly, and the measurement repeated on it against the study's figures.
+
+Later, each its own task: the mark and the bubble (a design round with the owner first), learned words and the switches (with the Settings app), macOS (Apple's correction).
+
+## Done when
+
+- [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
+- [ ] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
+- [ ] The patches are on the fork with their notes and proving checks, and in the port's table
+
+## Log
+
+- 2026-12-21T12:35Z started
+- 2026-12-21T12:40Z Started on item 1 only (the permissive frequency source), as the coordinator asked; no rule code, no fork commit.
+  - The study's measurement program is not on disk: build/t314 holds its data (typo lists, FrequencyWords, Leipzig samples, dictionaries) and two fetch scripts, but not the program, and no OrbStack machine holds it either. So the measurement is written again from the study's description (section 2.3), and run first on the study's own CC BY-SA list to show it gives the study's figures before any candidate is measured with it.
+- 2026-12-21T12:44Z Sources and their terms, read so far (2026-12-21):
+  - Leipzig Corpora Collection: its terms page (wortschatz.uni-leipzig.de/en/usage) and download page sit behind a bot check that answers no automated reader, and the Wayback Machine refused this client too. Search snippets of that page mention both CC BY (for downloaded corpora) and CC BY-NC (for the data in general). Not read directly, so not confirmed, and not used.
+  - Google Books Ngram, version 20200217: read directly at storage.googleapis.com/books/ngrams/books/datasetsv3.html: 'Usage: This compilation is licensed under a Creative Commons Attribution 3.0 Unported License.' Its 1-grams are 12.8 GB (English, 24 files) and 7.5 GB (German, 8 files); they are being streamed and reduced to word counts (1990 to 2019, and all years) under build/, four streams at low priority, nothing kept but the counts.
+  - The measurement's dictionary check is spellbook 0.4.2 itself, as in the study, in a small program built in an OrbStack machine through the shared lock; the rest is Python on the Mac under nice.
+- 2026-12-21T12:44Z Started with its first item only (the permissive frequency source), by the spell-check agent. One candidate's terms cannot be read (a bot check): not used. The other's license (CC BY 3.0) is read directly; its word counts are being reduced from a streamed 20 GB (English and German), nothing stored but counts. The study's measurement program was not kept: it is rewritten from the study's method, shown first to reproduce the study's figures, and committed this time.
+- 2026-12-21T12:54Z The measurement, rewritten (kit/tests/bench/autocorrect/measure.py, with spellbook 0.4.2 asked through a small Linux program), reproduces the study on its own CC BY-SA list:
+  - English, rule P: slips 52.4% fixed, 97.2% right (study 51.1%, 97.3%); Wikipedia's list 691 right, 13 wrong (study 691, 13); Aspell 76/22 (76/21); children 124/60 (124/59).
+  - English text, P, changes per 10,000 words: news 0.73 (study 0.5), web 1.8 (1.6), Wikipedia 2.33 (2.2); the small excess is the tokenizer.
+  - German, P: slips 51.6%, 97.1% (study 50.7%, 97.0%); typo list 137/10 (137/9); news 1.37 (1.3); Wikipedia 1.01 (1.0).
+  - So the program is trusted for the new lists. A new sample of everyday prose is added: Tatoeba's sentences whose id ends in 0 (CC BY 2.0 FR), never counted into any list.
+  - The OANC (a corpus said to be open) was read and dropped: its license file is a custom end-user agreement (indemnity, termination, no substantive modification) that does not match its web page's 'unrestricted'.
+- 2026-12-21T13:01Z Google Books Ngram 1-grams streamed and reduced: 20.3 GB read in about 16 minutes (four streams, low priority), 645 MB of word counts kept under the worktree's build/ (32 files, 1990-2019 and all years), so a rerun does not stream again.
+  - Lists made from them: English 15.6 million word types, German 13.9 million (lower case, letters and inner apostrophes only).
+  - A blend with Tatoeba's counts (the larger of the two per billion words, word by word) is measured too, for the informal words books lack.
+  - The study's inputs fetched again by the new fetch.py hash the same as the study's (Mitton's lists, FrequencyWords, the English dictionaries); German Wikipedia's typo list has 1,200 pairs today against 1,187 then.
+- 2026-12-21T13:22Z Measured (rule P, all guards), Google Books 1990-2019 (CC BY 3.0) against FrequencyWords (CC BY-SA):
+  - The same or better on every list of real misspellings and news slips, in both languages (e.g. Wikipedia's misspellings 44.5% fixed against 31.2%; German typo list 17.1% against 11.5%).
+  - Correct words wrongly changed, read by hand per 10,000 words: English everyday prose 0.11 against 0.14, web 0.19 against 0.59, news 0.17 against 0.27; German everyday 0.10 against 0.33, news 0.11 against 0.24.
+  - The weakness, measured on everyday prose (held-out Tatoeba sentences): typing slips fixed 50.4% against 52.6% (English), 51.3% against 53.8% (German): conversational words rank low in books (gonna 6,737 against 96; lecker, fährst outside the top 20,000).
+  - Mixing Tatoeba in recovers those 2 points, but corrects more old and dialect German forms; not recommended.
+  - Counting all years instead of 1990-2019 fixes fewer typos for the same wrong changes.
+- 2026-12-21T13:32Z checked: A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
+- 2026-12-21T13:32Z Stage 1 done and pushed: kit/t343-autocorrect-data at 2e09c267 ([skip ci], docs and a bench tool only).
+  - The note: kit/docs/proposals/autocorrect-data.md (terms quoted with addresses and the date read, the reproduction beside the study, the tables, the reading by hand, the weakness measured, the recommendation).
+  - The program: kit/tests/bench/autocorrect/ (fetch.py, books_fetch.sh, lists.py, measure.py, dictcheck/), with a README of sources and licenses.
+  - Recommendation: Google Books Ngram 20200217, 1990-2019, top 20,000 with counts and top 300,000 known words per language; about 120 KB plus 630 to 740 KB compressed; an attribution line (CC BY 3.0). Not clearly worse than the CC BY-SA list, so nothing goes to the owner as a choice of license.
+  - Kept outside the repository: the reduced Google Books counts, 645 MB, under the worktree's build/t343/gb.
+  - Stages 2 and 3 not started, as asked.
+- 2026-12-21T13:34Z Stage 1 landed on main (544dd9cd) and recorded in D216 (fce83be3): Google Books Ngram (CC BY 3.0, terms read directly), counts over 1990 to 2019, is not worse than the list under CC BY-SA on any measured list and wrongly changes fewer correct words; about two points fewer everyday slips fixed. The permissive list ships. The measurement program is rewritten and committed, and first reproduced the study's figures.
+  - Stage 2 (the rule) started on the coordinator's word: one patch that applies to both the fork's branches while the port is in flight, the rule's tests where ours can run them, the lists as build inputs of ours.
+- 2026-12-21T13:34Z Stage 2 started on the coordinator's word, on kit/t343-autocorrect-rule. First step: compare rune-spell at the fork's two tips (patched, on the old base; patched-2026-12-21, on upstream's head) so that one patch applies to both.
+- 2026-12-21T13:36Z Stage 2's place changed by the coordinator on the agent's proposal: the rule lives in our own code (a small crate under kit/crates with no renderer in it, the word lists and their loader beside it), not on the fork. The fork's patch shrinks to one function that answers whether the loaded dictionary accepts a word.
+  - Why: the rule's tests run in seconds without the renderer, the data stays ours, and the patch carried through each port of the fork is about 30 lines; it is also the shape our own spell engine (D211) will want.
+  - Found first: the fork's spell crate differs a lot between today's base and the port (the dictionary crate was replaced upstream), so a rule written inside it would have had to be written twice.
+- 2026-12-21T13:36Z Condition 1 checked: rune-spell differs a lot between the fork's two tips (spellbook replaced by the renderer's own Hunspell crate, lib.rs and the worker reworked), but linux.rs differs only by that type's name and lib.rs's tail is identical. So one patch applies to both if it never names the dictionary crate.
+  - Coordinator's decision (refining stage 2's 'where'): the rule lives in our code, a small pure crate under kit/crates with its data and loader; the fork's patch is one function, accepted_in(tag, words), answering only whether the loaded dictionary of a language accepts each word.
+  - Reasons: the rule's tests run in seconds without the renderer, the data stays ours, the patch carried through ports is tiny, and it is the shape our own engine (D211) will want.
+- 2026-12-21T13:37Z The rule's tests, ruled by the coordinator: mechanics, data hashes and the never-into list offline in every run; the floors (slips fixed, wrong changes on a held-out sample, with dictionaries fetched pinned by commit and hash) in a step of their own that runs only when the rule or its data changes and at the weekly review, where a failed fetch fails it. No GPL dictionary enters the repository or the build image.
+  - To show the owner: the word lists (CC BY 3.0) and a test sample of everyday sentences (CC BY 2.0 FR) would be the first files in the repository under a license other than MIT, each with a notice beside it.
+- 2026-12-21T13:38Z Coordinator's decisions on the tests (2026-12-21):
+  - Layer 1, in cargo test, offline, every run: the rule's mechanics on hand fixtures, the data files' hashes, the never-into list.
+  - Layer 2, the floors: a step of its own that the workflow's plan adds only when the crate, its data or the step changes (and on a word in brackets, and at the weekly performance review). Dictionaries fetched pinned by commit and sha256, a failed fetch fails it.
+  - A committed Tatoeba sample (CC BY 2.0 FR) and the word lists (CC BY 3.0), each with a NOTICE; the coordinator shows the notices to the owner as the first non-MIT files.

@@ -90,6 +90,11 @@ const HELLOS_MAX: usize = 4;
 const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once (more are drawn by the fallback).
 pub const WANTED_MAX: usize = 48;
+/// The largest shadow piece, in pixels a side (the protocol's bound): the
+/// design's reach at scale 2 fits a radius up to 23 points (489 pixels at
+/// 18, a kit app's); a larger radius at that scale, or a larger scale, has
+/// the shadow made in code (frames.rs).
+pub const SHADOW_SIDE_MAX: u32 = 512;
 /// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
 /// or a title of 2048x128.
 const PIECE_MAX: usize = 1024 * 1024;
@@ -133,7 +138,7 @@ fn bound(kind: u32) -> Option<(u32, u32)> {
         BAR_MIDDLE => (1024, 128),
         BUTTON | CORNER_MASK => (128, 128),
         CURSOR => (256, 256),
-        SHADOW => (512, 512),
+        SHADOW => (SHADOW_SIDE_MAX, SHADOW_SIDE_MAX),
         TITLE => (2048, 128),
         SPINNER => (SPINNER_COLUMNS * SPINNER_CELL_MAX, SPINNER_COLUMNS * SPINNER_CELL_MAX),
         _ => return None,
@@ -177,6 +182,11 @@ pub struct Key {
 }
 
 impl Key {
+    /// Its width, in pixels.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
     /// A key within its kind's bound and states, with a positive scale, its
     /// text cut to `TEXT_MAX` (and empty but for a title or a cursor); None
     /// if it cannot be asked.
@@ -432,6 +442,13 @@ impl Painter {
         let p = self.current.as_mut()?.pieces.get_mut(key)?;
         p.used = self.tick;
         Some(p)
+    }
+
+    /// A cursor's picture and its hot spot (pixels), from the shown set;
+    /// None while it is asked or without a painter (the built-in arrow).
+    pub fn cursor(&mut self, key: &Key) -> Option<(MemoryRenderBuffer, i32, i32)> {
+        let p = self.current(key)?;
+        Some((p.buf.clone()?, p.a, p.b))
     }
 
     /// The buffer to draw for a key: the shown set's, else the fallback
@@ -1008,7 +1025,7 @@ mod tests {
         assert!(Key::new(TITLE, 0, 2048, 128, 120, l, "t").is_some());
         assert!(Key::new(TITLE, 0, 2049, 128, 120, l, "t").is_none());
         assert!(Key::new(TITLE, 2, 10, 10, 120, l, "t").is_none());
-        assert!(Key::new(SHADOW, 3, 512, 513, 120, l, "").is_none());
+        assert!(Key::new(SHADOW, 3, SHADOW_SIDE_MAX, SHADOW_SIDE_MAX + 1, 120, l, "").is_none());
         assert!(Key::new(SHADOW, 1, 100, 100, 120, l, "").is_none(), "radius 0");
         assert!(Key::new(SHADOW, 3, 100, 100, 120, l, "x").is_none(), "text on a shadow");
         assert!(Key::new(99, 0, 1, 1, 120, l, "").is_none());

@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D196]
 refines: [D184]
 specs:
   - specs/03-app-model.md
@@ -62,6 +62,8 @@ Rouge will not run a large part of Flathub as it is published. From the audit: 1
 Our own mechanism is needed to hold any of it: Flatpak's own overrides were measured not to (an app kept a way to run host commands with every kind of permission negated). That mechanism is a change to Flatpak that we carry (Q171).
 
 ## Asked again
+
+All five were answered by the owner the same day: [D196](D196-app-permissions-second-rulings.md).
 
 Five points on task T277, in plainer words:
 

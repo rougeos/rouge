@@ -146,6 +146,11 @@ pub struct Comp {
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
+    /// A grab of ours names the cursor while it lasts (grabs.rs): a
+    /// resize its edge's, a move the arrow.
+    pub grab_cursor: Option<&'static str>,
+    /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
+    pub cursor_draw: crate::cursor::Draw,
     pub cursor_arrow: MemoryRenderBuffer,
     pub backend: Backend,
     pub frames: FrameLog,
@@ -335,6 +340,8 @@ impl Comp {
             cursor_shape_state,
             seat,
             cursor_status: CursorImageStatus::default_named(),
+            grab_cursor: None,
+            cursor_draw: Default::default(),
             cursor_arrow: crate::cursor::arrow(scale),
             backend,
             frames: FrameLog::default(),
