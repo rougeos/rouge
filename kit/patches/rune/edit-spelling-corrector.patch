@@ -3,7 +3,9 @@ Text editing: a spelling corrector for typed words, and Backspace that gives the
 `rune::edit::set_spelling_corrector(Option<SpellingCorrector>)`, with
 `SpellingCorrector = Arc<dyn Fn(u64, &str) -> Option<String> + Send + Sync>`: an autocorrect that
 lives outside the renderer (kit's `kit-autocorrect`, asked through kit's backend). When a word
-ends (a space, Return or closing punctuation typed right after it; not an apostrophe) the edit
+ends (a space, Return or closing punctuation typed right after it; not an apostrophe; and not a
+quote while smart quotes are on, since the smart-quote step takes a typed quote and returns
+before this one) the edit
 model's substitution step asks the corrector with the field's `model_id()` and the word, and
 puts the answer in its place as its own undo step, after the text replacements and before the
 smart dashes. Never in a secure field, with several carets, in code, or while a composition is
@@ -13,8 +15,12 @@ never asked about.
 
 Backspace right after a correction (the caret where the correction left it, the text unchanged
 since, the same field) gives back the word as typed, keeping what ended it, as its own undo
-step; that word is then not corrected again in that place of that field (the last 64 such are
-remembered). Undo right after a correction takes it back as any substitution's undo does.
+step; that word is then not corrected again in that place of that field. The last 64 such words
+are remembered process-wide, by the field's model id and the word's byte offset, and they outlive
+their field: typed text, though never a secure field's. An edit earlier in the text leaves an
+entry stale (at worst the word is corrected again there). Undo right after a correction takes it
+back as any substitution's undo does; typing the word's end again after that corrects it again.
+The follow-up `edit-spelling-corrector-2.patch` changes these last two points.
 
 The corrector is called on the thread that handles the key and must answer at once; the edit
 model never waits for anything but its own two short locks. With no corrector installed nothing
@@ -23,8 +29,10 @@ widened to "a substitution is on, or a corrector is installed").
 
 Its context is common to both tips, so the one file applies to both: checked with
 `git apply --check` on 87c72d6d (`patched`) and 43560130 (`patched-2026-12-21`). Type-checked
-with `cargo check -p rune-edit` at 87c72d6d with the patch applied; not compiled at the port's
-tip, and the renderer's tests are not run.
+with `cargo check -p rune-edit` at 87c72d6d with the patch applied, and driven through its
+public interface by a stand-in program outside both repositories (typing, Undo, Backspace,
+Return, a secure field, an apostrophe, an input method's commits, smart quotes); not compiled at
+the port's tip, and the renderer's tests are not run. On `patched` as 6e15acfd.
 
 diff --git a/crates/rune-edit/src/input.rs b/crates/rune-edit/src/input.rs
 index b002a2351..c648a09bf 100644

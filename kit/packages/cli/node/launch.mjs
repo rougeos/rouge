@@ -28,6 +28,7 @@
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
+import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
@@ -50,6 +51,14 @@ function defaultFonts() {
   }
 }
 
+// The autocorrect word lists (D216, T343), from the checkout when the environment names none
+// (KIT_AUTOCORRECT_DIR; an installed system has them under /usr/share/rouge-kit/autocorrect,
+// which the backend reads after this; crates/autocorrect/README.md).
+function defaultAutocorrect() {
+  const dir = resolve(here, "../../../crates/autocorrect/data");
+  if (process.env.KIT_AUTOCORRECT_DIR === undefined && existsSync(dir)) process.env.KIT_AUTOCORRECT_DIR = dir;
+}
+
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
 export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
@@ -58,6 +67,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
   defaultFonts();
+  defaultAutocorrect();
   applyDeclaration(readDeclaration(), { dev: !!dev });
   const addon = addonPath();
   process.env.KIT_ADDON = addon; // the worker finds it here

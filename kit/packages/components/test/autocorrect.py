@@ -4,9 +4,13 @@ test/app/autocorrect.tsx and read from each field's value in the accessibility t
 
   - a text area as it is (it corrects) and a text input asked to correct turn "becasue " into
     "because ";
-  - Undo right after gives "becasue " back, and so does Backspace right after (the space stays);
-    a second Backspace deletes the space, and typing the space again leaves the restored word
-    alone (not again in the same place);
+  - Undo right after gives "becasue " back, and so does Backspace right after (the space stays,
+    and the field reports the change as any edit: its onChange gets the typed word); a second
+    Backspace deletes the space, and typing the space again leaves the restored word alone (not
+    again in the same place); after Undo, Backspace and the space again, it is not corrected
+    again either;
+  - a word given back is remembered by its place: after an edit earlier in the text it is
+    corrected again (a known limit, shown so that a change to it is seen);
   - a right word, and a slip common enough to be among the list's known words ("teh"), are left
     alone;
   - nothing is corrected in a text area asked only to check, one turned off, a text input as it is
@@ -64,7 +68,7 @@ def settled(read, want, timeout=3.0):
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "autocorrect.mjs"), size="700x900", env=ENV)
+    a = App(bundle=os.path.join(HERE, "app", "dist", "autocorrect.mjs"), size="700x1100", env=ENV)
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -87,6 +91,8 @@ def main():
         key("BackSpace")
         v = settled(lambda: value(a, "area"), "becasue becasue ")
         check("autocorrect.area.backspace-restores", v == "becasue becasue ", v)
+        v = settled(lambda: readout(a, "out-area"), "becasue becasue ")
+        check("autocorrect.area.backspace-reports-change", v == "becasue becasue ", v)
         key("BackSpace")
         typed(" ")
         v = settled(lambda: value(a, "area"), "becasue becasue ")
@@ -101,6 +107,25 @@ def main():
         typed("becasue ")
         v = settled(lambda: value(a, "input-correct"), "because ")
         check("autocorrect.input-correct.corrects", v == "because ", v)
+
+        click(a, "input-undo")
+        typed("becasue ")
+        key("ctrl+z")
+        key("BackSpace")
+        typed(" ")
+        v = settled(lambda: value(a, "input-undo"), "becasue ", timeout=1.5)
+        check("autocorrect.input-undo.not-again-after-undo", v == "becasue ", v)
+
+        click(a, "input-stale")
+        typed("becasue ")
+        key("BackSpace")
+        key("Home")
+        typed("a ")
+        key("End")
+        key("BackSpace")
+        typed(" ")
+        v = settled(lambda: value(a, "input-stale"), "a because ")
+        check("autocorrect.input-stale.corrected-again-after-an-earlier-edit", v == "a because ", v)
 
         for id in UNCHANGED:
             click(a, id)

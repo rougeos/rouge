@@ -270,9 +270,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.secure()
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
-            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
-            if p.effective_spelling() != kit_core::props::Spelling::Off {
+            // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).
+            let spelling = p.effective_spelling();
+            if spelling != kit_core::props::Spelling::Off {
                 e = e.spellcheck(true)
+            }
+            if let Some(edit) = h.editors.get(&id) {
+                crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
             }
             if !p.multiline {
                 e = e.single_line()

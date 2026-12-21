@@ -123,7 +123,9 @@ impl Host {
                 }
             }
             Effect::InputRemoved(id) => {
-                self.editors.remove(&id);
+                if let Some(e) = self.editors.remove(&id) {
+                    crate::autocorrect::set_correcting(e.model_id(), false);
+                }
             }
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
