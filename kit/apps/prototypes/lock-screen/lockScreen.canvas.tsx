@@ -18,7 +18,7 @@ import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
-import { LockControls, type LockMachine } from "./lockControls.tsx";
+import { LockControls, type LockMachine, type WiredIcon } from "./lockControls.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
@@ -102,7 +102,7 @@ const ZOOM: Record<string, number> = { none: 1, "1.05": 1.05, "1.1": 1.1, "1.2":
 const LEAVE_BLUR: Record<string, number> = { none: 0, "4 pt": 4, "8 pt": 8, "12 pt": 12, "20 pt": 20 };
 const HOLD_AT: Record<string, number | undefined> = { off: undefined, "0": 0, "0.25": 0.25, "0.5": 0.5, "0.75": 0.75, "1": 1 };
 
-type Phase = "locked" | "leaving" | "in";
+type Phase = "locked" | "leaving" | "in" | "locking";
 
 /** The live entry's clock (T310): still at 10:24, or a minute every three seconds, to see the
  *  digits roll. */
@@ -122,6 +122,14 @@ const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
 const MACHINES: { value: LockMachine; label: string }[] = [
   { value: "laptop", label: "Laptop" },
   { value: "desktop", label: "Desktop" },
+];
+
+/** A desktop's wired network icon (T310: "Not sure that's a good icon for ethernet"). */
+const WIRED_ICONS: { value: WiredIcon; label: string }[] = [
+  { value: "network", label: "Network" },
+  { value: "cable", label: "Cable" },
+  { value: "port", label: "Port" },
+  { value: "globe", label: "Globe" },
 ];
 
 const PEOPLE: { value: People; label: string }[] = [
@@ -322,6 +330,7 @@ const Live: FC = () => {
   const [people, setPeople] = useState<People>("3");
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
+  const [wiredIcon, setWiredIcon] = useState<WiredIcon>("network");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -370,10 +379,18 @@ const Live: FC = () => {
     const t = setTimeout(() => setPhase("in"), length * 1000 + 150);
     return () => clearTimeout(t);
   }, [phase, holdAt, length]);
+  // Locking again (T310): the sign-in's move backward. The lock screen comes in from grown and
+  // blurred over the desktop, which shrinks back and blurs; then the desktop is removed.
   const lockAgain = () => {
-    setPhase("locked");
+    if (phase !== "in") { setPhase("locked"); setHasArrived(false); return; }
+    setPhase("locking");
     setHasArrived(false);
   };
+  useEffect(() => {
+    if (phase !== "locking") return;
+    const t = setTimeout(() => setPhase("locked"), length * 1000 + 150);
+    return () => clearTimeout(t);
+  }, [phase, length]);
   const from = k.reduceMotion ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
   const desktopScale = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
   const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
@@ -405,7 +422,8 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : undefined}
+      wiredIcon={wiredIcon}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, isReduced: k.reduceMotion, isArriving: true } : undefined}
     />
   );
   const stage = (
@@ -447,7 +465,13 @@ const Live: FC = () => {
             <SegmentedControl label="Machine" options={MACHINES} value={machine} size="small" testID="lock-machine" onChange={setMachine} />
           </Control>
         ) : null}
-        {phase === "locked" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
+        {design === "d" && machine === "desktop" ? (
+          <Control>
+            <ControlLabel>Wired icon</ControlLabel>
+            <SegmentedControl label="Wired icon" options={WIRED_ICONS} value={wiredIcon} size="small" testID="lock-wired-icon" onChange={setWiredIcon} />
+          </Control>
+        ) : null}
+        {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
       </Side>
     </Layout>

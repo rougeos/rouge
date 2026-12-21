@@ -33,7 +33,7 @@ import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
-import { LockControls, type LockMachine } from "./lockControls.tsx";
+import { LockControls, type LockMachine, type WiredIcon } from "./lockControls.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { AVATAR, TILE_GAP, TILE_W, rowSize, rowWindow, slotX, type AvatarSize } from "./metrics.ts";
 import { ATTEMPTS, PASSWORD, type LockUser } from "./users.ts";
@@ -62,6 +62,9 @@ export interface LockLeaving {
   readonly blur?: number;
   readonly at?: number;
   readonly isReduced?: boolean;
+  /** Locking (T310, "Locking should play the opposite animation"): the same move backward, the
+   *  screen coming in from grown, blurred and clear to its place. */
+  readonly isArriving?: boolean;
 }
 
 //
@@ -127,6 +130,8 @@ interface LockScreenProps {
   readonly onUnlock?: () => void;
   /** Layout D's bar: a laptop's (battery, Wi-Fi) or a desktop's (wired network). */
   readonly machine?: LockMachine;
+  /** A desktop's wired network icon (T310, while it is chosen). */
+  readonly wiredIcon?: WiredIcon;
   /** The clock's time, in minutes since midnight (10:24 when absent). */
   readonly minutes?: number;
   /** Layout D: where "Signed in" goes (SessionPlace). */
@@ -185,7 +190,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, machine, wiredIcon, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -308,37 +313,35 @@ export const LockScreen: FC<LockScreenProps> = props => {
   // Leaving: the move runs in the scene from the moment it is asked for, the fade on the
   // renderer's own curve; held, both stand at that point.
   const moves = !!leaving && !leaving.isReduced;
-  const isEntering = moves && leaving.at === undefined;
+  const isEntering = moves && leaving.at === undefined && !leaving.isArriving;
   const enterAt = moves ? leaving.at : undefined;
   const zoom = moves ? leaving.zoom ?? 1 : 1;
   const blur = moves ? leaving.blur ?? 0 : 0;
-  const leaveStyle = leaving ? { opacity: 1 - (leaving.at ?? 1), scale: 1 + (zoom - 1) * (leaving.at ?? 1) } : {};
+  // How far gone the screen is, 0 (in place) to 1 (gone): leaving, 1 on the move's spring; held,
+  // at that point; arriving (locking), drawn gone first and then brought to 0 on the spring.
+  const isArriving = !!leaving?.isArriving;
+  const [hasArrivalStarted, setHasArrivalStarted] = useState(false);
+  useEffect(() => {
+    if (!isArriving) { setHasArrivalStarted(false); return; }
+    const t = setTimeout(() => setHasArrivalStarted(true), 30);
+    return () => clearTimeout(t);
+  }, [isArriving]);
+  const gone = !leaving ? 0 : leaving.at !== undefined ? leaving.at : isArriving ? (hasArrivalStarted ? 0 : 1) : 1;
+  const isMoving = !!leaving && leaving.at === undefined && (!isArriving || hasArrivalStarted);
+  const leaveStyle = leaving ? { opacity: 1 - gone, scale: 1 + (zoom - 1) * gone } : {};
+  // The blur follows the same value, published for the desktop behind to blur in step. It is set
+  // once a change, and the renderer eases a bound value on its own (about a third of a second),
+  // so nothing is sent every frame.
   const leaveValue = `${testID}-leave`;
   const leaveBind = blur > 0 ? [{ p: "blur" as const, src: leaveValue, i: [0, 1] as [number, number], o: [0, blur] as [number, number] }] : undefined;
-  // The move's progress, set every frame while it runs, on the curve the fade and the zoom take
-  // (the renderer's spring of the move's length, without bounce); held, at that point; locked, 0.
-  const isLeaving = !!leaving;
-  const leaveAt = leaving?.at;
-  const leaveLength = leaving?.length ?? 0.7;
-  useLayoutEffect(() => {
-    if (!isLeaving) { native.setValue(leaveValue, 0); return; }
-    if (leaveAt !== undefined) { native.setValue(leaveValue, leaveAt); return; }
-    const start = Date.now();
-    const omega = (2 * Math.PI) / leaveLength;
-    const t = setInterval(() => {
-      const s = (Date.now() - start) / 1000;
-      native.setValue(leaveValue, s >= leaveLength ? 1 : 1 - (1 + omega * s) * Math.exp(-omega * s));
-      if (s >= leaveLength) clearInterval(t);
-    }, 16);
-    return () => clearInterval(t);
-  }, [isLeaving, leaveAt, leaveLength, leaveValue]);
+  useLayoutEffect(() => { native.setValue(leaveValue, gone); }, [gone, leaveValue]);
 
   return (
     <Layout
       role="group"
       aria-label={strings.lockScreen}
       testID={testID}
-      spring={leaving && leaving.at === undefined ? [leaving.length, 0] : undefined}
+      spring={isMoving ? [leaving!.length, 0] : undefined}
       style={{ w, h, ...leaveStyle }}
       bind={leaveBind}
     >
@@ -397,7 +400,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           />
         </Place>
       )}
-      <LockControls inset={inset} isOneBar={isOneBar} machine={machine}>
+      <LockControls inset={inset} isOneBar={isOneBar} machine={machine} wiredIcon={wiredIcon}>
         {isOneBar && !isUnlocked ? <BarPeople users={users} chosen={chosen} onChoose={choose} /> : null}
       </LockControls>
     </Layout>
