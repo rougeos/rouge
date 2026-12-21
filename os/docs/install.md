@@ -106,6 +106,32 @@ Not covered yet:
 - A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
 - A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
 
+### Power cuts during an update (task T270)
+
+What was wrong. bootc writes its boot entries on the EFI partition, a FAT file system, and returned before they were on the disk. On FAT a renamed file's name reaches the disk only when the file itself is written back, while freed space reaches it at once. So a power cut:
+
+- seconds after `bootc switch` or `bootc upgrade` left an empty staged entry, and every later bootc command failed until a person removed `loader/entries.staged`;
+- up to two or three minutes after `bootc rollback`, or in the third of a second after bootc's finalize at the restart that applies an update, left the current entries pointing at freed space: the boot loader found nothing, and the firmware showed its own menu.
+
+That second case was seen in every such cut in VMs (x86_64 and aarch64), and the machine needed a person at its screen.
+
+What changed:
+
+- Our bootc carries a patch (`os/files/bootc/patches/0002-…`) that syncs the partition after the staged entries are written, before the exchange of the old and new entries, and after it, before the old ones are removed. Its cost was a few milliseconds in a VM.
+- `rouge-staged-entries` runs at each start, before bootc can stage an update. It removes a `loader/entries.staged` that a cut left behind, and logs what it removed (`journalctl -u rouge-staged-entries`). This is for disks cut before they had the patch.
+
+What remains:
+
+- A cut in the middle of one of these syncs leaves the step before it on the disk, which starts. The exception would be a disk that writes half of a sector or reorders writes across a flush; that is believed not to strand a machine, and is not proven.
+- A disk already stranded by the earlier bootc is not repaired by anything on it, since nothing of ours runs. It needs a person.
+- The staged UKI that a cut after staging leaves under `EFI/Linux/bootc` stays there (whole now, empty before the patch) until bootc's own clean-up.
+
+How long the partition's last writes take to reach the disk, on a given machine (as root, with an update staged so that the hold on `/boot` is in place):
+
+    bootc switch <image> && time sync -f /boot/loader
+
+The tests are updates part P (`os/tests/updates.py --cuts`, below) and the ordering-cycle check of the integrity suite.
+
 ## 8. In a VM
 
 The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, swtpm for QEMU), with a blank disk of at least 24 GiB to install onto. On an Apple Silicon Mac the VM is aarch64; **not yet available:** a published aarch64 image (today, see [mac-vm.md](mac-vm.md)).
@@ -134,3 +160,10 @@ Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86
 - I3, the second disk alone, Secure Boot off: it runs the installer's own image (its composefs digest, read on the installer before the install; a missing digest fails), follows its name and fills its disk.
 
 The lint job checks that the TEST image carries `rouge-install`; `os/files/product-absent` lists its element, so a product image that would carry it fails before the build.
+
+Updates tests P (`os/tests/updates.py --cuts 2,3,3`, workflow `updates`, x86_64 under KVM, OVMF with Secure Boot and swtpm; task T270), on the installed TEST image and one image to update to. Each criterion was first seen failing with bootc as built, in trial runs 50719866113 and 50730660452:
+
+- P-b: 3 power cuts 2 to 5 s after `bootc rollback`. Each time the machine starts on the image the rollback chose, and `bootc status` works.
+- P-c: 3 resets from inside the machine, 0.3 to 1.5 s after bootc's finalize began at an update restart. Each time the machine starts, on the new image when the cut came after the finalize, and `bootc status` works.
+- P-a: 2 power cuts 1 to 5 s after `bootc switch`. Each time the machine starts and `bootc status` works. The partition's check at start must find no file without its name and no freed cluster, and the staged entry left behind must be whole.
+- P-clean: a planted empty `loader/entries.staged` is gone at the next start, and bootc works. With a real update staged, the cleaner does nothing and the update runs after the restart. The start log has no ordering cycle.
