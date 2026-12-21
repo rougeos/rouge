@@ -24,7 +24,7 @@
 // field emptied; after ATTEMPTS refusals the field closes for 60 s, counted down.
 import { useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Text } from "@rouge-kit/components";
+import { Button, Column, CrossFade, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
@@ -145,24 +145,6 @@ const Place = tiwi.view`
 const Across = tiwi(Column)`
   absolute
   items-center
-`;
-
-// The chosen person, keyed by who it is (T310): when another is chosen, the one leaving and the one
-// coming cross with a blur fade. Not on the screen's first frame: it fades only once someone has
-// been chosen.
-const Person = tiwi(Column)`
-  absolute
-  items-center
-
-  ${{
-    fades: `
-      enter-fade
-      exit-fade
-      blur-fade
-      duration-300
-      ease-out
-    `,
-  }}
 `;
 
 // B's clock alone: a press anywhere brings the field (a key does too, through the field).
@@ -348,9 +330,12 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </>
       ) : null}
       {showsPerson && !isUnlocked ? (
-        <Person key={user.id} role="none" $fades={hasChosen} style={{ abs: [0, bigTop], w }}>
-          <ChosenUser user={user} size={bigAvatar} isSessionShown={isSessionUnderName} />
-        </Person>
+        <Across role="none" style={{ abs: [0, bigTop, 0, null] }}>
+          {/* When another person is chosen, the picture and the name cross with a blur fade (T310). */}
+          <CrossFade contentKey={user.id} duration={300} testID="lock-person">
+            <ChosenUser user={user} size={bigAvatar} isSessionShown={isSessionUnderName} />
+          </CrossFade>
+        </Across>
       ) : null}
       {showsRow && !isUnlocked ? (
         <Place role="none" style={{ abs: [slotX(0, win.slots, rowAvatar, w), rowTop] }}>
