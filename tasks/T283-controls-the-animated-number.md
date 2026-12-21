@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:56Z
+updated: 2026-12-21T10:59Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -73,6 +73,7 @@ A number whose digits move when it changes, as when counting down a time; an all
   - your turn: the fade's timing and the amount of blur; and still open: unclipped or clipped by default.
 - 2026-12-21T10:56Z owner: Let's ship like this. We might tweak further later.
 - 2026-12-21T10:56Z agent, state: seen
+- 2026-12-21T10:58Z agent: Thank you: settled as it is now. I write down the settings and the coordinator takes it from here (checks, then landing).
 
 ## Done when
 
@@ -170,3 +171,11 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T10:38Z Owner, 2026-12-21, in the thread (10:37): 'New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.'
   - Settled: Queue (a digit that changes while it rolls waits 120 ms, then rolls on to the latest).
 - 2026-12-21T10:43Z Iteration 6: blur trail 3 by default for every blur fade (at half opacity an eighth of the radius), a 4th preset; the number's leaving digit gone at 75% of its roll. Seen off-screen: entering digits nearly sharp, leaving ones faint before they blur.
+- 2026-12-21T10:58Z Owner, 2026-12-21, in the thread (10:56): 'Let's ship like this. We might tweak further later.'
+  - The design is right as of iteration 6. Branch kit/t283-round3 (local, not pushed), head after af481a5e: the renderer patch proposed as kit/patches/rune/proposed/blur-trail.patch.
+  - Entries: Components/Animated number / Animated number (knobs: Fade, Blur radius, Blur trail, While rolling, Clip) and Foundations/Motion / Blur fade.
+  - Values: unclipped by default (isClipped, off); each place rolls on its own; whileRolling queue by default (a digit that changes while it rolls waits 120 ms, then rolls on to the latest; retarget kept as an option); blur fade by the text's size by default (blur-fade-text: two thirds of the font size, 2 to 12 pt, 12 pt at 18-point text); the blur trails the fade (blur = radius x (1 - progress)^3, blur-trail-1 to 4, 3 the framework's default for every blur fade); the roll's leaving digit fades from the start and is gone at 75% of its way, the entering one shows from 30% of its way.
+  - Not answered in words: clipped or unclipped by default; it ships unclipped, as shown.
+- 2026-12-21T10:59Z Design declared right by the owner (thread, 10:56Z): 'Let's ship like this. We might tweak further later.' Verification started on the coordinator's word.
+  - Renderer patch (a blur that trails the opacity, rune-motion only) read by the coordinator and pushed to the fork: fa381538 on patched, tag pin-2026-12-21i.
+  - Ruled: the trail is the default for the animated number and for CrossFade (whose entry said it would take it); every other blur fade in the framework keeps today's look bit for bit until the owner says the trail is the standard. whileRolling and isClipped stay props; the round's other knobs leave the component.

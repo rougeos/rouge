@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:56Z
+updated: 2026-12-21T10:57Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - [ ] The Send button tells its shortcut the way our controls do (a tooltip or the command's own label), not a new text in the form
 - [ ] Behaviour checks: sent from the field, sent from a picked option, not sent when empty; the thread's field unchanged
 - [ ] Landed, and the owner's Tasks app restarted on it when they are not in the middle of an answer
+
+## Log
+
+- 2026-12-21T10:57Z started

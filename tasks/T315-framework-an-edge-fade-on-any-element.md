@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:53Z
+updated: 2026-12-21T10:57Z
 ---
 
 ## Goal
@@ -77,3 +77,6 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
   - scale 2: fade 3.67 (paint thread 0.63) against plain 3.96 (0.76).
   - main merged into kit/t315-edge-fade (cross-fade's part kept in shard 2 beside truncate-fade and edge-fade). Patch ready for the coordinator to push to the fork.
 - 2026-12-21T10:53Z Stage 2's fork patch read by the coordinator (drawing code only, 21 files, +427 -8) and pushed to the fork: c1e61dbb on patched, tag pin-2026-12-21f. The agent moves the pin and runs the workflow. It adds a 44th patch to port in the rebase (T042), in the paint files upstream moved.
+- 2026-12-21T10:57Z The patch is on the fork (c1e61dbb, tag pin-2026-12-21f); the pin moved on kit/t315-edge-fade at f1ce8fbd (12 lines of kit/Cargo.toml and the lock; cargo update -p rune changes nothing more, the lock checks with --locked). proposed/edge-fade.patch is gone and its note is in the pin.
+  - At the new pin on the remote: truncate-fade and edge-fade parts, 50 checks passed.
+  - Workflow run 50785296032 started.

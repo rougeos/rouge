@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:56Z
+updated: 2026-12-21T10:58Z
 ---
 
 ## Goal
@@ -63,3 +63,7 @@ Then make it match, and add the case to the fixtures so it stays matched.
 - 2026-12-21T10:56Z Pushed kit/t331-scroll-edge (no workflow run yet: the kit side needs the renderer patch in the pin).
   - 76f6725e: the fixture and check; 93fedb29: the proposed renderer patch and its note; c20784d5: the switch, the backend, scroll_trace, the canvas entry and the docs (scrolling.md 'A lift past an end', macos-scrolling-values.md, backend.md, protocol.md).
   - Waiting on the coordinator to push the renderer patch to the fork; the remote build machine's two slots were busy, so the 'before' run is queued there (not waited on).
+- 2026-12-21T10:58Z The coordinator read the renderer patch (a new lift_carry beside rebound_carry; 0.273 in the native preset only, for a lift still pulling away from the content; every other preset unchanged) and pushed it to the fork in two commits, the second being the agent's revision that arrived during the push: d4eb1a3f on patched, tag pin-2026-12-21h. The agent moves the pin on its branch and runs the workflow.
+- 2026-12-21T10:58Z Before the fix, on the remote build machine (76f6725e, the old pin): scroll.edge.lifts FAILS as it should.
+  - 34 lifts: deepest stretch ours over native median 1.083 (1.006 to 1.142); run rms median 2.57 pt, worst 9.02.
+  - The coordinator pushed the renderer patch: d4eb1a3f (tag pin-2026-12-21h, the outward-only revision) on 7a0aeb0b (pin-2026-12-21g, the first version). The branch pins d4eb1a3f (bce792b7); the proposed file is removed and the patch's note says what is in the pin.
