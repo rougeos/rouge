@@ -47,6 +47,15 @@ engine should read the same Hunspell dictionaries; owning it changes neither the
 own licenses nor the fact that it is not one of the pieces others are waiting for. The question
 was then put again as the choice below.
 
+**Correction, 2026-12-21, the same day.** Two sentences above say more than was true. The
+checker was compiled into the module, but no text field of ours used it: the renderer's field
+checks spelling only when it is built with checking asked for, which is off by default, and our
+backend never asked, on Linux or on macOS. So before and after this decision our fields marked no
+misspelled word; "text fields on our OS did no spell checking" was true with the feature on as
+well, and "on macOS the framework uses the system's checker" should read "the renderer would use
+the system's checker there". This was found while reading the code for autocorrect (T314); turning
+checking on in text fields is T317. The decision itself, and the license reasoning, are unchanged.
+
 ## Options considered
 
 As they were put on T257:

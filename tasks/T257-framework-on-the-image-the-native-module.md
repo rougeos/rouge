@@ -1,11 +1,11 @@
 ---
 id: T257
 title: Framework on the image: the native module, the JavaScript side, the launcher and the background as elements
-status: in-progress
+status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T08:06Z
+updated: 2026-12-21T09:05Z
 ---
 
 ## Goal
@@ -56,10 +56,10 @@ Lean: 1
 - [x] A proposal (kit/docs/proposals/framework-on-the-image.md) read by the coordinator and by the base system's coordinator before the build: sources and pins, how TSX is built, the layout under /usr, the build's cost measured or bounded, stages.
 - [x] The native module as an element of the TEST and dev images; its build time, peak memory and cache behaviour on the image's runners stated.
 - [x] The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
-- [ ] The desktop's background installed as a piece with its generated declaration;
+- [x] The desktop's background installed as a piece with its generated declaration;
   - on the dev image in a VM, rouge-session start with our compositor shows the background with nothing copied or written by hand; picture read by the coordinator;
   - size added to the image stated.
-- [ ] Checked by the coordinator, merged by the base system's coordinator, on main.
+- [x] Checked by the coordinator, merged by the base system's coordinator, on main.
 
 ## Log
 
@@ -433,3 +433,30 @@ Lean: 1
   - For the OS coordinator's reading: kit-react decides a --bundle on its resolved path (links followed, inside the app's resolved folder).
   - G5 follows the background across a kill: new check (h), one process before and one new one after, the new compositor's child. After the third death and after a stop it finds no background process and nothing in the compositor's cgroup.
   - base.yml carries the branch line until the merge.
+- 2026-12-21T08:59Z Stage 4's base run 50756805729 at 4a05dc52 (52.2 min): every job passed but accounts O.
+  - accounts O's one failure is SV11 [c-job], the same line that fails main's run 50756343822 at bd70f9ac, so not this branch.
+  - G3 passed: the background drawn by ours, corners exactly 3d4a5c and 8a6a52, picture G3-background.png in the graphics report. A stop leaves no background and an empty compositor cgroup.
+  - G5 passed with (h): one background before the kill and one new one after, each ours' child. After the start limit, no background and an empty cgroup.
+  - Reported to both coordinators as ready to merge.
+- 2026-12-21T09:00Z Stage 4 read by the coordinator: base run 50756805729 on 4a05dc52 (21 of 23; the one failing job, accounts O, fails the same SV11 line on main's own run, the base system's T311), and the picture G3-background.png from the run's graphics report opened: the gradient drawn by our background piece in our compositor on the image, the pointer over it, nothing else. Asked the base system's coordinator to merge.
+- 2026-12-21T09:01Z Coordinator: stage 4 read under os/ (the element writes the piece's file at build time and checks its command line; kit-react decides 'inside the app's folder' on the resolved path; the session test's new checks) and its picture opened: the gradient across the whole screen with the pointer, nothing else. Run 50756805729: every job passed but accounts O, on the known random failure of the services test (T311), which is not this branch's; G3, G5 with the background started again after a kill, and G6 passed. Merged, the branch line taken out
+- 2026-12-21T09:01Z Stage 4 is on main at d3345665, merged by the base system's coordinator (branch and cache entries deleted). The pointer drawn on the image is the compositor's stock arrow: ours to change (the compositor's cursors), the image provides none.
+- 2026-12-21T09:01Z checked: Checked by the coordinator, merged by the base system's coordinator, on main.
+- 2026-12-21T09:02Z Size added to the image by stage 4: 247 bytes for /usr/share/rouge/shell.d/background.shell, plus the launcher wrapper's resolved-path check (/usr/bin/kit-react, from 2207 to 2706 bytes).
+  - The aarch64 TEST image's OCI tar is 4,413,911,040 bytes in both stage 4's run (50756805729) and main's at bd70f9ac (50756343822): the change is below the tar's block size.
+  - Compressed (zst): 1,761,693,048 against 1,761,967,304 (-274,256), which is compression noise, not content.
+  - The background app itself came with stage 3, whose sizes are in this log above.
+- 2026-12-21T09:05Z checked: The desktop's background installed as a piece with its generated declaration;
+- 2026-12-21T09:05Z done
+
+## Result
+
+The framework is on the TEST and dev images: the native module, the JavaScript side and the launcher as elements, and the desktop's background installed as a piece that our compositor starts.
+
+On main at d3345665 (stages 2 and 3 at f2654580), merged by the base system's coordinator.
+
+Checked by the coordinator: stage 4's run 50756805729 read (every job its change touches passed; the one failing job fails the same line on main, T311), and the picture taken in the run's VM opened: our background drawn in our compositor, nothing copied by hand.
+
+Size added by stage 4: a few hundred bytes (the piece's file and the launcher's path check); the module is 45.4 MB on x86_64.
+
+What follows is T299: the play set and the painter on the image, then a look at it booted in a VM.

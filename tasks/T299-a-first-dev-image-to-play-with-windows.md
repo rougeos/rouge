@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:39Z
+updated: 2026-12-21T09:57Z
 ---
 
 ## Goal
@@ -119,3 +119,15 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The new crate digest is d73d42cc.
   - A local aarch64 build of kit/play.bst and kit/painter.bst is running under the heavy lock.
 - 2026-12-21T08:39Z For the pins of the play image: the window behaviors (b260992b) and the painter's spinner (86c74d7d) landed after the commit the play set is pinned at. The first play image goes out at its present pins; the compositor's and the framework's pins move together to a later main once it has been looked at.
+- 2026-12-21T08:49Z The local build of the play set and the painter ran out at the heavy lock's 40 minutes, still building Node (rouge/nodejs.bst, not in the local cache).
+  - Measured: fetches done by 08:15, Node's build had the rest. So the first build at 3242d26a will be the branch's CI run, once stage 4 is on main.
+- 2026-12-21T09:09Z base/kit-play pushed: the play set, the painter and the pin at 3242d26a, with the new check G7 and a by-file product check. Base run 50766574972 at 33dabb29.
+  - The first push (run 50766224388) was refused before any job: the product check had taken the lint step's run block over GitHub's 21,000-character limit for one expression. It is now a step of its own.
+- 2026-12-21T09:45Z From the base system's coordinator, 2026-12-21T09:45Z: the dev image is public and installable, and it followed its own guide (os/docs/install.md) on the lab PC today.
+  - Our compositor started there with 'rouge-session start dev' on the Nvidia card: OpenGL ES, 2560x1440 at scale 1, ready in 492 ms. That image is main before the background piece and before the play set.
+  - 'latest' moves with each green run of main, and an installed machine follows with an upgrade and a restart. So once the play set is merged and main's run is green, an installed machine gets it.
+  - Limits it names: Secure Boot off, a 16 GB stick, no sign-in screen, arm64 not tried on real hardware.
+  - Its ask: whoever next needs a machine or VM on the dev image follows the guide from the download, not a branch artifact, and reports every place where it was wrong or unclear. The coordinator's look at the play image is done that way.
+- 2026-12-21T09:57Z Followed the install guide (os/docs/install.md) in an aarch64 VM, from the release's download: it works end to end.
+  - The download took 66 s and its checksum matched. rouge-install finished in 116 s. After the first start, rouge-session start dev shows ours with the background.
+  - Four unclear places were sent to the OS coordinator: no VM command in section 8; whether --ssh-key may be omitted; the Release's notes and digest changing while its date stays; and install.md not saying how to start the desktop.
