@@ -2,7 +2,9 @@
 
 use std::sync::Mutex;
 
-use kit_autocorrect::{Library, Words};
+use std::sync::Arc;
+
+use kit_autocorrect::{Library, Words, correction_in};
 
 /// Lists: the top (with counts), then the other known words, sorted.
 fn lists(top: &[(&str, u32)], known: &[&str]) -> String {
@@ -172,4 +174,36 @@ fn loads_off_the_asking_thread_and_never_waits() {
     assert!(library.words("de").is_none(), "no lists for German here");
     assert!(library.words("").is_none() && library.words("../en").is_none());
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A field checked in several languages: a dictionary of any of them that accepts the word keeps
+/// it; a language whose dictionary is not loaded takes no part; two corrections that disagree
+/// correct nothing.
+#[test]
+fn corrects_in_several_languages_only_when_they_agree() {
+    let en = Arc::new(words(&[("the", 100_000), ("then", 3_000)], &[], ""));
+    let de = Arc::new(words(&[("die", 100_000), ("dir", 3_000), ("thee", 50_000)], &[], ""));
+    let lists = |l: &str| match l {
+        "en-US" => Some(Arc::clone(&en)),
+        "de-DE" => Some(Arc::clone(&de)),
+        _ => None,
+    };
+    let loaded = |dictionaries: &'static [(&'static str, &'static [&'static str])]| {
+        move |l: &str, asked: &[&str]| {
+            dictionaries.iter().find(|(d, _)| *d == l).map(|(_, ok)| asked.iter().map(|w| ok.contains(w)).collect::<Vec<bool>>())
+        }
+    };
+    const EN: (&str, &[&str]) = ("en-US", &["the", "then"]);
+    const DE: (&str, &[&str]) = ("de-DE", &["die", "dir", "hte"]);
+    const FR: (&str, &[&str]) = ("fr-FR", &["thw"]);
+    const DE_THEE: (&str, &[&str]) = ("de-DE", &["die", "dir", "thee"]);
+
+    assert_eq!(correction_in(&["en-US"], "hte", lists, loaded(&[EN])), Some("the".into()));
+    assert_eq!(correction_in(&["en-US", "de-DE"], "hte", lists, loaded(&[EN, DE])), None, "German accepts it");
+    assert_eq!(correction_in(&["en-US", "fr-FR"], "thw", lists, loaded(&[EN, FR])), None, "French, with no lists, accepts it");
+    assert_eq!(correction_in(&["en-US", "fr-FR"], "thhe", lists, loaded(&[EN, FR])), Some("the".into()), "French rejects it and has no lists");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[EN])), Some("the".into()), "German not loaded");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[])), None, "nothing loaded");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[EN, DE])), Some("the".into()), "German has no correction");
+    assert_eq!(correction_in(&["en-US", "de-DE"], "thhe", lists, loaded(&[EN, DE_THEE])), None, "the two disagree");
 }

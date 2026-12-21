@@ -1,0 +1,235 @@
+Text editing: a spelling corrector for typed words, and Backspace that gives the typed word back (T343, stage 3)
+
+`rune::edit::set_spelling_corrector(Option<SpellingCorrector>)`, with
+`SpellingCorrector = Arc<dyn Fn(u64, &str) -> Option<String> + Send + Sync>`: an autocorrect that
+lives outside the renderer (kit's `kit-autocorrect`, asked through kit's backend). When a word
+ends (a space, Return or closing punctuation typed right after it; not an apostrophe) the edit
+model's substitution step asks the corrector with the field's `model_id()` and the word, and
+puts the answer in its place as its own undo step, after the text replacements and before the
+smart dashes. Never in a secure field, with several carets, in code, or while a composition is
+open. The word is a run of letters that starts the text or follows a space or opening
+punctuation, so parts of contractions, hyphenated or dotted names, addresses and numbers are
+never asked about.
+
+Backspace right after a correction (the caret where the correction left it, the text unchanged
+since, the same field) gives back the word as typed, keeping what ended it, as its own undo
+step; that word is then not corrected again in that place of that field (the last 64 such are
+remembered). Undo right after a correction takes it back as any substitution's undo does.
+
+The corrector is called on the thread that handles the key and must answer at once; the edit
+model never waits for anything but its own two short locks. With no corrector installed nothing
+changes: the typed-text and Return paths reach the substitution step as before (their gate is
+widened to "a substitution is on, or a corrector is installed").
+
+Its context is common to both tips, so the one file applies to both: checked with
+`git apply --check` on 87c72d6d (`patched`) and 43560130 (`patched-2026-12-21`). Type-checked
+with `cargo check -p rune-edit` at 87c72d6d with the patch applied; not compiled at the port's
+tip, and the renderer's tests are not run.
+
+diff --git a/crates/rune-edit/src/input.rs b/crates/rune-edit/src/input.rs
+index b002a2351..c648a09bf 100644
+--- a/crates/rune-edit/src/input.rs
++++ b/crates/rune-edit/src/input.rs
+@@ -85,7 +85,7 @@ impl TextEdit {
+         if self.content_rev.get() != prev_rev
+             && self.secondary.is_empty()
+             && !self.secure
+-            && self.substitutions.text_replacement
++            && (self.substitutions.text_replacement || crate::substitutions::spelling_corrector().is_some())
+             && let Some(insert_start) = self.focus.checked_sub(1)
+             && self.anchor == self.focus
+             && self.text.as_bytes().get(insert_start) == Some(&b'\n')
+@@ -316,6 +316,8 @@ impl TextEdit {
+                     out.blur = true;
+                 }
+             }
++            // Right after a spelling correction, Backspace gives back what was typed.
++            Key::Backspace if !word && !line && self.secondary.is_empty() && self.restore_spelling_correction() => {}
+             Key::Backspace if !self.secondary.is_empty() => self.multi_backspace(word, line),
+             Key::Backspace => {
+                 let (a, b) = self.range();
+@@ -503,7 +505,11 @@ impl TextEdit {
+         let prev_rev = self.content_rev.get();
+         let kind = if clean.contains(['\r', '\n']) { EditKind::LineBreak } else { EditKind::Text };
+         self.insert_with(&clean, kind, EditOrigin::User);
+-        if self.content_rev.get() != prev_rev && self.secondary.is_empty() && !self.secure && self.substitutions.any() {
++        if self.content_rev.get() != prev_rev
++            && self.secondary.is_empty()
++            && !self.secure
++            && (self.substitutions.any() || crate::substitutions::spelling_corrector().is_some())
++        {
+             let mut chars = clean.chars();
+             if let (Some(typed), None) = (chars.next(), chars.next()) {
+                 let after_pos = self.focus;
+diff --git a/crates/rune-edit/src/lib.rs b/crates/rune-edit/src/lib.rs
+index 12ef4964b..e73a35761 100644
+--- a/crates/rune-edit/src/lib.rs
++++ b/crates/rune-edit/src/lib.rs
+@@ -80,7 +80,7 @@ pub use replace::{next_char, prev_backspace, prev_char};
+ pub use secret::{SecretInput, SecretString, SecretVisibility};
+ #[doc(hidden)]
+ pub use secure::{LastEdit, MULTILINE_SECURE_MASK, Masking};
+-pub use substitutions::{QuoteStyle, TextReplacement, TextSubstitutions};
++pub use substitutions::{QuoteStyle, SpellingCorrector, TextReplacement, TextSubstitutions, set_spelling_corrector};
+ 
+ use blocks::{BlockStore, SharedSlice, SparseBlocks};
+ use budget::EditOrigin;
+diff --git a/crates/rune-edit/src/substitutions.rs b/crates/rune-edit/src/substitutions.rs
+index 6f121a79a..a512fe3b3 100644
+--- a/crates/rune-edit/src/substitutions.rs
++++ b/crates/rune-edit/src/substitutions.rs
+@@ -318,7 +318,7 @@ impl TextEdit {
+     ) -> bool {
+         if self.secure
+             || !self.secondary.is_empty()
+-            || !self.substitutions.any()
++            || (!self.substitutions.any() && spelling_corrector().is_none())
+             || insert_start > insert_end
+             || insert_end > self.text.len()
+             || !self.text.is_char_boundary(insert_start)
+@@ -370,6 +370,20 @@ impl TextEdit {
+             return self.apply_substitution(word_start, insert_start, &word_with, caret_after);
+         }
+ 
++        // 3b. Spelling correction of the word that just ended, when a corrector is installed
++        // (`set_spelling_corrector`). An apostrophe does not end a word here (`don't`).
++        if is_replacement_boundary(typed)
++            && !matches!(typed, '\'' | '\u{2019}')
++            && let Some((word_start, with)) = self.spelling_correction(insert_start)
++        {
++            let typed_word = self.text[word_start..insert_start].to_owned();
++            let caret_after = word_start + with.len() + (insert_end - insert_start);
++            if self.apply_substitution(word_start, insert_start, &with, caret_after) {
++                self.note_spelling_correction(word_start, &with, typed_word);
++                return true;
++            }
++        }
++
+         // 4. Smart Dashes (`--` -> `–`, `–-` / `---` -> `—`).
+         if self.substitutions.smart_dashes
+             && typed == '-'
+@@ -417,6 +431,123 @@ impl TextEdit {
+     }
+ }
+ 
++/// A spelling corrector for typed words (an autocorrect), installed for the process with
++/// [`set_spelling_corrector`]: given a field's model id ([`TextEdit::model_id`]) and a word that
++/// has just ended, the word to put in its place, or `None`. It is called on the thread that
++/// handles the key, so it must answer at once and never wait.
++pub type SpellingCorrector = Arc<dyn Fn(u64, &str) -> Option<String> + Send + Sync>;
++
++static SPELLING_CORRECTOR: std::sync::RwLock<Option<SpellingCorrector>> = std::sync::RwLock::new(None);
++
++/// The last correction, for Backspace right after it, and the words Backspace gave back, which are
++/// not corrected again in the same place of the same field.
++struct Corrections {
++    last: Option<LastCorrection>,
++    restored: Vec<(u64, usize, String)>,
++}
++
++struct LastCorrection {
++    model: u64,
++    start: usize,
++    with: String,
++    typed: String,
++    caret: usize,
++    revision: u64,
++}
++
++static CORRECTIONS: std::sync::Mutex<Corrections> =
++    std::sync::Mutex::new(Corrections { last: None, restored: Vec::new() });
++
++/// How many restored words are remembered (the oldest is forgotten first).
++const MAX_RESTORED: usize = 64;
++
++/// Installs the process's spelling corrector, or removes it with `None`. It is asked when a word
++/// ends (a space, Return or closing punctuation typed right after it; not an apostrophe) in a
++/// field that is not secure, has one caret and is not in code, and never inside an input method's
++/// composition. The word is a run of letters that starts the text or follows a space or opening
++/// punctuation. A correction is its own undo step; Backspace right after it (the caret where the
++/// correction left it, the text unchanged since) gives back what was typed and keeps what ended
++/// it, and that word is not corrected again in that place.
++pub fn set_spelling_corrector(corrector: Option<SpellingCorrector>) {
++    *SPELLING_CORRECTOR.write().unwrap_or_else(|e| e.into_inner()) = corrector;
++}
++
++pub(crate) fn spelling_corrector() -> Option<SpellingCorrector> {
++    SPELLING_CORRECTOR.read().ok().and_then(|c| c.clone())
++}
++
++impl TextEdit {
++    /// The start of the word ending at `end` and its correction, when a corrector is installed and
++    /// gives one.
++    fn spelling_correction(&self, end: usize) -> Option<(usize, String)> {
++        if self.preedit().is_some() {
++            return None;
++        }
++        let corrector = spelling_corrector()?;
++        let before = &self.text[..end];
++        let start = before.char_indices().rev().take_while(|&(_, c)| c.is_alphabetic()).last()?.0;
++        // Part of a longer token (a contraction, a hyphenated or dotted name, an address, a number).
++        if let Some(c) = before[..start].chars().next_back()
++            && !(c.is_whitespace() || matches!(c, '(' | '[' | '{' | '"' | '\u{201C}' | '\u{2018}' | '\u{2013}' | '\u{2014}'))
++        {
++            return None;
++        }
++        let word = &before[start..];
++        let model = self.model_id();
++        let restored = CORRECTIONS
++            .lock()
++            .map(|c| c.restored.iter().any(|(m, s, w)| *m == model && *s == start && w == word))
++            .unwrap_or(true);
++        if restored {
++            return None;
++        }
++        let with = corrector(model, word)?;
++        (!with.is_empty() && with != word).then_some((start, with))
++    }
++
++    fn note_spelling_correction(&self, start: usize, with: &str, typed: String) {
++        if let Ok(mut c) = CORRECTIONS.lock() {
++            c.last = Some(LastCorrection {
++                model: self.model_id(),
++                start,
++                with: with.to_owned(),
++                typed,
++                caret: self.focus,
++                revision: self.content_revision(),
++            });
++        }
++    }
++
++    /// Backspace right after a correction: gives back the word as typed, keeping what ended it,
++    /// as its own undo step. `false` when the last key was not a correction of this field, or the
++    /// caret or the text moved since.
++    pub(crate) fn restore_spelling_correction(&mut self) -> bool {
++        let Ok(mut c) = CORRECTIONS.lock() else { return false };
++        let Some(last) = c.last.take() else { return false };
++        let end = last.start + last.with.len();
++        if last.model != self.model_id()
++            || last.revision != self.content_revision()
++            || self.anchor != last.caret
++            || self.focus != last.caret
++            || self.secure
++            || !self.secondary.is_empty()
++            || end > last.caret
++            || self.text.get(last.start..end) != Some(last.with.as_str())
++        {
++            return false;
++        }
++        let caret_after = last.start + last.typed.len() + (last.caret - end);
++        if !self.apply_substitution(last.start, end, &last.typed, caret_after) {
++            return false;
++        }
++        if c.restored.len() >= MAX_RESTORED {
++            c.restored.remove(0);
++        }
++        c.restored.push((last.model, last.start, last.typed));
++        true
++    }
++}
++
+ #[cfg(test)]
+ #[path = "substitutions_tests.rs"]
+ mod tests;
+\ No newline at end of file

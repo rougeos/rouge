@@ -30,6 +30,38 @@ use std::io::Read;
 /// How many times as frequent as the next candidate the correction must be.
 pub const RATIO: f64 = 30.0;
 
+/// The correction of `word` in a field checked in several languages: `None` when the dictionary
+/// of any of them accepts the word, or when none of them is loaded; else the correction their
+/// rules agree on, and `None` when two give different ones. A language takes part when its
+/// dictionary is loaded (`accepted` answers for it) and it has lists (`words_of` gives them);
+/// a loaded language without lists only vetoes, by accepting the word.
+pub fn correction_in(
+    languages: &[&str],
+    word: &str,
+    words_of: impl Fn(&str) -> Option<std::sync::Arc<Words>>,
+    accepted: impl Fn(&str, &[&str]) -> Option<Vec<bool>>,
+) -> Option<String> {
+    let mut loaded = Vec::new();
+    for &language in languages {
+        match accepted(language, &[word]).and_then(|v| v.first().copied()) {
+            Some(true) => return None,
+            Some(false) => loaded.push(language),
+            None => {}
+        }
+    }
+    let mut found: Option<String> = None;
+    for &language in &loaded {
+        let Some(words) = words_of(language) else { continue };
+        if let Some(c) = words.correction(word, |asked| accepted(language, asked)) {
+            match &found {
+                Some(f) if *f != c => return None,
+                _ => found = Some(c),
+            }
+        }
+    }
+    found
+}
+
 /// Longer words are left alone (their candidates grow with their length, and a word this long
 /// is rarely a slip of the fingers).
 pub const MAX_LETTERS: usize = 32;

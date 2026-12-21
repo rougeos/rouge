@@ -405,7 +405,7 @@ export const TextSpelling = entry("Text fields: spelling", () => {
   return (
     <Preview>
       <SpellingStack>
-        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; until the correcting rule exists, correct marks exactly as check does. The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
+        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; how correcting behaves is in "Text fields: autocorrect". The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
         <SpellingSwitch><Switch isChecked={k.isSpellingOn} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellingOn: isChecked })}>Check Spelling</Switch></SpellingSwitch>
         <SpellingRow>
           <SpellingCell>
@@ -435,6 +435,24 @@ export const TextSpelling = entry("Text fields: spelling", () => {
     </Preview>
   );
 }, { group: "Components/Text input", size: "content" });
+
+export const TextAutocorrect = entry("Text fields: autocorrect", () => (
+  <Preview>
+    <SpellingStack>
+      <GrowNote>Type in both: a slip, then a space or a punctuation mark (try "becasue ", "whcih ", "abotu ", "peopel "). The text area on the left corrects, as a text area does by default (D216, T343): a slip is corrected when its word ends, only when one correction is near certain. Backspace right after gives back what was typed, and that word is then left alone in that place; Undo takes the correction back too. The one on the right is set to check: it only marks. A word the dictionary knows, a name, and the commonest misspellings in print ("teh", "recieve") are left alone on purpose for now. On our OS the rule asks the framework's checker which words it accepts. On macOS the system's checker cannot be asked that way yet, so nothing is corrected there: both fields behave like the right one.</GrowNote>
+      <SpellingRow>
+        <SpellingCell>
+          <Text $tone="secondary">Corrects</Text>
+          <TextArea label="Corrects" placeholder="Type a slip and a space" minLines={4} maxLines={4} />
+        </SpellingCell>
+        <SpellingCell>
+          <Text $tone="secondary">Checks Only</Text>
+          <TextArea label="Checks only" placeholder="Type a slip and a space" spelling="check" minLines={4} maxLines={4} />
+        </SpellingCell>
+      </SpellingRow>
+    </SpellingStack>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>
