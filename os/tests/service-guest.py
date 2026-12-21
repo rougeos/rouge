@@ -97,8 +97,25 @@ def call(method, path=SOCKET):
 
 
 def sh(cmd, timeout=60):
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    """(status, out, err); a command that does not end in time is a failure
+    with status 124, not an exception that loses the whole phase."""
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{cmd}: did not end in {timeout} s"
     return r.returncode, r.stdout.strip(), r.stderr.strip()
+
+
+def stop_manager(V, tid, key, uid):
+    """Stop uid's manager and note whether it stopped; when it does not,
+    the unit's status and journal go into the evidence."""
+    rc, _, err = sh(f"systemctl stop user@{uid}.service", 150)
+    why = ""
+    if rc != 0:
+        why = " | " + " | ".join(sh(c, 30)[1][-1500:] for c in (
+            f"systemctl status --no-pager -n 0 user@{uid}.service",
+            f"journalctl -b --no-pager -n 30 -u user@{uid}.service -u user-runtime-dir@{uid}.service"))
+    V.note(tid, key, rc == 0, f"systemctl stop user@{uid}.service: rc={rc} {err[-200:]}{why}")
 
 
 def as_user(user, args, unit=None):
@@ -169,7 +186,9 @@ def prop(unit, name, user=None):
 def manager_env(uid):
     """The environment of uid's manager, started fresh; None if it could
     not be started or read."""
-    if sh(f"systemctl stop user@{uid}.service")[0] != 0 or sh(f"systemctl start user@{uid}.service")[0] != 0:
+    # A user manager may take its own stop timeout (90 s) when one of its
+    # units is slow to stop: 150 s, not the default 60 (run 50706252622).
+    if sh(f"systemctl stop user@{uid}.service", 150)[0] != 0 or sh(f"systemctl start user@{uid}.service")[0] != 0:
         return None
     pid = prop(f"user@{uid}.service", "MainPID")
     if not pid or not pid.isdigit() or pid == "0":
@@ -558,7 +577,7 @@ def sv10(V, user, out_user, never_user):
         V.note("SV10", f"{key}-238", st238 == "238", f"ExecMainStatus={st238}")
         now = look(home)
         V.note("SV10", f"{key}-nothing", now == was, f"{home}: {was} then {now}")
-        sh(f"systemctl stop user@{uid}.service")
+        stop_manager(V, "SV10", f"{key}-stopped", uid)
     xdg = {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"}
     others = {"FLATPAK_USER_DIR", "FLATPAK_APP_DATA_DIR", "GNUPGHOME", "HISTFILE", "PYTHON_HISTORY", "SQLITE_HISTORY"}
     pw = pwd.getpwnam(user)
@@ -572,7 +591,7 @@ def sv10(V, user, out_user, never_user):
         {k: v for k, v in env.items() if k in xdg | others})
     env0 = manager_env(0)
     V.note("SV10", "root-env", env0 is not None and not ((xdg | others) & set(env0)), {k: v for k, v in (env0 or {}).items() if k.startswith("XDG")})
-    sh("systemctl stop user@0.service")
+    stop_manager(V, "SV10", "root-stopped", 0)
     # The range's edges (the PAM line's two conditions): 999 and 60001 get
     # nothing, 60000 gets the two. Users made for this, removed after.
     for n, gets in ((999, False), (60000, True), (60001, False)):
@@ -583,7 +602,7 @@ def sv10(V, user, out_user, never_user):
         home = (pwd.getpwuid(n).pw_dir if rc == 0 else "")
         want = {"XDG_STATE_HOME": f"{home}/config/xdg/state", "XDG_CACHE_HOME": f"{home}/config/cache"} if gets else {}
         V.note("SV10", f"edge-{n}", e is not None and have == want and not (others & set(e)), f"rc={rc} {err} {have}")
-        sh(f"systemctl stop user@{n}.service")
+        stop_manager(V, "SV10", f"edge-{n}-stopped", n)
         if sh(f"getent passwd {name}")[0] == 0:
             sh(f"userdel {name}")
     # The manager reads no unit from the person's folder: every place of its
