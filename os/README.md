@@ -117,7 +117,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 | Suite file | Workflow | CI job or group | Spec | Test IDs |
 | --- | --- | --- | --- | --- |
-| `integrity.py` | `integrity.yml` | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2` (also records `U2`) |
+| `integrity.py` | `integrity.yml` | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2`, `S2` (also records `U2`; `S2` records `S3` and `S4`: the ESP's check hung, failed, and the ESP dirty after a reset, T308) |
 | `integrity.py` | `integrity.yml` | `product`, on the product images only, with no TEST disk | [08](../specs/08-base-build.md) 10; [28](../specs/28-hardware-profiles.md) 8.10 | `P0` (also records `P1`, `P2`), `PN` |
 | `integrity.py` | `integrity.yml` | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |
 | `integrity.py` | `integrity.yml` | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL3` |

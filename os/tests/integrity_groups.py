@@ -29,7 +29,7 @@ import sys
 GROUPS = {
     # Seconds of tests and whole job in base run 50204125586 (task T084),
     # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
-    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
+    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): four starts, about 3 min (T308)
     # An update from main's image, and the machine area's migration (T260):
     # its own job, as it seals and installs main's image too.
     "machine": ["U3", "MS1", "MS2"],
