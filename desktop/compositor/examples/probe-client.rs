@@ -65,6 +65,8 @@
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
+//!   cursor-shape NAME                            a standard cursor by its CSS name (cursor-shape-v1), now and
+//!                                                at each pointer enter
 //!   order                                        "order E1 E2 ...": the press, release, keyboard enter and
 //!                                                leave, and activated changes since the last `order`, in
 //!                                                the order they came ("-": none)
@@ -139,6 +141,10 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    wp::cursor_shape::v1::client::{
+        wp_cursor_shape_device_v1::{self, WpCursorShapeDeviceV1},
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
     wp::presentation_time::client::{
         wp_presentation::WpPresentation,
         wp_presentation_feedback::{self, WpPresentationFeedback},
@@ -178,6 +184,9 @@ struct State {
     last_states: (bool, bool),
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
+    /// A standard shape asked by name (`cursor-shape`), set at each pointer
+    /// enter, with the device it is set through.
+    cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
@@ -445,6 +454,29 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["cursor-shape", name] => {
+                // A standard shape by its CSS name (cursor-shape-v1), set now
+                // and at each enter.
+                const NAMES: [&str; 34] = [
+                    "default", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias",
+                    "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "e-resize", "n-resize", "ne-resize", "nw-resize",
+                    "s-resize", "se-resize", "sw-resize", "w-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize",
+                    "col-resize", "row-resize", "all-scroll", "zoom-in", "zoom-out",
+                ];
+                let i = NAMES.iter().position(|n| n == name).expect("a cursor-shape name");
+                let shape = wp_cursor_shape_device_v1::Shape::try_from(i as u32 + 1).unwrap();
+                if cx.state.cursor_shape.is_none() {
+                    let m: WpCursorShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("cursor shape manager");
+                    let d = m.get_pointer(cx.state.pointer.as_ref().unwrap(), &cx.qh, ());
+                    cx.state.cursor_shape = Some((d, shape));
+                }
+                let d = cx.state.cursor_shape.as_ref().unwrap().0.clone();
+                cx.state.cursor_shape = Some((d.clone(), shape));
+                cx.state.cursor = None;
+                d.set_shape(cx.state.enter_serial, shape);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["cursor", rgb] => {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let buf = cx.buffer(16, 16, u32::from_str_radix(rgb, 16).unwrap());
@@ -455,6 +487,9 @@ fn main() {
                     p.set_cursor(cx.state.enter_serial, Some(&surface), 0, 0);
                 }
                 cx.state.cursor = Some(surface);
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
                 cx.roundtrip();
                 "ok".into()
             }
@@ -1086,6 +1121,8 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: WpCursorShapeManagerV1);
+delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
 delegate_noop!(State: wayland_client::protocol::wl_subsurface::WlSubsurface);
 delegate_noop!(State: ignore WlSurface);
@@ -1175,6 +1212,9 @@ impl Dispatch<WlPointer, ()> for State {
                 st.pointer_at = (surface_x, surface_y);
                 if let (Some(c), Some(p)) = (&st.cursor, &st.pointer) {
                     p.set_cursor(serial, Some(c), 0, 0);
+                }
+                if let Some((d, shape)) = &st.cursor_shape {
+                    d.set_shape(serial, *shape);
                 }
             }
             wl_pointer::Event::Button { serial, state, .. } => {

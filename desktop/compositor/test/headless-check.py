@@ -4210,6 +4210,151 @@ def first_click(renderer, target, work):
         stop(comp, log)
 
 
+def cursor_color(name):
+    """The test painter's stand-in color for a cursor (examples/test-painter.rs)."""
+    h = 0x811c9dc5
+    for b in name.encode():
+        h = ((h ^ b) * 0x01000193) & 0xffffffff
+    return (64 + (h & 0x7f), 64 + ((h >> 8) & 0x7f), 64 + ((h >> 16) & 0x7f))
+
+
+def cursors(renderer, target, work):
+    """T312 (D83): the compositor draws our cursors, asked of the painter by
+    name at the output's scale and placed by their hot spot: the arrow over
+    nothing, a standard shape a client names (and the near names that share
+    one of ours, and a name with none, which shows the arrow), the edge of a
+    resize grab and the arrow of a move, the spinner cursors turning; and
+    with no painter, still a pointer (the built-in arrow). Against the test
+    painter's stand-ins: a box in the name's color, its hot spot a quarter of
+    the way in, marked by one white pixel."""
+    rt = os.path.join(work, renderer + "-cursors")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    WHITE = (255, 255, 255)
+    # Our set's boxes, in points (kit/design/cursors/ours).
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "ew-resize": (24, 24), "progress": (28, 40)}
+
+    def near(a, b, tol=3):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    for scale in (1, 2):
+        tag = f"{renderer}-cursors{scale}"
+        more = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", "2") if scale == 2 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, tag, env, more)
+        probes = []
+        at = f"{name} at {scale}x"
+        lw, lh = SIZE[0] // scale, SIZE[1] // scale
+
+        def pic():
+            return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def move(x, y):
+            ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+        def shows(cursor, x, y, settle=True):
+            """Whether the stand-in of `cursor` is drawn with its hot spot at
+            the pointer (x, y), in points: the white pixel under it, its
+            color beside it, its box's left and right edges where its size
+            and hot spot put them. Returns (ok, what was seen)."""
+            if settle:
+                time.sleep(0.25)
+            rows = pic()
+            px, py = int(x * scale), int(y * scale)
+            bw = BOX.get(cursor, (24, 24))[0] * scale
+            hx = bw // 4
+            c = cursor_color(cursor)
+            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - hx - 1, py), pixel(rows, px - hx + bw, py)]
+            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:4]) and not near(got[4], c) and not near(got[5], c)
+            return ok, got
+
+        try:
+            # The arrow over nothing.
+            move(lw // 2, lh // 2)
+            ok = wait_for(lambda: shows("default", lw // 2, lh // 2)[0], 3)
+            check(ok, f"{at}: over nothing, our arrow, its hot spot at the pointer: {shows('default', lw // 2, lh // 2)[1]}")
+            # A client names a shape (cursor-shape-v1).
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr("toplevel 300 200 3355aa")
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            for asked, ours in (("text", "text"), ("pointer", "pointer"), ("e-resize", "ew-resize"), ("col-resize", "ew-resize"), ("zoom-in", "default")):
+                r = pr(f"cursor-shape {asked}")
+                ok = r == "ok" and wait_for(lambda: shows(ours, mx, my)[0], 3)
+                check(ok, f"{at}: a client asks for {asked}: ours, {ours}: {shows(ours, mx, my, False)[1]}")
+            # A resize grab shows its edge's shape, wherever the pointer is;
+            # a move shows the arrow.
+            pr("cursor-shape text")
+            b0 = int(pr("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": mx, "y": my, "state": "press", "still": True})
+            wait_for(lambda: int(pr("pointer").split()[3]) > b0, 2)
+            pr("resize 8")
+            move(mx + 20, my + 10)
+            ok = wait_for(lambda: shows("ew-resize", mx + 20, my + 10)[0], 3)
+            check(ok, f"{at}: during a resize from the right edge, its shape: {shows('ew-resize', mx + 20, my + 10, False)[1]}")
+            ask(ctl, {"cmd": "test_button", "x": mx + 20, "y": my + 10, "state": "release", "still": True})
+            w = window(ctl)
+            mx, my = w["x"] + 100, w["y"] + 100
+            move(mx, my)
+            b0 = int(pr("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": mx, "y": my, "state": "press", "still": True})
+            wait_for(lambda: int(pr("pointer").split()[3]) > b0, 2)
+            pr("move")
+            move(mx + 15, my + 5)
+            ok = wait_for(lambda: shows("default", mx + 15, my + 5)[0], 3)
+            check(ok, f"{at}: during a move, the arrow (D63): {shows('default', mx + 15, my + 5, False)[1]}")
+            ask(ctl, {"cmd": "test_button", "x": mx + 15, "y": my + 5, "state": "release", "still": True})
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            # The spinner cursors turn, from the painter's sheet; nothing
+            # turns once the cursor is another.
+            pr("cursor-shape wait")
+            time.sleep(0.4)
+            px, py = int(mx * scale), int(my * scale)
+            ring = lambda rows: [pixel(rows, px + int(6 * scale * math.cos(k * math.tau / 12)), py + int(6 * scale * math.sin(k * math.tau / 12))) for k in range(12)]
+            r1 = ring(pic())
+            time.sleep(0.3)
+            r2 = ring(pic())
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            centre = pixel(pic(), px, py)
+            check(r1 != r2 and n1 - n0 >= 10 and near(centre, (0x20, 0x20, 0x20)),
+                  f"{at}: wait: the painter's spinner centered on the pointer, turning ({n1 - n0} frames in 0.5 s, the centre {centre})")
+            pr("cursor-shape progress")
+            time.sleep(0.3)
+            ok, got = shows("progress", mx, my, False)
+            rows = pic()
+            hx, hy = 28 * scale // 4, 40 * scale // 4
+            disc = pixel(rows, px - hx + 15 * scale, py - hy + 25 * scale)
+            check(ok and near(disc, (0x20, 0x20, 0x20)), f"{at}: progress: its picture, and the spinner over its disc: {got}, the disc's centre {disc}")
+            pr("cursor-shape text")
+            time.sleep(0.3)
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            check(n1 - n0 <= 2, f"{at}: back to text: nothing turns ({n1 - n0} frames in 0.5 s)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    # With no painter, a pointer all the same: the built-in arrow.
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-cursors-none", env)
+    try:
+        ask(ctl, {"cmd": "test_motion", "x": 400, "y": 300})
+        time.sleep(0.25)
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        around = [pixel(rows, 400 + dx, 300 + dy) for dx in range(0, 8) for dy in range(0, 12)]
+        check(any(not close(p, BG, 8) for p in around), f"{name}: with no painter, the pointer is still drawn (the built-in arrow)")
+    finally:
+        stop(comp, log)
+
+
 def stuck(renderer, target, work):
     """D202 point 2: a window whose app is not answering is darkened, with a
     spinner, and moves from anywhere in it (not fullscreen); with the styled
@@ -4977,7 +5122,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, cursors, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
