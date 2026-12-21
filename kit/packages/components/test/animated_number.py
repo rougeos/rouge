@@ -29,6 +29,12 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
   `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the digits fade
   (what the product does: a short fade, no travel).
+- `animated-number.exit-visible.first-render`, `.made-by-a-change`: the leaving digit is seen to
+  roll out: it keeps at least half its ink until it has travelled a quarter of the line, and it is
+  drawn for at least 40% of the roll (from the change until the entering digit is at its place);
+  once for a digit of the first render, once for a digit a change made (which, until 2026-12-21,
+  left at once). Timing: frames are read as drawn, so a loaded machine draws fewer of them but the
+  shares hold.
 - `animated-number.label`: assistive technology sees the number as one element named by its
   text, and no digit of it.
 
@@ -133,6 +139,44 @@ def set_to(a, button):
     time.sleep(0.45)
 
 
+# What the leaving digit must show (animated-number.exit-visible): it keeps at least half its ink
+# until it has travelled LEAVE_TRAVEL of the line, and it is drawn (any ink, some of it inside the
+# line) for at least LEAVE_SHARE of the roll, the roll being the time from the change until the
+# entering digit reaches its place.
+LEAVE_FLOOR = 0.5
+LEAVE_TRAVEL = 0.25
+LEAVE_SHARE = 0.4
+
+
+def leaving_seen(timed, row, old, new, name):
+    """Checks that `old` rolls out visibly while `new` rolls in (timed: record_timed's frames)."""
+    t0 = t_rest = None
+    travel_whole, drawn_ms, last_drawn = 0.0, 0.0, None
+    series = exit_series(timed, row, old, new)
+    for at, f in timed:
+        r, o, n = f.get(row, {}).get("rect"), f.get(old), f.get(new)
+        if not r:
+            continue
+        if t0 is None and (o is None or o.get("exiting")) and n is not None:
+            t0 = at
+        if t0 is None:
+            continue
+        if n is not None and t_rest is None and abs(n["rect"][1] - r[1]) < 0.5:
+            t_rest = at
+        if o is not None and o.get("exiting"):
+            share = abs(o["rect"][1] - r[1]) / r[3]
+            vis = o.get("visible")
+            if o["opacity"] >= LEAVE_FLOOR:
+                travel_whole = max(travel_whole, share)
+            if o["opacity"] > 0.05 and vis and vis[3] > 0:
+                last_drawn = at
+    roll_ms = (t_rest - t0) if t0 is not None and t_rest is not None else None
+    drawn_ms = (last_drawn - t0) if last_drawn is not None and t0 is not None else 0.0
+    print(f"MEASURE animated-number.exit-visible.{name}: roll {roll_ms} ms, drawn for {round(drawn_ms, 1)} ms, travelled {round(travel_whole, 2)} of the line at opacity {LEAVE_FLOOR} or more; [ms, old opacity, old travel, old visible, new opacity, new travel] {json.dumps(series)}", flush=True)
+    ok = bool(roll_ms) and travel_whole >= LEAVE_TRAVEL and drawn_ms >= LEAVE_SHARE * roll_ms
+    check(f"animated-number.exit-visible.{name}", ok, {"roll_ms": roll_ms, "drawn_ms": round(drawn_ms, 1), "travel_whole": round(travel_whole, 2), "frames": len(series)})
+
+
 def snapshot(a, id, name):
     path = os.path.join(OUT, name)
     a.inspect.call("snapshot", path=path, id=id)
@@ -178,8 +222,7 @@ def main():
         # 9 to 10: the units roll up, the tens come in from below; the label is the text.
         timed = record_timed(a, lambda: press(a, "b-inc"))
         frames = [f for _, f in timed]
-        series = exit_series(timed, "an", "an-0-9", "an-0-0")
-        print("MEASURE animated-number.exit: [ms, old opacity, old travel, old visible, new opacity, new travel] " + json.dumps(series), flush=True)
+        leaving_seen(timed, "an", "an-0-9", "an-0-0", "first-render")
         row = [f["an"]["rect"] for f in frames if "an" in f]
         rest = row[-1] if row else None
         old = [f["an-0-9"] for f in frames if "an-0-9" in f and f["an-0-9"]["exiting"]]
@@ -207,6 +250,13 @@ def main():
         down = rest and any(o["rect"][1] > rest[1] + 1 for o in old) and any(n["rect"][1] < rest[1] - 1 for n in new)
         check("animated-number.roll-down", bool(down), {"rest": rest, "old": [o["rect"] for o in old][:6], "new": [n["rect"] for n in new][:6]})
         settled_equals_fresh(a, "10-to-9")
+
+        # The leaving digit is seen to roll out, also when a change made it: 9 to 10 makes the
+        # units' 0, and 10 to 11 takes it away. (The first-render digit above is not enough: a
+        # digit that came in on a roll left at once, the fault the owner saw on 2026-12-21.)
+        set_to(a, "b-inc")
+        timed = record_timed(a, lambda: press(a, "b-inc"))
+        leaving_seen(timed, "an", "an-0-0", "an-0-1", "made-by-a-change")
 
         # A picture mid-roll: no ink above or below the row.
         set_to(a, "b-thousand")

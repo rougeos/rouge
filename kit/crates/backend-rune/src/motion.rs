@@ -79,5 +79,13 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
             exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
         );
     }
+    // How the children this batch removes leave, whatever their own exit (a counter's digits),
+    // on this element's curve: the renderer otherwise keeps a removed child's own exit curve,
+    // which is instant for a child that has an entrance and no exit.
+    if let Some(p) = plan.child_exit
+        && let Some(t) = paint::transition(p.effect)
+    {
+        e = e.child_exit(t).child_exit_motion(anim(p.curve));
+    }
     e
 }
