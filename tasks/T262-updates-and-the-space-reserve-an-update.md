@@ -1,11 +1,11 @@
 ---
 id: T262
 title: Updates and the space reserve: an update asks the account service for the room it needs
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T00:51Z
+updated: 2026-12-21T09:46Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ D155 already says a system update that needs more than the reserve gets it when 
 - 2026-12-21T00:51Z Coordinator: measured in the desktop's run 50492398636 on the 24G disk: the TEST image is 1.87 GiB compressed;
   - the smallest free space right before an update is 2.87 GiB (the F cases, with the test account signed in), against 16.8 to 17.3 GiB in the cases with nobody signed in.
   - So about 1 GiB of image growth is left before updates are refused on that disk
+- 2026-12-21T09:46Z started
+- 2026-12-21T09:46Z Coordinator: started, with the delivery agent. Shape asked for: one update command of ours (the one T265 extends) whose first steps are to compute what the updater will refuse without and to ask the account service for that room; a root-only method on the account service that takes space back from open folders; the reserve's floor proposed with measurements. First thing to measure before anything is built on it: whether a mounted folder can be made smaller while its owner is signed in, at what cost, and what a power cut in the middle leaves. Branch base/update-room

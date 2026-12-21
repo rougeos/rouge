@@ -1,11 +1,11 @@
 ---
 id: T301
 title: Session: our compositor is what the dev image starts
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T08:02Z
+updated: 2026-12-21T09:44Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
 
 ## Done when
 
-- [ ] rouge-session start dev starts our compositor on the TEST/dev image; the TEST compositor stays behind an option
+- [x] rouge-session start dev starts our compositor on the TEST/dev image; the TEST compositor stays behind an option
 - [x] The session test (G3) passes against ours in every base run, with the contract of spec 34 checked: ready, the socket, a clean stop, what a kill does
-- [ ] Seen by the coordinator on the lab machine after the merge: a session of ours on the Nvidia card, with its picture
+- [x] Seen by the coordinator on the lab machine after the merge: a session of ours on the Nvidia card, with its picture
 
 ## Log
 
@@ -52,3 +52,8 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
   - Not done here: the lab machine (coordinator's, after the merge); the spec 34 sentences go in the report.
 - 2026-12-21T08:01Z checked: The session test (G3) passes against ours in every base run, with the contract of spec 34 checked: ready, the socket, a clean stop, what a kill does
 - 2026-12-21T08:02Z Coordinator: the branch read (the tool, the leader, the stop hook, the element's pin, the tests) and its picture looked at: a client's window in the middle of our compositor's background with the pointer, drawn in software in a VM. Run 50746746594 on the merge of main green, every job, 63.1 min. Merged with the branch line taken out of base.yml and spec 34's eight sentences corrected. One check of the old G6 is gone with the default: that one user's choice leaves a second user's unit alone; G3 still checks that nothing is written under /run/systemd/user, which is what would reach a second user. Lab check on the Nvidia card after main's run
+- 2026-12-21T08:50Z Coordinator: main's run 50756343822 on the merge failed, 45.4 min, on one check that is not this task's: the services test SV11, case c (accounts O), where systemd's line for the refused start job was not in the journal window; the refusal itself and nothing-written passed. Every graphics, session and integrity job passed. The lab tag was held, as the rule says. That failure is T311, with the services agent. The lab check waits for the next main run (50759663884, the publishing merge, which holds this change too)
+- 2026-12-21T09:44Z Coordinator: seen on the lab machine after the merge, on the image the first publish made (304bb097): rouge-session start dev started our compositor; its ready line: HDMI-A-1 on /dev/dri/card1, OpenGL ES on NVIDIA GeForce RTX 5080, 2560x1440 at scale 1, ready in 492 ms; the session unit and the compositor unit active, seat0, tty8, type wayland. Picture read through the KVM: our compositor's plain scene with the pointer (that image predates the background piece). The session is left running on the machine
+- 2026-12-21T09:44Z checked: rouge-session start dev starts our compositor on the TEST/dev image; the TEST compositor stays behind an option
+- 2026-12-21T09:44Z checked: Seen by the coordinator on the lab machine after the merge: a session of ours on the Nvidia card, with its picture
+- 2026-12-21T09:44Z done

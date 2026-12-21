@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:28Z
+updated: 2026-12-21T09:34Z
 ---
 
 ## Goal
@@ -161,3 +161,15 @@ Lean: 1
 - 2026-12-21T05:28Z D213 and the staged build plan (section 11 of the proposal) are on main, read by the coordinator: the record gives the owner's words, says the owner gave no reason beyond choosing after the trial, and marks the side rules as the coordinator's proposal that the owner did not change.
   - The plan: the compositor sends the press before activating the window (C1), the framework marks that press as activating (F1), text ignores it (F2), a destructive button waits (F3), the web view drops it (A1); close and minimize behind (C2), Command behind (C4).
   - Placed in the desktop plan after the first image to play with (T299).
+- 2026-12-21T09:15Z The compositor's part (C1, from section 11 of the proposal), as read in the code on main before writing anything:
+  - Today a press on an inactive window's content is delivered, but after the activation: button_input raises it and gives it the keyboard (wl_keyboard.enter, then a configure with activated) and only then sends the press. So the app reads its window as active when the press arrives, and the framework cannot tell the activating press (F1). Delivering is already what we do; the order is not.
+  - What C1 changes, and nothing else:
+  - a press on an inactive window's own surface is sent first; the window is raised and activated at that button's release;
+  - at once instead if the app takes a popup grab or asks for a move or resize with that press's serial (a menu opened by the first click; a client-drawn title bar dragged);
+  - never if the app starts a drag with that serial (the source stays behind, through the drop);
+  - unchanged: our bar, the app's drag region and the Control-Command chord raise at the press; scrolling; a press on the active window; layers.
+  - Checks first, seen failing on main: the probe logs the order of its events (the press before its keyboard enter and its activated configure), and the popup, move and drag cases. Starting on kit/t275-first-click once T303's run is read.
+- 2026-12-21T09:20Z C1 on kit/t275-c1, from main at c3a79f28.
+  - Checks first (d614b650), a new step `first_click` with a probe that logs the order of its press, release, keyboard enter and leave, and activated changes. On main 3 of them fail: the press arrives after kenter and active, the window is raised while the press is held, and a drag out of an inactive window raises it. Two pass on main and are kept as guards: a popup grab and a move with the first press's serial raise at once.
+  - The change in button_input, grab, move_request, resize_request and dnd_requested: all of the step passes on pixman, clippy clean. Full suites on both renderers running.
+- 2026-12-21T09:34Z C1's change committed (ffed46a2); both full suites passed on it before the merge (pixman and GLES, 0 failed). Merged main with T303 (conflicts in the new fields and the list of steps, both kept); clippy and unit tests clean on the merged tree, full suites running again.

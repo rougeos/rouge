@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T08:24Z
+updated: 2026-12-21T09:44Z
 ---
 
 ## Goal
@@ -345,3 +345,10 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - at the merge: the branch line out of base.yml; four plain package-list updates routed through os/tools/ci-apt-update (the fourth cause of random red runs)
   - not provable before main: the real pushes, the Release's uploads, pruning's rights, and the package's visibility. If the package is created private, the dev tag job fails red on its anonymous read: that is the signal, and the owner gets the exact click
   - branch run 50751939974 green, 47.8 min
+- 2026-12-21T09:44Z Coordinator: the published dev disk installed on the lab machine (x86_64, RTX 5080, Secure Boot off) by following os/docs/install.md as written, from the public download with no login
+  - the disk downloaded by the machine itself (47 s), its checksum OK, written to the stick (the KVM's virtual USB disk) in 6 minutes; the lab's public key put on the stick's ESP as step 5 says; started from the stick; SSH by key on first start
+  - rouge-install --follow ghcr.io/rougeos/rouge-dev:latest --ssh-key FILE /dev/nvme0n1 on a terminal: it showed the disk's model, serial and names, what is on it, and the image's digest, sha256:e533813438a6…, the one run 50759663884 published; an empty answer wrote nothing ("not confirmed; nothing written"); the disk's name installed it in 32 s (image 25 s, install 5 s)
+  - started from the internal disk with the stick removed: booted rouge-dev:latest at that digest, nothing staged, state running, no failed unit, 15.8 s to start of which 9.6 s firmware; machine ID derived from the TPM; account dev present and signed in; the three power settings as required
+  - one thing of that firmware: after the wipe it put the stick first in its order, so a restart with the stick in starts the stick again; the guide already says to remove the stick and names this case under what can go wrong
+  - the services skeleton on hardware: rouge-example answered Count to root and to dev with their class, refused dev's Reset and nobody's Count, each with its log line; the service runs as its own user, started by its socket
+  - NOT done: the steps followed by someone outside the OS part (the first Done-when item asks for that; I followed them myself); arm64 on real hardware (no such machine in the lab)

@@ -112,7 +112,7 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 
 - 2026-12-21T05:10Z agent, iteration 1: the gold is warmer
   - look at the top edge, in dark
-  - waiting for: your eyes
+  - your turn: look, and say yes or what to change
 - 2026-12-21T05:12Z owner: a bit less saturated
 - 2026-12-21T05:12Z agent, state: seen
 - 2026-12-21T05:13Z agent, iteration 2: less saturated, 8% instead of 14%

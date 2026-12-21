@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T07:07Z
+updated: 2026-12-21T09:36Z
 ---
 
 ## Goal
@@ -37,8 +37,8 @@ What is missing:
 - [x] A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
 - [x] One command opens a preview canvas from an agent's worktree on a named entry, and closes it
 - [ ] A Rust-drawn scene's values can be adjusted live in the preview, without a rebuild
-- [ ] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
-- [ ] The owner has used it
+- [x] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
+- [x] The owner has used it
 
 ## Log
 
@@ -108,3 +108,8 @@ What is missing:
 - 2026-12-21T07:07Z Stage one is on main as 32c3614e (run 50744407836 read by the coordinator, 7 of 7; the coordinator read what the button runs: never a string from the task file, only the focused canvas script of a worktree that has the named branch checked out on this machine, or the default browser on an https address kept in an untracked file).
   - The rules for design rounds are in AGENTS.md (4ea94b7c).
   - Not yet done: the owner's Tasks app is still the earlier build, so the button is not on screen yet; it is restarted with the next module rebuild, when the owner has nothing unsent in it. The first round is set on the next visual change the owner asks for.
+- 2026-12-21T08:54Z First real round (T310, the lock screen): the owner pressed Open Preview and the window opened in 1.4 s. The owner: 'For the quick preview window: it's great, just one thing: on mac the window layout is a little messed up, and I can't drag the window.' Cause: the Tasks app's launcher sets KIT_TITLE_BAR=hidden in its own environment and the preview inherited it. Fixed on main as 9c557451 (focus-mac unsets it) and merged into the round's branch. Not seen by the coordinator on screen: the owner's next press is the check. The status file kept 'open' with a dead process after the window was closed: to look at.
+- 2026-12-21T09:07Z Measured on the first real round (T310, 2026-12-21): the owner's first remarks at 08:59Z, iteration 2 on screen at 09:01Z, iteration 3 at 09:02Z; a second remark at 09:03Z, its iteration at 09:05Z; a change in the shader (a rebuild) at 09:07Z. So two minutes from a remark to its iteration for interface changes, with no push, run or landing. Three rounds run at once (T310, T203, T283).
+- 2026-12-21T09:08Z checked: Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
+- 2026-12-21T09:08Z checked: The owner has used it
+- 2026-12-21T09:36Z The owner, in T283's thread: 'When you say "waiting for", are you waiting for me, or waiting for something to compile?' An iteration's last line now starts 'your turn:' (docs on main, 74cff986; the four rounds' agents told).

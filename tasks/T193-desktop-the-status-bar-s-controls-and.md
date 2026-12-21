@@ -5,9 +5,7 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:35Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T09:01Z
 ---
 
 ## Goal
@@ -37,6 +35,10 @@ Which layout?
 3. C: wide tiles and icon-only squares (the densest; squares are learned by their icon)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T08:53Z option 1: A: two columns of wide tiles, every tile with its name and state line (the agent's pick; the tallest); The default thing you have is good. Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the content instead of just fade. I believe we have standardized that effect.
 
 ## Done when
 
@@ -95,3 +97,5 @@ Lean: 1
   - The coordinator's reading: each default item keeps its own menu in the bar (network, sound, battery, Bluetooth, the clock, the input source when there are two); one more icon opens a Control Center of tiles (Bluetooth, brightness, night light, Do Not Disturb, accessibility), and the bar's own items (network, sound, battery) also have larger controls there.
   - The Control Center is the quick controls of the column on black (T203, T225), which the notifications agent is designing now; told to it. Decision record to be drafted with that work.
 - 2026-12-21T07:35Z asked: The Control Center is on main, after Android's quick settings as you asked: a tile toggles in one press and is filled with the accent when on; a chevron on a tile opens its detail in place; brightness and volume are bars the column's width. In your canvas: Prototypes / Desktop / "Desktop: Control Center (compare)" shows three layouts side by side. Which layout? (1: A: two columns of wide tiles, every tile with its name and state line (the agent's pick; the tallest); 2: B: wide tiles for the four with a state worth reading, round toggles named under the circle for the rest; 3: C: wide tiles and icon-only squares (the densest; squares are learned by their icon))
+- 2026-12-21T08:53Z answered: option 1 (A: two columns of wide tiles, every tile with its name and state line (the agent's pick; the tallest)); The default thing you have is good. Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the content instead of just fade. I believe we have standardized that effect.
+- 2026-12-21T09:01Z Owner, 2026-12-21T08:53Z: layout A ('two columns of wide tiles, every tile with its name and state line'). 'The default thing you have is good. Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the content instead of just fade. I believe we have standardized that effect.' Given to the notifications agent as part of the design round on T203 (the same column); D210 gets layout A written in when the round is settled.

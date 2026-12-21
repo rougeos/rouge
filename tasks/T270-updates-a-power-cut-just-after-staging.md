@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T07:11Z
+updated: 2026-12-21T09:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -240,3 +240,20 @@ Lean: 1
   - one result against my request: a check of the partition that hangs stops the start on main today, cleaner or not, because two of systemd's own units read the partition before sysinit.target. Not this task's: a task of its own, queued
   - the two folder names' directory entries were in the same sector of loader/ at all four moments looked at (after an install, three updates and a rollback), so the exchange was one sector write each time; not ruled out for a fuller loader/, not measured on a disk made by the install command
   - I read the round's diff when the run is green, then merge
+- 2026-12-21T08:34Z Run 50748802913 on 8cd45177: failure, 82 min. Part P passed on x86_64: P-a, P-b, P-c and P-clean, with the new check that boot.mount begins after local-fs.target. Integrity, F and MS passed. Part I failed.
+  - Cause: my ordering-cycle hook (7c5f3813) was installed when integrity.py was imported. updates.py part I imports integrity for helpers, so every install test failed with AttributeError ('NoneType' object has no attribute 'out'). I2 and I3 failed after it: no installed disk.
+  - Fixed in 4cc1ea05: the hook is installed by integrity's main only. Checked locally that importing integrity no longer replaces vmtest's login (before the fix it did).
+  - Run 50761201774 started about 08:38Z; waiting until 10:10Z.
+- 2026-12-21T09:23Z Run 50761201774 on 4cc1ea05: updates all green on x86_64 (F, I, MS, P; I1-I3 now pass). Integrity: 6 of 7 jobs green.
+  - The memory job failed on D3's timing bound: the machine area took 2.02 s and 2.12 s at disk X's starts, against a bound of 2 s. The other three starts took 0.55-0.99 s.
+  - Nothing of T270 touches the machine area, and the same job passed in run 50748802913 an hour earlier. I read it as runner load.
+  - Started a re-run of the failed jobs (attempt 2). Waiting until about 10:15Z.
+- 2026-12-21T09:27Z Coordinator: D3's failure was its own limit (2 s), raised on main at 7097a701; run 50761201774 is taken as read for T270. I have stopped waiting for the re-run (attempt 2, left to finish), merge nothing and start no run. Round three is with the coordinator for reading and merging; head of base/bootc-sync: 4cc1ea05.
+- 2026-12-21T09:40Z Coordinator: round three read by both outside readers (started from an empty folder, the project's name replaced; first lines read: that folder as working directory, no instructions file loaded). Both still find faults of weight, so the rule announced for this round applies: the patch merges alone, the cleaner leaves the branch.
+  - Both, independently, as their first finding: a transient write-back error after an exchange is consumed by the failing command; a later command or the cleaner then syncs successfully and its removal frees what the disk still names. Not covered by the patch and wrongly described in its header. It needs a write error on the EFI partition at that moment and a second command in the same start; main today has that exposure and more
+  - In the patch, small: an exists() guard that can skip the sync before a removal; no sync after one removal; error paths that skip the final sync; descriptors opened after the writes in three places; two overclaims in the header
+  - In the cleaner: it can run again during uptime; it holds the repository lock across the automount; a hung mount leaves the unit failed; an entry naming a file in the staged folder passes its check; unit ordering at shutdown
+  - Ruling: the cleaner is parked on base/staged-cleaner and becomes a step of T265's update command (run before staging, not a unit at start, which removes five of those findings by construction); the patch gets one bounded round of the readers' own smallest fixes and a header that says only what is true; the marker for a failed exchange is placed in T265 (our command refuses a second try after a failed one until a restart). Then one run, my read, merge, with no further outside round
+- 2026-12-21T09:44Z Round four (the bounded one) started; both readers' outputs read.
+  - A, step one: the cleaner parked, whole and as it is, on base/staged-cleaner at 4cc1ea05 (pushed). No workflow runs on that branch: base.yml's push trigger names main and base/bootc-sync only, and updates.yml runs only when called or by hand.
+  - B1 to B4 written in the bootc source; the header (B5) next, then the build, the checks seen to fail first, and the removal of the cleaner from base/bootc-sync.
