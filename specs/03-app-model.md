@@ -198,6 +198,14 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 - Our own apps: what they need is allowed without a question; whether one of ours may have what is refused to all others is not decided.
 - Not ruled, so blocked: 32-bit code, virtual machines, Bluetooth, raw USB.
 
+**Decided since (D196, the owner, the same day), the five points that were left:**
+
+- Other bus names: a short list that we serve ourselves (the lean: the app menu, the tray, media keys, "do not sleep", "show this file in the file manager", the portals) and nothing else; an app that names anything else starts and loses that one feature. The owner reviews the full list before it is final (Q179).
+- X11 apps: one X server per app, so that X11 apps cannot read each other's keys and windows.
+- Secrets: the per-app secret store is kept (the system gives each app a key of its own). Smart cards will be needed at some point. A synchronized keychain, "an equivalent of iCloud Keychain", is to exist, and apps may store data in it if they want (Q180).
+- The settings portal (the appearance: light or dark, the accent colour, fonts) is given. The coordinator reviews exactly what it hands out and brings anything doubtful to the owner (Q179). Moving a file the app already has to the trash is read by the coordinator as given, to be confirmed in the same review.
+- The first-launch dialog's switches: where each starts depends partly on where the app comes from (the store, signed by us as verified), and dangerous permissions could start off. "Everything defaults to yes for now" (D143) no longer holds as a rule.
+
 None of it is enforced yet (Q171). Asked again on T277: other bus names, one X server or one per app, smart cards and the per-app secret store, the settings portal and the trash, and whether the first-launch dialog's switches start on or off.
 
 **What the policy does not cover today** (review 2 of T091, recorded, not changed). The global override governs files only. The session bus, the system bus, the ssh and gpg agent sockets, X11, devices and D-Bus names such as `org.freedesktop.Flatpak` are merged separately by Flatpak and the override leaves them as the app's metadata asks. Measured by F5 for an app that asks for `sockets=session-bus`, `devices=all` and `--talk-name=org.freedesktop.Flatpak`: it gets the session bus (through `/run/flatpak/bus`), reaches Flatpak's session helper (a way out of the sandbox), and sees every device node (166 entries in `/dev`, the disk `/dev/vda` and the TPM, `tpm0` and `tpmrm0`, among them). Which of these an app keeps is the owner's choice, with the first-launch dialog (section 5.1, Q141); until then, store policy (Q15) is the only check. The reset also drops every `xdg-run/…` grant an app asks for, and with it what that grant serves: PipeWire's socket (`xdg-run/pipewire-0`: audio and screen capture through PipeWire), gvfs (`xdg-run/gvfsd`: network and device mounts in the file chooser), speech-dispatcher (`xdg-run/speech-dispatcher`: text to speech), p11-kit (`xdg-run/p11-kit`: smart cards and the system's certificate modules) and any per-app socket under `xdg-run`. Which are granted back, per app or to all, is decided with the dialog.
@@ -222,7 +230,7 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 **Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
 
-- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. Everything defaults to yes for now.
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. Where each switch starts depends partly on where the app comes from, and dangerous permissions could start off (D196, which replaces "everything defaults to yes for now"; which sources and which permissions: Q141, Q142).
 - After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
   - an update that requests new permissions shows the dialog again, with the new ones;
   - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
