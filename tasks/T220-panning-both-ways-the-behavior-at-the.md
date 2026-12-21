@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:09Z
+updated: 2026-12-21T03:14Z
 parent: T134
 ---
 
@@ -54,3 +54,4 @@ Two things are yours to choose: (1) an entry smaller than the stage now stretche
 - 2026-12-21T02:53Z answered: So it's much better than before. Let's do the macOS thing where it's only vertically, and I don't understand the question with the flickback glide. I want the same behavior, the same, the same values, and the same behavior between normal scroll views and dual axis scroll views. So we need to unify this. Also, the scroll, as it is today in the sidebar of the Canvas app. Still feels a little bit off compared to basic macOS. Let's do one more review of this.
 - 2026-12-21T03:06Z started
 - 2026-12-21T03:09Z Round 2 started (owner's answer of 2026-12-21): (1) content that fits: the macOS rule; (2) one behavior and one set of values for one-way and two-way views; (3) one more review of a plain list's feel against AppKit. Reading the renderer at the pin (51400f37) first: the one-way trackpad path is runtime/scroll/trackpad.rs + touch.rs (TouchScroll, its Coast step), the free two-way pan is free_pan.rs + the elastic coast of fling.rs (step_elastic_coast). Same stretch, return, glide curve and release, but two separate code paths with at least two real differences so far: the flick back out of a stretch (free_pan.rs through_entry, absent from touch.rs's Fling) and where a glide stops (fling.rs:168 stops at 10 pt/s, touch.rs:621 at 1 pt/s).
+- 2026-12-21T03:14Z Checks first: tests/lib/pan_same.py (conformance group pan-both). scroll.same.<gesture> runs each gesture over a one-way list, a free two-way view and a locked two-way view of the same length and requires the same vertical offsets within 0.01 pt at every frame; pan.fits.small/small-flick/wide hold the macOS rule for content that fits. With the pinned renderer (remote run): the locked two-way view equals the one-way list on every gesture; the free two-way view differs on 9 of 16: the flick back out of a stretch (one-way ends 71 pt in, two-way 282), a caught return let go (1.71 pt apart), every glide's end (0.27 to 0.31 pt: the two-way glide stops at 10 pt/s, the one-way at 1), and pan.fits.small/small-flick fail (an entry smaller than the stage moves sideways by 11 and 17 pt). Proposed renderer patch written: kit/patches/rune/proposed/one-scroll-path.patch (for the coordinator to review and push to the fork once proven; proving it on the remote build machine now with a path override).

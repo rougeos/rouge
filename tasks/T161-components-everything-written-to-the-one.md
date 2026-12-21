@@ -5,9 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T03:15Z
 ---
 
 ## Goal
@@ -30,6 +28,10 @@ My proposal: a useMenuTrigger() hook that the button reads, so app code spreads 
 1. All three as recommended: keep the names, build useMenuTrigger(), keep the code view's exception
 2. As recommended, but no uncontrolled forms at all: every component is controlled by its parent
 3. As recommended, but leave the menu trigger's spread as it is
+
+## Answer
+
+- 2026-12-21T03:15Z wrote: 1. Yes. 2. Give me an actual example of both. 3. Ok sure. In general, let's also keep the idea of having the business logic in hooks that can be mocked, like in Studio. This makes it possible to easily show even complex apps on canvas with fake data by just mocking the controller hooks but keeping 100% of the UI logic. Feel free to look at Studio for inspiration. Let's also make sure to write good guidelines for everything in docs so that agents can in the future review new additions against these.
 
 ## Done when
 
@@ -147,3 +149,4 @@ My proposal: a useMenuTrigger() hook that the button reads, so app code spreads 
 - 2026-12-18T22:10Z Clean-up: the build machine's scratch tree (~/t161 on rouge-de-ts: the before/after copies of kit with their node_modules and compiled module, the pictures and the check logs) removed, 5.3 GB; a bench result file there (8 KB) removed; no process or session of mine left running. On the Mac, the stage scratch folder under the gitignored build/ (11 MB: the main archives, run logs, the pictures script) removed. Nothing of T161 remains on the build machine. Left: this agent's worktree and its branches kit/t161-17 and kit/t161-18 (both merged), for the coordinator to remove.
 - 2026-12-18T22:42Z Stage 18, the last, is proven on main's run 50398722707 (on 94bff507): passed, both architectures. The task stays open only for the owner's answer on its three open points.
 - 2026-12-21T02:07Z reworded: The conversion is finished: 165 files, all passing the structure check, with no list of exceptions left. Three points are yours (kit/docs/component-style.md, 'Open, for the owner'). (1) Uncontrolled props: a starting value that a component then keeps on its own is named defaultValue, and a starting boolean isInitiallyOpen or isInitiallyChecked. Those names are mine. (2) Two spreads remain against the no-spread rule: {...pressable(...)} inside the library's own buttons, and a menu's trigger, which app code writes: trigger={t => <Button {...t}>}. My proposal: a useMenuTrigger() hook that the button reads, so app code spreads nothing; pressable's stays, inside the library only. (3) The code view keeps ten plain text elements with class strings, because named styles made a code page slower (first visit 131 ms against 40 ms). (1: All three as recommended: keep the names, build useMenuTrigger(), keep the code view's exception; 2: As recommended, but no uncontrolled forms at all: every component is controlled by its parent; 3: As recommended, but leave the menu trigger's spread as it is)
+- 2026-12-21T03:15Z answered: 1. Yes. 2. Give me an actual example of both. 3. Ok sure. In general, let's also keep the idea of having the business logic in hooks that can be mocked, like in Studio. This makes it possible to easily show even complex apps on canvas with fake data by just mocking the controller hooks but keeping 100% of the UI logic. Feel free to look at Studio for inspiration. Let's also make sure to write good guidelines for everything in docs so that agents can in the future review new additions against these.
