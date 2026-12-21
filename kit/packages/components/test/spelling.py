@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Spell checking in text fields (T317), read from the accessibility tree of test/app/spelling.tsx:
+"""Spelling in text fields (T317, D216), read from the accessibility tree of test/app/spelling.tsx:
 each field's `misspelled` words, as the platform's checker marked them (docs/backend.md, "tree").
 
-  - a prose field marks the misspelled word and only it: a text area, by default, and a text
-    input given `isSpellChecked`; a text area of right words marks none;
-  - no mark where checking is not asked for or not allowed: a text input by default (single-line
-    fields are off unless asked), a text area given `isSpellChecked={false}`, a password field
-    given `isSpellChecked` (never checked, whatever it is given), a search field, a field of one
-    token, and a host input that is secure and asks for checking (the core refuses it);
-  - turning a text area's checking off takes its marks away, and on again brings them back.
+  - a field that checks marks the misspelled word and only it: a text area as it is (it corrects,
+    which marks as checking does until the rule exists), a text area asked only to check, a text
+    input as it is (it checks), a text input asked to correct; a text area of right words marks
+    none;
+  - no mark where spelling is off or not allowed: a text area and a text input given `off` (a
+    field of one token), a password field asked to correct (never checked, whatever it is given),
+    a search field, and a host input that is secure and asks for checking (the core refuses it);
+  - turning a text area's spelling off takes its marks away, and back to its default brings them
+    back.
 
 The checker on Linux reads Hunspell dictionaries; the test container has none, so the app is
 given the check's own (test/fixtures/hunspell, eight words written for it) through DICPATH, and
 English as its language. The marks come from the checker's own thread, a frame or a few after the
-first, so the tree is read until the first prose field is marked (10 s at most).
+first, so the tree is read until the first marked fields are marked (10 s at most).
 Linux, in the headless session (tests/lib/session.sh).
   python3 spelling.py"""
 import os, sys, time
@@ -26,8 +28,8 @@ from kitapp import App, find  # noqa: E402
 from behaviour import check, failures, walk  # noqa: E402
 
 WRONG = ["wrnog"]
-MARKED = ["area", "input-prose"]
-UNMARKED = ["area-right", "area-off", "input-plain", "input-token", "input-secure", "search", "host-secure"]
+MARKED = ["area", "area-check", "input", "input-correct"]
+UNMARKED = ["area-right", "area-off", "input-off", "input-secure", "search", "host-secure"]
 ENV = {
     "DICPATH": os.path.join(HERE, "fixtures", "hunspell"),
     "LANGUAGE": "en_US",

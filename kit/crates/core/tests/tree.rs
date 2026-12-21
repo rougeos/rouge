@@ -1,5 +1,6 @@
 //! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
 
+use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Tree};
 use serde_json::{Map, Value, json};
@@ -107,22 +108,24 @@ fn input_configuration_changes_are_reported() {
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
-// A field checks spelling only when asked (`spellcheck`), and a secure field never does, whatever
-// it is given: its text is never handed to a spell checker (T317).
+// What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure
+// field never anything, whatever it is given: its text is never handed to a spell checker (T317,
+// D216).
 #[test]
-fn spell_checking_is_asked_for_and_never_for_a_secure_field() {
+fn spelling_is_asked_for_and_never_for_a_secure_field() {
     let mut t = Tree::default();
-    apply(&mut t, r#"[["c",1,"input",{}],["c",2,"input",{"spellcheck":true}],["c",3,"input",{"spellcheck":true,"secure":true}],["c",4,"input",{"spellcheck":true,"multiline":true}]]"#);
-    let checked = |t: &Tree, id: u32| t.nodes[&id].props.is_spell_checked();
-    assert!(!checked(&t, 1), "off unless asked");
-    assert!(checked(&t, 2));
-    assert!(!checked(&t, 3), "a secure field is never checked");
-    assert!(checked(&t, 4));
-    // Turned off, and a checked field made secure.
-    t.apply(Op::Patch { id: 2, changes: props(json!({"spellcheck": null})) }).unwrap();
-    assert!(!checked(&t, 2));
+    apply(&mut t, r#"[["c",1,"input",{}],["c",2,"input",{"spelling":"check"}],["c",3,"input",{"spelling":"correct","secure":true}],["c",4,"input",{"spelling":"correct","multiline":true}],["c",5,"input",{"spelling":"off"}]]"#);
+    let spelling = |t: &Tree, id: u32| t.nodes[&id].props.effective_spelling();
+    assert_eq!(spelling(&t, 1), Spelling::Off, "off unless asked");
+    assert_eq!(spelling(&t, 2), Spelling::Check);
+    assert_eq!(spelling(&t, 3), Spelling::Off, "a secure field is never checked");
+    assert_eq!(spelling(&t, 4), Spelling::Correct);
+    assert_eq!(spelling(&t, 5), Spelling::Off);
+    // Taken away, and a checked field made secure.
+    t.apply(Op::Patch { id: 2, changes: props(json!({"spelling": null})) }).unwrap();
+    assert_eq!(spelling(&t, 2), Spelling::Off);
     t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})) }).unwrap();
-    assert!(!checked(&t, 4));
+    assert_eq!(spelling(&t, 4), Spelling::Off);
 }
 
 #[test]

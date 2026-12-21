@@ -1,9 +1,10 @@
-// Spell checking in text fields (test/spelling.py, T317): the same sentence, with one misspelled
-// word, in each kind of field. Marked: a text area (on by default) and a text input asked for it.
-// Not marked: a text input not asked (single-line fields are off by default), a text area turned
-// off, a password field asked for it, a search field, a field holding one token, and a host input
-// that is secure and asks for checking (the core refuses it, whatever the component does). A text
-// area of right words only. A button turns one text area's checking off and on again.
+// Spelling in text fields (test/spelling.py, T317, D216): the same sentence, with one misspelled
+// word, in each kind of field. Marked: a text area and a text input as they are (a text area
+// corrects, which marks as checking does until the rule exists; a text input checks), a text area
+// asked only to check, a text input asked to correct. Not marked: a text area and a text input
+// turned off, a password field asked to correct, a search field, and a host input that is secure
+// and asks for checking (the core refuses it, whatever the component does). A text area of right
+// words only. A button turns one text area's spelling off and back to its default.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -45,21 +46,22 @@ const HostField = tiwi.input`
 //
 
 const App: FC = () => {
-  const [isToggledOn, setIsToggledOn] = useState(true);
+  const [isToggledOff, setIsToggledOff] = useState(false);
 
   return (
     <Page>
       <FieldBox><TextArea testID="area" label="Area" defaultValue={SENTENCE} minLines={2} maxLines={2} /></FieldBox>
+      <FieldBox><TextArea testID="area-check" label="Area check" defaultValue={SENTENCE} spelling="check" minLines={2} maxLines={2} /></FieldBox>
       <FieldBox><TextArea testID="area-right" label="Area right" defaultValue="the right words" minLines={2} maxLines={2} /></FieldBox>
-      <FieldBox><TextArea testID="area-off" label="Area off" defaultValue={SENTENCE} isSpellChecked={false} minLines={2} maxLines={2} /></FieldBox>
-      <FieldBox><TextArea testID="area-toggled" label="Area toggled" defaultValue={SENTENCE} isSpellChecked={isToggledOn} minLines={2} maxLines={2} /></FieldBox>
-      <Button testID="toggle" onPress={() => setIsToggledOn((v) => !v)}>Toggle</Button>
-      <FieldBox><TextInput testID="input-prose" label="Prose" defaultValue={SENTENCE} isSpellChecked /></FieldBox>
-      <FieldBox><TextInput testID="input-plain" label="Plain" defaultValue={SENTENCE} /></FieldBox>
-      <FieldBox><TextInput testID="input-token" label="Email" defaultValue="wrnog" /></FieldBox>
-      <FieldBox><TextInput testID="input-secure" label="Password" defaultValue={SENTENCE} isSecure isSpellChecked /></FieldBox>
+      <FieldBox><TextArea testID="area-off" label="Area off" defaultValue={SENTENCE} spelling="off" minLines={2} maxLines={2} /></FieldBox>
+      <FieldBox><TextArea testID="area-toggled" label="Area toggled" defaultValue={SENTENCE} spelling={isToggledOff ? "off" : undefined} minLines={2} maxLines={2} /></FieldBox>
+      <Button testID="toggle" onPress={() => setIsToggledOff((v) => !v)}>Toggle</Button>
+      <FieldBox><TextInput testID="input" label="Input" defaultValue={SENTENCE} /></FieldBox>
+      <FieldBox><TextInput testID="input-correct" label="Input correct" defaultValue={SENTENCE} spelling="correct" /></FieldBox>
+      <FieldBox><TextInput testID="input-off" label="Email" defaultValue={SENTENCE} spelling="off" /></FieldBox>
+      <FieldBox><TextInput testID="input-secure" label="Password" defaultValue={SENTENCE} isSecure spelling="correct" /></FieldBox>
       <FieldBox><SearchField testID="search" defaultValue={SENTENCE} /></FieldBox>
-      <HostField testID="host-secure" aria-label="Host secure" defaultValue={SENTENCE} secure spellCheck />
+      <HostField testID="host-secure" aria-label="Host secure" defaultValue={SENTENCE} secure spelling="check" />
     </Page>
   );
 };
