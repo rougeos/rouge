@@ -19,7 +19,7 @@ import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
-import { LockClock } from "./lockClock.tsx";
+import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
 import { OtherPeople } from "./otherPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
@@ -99,6 +99,10 @@ const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none
 const HOLD_AT: Record<string, number | undefined> = { off: undefined, "0": 0, "0.25": 0.25, "0.5": 0.5, "0.75": 0.75, "1": 1 };
 
 type Phase = "locked" | "leaving" | "in";
+
+/** The live entry's clock (T310): still at 10:24, or a minute every three seconds, to see the
+ *  digits roll. */
+const CLOCKS: Record<string, number | undefined> = { "a minute every 3 s": 3000, still: undefined };
 
 /** Layout D's "Signed in" (T310): in the line under the field, or under the name with its space
  *  taken back when the person has no session open. */
@@ -316,6 +320,7 @@ const Live: FC = () => {
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
     holdAt: knob<string>("off", Object.keys(HOLD_AT)),
     reduceMotion: knob<boolean>(false),
+    clock: knob<string>("a minute every 3 s", Object.keys(CLOCKS)),
     timeTint: knob<number>(TIME_LOOK.tint, TIME_TINT),
     timeShade: knob<number>(TIME_LOOK.shade, TIME_SHADE),
     timeLight: knob<number>(TIME_LOOK.light, TIME_LIGHT),
@@ -323,6 +328,13 @@ const Live: FC = () => {
     timeContrast: knob<number>(TIME_LOOK.contrast, TIME_CONTRAST),
   });
   const speed = SPEEDS[k.speed] ?? 1;
+  const [minutes, setMinutes] = useState(LOCK_MINUTES);
+  const tick = isSnapshot() ? undefined : CLOCKS[k.clock];
+  useEffect(() => {
+    if (tick === undefined) return;
+    const t = setInterval(() => setMinutes(m => m + 1), tick);
+    return () => clearInterval(t);
+  }, [tick]);
   // Signing in: the desktop is mounted at its start scale, then (the next commit) set to 1 on the
   // move's own curve; the lock screen fades on it and is removed when it has. Held, both stand
   // at that point of the move. Reduced motion: the fade alone.
@@ -367,6 +379,7 @@ const Live: FC = () => {
       isInitiallyAtRest={design === "b"}
       onUnlock={() => setPhase("leaving")}
       sessionPlace={sessionPlace}
+      minutes={minutes}
       leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, at: holdAt, isReduced: k.reduceMotion } : undefined}
     />
   );
@@ -530,7 +543,7 @@ export const LockScreenGoldClock = entry("Lock screen: the clock in the light, a
                 <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
               </Inner>
               <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
-                <LockClock timeID={`lock-clock-${m.t}-time`} isLarge />
+                <LockClock timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
               </ClockLine>
               <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
                 <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />

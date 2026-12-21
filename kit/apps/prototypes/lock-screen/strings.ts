@@ -41,7 +41,7 @@ export const strings = {
   sleep: "Sleep",
   restart: "Restart",
   shutDown: "Shut Down",
-  // Time, fixed in the prototype.
-  time: "10:24",
+  // Time: the prototype's clock starts at 10:24 (lockClock.tsx).
+  time: (minutes: number) => `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}`,
   date: "Tuesday, March 3",
 };

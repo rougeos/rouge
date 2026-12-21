@@ -27,7 +27,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
-import { LockClock } from "./lockClock.tsx";
+import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
 import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
@@ -117,6 +117,8 @@ interface LockScreenProps {
   readonly initialCheck?: SecretCheck;
   /** Called when the password is accepted; without it, the screen shows that it is unlocked. */
   readonly onUnlock?: () => void;
+  /** The clock's time, in minutes since midnight (10:24 when absent). */
+  readonly minutes?: number;
   /** Layout D: where "Signed in" goes (SessionPlace). */
   readonly sessionPlace?: SessionPlace;
   /** Set once signing in: the screen leaves (LockLeaving). */
@@ -173,7 +175,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -309,7 +311,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       {showsClock ? (
         <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
-          <LockClock timeID={timeID} isLarge={design === "b"} />
+          <LockClock timeID={timeID} minutes={minutes} isLarge={design === "b"} />
         </Across>
       ) : null}
       {isGold && showsClock ? (
