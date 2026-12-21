@@ -50,7 +50,7 @@ sources:
   track: v*
   exclude:
   - '*-rc*'
-  ref: v7.3.8-0-g5c986616994475d0e5f56f22dfddd2fadcd2c07b
+  ref: v7.4-0-g87b69755cfd30f028f8f8822a7f1ea88036f7d88
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
@@ -128,7 +128,7 @@ config:
       # the lines after it put back every value it changed, so that the only
       # differences are EXPERT, the watchdog and two symbols that only make
       # menus visible (ARCH_HAS_ZONE_DMA_SET, MEDIA_HIDE_ANCILLARY_SUBDRV).
-      # Checked against freedesktop-sdk 26.08.6 and Linux 7.3.8; recheck
+      # Checked against freedesktop-sdk 26.08.6 and Linux 7.4; recheck
       # with each kernel bump (spec 22).
       enable EXPERT
       enable DPM_WATCHDOG
