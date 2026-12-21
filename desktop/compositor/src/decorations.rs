@@ -498,8 +498,9 @@ impl Comp {
         // A piece is asked at its size in points times the scale, rounded
         // up, and read one for one: its place covers the pixels the
         // window's one rule gives it (frames.rs, `snap`: each edge from the
-        // window's surface origin, as the renderer places it), which is
-        // that size or a pixel less, and the pixel less is left out of its
+        // window's surface origin, as the renderer places it, rounded half
+        // up: frames.rs, `edge`), which is that size or a pixel less, never
+        // more, even across the origin, and the pixel less is left out of its
         // source (the side away from the frame's line), never squeezed
         // into it (T292; from the surface origin, not the output's, since
         // T352: the same pixels wherever the window sits).
@@ -617,22 +618,24 @@ impl Comp {
 /// numbers are the compositor's, bounded well inside an i32 by
 /// `shape::sane_rect` and its placing, and `max` is never 0 as `Key::new`
 /// refuses that; this holds without either).
-fn piece_span(a: i32, n: i32, scale: f64, max: u32) -> f64 {
-    let (a, n) = (a as i64, n as i64);
-    let span = (((a + n) as f64 * scale).round() as i64).saturating_sub((a as f64 * scale).round() as i64);
+fn piece_span(a: i64, n: i32, scale: f64, max: u32) -> f64 {
+    let span = (crate::frames::edge(a.saturating_add(n as i64), scale) as i64).saturating_sub(crate::frames::edge(a, scale) as i64);
     span.clamp(1, (max as i64).max(1)) as f64
 }
 
 /// The window's surface origin, from its content's place, its geometry's
 /// offset and its mode's (`bar_prepare`).
+/// Summed saturating (A of the second outside reading of T352).
 fn piece_origin(content: Point<i32, Logical>, geometry: Point<i32, Logical>, mode: Point<i32, Logical>) -> Point<i32, Logical> {
-    content - geometry + mode
+    let f = |c: i32, g: i32, m: i32| c.saturating_sub(g).saturating_add(m);
+    (f(content.x, geometry.x, mode.x), f(content.y, geometry.y, mode.y)).into()
 }
 
 /// How many of a piece's pixels are read, across and down, for its place
 /// `at` (`piece_span`), from the window's surface origin.
 fn piece_size(at: Rectangle<i32, Logical>, origin: Point<i32, Logical>, scale: f64, pw: u32, ph: u32) -> (f64, f64) {
-    (piece_span(at.loc.x - origin.x, at.size.w, scale, pw), piece_span(at.loc.y - origin.y, at.size.h, scale, ph))
+    let d = |a: i32, o: i32| a as i64 - o as i64;
+    (piece_span(d(at.loc.x, origin.x), at.size.w, scale, pw), piece_span(d(at.loc.y, origin.y), at.size.h, scale, ph))
 }
 
 #[cfg(test)]
@@ -651,7 +654,7 @@ mod tests {
                     let placed = crate::frames::snap((0, 0).into(), Rectangle::new((a, a).into(), (n, n).into()), scale);
                     let max = (n as f64 * scale).ceil() as u32;
                     assert!(placed.size.w as u32 <= max && placed.size.h as u32 <= max, "{scale}: {a} {n}: placed {placed:?}, asked {max}");
-                    assert_eq!(piece_span(a, n, scale, max), placed.size.h as f64, "{scale}: {a} {n}");
+                    assert_eq!(piece_span(a as i64, n, scale, max), placed.size.h as f64, "{scale}: {a} {n}");
                 }
             }
         }
@@ -682,7 +685,7 @@ mod tests {
                     let at = Rectangle::new((x + off, 5 - 28).into(), (n, 28).into());
                     let placed = crate::frames::snap(anchor, at, scale);
                     let max = (n as f64 * scale).ceil() as u32;
-                    assert_eq!(piece_span(off, n, scale, max), placed.size.w as f64, "{scale} at {x}: {off} {n}");
+                    assert_eq!(piece_span(off as i64, n, scale, max), placed.size.w as f64, "{scale} at {x}: {off} {n}");
                     assert_eq!(piece_span(-28, 28, scale, 999), placed.size.h as f64);
                     assert_eq!(placed, crate::frames::snap((0, 5).into(), Rectangle::new((off, 5 - 28).into(), (n, 28).into()), scale));
                 }
@@ -694,8 +697,8 @@ mod tests {
     /// or length, nor for a piece of no pixels.
     #[test]
     fn piece_span_bounded() {
-        assert_eq!(piece_span(i32::MAX - 5, 10, 1.0, 3), 3.0);
-        assert_eq!(piece_span(i32::MIN, -10, 2.0, 3), 1.0);
+        assert_eq!(piece_span(i32::MAX as i64 - 5, 10, 1.0, 3), 3.0);
+        assert_eq!(piece_span(i32::MIN as i64, -10, 2.0, 3), 1.0);
         assert_eq!(piece_span(0, 5, 1.0, 0), 1.0);
         assert_eq!(piece_span(10, 7, 1.5, 100), 11.0);
     }

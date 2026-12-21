@@ -75,18 +75,40 @@ pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> O
 /// where (logical).
 pub type Slice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Logical>);
 
+/// A distance in points from a window's surface origin, in pixels: times
+/// the scale, rounded half up, the same way on both sides of the origin
+/// (`round` takes halves away from zero, which would make a part that
+/// crosses the origin a pixel longer than its length rounded up: 7 of the
+/// outside reading of T352). So a length always lands on its pixels
+/// rounded down or up, never more. A float's cast to i32 saturates.
+pub fn edge(d: i64, scale: f64) -> i32 {
+    (d as f64 * scale + 0.5).floor() as i32
+}
+
 /// Where a rectangle of a window's (`r`, logical, absolute) lands in
 /// pixels, from the pixel of the window's surface origin (`anchor`): each
-/// edge is its distance from the origin times the scale, rounded. Every
-/// part of a window (its bar's pieces, its shadow, its corners, the cuts of
-/// its surfaces, its dark layer) is placed by this one rule, and so is its
-/// content, which Smithay places at the origin's pixel plus its own size
-/// rounded: so two parts that share an edge in points share it in pixels,
-/// and the bar meets the content, at any scale and wherever the window sits
-/// (T352, C1 of the outside reading). Summed in i64; a float's cast to i32
-/// saturates.
+/// edge is its distance from the origin in pixels (`edge`). The window's
+/// own parts (its bar's pieces, its shadow, its corners, the cuts of its
+/// surfaces, its dark layer) and its popups are placed by this one rule,
+/// and so is its root surface, which Smithay places at the origin's pixel
+/// plus its own size rounded: so two of these that share an edge in points
+/// share it in pixels, and the bar meets the content, at any scale and
+/// wherever the window sits (T352, C1 of the outside reading). Not placed
+/// by it: a subsurface, which Smithay places at its offset rounded plus its
+/// size rounded (at a fractional scale its far edge can be a pixel off a
+/// part's: ours to change only with Smithay's placing).
+///
+/// A fullscreen window's backdrop (the output's rectangle, from its
+/// centered surface's origin) still reaches the output's last row and
+/// column: the output's size in points is its pixels over the scale
+/// rounded up (Smithay's space), so the two distances `a` and `b` from the
+/// origin to the edges sum to at least the pixels; rounded half up, the
+/// pair loses less than half a pixel each, and both lose only when their
+/// fractions sum to what the size exceeds the pixels by, which they then
+/// lose exactly (5 of the outside reading of T352, checked at 1366x768 at
+/// 1.25 and 1440x900 at 1.75). Summed in i64.
 pub fn snap(anchor: Point<i32, Logical>, r: Rectangle<i32, Logical>, scale: f64) -> Rectangle<i32, Physical> {
-    let e = |v: i64, a: i32| ((v - a as i64) as f64 * scale).round() as i32;
+    let e = |v: i64, a: i32| edge(v - a as i64, scale);
     let (x0, y0) = (e(r.loc.x as i64, anchor.x), e(r.loc.y as i64, anchor.y));
     let (x1, y1) = (e(r.loc.x as i64 + r.size.w as i64, anchor.x), e(r.loc.y as i64 + r.size.h as i64, anchor.y));
     Rectangle::new((x0, y0).into(), (x1.saturating_sub(x0).max(0), y1.saturating_sub(y0).max(0)).into())
@@ -94,9 +116,10 @@ pub fn snap(anchor: Point<i32, Logical>, r: Rectangle<i32, Logical>, scale: f64)
 
 /// `snap`'s place moved to the window's surface origin's pixel
 /// (`render_loc`): where a part of the window is drawn on the output.
+/// Summed saturating (A of the second outside reading of T352).
 pub fn place(render_loc: Point<i32, Physical>, anchor: Point<i32, Logical>, r: Rectangle<i32, Logical>, scale: f64) -> Rectangle<i32, Physical> {
     let p = snap(anchor, r, scale);
-    Rectangle::new(render_loc + p.loc, p.size)
+    Rectangle::new((render_loc.x.saturating_add(p.loc.x), render_loc.y.saturating_add(p.loc.y)).into(), p.size)
 }
 
 /// What a window's frame draws this frame.

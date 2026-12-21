@@ -221,60 +221,89 @@ where
 }
 
 /// A buffer drawn at a lower scale than the one composed at is enlarged:
-/// by repeating its pixels when every surface shown is enlarged by a whole
-/// number (each pixel becomes an exact block, so it stays sharp-edged and
-/// nothing is gained by smoothing), else smoothed (a pixel cannot become a
-/// block of 1.5: a buffer at 2 on a screen at 3, any buffer at a
-/// fractional scale, a viewport's enlargement). The renderer takes one
-/// filter for a whole frame at our pin (its frames read it from the
-/// renderer, which they do not expose), so it is chosen from every surface
-/// shown, smoothed if any needs it (T352, C2 a of the outside reading).
-/// Shrinking is always smoothed, linear (scale.rs; the proposal, section 6).
-fn filters<R: Renderer>(r: &mut R, sharp: bool) {
+/// by repeating its pixels when every surface of the pass is enlarged by a
+/// whole number (each pixel becomes an exact block, so it stays
+/// sharp-edged and nothing is gained by smoothing), else smoothed (a pixel
+/// cannot become a block of 1.5: a buffer at 2 on a screen at 3, any
+/// buffer at a fractional scale, a viewport's enlargement). The renderer
+/// takes one filter for a whole frame at our pin (its frames read it from
+/// the renderer, which they do not expose), so it is chosen from the
+/// surfaces of the pass (`whole_enlargements`), smoothed if any needs it
+/// (T352, C2 a of the outside reading). Shrinking is always smoothed,
+/// linear (scale.rs; the proposal, section 6). False if the renderer
+/// refused it.
+fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
     let up = if sharp { TextureFilter::Nearest } else { TextureFilter::Linear };
-    if let Err(e) = r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
-        tracing::warn!("the renderer's filter: {e:?}");
+    match r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!("the renderer's filter: {e:?}");
+            false
+        }
     }
 }
 
-/// The output's pass's filter set, and `repaint` added at the back of its
-/// elements (`Filters`).
-fn outer_filter<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, out: &mut Vec<OutElem<R>>)
-where
-    R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + Texture + Send + 'static,
-{
-    let sh = sharp(s, scale);
-    let f = &mut cache.filters;
-    let changed = f.outer.replace(sh).is_some_and(|was| was != sh);
-    filters(r, sh);
-    if changed && let Some(mode) = s.output.current_mode() {
-        let whole = Rectangle::from_size(mode.size);
-        out.push(OutElems::Solid(SolidColorRenderElement::new(f.repaint.clone(), whole, CommitCounter::default(), [0.0, 0.0, 0.0, 0.0], Kind::Unspecified)));
+/// The output's pass's filter set. True when the output is to be drawn
+/// whole: on a screen's frame (`screen`), the filter is not the one its
+/// buffers were last drawn with, or that one is not known (the first
+/// frame, a filter the renderer refused). The caller then draws with no
+/// damage history (`Filters`). A pass that is not the screen's (a picture,
+/// the check's timing) sets the filter and leaves the record alone.
+fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
+    let sh = sharp(s, scale, cursor);
+    let ok = filters(r, sh);
+    if !screen {
+        return false;
     }
+    let whole = cache.filters.outer != Some(sh);
+    cache.filters.outer = ok.then_some(sh);
+    whole
 }
 
-/// The shrink way's picture's filter set, drawn whole when it changed
-/// (`Filters`).
+/// The shrink way's picture's filter set, drawn whole when it is not the
+/// one the picture was last drawn with (or that is not known).
 fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
-    let sh = sharp(s, s.scale);
-    if cache.filters.inner.replace(sh).is_some_and(|was| was != sh) {
+    // The client's cursor is drawn in the output's pass, never here.
+    let sh = sharp(s, s.scale, false);
+    let ok = filters(r, sh);
+    if cache.filters.inner != Some(sh) {
         cache.age = 0;
     }
-    filters(r, sh);
+    cache.filters.inner = ok.then_some(sh);
 }
 
-/// Whether a scene drawn at `scale` is enlarged sharp: a whole scale, and
-/// every surface shown enlarged by a whole number (`whole_enlargements`).
-fn sharp(s: &SceneInput<'_>, scale: f64) -> bool {
-    scale.fract() == 0.0 && whole_enlargements(s, scale)
+/// Whether a pass drawn at `scale` is enlarged sharp: a whole scale, and
+/// every surface of the pass enlarged by a whole number
+/// (`whole_enlargements`; `cursor`: the pass draws the pointer).
+fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
+    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor)
 }
 
-/// Whether every client surface shown is enlarged, if at all, by a whole
-/// number at this scale: its buffer scale divides the scale, and no
-/// viewport enlarges it by more than a pixel of rounding (a fractional
-/// client's buffer is shown one for one; a video's, enlarged, is not).
-fn whole_enlargements(s: &SceneInput<'_>, scale: f64) -> bool {
+/// The client's cursor surface, when the pointer shows it (as `cursor`
+/// draws it): on the output, ours not drawn instead, and its tree within
+/// bounds.
+fn client_cursor<'a>(s: &SceneInput<'a>) -> Option<&'a WlSurface> {
+    if s.pointer.is_none() || s.ours.piece.is_some() || s.ours.cell.is_some() {
+        return None;
+    }
+    match s.cursor {
+        CursorImageStatus::Surface(c) if cursor_surface_ok(c) => Some(c),
+        _ => None,
+    }
+}
+
+/// Whether every client surface of a pass at this scale is enlarged, if at
+/// all, by a whole number: what it samples of its buffer (a viewport's
+/// source, else all of it), in buffer pixels, against the pixels it covers
+/// (its size in points times the scale). Without a viewport that is the
+/// scale over its buffer scale, whole or at most 1; with one (a video, a
+/// fractional client), at most 1: a viewport's enlargement is smoothed.
+/// The surfaces counted: every window's and layer's, with their
+/// subsurfaces and popups (Smithay's `with_surfaces`), even one covered by
+/// another (the safe side: a frame smoothed for nothing, never a surface
+/// enlarged by a fraction left sharp); the client's cursor only when the
+/// pass draws it and the pointer shows it (`client_cursor`).
+fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
     let mut whole = true;
     let mut look = |_: &WlSurface, d: &SurfaceData| {
         if !whole {
@@ -284,13 +313,20 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64) -> bool {
         let Ok(st) = st.lock() else { return };
         let (Some(size), Some(view)) = (st.buffer_size(), st.view()) else { return };
         let bs = st.buffer_scale().max(1) as f64;
-        if view.dst == size {
-            let k = scale / bs;
-            whole = k <= 1.0 || k.fract() == 0.0;
-        } else {
-            let (bw, bh) = (size.w.max(1) as f64 * bs, size.h.max(1) as f64 * bs);
-            whole = view.dst.w as f64 * scale <= bw + 1.0 && view.dst.h as f64 * scale <= bh + 1.0;
+        let all = view.src.loc == Point::from((0.0, 0.0)) && view.src.size == size.to_f64();
+        let (sw, sh) = (view.src.size.w * bs, view.src.size.h * bs);
+        let (dw, dh) = (view.dst.w as f64 * scale, view.dst.h as f64 * scale);
+        if !(sw > 0.0 && sh > 0.0) {
+            // Nothing sampled: nothing drawn (and no division by zero).
+            return;
         }
+        let (kx, ky) = (dw / sw, dh / sh);
+        whole = if all && view.dst == size {
+            let k = scale / bs;
+            k <= 1.0 || k.fract() == 0.0
+        } else {
+            kx <= 1.0 && ky <= 1.0
+        };
     };
     for w in s.space.elements() {
         w.with_surfaces(&mut look);
@@ -298,9 +334,7 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64) -> bool {
     for l in layer_map_for_output(s.output).layers() {
         l.with_surfaces(&mut look);
     }
-    if let CursorImageStatus::Surface(c) = s.cursor
-        && cursor_surface_ok(c)
-    {
+    if cursor && let Some(c) = client_cursor(s) {
         each_in_cursor_tree(c, &mut look);
     }
     whole
@@ -332,27 +366,20 @@ pub struct ShrinkCache {
     filters: Filters,
 }
 
-/// The filter a pass was drawn with, for the output's pass and the shrink
-/// way's picture. The filter is the renderer's for a whole frame
-/// (`filters`), but damage redraws only what changed: a part not damaged
-/// since the last change of filter would keep the other filter's pixels.
-/// So a change draws the whole picture again: the picture's by its
-/// tracker's age; the output's by `repaint`, a clear element behind
-/// everything, the output's size, in the frame of the change only (an
-/// element that appears damages its whole place, and once more the frame
-/// after, when it is gone; a clear colour drawn over leaves the pixels as
-/// they are). Only then: drawn in every frame it would cost a pass over the
-/// whole output (measured, T352). T352.
+/// The filter each pass was last drawn with (sharp or not; None: not
+/// known). The filter is the renderer's for a whole frame (`filters`), but
+/// damage redraws only what changed: a part not damaged since the last
+/// change of filter would keep the other filter's pixels. So a change draws
+/// the whole picture again, through its damage tracker's history and not
+/// through an element (an element can be hidden behind an opaque window,
+/// or unchanged on two changes running: the outside readings of T352): the
+/// shrink way's picture by its tracker's age (`inner_filter`), the output
+/// by `Composed::whole`, which the backend draws with no history (a buffer
+/// age of 0; on a screen, its buffers' ages reset).
+#[derive(Default)]
 struct Filters {
     outer: Option<bool>,
     inner: Option<bool>,
-    repaint: Id,
-}
-
-impl Default for Filters {
-    fn default() -> Self {
-        Filters { outer: None, inner: None, repaint: Id::new() }
-    }
 }
 
 impl Default for ShrinkCache {
@@ -417,6 +444,7 @@ impl ShrinkCache {
         self.pixels = None;
         self.tracker = None;
         self.size = Size::default();
+        self.filters.inner = None;
     }
 
     /// Ready for a picture of `size` composed at `scale`: true when its
@@ -622,6 +650,9 @@ pub struct Composed<R: Renderer> {
     pub elems: Vec<OutElem<R>>,
     pub inner: Option<RenderElementStates>,
     pub failed: Option<String>,
+    /// The output is to be drawn whole, with no damage history (a change
+    /// of filter: `Filters`).
+    pub whole: bool,
 }
 
 /// The output's pass's states with the inner pass's (the shrink way).
@@ -636,16 +667,18 @@ pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>
 /// output's scale; or in the shrink way composed at the next whole scale
 /// into the picture (`ShrinkCache`), which is drawn shrunk to the screen
 /// (linear filter), the pointer over it at the screen's resolution.
-pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Composed<GlesRenderer> {
+/// `screen`: the pass is the screen's own frame, which honours
+/// `Composed::whole` (else a picture or the check's timing, drawn whole
+/// anyway).
+pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     let (outer, plan) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            let mut elems = scene(r, s);
-            outer_filter(r, s, cache, s.scale, &mut elems);
-            return Composed { elems, inner: None, failed: None };
+            let whole = outer_filter(r, s, cache, s.scale, true, screen);
+            return Composed { elems: scene(r, s), inner: None, failed: None, whole };
         }
-        Err(e) => return fallback(r, s, cache, e),
+        Err(e) => return fallback(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(GlesTexture, RenderElementStates), String> {
@@ -667,12 +700,12 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
     })();
     match made {
         Ok((tex, states)) => {
+            let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
-            outer_filter(r, s, cache, outer, &mut elems);
-            Composed { elems, inner: Some(states), failed: None }
+            Composed { elems, inner: Some(states), failed: None, whole }
         }
-        Err(e) => fallback(r, s, cache, e),
+        Err(e) => fallback(r, s, cache, e, screen),
     }
 }
 
@@ -685,16 +718,15 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 /// returned `Composed`, and every element and texture taken from it,
 /// before it uses `cache` again (another compose, `reset`, a move) or
 /// drops it.
-pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Composed<PixmanRenderer> {
+pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     let (outer, plan) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            let mut elems = scene(r, s);
-            outer_filter(r, s, cache, s.scale, &mut elems);
-            return Composed { elems, inner: None, failed: None };
+            let whole = outer_filter(r, s, cache, s.scale, true, screen);
+            return Composed { elems: scene(r, s), inner: None, failed: None, whole };
         }
-        Err(e) => return fallback(r, s, cache, e),
+        Err(e) => return fallback(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(PixmanTexture, RenderElementStates), String> {
@@ -738,28 +770,28 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     })();
     match made {
         Ok((tex, states)) => {
+            let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
-            outer_filter(r, s, cache, outer, &mut elems);
-            Composed { elems, inner: Some(states), failed: None }
+            Composed { elems, inner: Some(states), failed: None, whole }
         }
-        Err(e) => fallback(r, s, cache, e),
+        Err(e) => fallback(r, s, cache, e, screen),
     }
 }
 
 /// The shrink way's picture could not be made: this frame composed at the
 /// output's own scale, and the reason given back (the way becomes exact).
-fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String) -> Composed<R>
+fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<R>
 where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     cache.clear();
     let outer = s.output.current_scale().fractional_scale();
+    let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
     elems.extend(content(r, s, outer));
-    outer_filter(r, s, cache, outer, &mut elems);
-    Composed { elems, inner: None, failed: Some(why) }
+    Composed { elems, inner: None, failed: Some(why), whole }
 }
 
 /// None: not the shrink way. Else the output's own scale and the
@@ -925,12 +957,15 @@ fn window_framed<R>(
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
     // The window's surfaces' origin on the output, in points, and in
-    // pixels; a popup's place is summed in points and rounded once.
+    // pixels; a popup at its distance from that origin by the window's one
+    // rule (frames.rs, `edge`), so that it meets the window's parts where
+    // they meet in points (6 of the outside reading of T352).
     let render_loc = rel.to_physical_precise_round(scale);
     for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let at = (rel + crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
-            - crate::shape::sane_rect(popup.geometry()).loc)
-            .to_physical_precise_round(scale);
+        let d = crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
+            - crate::shape::sane_rect(popup.geometry()).loc;
+        let e = |v: i32| crate::frames::edge(v as i64, scale);
+        let at = Point::<i32, Physical>::from((render_loc.x.saturating_add(e(d.x)), render_loc.y.saturating_add(e(d.y))));
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );

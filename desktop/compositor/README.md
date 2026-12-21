@@ -67,10 +67,15 @@ shares no build with the renderer.
     its pixels when every surface shown is enlarged by a whole number (each pixel becomes an exact
     block: sharp-edged, and nothing is gained by smoothing a pixel that maps to a whole block),
     else smoothed (linear): at a fractional scale, a buffer at 2 on a screen at 3, a viewport that
-    enlarges (a video). The renderer takes one filter a frame at our pin, so it is chosen from all
-    the surfaces shown, smoothed if any needs it; when the choice changes, the whole picture is
-    drawn again, so that no part kept from an earlier frame has the other filter's pixels. A
-    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
+    enlarges (a video). The renderer takes one filter a frame at our pin, so it is chosen from the
+    surfaces each pass draws, smoothed if any needs it: every window and layer with its
+    subsurfaces and popups (a covered one too: the safe side), and a client's cursor only where it
+    is drawn (in the output's pass, when ours is not drawn instead). A surface's enlargement is
+    what it samples of its buffer (a viewport's source) against the pixels it covers. When the
+    choice changes, the output is drawn whole with no damage history (a buffer age of 0; on a
+    screen, its buffers' ages reset), and so is the shrink way's picture, so that no part kept from
+    an earlier frame has the other filter's pixels. A buffer drawn for the exact scale (its buffer
+    scale, or a viewport) is shown one for one.
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the
@@ -83,16 +88,20 @@ shares no build with the renderer.
       frame's pieces are asked at the exact scale. A window's content is placed at its surface
       origin rounded to a pixel, and is as many pixels as its buffer (Smithay's rule). Every part of
       the window's frame (its bar's pieces, the line, its shadow, its corners, the cuts of its
-      surfaces, its dark layer) is placed by one rule from that same pixel, each edge from its
-      distance in points to the origin (`frames::snap`), so the bar meets the content and its
-      pieces meet each other, and the window is the same picture wherever it sits (T352). Two
+      surfaces, its dark layer) and its popups are placed by one rule from that same pixel, each
+      edge from its distance in points to the origin rounded half up (`frames::snap`), so the bar
+      meets the content and its pieces meet each other, a popup meets the window where it does in
+      points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
+      Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
+      pixel off a part of the frame at a fractional scale. Two
       windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
       pixels would close that, and needs the client to be told a place in fractions of a point.
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
       compositor), and that picture is drawn shrunk to the screen with the renderer's linear
-      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution. The
+      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution (a client's
+      cursor surface is told the screen's scale, not the whole number). The
       picture and its damage are kept between frames: a commit that changes nothing, or of a
       surface that is covered, draws nothing, and the picture is drawn into the screen only where
       it changed. Frame callbacks and presentation feedback go to the surfaces composed into it as
