@@ -235,15 +235,19 @@ macOS." The difference a hand feels most (T220): a stroke that slows to a stop u
 before they lift. macOS sends no momentum after it, so a native list stays where the fingers left
 it; ours launched a glide from the average of the stroke's movements, which still carries its
 fast part (a 690 pt stroke ending in movements of 4, 3, 1, 0 and 1 pt launched at 1,059 pt/s and
-glided 170 pt). On 868 of the owner's real lifts (the canvas's recordings of 2026-12-16 to 21),
-macOS sent momentum after 622:
+glided 170 pt). On 735 of the owner's real lifts (the canvas's recordings of 2026-12-16 to 21,
+the sidebar's of 2026-12-21 among them), macOS sent momentum after 550:
 
 | Rule for a glide | Agrees with macOS | Glides where macOS sent no momentum | No glide where it sent some |
 |---|---|---|---|
-| Before: the average over 40 pt/s, the last movement under 0.1 s old | 77% | 190 (median 27 pt of drift, up to 204) | 8 |
-| **Now: and the last movement at least 100 pt/s** | **95%** | **11** (all but one under 20 pt) | 33 (all but three would glide under 20 pt) |
-| ... at least 80 pt/s | 95% | 15 | 30 |
-| ... at least 150 pt/s | 94% | 4 | 51 |
+| Before: the average over 40 pt/s, the last movement under 0.1 s old | 81% | 130 (median 24 pt of drift, up to 204) | 9 |
+| **Now: and the last movement at least 100 pt/s** | **94%** | **9** (median 9 pt, one over 20) | 38 (all but three would have glided under 20 pt) |
+| ... at least 80 pt/s | 94% | 11 | 35 |
+| ... at least 150 pt/s | 92% | 3 | 55 (ten over 20 pt) |
+
+On the sidebar's own gestures (the two recordings since the owner's remark, 103 lifts): 71%
+before (30 drifts, median 34 pt, up to 170), 93% with the rule (no drift left; 8 glides missed,
+all under 20 pt).
 
 The last movement alone decides as well as any average of the last few tried (the newest
 weighted 0.5 or 0.8, the last two movements); the launch, when there is a glide, is the fitted
