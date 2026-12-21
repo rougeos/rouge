@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:16Z
+updated: 2026-12-21T11:21Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -125,6 +125,20 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:16Z agent: working on it: the item in the bar grows into the panel, its content blur-cross-fading into the panel's
 - 2026-12-21T11:16Z owner: Also, the space of the notch itself should count as hover (the real notch doesn't affect the software space here).
 - 2026-12-21T11:16Z owner: Oh I guess that's already the case.
+- 2026-12-21T11:19Z agent, iteration 9: Iteration 9, after your seventh note (commit a3b684d7, no rebuild).
+  - The island effect, in the bar and at the notch:
+  - A black shape starts as the item's own box in the bar (at the notch: the notch with its two sides), black on black so it is not seen.
+  - It grows on a spring (0.5 s, a little bounce) to the panel's place 8 pt under the bar.
+  - The item grows with it toward the panel's middle and fades out with a blur, while the panel's content grows from the item's size and fades in with a blur. So the one blur-cross-fades into the other.
+  - Let go, it shrinks back into the item the same way, and the item's content comes back as the panel's fades.
+  - The item's size is read as the pointer comes over it, so the shape starts exactly on it.
+  - The liquid motion is gone from these entries; it stays in the branch's history if you want it back. The stills entry shows the growth held at 10%, 25%, 50%, at rest, and halfway back. The spring's 0.5 s and its bounce are proposals.
+  - your turn: is this the island feel you meant?
+- 2026-12-21T11:20Z owner: That's much better for the animation, but it should be a fade to black instead of a cross fade.
+  - Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out).
+- 2026-12-21T11:20Z agent, state: seen
+- 2026-12-21T11:21Z agent: working on it: fade to black between the item and the panel, and a shorter, snappier curve
+- 2026-12-21T11:21Z owner: The notch expanded state (next song) should have the same height as the menu bar, and a bit more space around the content.
 
 ## Done when
 
@@ -197,3 +211,11 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - tsc clean; snapshots at scale 2, light and dark, looked at
 - 2026-12-21T11:16Z Owner, 2026-12-21 11:15Z, in the thread:
   - "Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island."
+- 2026-12-21T11:19Z Iteration 9 (a3b684d7, local):
+  - hover panel is now an island: a black shape grows from the item's box (the notch with its sides at the notch) to the panel on a 0.5 s spring with a little bounce
+  - the item and the panel's content blur-cross-fade as it grows; the reverse on the way back
+  - the liquid motion is removed from these entries
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:21Z Owner, 2026-12-21 11:20Z, in the thread:
+  - "That's much better for the animation, but it should be a fade to black instead of a cross fade."
+  - "Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out)."

@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:16Z
+updated: 2026-12-21T11:21Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
   - Without the field's onSubmit: shortcut.sent-from-field-once fails, nothing is sent. So a multi-line field keeps Command-Return whether or not it submits, and the window's command never sees a press made in the field: one press, one send.
   - With the command never enabled: shortcut.sent-from-option fails.
   - The New Task check pressed the key in a multi-line field, which keeps it, so it could not fail; it now presses it from the dialog's Area menu (7ec92fc7). Rerunning with the dialog not modal, and comparing the Tasks canvas pictures with main's.
+- 2026-12-21T11:21Z Remote run on 7ec92fc7: the eight shortcut checks pass; with New Task not modal, shortcut.not-from-new-task fails (the answer behind the dialog was sent from its Area menu), so the modal scope is needed and the check bites.

@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:14Z
-waiting: the owner
+updated: 2026-12-21T11:20Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -131,6 +130,12 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - 15. Smaller: long names, show/hide the password, the clipboard cleared on lock, typing before the screen is ready kept, right-to-left.
   - What we do that they do not: a countdown lockout, 'Signed in' as text, Left/Right between people, the person named in the field's accessible name, a background that stills on battery.
   - your turn: which of these to design now (I'd suggest 2, 3, 6 and 7 for this round, as states in the entry), and which to leave for later
+- 2026-12-21T11:19Z owner: Not sure that's a good icon for ethernet.
+  - Locking should play the opposite animation.
+  - Right now it's very laggy now that we've added the blur, so we'll have to see how that behaves on a dedicated system, because that's not viable this slow. We might have to revert to just fade if it's not better.
+  - I'm not seeing the new animated text logic? Or at least it's still clipping, there should be an option for that now.
+- 2026-12-21T11:19Z agent, state: seen
+- 2026-12-21T11:20Z agent, state: working on it: the ethernet icon, the lock animation in reverse, the animated time's clipping, and a cheaper blur
 
 ## Done when
 

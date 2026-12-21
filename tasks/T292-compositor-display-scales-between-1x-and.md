@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:06Z
+updated: 2026-12-21T11:19Z
 ---
 
 ## Goal
@@ -130,3 +130,10 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T11:04Z 6a0b0542's desktop run 50783119067 passed (build, unit tests, clippy, the whole headless check on both renderers, the stuck step's popup grab included).
 - 2026-12-21T11:06Z Head 6a0b0542, desktop run 50783119067 green (the GLES stuck check included); it merges onto main without conflict. Before it lands: the change adds client-reachable code (buffer and cursor scales, viewports, a raw allocation behind the shrink picture), so by the rule for anything a local process can reach, its source diff (2,182 lines, the project's name and ids removed, started from an empty folder outside the repository) is with both outside reviewers since 11:06Z. The wait has an end (50 minutes). Findings are fixed test-first; if none block, it lands as it is.
 - 2026-12-21T11:06Z The coordinator read run 50783119067 (green) and sent the source diff to both outside reviewers (up to 50 minutes). No push meanwhile; waiting for their findings.
+- 2026-12-21T11:19Z Outside review of 6a0b0542 done (both answers kept under build/t292/review/; the scratch folder is emptied).
+  - One reviewer gave six faults of function and declined the hostile-client reading (not worked around); the other did that reading and the unsafe code.
+  - The unsafe allocation and the pixman image hold on every path both could see; what remains is Smithay's own contract not to keep the texture.
+  - Ruled for this round, test-first, one push: four robustness items (an i32 overflow and a clamp that can panic in the bar's span; cursor surface trees walked without a limit; the shrink sizes bound their own inputs; a legal scale that makes the logical output enormous) and five faults of function (one calculation for the shrink picture's size; a popup grab ended at a scale change; popups told the new scale; a maximized window not marked as resized by hand; a pending fitted size not overwritten).
+  - Left for a follow-up task after landing: one-pixel seams between neighbours in the exact way at fractional scales, and two lesser sampling points.
+  - One finding was false (the protocols are registered).
+- 2026-12-21T11:19Z Outside review of 6a0b0542 back. The coordinator's rulings for this round: A1 to A4 (what a client can do: the bar piece's span, a cap on cursor and drag icon trees, shrink_sizes bounding its own inputs, a bound on the logical size) and B1 to B5 (one calculation for the shrink picture's size, popup grabs at a scale change, popups in each_surface, untouched and modes, place_again and a pending fit). Each with its check first. C1 and C2 are a follow-up task.

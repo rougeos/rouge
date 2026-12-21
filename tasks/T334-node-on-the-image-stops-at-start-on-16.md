@@ -47,3 +47,9 @@ Node on the image starts and runs our pieces on arm64 kernels with 4 KiB and wit
   - In a VM with our own 16 KiB kernel the same Node runs the JIT, GC and a worker.
   - No change to our Node element. The Mac coordinator turns the option on in its kernel's configuration; the OS coordinator was asked to add it to the required kernel options, so a slim variant kernel without it fails the kernel check.
   - Stays open until the Mac coordinator confirms Node starting on the hardware with the corrected kernel.
+- 2026-12-21T11:18Z Cause named, from the Mac coordinator's run of Node under the shim on the hardware: the Mac kernel was built without the madvise system call.
+  - Kernel 7.3.9-rouge-apple, page size 16384, the same Node (sha256 65e9a7f2...). Every madvise fails with errno 38, ENOSYS: madvise(0xffff7b000000, 0xffc0000, MADV_DONTNEED) is the one V8 checks. Plain node -e 1 as root fails the same way, so it is not a session limit.
+  - The kernel's configuration for that bring-up had CONFIG_EXPERT=y and CONFIG_ADVISE_SYSCALLS not set. --jitless passes because that path makes no checked discard.
+  - Not a fault of Node, V8 or the 16 KiB page size; no Node rebuild. The fix is the Mac kernel's (CONFIG_ADVISE_SYSCALLS=y in its fragment), the Mac coordinator's to make. The Mac coordinator suggests that the OS side add ADVISE_SYSCALLS to os/tools/kernel-required-options, so that kernel-check refuses any kernel without it: that is the check that fails before, and it is the OS coordinator's.
+  - The 16 KiB VM is stopped; its folder (build/mac-vm-t334, 5.2 GiB) is kept until the coordinator says.
+- 2026-12-21T11:18Z Stopped at the kit coordinator's word (no change to Node). Its VM folder (5.3 GiB), the extracted V8 source and the shim (74 MB) are removed; the build machine holds no image or disk of it.

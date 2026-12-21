@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:17Z
+updated: 2026-12-21T11:21Z
 ---
 
 ## Goal
@@ -91,3 +91,9 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - d210d68b off: pan.list-diagonal.locked and .free. 65f15ce8's minimum lift off: scroll.lift.stays. 5132c7ee off: pan.free-curve*, pan.live.free, pan.margin-diagonal. 97a83b24 off: bounce.always, bounce.always.lists.
   - Baseline at the pin: 102 PASS, one KNOWN (T098).
   - Second batch started: the four scroll bar patches and presence opt-in.
+- 2026-12-21T11:20Z Ruled on two findings of the patch probes: the caret hung from the baseline is unused since the caret matches the line box (a fourth drop candidate, with the core's 'font' value, at the port); the layer-only start gets a check of its own against our compositor (the existing one passed without the patch).
+- 2026-12-21T11:21Z Probes, more results.
+  - Probe F (remote): without da7da3d4 the window-edge outline fails at scale 1, 2 and 3; without e969bf63 blur.self.* and blur.cases.layer fail. Both proven.
+  - Method note: the picture suite stops at its first failing script (set -e), so a probe that breaks an early picture check hides the later ones; F reran the two scripts batch A never reached.
+  - Caret hung from the baseline (fe37b7e2): no check fails without it; since T207 nothing sets --caret-extent: font. Coordinator: a fourth drop candidate, dropped at the port with the core's font value. tokens.md's stale line corrected on Part 1.
+  - LayerOnly (ec0203aa): shell.unavailable-exits-69 passes without it. New check patches.layer-only (our compositor, ordinary client, exit 69); probe G runs it with the patch taken away (workflow, with the compositor). Workflow probe runs: A, B, D, G = 4 of 6.
