@@ -1451,6 +1451,44 @@ def stage1(renderer, target, work):
         p("thaw")
         check(wait_for(lambda: window(ctl).get("answering") is True, 2), f"{renderer}: its pong marks it answering again (ping)")
 
+        # T357: a client that answers in time while the compositor itself is
+        # held past the delay (a slow frame) is not marked: its pong, read
+        # late, counts before the delay is judged.
+        time.sleep(1.1)
+        n0 = pings()
+        late0 = sum(1 for l in open(os.path.join(rt, "wayland-stage1.log")) if "did not answer a ping" in l)
+        click(*mid(w))
+        ask(ctl, {"cmd": "test_stall", "ms": 1000})
+        wait_for(lambda: pings() > n0, 3)
+        n1 = pings()
+        late1 = sum(1 for l in open(os.path.join(rt, "wayland-stage1.log")) if "did not answer a ping" in l)
+        a = window(ctl).get("answering")
+        check(n1 == n0 + 1 and a is True and late1 == late0,
+              f"{renderer}: a pong sent in time while the compositor was held past the delay counts: pings {n0} -> {n1}, answering {a}, "
+              f"'did not answer' lines {late0} -> {late1} (T357)")
+
+        # T357: the frame drawn after a press is slow (held 1 s, past the
+        # delay, test only): the press's ping still reaches the client at
+        # once, so its pong in time counts, and a menu it opens with the
+        # press's serial keeps its grab (CI's GLES runs lost it 3 times).
+        # The client answers 100 ms after the ping comes, well within the
+        # delay: so the verdict does not hang on whether its pong beats the
+        # compositor's next turn once the hold ends.
+        time.sleep(1.1)
+        p("pong-delay 100")
+        n0 = pings()
+        late0 = late1
+        ask(ctl, {"cmd": "test_click", "x": mid(w)[0], "y": mid(w)[1], "slow_frame_ms": 1000})
+        g = p("popup 60 40 22aa22 grab last")
+        wait_for(lambda: pings() > n0, 3)
+        n1 = pings()
+        late1 = sum(1 for l in open(os.path.join(rt, "wayland-stage1.log")) if "did not answer a ping" in l)
+        p("popup-destroy")
+        p("pong-delay 0")
+        check(n1 == n0 + 1 and late1 == late0 and g == "ok done 0",
+              f"{renderer}: after a press whose frame is slow, its ping is answered in time and a menu opened with its serial keeps its grab: "
+              f"pings {n0} -> {n1}, 'did not answer' lines {late0} -> {late1}, menu {g} (T357)")
+
         # The modifier drag moves a window whose client never reads its events.
         p("freeze")
         w = window(ctl)
@@ -6408,7 +6446,9 @@ def stuck(renderer, target, work):
     DARK = tuple(round(c * 0.65) for c in C1)
 
     def run_one(name, body, painter=True, extra_env=None):
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600", **(extra_env or {})}
+        # The popup grab's debug lines (T357): what S1 is judged on, printed when it fails.
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600",
+               "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug", **(extra_env or {})}
         extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ())
         comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
         comp_pid[0] = comp.pid
@@ -6668,7 +6708,12 @@ def stuck(renderer, target, work):
         w = byid(ctl, i1)
         x, y = w["x"], w["y"]
         ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+        log_at = os.path.getsize(run_log[0])
         r = p1("popup 100 60 22aa22 grab last")
+        if r != "ok done 0":
+            with open(run_log[0], errors="replace") as f:
+                f.seek(log_at)
+                print("    S1, the compositor's log as the popup opened:\n      " + "\n      ".join(f.read().splitlines()[-20:]), flush=True)
         d0 = p1("popup-done").split()[1]
         p1("nopong on")
         time.sleep(1.1)
