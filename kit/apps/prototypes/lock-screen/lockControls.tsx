@@ -51,8 +51,7 @@ const Corner = tiwi(Row)`
   gap-2
 `;
 
-// The first status's own padding is the bar's at its start, so the icons are as far from the
-// bar's ends as from its top and bottom (8 pt).
+// The battery's own padding is the bar's at its start (T310): 12 pt before it, 4 after.
 const OneBar = tiwi(Row)`
   h-8
   items-center
@@ -74,6 +73,15 @@ const Status = tiwi(Row)`
   text-primary
 `;
 
+const BarBattery = tiwi(Row)`
+  items-center
+  gap-1.5
+  pl-3
+  pr-1
+  h-6
+  text-primary
+`;
+
 //
 // Component.
 //
@@ -86,15 +94,15 @@ export const LockControls: FC<LockControlsProps> = props => {
   const toggle = (v: string) => setAids(a => (a.includes(v) ? a.filter(x => x !== v) : [...a, v]));
 
   const battery = (
-    <Status role="image" aria-label={strings.battery}>
+    <>
       <Icon icon={batteryMedium} size={16} stroke={1.75} />
       <Text role="none">82%</Text>
-    </Status>
+    </>
   );
   const status = (
     <>
       <Status role="image" aria-label={strings.network}><Icon icon={wifi} size={16} stroke={1.75} /></Status>
-      {battery}
+      <Status role="image" aria-label={strings.battery}>{battery}</Status>
     </>
   );
   const controls = (
@@ -131,7 +139,7 @@ export const LockControls: FC<LockControlsProps> = props => {
       <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
         {children}
         <OneBar role="toolbar" aria-label={strings.controls} testID="lock-controls">
-          {battery}
+          <BarBattery role="image" aria-label={strings.battery}>{battery}</BarBattery>
           <Menu
             label={strings.wifi}
             align="end"
