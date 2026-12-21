@@ -27,8 +27,11 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
     // The selection's highlight is the renderer's: each line's box (kit/docs/caret.md,
     // "Selection"). Its `selection_follows`, a highlight as tall as a caret shorter than the
-    // line (T181), is no longer asked for: the caret is the line box (T207).
+    // line (T181), is no longer asked for: the caret is the line box (T207). Over several lines
+    // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
+    // to the text's edge, and only the shape's outer corners are rounded (T207).
     let style = rune::CaretStyle::new()
+        .selection_one_shape()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)

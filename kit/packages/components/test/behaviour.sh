@@ -38,6 +38,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusring.tsx --css app.css --out dist/focusring.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --css app.css --out dist/selection.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
@@ -64,6 +65,8 @@ if want prototypes-settled; then timeout 300 python3 apps/prototypes/test/settle
 # Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
 if want lists; then timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); fi
 if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
+# A text area's selection over several lines: one shape, out to the text's edges (T207).
+if want caret; then timeout 300 python3 packages/components/test/selection_shape.py || failed=$((failed + $?)); fi
 # The switch's thumb on its curve, both ways, frame by frame (T147).
 if want switch; then timeout 300 python3 packages/components/test/switch_curve.py || failed=$((failed + $?)); fi
 # The scroll fade's length against the scroll position, its ends, and the keyboard's reveal (T149).
