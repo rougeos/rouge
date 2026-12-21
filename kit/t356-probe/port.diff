@@ -1,3 +1,24 @@
+Subject: [PATCH] text: a fallback font that is not cached can load before the
+ frame that needs it is drawn
+
+App::fallback_fonts_before_drawing(bool), off by default, sets a process-wide switch at run
+start (rune_text::set_fallback_fonts_before_drawing). With it on, a live window never takes
+the background path for an uncached system fallback font: it loads it on the thread that lays
+out the text, as headless runs and snapshots already do, so no frame draws missing glyphs for
+a character an installed font has, and no second layout follows when the font arrives.
+---
+ crates/rune-host/src/app.rs                   |  3 +++
+ crates/rune-host/src/app/options.rs           | 10 ++++++++++
+ crates/rune-host/src/app/run.rs               |  3 +++
+ .../rune-text-fonts/src/fonts/system_fonts.rs |  2 +-
+ .../src/fonts/system_fonts/async_load.rs      |  3 ++-
+ .../src/fonts/system_fonts/dispatch.rs        |  3 +++
+ .../src/fonts/system_fonts/switch.rs          | 20 +++++++++++++++++++
+ crates/rune-text/src/exports.rs               |  2 ++
+ crates/rune-text/src/lite_api/fonts.rs        |  2 ++
+ crates/rune-text/src/lite_api/mod.rs          |  4 ++--
+ 10 files changed, 48 insertions(+), 4 deletions(-)
+
 diff --git a/crates/rune-host/src/app.rs b/crates/rune-host/src/app.rs
 index 3ae4b653aa..ca400d779a 100644
 --- a/crates/rune-host/src/app.rs
@@ -172,3 +193,4 @@ index b6b599d1e6..79b2dd53db 100644
  };
  pub use fonts::{
      FamilyFeatureMap, ScriptFallbackMap, ScriptTag, ThreadLanguageGuard, build_family_feature_map,
+
