@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:21Z
+updated: 2026-12-21T05:24Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ Nothing is changed in the look by this task: it is pictures and measurements for
 - 2026-12-21T05:21Z Method: the agent canvas (headless sway, our software painter) in the workflow's container on the remote build machine, on main.
   - The entry opened, the stage at scale 2 (then 1), light and dark.
   - Each sidebar list moved away and then to offset 0 or to its maximum through the inspect interface's scroll (as fade.edges does), which shows the bar; the window pictured 0.12 s later from the renderer, again a moment later, and once more after the bar has gone (to find the thumb by difference).
+- 2026-12-21T05:24Z First pictures read on the remote build machine (main at 180d000bc5): the thumb in each picture is black at alpha 0.50 over the sidebar (the token's full strength), and two pictures 0.07 s apart are identical in the bar's strip, so it is not mid-fade.
+  - At each end, a further scroll past it leaves every row where it was: the list is truly at offset 0 or at its maximum.

@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:22Z
+updated: 2026-12-21T05:25Z
 ---
 
 ## Goal
@@ -85,3 +85,4 @@ To find, with measurements and not guesses: where the delay between a key and th
   - macOS test VM, 1x, 60 Hz: 14.6 / 21.6 / 30.3 before, 7.7 / 8.3 / 31.1 after; the interface thread's work per key 10.9 before, 4.7 after. The worst is each case's first key.
   - Linux, 1x: work per key 8.4 before, 5.1 after.
   - The branch's run is in progress; landed when read green.
+- 2026-12-21T05:25Z The workflow run's test jobs waited for runners from 05:20 to past 05:25 UTC (build and macOS compile green at 05:20); not my work, noted per the rules.
