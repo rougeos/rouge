@@ -156,10 +156,12 @@ const SOME: MenuEntry[] = [
   { value: "find", label: "Find…", icon: icons.search, shortcut: "Mod+F" },
 ];
 
+// A menu with checks has no shortcuts (the owner, 2026-12-21: "the case with checkmark +
+// shorcuts doesn't look good. I don't think we should support both for now.").
 const CHECKED: MenuEntry[] = [
-  { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1", isChecked: false },
-  { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", isChecked: true },
-  { value: "columns", label: "As Columns", icon: icons.columns3, shortcut: "Mod+3", isChecked: false },
+  { value: "icons", label: "As Icons", icon: icons.layoutGrid, isChecked: false },
+  { value: "list", label: "As List", icon: icons.list, isChecked: true },
+  { value: "columns", label: "As Columns", icon: icons.columns3, isChecked: false },
   { separator: true },
   { value: "preview", label: "Show Preview", icon: icons.eye, isChecked: true },
   { value: "path", label: "Show Path Bar", isChecked: false },
@@ -169,7 +171,7 @@ const CHECKED: MenuEntry[] = [
 const DROPDOWN_BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "File", entries: DOC },
   { title: "Edit", entries: SOME },
-  { title: "View", entries: VIEW },
+  { title: "View", entries: VIEW.map((e) => ("shortcut" in e ? { ...e, shortcut: undefined } : e)) },
 ];
 
 // Where the page's context menu opens: a point in its target, in the stage's points.
