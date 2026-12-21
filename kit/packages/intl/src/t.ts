@@ -82,12 +82,12 @@ export const t: Translate = Object.assign(
 //
 
 /** `plural(count, { one: "# task", other: "# tasks" })`, inside `t`. */
-export const plural = (value: number, forms: PluralForms): Msg => msg(undefined, formsMessage("plural", "value", forms as Record<string, string>), { value });
+export const plural = (value: number, forms: PluralForms): Msg => msg(undefined, formsMessage("plural", "value", forms as unknown as Record<string, string>), { value });
 
 /** `ordinal(place, { one: "#st", two: "#nd", few: "#rd", other: "#th" })`, inside `t`. */
-export const ordinal = (value: number, forms: PluralForms): Msg => msg(undefined, formsMessage("ordinal", "value", forms as Record<string, string>), { value });
+export const ordinal = (value: number, forms: PluralForms): Msg => msg(undefined, formsMessage("ordinal", "value", forms as unknown as Record<string, string>), { value });
 
 /** `select(status, { online: "online", other: "offline" })`, inside `t`. */
 export function select<T extends string>(value: T, forms: SelectForms<T>): Msg {
-  return msg(undefined, formsMessage("select", "value", forms as Record<string, string>), { value });
+  return msg(undefined, formsMessage("select", "value", forms as unknown as Record<string, string>), { value });
 }
