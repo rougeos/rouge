@@ -1,11 +1,11 @@
 ---
 id: T320
 title: CI: ten minutes off every run of main (image job split, tamper waits, accounts O)
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T14:58Z
+updated: 2026-12-21T23:32Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ About ten minutes off every run of main, from the weekly review (T259).
   - The cut: timeout-minutes of about 5 on each download step, with one retry. It would have cost 5 minutes instead of 38 (60 if left alone)
 - 2026-12-21T14:58Z Coordinator: a limit measured on T262's branch (run 50805086923): after merging a main that had changed bootc, the x86_64 image step took 34 minutes against 17 to 22, because the branch's cache restore matched the branch's own older entry, from before the change, and bootc was built again (20 min). The next run on the branch took 21.8 min. So a branch pays one cold build of whatever heavy element main changed, each time it merges main.
   - The cut: when a branch's own entry is older than main's newest, restore main's (or both); to measure before building
+- 2026-12-21T23:32Z started

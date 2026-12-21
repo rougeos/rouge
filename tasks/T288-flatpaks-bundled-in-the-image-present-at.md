@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:57Z
+updated: 2026-12-21T23:33Z
 ---
 
 ## Goal
@@ -156,3 +156,4 @@ Lean: 1
   - I had set the size on disk (1.4 GB) against a rule that counts the compressed size. T262 removes the limit. D191 and Q176 corrected.
   - The owner's question now is the installer's size: 1.7 GB to download today (x86_64, strongest compression, measured), about 2.2 GB with the runtime and framework (estimated)
 - 2026-12-21T04:57Z Coordinator: the owner on the installer's estimated size with the core apps' runtime and framework: '2.2 isn't too bad.' So the size is not an objection to D191; the trial still measures it
+- 2026-12-21T23:33Z Trial 1 agent: started. Reading D191, spec 03, D184/D190/D196, the ceiling doc; Flatpak 1.18.6 with our three patches checked out for reading (gitignored build/core-apps-trial/).
