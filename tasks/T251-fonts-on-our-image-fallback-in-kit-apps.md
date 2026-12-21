@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T23:14Z
+updated: 2026-12-21T23:19Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Two parts:
 - 2026-12-19T08:20Z assigned: kit coordinator
 - 2026-12-21T23:14Z assigned: framework agent
 - 2026-12-21T23:14Z started
+- 2026-12-21T23:19Z Started on kit/t251-fonts (from main 65bcf9e1). Reading the renderer at main's pin 922c13dc, and fontique 0.12.0 under it. - How a kit app finds a fallback on Linux: rune-text asks fontique's fontconfig backend, in process (libfontconfig dlopened, fontconfig's own cache). It runs no fc-match and walks no font folder. - For a script it lacks, the pattern is the script's sample characters as a charset, plus the language when one is known, through FcConfigSubstitute then FcFontMatch. FcDefaultSubstitute is not called. The answer is the first family fontconfig names; the renderer takes up to two families and loads every face of each. - Kit sets no language, so Han text with no kana or Hangul is treated as zh-CN, and kana as ja, Hangul as ko. - Hebrew, Arabic, Devanagari, Bengali and Thai each go through that script lookup; CJK through its own; emoji through fontconfig's emoji family; anything else through the per-character lookup after the symbol families. - Face choice: CSS matching (parley), so text asking for more than 500 takes the next heavier face first. The nearest-weight correction exists only on Windows at this pin. - T356's option changes when, not what: the same lookup runs in the frame instead of on a background thread. - On the dev image (the image agent's reading, fontconfig 2.18.4): sans-serif is DejaVu Sans; :lang=he and :lang=ar are DejaVu Sans; :lang=th is FreeSerif; ja, zh-cn, zh-tw, zh-hk and ko all give Noto Sans CJK KR. - freedesktop-sdk installs Noto's hinted TTFs without the Semi*, Extra* and Condensed files: Noto Sans Hebrew has Thin, Light, Regular, Medium, Bold and Black, and no SemiBold. DejaVu Sans has Book and Bold. - Next: a probe that names the face of each line from pictures, renderer-independent, so that it can be re-run at the port's pin.

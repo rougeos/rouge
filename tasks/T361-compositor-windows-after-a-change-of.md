@@ -2,10 +2,10 @@
 id: T361
 title: Compositor: windows after a change of scale (back to their place; whole pixels at a fractional scale)
 status: in-progress
-owner: scale agent
+owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:14Z
+updated: 2026-12-21T23:21Z
 ---
 
 ## Goal
@@ -26,3 +26,12 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 ## Log
 
 - 2026-12-21T23:14Z started
+- 2026-12-21T23:16Z assigned: display scale agent
+- 2026-12-21T23:20Z Started on kit/t361-after-scale from main at 89fbac95.
+  - Cause of the first fault, read from the code and the coordinator's look (T299, 17:02Z): at a change the compositor places a window that no longer fits at the corner but asks no size; the app shrinks itself to the new bounds; that counts as the client resizing it, so back at 1 it is treated as moved and kept where it is, at the fitted size.
+  - Cause of the second: with places in whole points, at 1.5 a window can only start on pixels 3k or 3k+2, so it cannot start at a neighbour's right edge when that edge falls on 3k+1.
+  - Plan (sent to the coordinator): the compositor asks the fitted size itself and keeps each window's home until the person or its client changes it; at fractional scales a window's place is kept in device pixels.
+- 2026-12-21T23:20Z The scale agent's plan, read by the coordinator. Part 1 is built as proposed: at a change of scale the compositor asks a window that no longer fits for the fitted size itself and keeps its home (place, size, the area it was in); a move or resize by the person, or a size the client took on its own, drops the home.
+  - Part 2 is not built now, ruled by the coordinator: a client's buffer is its length rounded and drawn 1:1 from its origin's pixel, so with places in whole points two neighbours cannot always meet at 1.5; the remedy is places held in device pixels, which changes what every hit test, drag and damage rectangle starts from. Nothing places two windows edge to edge today (no snapping, no tiling). It waits for the feature that needs it and is written down in the compositor's docs meanwhile. The task's second item is to be read as: the finding written down, with a worked example.
+- 2026-12-21T23:21Z Coordinator (#973): part 1 is built as planned, in one push of its own; its checks also cover a window maximized or full screen at the change (its saved place is its home) and the usable area changing for another reason while a home is held (the home survives).
+  - Part 2 is not built now: nothing places two windows edge to edge today. Instead, a short section in the compositor's docs: the arithmetic with an example at 1.5, what it would take, and that it is unbuilt on purpose.
