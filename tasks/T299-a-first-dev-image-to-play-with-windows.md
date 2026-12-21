@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:45Z
+updated: 2026-12-21T23:12Z
 ---
 
 ## Goal
@@ -296,3 +296,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Local: ci-plan (image x86_64, lint x86_64, integrity G1,G3,G6,G7), py_compile, test_harness 32 OK, sh -n.
 - 2026-12-21T22:45Z base/kit-pins run 50917466374 (5b8aa468) in progress; one waiter on it, bounded at 130 minutes.
   - The merge waits for the kit coordinator's word that main's own kit and desktop runs on 05105312 are read.
+- 2026-12-21T23:12Z Main's own runs on the pinned commit 05105312 read by the coordinator: kit 50916347210 and desktop 50916346695, both green. The OS coordinator and the image agent told that base/kit-pins may merge on its last full run.
+- 2026-12-21T23:12Z Kit coordinator (#959): main's own kit and desktop runs on 05105312 are read and green; base/kit-pins may merge on its last full run as far as the pin goes.
+  - Not for this branch: main's 9c9e3d48 moves the renderer (kit/Cargo.lock changed), so the pin move after this one regenerates the vendored crates.

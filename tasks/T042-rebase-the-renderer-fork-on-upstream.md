@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T23:11Z
+updated: 2026-12-21T23:13Z
 ---
 
 ## Goal
@@ -343,3 +343,4 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Component pictures, pixel by pixel, 176: 106 identical, 59 within 8 levels, 11 beyond. Of those: the animated number's four (explained, T360); inline runs (fallback glyph edges); the submenu's shortcut glyphs (20 pixels, not visible at view size).
   - One real difference that the workflow cannot see, because macOS only compiles there: in the entry "Text fields: spelling" on macOS, the misspelled words are marked at main (mispelled, teh) and not marked at the port, in the off-screen render. Either the marks arrive later at the port than the render waits, or spelling marks are lost on macOS at the port. Given to the port agent to settle in a real window on the macOS test machine.
 - 2026-12-21T23:11Z Prototype pictures on the Mac, pixel by pixel, 234: 44 identical, 167 within 8 levels, 23 beyond, looked at by the coordinator from crops. The Messages search entry sits about one pixel higher in its thread at the port (same rows and text); the now-playing entries differ in a blur cross-fade caught at a slightly different moment (a picture of motion, not a difference of the port); the rest are a few pixels at one edge of the compare frames. Nothing there for the gate.
+- 2026-12-21T23:13Z T360 landed on main (a626c3c8): the animated number is as wide as its text on main now, so its entries should show no difference at the port after main is merged. Other empty text elements in the components, from the framework agent's reading: a Select's label with nothing chosen (its trigger is 0.28 em wider at main when it has no set width) and a table cell with no value (matters only for a column sized by its content). Both get narrower at the port; neither showed in the picture comparison.
