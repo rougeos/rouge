@@ -59,7 +59,7 @@ function kindOfPath(path) {
   if (/\.node$/.test(base)) return "kit native module";
   if (/^\/dev\/(dri|nvidia)|^anon_inode:(\[?drm|dmabuf|\[?dma)|^\/dmabuf:|^\/drm |^\/i915|^\/amdgpu/.test(path)) return "GPU device memory";
   if (/^\/memfd:|^\/dev\/shm\/|^\/SYSV/.test(path)) return "shared buffers";
-  if (/vulkan|nvidia|libnv|libcuda|libGL|libEGL|libgbm|libdrm|gallium|\/dri\/|libLLVM|mesa|libglapi|libvdpau|libva|libgallium|_dri\.so|lvp|radeon|amdgpu|nouveau|libspirv|libelf|libsensors/i.test(base) || /\/dri\//.test(path)) return "GPU user drivers";
+  if (/^lib(GL|EGL|GLX|GLES|OpenGL|gbm|drm|glapi|vdpau|va|LLVM|vulkan|nvidia|nv|cuda|gallium|spirv|sensors|elf)\b|^libLLVM|vulkan|nvidia|gallium|mesa|_dri\.so|lvp|radeon|amdgpu|nouveau|intel_|iris|i965|panfrost|freedreno|asahi/.test(base) || /\/dri\/|\/vulkan\/|\/nvidia\//.test(path)) return "GPU user drivers";
   if (/\.(ttf|otf|ttc|pfb|pfa|woff2?)$/i.test(base) || /fontconfig/.test(path)) return "fonts";
   if (/\.so(\.|$)/.test(base)) return "other libraries";
   return "other files";
