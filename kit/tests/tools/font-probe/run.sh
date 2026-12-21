@@ -20,7 +20,7 @@ if [ "${1:-}" = "--pack" ]; then
   tar=$(realpath -m "${2:?--pack names the archive to write}")
   tmp=$(mktemp -d)
   mkdir "$tmp/font-probe"
-  cp "$here/probe.py" "$here/lines.json" "$here/README.md" "$app/dist/fontProbe.mjs" "$tmp/font-probe/"
+  cp "$here/probe.py" "$here/queries.py" "$here/lines.json" "$here/README.md" "$app/dist/fontProbe.mjs" "$tmp/font-probe/"
   tar -C "$tmp" -cf "$tar" font-probe
   rm -rf "$tmp"
   echo "font-probe: packed in $tar"

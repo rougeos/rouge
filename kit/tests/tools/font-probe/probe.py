@@ -8,13 +8,14 @@ again with that one face as the interface font and takes the same pictures: a li
 face directly. A line's face is the candidate whose ink equals the first run's, pixel for pixel. The
 renderer is not asked anything, so the probe reads any pin the same way.
 
-The candidates for a line: every upright, normal-width, proportional face that covers all of the
-line's characters (fc-list) and is in a file holding a face of one of the first families
-fontconfig sorts for the line's characters (fc-match -s, with the language the renderer gives the
-line: ja for kana, ko for Hangul, zh-CN for Han alone when no language is set), or of the family
-we intend (lines.json). A face inside a collection (.ttc) is copied out to a file of its own.
+The candidates for a line: every upright, normal-width face that covers all of the line's
+characters (fc-list) and is in a file holding a face of: the family the renderer's own fontconfig
+query gets for the line's script (queries.py), one of the first families fc-match sorts for the
+line's characters (with the language the renderer gives the line: ja for kana, ko for Hangul,
+zh-CN for Han alone when no language is set), or the family we intend (lines.json). Each is
+copied out to a file of its own and renamed (face_file).
 
-It needs python3, node, fc-list and fc-match, and a Wayland session the app can open a window in.
+It needs python3, node, fc-list, fc-match and libfontconfig, and a Wayland session the app can open a window in.
 No Pillow: the pictures are read here.
 
     probe.py --bundle dist/fontProbe.mjs --out DIR [--cli kit-react.mjs] [--jobs 4]
@@ -36,6 +37,8 @@ import subprocess
 import sys
 import time
 import zlib
+
+import queries
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +49,9 @@ WEIGHTS = (400, 500, 600)
 # The language the renderer shapes and falls back in for each line when the app sets none
 # (rune-text fonts/language.rs: of_text).
 LANG = {"ja": "ja", "zh-hans": "zh-CN", "zh-hant": "zh-CN", "ko": "ko"}
+# The renderer's own fontconfig query for each line (queries.py): LANG:SCRIPT.
+ASKS = {"ja": "ja:Hira", "zh-hans": "zh-CN:Hani", "zh-hant": "zh-CN:Hani", "ko": "ko:Hang",
+        "ar": "Arab", "he": "Hebr", "th": "Thai", "hi": "Deva"}
 # Characters no font is asked for (joiners, variation selectors): left out of the coverage query.
 NO_FONT = {0x200D, 0xFE0E, 0xFE0F}
 SIZE = "1000x440"
@@ -298,6 +304,25 @@ def fontconfig_says(key, text):
     return pat, first, families
 
 
+def asked_family(said, line):
+    asked = said[line["key"]]["renderer"]
+    return asked["family"] + (" (some cut)" if asked["cut"] else "") if asked else "(symbols, emoji)"
+
+
+def renderer_asks(line):
+    """The family the renderer's own query gets for a line, and the faces of it that it keeps."""
+    if line not in ASKS:
+        return None
+    lang, _, script = ASKS[line].rpartition(":")
+    family = queries.fallback(script, lang or None)
+    if not family:
+        return None
+    files = queries.family_files(family)
+    return {"query": ASKS[line], "family": family,
+            "kept": [f"{s} ({w})" for _, s, w, _ in files[:queries.FILES_KEPT]],
+            "cut": [f"{s} ({w})" for _, s, w, _ in files[queries.FILES_KEPT:]]}
+
+
 def key(face):
     # A variable font's named instances are listed as faces of their own (index + instance << 16):
     # one file, drawn at any weight, so one candidate.
@@ -383,9 +408,10 @@ def main():
     by_line, candidates, said = {}, {}, {}
     for l in LINES:
         pat, first, families = fontconfig_says(l["key"], l["text"])
-        said[l["key"]] = {"pattern": pat, "first": first, "sorted": families[:8]}
+        asked = renderer_asks(l["key"])
+        said[l["key"]] = {"pattern": pat, "first": first, "sorted": families[:8], "renderer": asked}
         covering = [f for f in faces_covering(l["text"]) if upright(f)]
-        wanted = set(families[:FAMILIES_SORTED]) | {l["intended"]}
+        wanted = set(families[:FAMILIES_SORTED]) | {l["intended"]} | ({asked["family"]} if asked else set())
         files = {f["file"] for f in covering if f["family"] in wanted}
         mine = [f for f in covering if f["file"] in files]
         by_line[l["key"]] = mine
@@ -444,7 +470,7 @@ def main():
             id = f"fp-{l['key']}-{w}"
             ranked = sorted(scores[id], key=lambda t: t[0])
             if not ranked:
-                rows.append((l["name"], str(w), "no face here covers the line", "", "", said[l["key"]]["first"].split("\t")[0], l["intended"], "no"))
+                rows.append((l["name"], str(w), "no face here covers the line", "", "", asked_family(said, l), l["intended"], "no"))
                 report.append({"line": l["key"], "weight": w, "drawn": None, "intended": l["intended"], "fontconfig": said[l["key"]]})
                 continue
             best = ranked[0][0]
@@ -465,16 +491,19 @@ def main():
                                        for s, f in ranked[:6]]})
             rows.append((l["name"], str(w), drawn_in, how,
                          os.path.basename(face["file"]) + (f"#{face['index']}" if face["index"] else ""),
-                         said[l["key"]]["first"].split("\t")[0], l["intended"], is_intended))
+                         asked_family(said, l), l["intended"], is_intended))
     forms = "" if args.only else han_forms(drawn)
-    head = ("line", "weight", "drawn in", "how sure", "file", "fontconfig's first", "intended", "as intended")
+    head = ("line", "weight", "drawn in", "how sure", "file", "the renderer's query gets", "intended", "as intended")
     widths = [max(len(r[i]) for r in rows + [head]) for i in range(len(head))]
     text = "\n".join("  ".join(c.ljust(widths[i]) for i, c in enumerate(r)) for r in [head] + rows)
     fcv = fc(["fc-match", "--version"]).strip() or fc(["fc-list", "--version"]).strip()
     text += f"\n\n{named} of {len(rows)} lines named; {len(candidates)} faces tried; {fcv}\n"
     for l in LINES:
         s = said[l["key"]]
-        text += f"fontconfig, {l['key']} ({s['pattern'][:60]}...): {s['first']}; sorted: {', '.join(s['sorted'][:6])}\n"
+        r = s["renderer"]
+        if r:
+            text += f"the renderer asks fontconfig, {l['key']} ({r['query']}): {r['family']}; faces kept: {', '.join(r['kept'])}" + (f"; cut: {', '.join(r['cut'])}" if r["cut"] else "") + "\n"
+        text += f"fc-match, {l['key']} ({s['pattern'][:60]}...): {s['first']}; sorted: {', '.join(s['sorted'][:6])}\n"
     text += forms
     open(os.path.join(out, "report.txt"), "w").write(text)
     json.dump({"rows": report, "faces_tried": len(candidates)}, open(os.path.join(out, "report.json"), "w"), indent=1)
