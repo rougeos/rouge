@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (16fe7d76, T299) is the commit the desktop's elements are pinned
+# The pin (05105312, T299) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -16,10 +16,14 @@
 # the outside readings' lesser findings (T303); the first click on an
 # inactive window reaching its app (T275, D213); and a shadow under every
 # window (T329); our cursor set under the pointer, drawn by the painter
-# (T312, D83); a display scale per output, set at run time (T292, D208);
-# and the session reported ready only once the shell's processes are in,
-# so that the first windows are placed above the strip (T351). At start the compositor reads /usr/share/rouge/shell.d/
-# and /etc/rouge/shell.d/ (a missing folder starts no piece; T253). Its
+# (T312, D83); a display scale per output, set at run time, with its
+# follow-ups (T292, T352, D208); and the session reported ready only once
+# the shell's processes are in, where a piece that reserves space (its
+# piece file says `reserves = yes`, as the strip's does: kit/play.bst) is
+# in only once its exclusive zone counts in the layout, so that the first
+# windows are placed above the strip (T351). At start the compositor reads
+# /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder
+# starts no piece; T253). Its
 # Cargo.lock vendors the same crates as 54089050's (the cargo-vendor digest
 # did not move) and the same Smithay (82b88fd).
 #
@@ -45,7 +49,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 16fe7d764885de7e9744d425e0d22bac701ae343
+  ref: 0510531288a2948bad7fdaa05a7fa28f6f073779
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67

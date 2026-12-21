@@ -2052,7 +2052,8 @@ def t_session():
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
-            "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2. "
+            "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
+            "`rouge-session scale --help` does. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
             "folder, no background process and nothing in the compositor's cgroup; "
@@ -2405,14 +2406,17 @@ def t_session():
         # session tool (a development aid of the TEST image, over our
         # compositor's control socket, as the user): 1.5, the shrink way,
         # the exact way, each answered as it is set; a scale that is not a
-        # number is refused before anything is sent.
+        # number is refused before anything is sent, and --help is read as a
+        # request for the usage, never as a user's name.
         sc = [rcrun(f"rouge-session scale {user} {a}", timeout=60, lines=4) for a in ("1.5", "shrink", "exact", "1.5x")]
+        sc.append(rcrun("rouge-session scale --help", timeout=60, lines=2))
         checks["the display scale and its way switched at run time (rouge-session scale)"] = (
             sc[0][0] == 0 and "scale 1.5, drawn the exact way" in sc[0][1]
             and sc[1][0] == 0 and "scale 1.5, drawn the shrink way" in sc[1][1]
             and sc[2][0] == 0 and "scale 1.5, drawn the exact way" in sc[2][1]
-            and sc[3][0] == 2)
-        ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
+            and sc[3][0] == 2
+            and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
+        ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
 
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
@@ -2757,10 +2761,6 @@ G7_SPELLING = """import json, socket, sys
 s = socket.socket(socket.AF_UNIX)
 s.settimeout(10)
 s.connect(sys.argv[1])
-if sys.argv[2:3] == ["focus"]:
-    s.sendall(json.dumps({"op": "act", "id": sys.argv[3], "action": "focus"}).encode() + b"\\n")
-    print(s.makefile("r").readline().strip())
-    sys.exit(0)
 s.sendall(b'{"op":"tree"}\\n')
 d = b""
 while not d.endswith(b"\\n"):
@@ -2796,8 +2796,10 @@ def t_play():
     shadow (T329); the strip is light beside light windows (T330); a
     misspelled word typed in a text field is marked (T317); the pointer
     shows our resize shape over a window's edge and the arrow over nothing
-    (T312); where the two windows the session opens by itself lie against
-    the strip is recorded, not judged, until the pins move to T351's fix.
+    (T312); and the two windows the session opens by itself lie above the
+    strip (T351: the strip's piece file says it reserves space, and ours
+    reports the session ready only once that space counts in the layout,
+    so the windows opened at READY are placed against the area above it).
     Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
@@ -2807,8 +2809,8 @@ def t_play():
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
     crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of io.rouge.Tasks and "
             "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
-            "rouge-dev-apps.service has ended with result success; where those two windows' bottoms lie against the strip's top "
-            "line is recorded, not judged (a known fault, T351). The development strip (kit-react start --app "
+            "rouge-dev-apps.service has ended with result success; both those windows' bottoms are at or above the strip's top "
+            "line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. A Messages window started as the "
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
@@ -2816,7 +2818,8 @@ def t_play():
             "just right of its edge at 40% of its height are darker by at least 6 (mean of RGB) than in G7-play.png, and "
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
-            "inspect interface, its field focused through that interface and 'the wrnog word' typed on the VM's keyboard: within 20 s its tree has one field whose "
+            "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
+            "takes the focus as the window appears, T353): within 20 s its tree has one field whose "
             "misspelled words are exactly ['wrnog'], with en_US. With the pointer moved by the VM's USB tablet, the pixels "
             "that differ around it from a dump with the pointer far away read as the arrow (its hot spot near the top "
             "left) over the empty desktop, and as a resize shape of the edge's direction 4 points outside Demo's frame, "
@@ -2952,22 +2955,26 @@ def t_play():
             top -= 1
         strip_top = top - 1
 
-        # The session's first windows and the strip (T351): recorded, not
-        # judged. A known fault: with the compositor at 16fe7d76 the strip
-        # counts as in at its first layer surface, before its zone counts,
-        # so Tasks and the demo are still placed against the whole screen
-        # (run 50836546803: bottoms 794 and 792, the strip's top 767). When
-        # the pins move to T351's fix, this line goes back among the checks:
-        # each bottom at or above strip_top + 1, both windows listed.
+        # The session's first windows lie above the strip (T351). The
+        # strip's piece file says `reserves = yes` (kit/play.bst), and ours
+        # holds READY=1 until one of the strip's layer surfaces holds its
+        # exclusive zone in the layout; rouge-dev-apps.service starts after
+        # READY, so Tasks and the demo are placed against the area above the
+        # strip. Before that fix (compositor at 16fe7d76, run 50836546803)
+        # their bottoms were 794 and 792 against the strip's top at 767.
         def bottom(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
             return r["y"] + r["height"] if all(isinstance(r.get(k), int) for k in ("y", "height")) else None
         firsts = [w for w in windows() if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo")]
         bottoms = {w["app_id"]: bottom(w) for w in firsts}
         above = len(bottoms) == 2 and all(b is not None and b <= strip_top + 1 for b in bottoms.values())
-        ev.append(f"--- recorded, not judged (known fault, T351; judged again when the pins move to its fix): "
-                  f"the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
-                  f"{'above the strip' if above else 'behind the strip'}")
+        checks["the session's first windows lie above the strip"] = above
+        _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
+        _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
+                         "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
+        ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
+                  f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{piece}"
+                  f"\n--- ours' journal on READY and the usable area\n{ready}")
 
         # The strip is light beside light windows (T330): its colour against
         # Tasks' sidebar, the same chrome tone, 8 by 8 pixels 16 points in
@@ -3025,9 +3032,9 @@ def t_play():
 
         # Spelling (T317): a misspelled word typed in a text field is marked,
         # with the image's en_US dictionary. Messages' field (messages-field)
-        # is focused through its inspect interface, the words are typed on
-        # the VM's keyboard (QMP) and the field's marks read from that
-        # interface.
+        # takes the focus as its window appears (T353), the words are typed
+        # on the VM's keyboard (QMP) with nothing pressed first, and the
+        # field's marks are read from its inspect interface.
         def qmp_input(steps):
             """Sends input events to the VM (its USB keyboard and tablet):
             each step a list of events, then a pause of 40 ms."""
@@ -3067,11 +3074,6 @@ def t_play():
                         timeout=60, lines=3)
         found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages"}, seconds=60)
         time.sleep(3)
-        # Its field takes the keys once focused (through the inspect
-        # interface's focus action, as a click would): Messages opens with
-        # no text field focused (seen in the VM, 2026-12-21).
-        _, foc = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} focus messages-field 2>&1 | tail -1", timeout=60)
-        time.sleep(1)
         type_keys("the wrnog word")
         marked, end = [], time.time() + 20
         while time.time() < end:
@@ -3086,7 +3088,7 @@ def t_play():
         checks["a misspelled word typed in a text field is marked"] = (
             rc == 0 and found["messages"]
             and any(isinstance(m, dict) and m.get("misspelled") == ["wrnog"] for m in marked))
-        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- its field focused: {foc.strip()}; 'the wrnog word' typed; "
+        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- 'the wrnog word' typed, nothing pressed first; "
                   f"fields with marks: {marked}")
         screendump(qsock, "G7-spelling")
         v.run(f"{mgr} systemctl --user stop {sp_unit}", timeout=60)
