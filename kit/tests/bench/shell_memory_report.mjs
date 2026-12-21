@@ -10,6 +10,8 @@
 //                                                node|kit|rouge-compositor|painter)
 //   node shell_memory_report.mjs --uid 1000      that user's processes (as root); default: this
 //                                                user's
+//   node shell_memory_report.mjs --children-of P the descendants of process P, and P
+//   node shell_memory_report.mjs --pids-only     only the chosen processes' numbers, one line
 //
 // Read-only and self-contained: it starts nothing, writes nothing, needs no root (it reads the
 // /proc files of processes of the user it runs as, and the session's cgroup files when they are
@@ -179,9 +181,24 @@ function cgroupOf(pid) {
   return { path, stat: v, current: Number((read(`/sys/fs/cgroup${path}/memory.current`) || "0").trim()) };
 }
 
+function descendants(root) {
+  const kids = {};
+  for (const d of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(d)) continue;
+    const st = read(`/proc/${d}/stat`);
+    if (!st) continue;
+    const ppid = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[1]);
+    (kids[ppid] ??= []).push(Number(d));
+  }
+  const out = [root], todo = [root];
+  while (todo.length) for (const k of kids[todo.pop()] || []) { out.push(k); todo.push(k); }
+  return out;
+}
+
 // -- Which processes.
 let pids;
 if (opt("--pids")) pids = opt("--pids").split(",").map(Number);
+else if (opt("--children-of")) pids = descendants(Number(opt("--children-of")));
 else pids = fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).map(Number).filter((p) => { const s = status(p); return s && s.uid === uid && p !== process.pid; });
 
 const procs = [];
@@ -210,6 +227,11 @@ const meminfo = Object.fromEntries((read("/proc/meminfo") || "").split("\n").fil
 const detailed = procs.filter((p) => p.detail);
 const cgroups = {};
 for (const p of detailed) { const c = cgroupOf(p.pid); if (c) cgroups[c.path] = c; }
+if (flag("--pids-only")) {
+  process.stdout.write(procs.map((p) => p.pid).join(" ") + "\n");
+  process.exit(0);
+}
+
 const result = {
   when: new Date().toISOString(),
   kernel: (read("/proc/sys/kernel/osrelease") || "").trim(),

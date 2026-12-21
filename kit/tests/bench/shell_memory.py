@@ -279,6 +279,12 @@ def summary(r):
         for k, v in list(d["byKind"].items()) + [("total", d["total"])]:
             if v["Rss"]:
                 print(f"    {k:<30} {v['Rss']:>8} {v['Pss']:>8} {v['Private_Clean']:>8} {v['Private_Dirty']:>8} {v['Shared_Clean']:>8} {v['Shared_Dirty']:>8}")
+        print("  files by Pss (kB): Rss Pss PrivClean PrivDirty")
+        for f in d["topFiles"][:14]:
+            print(f"    {f['Rss']:>8} {f['Pss']:>8} {f['Private_Clean']:>8} {f['Private_Dirty']:>8}  {f['path']}")
+        print("  largest anonymous (kB): size rss kind")
+        for a_ in d["topAnon"][:8]:
+            print(f"    {a_['sizeKb']:>8} {a_['rss']:>8}  {a_['perms']} {a_['kind']}")
         print("  threads: " + ", ".join(f"{n}x{c}" for n, c in procs[0].get("threadNames", {}).items()))
     for v in r.get("v8", []):
         h = v["heap"]
