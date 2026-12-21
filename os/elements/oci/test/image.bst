@@ -41,3 +41,6 @@ variables:
   - variant == "pages16k":
       variant-id: test-pages16k
       variant-name: TEST and development, 16 KiB pages, root on the consoles, SSH by key
+  - variant == "apple":
+      variant-id: test-apple
+      variant-name: TEST and development, Apple Silicon, root on the consoles, SSH by key

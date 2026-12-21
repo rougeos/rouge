@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:52Z
+updated: 2026-12-21T18:21Z
 ---
 
 ## Goal
@@ -29,3 +29,6 @@ Public kernel ref pinning and variant Rust crates (machine-secret keeper, Touch 
 
 - 2026-12-21T05:40Z Created worktree build/worktrees/variant-apple on branch base/variant-apple from origin/main and staged os/elements/variants/apple/ (kernel.bst, relink-kit.bst, config.bst, stack.bst), os/files/variants/apple/ (allowed-paths, initramfs-required, defconfig-fragment, modprobe.d, udev, kargs.d, dracut.conf.d), and conditional variant=apple hooks; awaiting public kernel ref pin and final bare-metal Rev 6g SEP clear check before push.
 - 2026-12-21T05:52Z Live bare-metal M1 (T8103/J313) qualification of 7.3.9-rouge-apple Rev 6g passed: 0.791 W DPMS-off idle (0.634 W SoC, NO_HZ_IDLE 54.5/s timer IRQs, 100% deep cpuidle), 4/4 ALSA audio cards (speakers, jack, DisplayPort, AOP mics), 6/6 consecutive deep S2R wakes with 0 L1SS warnings, and full T260 Stage 4 SEP machine-secret probe/describe/derive/clear/cross-reboot-persistence/replay-refusal/post-S2R survival under xart_guard=1.
+- 2026-12-21T18:21Z Mac coordinator: Stage A (base/variant-apple at 78ed739b141b784f3dcad4c06a58b8c7e116eaa6, rougeos/linux-apple tag rouge-apple-7.3.9-rev6i / 900f007a9e1b) passed full default merge CI run 50854677304 (25/25 jobs green, 66.5 min).
+  - variant-check apple pass, kernel-check 0 required options missing (16 KiB, 6923 options), bootc container lint 17/17 pass, both unsealed and sealed initramfs pass 832/832 deps and 11/11 required storage modules.
+  - Handed to OS coordinator for merge onto main; Stage B (base/apple-machine-secret, hardware/apple/sep/) queued next.

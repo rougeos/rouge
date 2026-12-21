@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T16:48Z
+updated: 2026-12-21T17:47Z
 ---
 
 ## Goal
@@ -198,3 +198,13 @@ D155 already says a system update that needs more than the reserve gets it when 
   - os/docs/install.md: the room asked for (at least the need, 2.25 times the image if it can be had), Busy counted from the first answer, the staging's 3 h 30 min.
 - 2026-12-21T16:48Z Run 50838317826 ([updates] [accounts] [lint], at d2b575d4) passed every job it ran in 52.9 min: lint, the four accounts parts, the updates parts I, P, F and MS (R1 to R4).
   - Merged origin/main again (6a3b4fa7: kit and tasks only) for the full run. A push that changes nothing under os/ starts no base run, so the full run was started by hand on the branch's head with the workflow's defaults (no lab disk, no variant): run 50849925646, everything that a push naming no job runs.
+- 2026-12-21T17:36Z Fix round 2 finished. The full run 50849925646 (at 6a3b4fa7, started by hand with the workflow's defaults, because a push of only kit and task changes starts no base run) passed every job in 48.2 min: both images, lint on both architectures, the seven integrity groups, the four accounts parts, and the updates parts I, P, F and MS (R1 to R4). That is the run to merge on.
+  - Still to merge: base.yml's branches line names base/update-room.
+  - Not verified: the VM cases the rulings asked for G3 with no hold and for H1 (root tests on the real kernel instead, as logged before building); EINTR on the request's read (no check); the staging's end and its signal handling with the real bootc (checked with a sleeper in the self-test only).
+- 2026-12-21T17:47Z Coordinator: round 2 read (1ed31203, the code of space.rs, own.rs and rouge-update, line by line) and its full run 50849925646 (6a3b4fa7, every job, 48.2 min). It does what the rulings say.
+  - The one small outside reading of its diff, by both harnesses from empty folders (the first said it did not look for ways in): every ruling carried out, and four faults in the lines the round wrote, each checked by me in the source:
+  - the grow-back after a shrink is not capped at what the shrink took, and a grow knows no reserve: a person who writes during their folder's shrink gets it grown past its earlier size;
+  - a shrink stopped or out of its budget before a try reads as 'gave nothing', so a folder that was signing out can make the request answer NoRoom;
+  - the passes say 'still giving' after a third pass that took nothing (Busy where NoRoom is true);
+  - rouge-update waits without an end after it has killed the updater.
+  - Rulings in build/update-room/review-3/rulings.md (local): these four fixed, each check first; six points accepted as they are; three to T265 and T354. Then one full run and the merge; no further outside reading

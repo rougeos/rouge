@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:26Z
+updated: 2026-12-21T22:31Z
 ---
 
 ## Goal
@@ -90,3 +90,4 @@ The coordinator's design: the compositor reports the session ready only when eve
   - headless session_ready on pixman and gles: all pass, (f) and the new (g) (a declared piece with no zone holds READY to the bound, the warning names it and why) included; full headless suite pixman 0 failed; unit tests 23 pass (a new one for the key); clippy clean; kit's piece tests 7 pass.
   - kit's session-start on the remote machine (real painter and strip from pieces written by kit-react shell-piece --reserves): READY at 920 ms (pixman) and 185 ms (gles) with usable 1280x771, the window opened at READY fitted to 743 tall, bottom 771, the strip from 771: PASS 4 of 4. The same check with the strip not declared: FAIL 4 of 4 (READY at 48 and 71 ms, usable 1280x800, window bottom 794).
   - Workflows: desktop 50857777317 and kit (with our compositor built) 50857771621 on d813157f.
+- 2026-12-21T22:31Z Resumed after a stop by a usage limit (about 17:47 to 22:30 UTC). Runs on d813157f: desktop 50857777317 green; kit 50857771621 green, every job on both architectures, the compositor job included. Reading whether behaviour-2 judged session-start (not UNJUDGED) next.
