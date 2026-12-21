@@ -31,7 +31,7 @@ import {
   accessibility as accessibilityIcon, batteryMedium, bluetooth as bluetoothIcon, check, chevronLeft, circleDot, coffee, contrast, eye, gauge,
   headphones, keyboard, leaf, lock, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
 } from "@rouge-kit/icons";
-import { Button, Column, Icon, Row, Switch, pressable, useForced } from "@rouge-kit/components";
+import { Button, Column, Icon, Pressable, Row, Switch } from "@rouge-kit/components";
 import { LevelBar } from "./levelBar.tsx";
 import { QuickTile, type QuickTileShape, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
@@ -194,7 +194,7 @@ const VolumeBox = tiwi.view`
   grow
 `;
 
-const OutputButton = tiwi.view`
+const OutputButton = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -220,7 +220,7 @@ const DetailHeader = tiwi(Row)`
   pe-1
 `;
 
-const Back = tiwi.view`
+const Back = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -243,7 +243,10 @@ const Choices = tiwi(Column)`
   gap-0.5
 `;
 
-const ChoiceRow = tiwi(Row)`
+const ChoiceRow = tiwi(Pressable)`
+  flex
+  flex-row
+  min-w-0
   items-center
   gap-2.5
   h-10
@@ -317,12 +320,11 @@ const DetailFooter = tiwi(Row)`
 const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
   const { detail, backRef, testID, onBack } = props;
   const { title, isOn, choices, chosen, settings, onSwitch, onChoose } = detail;
-  const forced = useForced(undefined);
 
   return (
     <DetailBox role="group" aria-label={title} keys={["Escape"]} onKeyDown={() => onBack()} testID={testID}>
       <DetailHeader role="none">
-        <Back ref={backRef} {...pressable({ label: S.back(title), testID: `${testID}-back`, onPress: onBack }, forced)}>
+        <Back ref={backRef} label={S.back(title)} testID={`${testID}-back`} onPress={onBack}>
           <Icon icon={chevronLeft} size={16} stroke={2} />
         </Back>
         <DetailTitle role="heading">{title}</DetailTitle>
@@ -333,7 +335,7 @@ const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
           {choices.map(c => {
             const isChosen = chosen.includes(c.id);
             return (
-              <ChoiceRow key={c.id} {...pressable({ label: c.note ? `${c.label}, ${c.note}` : c.label, isPressed: isChosen, testID: `${testID}-${c.id}`, onPress: () => onChoose(c.id) }, forced)}>
+              <ChoiceRow key={c.id} label={c.note ? `${c.label}, ${c.note}` : c.label} isPressed={isChosen} testID={`${testID}-${c.id}`} onPress={() => onChoose(c.id)}>
                 <ChoiceIcon role="none" $look={isChosen ? "chosen" : "plain"}><Icon icon={c.icon} size={14} stroke={2} /></ChoiceIcon>
                 <ChoiceTexts role="none">
                   <ChoiceName>{c.label}</ChoiceName>
@@ -357,7 +359,6 @@ const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
 
 export const QuickControls: FC<QuickControlsProps> = props => {
   const { layout, isDoNotDisturb, initialDetail, forcedStates, tilesRef, testID, onDoNotDisturb } = props;
-  const forced = useForced(undefined);
   const [wifi, setWifi] = useState<"on" | "off" | "busy">("on");
   const [network, setNetwork] = useState("Home");
   const [bluetooth, setBluetooth] = useState<"on" | "off" | "busy">("on");
@@ -536,7 +537,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
               <VolumeBox role="none">
                 <LevelBar label={S.volume} icon={volume2} value={volume} testID={`${testID}-volume`} onChange={setVolume} />
               </VolumeBox>
-              <OutputButton ref={openers.output} {...pressable({ label: S.outputOf(out.label), popup: "dialog", testID: `${testID}-output`, onPress: () => open("output") }, forced)}>
+              <OutputButton ref={openers.output} label={S.outputOf(out.label)} popup="dialog" testID={`${testID}-output`} onPress={() => open("output")}>
                 <Icon icon={out.icon} size={16} stroke={1.75} />
               </OutputButton>
             </SoundRow>

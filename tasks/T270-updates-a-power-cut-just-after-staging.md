@@ -5,17 +5,61 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T03:26Z
+updated: 2026-12-21T06:33Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
-A power cut within seconds of an update being staged must not leave a machine unable to update. Measured twice in a VM by the T261 agent on 2026-12-21 (bootc 1.17.6, composefs backend, main's image): after 'bootc switch' returned 0 and the power was cut, the next start shows loader/entries.staged/ on the EFI partition holding a 0-byte entry file and a temporary file beside it (the entry was renamed into place without being synced first, the same torn rename measured for our own boot pieces), and from then on 'bootc status', 'bootc switch' and 'bootc rollback' all fail with 'Parsing bls config: Missing version value'. The machine still starts its current image; updates and rollbacks are blocked until someone removes that folder by hand. Nothing of ours writes there. Fix on our side: at each start, before anything can stage an update, when nothing is staged (no /run/composefs/staged-deployment), remove a leftover loader/entries.staged; it is always an orphan then, since what was staged at a clean shutdown has been swapped in, and bootc itself has forgotten the rest.
+A power cut within seconds of an update being staged must not leave a machine unable to update.
+
+Measured twice in a VM by the T261 agent on 2026-12-21 (bootc 1.17.6, composefs backend, main's image):
+
+after 'bootc switch' returned 0 and the power was cut, the next start shows loader/entries.staged/ on the EFI partition holding a 0-byte entry file
+
+and a temporary file beside it (the entry was renamed into place without being synced first, the same torn rename measured for our own boot pieces), and from then on 'bootc status', 'bootc switch' and 'bootc rollback' all fail with 'Parsing bls config:
+
+Missing version value'.
+
+The machine still starts its current image; updates and rollbacks are blocked until someone removes that folder by hand. Nothing of ours writes there.
+
+Fix on our side:
+- at each start, before anything can stage an update, when nothing is staged (no /run/composefs/staged-deployment), remove a leftover loader/entries.staged;
+- it is always an orphan then, since what was staged at a clean shutdown has been swapped in, and bootc itself has forgotten the rest.
+
+## Choice
+
+The updater we build on (bootc) can leave a machine unable to start if power is lost at the wrong moment. We have a fix and are landing it in our image. The question is whether to report it to bootc's project.
+
+What we measured, on both architectures, 10 power cuts a row:
+
+- After "go back to the previous version": every cut in the next 45 seconds left the machine unable to start. The window is one to two and a half minutes.
+- At an ordinary update's restart: a cut within about a third of a second of the updater's last step left it unable to start, 10 of 10. That is rare for one machine, not rare across many machines over time.
+- After an update is staged: the machine starts, but the updater then fails until a leftover folder is removed.
+
+The cause: the boot partition's format (FAT) writes a renamed file to the disk late, and the updater does not ask for it to be written before its next step.
+
+The fix: 23 lines that ask for the write at four points. With it, every row above is 10 of 10 fine, in about 100 cuts. It costs a few milliseconds.
+
+A machine already stranded cannot repair itself; it needs a person with a USB stick. The fix prevents it.
+
+Reporting it would let the fix live in bootc and not in a patch we carry, and other systems that use bootc this way have the same fault. It would be a public issue on bootc's GitHub project, with our measurements and the patch, from the account our agents use. It names nothing private.
+
+May it be reported?
+
+1. Yes: you file the issue with the patch, and show me the text first
+2. Yes: you file it without showing me first
+3. I will file it myself; prepare the text
+4. Not now
+
+Lean: 1
 
 ## Done when
 
 - [ ] A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
-- [ ] The tidy step is its own small script and unit, ordered before anything that stages; it removes only loader/entries.staged and its temporary files, only when nothing is staged, follows no link, and says what it removed
+- [ ] The tidy step is its own small script and unit, ordered before anything that stages;
+  - it removes only loader/entries.staged and its temporary files, only when nothing is staged, follows no link, and says what it removed
 - [ ] Both outside readings, with the boot-pieces tool
 - [ ] The owner is asked whether to raise the missing sync with bootc's project
 
@@ -23,15 +67,155 @@ A power cut within seconds of an update being staged must not leave a machine un
 
 - 2026-12-21T01:59Z started
 - 2026-12-21T01:59Z Started (delegated from the OS coordinator, on branch base/esp-pieces as its own commit): read bootc 1.17.6's writers of loader/entries.staged, then a test seen failing (stage, cut, start: status, a new update, a rollback), then a small script and unit that remove a stale entries.staged at start
-- 2026-12-21T01:59Z Coordinator: found by the T261 agent while testing its own tool; given to that agent as its own commit, script and unit on base/esp-pieces (its test needs it), to go to both outside readers with the boot-pieces tool. Placed in the plan under delivery (row 6): it breaks updates on a machine, so it does not wait
-- 2026-12-21T02:17Z Test written first (os/tests/esp-pieces.py, U: stage, power cut within seconds, start; then bootc status, a new update, a rollback) and seen failing on images without the cleaner: U1-U3 FAIL, bootc status 'Missing version value'. bootc's writers of loader/entries.staged read in 1.17.6's source (staging, finalize, rollback, delete, update, the renaming of older UKIs); the cleaner (os/files/bootc/rouge-staged-entries, its unit ordered before every bootc unit at start, and 5 unit tests) written; images with it being built
-- 2026-12-21T02:29Z Second finding, reported to the coordinator: a power cut about 2 s after 'bootc rollback' left my VM unable to start (edk2 fell to its boot menu): fsck.fat -n on a copy of its EFI partition says '/loader/entries Contains a free cluster', i.e. the exchange of entries and entries.staged had not reached the disk but the removal of the old folder had. Measured once, aarch64 VM. Not covered by the cleaner (the machine never reaches Linux)
-- 2026-12-21T02:29Z Coordinator: WIDENED and moved first. The same agent cut the power about two seconds after 'bootc rollback' returned, and its VM did not start again: the firmware failed to start the loader and fell to its own menu; the EFI partition's loader/entries named a chain of freed clusters (read-only check of a copy). Once, aarch64, not repeated yet. Its reading, not verified: bootc exchanges the entries folder with the staged one by a rename and then removes the old one; on FAT the rename reaches the disk late and the freeing of clusters at once. The shutdown step of every update does the same exchange. So this task is now: the updater's writes to the EFI partition against a power cut, on both architectures. Asked for, in order: a table of cuts after switch, after rollback, at the finalizing shutdown and at first start, on x86_64 too; where bootc mounts the partition; the same cuts with the partition synchronous, and what that costs at staging; then a proposal (a synchronous partition for every writer, a change to bootc, which is our own element, or both). T261's stages 2 and 3 wait behind it: a boot that breaks comes before a new brick
-- 2026-12-21T02:31Z Widened by the coordinator: the updater's writes to the EFI partition are not safe against a power cut; T270 now comes first. Plan: cut matrix (a) after bootc switch returns, (b) after bootc rollback returns, (c) during and just after the finalizing shutdown, (d) during a first start; 10 cuts each, aarch64 here and x86_64 under OVMF in CI (no x86 KVM on this Mac), on images that do not carry our units. Read so far: bootc's own ESP mount (boot.rs 436-488, mount_esp_writable) remounts any existing mount of the partition with NOEXEC|NOSUID and no sync, so a mount option of ours is cleared by bootc's first write
-- 2026-12-21T02:34Z Confirmed by trial (my VM, bootc 1.17.6): after 'mount -o remount,sync /boot' the superblock shows 'rw,sync,...'; after one 'bootc rollback' it shows 'rw,fmask=...' without sync. bootc's mount_esp_writable (boot.rs 482-488) remounts the existing mount with NOEXEC|NOSUID, and the remount resets the shared superblock's flags. So no mount option of ours can make bootc's writes synchronous. Drafted the bootc change (os/files/bootc/patches/0002: syncfs after the staged entries are written, and before and after the exchange of entries and entries.staged, before the old folder is removed; 11 lines in two files); building the element in OrbStack now. Cut harness os/tests/bootc-cuts.py written (cases a-d)
-- 2026-12-21T02:34Z Fault in my own start-time cleaner unit (uncommitted, never pushed): it was ordered Before=bootc-sysusers-shadow-sync, which runs before systemd-sysusers and so before local-fs.target; with the cleaner After=local-fs.target that made an ordering cycle, and systemd skipped the ESP automount and the @homes/@machine mounts (seen in my VM's serial log). Fixed: ordered only before bootc-fetch-apply-updates.service. A VM test of the cleaner must check the start log for 'Ordering cycle'; added to my list
-- 2026-12-21T02:35Z Cut matrix harness ready (os/tests/bootc-cuts.py, in my worktree: cases a/b/c/d, windows 0-5 s after switch, 0-5 s after rollback, 0-4 s after systemd stops the finalize unit, 2-40 s after QEMU starts a fresh install). Building plain aarch64 trial images (no tool, no units: today's behaviour) and the patched bootc element in OrbStack. Asked the coordinator whether I may push one commit and dispatch a cuts workflow twice for the x86_64 table (no x86 KVM on this Mac)
-- 2026-12-21T02:35Z Coordinator: the x86_64 table comes from GitHub Actions (the Mac has no x86_64 virtualization fast enough): approved as a trial branch of its own, base/bootc-cuts, with a workflow triggered only by a push to it, a matrix over bootc as-is and patched; not merged. The draft change to bootc is 11 lines in two files (a sync of the partition after the staged entries are written, and before and after the exchange of the entries folders, before the old one is removed)
-- 2026-12-21T03:03Z aarch64 cut table started (plain images, bootc 1.17.6 as in the image, seed 7001, 10 cuts per case). First row: b1, a cut 0.59 s after 'bootc rollback' returned: the machine does not start (firmware boot menu). Reproduced the stranding of earlier. Patched bootc element building locally: the freedesktop-sdk public cache lacked some of its dependencies for aarch64 (skopeo, btrfs-progs, sphinx and private python elements were built from source, about 13 min), bootc's own compile started 02:47 UTC
-- 2026-12-21T03:16Z Pushed trial branch base/bootc-cuts (d5c1cd54, never to be merged): cuts.yml, push-only, runs os/tests/bootc-cuts.py on x86_64 KVM against main's newest green image, matrix bootc as-is/patched x cases a,b,c,d,r (r = control: ordinary restart within 2 s of rollback, no cut), 10 each; the patched bootc is our element built in the job from the public cache plus patch 0002, its version, sha and the element's diff against main in the artifact. Run 50719866113. Locally: patched aarch64 element built in 36 min (deps the public cache lacked 13 min, bootc 22 min); its binary carries the new syncfs contexts; sanity: 2 control rows with it, both started. aarch64 as-is table restarted with the fixed harness (seed 7002, cases b r a c d); the first try's 3 rows: b1 0.59 s, b2 1.6 s, b3 3.29 s after rollback, none started. Also answered the coordinator on run 50711155166 U3: a harness fault (rc=0 anchored regex broken by the shell's OSC prompt sequence), no restart happened
-- 2026-12-21T03:26Z aarch64, bootc as in the image, case b (cut 0.3-4.5 s after 'bootc rollback' returned): 10 of 10 do not start (firmware boot menu or shell). Read in bootc 1.17.6: every writing command opens the ESP through mount_esp_writable (store/mod.rs 627-628, cli.rs 1303), which remounts /boot without sync and mounts the partition again; its TempMount is dropped with a lazy unmount and no sync (mount/src/tempmount.rs 197-203), and /boot stays mounted, so nothing is flushed when bootc returns; the fsync of loader/ at rollback.rs 84 writes the FAT (the old entries' clusters freed) but not the exchanged entries, which reach the disk only with the inodes' writeback. One more site of the same pattern, not patched in the trial: finalize.rs 175-187, the exchange of the staged global UKI add-ons (only when add-ons are staged; we have none)
+- 2026-12-21T01:59Z Coordinator: found by the T261 agent while testing its own tool;
+  - given to that agent as its own commit, script and unit on base/esp-pieces (its test needs it), to go to both outside readers with the boot-pieces tool.
+  - Placed in the plan under delivery (row 6): it breaks updates on a machine, so it does not wait
+- 2026-12-21T02:17Z Test written first (os/tests/esp-pieces.py, U: stage, power cut within seconds, start; then bootc status, a new update, a rollback) and seen failing on images without the cleaner:
+  - U1-U3 FAIL, bootc status 'Missing version value'. bootc's writers of loader/entries.staged read in 1.17.6's source (staging, finalize, rollback, delete, update, the renaming of older UKIs);
+  - the cleaner (os/files/bootc/rouge-staged-entries, its unit ordered before every bootc unit at start, and 5 unit tests) written; images with it being built
+- 2026-12-21T02:29Z Second finding, reported to the coordinator:
+  - a power cut about 2 s after 'bootc rollback' left my VM unable to start (edk2 fell to its boot menu):
+  - fsck.fat -n on a copy of its EFI partition says '/loader/entries Contains a free cluster', i.e. the exchange of entries and entries.staged had not reached the disk but the removal of the old folder had.
+  - Measured once, aarch64 VM. Not covered by the cleaner (the machine never reaches Linux)
+- 2026-12-21T02:29Z Coordinator: WIDENED and moved first.
+  - The same agent cut the power about two seconds after 'bootc rollback' returned, and its VM did not start again: the firmware failed to start the loader and fell to its own menu;
+  - the EFI partition's loader/entries named a chain of freed clusters (read-only check of a copy). Once, aarch64, not repeated yet.
+  - Its reading, not verified: bootc exchanges the entries folder with the staged one by a rename and then removes the old one; on FAT the rename reaches the disk late and the freeing of clusters at once.
+  - The shutdown step of every update does the same exchange. So this task is now: the updater's writes to the EFI partition against a power cut, on both architectures.
+  - Asked for, in order: a table of cuts after switch, after rollback, at the finalizing shutdown and at first start, on x86_64 too; where bootc mounts the partition;
+  - the same cuts with the partition synchronous, and what that costs at staging; then a proposal (a synchronous partition for every writer, a change to bootc, which is our own element, or both).
+  - T261's stages 2 and 3 wait behind it: a boot that breaks comes before a new brick
+- 2026-12-21T02:31Z Widened by the coordinator: the updater's writes to the EFI partition are not safe against a power cut; T270 now comes first.
+  - Plan: cut matrix (a) after bootc switch returns, (b) after bootc rollback returns, (c) during and just after the finalizing shutdown, (d) during a first start;
+  - 10 cuts each, aarch64 here and x86_64 under OVMF in CI (no x86 KVM on this Mac), on images that do not carry our units.
+  - Read so far: bootc's own ESP mount (boot.rs 436-488, mount_esp_writable) remounts any existing mount of the partition with NOEXEC|NOSUID and no sync, so a mount option of ours is cleared by bootc's first write
+- 2026-12-21T02:34Z Confirmed by trial (my VM, bootc 1.17.6): after 'mount -o remount,sync /boot' the superblock shows 'rw,sync,...';
+  - after one 'bootc rollback' it shows 'rw,fmask=...' without sync. bootc's mount_esp_writable (boot.rs 482-488) remounts the existing mount with NOEXEC|NOSUID, and the remount resets the shared superblock's flags.
+  - So no mount option of ours can make bootc's writes synchronous.
+  - Drafted the bootc change (os/files/bootc/patches/0002: syncfs after the staged entries are written, and before and after the exchange of entries and entries.staged, before the old folder is removed; 11 lines in two files);
+  - building the element in OrbStack now. Cut harness os/tests/bootc-cuts.py written (cases a-d)
+- 2026-12-21T02:34Z Fault in my own start-time cleaner unit (uncommitted, never pushed): it was ordered Before=bootc-sysusers-shadow-sync, which runs before systemd-sysusers and so before local-fs.target;
+  - with the cleaner After=local-fs.target that made an ordering cycle, and systemd skipped the ESP automount and the @homes/@machine mounts (seen in my VM's serial log).
+  - Fixed: ordered only before bootc-fetch-apply-updates.service. A VM test of the cleaner must check the start log for 'Ordering cycle'; added to my list
+- 2026-12-21T02:35Z Cut matrix harness ready (os/tests/bootc-cuts.py, in my worktree: cases a/b/c/d, windows 0-5 s after switch, 0-5 s after rollback, 0-4 s after systemd stops the finalize unit, 2-40 s after QEMU starts a fresh install).
+  - Building plain aarch64 trial images (no tool, no units: today's behaviour) and the patched bootc element in OrbStack.
+  - Asked the coordinator whether I may push one commit and dispatch a cuts workflow twice for the x86_64 table (no x86 KVM on this Mac)
+- 2026-12-21T02:35Z Coordinator: the x86_64 table comes from GitHub Actions (the Mac has no x86_64 virtualization fast enough): approved as a trial branch of its own, base/bootc-cuts, with a workflow triggered only by a push to it, a matrix over bootc as-is and patched;
+  - not merged. The draft change to bootc is 11 lines in two files (a sync of the partition after the staged entries are written, and before and after the exchange of the entries folders, before the old one is removed)
+- 2026-12-21T03:03Z aarch64 cut table started (plain images, bootc 1.17.6 as in the image, seed 7001, 10 cuts per case).
+  - First row: b1, a cut 0.59 s after 'bootc rollback' returned: the machine does not start (firmware boot menu). Reproduced the stranding of earlier.
+  - Patched bootc element building locally: the freedesktop-sdk public cache lacked some of its dependencies for aarch64 (skopeo, btrfs-progs, sphinx and private python elements were built from source, about 13 min), bootc's own compile started 02:47 UTC
+- 2026-12-21T03:16Z Pushed trial branch base/bootc-cuts (d5c1cd54, never to be merged): cuts.yml, push-only, runs os/tests/bootc-cuts.py on x86_64 KVM against main's newest green image, matrix bootc as-is/patched x cases a,b,c,d,r (r = control: ordinary restart within 2 s of rollback, no cut), 10 each;
+  - the patched bootc is our element built in the job from the public cache plus patch 0002, its version, sha and the element's diff against main in the artifact.
+  - Run 50719866113. Locally: patched aarch64 element built in 36 min (deps the public cache lacked 13 min, bootc 22 min); its binary carries the new syncfs contexts;
+  - sanity: 2 control rows with it, both started. aarch64 as-is table restarted with the fixed harness (seed 7002, cases b r a c d);
+  - the first try's 3 rows: b1 0.59 s, b2 1.6 s, b3 3.29 s after rollback, none started.
+  - Also answered the coordinator on run 50711155166 U3: a harness fault (rc=0 anchored regex broken by the shell's OSC prompt sequence), no restart happened
+- 2026-12-21T03:26Z aarch64, bootc as in the image, case b (cut 0.3-4.5 s after 'bootc rollback' returned): 10 of 10 do not start (firmware boot menu or shell).
+  - Read in bootc 1.17.6: every writing command opens the ESP through mount_esp_writable (store/mod.rs 627-628, cli.rs 1303), which remounts /boot without sync and mounts the partition again;
+  - its TempMount is dropped with a lazy unmount and no sync (mount/src/tempmount.rs 197-203), and /boot stays mounted, so nothing is flushed when bootc returns;
+  - the fsync of loader/ at rollback.rs 84 writes the FAT (the old entries' clusters freed) but not the exchanged entries, which reach the disk only with the inodes' writeback.
+  - One more site of the same pattern, not patched in the trial: finalize.rs 175-187, the exchange of the staged global UKI add-ons (only when add-ons are staged; we have none)
+- 2026-12-21T03:48Z aarch64 table, bootc as in the image (seed 7002): b (cut 0-5 s after rollback returned) 10 cuts, 10 do not start; r (control, ordinary restart within 2 s of rollback) 10, all start and bootc works;
+  - a (cut 0-5 s after switch returned) 9 cuts, all start, bootc status fails in 9 of 9 until entries.staged is removed by hand (one later switch failed too; fsck reclaims the 110 MB staged UKI each time);
+  - c (finalizing restart, cut 0.8-3 s after the finalize unit began to stop) 5 valid cuts, all start on the new image, all fine (harness fault: the other 5 tried to switch back to the rollback image, which bootc refuses; fixed, c to run again with a 0-1.5 s window);
+  - d (first start, cut 4-34 s) 10, all fine. Patched table running now
+- 2026-12-21T04:17Z Case c redone with the cut from inside the guest (the host console lags too much to time it): a drop-in replaces the finalize unit's stop command by bootc's finalize in the background and, 0-2 s after it began, sysrq b (an immediate reset, no sync, no unmount).
+  - As-is aarch64, first 3 rows: finalize already finished at the cut (0.23-1.64 s), and the machine does NOT start (firmware menu).
+  - So an ordinary update's finalizing restart strands the machine if power is lost in the seconds after bootc's finalize, before the shutdown unmounts /boot.
+  - The earlier host-timed c rows all started because the cut landed after the unmount. aarch64 patched table done (b, a, r, d): every row started, bootc worked in all; patched c running
+- 2026-12-21T04:26Z aarch64, bootc as in the image, case c from inside (reset 0.15-1.9 s after the finalize began, /boot mounted):
+  - 10 cuts;
+  - 9 came after the finalize had finished and in all 9 the machine does not start;
+  - 1 came during it and the machine started on the old image.
+  - Running next: case b with /boot unmounted before the rollback (bootc's own mount then ends with bootc), to see whether the window depends on the automount
+- 2026-12-21T04:29Z aarch64 table as it stands (10 cuts per row, /boot mounted before each operation).
+  - As in the image:
+  - a (0-5 s after switch) 9 valid cuts, all start, bootc status fails 9/9 until entries.staged removed;
+  - b (0-5 s after rollback) 10/10 do not start;
+  - c (reset 0.1-2 s after the finalize began, from inside) 9 after the finalize ended: 9/9 do not start, 1 during it: starts on the old image;
+  - r (control, plain restart after rollback) 10/10 fine;
+  - d (first start) 10/10 fine.
+  - Patched (0002, three syncfs): a 10/10 fine; b 10/10 start on the rollback target; c 10/10 start (9 on the new image, 1 during: old image); r 10/10; d 10/10.
+  - Coordinator: add the fourth site (finalize.rs, staged global UKI add-ons) as a separate hunk; land later on a clean branch base/bootc-sync from main after the install command's merge, with a permanent test
+- 2026-12-21T04:31Z Safety net tried on a copy of the stranded aarch64 disk (loader/entries unreadable, I/O error):
+  - with one UKI copied to the top of EFI/Linux (a Type 2 entry),
+  - systemd-boot found it and the machine started to a login on that image (composefs.digest of A). bootc then fails on the unreadable entries (Getting sorted Type1 boot entries: Input/output error),
+  - so a repair step would still be needed,
+  - but no person.
+  - Without that file nothing on the partition can start the machine (systemd-boot does not look in EFI/Linux/bootc/). Patch v2 (with the add-ons hunk) drafted: 20 lines in three files
+- 2026-12-21T04:48Z x86_64 round one (run 50719866113, OVMF+KVM, 10 cuts per row unless said): as-is a:
+  - all start, bootc status fails 10/10;
+  - as-is b: 8/8 do NOT start (systemd-boot finds only 'Reboot Into Firmware Interface' and goes to the firmware's UiApp; job hit its 60 min limit before rows 9-10);
+  - as-is r 10/10 fine;
+  - as-is d 10/10 fine;
+  - patched a 10/10 fine, b 10/10 start on the rollback target, r and d 10/10 fine;
+  - c rows of that run superseded (host-timed cut). aarch64 more: b with /boot unmounted before the rollback 10/10 start (bootc's own mount is then the last and its end flushes);
+  - ordinary update restarts: /boot is held mounted by bootc-finalize-staged-hold whenever an update is staged, automount idle timeout 2 min;
+  - finalize end to /boot unmount 0.065-0.170 s so far.
+  - Round two pushed (1a113836): c from inside as-is and patched, c with /boot unmounted, s timed, a and b with /boot unmounted, a and b at fixed delays 5/15/30/45 s
+- 2026-12-21T05:07Z Windows measured on aarch64 (bootc as built): after 'bootc rollback' with /boot mounted, cuts at 5, 15, 30 and 45 s (two each) all leave a machine that does not start (8/8); the partition's written-sector count after the rollback returns moves at 27 s (+1), 63 s (+4) and 158 s (+1): the window is about one to two and a half minutes, not seconds. With /boot unmounted before the rollback (bootc's own mount the only one), 10/10 start. Ordinary update restart (10 timed): finalize 0.19-0.24 s, finalize end to /boot unmounted 0.050-0.072 s (median 0.065), finalize end to reset 0.31-0.38 s; so at shutdown the exposed span is under about 0.6 s per update; case c shows what a cut in it does (9/9 stranded), not how likely. /boot is held mounted by bootc-finalize-staged-hold whenever an update is staged; automount idle timeout 2 min otherwise
+- 2026-12-21T05:16Z x86_64 round two (run 50730660452, all 8 jobs green): as built, c inside cut 10/10 do not start (/boot mounted) and 10/10 with /boot unmounted before (the hold unit remounts it); patched c 10/10 start (8 on the new image, 2 cut during finalize on the old one), bootc works; b at 5/15/30/45 s 8/8 do not start; b with /boot unmounted 10/10 start; a with /boot unmounted status fails 10/10; a at fixed delays status fails 6/8. Ordinary restart on x86: finalize end to /boot unmounted 0.055/0.073/0.082 s, to reset 0.210/0.257/0.270 s (min/median/max, n=10). Cost (aarch64): switch 4.4-7.2 s as built vs 4.5-6.6 s patched, rollback 0.07-0.16 vs 0.04-0.23 s; a sync of the partition right after either takes 1-22 ms. Patch v2 has the fourth hunk (staged global UKI add-ons, comment says not exercised: we stage no add-ons); not compiled yet. Proposal written (kept in the build folder, sent to the coordinator).
+- 2026-12-21T05:17Z asked: The updater we build on (bootc) can leave a machine unable to start if power is lost at the wrong moment. We have a fix and are landing it in our image. The question is whether to report it to bootc's project. What we measured, on both architectures, 10 power cuts a row: - After "go back to the previous version": every cut in the next 45 seconds left the machine unable to start. The window is one to two and a half minutes. - At an ordinary update's restart: a cut within about a third of a second of the updater's last step left it unable to start, 10 of 10. That is rare for one machine, not rare across many machines over time. - After an update is staged: the machine starts, but the updater then fails until a leftover folder is removed. The cause: the boot partition's format (FAT) writes a renamed file to the disk late, and the updater does not ask for it to be written before its next step. The fix: 23 lines that ask for the write at four points. With it, every row above is 10 of 10 fine, in about 100 cuts. It costs a few milliseconds. A machine already stranded cannot repair itself; it needs a person with a USB stick. The fix prevents it. Reporting it would let the fix live in bootc and not in a patch we carry, and other systems that use bootc this way have the same fault. It would be a public issue on bootc's GitHub project, with our measurements and the patch, from the account our agents use. It names nothing private. May it be reported? (1: Yes: you file the issue with the patch, and show me the text first; 2: Yes: you file it without showing me first; 3: I will file it myself; prepare the text; 4: Not now)
+- 2026-12-21T05:17Z Coordinator: the proposal is read and accepted. Chosen: the patch (four places where the partition is synced, 23 lines), the start-time cleaner for leftovers, and a permanent power-cut test in the updates workflow (x86_64, about 20 minutes beside the other jobs), on base/bootc-sync; a general check for ordering cycles in the start log goes with it, because the cleaner's first unit made one that silently dropped mounts
+  - not built: a fallback boot entry that could start a stranded disk. It is a design of its own (which image it holds, keeping it in step, its order against the real entries). So a disk already stranded needs a person; the patch prevents the state
+  - what is left with the patch, believed and not proven: a sector torn during the exchange, or a disk that reorders writes across a flush; none of about 100 patched cuts showed it
+  - both outside readers read the patch and the cleaner before the merge
+  - the owner is asked whether it is reported to bootc's project
+- 2026-12-21T05:24Z base/bootc-sync pushed (from main at 09de33a9, which has the install command's merge e37f8ff8), head 9fe80ca2, signed, six commits:
+  - 24afd685 bootc patch 0002, all four hunks (the add-ons hunk compiles only in this run's element build);
+  - f36fcde6 the cleaner rouge-staged-entries with its unit (ordered only before bootc-fetch-apply-updates) and unit tests in the lint jobs;
+  - 1191a9f5 updates part P: 3 cuts after rollback, 3 resets inside the finalize, 2 cuts after switch, and P-clean (planted torn folder removed, real staged update left alone, no ordering cycle); each criterion cites bootc as built failing it in trial runs 50719866113 and 50730660452;
+  - 7c5f3813 integrity suite: every start that reaches a login is checked for an ordering cycle, a failing <test>-OC result if found;
+  - e1363b62 docs in os/docs/install.md;
+  - 9fe80ca2 base.yml builds this branch (drop at merge).
+  - Base run 50734787378, waited on with an end at 110 minutes.
+- 2026-12-21T05:24Z Window after rollback on aarch64, second watch: the same (writes reach the partition at 27, 63 and 158 s after bootc rollback; at 63 and 158 s after bootc switch); n=2 each.
+- 2026-12-21T05:26Z Coordinator: base/bootc-sync is pushed by the agent (9fe80ca2; 11 files, +779/-13; run 50734787378): the patch with its four places, the cleaner with its unit and tests, part P of the updates tests (3 cuts after a rollback, 3 resets inside the finalize, 2 cuts after a switch, and the cleaner's VM check), and the ordering-cycle check on every test start. Both outside readers are started on the patch and the cleaner, from an empty folder outside the repository holding only the prompt, with the project's name replaced in it
+- 2026-12-21T05:35Z Second round started on the outside reviews' rulings (A1-A5 patch, B1-B5 cleaner). Run 50734787378 (first run of the branch) still going; I will not push under os/ until it ends, so its P and integrity results are read first.
+- 2026-12-21T05:35Z Coordinator: both outside reviews of the patch and the cleaner read (started from an empty folder outside the repository, the project's name replaced; neither opened a file). Both: keep the patch with changes, do not ship the cleaner as it is
+  - the cleaner can destroy the live boot entries: after a cut inside the exchange, both folder names can point at the same directory, and the cleaner then deletes the live set through the staged name. Must fix, with that state built for real and the cleaner seen to destroy it first
+  - the cleaner can write to a partition whose check failed (it mounts it by itself), and it sits on the start-up path where a slow partition holds every start. Must fix: use the system's own mount after its check, and run before the update units only
+  - the patch: the second reader says syncfs on this filesystem sends no cache flush to the drive, so on a real disk the frees could still land first; our cuts were all in VMs. To be read in the kernel source at our pin and seen with block tracing, then an fsync after every syncfs
+  - to check by reading: whether a cut while a new UKI is written can leave a torn file that a retry skips
+  - accepted and documented, not fixed: a sync that fails after the exchange; the old-layout migration; the wording of what the cuts prove is toned down to what was measured
+  - not done: a retry timer, a fallback UKI, cuts inside the sync calls, centralised removal in bootc
+  - the first reader declined to look for link or mount redirections in the cleaner; the second did that reading. Not worked around
+  - if the cleaner is not solid after this round, the patch merges without it
+- 2026-12-21T05:38Z Round two, patch part:
+  - A1 confirmed by reading Linux v7.3.8 (our pin): syncfs ends in sync_blockdev with no cache flush (fs/sync.c:30-71, block/bdev.c:271-276; vfat has no sync_fs, fs/fat/inode.c:971-980), while fsync of a FAT file or folder ends in blkdev_issue_flush (fs/fat/file.c:187-202, dir.c:905).
+  - Patch v3: one helper sync_esp (syncfs then fsync on one descriptor) at the four earlier places, the removal (replacing a bare fsync), the add-ons removal, after the garbage collection and after delete; header gives the kernel lines, A4's accepted points and A5's measured/not measured. 42 insertions, 8 deletions in four files.
+  - A2: the UKI is written to a temporary name, fsynced, renamed, folder fsynced (cap-std-ext 5.1.2 dirext.rs:783-818) and always replaced, never skipped by name (boot.rs:2156-2158, write_pe_to_esp 1456-1510); on FAT the rename leaves it 0 bytes until writeback (measured earlier), and the next switch rewrites it.
+  - Building bootc v3 for aarch64 locally (through the heavy lock) for the compile and a block-trace trial.
+- 2026-12-21T05:45Z Round two, cleaner part (local, not pushed):
+  - B1 seen failing: on a real FAT image with loader/entries and loader/entries.staged edited to one cluster, today's cleaner removed the live set (both orders of the two names, no fsck: entries empty afterwards). With fsck.fat -a first, one name is truncated and opening it gives EIO.
+  - New cleaner: decides everything before removing; removes nothing unless the live entries each name an existing non-empty UKI and entries.staged is shown not to be the same folder (same names and bytes, or a file starting on the same block by FIBMAP: proven on the image, 2838 = 2838); any read error leaves. On the four shared-folder images it left everything; on a normal leftover it removed it.
+  - B2/B3: uses /boot as systemd mounted it (Requires and After boot.mount, so not after a failed check), no own mount, no EFI variable, no namespace; off the way to the login (DefaultDependencies=no, wanted by multi-user.target), before bootc-fetch-apply-updates only, JobTimeoutSec, TimeoutStopSec, RefuseManualStart.
+  - Lock: bootc takes no lock around its partition writes; every bootc command holds the composefs repository's flock shared (composefs 0.10.0 repository.rs:1598), so the cleaner takes it exclusive without waiting and keeps it to the end.
+  - B4/B5: syncfs then fsync, no machine-wide sync, no tool called; 23 unit tests pass on macOS and Linux (user and root).
+  - Trace trial, bootc as built: after renameat2 and the removal, bootc's fsync wrote the FAT and was flushed, while the exchange's folder writes came later by writeback.
+  - bootc v3 still compiling for aarch64.
+- 2026-12-21T05:56Z Waiting: run 50734787378 (the branch's first run) still in progress at 05:59Z, my wait ends 07:12Z; bootc v3 compiling locally for aarch64 since 05:39Z (the last build took 22 min). Round-two commits are local (5b466c2b patch v3, 75306b4d cleaner, ddb8d2a2 docs); I push only after the run ends, so as not to cancel it. Cleaner trial in the VM (as-built image, the new program and unit from /run): a planted torn folder removed and bootc works; a copy of the live set left (priority 3, 'same files'); with an update staged, nothing done; with the repository lock held by another process, nothing done; multi-user.target does not wait for the unit; no ordering cycle.
+- 2026-12-21T06:03Z A1 observed in the block layer (aarch64 VM, block_rq_issue and bootc's syscalls in one trace around bootc rollback; W-esp a write to the partition, W-fat a write to its FAT, FLUSH a cache flush):
+  - as built: renameat2, unlinkat x3, fsync -> W-esp x3, W-fat x2, FLUSH; the exchange's folder writes come later by writeback, after that flush;
+  - syncfs alone (v1): renameat2, syncfs -> W-esp x2, unlinkat x3, fsync -> W-esp x2, W-fat x2, FLUSH: no flush between the exchange's writes and the frees, as the kernel source says;
+  - v3: renameat2, syncfs -> W-esp x2, fsync -> FLUSH, unlinkat x3, syncfs -> W-fat x3, W-esp x3, fsync -> FLUSH.
+  - bootc v3 compiled for aarch64 (all hunks, add-ons included; the error contexts of all seven sync calls found in the binary).
+- 2026-12-21T06:03Z Waiting: run 50734787378 at 06:20Z is still building the two images (bootc changed, so everything above it rebuilds); integrity and updates follow. Wait ends 07:12Z. Nothing else of mine is running.
+- 2026-12-21T06:06Z Round two pushed to base/bootc-sync at 06:04Z, head ddb8d2a2 (5b466c2b patch v3, 75306b4d cleaner reworked, ddb8d2a2 docs); this cancelled run 50734787378 as asked. New run 50740025544; waiting until 08:20Z at the latest (the image rebuilds above bootc, then integrity and updates).
+- 2026-12-21T06:07Z Coordinator: round two read (the agent's report, the cleaner's code and its unit line by line). The reviewer's point on the patch is confirmed by measurement, and it mattered
+  - in the kernel at our pin, syncfs on this filesystem ends in a write of the buffers with no cache flush; fsync on a FAT file or folder does send one. The block trace shows it: with the first patch (syncfs alone) no flush went out between the exchange's writes and the frees, so a real drive could still have written them in the wrong order. With the new patch a flush follows each
+  - no power cut in a VM could have shown this: a killed VM keeps the guest's writes in the host's cache. The 60 clean cuts proved the order of writes, not their arrival on a drive
+  - the cleaner now decides everything before its first removal, on a real image with both names on one folder it leaves everything, and it uses the system's checked mount and bootc's own repository lock
+  - the UKI question is answered by reading: always written under a temporary name and renamed, never skipped
+  - both outside readers are doing a second pass on the new patch, cleaner and unit while run 50740025544 runs; only a finding that breaks a start or loses data reopens the round
+- 2026-12-21T06:23Z Coordinator: second pass of both outside readers on round two, read and ruled on. The patch's order of writes and flushes holds for one writer on the success path, both say. The cleaner does not pass yet
+  - it can still free the live set: a rollback killed after its exchange and before its sync leaves the exchange in memory only; the cleaner in the same start then removes what is, on the disk, the live set. Fix: a flush before its first removal
+  - its unit pulls the partition's mount and check into the start-up transaction, so every start would wait for them before login and a check that hangs would stop the start. To be measured on our image first, then the mount is triggered by the program itself, off the start-up path
+  - the staged marker is checked before the lock; one disk query's error is taken as a pass
+  - documented, not fixed: two bootc commands at once; the exchange itself when the two names' entries lie in different sectors (to be measured on our disks: which sectors, how often)
+  - this is the last round for the cleaner. If it leaves anything of weight open, the patch merges alone and the cleaning becomes a step of the update command (T265) instead of a unit at start
+- 2026-12-21T06:25Z Round three (C1-C5, P1-P3) started on top of ddb8d2a2. C4's measurement first, then the checks seen to fail for C1-C4, then the fixes.
+- 2026-12-21T06:29Z Round three, unit tests first: 9 new checks (C1 sync before the first removal and leave if it fails; C2 marker read under the lock, an error on it leaves; C3 FIBMAP error or 0 on a non-empty file leaves; C4 /boot opened after the lock and checked by the descriptor's mount id, rw in both option sets; C5 .conf in capitals). Against the pushed cleaner: 6 failures, 4 errors. After the fix: 32 tests OK on macOS, and on Linux as a user and as root. Unit no longer Requires boot.mount. Next: images in a VM for C4's measurement (pushed unit vs fixed, with and without a hung check of the partition) and the C1 block trace.
+- 2026-12-21T06:32Z C1 seen to fail in a VM (block trace, cleaner as pushed): after an exchange of loader/entries and loader/entries.staged made in memory and not synced (renameat2 from a test program), the cleaner gives: x:renameat2 cleaner:unlinkat x2 cleaner:syncfs cleaner:W-fat x5 cleaner:W-esp x4 cleaner:fsync FLUSH. The FAT's frees are issued before the folder writes of the exchange, with no flush between. Fixed cleaner's trace running.
+- 2026-12-21T06:33Z C1 fixed and seen in the same VM trial (fixed cleaner): x:renameat2 cleaner:syncfs cleaner:W-esp x4 cleaner:fsync FLUSH, then cleaner:unlinkat x2 cleaner:syncfs cleaner:W-fat x5 cleaner:W-esp x3 cleaner:fsync FLUSH. The exchange's folder writes are on the disk and flushed before the first removal.

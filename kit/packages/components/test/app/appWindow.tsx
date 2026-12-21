@@ -29,6 +29,13 @@ const Body = tiwi.view`
   p-4
 `;
 
+// The search field's width in a toolbar, as an app gives it (Toolbar.canvas.tsx): without it the
+// field takes the bar's free space, and the bar's draggable part is only the strips around it.
+const SearchBox = tiwi.view`
+  w-[180px]
+  shrink
+`;
+
 const Readout = tiwi.text`
   text-xs
   text-secondary
@@ -50,7 +57,7 @@ const AppWindow: FC = () => {
           <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
           <ToolbarTitle title="Window" testID="win-title" />
           <ToolbarSpace />
-          <SearchField value={search} onChange={setSearch} testID="win-search" />
+          <SearchBox role="none"><SearchField value={search} onChange={setSearch} testID="win-search" /></SearchBox>
         </Toolbar>
       }>
       <WindowContent isAlone testID="win-content">

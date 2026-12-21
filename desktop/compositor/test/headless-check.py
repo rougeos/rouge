@@ -606,6 +606,56 @@ class ShellProbe:
         self.s.close()
 
 
+def layer_first(renderer, target, work):
+    """A layer surface's first buffer (the shell's pieces: the background
+    is the first thing a session shows) gets its frame callback and its
+    presentation feedback within a frame or two; and what a commit without
+    damage, and one under a fullscreen window, get."""
+    rt = os.path.join(work, renderer + "-layer-first")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-layer-first", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    sh, o = None, None
+    try:
+        sh = ShellProbe(listener)
+        r = sh("layer bg background 0 0 202020 anchor=tblr first")
+        got = sh("layer-first 1000 1 1")
+        m = re.match(r"done (\d+) presented (\d+) discarded (\d+) after (-?\d+) (-?\d+)$", got)
+        check(r == f"configured {SIZE[0]} {SIZE[1]}" and m and int(m[1]) >= 1 and (m[2], m[3]) == ("1", "0")
+              and 0 <= int(m[4]) <= 50 and 0 <= int(m[5]) <= 50,
+              f"{renderer}: a background's first buffer: its frame callback and `presented` within 50 ms (three frames): {got} (layer first frame)")
+        # A commit without damage, nothing else changing.
+        sh("layer-commit bg")
+        got = sh("layer-first 500 2 2")
+        print(f"    seen: a background's commit without damage: {got}", flush=True)
+        m = re.match(r"done (\d+) presented (\d+) discarded (\d+)", got)
+        check(m and int(m[1]) >= 2, f"{renderer}: a background's commit without damage still gets its frame callback: {got} (layer first frame)")
+        # Under a fullscreen window: covered, with damage.
+        o = Probe(target, cenv)
+        o("toplevel 300 200 3355aa fullscreen")
+        time.sleep(0.2)
+        sh("layer-commit bg damage")
+        got = sh("layer-first 1500 3 3")
+        print(f"    seen: a background's commit under a fullscreen window: {got}", flush=True)
+        m = re.match(r"done (\d+) presented (\d+) discarded (\d+) after (-?\d+)", got)
+        check(m and int(m[1]) >= 3, f"{renderer}: a covered background still gets its frame callback within the throttle (1 s), the screen idle: {got} (layer first frame)")
+        # Its last callback was sent at the commit without damage, more than
+        # 200 ms before this commit: the wake is at that callback's second,
+        # not a fresh second from now.
+        check(m and 0 <= int(m[4]) < 900, f"{renderer}: and at its own deadline, not a fresh second later: {got} (D: C, the wake-up)")
+    finally:
+        for p in (sh, o):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
+
+
 def shell(renderer, target, work):
     """T241: the shell's processes, on connections the compositor makes;
     layer-shell there only; layer surfaces laid out; restarts."""
@@ -1239,10 +1289,13 @@ def stage1(renderer, target, work):
         p("frame 500")
         time.sleep(0.2)
         u = window(ctl)
-        # (Its size is then the app's to choose: the probe keeps the last.)
-        check(m.get("maximized") is True and u.get("maximized") is False and (u["x"] - m["x"], u["y"] - m["y"]) == (60, 50),
-              f"{renderer}: a modifier move of a maximized window un-maximizes and moves it: {m.get('maximized')} at {m['x']},{m['y']}"
-              f" then {u.get('maximized')} at {u['x']},{u['y']} (modifier drag)")
+        # It is then at its saved size, under the pointer at the same
+        # proportion across it as across the maximized window (T263).
+        px, py = m["x"] + 160, m["y"] + 150
+        under = u["x"] <= px < u["x"] + u["width"] and u["y"] <= py < u["y"] + u["height"]
+        check(m.get("maximized") is True and u.get("maximized") is False and under,
+              f"{renderer}: a modifier move of a maximized window un-maximizes it, under the pointer at {px},{py}: {m.get('maximized')} at {m['x']},{m['y']}"
+              f" then {u.get('maximized')} at {u['x']},{u['y']} {u['width']}x{u['height']} (modifier drag)")
 
         # close ID sends the polite close.
         ask(ctl, {"cmd": "close", "id": c["id"]})
@@ -2449,13 +2502,1278 @@ def shape_review(renderer, target, work):
             stop(*run["comp"])
 
 
+def modes(renderer, target, work):
+    """T263: the window's mode (docs/window-frames.md, "Fullscreen and
+    maximize: the window's mode"). Each check names its row of the table
+    (R1 to R15), the guarantee (G), the layers (L), the popup (P), the
+    backdrop (B), or the orders (O)."""
+    rt = os.path.join(work, renderer + "-modes")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
+    C = (0x33, 0x55, 0xaa)
+    I32_MAX = 2147483647
+    extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
+    name = renderer
+    probes = []
+    run = {"n": 0}
+
+    def close_all():
+        while probes:
+            probes.pop().close()
+        time.sleep(0.3)
+        # Each part starts after the quiet time of the one before (mode.rs:
+        # ten seconds after a take-out); the quiet time's own checks are
+        # made between two of these.
+        if run.get("comp"):
+            try:
+                ctl_ask({"cmd": "test_quiet_over"})
+            except Exception:
+                pass
+
+    def fresh(more=()):
+        if run.get("comp"):
+            close_all()
+            stop(*run["comp"])
+        run["n"] += 1
+        tag = f"{renderer}-modes{run['n']}"
+        comp, ctl, cenv, log = start(renderer, target, rt, tag, env, extra + tuple(more))
+        run.update(comp=(comp, log), ctl=ctl, cenv=cenv, log=os.path.join(rt, tag + ".log"))
+
+    def ctl_ask(req, timeout=10):
+        return ask(run["ctl"], req, timeout)
+
+    def pic():
+        return png_rgba(ctl_ask({"cmd": "picture"})["png"])[2]
+
+    def wins():
+        try:
+            return {w["id"]: w for w in ctl_ask({"cmd": "windows"})["windows"]}
+        except Exception:
+            return {}
+
+    def byid(i):
+        return wins().get(i) or {}
+
+    def md(i):
+        return byid(i).get("mode") or {}
+
+    def new(w=300, h=200, rgb="3355aa", flags=""):
+        pr = Probe(target, run["cenv"])
+        probes.append(pr)
+        before = set(wins())
+        pr(f"toplevel {w} {h} {rgb} {flags}".strip())
+        return pr, next(i for i in wins() if i not in before)
+
+    def place(i):
+        w = byid(i)
+        return (w.get("x"), w.get("y"), w.get("width"), w.get("height"))
+
+    def presses(pr):
+        return int(pr("pointer").split()[3])
+
+    def alive():
+        try:
+            return ctl_ask({"cmd": "windows"}).get("ok") is True
+        except Exception:
+            return False
+
+    def mod_drag(x, y, dx, dy):
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+
+    def follow(pr):
+        pr("frame 500")
+        time.sleep(0.2)
+
+    def full(pr):
+        """The fullscreen state of the probe's last configure."""
+        return pr("states").split()[4:5] == ["1"]
+
+    def mod_down():
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+
+    def mod_up():
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+
+    try:
+        fresh()
+        # --- R1: Normal, set_fullscreen: at once, saved written, one
+        # configure; before the client follows, centered on the black
+        # backdrop.
+        pr, i = new()
+        p0 = place(i)
+        pr("noack on")
+        r = pr("fullscreen on")
+        m = md(i)
+        rows = pic()
+        check(r == "configures 1" and m.get("mode") == "fullscreen" and m.get("saved") == list(p0)
+              and place(i)[:2] == (0, 0) and close(pixel(rows, 5, 5), (0, 0, 0)) and close(pixel(rows, 300, 250), C) and not close(pixel(rows, 200, 150), C),
+              f"{name}: Normal + set_fullscreen, the client not acknowledging: fullscreen at once, saved {m.get('saved')}, placed at {place(i)[:2]}, drawn centered on black: {r}, {pixel(rows, 5, 5)}, {pixel(rows, 300, 250)} (R1)")
+        pr("noack off")
+        follow(pr)
+        rows = pic()
+        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 0, 0), C),
+              f"{name}: and once it follows: the whole output, nothing of a frame: {place(i)} (R1)")
+        close_all()
+
+        # --- R2, R3, R6, R5: Normal and Maximized.
+        pr, i = new()
+        p0 = place(i)
+        a, b = pr("fullscreen off"), pr("unmaximize")
+        check(a == "configures 1" and b == "configures 1" and md(i).get("mode") == "normal" and place(i) == p0,
+              f"{name}: Normal + unset_fullscreen or unset_maximized: unchanged, answered with one configure each (xdg-shell): {a}, {b} (R3)")
+        r = pr("maximize")
+        m = md(i)
+        check(r == "configures 1" and m.get("mode") == "maximized" and m.get("saved") == list(p0) and pr("states").startswith("states max 1 full 0"),
+              f"{name}: Normal + set_maximized: maximized, saved {m.get('saved')} (R2)")
+        a, b = pr("maximize"), pr("fullscreen off")
+        check(a == "configures 1" and b == "configures 1" and md(i).get("mode") == "maximized" and md(i).get("saved") == list(p0),
+              f"{name}: Maximized + set_maximized or unset_fullscreen: unchanged, one configure each: {a}, {b} (R6)")
+        follow(pr)
+        r = pr("unmaximize")
+        s = pr("states")
+        follow(pr)
+        m = md(i)
+        check(r == "configures 1" and s == "states max 0 full 0 size 300 200" and m.get("mode") == "normal" and m.get("saved") is None and place(i) == p0,
+              f"{name}: Maximized + unset_maximized: back at the saved place and size: {s}, {place(i)} (R5)")
+        close_all()
+
+        # --- R5 (the zoom button), on a shaped window's controls.
+        pr, i = new()
+        p0 = place(i)
+        for c in ("shape controls 10 20", "shape commit"):
+            pr(c)
+        ctl_ask({"cmd": "test_click", "x": p0[0] + 10 + 3 + 40, "y": p0[1] + 20})
+        follow(pr)
+        z = md(i).get("mode")
+        w = byid(i)
+        ctl_ask({"cmd": "test_click", "x": w["x"] + 10 + 3 + 40, "y": w["y"] + 20})
+        follow(pr)
+        check(z == "maximized" and md(i).get("mode") == "normal" and place(i) == p0,
+              f"{name}: the zoom button: maximized, then back at the saved place: {z}, {place(i)} (R5)")
+        close_all()
+
+        # --- R4, R8, R9, R10, R11: fullscreen with maximized behind.
+        pr, i = new()
+        p0 = place(i)
+        pr("maximize")
+        follow(pr)
+        r = pr("fullscreen on")
+        m = md(i)
+        check(r == "configures 1" and m.get("mode") == "fullscreen" and m.get("back_maximized") and m.get("saved") == list(p0),
+              f"{name}: Maximized + set_fullscreen: fullscreen, back to maximized, saved kept: {m} (R4)")
+        follow(pr)
+        r = pr("fullscreen on")
+        check(r == "configures 1" and md(i).get("mode") == "fullscreen" and md(i).get("back_maximized"),
+              f"{name}: Fullscreen + set_fullscreen: unchanged, one configure: {r} (R11)")
+        r = pr("unmaximize")
+        m = md(i)
+        check(r == "configures 1" and m.get("mode") == "fullscreen" and not m.get("back_maximized") and m.get("saved") == list(p0),
+              f"{name}: Fullscreen + unset_maximized: back to normal, still fullscreen, saved kept: {r} (R10)")
+        r = pr("maximize")
+        m = md(i)
+        check(r == "configures 1" and m.get("mode") == "fullscreen" and m.get("back_maximized") and m.get("saved") == list(p0),
+              f"{name}: Fullscreen + set_maximized: back to maximized, still fullscreen: {r} (R9)")
+        r = pr("fullscreen off")
+        follow(pr)
+        m = md(i)
+        check(r == "configures 1" and m.get("mode") == "maximized" and m.get("saved") == list(p0) and place(i) == (0, 0, 800, 600),
+              f"{name}: Fullscreen (back maximized) + unset_fullscreen: maximized, saved kept: {place(i)} (R8)")
+        pr("unmaximize")
+        follow(pr)
+        check(place(i) == p0, f"{name}: and unmaximized: at the saved place and size: {place(i)} (R8)")
+        pr("fullscreen on")
+        follow(pr)
+        pr("fullscreen off")
+        follow(pr)
+        check(md(i).get("mode") == "normal" and place(i) == p0, f"{name}: Fullscreen (back normal) + unset_fullscreen: at the saved place and size: {place(i)} (R8)")
+        close_all()
+
+        # --- O: every order of two and three, then out: the saved place.
+        seqs = [("maximize", "fullscreen on"), ("fullscreen on", "maximize"), ("maximize", "fullscreen on", "unmaximize"),
+                ("fullscreen on", "maximize", "fullscreen off"), ("fullscreen on", "unmaximize", "maximize"),
+                ("maximize", "unmaximize", "fullscreen on"), ("fullscreen on", "fullscreen off", "maximize")]
+        for seq in seqs:
+            pr, i = new()
+            p0 = place(i)
+            for c in seq:
+                pr(c)
+                follow(pr)
+            pr("fullscreen off")
+            follow(pr)
+            pr("unmaximize")
+            follow(pr)
+            check(md(i).get("mode") == "normal" and place(i) == p0, f"{name}: {' then '.join(seq)}, then out: at {place(i)}, saved {p0} (O)")
+            close_all()
+        # Two requests before one commit.
+        pr, i = new()
+        p0 = place(i)
+        pr("noack on")
+        a, b = pr("fullscreen on"), pr("fullscreen off")
+        m = md(i)
+        check(a == "configures 1" and b == "configures 1" and m.get("mode") == "normal" and place(i)[:2] == p0[:2] and m.get("saved") is None,
+              f"{name}: fullscreen then back before any commit: normal at its place: {place(i)}, {m} (O)")
+        close_all()
+
+        # --- R7, R12, G: the person takes a window out.
+        pr, i = new()
+        p0 = place(i)
+        pr("maximize")
+        follow(pr)
+        time.sleep(1.1)
+        pr("freeze")
+        mod_drag(400, 300, 60, 50)
+        m = md(i)
+        pr("thaw")
+        check(m.get("mode") == "normal" and m.get("taken_out") and m.get("crop") == [300, 200],
+              f"{name}: Maximized + the modifier drag, the client not reading: normal, flagged, cropped to {m.get('crop')} (R7; the third reading)")
+        close_all()
+        pr, i = new()
+        p0 = place(i)
+        pr("fullscreen on")
+        follow(pr)
+        time.sleep(1.1)
+        pr("freeze")
+        mod_drag(400, 300, 60, 50)
+        g = byid(i)
+        m = md(i)
+        check(m.get("mode") == "normal" and m.get("taken_out") and (g["x"], g["y"]) != (0, 0) and m.get("crop") == [300, 200],
+              f"{name}: Fullscreen + the modifier drag, the client not reading: normal, taken out, at {(g['x'], g['y'])} (R12)")
+        pr("thaw")
+        pr("buffer 800 600")
+        time.sleep(0.2)
+        g = byid(i)
+        rows = pic()
+        # (Away from the pointer, which the take-out leaves over the window.)
+        inside = (g["x"] + 30, g["y"] + 30)
+        beyond = (min(g["x"] + 400, 790), min(g["y"] + 100, 590))
+        check(md(i).get("mode") == "normal" and close(pixel(rows, *inside), C) and not close(pixel(rows, *beyond), C),
+              f"{name}: the client committing output-sized buffers stays out, drawn cropped to its saved size: {md(i)}, {pixel(rows, *inside)}, {pixel(rows, *beyond)} (G)")
+        r = pr("fullscreen on")
+        s = pr("states")
+        check(r == "configures 1" and s.startswith("states max 0 full 0") and md(i).get("mode") == "normal",
+              f"{name}: and asking for fullscreen again is refused: {r}, {s} (G)")
+        pr("unmap")
+        pr("remap")
+        r = pr("fullscreen on")
+        check(md(i).get("mode") == "normal" and md(i).get("taken_out") and pr("states").startswith("states max 0 full 0"),
+              f"{name}: unmapped and mapped again, still refused: {r} (G)")
+        before = set(wins())
+        pr("toplevel 200 150 3355aa fullscreen")
+        j = next(k for k in wins() if k not in before)
+        check(md(j).get("mode") == "normal" and pr("states").startswith("states max 0 full 0"),
+              f"{name}: a new window of that client asking for fullscreen at map is mapped normal: {md(j)} (G)")
+        w = byid(j)
+        ctl_ask({"cmd": "test_click", "x": w["x"] + 20, "y": w["y"] + 20})
+        time.sleep(0.2)
+        r = pr("fullscreen on")
+        check(not md(j).get("taken_out") and md(j).get("mode") == "fullscreen",
+              f"{name}: once the person presses in one of its windows, fullscreen is granted again: {md(j)} (G)")
+        close_all()
+        # A client never taken out may open a window that starts fullscreen.
+        pr, i = new(flags="fullscreen")
+        check(md(i).get("mode") == "fullscreen" and place(i)[:2] == (0, 0), f"{name}: a new client's window may start fullscreen: {place(i)} (G)")
+        close_all()
+
+        # --- R14: unmap in each mode, map again.
+        for c in ("maximize", "fullscreen on"):
+            pr, i = new()
+            pr(c)
+            follow(pr)
+            pr("unmap")
+            m = md(i)
+            pr("remap")
+            time.sleep(0.2)
+            # (Its client still draws at the size it was last given: an
+            # output-sized normal window, placed by the cascade.)
+            check(m.get("mode") == "normal" and m.get("saved") is None and md(i).get("mode") == "normal"
+                  and pr("states").startswith("states max 0 full 0"),
+                  f"{name}: {c}, unmapped: normal, nothing saved; mapped again normal at {place(i)} (R14)")
+            close_all()
+
+        # --- R13: acknowledging and committing changes nothing, in each
+        # mode: the client follows, commits again, and commits a buffer of
+        # another size; the mode, what is saved and the place stay.
+        for steps in (("noop",), ("maximize",), ("fullscreen on",), ("maximize", "fullscreen on")):
+            pr, i = new()
+            for c in steps:
+                if c != "noop":
+                    pr(c)
+                    follow(pr)
+            m0, p0 = md(i), place(i)
+            for c in ("frame 300", "frame 300", "buffer 200 150", "frame 300", "buffer 260 180"):
+                pr(c)
+            time.sleep(0.2)
+            m1, p1 = md(i), place(i)
+            # The place stays (a fullscreen one's at the output's origin, its
+            # last buffer, 260x180, drawn centered on the backdrop, which
+            # still covers the output).
+            placed = p1[:2] == p0[:2]
+            if m0.get("mode") == "fullscreen":
+                rows = pic()
+                placed = placed and p0[:2] == (0, 0) and close(pixel(rows, 5, 5), (0, 0, 0)) and close(pixel(rows, 300, 250), C)
+            # (Configures outstanding are the client's timing, not the mode.)
+            same = {k: v for k, v in m0.items() if k != "outstanding"} == {k: v for k, v in m1.items() if k != "outstanding"}
+            check(same and m0.get("mode") and placed,
+                  f"{name}: {' then '.join(steps)}, then acknowledged and committed five times (two of other sizes): "
+                  f"mode, saved and place unchanged (a fullscreen one's smaller buffer drawn centered): {m0.get('mode')} -> {m1.get('mode')}, at {p0[:2]} -> {p1[:2]} (R13)")
+            close_all()
+
+        # --- R15: the toplevel destroyed, and the client gone, in each
+        # mode; nothing left in the windows report (the space and the
+        # windows not yet mapped) once it is gone. Within the quiet time after
+        # a take-out, a new toplevel asking fullscreen at map maps normal.
+        n0 = len(wins())
+        for steps in (("noop",), ("maximize",), ("fullscreen on",), ("maximize", "fullscreen on"), ("fullscreen on", "drag")):
+            what = " then ".join(steps)
+            for gone in ("toplevel", "client"):
+                pr, i = new()
+                for c in steps:
+                    if c == "drag":
+                        mod_drag(400, 300, 60, 50)
+                        time.sleep(0.2)
+                    elif c != "noop":
+                        pr(c)
+                        follow(pr)
+                marked = bool(md(i).get("taken_out"))
+                if gone == "toplevel":
+                    pr("shape destroy-toplevel")
+                    time.sleep(0.2)
+                    left = wins()
+                    ok = i not in left and len(left) == n0 and alive()
+                    if marked:
+                        # A new toplevel of the same connection, asking
+                        # fullscreen at map within the quiet time: normal.
+                        before = set(wins())
+                        pr("toplevel 200 150 3355aa fullscreen")
+                        j = next((k for k in wins() if k not in before), None)
+                        ok = ok and j is not None and md(j).get("mode") == "normal"
+                    check(ok, f"{name}: {what}, the toplevel destroyed: gone from the report ({len(left)} windows, {n0} before)"
+                              + (", its next window maps normal within the quiet time" if marked else "") + " (R15)")
+                    close_all()
+                else:
+                    close_all()
+                    left = wins()
+                    ok = len(left) == n0 and alive()
+                    if marked:
+                        # After the quiet time, a new client may start
+                        # fullscreen.
+                        pr, j = new(flags="fullscreen")
+                        ok = ok and md(j).get("mode") == "fullscreen"
+                        close_all()
+                    check(ok, f"{name}: {what}, the client gone: nothing left in the report ({len(left)} windows, {n0} before)"
+                              + (", and after the quiet time a new client starts fullscreen" if marked else "") + " (R15)")
+
+        # === The two readings of the first build (T263, round two). Each
+        # check names its class (A to D) and the findings it holds
+        # (S: the security reading's, C: the correctness reading's).
+        def out_by_person(pr, i, dx=60, dy=50):
+            """Fullscreen, the client following with an output-sized buffer,
+            then taken out by the modifier drag; its buffer not followed."""
+            pr("fullscreen on")
+            follow(pr)
+            mod_drag(400, 300, dx, dy)
+            time.sleep(0.2)
+
+        def clicks(pr, x, y):
+            b = presses(pr)
+            ctl_ask({"cmd": "test_click", "x": x, "y": y})
+            time.sleep(0.15)
+            return presses(pr) - b
+
+        # A: a geometry alone lifts nothing, and nothing of the buffer
+        # beyond the saved rectangle is drawn or hit.
+        pr, i = new()
+        out_by_person(pr, i)
+        x, y = place(i)[:2]
+        pr("geometry 0 0 300 200")
+        time.sleep(0.2)
+        px, py = min(x + 340, 790), y + 100
+        rows = pic()
+        got = clicks(pr, px, py)
+        check(md(i).get("crop") == [300, 200] and not close(pixel(rows, px, py), C) and got == 0,
+              f"{name}: taken out, a geometry of the saved size over an output-sized buffer: still cropped, nothing beyond drawn or hit: "
+              f"{md(i).get('crop')}, {pixel(rows, px, py)}, {got} presses (A: S1, C2)")
+        # A subsurface reaching out of the saved rectangle keeps it cropped,
+        # even with a main buffer of the saved size.
+        pr("subsurface -200 -100 900 700")
+        pr("buffer 300 200")
+        time.sleep(0.2)
+        rows = pic()
+        qx, qy = max(x - 50, 2), y + 50
+        got = clicks(pr, qx, qy)
+        check(md(i).get("crop") == [300, 200] and not close(pixel(rows, qx, qy), (0x77, 0x77, 0x77)) and got == 0,
+              f"{name}: and a subsurface reaching out of it: still cropped, not drawn or hit outside: {md(i).get('crop')}, {pixel(rows, qx, qy)}, {got} (A: S1, C2)")
+        close_all()
+        # The crop lifts once what the client has fits: its geometry at most
+        # the saved size, and its surfaces within it and an app's own shadow.
+        pr, i = new()
+        out_by_person(pr, i)
+        pr("buffer 340 240")
+        pr("geometry 20 20 300 200")
+        time.sleep(0.2)
+        lifted = md(i).get("crop")
+        check(lifted is None, f"{name}: a 300x200 geometry in a 340x240 buffer (a 20-point shadow): the crop lifts: {lifted} (A)")
+        close_all()
+        # Saved is the effective rectangle: maximize and back before the
+        # client follows, and a second fullscreen before a commit.
+        pr, i = new()
+        out_by_person(pr, i)
+        r1, r2 = pr("maximize"), pr("unmaximize")
+        s = pr("states")
+        check(md(i).get("mode") == "normal" and s.endswith("size 300 200") and md(i).get("crop") == [300, 200],
+              f"{name}: taken out, maximized and back before following: the saved size, cropped: {s}, {md(i)} (A: S5, C1)")
+        close_all()
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        pr("fullscreen off")
+        pr("fullscreen on")
+        m = md(i)
+        pr("fullscreen off")
+        s = pr("states")
+        check(m.get("saved") == [*place(i)[:2], 300, 200] and s.endswith("size 300 200"),
+              f"{name}: out of fullscreen and in again before a commit: saved stays the 300x200 window: {m.get('saved')}, {s} (A: C1)")
+        close_all()
+        # The frame, bar and resize follow the saved rectangle.
+        pr, i = new()
+        pr("decoration server")
+        follow(pr)
+        out_by_person(pr, i)
+        f = byid(i).get("frame") or {}
+        x, y = place(i)[:2]
+        check(f.get("width") == 300 and f.get("height", 0) <= 200 + 28,
+              f"{name}: a server-framed window taken out: its frame is the saved rectangle's: {f} (A: S9, C7)")
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_drag", "x": x + 300 - 3, "y": y + 100, "to_x": x + 300 - 3 + 40, "to_y": y + 100})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        s = pr("states")
+        check(s.endswith("size 340 200"), f"{name}: and a resize from its right edge starts from the saved size: {s} (A: C7)")
+        close_all()
+        # A popup reaching past the crop is drawn and hit (not the body).
+        pr, i = new()
+        out_by_person(pr, i)
+        x, y = place(i)[:2]
+        # (Centered on the point (10, 10) of the window: it reaches 240
+        # points left of it.)
+        pr("popup 500 60 aa0000")
+        time.sleep(0.2)
+        qx, qy = x - 50, y + 10
+        rows = pic()
+        got = clicks(pr, qx, qy)
+        check(close(pixel(rows, qx, qy), (0xaa, 0, 0)) and got == 2,
+              f"{name}: a popup reaching past the crop is drawn and hit there: {pixel(rows, qx, qy)}, {got} (A: C8)")
+        pr("popup-destroy")
+        close_all()
+
+        # B: the mark covers every fullscreen grant of the client.
+        pr, a = new()
+        pr("fullscreen on")
+        follow(pr)
+        before = set(wins())
+        pr("toplevel 200 150 aa5533 fullscreen nobuffer")
+        b = next(k for k in wins() if k not in before)
+        held = md(b).get("mode")
+        mod_drag(400, 300, 60, 50)
+        time.sleep(0.2)
+        demoted = md(b).get("mode")
+        pr("buffer 200 150")
+        time.sleep(0.2)
+        check(held == "fullscreen" and demoted == "normal" and md(b).get("mode") == "normal" and pr("states").startswith("states max 0 full 0"),
+              f"{name}: a second window granted fullscreen, waiting to map, when the first is taken out: demoted, maps normal: {held}, {demoted}, {md(b)} (B: S2, C3)")
+        close_all()
+        pr, b = new(flags="fullscreen")
+        follow(pr)
+        before = set(wins())
+        pr("toplevel 300 200 3355aa fullscreen")
+        a = next(k for k in wins() if k not in before)
+        follow(pr)
+        mod_drag(400, 300, 60, 50)
+        time.sleep(0.2)
+        check(md(a).get("taken_out") and md(b).get("mode") == "normal",
+              f"{name}: a mapped fullscreen sibling behind it: demoted too: {md(b)} (B: S2, C3)")
+        close_all()
+        # The person's act begins on a fullscreen window: taken out at the
+        # press, so the client leaving fullscreen after it changes nothing.
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "press"})
+        pr("fullscreen off")
+        ctl_ask({"cmd": "test_button", "x": 460, "y": 350, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        r = pr("fullscreen on")
+        check(md(i).get("taken_out") and md(i).get("mode") == "normal" and pr("states").startswith("states max 0 full 0"),
+              f"{name}: the client leaving fullscreen between the press and the motion: taken out, fullscreen refused: {md(i)} (B: S3, C14; N1)")
+        close_all()
+        pr, i = new()
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        p0 = place(i)
+        ctl_ask({"cmd": "test_button", "x": p0[0] + 150, "y": p0[1] + 100, "state": "press"})
+        pr("fullscreen on")
+        ctl_ask({"cmd": "test_button", "x": p0[0] + 200, "y": p0[1] + 150, "state": "release"})
+        during = md(i)
+        ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 460, "to_y": 350})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        check(during.get("mode") == "normal" and during.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out"),
+              f"{name}: the client asking for fullscreen during the person's move of its normal window: refused, the window was flagged at the press; "
+              f"the next modifier press leaves it out: {during}, {md(i)} (B: C14; the third reading)")
+        close_all()
+        # The mark lifts only on input delivered to a toplevel of the client.
+        pr, i = new()
+        pr("decoration server")
+        follow(pr)
+        out_by_person(pr, i)
+        pr("buffer 300 200")
+        time.sleep(0.2)
+        x, y = place(i)[:2]
+        k0 = pr("keys")
+        ctl_ask({"cmd": "test_key", "code": 29})
+        after_mod = md(i).get("taken_out")
+        clicks(pr, x + 150, y - 14)
+        after_bar = md(i).get("taken_out")
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_click", "x": x + 150, "y": y + 100})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        after_drag = md(i).get("taken_out")
+        check(after_mod and after_bar and after_drag,
+              f"{name}: a modifier key alone, a press on the bar, a press kept by the modifier drag: the mark stays: {after_mod}, {after_bar}, {after_drag} (B: S4, C5)")
+        ctl_ask({"cmd": "test_key", "code": 30})
+        r = pr("fullscreen on")
+        check(md(i).get("taken_out") and pr("keys") != k0 and md(i).get("mode") == "normal" and not full(pr),
+              f"{name}: a key delivered to it lifts nothing: {md(i)}, {r} (ruling 2; N3, N12)")
+        pr("popup 80 40 aa0000")
+        time.sleep(0.2)
+        # (The popup is 80 by 40, centered on the window's point (10, 10).)
+        on_popup = clicks(pr, x + 15, y + 15)
+        after_popup = md(i).get("taken_out")
+        pr("popup-destroy")
+        time.sleep(0.2)
+        on_content = clicks(pr, x + 150, y + 100)
+        r = pr("fullscreen on")
+        check(on_popup > 0 and after_popup and on_content > 0 and not md(i).get("taken_out") and md(i).get("mode") == "fullscreen" and full(pr),
+              f"{name}: a press on its popup lifts nothing; a press on its content does, and fullscreen is granted again: "
+              f"{on_popup}, {after_popup}, {on_content}, {md(i)}, {r} (ruling 2)")
+        close_all()
+        # A refused request: the reply alone, the outstanding size kept, one
+        # log line per mark.
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        pr("noack on")
+        mod_drag(400, 300, 60, 50)
+        refused = lambda: sum(1 for l in open(run["log"], errors="replace") if "fullscreen refused" in l)
+        before = refused()
+        rs = [pr("fullscreen on") for _ in range(3)]
+        s = pr("states")
+        logged = refused() - before
+        check(rs == ["configures 1"] * 3 and s == "states max 0 full 0 size 300 200" and logged == 1,
+              f"{name}: three refused requests: one configure each, the saved size kept, one log line: {rs}, {s}, {logged} (B: S8, C9)")
+        pr("noack off")
+        close_all()
+
+        # C: the place is the mode's; the centering is an offset.
+        pr, i = new()
+        pr("noack on")
+        pr("fullscreen on")
+        time.sleep(0.2)
+        g = place(i)
+        b0 = presses(pr)
+        ctl_ask({"cmd": "test_click", "x": 300, "y": 250})
+        time.sleep(0.15)
+        at = pr("pointer").split()[5:7]
+        check(g[:2] == (0, 0) and presses(pr) == b0 + 2 and at == ["50", "50"],
+              f"{name}: fullscreen with a smaller buffer: placed at the output's origin, centered by an offset that hits agree with: {g}, at {at} (C: C11)")
+        pr("decoration server")
+        time.sleep(0.2)
+        check(place(i)[:2] == (0, 0), f"{name}: a decoration change on a fullscreen window moves nothing: {place(i)} (C: S13, C10)")
+        pr("noack off")
+        close_all()
+
+        # D: a take-out puts the window on the output, under the pointer.
+        pr, i = new()
+        pr("noack on")
+        pr("fullscreen on")
+        pr("buffer 100 100")
+        time.sleep(0.2)
+        mod_drag(780, 580, -10, -10)
+        g = place(i)
+        check(0 <= g[0] and g[0] + 300 <= 800 and 0 <= g[1] and g[1] + 200 <= 600,
+              f"{name}: a 100x100 buffer taken out from the backdrop's corner: the 300x200 window on the output: {g} (D: S12, C4)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        mod_drag(790, 590, -5, -5)
+        g = place(i)
+        check(0 <= g[0] and g[0] + 300 <= 800 and 0 <= g[1] and g[1] + 200 <= 600,
+              f"{name}: taken out near the bottom right: on the output: {g} (D: C4)")
+        close_all()
+        # The pointer over a server frame is the default one.
+        pr, i = new()
+        pr("decoration server")
+        pr("cursor 00ffff")
+        follow(pr)
+        x, y = place(i)[:2]
+        ctl_ask({"cmd": "test_click", "x": x + 150, "y": y + 100})
+        pr("pointer")  # (the probe reads the enter and sets its cursor)
+        time.sleep(0.2)
+        over = pixel(pic(), x + 154, y + 104)
+        ctl_ask({"cmd": "test_click", "x": x + 150, "y": y - 20})
+        time.sleep(0.1)
+        bar = pixel(pic(), x + 154, y - 16)
+        check(close(over, (0, 0xff, 0xff)) and not close(bar, (0, 0xff, 0xff)),
+              f"{name}: the client's cursor over its window, the default one over its frame: {over}, {bar} (D: S11, C15)")
+        close_all()
+
+        # E: a client that reads and never acknowledges has at most 64
+        # configures outstanding, whoever causes them; after one
+        # acknowledgement it gets exactly one, with the latest state; and the
+        # compositor's own record never waits.
+        out = lambda i: md(i).get("outstanding")
+        pr, i = new()
+        pr("noack on")
+        x, y = place(i)[:2]
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        ctl_ask({"cmd": "test_button", "x": x + 300 - 3, "y": y + 100, "state": "press"})
+        for k in range(1, 201):
+            ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + k, "y": y + 100})
+        ctl_ask({"cmd": "test_motion", "x": x + 300 - 3 + 150, "y": y + 100})
+        n = out(i)
+        ctl_ask({"cmd": "test_button", "x": x + 300 - 3 + 150, "y": y + 100, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        n2 = out(i)
+        a = pr("ack-last")
+        s = pr("states")
+        check(n == 64 and n2 == 64 and a == "configures 1" and s == "states max 0 full 0 size 450 200",
+              f"{name}: a person's resize of 200 motions on a client that never acknowledges: 64 outstanding, then one configure with the latest size: "
+              f"{n}, {n2}, {a}, {s} (E: S10)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        pr("noack on")
+        r = pr("toggle-maximize 201")
+        n = out(i)
+        m = md(i).get("mode")
+        a = pr("ack-last")
+        s = pr("states")
+        check(n == 64 and m == "maximized" and a == "configures 1" and s.startswith("states max 1 full 0"),
+              f"{name}: 201 maximize and unmaximize requests, never acknowledged: 64 outstanding, the mode followed at once, one configure with the latest state after an ack: "
+              f"{r}, {n}, {m}, {a}, {s} (E: S10)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        pr("noack on")
+        pr("toggle-maximize 100")
+        n = out(i)
+        mod_drag(400, 300, 60, 50)
+        g = place(i)
+        check(n == 64 and md(i).get("mode") == "normal" and g[:2] != (0, 0) and out(i) == 64,
+              f"{name}: a take-out while 64 configures are outstanding moves the window at once: {n}, {md(i)}, {g} (E)")
+        pr("noack off")
+        close_all()
+
+        # --- Sizes near the limits.
+        pr, i = new()
+        pr(f"subsurface {I32_MAX - 10} 0 20 20")
+        pr("maximize")
+        follow(pr)
+        pr("fullscreen on")
+        follow(pr)
+        pr("fullscreen off")
+        pr("unmaximize")
+        follow(pr)
+        sv = md(i)
+        check(alive() and md(i).get("mode") == "normal", f"{name}: a subsurface at the limits through maximize and fullscreen: the compositor answers: {sv} (R2)")
+        close_all()
+
+        # --- L, P, B: what a fullscreen window covers; its popups; the backdrop.
+        # (Layer surfaces: a shell process of the check's own.)
+        sock = os.path.join(rt, "shell.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        probe = os.path.join(target, "examples", "probe-client")
+        fresh(("--shell", f"{probe} --connect {sock}"))
+        ov = ShellProbe(listener)
+        ov("layer bar top 0 30 cc0000 anchor=tlr")
+        ov("layer ov overlay 100 100 00cc00")
+        pr, i = new()
+        pr("cursor 00ffff")
+        pr("noack on")
+        pr("fullscreen on")
+        time.sleep(0.2)
+        rows = pic()
+        check(close(pixel(rows, 20, 10), (0, 0, 0)) and close(pixel(rows, 360, 260), (0, 0xcc, 0)),
+              f"{name}: a fullscreen window in front is above the top layer and below the overlay: {pixel(rows, 20, 10)}, {pixel(rows, 360, 260)} (L)")
+        o0, p0 = presses(ov), presses(pr)
+        ctl_ask({"cmd": "test_click", "x": 400, "y": 300})
+        time.sleep(0.2)
+        check(presses(ov) > o0 and presses(pr) == p0, f"{name}: a press on the overlay over it reaches the overlay (L)")
+        ov("layer-destroy ov")
+        ov("layer-destroy bar")
+        time.sleep(0.2)
+        # B: the backdrop (the window centered, not yet followed).
+        p0 = presses(pr)
+        ctl_ask({"cmd": "test_click", "x": 400, "y": 300})
+        time.sleep(0.2)
+        over_window = pixel(pic(), 404, 304)
+        ctl_ask({"cmd": "test_click", "x": 100, "y": 100})
+        time.sleep(0.2)
+        rows = pic()
+        p1 = presses(pr)
+        # (A click is two button events, the press and the release: the
+        # window's, then none for the one on the backdrop.)
+        check(p1 == p0 + 2 and close(over_window, (0, 0xff, 0xff)) and not close(pixel(rows, 104, 104), (0, 0xff, 0xff)),
+              f"{name}: a press on the backdrop reaches no client, and the pointer there is the default one: {p0} then {p1}, {over_window}, {pixel(rows, 104, 104)} (B)")
+        pr("noack off")
+        follow(pr)
+        # P: a popup of the fullscreen window, drawn and hit above it.
+        pr("popup 80 40 aa0000")
+        time.sleep(0.2)
+        rows = pic()
+        p1 = presses(pr)
+        ctl_ask({"cmd": "test_click", "x": 15, "y": 15})
+        time.sleep(0.2)
+        check(close(pixel(rows, 15, 15), (0xaa, 0, 0)) and presses(pr) > p1, f"{name}: a popup of a fullscreen window is drawn and hit above it: {pixel(rows, 15, 15)} (P)")
+        pr("popup-destroy")
+        close_all()
+        # B: the modifier drag from the backdrop takes the window out.
+        pr, i = new()
+        pr("noack on")
+        pr("fullscreen on")
+        time.sleep(0.2)
+        mod_drag(30, 30, 60, 50)
+        check(md(i).get("mode") == "normal" and md(i).get("taken_out"), f"{name}: the modifier drag from the backdrop takes the window out: {md(i)} (B)")
+        close_all()
+
+        # === The escape at the press, and what it leaves (T263, the second
+        # reading: rulings 1 and 2, findings N1 to N5 and N12), on an app
+        # that answers and on one that has stopped reading.
+        for stopped in (False, True):
+            how = "a client that has stopped reading" if stopped else "a client that answers"
+            # N1: taken out at the press, before any motion; the client
+            # unmapping and mapping again before the release changes nothing.
+            pr, i = new()
+            pr("fullscreen on")
+            follow(pr)
+            if stopped:
+                pr("freeze")
+            mod_down()
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "press"})
+            at_press = md(i)
+            r = ""
+            if not stopped:
+                pr("unmap")
+                pr("remap")
+                r = pr("fullscreen on")
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "release"})
+            mod_up()
+            if stopped:
+                pr("thaw")
+                r = pr("fullscreen on")
+            check(at_press.get("mode") == "normal" and at_press.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out")
+                  and r == "configures 1" and not full(pr),
+                  f"{name}, {how}: the modifier press takes a fullscreen window out at the press, and it stays out"
+                  + ("" if stopped else " through an unmap and a map before the release") + f": {at_press}, {md(i)}, {r} (ruling 1; N1)")
+            close_all()
+            # N2: a popup of the fullscreen window holding a grab: the
+            # modifier press takes the window out all the same, and its
+            # popups are dismissed.
+            pr, i = new()
+            pr("fullscreen on")
+            follow(pr)
+            ctl_ask({"cmd": "test_click", "x": 400, "y": 300})
+            g = pr("popup 80 40 aa0000 grab last")
+            if stopped:
+                pr("freeze")
+            mod_drag(400, 300, 60, 50)
+            m = md(i)
+            if stopped:
+                pr("thaw")
+            d = pr("popup-done")
+            r = pr("fullscreen on")
+            check(g == "ok done 0" and m.get("mode") == "normal" and m.get("taken_out") and d.startswith("done 1 ") and not full(pr),
+                  f"{name}, {how}: a popup grab on the fullscreen window does not stop the modifier press; the popup is dismissed: {g}, {m}, {d}, {r} (ruling 1; N2)")
+            close_all()
+
+        # (b) The quiet time: for ten seconds after a take-out, fullscreen
+        # only for a window pressed in since; any other app, any connection,
+        # mapped or at its first map, is refused (a window that asked to
+        # start fullscreen maps normal); a fullscreen window of another app
+        # behind is brought out too. After the ten seconds, as on any
+        # desktop, except the window taken out.
+        pb, b = new(w=250, h=180, rgb="553322")
+        pb("fullscreen on")
+        follow(pb)
+        pa, a = new()
+        pa("fullscreen on")
+        follow(pa)
+        mod_drag(400, 300, 60, 50)
+        t0 = time.monotonic()
+        time.sleep(0.2)
+        mb = md(b)
+        pc, c = new(w=200, h=150, rgb="335533", flags="fullscreen")
+        mc = md(c)
+        rc = pc("fullscreen on")
+        mc2 = md(c)
+        rb = pb("fullscreen on")
+        mb2 = md(b)
+        within = time.monotonic() - t0
+        check(md(a).get("taken_out") and mb.get("mode") == "normal" and mc.get("mode") == "normal" and mc2.get("mode") == "normal"
+              and mb2.get("mode") == "normal" and not full(pc) and not full(pb) and within < 9,
+              f"{name}: within the quiet time ({within:.1f} s): another app's fullscreen window behind is brought out, a new connection's window that asked to start "
+              f"fullscreen maps normal, and its request once mapped is refused, as is the other app's: {mb}, {mc}, {mc2}, {mb2} (ruling 2 (b); N4)")
+        w = byid(c)
+        n = clicks(pc, w["x"] + 100, w["y"] + 75)
+        rc = pc("fullscreen on")
+        mc3 = md(c)
+        within = time.monotonic() - t0
+        check(n > 0 and mc3.get("mode") == "fullscreen" and full(pc) and within < 9,
+              f"{name}: within the quiet time, a window the person pressed in since may go fullscreen: {n}, {mc3}, {rc} (ruling 2 (b))")
+        pc("fullscreen off")
+        follow(pc)
+        time.sleep(max(0.0, 10.5 - (time.monotonic() - t0)))
+        rc = pc("fullscreen on")
+        mc4 = md(c)
+        rb = pb("fullscreen on")
+        mb3 = md(b)
+        ra = pa("fullscreen on")
+        check(mc4.get("mode") == "fullscreen" and full(pc) and mb3.get("mode") == "normal" and mb3.get("taken_out") and not full(pb)
+              and md(a).get("mode") == "normal" and md(a).get("taken_out") and not full(pa),
+              f"{name}: after the quiet time, a window not flagged is granted; the window taken out and the other app's window brought out (both flagged) "
+              f"are still refused: {mc4}, {mb3}, {md(a)}, {ra} (ruling 2 (b); third reading)")
+        close_all()
+
+        # N5: the pointer's focus follows the scene without a motion: a layer
+        # surface mapped over a window taken out, under a still pointer,
+        # gets the press, and the window's flag stays.
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        mod_drag(400, 300, 60, 50)
+        time.sleep(0.2)
+        pr("buffer 300 200")
+        time.sleep(0.2)
+        x, y = place(i)[:2]
+        ctl_ask({"cmd": "test_motion", "x": x + 150, "y": y + 100})
+        o0, p0 = presses(ov), presses(pr)
+        ov("layer cover top 0 0 cc0000 anchor=tblr")
+        time.sleep(0.2)
+        ctl_ask({"cmd": "test_button", "x": 0, "y": 0, "state": "press", "still": True})
+        ctl_ask({"cmd": "test_button", "x": 0, "y": 0, "state": "release", "still": True})
+        time.sleep(0.2)
+        o1, p1 = presses(ov), presses(pr)
+        ov("layer-destroy cover")
+        time.sleep(0.2)
+        check(o1 > o0 and p1 == p0 and md(i).get("taken_out"),
+              f"{name}: a layer surface mapped over the window under a still pointer gets the press; the window's flag stays: "
+              f"layer {o0} -> {o1}, window {p0} -> {p1}, {md(i)} (ruling 2 (a); N5)")
+        close_all()
+
+        # === The narrow reading of the take-out (T263, the third reading):
+        # the chord press takes out without depending on a hit test or a
+        # mode. N1: the client sees the chord's keys and leaves fullscreen
+        # before the press (plain, and back to maximized).
+        for first in ("", "maximize"):
+            pr, i = new()
+            if first:
+                pr(first)
+                follow(pr)
+            pr("fullscreen on")
+            follow(pr)
+            mod_down()
+            pr("fullscreen off")
+            follow(pr)
+            before = md(i).get("mode")
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "press"})
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "release"})
+            mod_up()
+            r = pr("fullscreen on")
+            pc, c = new(w=200, h=150, rgb="335533", flags="fullscreen")
+            check(before == ("maximized" if first else "normal") and md(i).get("taken_out") and md(i).get("mode") == "normal" and not full(pr)
+                  and md(c).get("mode") == "normal",
+                  f"{name}: the client leaving fullscreen{' (back to maximized)' if first else ''} when the chord's keys arrive, before the press: "
+                  f"flagged all the same, fullscreen refused, and a new app's window maps normal in the quiet time: {before}, {md(i)}, {r}, {md(c)} (third reading, N1)")
+            close_all()
+        # N1 with a popup grab taken on the Ctrl key's serial, and N2: a
+        # screen-sized popup grabbed on a normal window. The chord press
+        # ends the grab and dismisses the popup, whatever the window's mode;
+        # the pointer is free again, and the client cannot grab again with a
+        # serial from before (nor with the chord keys' releases).
+        for how in ("fullscreen, left at the chord's keys", "normal", "normal, stopped"):
+            pb, b = new(w=200, h=150, rgb="553322")
+            pr, i = new()
+            if how.startswith("fullscreen"):
+                pr("fullscreen on")
+                follow(pr)
+                mod_down()
+                pr("fullscreen off")
+                follow(pr)
+                g = pr("popup 800 600 aa0000 grab last")
+            else:
+                w = byid(i)
+                ctl_ask({"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+                g = pr("popup 800 600 aa0000 grab last")
+                if how.endswith("stopped"):
+                    pr("freeze")
+                mod_down()
+            d0 = pr("popup-done").split()[1] if not how.endswith("stopped") else None
+            # The chord's drag carries the window off the other one.
+            ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 700, "to_y": 560})
+            mod_up()
+            if how.endswith("stopped"):
+                pr("thaw")
+            d1 = pr("popup-done").split()[1]
+            pr("popup-destroy")
+            regrab = pr("popup 800 600 aa0000 grab last")
+            pr("popup-destroy")
+            # The release of the way out's own keys is no serial to grab with.
+            regrab_r = pr("popup 800 600 aa0000 grab release")
+            pr("popup-destroy")
+            time.sleep(0.2)
+            wb = byid(b)
+            nb = clicks(pb, wb["x"] + 100, wb["y"] + 75)
+            check(g == "ok done 0" and int(d1) >= 1 and (d0 is None or int(d1) == int(d0) + 1) and nb > 0 and md(i).get("taken_out")
+                  and regrab == "ok done 1" and regrab_r == "ok done 1",
+                  f"{name}: a screen-sized popup grabbed on the {how} window: the chord press ends the grab and dismisses it, the pointer reaches another window, "
+                  f"the window is flagged, and a grab with a serial from before the chord is refused: {g}, {d0} -> {d1}, {nb}, {md(i)}, {regrab}, {regrab_r} (third reading, N1, N2)")
+            close_all()
+        # N3: a normal window of the size of the output, above a fullscreen
+        # one, takes the chord press: the fullscreen window is brought out
+        # and flagged all the same, and the window on top is flagged too.
+        for stopped in (False, True):
+            pa, a = new()
+            pa("fullscreen on")
+            follow(pa)
+            pt, t = new(w=800, h=600, rgb="224422")
+            wt = byid(t)
+            px, py = wt["x"] + 400, wt["y"] + 300
+            if stopped:
+                pa("freeze")
+                pt("freeze")
+            mod_drag(min(px, 790), min(py, 590), -30, -30)
+            ma, mt = md(a), md(t)
+            if stopped:
+                pa("thaw")
+                pt("thaw")
+            r = pa("fullscreen on")
+            check(ma.get("mode") == "normal" and ma.get("taken_out") and mt.get("taken_out") and md(a).get("mode") == "normal" and not full(pa),
+                  f"{name}{', the clients stopped' if stopped else ''}: a normal window above a fullscreen one takes the chord press: the fullscreen one is brought out and "
+                  f"flagged, the one on top flagged too: {ma}, {mt}, {r} (third reading, N3)")
+            close_all()
+
+        # === Rulings 3 to 5 (T263, the second reading). Ruling 3: a move or
+        # a resize exists only while its window is Normal.
+        for what in ("move", "resize 8"):
+            pr, i = new()
+            pr("maximize")
+            follow(pr)
+            p0, s0 = place(i), pr("states")
+            ctl_ask({"cmd": "test_button", "x": 150, "y": 100, "state": "press"})
+            r = pr(what)
+            ctl_ask({"cmd": "test_motion", "x": 230, "y": 160})
+            p1, s1, m1 = place(i), pr("states"), md(i)
+            ctl_ask({"cmd": "test_button", "x": 230, "y": 160, "state": "release"})
+            time.sleep(0.2)
+            check(r == "ok" and m1.get("mode") == "maximized" and p1 == p0 and s1 == s0 and pr("states") == s0,
+                  f"{name}: the client's {what.split()[0]} request on a maximized window is refused: {r}, {m1}, {p0} -> {p1}, {s0} -> {s1} (ruling 3; N7, Astra #2)")
+            close_all()
+        # The client maximizing its window during the person's resize: the
+        # resize ends there, before the mode's size and place are written.
+        pr, i = new()
+        x, y = place(i)[:2]
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": x + 297, "y": y + 100, "state": "press"})
+        ctl_ask({"cmd": "test_motion", "x": x + 330, "y": y + 100})
+        pr("maximize")
+        ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
+        mod_up()
+        time.sleep(0.2)
+        s = pr("states")
+        check(md(i).get("mode") == "maximized" and s == "states max 1 full 0 size 800 600" and place(i)[:2] == (0, 0),
+              f"{name}: the client maximizing during the person's resize: the resize ends, the maximized size and place stand: {s}, {place(i)} (ruling 3; N8, Astra #2)")
+        close_all()
+        # A resize by the left edge, released; the client goes fullscreen
+        # before committing the resize's last configure, then commits the
+        # fullscreen one: placed at the output's origin, not by the resize.
+        pr, i = new()
+        x, y = place(i)[:2]
+        pr("noack on")
+        mod_down()
+        ctl_ask({"cmd": "test_drag", "x": x + 2, "y": y + 100, "to_x": x - 48, "to_y": y + 100})
+        mod_up()
+        pr("maximize")
+        pr("ack-last")
+        pr("buffer 800 600")
+        time.sleep(0.2)
+        check(place(i)[:2] == (0, 0) and md(i).get("mode") == "maximized",
+              f"{name}: a resize's last commit after the window was maximized moves nothing: {place(i)}, {md(i)} (ruling 3; Astra #1)")
+        pr("noack off")
+        close_all()
+        # Unmapped during the person's resize: the resize ends, and nothing
+        # of it reaches the toplevel afterwards, nor its next map.
+        pr, i = new()
+        x, y = place(i)[:2]
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": x + 297, "y": y + 100, "state": "press"})
+        ctl_ask({"cmd": "test_motion", "x": x + 330, "y": y + 100})
+        pr("unmap")
+        c0 = pr("configures")
+        ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
+        mod_up()
+        time.sleep(0.2)
+        c1 = pr("configures")
+        pr("remap")
+        s = pr("states")
+        check(c1 == c0 and s == "states max 0 full 0 size 0 0",
+              f"{name}: unmapped during the person's resize: no configure after the unmap, and the next map starts afresh: {c0}, {c1}, {s} (ruling 3; Astra #4)")
+        close_all()
+        # The resize's last configure held back by the bound of 64: the
+        # opposite edge is kept until the client commits that configure.
+        pr, i = new()
+        x, y = place(i)[:2]
+        pr("noack on")
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": x + 2, "y": y + 100, "state": "press"})
+        for k in range(1, 101):
+            ctl_ask({"cmd": "test_motion", "x": x + 2 - k, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 2 - 100, "y": y + 100, "state": "release"})
+        mod_up()
+        s64 = pr("states")
+        w64 = int(s64.split()[6])
+        a = pr("ack-last")
+        pr(f"buffer {w64} 200")
+        time.sleep(0.1)
+        g1 = place(i)
+        pr("ack-last")
+        sf = pr("states")
+        pr("buffer 400 200")
+        time.sleep(0.2)
+        g = place(i)
+        check(a == "configures 1" and sf == "states max 0 full 0 size 400 200" and g1[0] + w64 == x + 300 and g[0] + 400 == x + 300,
+              f"{name}: a left-edge resize whose last configure was held back: the right edge stays at {x + 300} through both commits: "
+              f"{s64}, {a}, {sf}, {g1}, {g} (ruling 3; Astra #3)")
+        pr("noack off")
+        close_all()
+
+        # Ruling 4: the crop holds only in Normal, from a restore the client
+        # has reached, until the person resizes.
+        pr, i = new()
+        out_by_person(pr, i)
+        pr("maximize")
+        follow(pr)
+        m = md(i)
+        n = clicks(pr, 700, 500)
+        check(m.get("crop") is None and m.get("mode") == "maximized" and n > 0 and not md(i).get("taken_out"),
+              f"{name}: maximized after a take-out, before the client followed the restore: no crop, and a press anywhere on it counts: {m}, {n}, {md(i)} (ruling 4; N6, N11, Astra #6)")
+        close_all()
+        pr, i = new()
+        pr("noack on")
+        pr("maximize")
+        pr("unmaximize")
+        pr("buffer 300 200")
+        c1 = md(i).get("crop")
+        pr("buffer 800 600")
+        c2 = md(i).get("crop")
+        pr("ack-last")
+        pr("buffer 300 200")
+        c3 = md(i).get("crop")
+        check(c1 == [300, 200] and c2 == [300, 200] and c3 is None,
+              f"{name}: a commit before the client acknowledged the restore lifts no crop, one after it does: {c1}, {c2}, {c3} (ruling 4; Astra #7)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        out_by_person(pr, i)
+        x, y = place(i)[:2]
+        mod_down()
+        ctl_ask({"cmd": "test_drag", "x": x + 297, "y": y + 100, "to_x": x + 397, "to_y": y + 100})
+        mod_up()
+        follow(pr)
+        m = md(i)
+        s = pr("states")
+        rows = pic()
+        check(m.get("crop") is None and s == "states max 0 full 0 size 400 200" and close(pixel(rows, x + 380, y + 100), C),
+              f"{name}: the person resizing a cropped window outward: the crop goes, the new size is shown: {m}, {s}, {pixel(rows, x + 380, y + 100)} (ruling 4; Astra #8)")
+        close_all()
+        # A desynchronized subsurface's own commit is a commit of the
+        # window: the crop lifts when the whole tree fits.
+        pr, i = new()
+        out_by_person(pr, i)
+        pr("subsurface 0 0 400 300")
+        pr("buffer 300 200")
+        time.sleep(0.1)
+        c1 = md(i).get("crop")
+        pr("subsurface-size 100 100")
+        time.sleep(0.2)
+        c2 = md(i).get("crop")
+        check(c1 == [300, 200] and c2 is None,
+              f"{name}: the root fitting with a subsurface reaching out keeps the crop; the subsurface's own commit that fits lifts it: {c1}, {c2} (Astra #9)")
+        close_all()
+
+        # Ruling 5: bounds. A popup's repositions while it acknowledges
+        # nothing: at most 64 configures outstanding, then one with the
+        # latest place after an acknowledgement.
+        pr, i = new()
+        pr("popup 80 40 aa0000")
+        c0 = int(pr("popup-done").split()[3])
+        pr("noack on")
+        r = pr("popup-reposition 200")
+        pr("noack off")
+        pr("ack-last")
+        time.sleep(0.2)
+        c1 = int(pr("popup-done").split()[3])
+        check(r == "configures 64" and c1 - c0 == 65,
+              f"{name}: 200 popup repositions never acknowledged: {r}, then one after an acknowledgement ({c1 - c0} in all) (ruling 5; N10)")
+        close_all()
+        # The take-out from the output's far corner: the point pressed is
+        # inside the window.
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": 799, "y": 599, "state": "press"})
+        g = place(i)
+        # (The report gives the client's size; the window's is its crop.)
+        ew, eh = md(i).get("crop") or g[2:4]
+        ctl_ask({"cmd": "test_button", "x": 799, "y": 599, "state": "release"})
+        mod_up()
+        check(g[0] <= 799 < g[0] + ew and g[1] <= 599 < g[1] + eh,
+              f"{name}: taken out from the output's far corner: the point pressed is inside the window: {g}, {ew}x{eh} (ruling 5; C4, S12, Astra #17)")
+        close_all()
+        # A move keeps some of every window on the output: 40 points across,
+        # and its top between the usable area's top and 40 points above the
+        # output's bottom.
+        cases = []
+        for gx, gy, tx, ty in ((20, 100, 799, None), (280, 100, 0, None), (150, 20, None, 599), (150, 20, None, 0)):
+            pr, i = new()
+            x, y = place(i)[:2]
+            px, py = x + gx, y + gy
+            mod_drag(px, py, 0 if tx is None else tx - px, 0 if ty is None else ty - py)
+            cases.append(place(i))
+            close_all()
+        g1, g2, g3, g4 = cases
+        check(800 - g1[0] >= 40 and g2[0] + 300 >= 40 and 600 - g3[1] >= 40 and g4[1] >= 0,
+              f"{name}: dragged to each edge, some of the window stays on the output: {g1}, {g2}, {g3}, {g4} (ruling 5; C4, S12)")
+
+        # C: the usable area changes. A maximized window waiting to map is
+        # configured again; a usable area that moves without changing size
+        # moves the window and sends nothing; a saved place below the new
+        # usable area is brought onto it when consumed.
+        pr, i = new(flags="maximized nobuffer")
+        s0 = pr("states")
+        ov("layer top30 top 0 30 cc0000 anchor=tlr exclusive=30")
+        time.sleep(0.2)
+        s1 = pr("states")
+        check(s0.endswith("size 800 600") and s1.endswith("size 800 570"),
+              f"{name}: maximized, waiting to map, the usable area shrinks: configured again: {s0}, {s1} (C: C13)")
+        pr("buffer 800 570")
+        time.sleep(0.2)
+        y0 = place(i)[1]
+        n0 = pr("configures")
+        ov("layer-anchor top30 blr")
+        time.sleep(0.2)
+        n1 = pr("configures")
+        check(y0 == 30 and place(i)[1] == 0 and n1 == n0,
+              f"{name}: the usable area moves, its size kept: the window moves, nothing sent: {y0} -> {place(i)[1]}, {n0} -> {n1} (C: C16)")
+        ov("layer-destroy top30")
+        close_all()
+        pr, i = new()
+        mod_drag(place(i)[0] + 150, place(i)[1] + 100, 0, 380 - place(i)[1])
+        p0 = place(i)
+        # The drag flagged it: a click in it lets it go fullscreen.
+        ctl_ask({"cmd": "test_click", "x": p0[0] + 150, "y": min(p0[1] + 100, 590)})
+        pr("fullscreen on")
+        follow(pr)
+        ov("layer low bottom 0 300 cc0000 anchor=blr exclusive=300")
+        time.sleep(0.2)
+        pr("fullscreen off")
+        g = place(i)
+        check(p0[1] + 200 > 300 and 0 <= g[1] and g[1] + 200 <= 300,
+              f"{name}: a saved place below a usable area that shrank since: brought onto it when consumed: {p0} -> {g} (C: C12)")
+        ov("layer-destroy low")
+        close_all()
+        # D: an empty usable area (a layer reserving all of it).
+        ov("layer all bottom 0 600 cc0000 anchor=blr exclusive=600")
+        time.sleep(0.2)
+        pr, i = new()
+        for c in ("maximize", "unmaximize", "fullscreen on"):
+            pr(c)
+        mod_drag(400, 300, 30, 30)
+        check(alive() and md(i).get("mode") == "normal", f"{name}: an empty usable area: maximize, fullscreen and a take-out; the compositor answers: {md(i)} (D: S6, C6)")
+        ov("layer-destroy all")
+        close_all()
+        close_all()
+        stop(*run["comp"])
+        run["comp"] = None
+
+        # Frame time, six windows, one of them fullscreen (in front).
+        comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-modes-timing", env, extra)
+        run["comp"] = (comp, log)
+        try:
+            ps = []
+            for k in range(6):
+                p = Probe(target, cenv)
+                probes.append(p)
+                ps.append(p)
+                p(f"toplevel 300 200 {0x224466 + 0x101010 * k:06x}")
+                p("frame 300")
+            ps[-1]("fullscreen on")
+            ps[-1]("frame 500")
+            ws = ask(ctl, {"cmd": "windows"})["windows"]
+            ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+            a = cpu_sample(comp.pid)
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+            b = cpu_sample(comp.pid)
+            mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
+            span = b[0] - a[0]
+            free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
+            waited = (b[3] - a[3]) / span
+            bound = FRAME_P95_BOUND_MS[renderer]
+            seen = f"six windows, one fullscreen, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
+            check(len(ws) == 6 and sum(1 for w in ws if (w.get("mode") or {}).get("mode") == "fullscreen") == 1,
+                  f"{renderer}: six windows, one of them fullscreen, for the timing (frame time)")
+            if free < 1.0 or waited > 0.1:
+                print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
+            else:
+                check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        finally:
+            close_all()
+    finally:
+        close_all()
+        if run.get("comp"):
+            stop(*run["comp"])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

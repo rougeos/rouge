@@ -3,7 +3,7 @@
 import { useCommandPlace, useRegistryVersion, type MenuItem } from "@rouge-kit/commands";
 import type { FC, ReactNode } from "react";
 import { commandEntries } from "./command-menu.ts";
-import { Menu, type MenuTriggerProps } from "./menu.tsx";
+import { Menu } from "./menu.tsx";
 
 //
 // Props.
@@ -15,7 +15,8 @@ export interface CommandMenuProps {
   readonly items: readonly MenuItem[];
   readonly align?: "start" | "center" | "end";
   readonly testID?: string;
-  readonly trigger: (props: MenuTriggerProps) => ReactNode;
+  /** The trigger: a pressable control, as Menu's. */
+  readonly trigger: ReactNode;
 }
 
 //

@@ -19,4 +19,8 @@ The owner: "The switch background fade animation is glitchy when it gets interru
 
 ## Result
 
-Cause: the instant pressed color replaced the fading track color with the pressed color of the state the fade was heading to. Fixed in the backend (a press over a fading fill is drawn as a shade over what is on screen). Eight interrupted-toggle checks on drawn frames; on `main`. Not verified: the Mac's GPU painter, dark mode on drawn frames.
+Cause: the instant pressed color replaced the fading track color with the pressed color of the state the fade was heading to.
+
+Fixed in the backend (a press over a fading fill is drawn as a shade over what is on screen). Eight interrupted-toggle checks on drawn frames; on `main`.
+
+Not verified: the Mac's GPU painter, dark mode on drawn frames.

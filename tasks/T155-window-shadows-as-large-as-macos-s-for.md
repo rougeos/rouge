@@ -10,21 +10,49 @@ updated: 2026-12-18T07:40Z
 
 ## Goal
 
-The owner, 2026-12-18, after seeing the dark shadows of T142: "The new dark mode shadows are better, but the ones on windows are too small. MacOS windows have much bigger shadows when selected. I'm sure you can find the actual values for the different states. No need to match macOS 100%, but the general feel should be similar."
+The owner, 2026-12-18, after seeing the dark shadows of T142: "The new dark mode shadows are better, but the ones on windows are too small. MacOS windows have much bigger shadows when selected.
+
+I'm sure you can find the actual values for the different states. No need to match macOS 100%, but the general feel should be similar."
 
 ## Done when
 
-- [ ] macOS's window shadow measured, not guessed: for the selected (key) and the unselected window, in the light and the dark appearance, its extent on each side, its downward offset and its darkness by distance from the edge, as numbers; ours today beside them
-- [ ] The window shadow tokens (selected and unselected) in dark give the same general feel as macOS's: about as large, about as dark, with the same clear difference between the selected window and the others; in numbers beside macOS's
-- [ ] The other elevations (menus, popovers, tooltips, cards) are not changed; the light window shadow is changed only if the owner says so (shown as a proposal if it is as far from macOS's as the dark one was)
-- [ ] A canvas entry shows a selected window over an unselected one, before and after, light and dark, on a plain ground and a wallpaper; the cost of the larger shadow per frame stated for the software and the GPU painter
+- [ ] macOS's window shadow measured, not guessed: for the selected (key) and the unselected window, in the light and the dark appearance, its extent on each side, its downward offset and its darkness by distance from the edge, as numbers;
+  - ours today beside them
+- [ ] The window shadow tokens (selected and unselected) in dark give the same general feel as macOS's: about as large, about as dark, with the same clear difference between the selected window and the others;
+  - in numbers beside macOS's
+- [ ] The other elevations (menus, popovers, tooltips, cards) are not changed;
+  - the light window shadow is changed only if the owner says so (shown as a proposal if it is as far from macOS's as the dark one was)
+- [ ] A canvas entry shows a selected window over an unselected one, before and after, light and dark, on a plain ground and a wallpaper;
+  - the cost of the larger shadow per frame stated for the software and the GPU painter
 - [ ] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer by the coordinator
 
 ## Log
 
 - 2026-12-18T06:45Z started
-- 2026-12-18T06:55Z macOS measured in the test VM (macOS 27.0.1, 1x; a titled AppKit window captured with its shadow as alpha, key and with a second window key; numbers only, the captures stay in the VM). Opacity at 2/4/8/16/24/32/48/64 pt below the window: light key .32 .31 .28 .22 .16 .10 .03 .01 (under 2% at 52 pt), light not key .16 .15 .11 .03 .01 0 (17 pt), dark key .56 .54 .49 .39 .27 .18 .05 .01 (55 pt), dark not key .34 .31 .22 .06 .01 0 (20 pt); sides about 60% of the bottom, top about 20%; a 1 px rim of .95-.98 (dark) and .2-.4 (light). One blurred layer fits each within 0.002 rms: dark key 0 18px 41px /0.73, not key 0 7px 17px /0.49; light key 0 18px 41px /0.42, not key 0 7px 17px /0.24. Ours before T155, same measure on the snapshot: dark key .56 .49 .42 .35 .30 .25 .15 .08 (88 pt), so a little fainter near the window and larger, not smaller, than macOS's; dark not key .36 .29 .25 .17 .11 .05 (41 pt), twice macOS's reach, so the step down from the selected window was weak. Light key reaches 83 pt (macOS 52), light not key .10 .08 .05 (macOS .16 .15 .11), as far off as the dark.
-- 2026-12-18T07:14Z Changed: the dark values of shadow-window (1 outline 90%, 0 18 41 at 73%) and shadow-window-inactive (1 outline 85%, 0 7 17 at 49%), one fitted layer each plus the outline, which macOS has too (its rim, 95-98% dark). Ours now, same measure: dark selected .58 .56 .51 .40 .28 .18 .05 .01 (56 pt; macOS 55), not selected .36 .32 .23 .07 .01 (21 pt; macOS 20). Light unchanged; the proposed light values (0 18 41 at 42%, 0 7 17 at 24%) are behind the switch in the new entry 'Window shadows: macOS's size, before and after', which measures as macOS within .01-.02. Cost, Materials desktop drag, before/after interleaved: CPU on the remote machine, dark encode median 48.4/50.6/50.0 against 48.5/48.9/50.3 ms at scale 1, 109.7/110.4/109.9 against 107.5/108.9/108.9 at scale 2; GPU in the macOS VM (Metal, 1x), interface thread per frame 3.3/4.1/4.1 against 3.0/4.1/4.2 ms, every frame at 60 Hz both ways. No cost measured. Found: tests/bench/window_drag.py presses the middle of the Files window's top, which is now the toolbar's view control, so it does not drag (0 frames); measured with a scratch copy that presses 330 pt in.
-- 2026-12-18T07:18Z Remote pictures suite on b08dba2c: the new window-shadow check passed (7 of 7) at scale 1; the suite stopped on checks.control-sizes ('Search, C small' text 0.01 pt off centre), which is not from this change: the same failure showed on kit/t151's tree without T155. Clipping: in the Desktop prototype and the Materials desktop the window shadow is cut only by the screen's own edge (the desktop area clips, as a screen does); the menu bar and dock are drawn over windows, as on macOS. macOS captures stay in the VM and under build/t155/apple (gitignored). Merged origin/main (one conflict in snapshots.sh, both lines kept) and pushed kit/t155 at 8c407381 for the workflow.
-- 2026-12-18T07:36Z Workflow run 50247003665 on 8c40738152 (kit/t155, origin/main merged): passed, every arm64 job and macOS; x86_64 still running when read. Pictures: the entry's own snapshots under build/t155/v3 (scale 1 and 2), the desktops' under build/t155/desk-after. Finished on my side for the coordinator to read; the light proposal waits for the owner.
-- 2026-12-18T07:40Z Landed on main as beba2af6 (signed) on run 50247003665, read by the coordinator (arm64 and macOS green; x86_64 still running then). Theme and TSX only: the owner's canvas reloaded it, healthy, 156 entries. The entry 'Window shadows: macOS's size, before and after' rendered on the Mac's GPU renderer and looked at in dark: after, the selected window's shadow is denser and tighter than before (it reaches 56 pt where it reached 88), and the window that is not selected has a clearly smaller one. To put to the owner as it is: by measurement macOS's shadow is not larger than ours was, it is darker close to the window, and the step between the two states is larger; and the light values, behind the entry's switch.
+- 2026-12-18T06:55Z macOS measured in the test VM (macOS 27.0.1, 1x; a titled AppKit window captured with its shadow as alpha, key and with a second window key; numbers only, the captures stay in the VM).
+  - Opacity at 2/4/8/16/24/32/48/64 pt below the window: light key .32 .31 .28 .22 .16 .10 .03 .01 (under 2% at 52 pt), light not key .16 .15 .11 .03 .01 0 (17 pt), dark key .56 .54 .49 .39 .27 .18 .05 .01 (55 pt), dark not key .34 .31 .22 .06 .01 0 (20 pt);
+  - sides about 60% of the bottom, top about 20%; a 1 px rim of .95-.98 (dark) and .2-.4 (light).
+  - One blurred layer fits each within 0.002 rms: dark key 0 18px 41px /0.73, not key 0 7px 17px /0.49; light key 0 18px 41px /0.42, not key 0 7px 17px /0.24.
+  - Ours before T155, same measure on the snapshot: dark key .56 .49 .42 .35 .30 .25 .15 .08 (88 pt), so a little fainter near the window and larger, not smaller, than macOS's;
+  - dark not key .36 .29 .25 .17 .11 .05 (41 pt), twice macOS's reach, so the step down from the selected window was weak.
+  - Light key reaches 83 pt (macOS 52), light not key .10 .08 .05 (macOS .16 .15 .11), as far off as the dark.
+- 2026-12-18T07:14Z Changed: the dark values of shadow-window (1 outline 90%, 0 18 41 at 73%) and shadow-window-inactive (1 outline 85%, 0 7 17 at 49%), one fitted layer each plus the outline, which macOS has too (its rim, 95-98% dark).
+  - Ours now, same measure: dark selected .58 .56 .51 .40 .28 .18 .05 .01 (56 pt; macOS 55), not selected .36 .32 .23 .07 .01 (21 pt; macOS 20).
+  - Light unchanged; the proposed light values (0 18 41 at 42%, 0 7 17 at 24%) are behind the switch in the new entry 'Window shadows: macOS's size, before and after', which measures as macOS within .01-.02.
+  - Cost, Materials desktop drag, before/after interleaved: CPU on the remote machine, dark encode median 48.4/50.6/50.0 against 48.5/48.9/50.3 ms at scale 1, 109.7/110.4/109.9 against 107.5/108.9/108.9 at scale 2;
+  - GPU in the macOS VM (Metal, 1x), interface thread per frame 3.3/4.1/4.1 against 3.0/4.1/4.2 ms, every frame at 60 Hz both ways.
+  - No cost measured. Found: tests/bench/window_drag.py presses the middle of the Files window's top, which is now the toolbar's view control, so it does not drag (0 frames);
+  - measured with a scratch copy that presses 330 pt in.
+- 2026-12-18T07:18Z Remote pictures suite on b08dba2c: the new window-shadow check passed (7 of 7) at scale 1;
+  - the suite stopped on checks.control-sizes ('Search, C small' text 0.01 pt off centre), which is not from this change: the same failure showed on kit/t151's tree without T155.
+  - Clipping: in the Desktop prototype and the Materials desktop the window shadow is cut only by the screen's own edge (the desktop area clips, as a screen does);
+  - the menu bar and dock are drawn over windows, as on macOS. macOS captures stay in the VM and under build/t155/apple (gitignored).
+  - Merged origin/main (one conflict in snapshots.sh, both lines kept) and pushed kit/t155 at 8c407381 for the workflow.
+- 2026-12-18T07:36Z Workflow run 50247003665 on 8c40738152 (kit/t155, origin/main merged): passed, every arm64 job and macOS; x86_64 still running when read.
+  - Pictures: the entry's own snapshots under build/t155/v3 (scale 1 and 2), the desktops' under build/t155/desk-after.
+  - Finished on my side for the coordinator to read; the light proposal waits for the owner.
+- 2026-12-18T07:40Z Landed on main as beba2af6 (signed) on run 50247003665, read by the coordinator (arm64 and macOS green; x86_64 still running then).
+  - Theme and TSX only: the owner's canvas reloaded it, healthy, 156 entries.
+  - The entry 'Window shadows: macOS's size, before and after' rendered on the Mac's GPU renderer and looked at in dark: after, the selected window's shadow is denser and tighter than before (it reaches 56 pt where it reached 88), and the window that is not selected has a clearly smaller one.
+  - To put to the owner as it is: by measurement macOS's shadow is not larger than ours was, it is darker close to the window, and the step between the two states is larger;
+  - and the light values, behind the entry's switch.

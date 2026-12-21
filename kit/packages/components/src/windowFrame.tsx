@@ -41,7 +41,7 @@ import { useContext, useState, type FC, type ReactNode } from "react";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import {
-  barMetrics, TOOLBAR_INSET, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
+  barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
@@ -290,6 +290,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       aria-label={title}
       testID={testID}
       inactive={isAppWindow ? undefined : !isActive}
+      windowRadius={isAppWindow ? WINDOW_RADIUS : undefined}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
       style={material}

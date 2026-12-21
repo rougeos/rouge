@@ -183,7 +183,13 @@ function flush(force = false) {
       ops.push(["cm", JSON.parse(text)]);
     }
   }
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
+    // Nothing to send: whether these commits were to land at once or move is moot, and must not
+    // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
+    // jump, T291).
+    pendingAnimate = undefined;
+    return;
+  }
   const seq = ++thread.seq;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
@@ -292,6 +298,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
   if (p.windowControls) w.window_controls = p.windowControls;
+  if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -501,7 +508,8 @@ function handle(m: any, traced = false) {
   }
   // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
   // that must not reach it (scrolling) to none.
-  if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
+  // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
+  if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
   if (m.t === "key") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;

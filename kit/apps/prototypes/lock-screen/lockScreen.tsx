@@ -5,11 +5,15 @@
 //   field under them, and the others small in a row at the bottom (Windows, GNOME, iPadOS).
 // - C: the clock and the last person's field at once, the others small under the field: one person
 //   first, for a machine one person uses most of the time.
+// - D (T232, a trial the owner asked for on T205): one person alone in the middle with the field, as
+//   C without the row; every indicator and control in one bar at the top right, the other people as
+//   small pictures at its start (otherPeople.tsx); nothing at the bottom.
 //
 // One field, mounted in every state and kept focused, so the keyboard alone does everything: typing
 // goes to the field (on B's clock it brings the field, the key typed in it); Left and Right, while
 // the field is empty, choose the person before or after; Return submits; Escape clears the field,
-// then goes back (to the clock in B, to the row with nobody chosen in A, to the first person in C).
+// then goes back (to the clock in B, to the row with nobody chosen in A, to the first person in C
+// and D).
 // Every person is also a button. A press on it, as any press outside a field, takes the keys from the
 // field (the framework's rule today); a press on the field gives them back (kit/design/lock-screen.md). The power
 // menu is at the bottom end in every state, so nobody is stuck. Nothing of a session behind the
@@ -24,11 +28,12 @@ import { Button, Column, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { LockClock } from "./lockClock.tsx";
-import { GoldBackground } from "./goldBackground.tsx";
+import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { LockControls } from "./lockControls.tsx";
+import { OtherPeople } from "./otherPeople.tsx";
 import { AVATAR, TILE_GAP, TILE_W, rowSize, rowWindow, slotX, type AvatarSize } from "./metrics.ts";
 import { ATTEMPTS, PASSWORD, type LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
@@ -37,7 +42,7 @@ import { strings } from "./strings.ts";
 // Types.
 //
 
-export type LockDesign = "a" | "b" | "c";
+export type LockDesign = "a" | "b" | "c" | "d";
 
 /** The lock screen leaving at sign-in (T232): it fades out over `length` seconds while, over the
  *  gold, the camera moves forward through the flakes (`travel`). `at` holds the move at that point
@@ -73,6 +78,8 @@ interface LockScreenProps {
   readonly speed: number;
   readonly density: BackgroundDensity;
   readonly isFrozen?: boolean;
+  /** With `isFrozen`, the moment the dust or the gold shows, in seconds of its own time. */
+  readonly frozenAt?: number;
   /** The screen's corner radius (0: square); the controls keep clear of it. */
   readonly cornerRadius: number;
   readonly isCapsLockOn?: boolean;
@@ -84,8 +91,9 @@ interface LockScreenProps {
   /** The dust's depth of field and brightness (dustBackground.tsx). */
   readonly focus?: number;
   readonly brightness?: number;
-  /** The gold's rays and shine (goldBackground.tsx). */
+  /** The gold's light, what it passes through, and the flakes' shine (goldBackground.tsx). */
   readonly rays?: number;
+  readonly light?: GoldLight;
   readonly shine?: number;
   /** Opens at rest: B's clock alone, A's row with nobody chosen. */
   readonly isInitiallyAtRest?: boolean;
@@ -147,7 +155,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, focus, brightness, rays, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -223,7 +231,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       setText("");
       return;
     }
-    if (design === "c") {
+    if (design === "c" || design === "d") {
       choose(0);
       return;
     }
@@ -251,10 +259,14 @@ export const LockScreen: FC<LockScreenProps> = props => {
     : (w - FIELD_W) / 2;
   const showsClock = !(design === "b" && !isAtRest);
   const showsPerson = !isRow && !(design === "b" && isAtRest);
-  const showsRow = isRow || (showsPerson && users.length > 1);
+  const isOneBar = design === "d";
+  const showsRow = isRow || (showsPerson && users.length > 1 && !isOneBar);
   const isFieldHidden = isAtRest || isUnlocked;
-  // The gold is drawn around the clock's time: its far part under it, its near part over it.
+  // The gold is drawn around the clock's time: its far part under it, its near part and the time
+  // itself, lit by the scene, over it.
   const isGold = background === "gold";
+  const timeID = `${testID}-time`;
+  const sceneColor = color ?? user.color;
   // Leaving: the move runs in the scene from the moment it is asked for, the fade on the
   // renderer's own curve; held, both stand at that point.
   const moves = !!leaving && !leaving.isReduced;
@@ -270,14 +282,14 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={leaving && leaving.at === undefined ? [leaving.length, 0] : undefined}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf={isGold ? "lock-time" : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
+      <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       {showsClock ? (
-        <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : design === "c" ? 0.1 : 0.1)), 0, null] }}>
-          <LockClock isLarge={design === "b"} />
+        <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : 0.1)), 0, null] }}>
+          <LockClock timeID={timeID} isLarge={design === "b"} />
         </Across>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf="lock-time" layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       ) : null}
       {design === "b" && isAtRest ? (
         <>
@@ -320,7 +332,9 @@ export const LockScreen: FC<LockScreenProps> = props => {
           />
         </Place>
       )}
-      <LockControls inset={inset} />
+      <LockControls inset={inset} isOneBar={isOneBar}>
+        {isOneBar && !isUnlocked ? <OtherPeople users={users} chosen={chosen} onChoose={choose} /> : null}
+      </LockControls>
     </Layout>
   );
 };

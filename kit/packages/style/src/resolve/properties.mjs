@@ -380,6 +380,7 @@ export const PROPS = {
   "--ui-spring": (v) => { const [d, b] = splitSpace(v).map(parseFloat); return r({ motion: { d, b } }); },
   "--ui-enter": (v) => r({ enter: v.trim() }),
   "--ui-exit": (v) => r({ exit: v.trim() }),
+  "--ui-child-exit": (v) => r({ child_exit: v.trim() }),
   "--ui-loop": (v) => {
     const [k, p = "3", tx = "0.5", ty = "0"] = splitSpace(v);
     return r({ loop: k === "slide" ? { k, p: parseFloat(p), to: [parseFloat(tx), parseFloat(ty)] } : { k, p: parseFloat(p) } });

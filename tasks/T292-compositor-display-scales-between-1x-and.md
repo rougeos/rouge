@@ -1,0 +1,75 @@
+---
+id: T292
+title: Compositor: display scales between 1x and 2x, exact and drawn-at-2-and-shrunk, with a switch
+status: in-progress
+owner: display scale agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T06:40Z
+---
+
+## Goal
+
+The owner, 2026-12-21 (T268): "we'll also do a test with a full 2x scale that we scale down. I haven't fully decided. Avoiding this kind of pixels is also why there are benefits to that approach."
+
+So the compositor offers both ways of reaching a scale between 1 and 2, with a switch to compare them on a real screen:
+
+- exact: an app that can draw at any scale draws at the exact scale and is shown one for one (D205's trial);
+- the macOS way: every app is told 2, and the screen's picture is shrunk.
+
+It also offers the scales of D208 (steps of 25 percent nudged so the screen divides into whole points), picks the default from the screen's density, and rounds positions consistently.
+
+Placed after fullscreen and window frames in the desktop's plan; it needs a real screen between 1x and 2x to judge.
+
+## Done when
+
+- [x] The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
+- [x] Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
+- [ ] The owner has compared both on a real screen
+
+## Log
+
+- 2026-12-21T04:12Z assigned: coordinator
+- 2026-12-21T05:23Z started
+- 2026-12-21T05:23Z assigned: display scale agent
+- 2026-12-21T05:50Z Stage 1 under way on kit/t292-scale (from main at 54089050).
+  - Found: --scale already existed, but no surface was ever told its scale: wl_compositor was offered at version 5 (no preferred_buffer_scale), the fractional scale was sent once, the headless damage tracker kept the start scale, and nothing could change the scale at run time.
+  - Written: src/scale.rs (the default from the panel's density, D208, scale 1 when the size is missing or absurd; set_scale at run time), --scale auto, --physical-size WxH, --internal, control requests scale and set_scale, wl_compositor v6, the upscale filter (nearest at whole scales, linear otherwise).
+  - Checks: a new step, scales, in test/headless-check.py, with new probe modes (whole, fractional, pattern, scale-told, redraw, layer-size) and the test painter's --line. All pass on the remote build machine for both renderers; next, the same checks against the compositor at 54089050.
+- 2026-12-21T05:58Z Stage 1 checks against the compositor at main's 54089050 (new probe and painter, old src), remote build machine: 36 of the step's checks fail there (both renderers).
+  - Fail at head: the scale and set_scale requests; the default from the density; a client told its preferred buffer scale (none was ever sent) and its buffer shown one for one; a client drawing at 1 enlarged as sharp 2x2 blocks (pixman blurred it; GLES already sharp); the frame's 1 pt line as 2 pixels (pixman blurred it; GLES passed); every live-change check.
+  - Already passed at head (kept as coverage): a fractional-scale client one for one at a start scale of 2, the pointer at 2, a layer configured in points at 2, the fresh starts.
+  - With the change: all pass, both renderers. Added after: what a client may send about scale (undivided buffer, buffer scale 0 or below, viewport 2e9, empty, negative), through changes to 0.25 and 8: the compositor stays up.
+  - Pushed as 1def0bfb; the desktop workflow run is 50739138876.
+- 2026-12-21T06:08Z The remote build machine cannot be reached since about 06:06 (twice); stage 2's checks wait for the stage-1 workflow run (50739138876, its headless check in progress) to end, then go to the workflow.
+- 2026-12-21T06:13Z Stage 1 green on the desktop workflow: run 50739138876 at 1def0bfb (build, unit tests, clippy, the whole headless check, both renderers).
+  - Stage 2 pushed as f3cd496f (the two ways, the switch, nudging, checks scale_ways and scale_cost); its run is 50741184335.
+- 2026-12-21T06:14Z Stage 1 reported green by the agent (1def0bfb, desktop run 50739138876): a scale per output chosen from the panel's density (whole steps for now: a 13 inch 2560x1600 panel gets 2), --scale and --physical-size, and scale and set_scale on the control socket; a live change re-lays out with pictures equal to a fresh start's.
+  - Found and fixed: no surface was ever told its scale (wl_compositor was offered at version 5); the headless damage tracker kept the start scale.
+  - 36 of the new step's checks fail on main's compositor and pass with the change.
+  - Ruled: the default stays on whole steps until the owner has compared the two ways on a real panel; stages 1 and 2 land together after one outside reading by both harnesses, shared with the compositor agent's branch.
+- 2026-12-21T06:18Z For the outside reading (coordinator's ruling, 06:14): what a client can reach in T292, and the bound on each.
+  - wl_compositor is offered at version 6 (was 5). It adds two events and no request: preferred_buffer_scale and preferred_buffer_transform, sent by Smithay's send_surface_state only when the value changes, at most once a surface a change.
+  - Every surface is told its scale at its creation and at each commit (scale.rs tell_scale): a lookup and a compare under the surface's state lock; nothing allocated, nothing sent unless it changed.
+  - wp_fractional_scale_v1: unchanged global; one object a surface (Smithay posts fractional_scale_exists on a second); its preferred_scale is now sent again when the output's scale or way changes.
+  - wp_viewporter: unchanged; Smithay posts an error for zero or negative sizes (checked). A destination of 2,000,000,000 points is shown and the compositor stays up, through changes to 0.25 and 8 (checked); every sum with a window's geometry goes through shape.rs's sane_rect (65536).
+  - A buffer whose size its buffer scale does not divide (151x101 at 2): accepted, drawn, no error (checked). A buffer scale of 0 or below: Smithay's protocol error (checked).
+  - Enlarging: at whole scales the nearest filter, at others linear; no client input chooses it.
+  - The live re-layout runs only on the control socket's set_scale. Its cost is one pass over windows, layers and surfaces; each toplevel's configure goes through mode.rs's configure, so a client that never acknowledges holds at most 64 outstanding and one owed.
+  - The shrink way's picture depends only on the screen's size and the scale, never on a client. It applies only above 1, and only up to 16384 pixels a side and 64 million pixels (256 MB); past that the scene is composed the exact way and set_scale refuses the way (unit test shrink_bounded). At scale 8 on a 4K output the scale is whole, so there is no picture; at 7.5 it is 4096x2304 (38 MB). The largest on 4K is just above 1: 7618x4286 (131 MB). An 8K screen just above 1 would need 15234x8570: refused.
+  - What a client can make the shrink way do: any commit that draws a frame redraws the whole picture at 2 (it keeps no damage of its own yet), paced by the refresh. That is more work a frame than the exact way's damage-limited frames, bounded by the frame rate.
+  - An output with no mode or size: the default scale is 1; the shrink way finds no output size and composes the exact way.
+  - Control requests: scale and set_scale answer whenever --control is on, without ROUGE_COMPOSITOR_TEST_INPUT. Who may connect: the socket is made in XDG_RUNTIME_DIR (the user's own folder, 0700) with mode 0600 from the start (umask 0177 while it is bound), so only processes of the same user (and root) can open it. There is no further check of the peer's credentials. The socket is off unless --control is given (the session's unit gives it on development images only).
+- 2026-12-21T06:19Z Correction to the last entry's final sentence: the test image's session (os/files/test-session/leader) starts the compositor with --control always, so on that image any process of the user can call set_scale. The product image does not carry the compositor yet (base.yml refuses it, T240).
+  - That leader passes --scale only from a choice file; with none, the compositor now takes the default from the screen's density (was 1), so the Apple Silicon laptop's first session starts at 2.
+- 2026-12-21T06:33Z Stage 2 on the remote build machine at 15e9703f: scale_ways passes with both renderers (a fix on the way: the shrink way's picture was drawn from its top-left quarter until its source was given whole).
+  - The same checks against the stage-1 compositor (1def0bfb, new probe): 48 fail. Already passing there, kept as coverage: two fractional windows side by side at 1.5 meet with no gap or blend, and the frame's line at 1.5 (stage 1 already composed --scale 1.5 the exact way).
+  - Measured (scale_cost; one whole frame, two windows, one framed; build machine, no GPU):
+  - GLES on llvmpipe: 2560x1600 at 1.6, exact 5.4 ms against shrink 12.4 ms; 3840x2160 at 1.5, exact 7.1 ms against shrink 20.6 ms.
+  - pixman: 2560x1600, exact 4.6 ms against shrink 34.0 ms; 4K, exact 4.5 ms against shrink 68.2 ms.
+  - Memory: the composed picture is 3200x2000 (26 MB) and 5120x2880 (59 MB), besides the screen's buffers; clients' buffers are drawn at 2 (1.56x and 1.78x the pixels).
+  - Not measured: a real GPU's time, and power. The workflow run of 15e9703f is 50742896786.
+- 2026-12-21T06:40Z checked: The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
+- 2026-12-21T06:40Z checked: Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
+- 2026-12-21T06:40Z Stage 2 green on the desktop workflow: run 50742896786 at 15e9703f (build, unit tests, clippy, the whole headless check with scales, scale_ways and scale_cost, both renderers). Done-when items 1 and 2 checked; item 3 is the owner's.
+  - The hosted runner's measurements (4 cores, no GPU): GLES on llvmpipe, 2560x1600 at 1.6 exact 14.0 ms against shrink 49.6 ms, 4K at 1.5 exact 22.1 ms against shrink 96.2 ms; pixman 7.9 against 73.9 ms, and 7.3 against 159.5 ms.

@@ -7,6 +7,9 @@ through Tiwi: "It was part of the design to have tiwi in both TSX [and] rust."
 
 This file is the rule. A reviewer sends back a component that does not follow it. Where a rule here
 and a file disagree, the file is wrong, unless the difference is a measured exception (see Style).
+Where an app's logic lives, apart from its components (controller hooks, and fakes of them on the
+canvas), is in [app-structure.md](app-structure.md); the rules of both, one line each for a
+reviewer to answer, are in [review-checklist.md](review-checklist.md).
 
 ## The structure
 
@@ -85,7 +88,8 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   strings (`codeView.tsx`, ten of them), because a page of code is a thousand runs or more. With
   a styled component per run, the first visit of a code page took 131 ms against a budget of 6
   frames, and 40 ms with plain elements (T148); with a paragraph per line, the smallest example
-  is 304 elements instead of 1258, and its switch 29 ms instead of 38 (T190).
+  is 304 elements instead of 1258, and its switch 29 ms instead of 38 (T190). The owner accepted
+  it on 2026-12-21, answering T161: "Ok sure."
 - **One utility per line** in the template, related ones grouped by a blank line. Variants come
   last, in a `${{ … }}` block.
 - **Variants are `$` props.** A group (`size: { small: …, large: … }`) is set with `$size="small"`;
@@ -120,14 +124,35 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - **Order from general to specific** by what the value is about, with every handler after every
   value. At a call site, `key` first, then the props in the order of the interface.
 - `undefined`, not `null`, for an absent value.
+- **A starting value that the component then keeps** (an uncontrolled prop) is named
+  `default…` (`defaultValue`, `defaultSelected`), and a starting boolean `isInitially…`
+  (`isInitiallyOpen`, `isInitiallyChecked`). The names were written in the conversion (T161) and
+  the owner accepted them on 2026-12-21: "Yes."
 - **No spreading.** `{...props}` and `{...rest}` are not written: a spread is an untyped hole in
-  a component's interface. A helper that returns a set of host props for a behaviour (the
-  pressable's role, name and activation) is one existing case; it is open for the owner (see the
-  end) until the owner has said whether it stays. The other is a menu's trigger: the
-  menu hands its button its props as one object (`trigger={(t) => <Button {...t}>…}`), so a
-  caller has no other way to write it; the check accepts that one spread, once, onto one element
-  inside the function given as `trigger` or `title`, and nothing wider, while the menu's trigger
-  interface is as it is.
+  a component's interface. One exception, inside the library only: a pressable control's own
+  element takes what `usePressable` returned, `<ButtonFrame … {...host}>` (D212). Decided by the
+  owner on 2026-12-21, answering T161: "Could we build a standard "pressable context" that menus
+  use (but that could be used for other things) and we replace pressable with a usePressable.
+  This way we only keep the B spread, and all the core components by default support a parent
+  wanting to inject things." The structure check accepts that spread in `packages/` and nothing
+  else.
+- **What a parent gives a pressable control** goes through `PressableContext` (`usePressable.ts`),
+  never through props the caller spreads. A menu takes its trigger as an element,
+  `<Menu label="Edit" entries={EDIT} onAction={setChosen} trigger={<Button>Edit</Button>} />`,
+  and a menu bar its titles as `title={(m) => <Button>{m.title}</Button>}`: the button takes the
+  press that opens the menu, its open state, the popup's kind and its key by itself. The first
+  pressable control below the context takes it and provides nothing to its own children, so a
+  trigger is one control (a group of options gives none of its options anything). The merge:
+  the control's own press runs, then the parent's (the same for a held pointer); disabled by
+  either, neither runs; open by either; the popup's kind and the key are the parent's; the name,
+  the role, pressed, default and cancel are the control's own.
+- **An element of an app's own** that must press (a menu bar title in its own look, a tile)
+  starts from the library's `Pressable`, as an arranging element starts from `Row`:
+  `const DockTile = tiwi(Pressable)`…``, then `<DockTile label="Files" onPress={open} />`. It
+  takes what a parent gives as every control does, so app code neither spreads nor lists the
+  hook's props. `usePressable` itself is for an element that cannot be a `Pressable`, one that is
+  not a view (Link, a run of text), which passes what it needs by name. A `Pressable` that also
+  arranges its children writes `Row`'s or `Column`'s classes first (`flex flex-row min-w-0`).
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
 
@@ -165,16 +190,6 @@ examples show it as proposed. When it is built, it is built to this structure.
 
 ## Open, for the owner
 
-- **The uncontrolled props' names.** A starting value that the component then keeps is
-  `default…` (`defaultValue`, `defaultSelected`), and a starting boolean is `isInitially…`
-  (`isInitiallyOpen`, `isInitiallyChecked`). The names are ours, written in the conversion
-  (T161), and wait for the owner's word.
-- **Two spreads** (see Props): the pressable helper's (`{...pressable(…)}`) and a menu's trigger
-  props (`trigger={(t) => <Button {...t}>…}`). The proposal for the second (T161's log): the menu
-  gives its trigger through a context and a `useMenuTrigger()` hook that the button reads, so
-  nothing is spread; the exception goes when the interface changes.
-- **The code view's measured exception** (see Style): ten plain `<text>` elements with whole
-  class strings in `codeView.tsx`, kept for its first-visit and switch times.
 - **The accessible name** is `label`; the web's spelling would be `ariaLabel`. Ours is kept
   because nothing in our interface is the web's.
 - **`Text`** keeps variants for size, tone and weight (`<Text $tone="secondary">`), where the

@@ -10,7 +10,13 @@ updated: 2026-12-18T22:41Z
 
 ## Goal
 
-Three services of ours now decide who is on the other end of a socket, each with its own code: the account service, the who service (T113) and the file index (T144). Outside reviews on 2026-12-18 found different mistakes in two of the three copies (a fallback to the process number when the kernel's process handle is not available; a suffix match where an exact app id was meant; a check made after work was already done for the caller). One shared crate, used by all three: peer credentials with a pidfd from the socket and no fallback, the cgroup rule of spec 32 section 1.1, the classes of caller (system, this user's desktop, a listed system app, everything else refused), one refusal message, and its tests. Part of the weekly review of the OS part's organization.
+Three services of ours now decide who is on the other end of a socket, each with its own code: the account service, the who service (T113) and the file index (T144).
+
+Outside reviews on 2026-12-18 found different mistakes in two of the three copies (a fallback to the process number when the kernel's process handle is not available; a suffix match where an exact app id was meant; a check made after work was already done for the caller).
+
+One shared crate, used by all three: peer credentials with a pidfd from the socket and no fallback, the cgroup rule of spec 32 section 1.1, the classes of caller (system, this user's desktop, a listed system app, everything else refused), one refusal message, and its tests.
+
+Part of the weekly review of the OS part's organization.
 
 ## Done when
 

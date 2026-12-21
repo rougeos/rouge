@@ -126,6 +126,24 @@ fn place(e: El, a: &Insets) -> El {
     e
 }
 
+/// Where a roll's leaving element fades, as a presence window (1 whole, 0 gone): whole until it
+/// has travelled 30% of its height, then fading out over the rest of its way. The renderer's own
+/// roll starts fading it at once and has it gone by 70% of its way, and hides the entering one
+/// until 45% of its way in; on a spring that covers most of the way early, the leaving digit was
+/// gone about 80 ms into a 250 ms roll and read as not moving at all (the owner,
+/// 2026-12-21: "it should also animate the exiting number"). The two never overlap whatever the
+/// windows: each is offset by its own height, so they are a line apart.
+const ROLL_OUT_WINDOW: (f32, f32) = (0.0, 0.7);
+/// Where the entering element shows: from 30% of its way in, whole at its place.
+const ROLL_IN_WINDOW: (f32, f32) = (0.3, 1.0);
+
+fn roll(edge: rune::Edge) -> rune::Transition {
+    let mut t = rune::Transition::roll(edge);
+    t.removal.opacity_window = ROLL_OUT_WINDOW;
+    t.insertion.opacity_window = ROLL_IN_WINDOW;
+    t
+}
+
 pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
@@ -136,6 +154,9 @@ pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
         Transition::SlideRight => rune::Transition::offset(-24.0, 0.0),
         Transition::Push => rune::Transition::push(rune::Edge::Trailing),
         Transition::Blur => rune::Transition::blur(8.0),
+        // In from the bottom edge, out through the top; and the reverse.
+        Transition::RollUp => roll(rune::Edge::Bottom),
+        Transition::RollDown => roll(rune::Edge::Top),
         Transition::Unknown => return None,
     })
 }

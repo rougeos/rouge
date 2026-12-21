@@ -81,6 +81,17 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+- **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
+  `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
+  from one side by its own height and leaves through the other by its own height, a line apart,
+  so the two never overlap. The leaving one stays whole for the first 30% of its way and fades
+  out over the rest; the entering one shows from 30% of its way in.
+  An element leaves with the `exit` it had when it was last drawn, before anyone knew why it
+  would go; a parent with `child_exit` (`exit-children-roll-up`, `exit-children-roll-down`) says
+  instead how the children a batch removes from it leave, on the parent's own curve (or the exit
+  curve), so a counter's old digit leaves the way the change that removes it goes, also when it
+  came in on a roll and has no exit of its own. Children still present and children
+  already leaving keep their own. A backend that cannot draw a roll fades instead.
 - **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
   ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
   (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
@@ -203,6 +214,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `image` | An `image` element's picture: `{"source": {"path": P} or {"bytes": N}, "fit"?, "align"?}`. `fit` is `contain` (the default), `cover`, `fill` or `none`; `align` is `center` (the default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft` or `bottomRight`. Bytes are handed over beside the batches by the native module's `putBytes(N, data)` and released by `dropBytes(N)`. Events: `load` (`width`, `height`: the picture's own size), when `ev` has 32768, and `loadfailed` (`kind`: `notFound`, `unreadable`, `unsupported`, `corrupt` or `tooLarge`; `detail`: text for a log), when `ev` has 65536. An `image` without the prop, without a size of its own in its style, or with an empty label is a warning (`kit_core::image`). |
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
+| `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
@@ -217,8 +229,8 @@ is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({
 not from the app's tree, because the window exists before the app's script has run, and some
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
-window's own controls go (`window_controls`); the components do all three in a frame that is the
-app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFrame.tsx`).
+window's own controls go (`window_controls`), and says how round the window's corners are
+(`window_radius`); the components do all four in a frame that is the app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFrame.tsx`).
 
 - **macOS:** the content fills the window under a transparent title bar with no title. The
   window's three buttons are the system's, at the system's size and spacing (on macOS 27 each a
@@ -228,11 +240,24 @@ app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFr
   nodes move the window; a double press there does what System Settings says. In full screen the system takes
   the buttons away with the title bar: the `window_controls` node leaves the layout, so the bar
   starts where it would with none.
-- **Linux, and elsewhere for now:** nothing changes. The window keeps its frame, nothing moves it
-  from the content, and the `window_controls` node takes no room. On our OS the compositor draws
-  the frame of every window that accepts it (D93); a window that asks for no title bar will be one
-  whose bar the app draws, with the compositor's controls placed as asked and its draggable
-  region from `moves_window` (Q211), when that is built.
+- **Linux, on our compositor** (one that offers its window shape protocol,
+  `desktop/compositor/protocols/rouge-window-shape-v1.xml`): the window opens with no frame of the
+  compositor's, and the backend tells the compositor the window's shape, which the compositor
+  keeps also when the app does not answer. Its corners are `window_radius` round, with the
+  compositor's shadow; the compositor's own three buttons go where `window_controls` asks (their
+  start edge and center line; their size is the compositor's, and the `window_controls` node is as
+  wide as the design's lights, 52 points); and a press in the `moves_window` nodes, less the nodes
+  inside them that take presses (buttons, fields, anything that listens for a press, a drag or
+  a track), less the `window_controls` node and an overlay drawn over them, is the compositor's:
+  it moves the window at once, with no round trip to the app, and a double press zooms. The
+  backend declares again what changed after each frame (a resize, a change of layout), and the
+  compositor's next commit of the window carries it. A maximized or fullscreen window keeps its
+  declaration; the compositor decides what applies (no radius when maximized, nothing in full
+  screen). Before the window opens, the backend asks the compositor in a connection of its own
+  whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
+  is taken as one without it, and the app says so in one line.
+- **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
+  nothing moves it from the content, and the `window_controls` node takes no room.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
@@ -283,7 +308,15 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
   maps a value through a linear interpolation onto a property, every frame. `rotate` is in
   degrees; `x`, `y` and `blur` in points. `w` and `h` are the node's width and height in
   points, laid out again in the frame and not smoothed (a slider's fill beside its followed
-  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`.
+  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`. A binding made
+  after its value was set starts at that value: the node is drawn there from its first frame,
+  not at its place and moved on the next change.
+- A `scene` with a `shape` (the id of another node) may move that node: the `liquid` scene
+  publishes, as the value named by its `shape`, the offset of its pill (that node) from where it
+  is laid out, in points, from the frame the scene node is first built and every frame while it
+  moves; the node follows it with a `y` binding to that name ([scenes.md](scenes.md), `liquid`).
+  Where scenes are not drawn nothing is published, and the node stays where it is laid out.
+- `["sv", name, value]` sets a value from the client (above, "Operations").
 
 No event reaches the client and no rebuild runs while these move.
 

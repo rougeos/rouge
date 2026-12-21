@@ -125,7 +125,7 @@ jobs:
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
-        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY, NODE_KEY and KIT_KEY: os/tools/ci-keys, which
+        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY, NODE_KEY, KIT_KEY and KIT_TOOLS_KEY: os/tools/ci-keys, which
         # leaves out of project.conf what changes none of those artifacts
         # (the declaration of our local plugins, and the option `variant`;
         # T228, T243).
@@ -169,6 +169,17 @@ jobs:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
         restore-keys: own-${{ matrix.arch }}-kit-
+    # The framework's build tools (task T257: the parser's binding from Rust,
+    # esbuild from Go, the npm packages as text), build-only: an entry of
+    # their own, keyed on their elements, as the module's.
+    - name: Restore the framework's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: kitbuild-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kitbuild-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -178,8 +189,7 @@ jobs:
         key: ${{ env.OWN_KEY }}
         restore-keys: own-${{ matrix.arch }}-${{ env.KERNEL }}-
     # freedesktop-sdk artifacts its public cache lists but can no longer
-    # serve, built by an earlier run (spec 08 section 4.3). Exact key only:
-    # the entry holds what that run had to build.
+    # serve, built by an earlier run (spec 08 section 4.3).
     - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: fdsdk-cache
@@ -194,7 +204,16 @@ jobs:
         # key, and never a newer one (seen 2026-12-18: every run built the
         # same 71 elements again).
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}-run-
+        # Else the newest entry of the architecture, whatever its hash, as
+        # for the entry below: a stale artifact is harmless (BuildStream's
+        # keys), and the hash moves with any line added to project.conf or
+        # to the plugins, which moves none of freedesktop-sdk's own keys. A
+        # branch that added two source aliases compiled 174 freedesktop-sdk
+        # elements again, 112 minutes, while main's entry held them all
+        # (base run 50711493999, 2026-12-21, task T259).
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-${{ matrix.arch }}-
     # Every freedesktop-sdk artifact this build used, which it would
     # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
     # about 3 minutes, on 2026-12-17; task T084). Saved when nothing for
@@ -225,6 +244,7 @@ jobs:
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache-kit
+        sudo -E os/tools/own-cache import own-cache-kitbuild
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -234,6 +254,7 @@ jobs:
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     # The product images' absence list (os/files/product-absent, task T257):
     # before anything builds, so a mistake costs seconds. BuildStream lists
@@ -296,6 +317,29 @@ jobs:
       with:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
+    # The framework's build tools next (the launcher's build dependencies),
+    # timed one by one for their cold cost, with the same guards on their
+    # entry.
+    - name: Build the framework's build tools
+      id: kitbuild-build
+      run: |
+        for e in oxc-parser esbuild npm-packages; do
+          t0=$(date +%s)
+          sudo -E os/tools/bst-fetch-retry $BST build kit/tools/$e.bst
+          echo "kitbuild_${e//-/_}_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        done
+    - name: Export the framework's build tools for GitHub's cache
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-kitbuild ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kitbuild) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-kitbuild 2>/dev/null || true
+        echo "kitbuild_entry_bytes=$(du -sb own-cache-kitbuild 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kitbuild
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kitbuild/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
     - name: Cache coverage
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
@@ -467,12 +511,14 @@ jobs:
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
         if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
         if [ "${{ steps.save-kit.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_KEY" kit_cache | tee -a $f; fi
+        if [ "${{ steps.save-kitbuild.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_TOOLS_KEY" kitbuild_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "own-$a-node-" 2
         os/tools/gh-cache prune "own-$a-kit-" 2
+        os/tools/gh-cache prune "own-$a-kitbuild-" 2
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
@@ -507,8 +553,34 @@ jobs:
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
+        # Each service's elements (os/elements/services/NAME/ and the folders
+        # below it) against what the service rouge-NAME may install, and
+        # against the element the registry names for it
+        # (os/tools/service-check; T213). An element directly in
+        # os/elements/services/, and a linked one, belong to no service: they
+        # fail here rather than go unchecked.
+        stray=$(find os/elements/services -mindepth 1 \( -type l -o ! -type d ! -path 'os/elements/services/*/*' \) -print)
+        if [ -n "$stray" ]; then
+          echo "not in a service's folder, or a link (T213): $stray" >&2; exit 1
+        fi
+        for d in os/elements/services/*/; do
+          name=$(basename "$d")
+          found=$(cd os/elements && find "services/$name" -name '*.bst' -type f | sort)
+          want=$(awk -v n="rouge-$name" '{sub(/#.*/, "")} $1 == n {print $3}' os/files/services/users)
+          if [ -z "$want" ] || ! grep -qxF "$want" <<<"$found"; then
+            echo "service rouge-$name: the registry names '${want:-nothing}', not one of: $found" >&2; exit 1
+          fi
+          for el in $found; do
+            sudo rm -rf os/.svc-check
+            sudo -E $BST artifact checkout --deps none --directory /src/.svc-check "$el"
+            # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+            os/tools/service-check paths "rouge-$name" os/.svc-check "$el" | tee -a out/archives-svc.txt
+            sudo rm -rf os/.svc-check
+          done
+        done
         for p in "${pids[@]}"; do wait "$p"; done
         cat out/archive-*.txt | tee out/archives-$a.txt
+        cat out/archives-svc.txt >> out/archives-$a.txt 2>/dev/null; rm -f out/archives-svc.txt
         rm out/archive-*.txt
         echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-$a.tar.zst)" | tee -a out/archives-$a.txt
     - name: Record time and disk
@@ -618,7 +690,7 @@ jobs:
         echo "BST=os/tools/bst --option arch aarch64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
         os/tools/ci-keys aarch64 "${VARIANT}" >> "$GITHUB_ENV"
         CLEANUP=background os/tools/ci-prepare
-        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     # The generic kernel (the generic TEST image's owners map is the
@@ -651,6 +723,13 @@ jobs:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
         restore-keys: own-aarch64-kit-
+    - name: Restore the framework's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-aarch64-kitbuild-
     - name: Restore the variant's kernel from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: vkernel-cache
@@ -672,7 +751,10 @@ jobs:
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}-run-
+        # With the image job's fallback, and for its reason.
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-aarch64-
     - name: Restore freedesktop-sdk's artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -685,7 +767,7 @@ jobs:
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
-        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
         echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
     - name: Build
       id: build
@@ -829,6 +911,12 @@ jobs:
       actions: read
     steps: &lint-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The services checker against its planted faults (T213), as a user
+    # (an unreadable folder) and as root (a device node, a file capability).
+    - name: Self-test of the services checker
+      run: |
+        python3 -I os/tools/service-check-test
+        sudo python3 -I os/tools/service-check-test
     # The absence list's own check (os/tools/product-absent, task T257): it
     # must pass a clean image and fail on a listed element carried, on a
     # failed listing and on a listed name that is not an element.
@@ -841,13 +929,16 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # rouge-install's decisions on each case, with no disk (task T214).
+    - name: Unit tests of rouge-install
+      run: python3 os/tests/rouge-install-unit.py
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         # As in the image job: rouge-nvidia on x86_64 with our kernel.
         if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"; fi
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
-        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -918,6 +1009,13 @@ jobs:
           fi
           echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
+        # The install command (task T214, os/docs/install.md): it erases a
+        # disk by design, so it is in the TEST/dev image only. Its absence
+        # from the product images is os/files/product-absent's (by element,
+        # checked before the build); here, that the TEST image has it.
+        out=$(sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/bin/rouge-install && echo PRESENT || echo ABSENT')
+        [ "$out" = PRESENT ] || { echo "the TEST image has no executable rouge-install ($out)" >&2; exit 1; }
+        echo "install_command_in_rouge-test=yes" | tee -a out/image-${{ matrix.arch }}.txt
         # Credentials from outside the signed image (task T218): the kernel
         # arguments bootc puts on the command line, read from each image's
         # kargs.d by os/tools/kargs.py the way bootc 1.17.6 joins them (TOML,
@@ -1041,6 +1139,17 @@ jobs:
           fi
           echo "rouge_compositor_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
+        # Services (task T213, os/docs/service.md): the skeleton is in the
+        # TEST/dev image only; every image's service users have their fixed
+        # numbers (os/files/services/users) and nothing else takes the range.
+        # The checker reads the registry and the elements from /os (its own
+        # folder's repository), mounted read-only.
+        for v in $products rouge-test; do
+          # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -I /os/tools/service-check users / | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
         # logind is the only owner of seats and devices, and gamemode's daemon
         # is not shipped (T140): neither seatd (program, unit, preset, socket
         # library) nor gamemoded (program, units, settings, polkit helpers) in
@@ -1219,7 +1328,7 @@ jobs:
         NEEDS: ${{ toJSON(needs) }}
       run: |
         set -o pipefail
-        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
         os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
   accounts:

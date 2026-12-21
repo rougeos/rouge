@@ -179,7 +179,7 @@ The variants grid has two forms:
 
 Rows and columns are objects whose keys become the labels.
 
-Style entries with `className`, as in an app. The classes are compiled at build time (`packages/style`).
+Style entries as in an app, with Tiwi components (`kit/docs/component-style.md`); the classes are compiled at build time (`packages/style`).
 
 ### Fake data
 
@@ -192,6 +192,7 @@ Style entries with `className`, as in an app. The classes are compiled at build 
 | `fakeRequest(value, opts)` | The same as a promise |
 | `useTicker(ms)` | A counter that goes up every `ms`, to drive live updates (frozen at 0 in snapshots) |
 | `isSnapshot()` | Whether the entry is being rendered by `kit-canvas snapshot` |
+| `<Fakes fakes={[fake(useX, …)]}>`, `realOf(useX)` (from `@rouge-kit/react`) | An app's controller hooks replaced by fakes for what it wraps, every component kept as it is: a whole screen in a state its data cannot reach (an operation in flight, a failure, an extreme). How controllers are written and faked: [docs/app-structure.md](../../docs/app-structure.md) |
 
 In snapshots, fake requests with a finite delay settle at once, so they show their "done" or "error" state.
 
@@ -232,6 +233,7 @@ Tests:
 - `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
+- `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
 
 ## On the Mac, natively (pure renderer mode)
@@ -294,14 +296,16 @@ KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. The script reports each gesture:
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. Other scrolling elements are recorded by their testIDs in `KIT_SCROLL_RECORD_KEYS` (comma-separated testIDs; the default, `scroll-long,scroll-short,canvas-list`, is the two lists and the sidebar's list; adding `canvas-stage` records the stage as well).
+
+The script reports each gesture:
 
 - the delay from the event to the window and to the drawn frame;
 - the finger's travel and its speed at lift;
 - the glide after lift, as drawn and as the system's momentum would have made it;
 - the stretch past an end.
 
-With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings.
+With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings; `kit/tests/bench/scroll_lift_fixture.py` makes a fixture of the lifts in such recordings, with whether macOS sent momentum after each (kit/docs/scrolling.md, "When a lift glides").
 
 ## Fonts
 

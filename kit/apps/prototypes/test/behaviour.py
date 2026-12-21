@@ -2506,12 +2506,80 @@ def lock():
         a.stop()
 
 
+def lock_bar_checks(a):
+    """The lock screen's layout D (lock-screen/lockScreen.tsx, T232, a trial for T205) with eight
+    people: the chosen person alone in the middle, no row of people; one bar at the top right named
+    "System" that holds the other people, the network, the battery and the menus, and nothing at
+    the bottom; the other people are buttons named by the person, the chosen one not among them,
+    four shown and a menu named for the other three; Left and Right in the field go through
+    everyone, a press on a picture makes that person the one in the middle, and Escape goes back to
+    the first person."""
+    def named():
+        return node(a, "lock-secret-group").get("label")
+
+    def wait_label(want, tries=16):
+        for _ in range(tries):
+            if named() == want:
+                return True
+            time.sleep(0.15)
+        return False
+
+    def others():
+        g = node(a, "lock-others")
+        return [(x.get("id"), x.get("role"), x.get("label")) for x in walk(g)[1:] if x.get("role") == "button"] if g else None
+
+    for _ in range(14):
+        if "lock-field" in focused(a):
+            break
+        time.sleep(0.15)
+    check("lock-bar.field-named", wait_label("Password for Ada Brennan"), named())
+    bar = node(a, "lock-controls")
+    inside = [x.get("id") for x in walk(bar)] if bar else []
+    check("lock-bar.one-bar", bool(bar) and bar.get("role") == "toolbar" and bar.get("label") == "System"
+          and "lock-others" in inside and "lock-power" in inside and "lock-layout" in inside and "lock-accessibility" in inside
+          and not node(a, "lock-status") and not node(a, "lock-users"),
+          [bar and bar.get("role"), bar and bar.get("label"), inside, bool(node(a, "lock-status")), bool(node(a, "lock-users"))])
+    b = bounds(a, "lock-controls") or [0, 0, 0, 0]
+    check("lock-bar.top-right", b[1] < 60 and b[0] + b[2] > 1380, b)
+    g = node(a, "lock-others")
+    check("lock-bar.others-group", bool(g) and g.get("role") == "group" and g.get("label") == "Other People", [g and g.get("role"), g and g.get("label")])
+    want = [("lock-other-tomas", "button", "Tomás Ruiz"), ("lock-other-mei", "button", "Mei Tanaka, signed in"),
+            ("lock-other-olu", "button", "Olu Adeyemi"), ("lock-other-ines", "button", "Inès Laurent"),
+            ("lock-others-more", "button", "3 more people")]
+    check("lock-bar.others-named", others() == want, others())
+    # Right chooses the next person: Tomás is in the middle, Ada among the others.
+    click(a, "lock-field")
+    key("Right")
+    check("lock-bar.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
+          and bool(node(a, "lock-other-ada")) and not node(a, "lock-other-tomas"), [named(), focused(a), others()])
+    # A press on a picture makes that person the one in the middle.
+    click(a, "lock-other-mei")
+    check("lock-bar.press-chooses", wait_label("Password for Mei Tanaka") and not node(a, "lock-other-mei"), [named(), others()])
+    # Escape with the field empty goes back to the first person.
+    click(a, "lock-field")
+    key("Escape")
+    check("lock-bar.escape-first", wait_label("Password for Ada Brennan"), named())
+
+
+def lock_bar():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        lock_bar_checks(a)
+    finally:
+        a.stop()
+
+
 def liquid_checks(a):
     """The overlay that comes out of the black bar (desktop/liquidOverlay.tsx, T226): a change
     brings a status (a polite live region) named with the value, while the focus stays on the
     button that made it; nothing in it can take the focus; the pill rests centered, 8 pt under the
-    28 pt bar, 232 by 44; a second change updates it in place; it is gone after its time (1 s after
-    the last change in the test app, then 0.5 s going back)."""
+    28 pt bar, 232 by 44, its content inside it and moving with it; without a GPU it is the pill
+    alone, nothing else drawn; a second change updates it in place; it is gone after its time (1 s
+    after the last change in the test app, then 0.32 s going back)."""
     check("liquid.absent-before", not node(a, "liquid-pill"), node(a, "liquid-pill"))
     a.inspect.act("liquid-raise", "focus")
     time.sleep(0.2)
@@ -2525,8 +2593,50 @@ def liquid_checks(a):
           [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
     b = [round(v) for v in (bounds(a, "liquid-pill") or [0, 0, 0, 0])]
     check("liquid.rest-place", b == [384, 36, 232, 44], b)
-    # A second change while it is out: the same status, its new value.
-    time.sleep(0.3)
+    # The content moves with the pill (owner, 2026-12-21): at sampled moments the middle of its
+    # ink (the white icon and the level's filled part) is within a point of the black pill's
+    # middle down, and as far from it across each time, read from the window's pixels. Here,
+    # with no GPU, the scene is not drawn and the pill stays at its place; on a GPU the scene
+    # moves the pill with its content inside it (kit_core::liquid, the_pill_follows_the_offset).
+    import tempfile
+    d = tempfile.mkdtemp(prefix="kit-t226-")
+
+    def middles(name):
+        p = os.path.join(d, f"{name}.png")
+        a.inspect.call("snapshot", path=p, rect=[360, 28, 280, 72])
+        im = Image.open(p).convert("RGB")
+        s = im.width / 280
+        px = [(x, y, im.getpixel((x, y))) for y in range(im.height) for x in range(im.width)]
+        dark = [(x, y) for x, y, c in px if max(c) < 40]
+        if not dark:
+            return None
+        x0, x1 = min(q[0] for q in dark), max(q[0] for q in dark)
+        y0, y1 = min(q[1] for q in dark), max(q[1] for q in dark)
+        # White inside the pill, away from its ends' corners (where the ground shows).
+        ink = [(x, y) for x, y, c in px if min(c) > 200 and x0 + 10 * s < x < x1 - 10 * s and y0 + 4 * s < y < y1 - 4 * s]
+        mid = lambda pts: None if not pts else ((min(q[0] for q in pts) + max(q[0] for q in pts) + 1) / 2 / s, (min(q[1] for q in pts) + max(q[1] for q in pts) + 1) / 2 / s)
+        pill, content = mid(dark), mid(ink)
+        return None if not pill or not content else (round(content[0] - pill[0], 2), round(content[1] - pill[1], 2))
+    seen = []
+    for i in range(3):
+        seen.append(middles(f"follow-{i}"))
+        time.sleep(0.05)
+    check("liquid.content-follows", all(m and abs(m[1]) < 1 and abs(m[0] - seen[0][0]) < 1 for m in seen), seen)
+    # Where scenes are not drawn (no GPU here), the plain form: the pill at rest and nothing else
+    # black below the bar (no neck, no bulge of the bar's edge), read from the window's pixels on
+    # a column through the pill's straight part between the icon and the level (x 422): the
+    # area's ground from the bar's edge (28) to the pill's top (36), black through the pill, the
+    # ground again under it (80); and either side of the pill's ends.
+    p = os.path.join(d, "plain.png")
+    a.inspect.call("snapshot", path=p, rect=[380, 28, 240, 72])
+    im = Image.open(p).convert("RGB")
+    s = im.width / 240
+    dark = lambda x, y: max(im.getpixel((int(x * s), int(y * s)))) < 40
+    column = [dark(42, y) for y in range(0, 72)]
+    edges = [dark(x, 22) for x in (3, 237)] + [dark(x, 22) for x in (8, 232)]
+    check("liquid.plain-is-the-pill", column[1:7] == [False] * 6 and all(column[9:51]) and column[53:71] == [False] * 18 and edges == [False, False, True, True],
+          ["".join("#" if v else "." for v in column), edges])
+    # A second change while it is out (within its 1 s): the same status, its new value.
     key("space")
     check("liquid.updates-in-place", wait_for(lambda: (node(a, "liquid-pill") or {}).get("label") == "Volume, 69%"), node(a, "liquid-pill"))
     # Tab from the button goes on to the next button, never into the overlay.
@@ -2538,6 +2648,27 @@ def liquid_checks(a):
     check("liquid.gone-after", wait_for(lambda: not node(a, "liquid-pill")), node(a, "liquid-pill"))
 
 
+def bind_start_checks(a):
+    """A binding made after its shared value was set starts at that value (docs/protocol.md,
+    "Bindings on the drawing thread"; the liquid's pill depends on it): the value is set to 40,
+    then a red 20 pt square laid out at 900, 120 and bound to it (y) is added; it must be drawn at
+    900, 160, read from the window's pixels, not at 120."""
+    import tempfile
+    a.inspect.act("liquid-probe-set", "press")
+    a.inspect.idle(5)
+    a.inspect.act("liquid-probe-add", "press")
+    check("bind.added", wait_for(lambda: node(a, "liquid-probe")), node(a, "liquid-probe"))
+    a.inspect.idle(5)
+    time.sleep(0.2)
+    p = os.path.join(tempfile.mkdtemp(prefix="kit-t226-"), "probe.png")
+    a.inspect.call("snapshot", path=p, rect=[880, 100, 60, 100])
+    im = Image.open(p).convert("RGB")
+    s = im.width / 60
+    rows = [y for y in range(im.height) if any(im.getpixel((x, y))[0] > 200 and im.getpixel((x, y))[1] < 80 for x in range(im.width))]
+    top = (rows[0] / s + 100) if rows else None
+    check("bind.starts-at-source", top is not None and abs(top - 160) < 1 and abs((rows[-1] + 1) / s + 100 - 180) < 1, [top, rows and (rows[-1] + 1) / s + 100])
+
+
 def liquid():
     a = App(bundle=os.path.join(HERE, "app", "dist", "liquidOverlay.mjs"), size="1000x400")
     try:
@@ -2546,6 +2677,7 @@ def liquid():
         a.inspect.idle(5)
         time.sleep(0.3)
         liquid_checks(a)
+        bind_start_checks(a)
     finally:
         a.stop()
 
@@ -2721,6 +2853,7 @@ def main():
     appearance()
     focus_within()
     lock()
+    lock_bar()
     combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

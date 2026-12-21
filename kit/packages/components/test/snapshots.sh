@@ -51,3 +51,7 @@ limited 300 node packages/components/test/blur-scroll.mjs "$out/blur-scroll"
 # The lines along a window's edge keep their width round its continuous corner, at scale 1, 2 and 3
 # (T168; a headless canvas of its own).
 limited 300 node packages/components/test/window-edge.mjs "$out/window-edge"
+# The canvas's display scale pictures are drawn one picture pixel on one device pixel at scale 2,
+# byte for byte (T289; apps/canvas/test/display-scale.mjs).
+limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Lab/Display scale/*" --out "$out/display-scale" --scale 2
+limited 60 node apps/canvas/test/display-scale.mjs "$out/display-scale"

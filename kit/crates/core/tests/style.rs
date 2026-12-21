@@ -30,6 +30,16 @@ fn decodes_what_the_compiler_emits() {
 }
 
 #[test]
+fn decodes_rolls_and_how_removed_children_leave() {
+    let s = style(json!({"enter": "roll-up", "exit": "roll-down", "child_exit": "roll-down"}));
+    assert_eq!((s.enter, s.exit, s.child_exit), (Some(Transition::RollUp), Some(Transition::RollDown), Some(Transition::RollDown)));
+    // Later wins, as for every property.
+    let mut a = style(json!({"child_exit": "roll-up"}));
+    a.merge(&style(json!({"child_exit": "roll-down"})));
+    assert_eq!(a.child_exit, Some(Transition::RollDown));
+}
+
+#[test]
 fn decodes_a_turn_with_perspective_and_merges_it() {
     // An inline style's 3D turn (T146): degrees, the perspective distance in points, the origin
     // as CSS's transform-origin.

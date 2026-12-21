@@ -4,14 +4,17 @@
 // written by tools/task answer (one writer, one set of rules); nothing is drawn ahead of the file:
 // the controls stay disabled from the press until the watch brings the file's change in, and the
 // answer shown is always the one in the file. Once answered, the choice shows what was chosen and
-// Change Answer opens the form again.
+// Change Answer opens the form again. The sending is its controller's, useTaskAnswer
+// (kit/docs/app-structure.md); what is picked and written, and which form shows, are the
+// component's.
 import { tiwi } from "@rouge-kit/style";
-import { Button, Icon, RadioGroup, TextArea } from "@rouge-kit/components";
+import { Button, Column, Icon, RadioGroup, Row, TextArea } from "@rouge-kit/components";
 import { check, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useState, type FC } from "react";
 import { lastAnswer, type Answerer, type Choice as ChoiceData } from "./choice.ts";
 import { logTime } from "./format.ts";
 import { strings } from "./strings.ts";
+import { useTaskAnswer } from "./useTaskAnswer.ts";
 
 //
 // Props.
@@ -20,7 +23,7 @@ import { strings } from "./strings.ts";
 interface ChoiceProps {
   readonly choice: ChoiceData;
   readonly tid: string;
-  /** The file's text: a change to it ends a send in progress. */
+  /** The file's text: a change to it ends a send in progress (useTaskAnswer). */
   readonly raw: string;
   readonly isDone: boolean;
   readonly now: Date;
@@ -33,9 +36,7 @@ interface ChoiceProps {
 // Style.
 //
 
-const Box = tiwi.view`
-  flex
-  flex-col
+const Box = tiwi(Column)`
   w-full
   gap-3
   px-4
@@ -52,9 +53,7 @@ const Heading = tiwi.text`
 `;
 
 // The question's lines as the task file has them, one under the other.
-const QuestionLines = tiwi.view`
-  flex
-  flex-col
+const QuestionLines = tiwi(Column)`
   w-full
   gap-1
 `;
@@ -72,24 +71,18 @@ const QuestionBreak = tiwi.view`
   h-1
 `;
 
-const Row = tiwi.view`
-  flex
-  flex-row
+const Actions = tiwi(Row)`
   items-center
   w-full
   gap-2
 `;
 
-const Options = tiwi.view`
-  flex
-  flex-col
+const Options = tiwi(Column)`
   w-full
   gap-1
 `;
 
-const OptionRow = tiwi.view`
-  flex
-  flex-row
+const OptionRow = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -132,9 +125,7 @@ const When = tiwi.text`
   text-tertiary
 `;
 
-const Problem = tiwi.view`
-  flex
-  flex-row
+const Problem = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -158,13 +149,10 @@ export const Choice: FC<ChoiceProps> = props => {
   const answer = lastAnswer(choice);
   const [pick, setPick] = useState<string | undefined>(undefined);
   const [text, setText] = useState("");
-  // The file's text when Send Answer was pressed: the send lasts while the file is unchanged.
-  const [sentFrom, setSentFrom] = useState<string | null>(null);
   // How many answers the file had when Change Answer was pressed: the form stays open until the
   // file has one more.
   const [changingFrom, setChangingFrom] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const isSending = sentFrom != null && sentFrom === raw;
+  const { canSend, isSending, error, send: sendAnswer, clearError } = useTaskAnswer(tid, raw, onAnswer);
   const showsForm = !isDone && (answer == null || changingFrom === choice.answers.length);
   const label = (n: number, t: string) => (choice.lean === n ? `${t} ${strings.recommended}` : t);
   const isOpen = choice.options.length === 0;
@@ -175,20 +163,10 @@ export const Choice: FC<ChoiceProps> = props => {
     : { heading: showsForm ? strings.yourChoice : strings.choice, text: strings.writtenAnswer, hint: strings.writtenAnswerHint, send: strings.sendAnswer, change: strings.changeAnswer };
 
   const send = () => {
-    if (!onAnswer || isSending) return;
     const option = pick != null ? Number(pick) : undefined;
     const written = text.trim() || undefined;
     if (option == null && written == null) return;
-    setError(null);
-    setSentFrom(raw);
-    onAnswer(tid, { option, text: written }).then(
-      // Nothing changes on success: the form closes when the file has the answer.
-      () => {},
-      (e: unknown) => {
-        setSentFrom(null);
-        setError(e instanceof Error ? e.message : String(e));
-      },
-    );
+    sendAnswer({ option, text: written });
   };
 
   return (
@@ -213,20 +191,20 @@ export const Choice: FC<ChoiceProps> = props => {
           ) : null}
           <TextArea label={words.text} placeholder={words.hint} value={text} onChange={setText}
             minLines={2} maxLines={8} isDisabled={isSending} testID={`${testID}-text`} />
-          {error != null ? (
+          {error !== undefined ? (
             <Problem role="status" testID={`${testID}-error`}>
               <Icon icon={triangleExclamationPoint} size={14} />
               <ProblemText>{error}</ProblemText>
             </Problem>
           ) : null}
-          <Row role="none">
-            <Button variant="primary" isDisabled={!onAnswer || isSending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
+          <Actions role="none">
+            <Button variant="primary" isDisabled={!canSend || isSending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
               {words.send}
             </Button>
             {answer != null ? (
               <Button isDisabled={isSending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
             ) : null}
-          </Row>
+          </Actions>
         </>
       ) : (
         <>
@@ -248,12 +226,12 @@ export const Choice: FC<ChoiceProps> = props => {
           {answer != null && answer.option != null && answer.note == null && answer.text !== choice.options[answer.option - 1]?.text ? (
             <Written testID={`${testID}-written`}>{strings.answeredAs(answer.text)}</Written>
           ) : null}
-          <Row role="none">
+          <Actions role="none">
             <When testID={`${testID}-when`}>{answer != null ? strings.answeredAt(logTime(answer.at, now, offset)) : strings.notAnswered}</When>
             {!isDone ? (
-              <Button onPress={() => { setError(null); setPick(undefined); setText(""); setChangingFrom(choice.answers.length); }} testID={`${testID}-change`}>{words.change}</Button>
+              <Button onPress={() => { clearError(); setPick(undefined); setText(""); setChangingFrom(choice.answers.length); }} testID={`${testID}-change`}>{words.change}</Button>
             ) : null}
-          </Row>
+          </Actions>
         </>
       )}
     </Box>

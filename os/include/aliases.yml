@@ -13,3 +13,7 @@ aliases:
   nvidia: https://download.nvidia.com/
   # Node's release source tarballs (rouge/nodejs.bst).
   nodejs: https://nodejs.org/dist/
+  # Go's own modules (golang.org/x/...), whose repositories live here.
+  golang: https://go.googlesource.com/
+  # npm's registry: JavaScript tarballs only, checked as text (D179).
+  npm: https://registry.npmjs.org/

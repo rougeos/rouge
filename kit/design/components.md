@@ -207,7 +207,18 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Parts:** dialog, wide dialog, bare dialog (no chrome, for previews), title, description, body, error, actions, cancel button, OK and cancel buttons.
 - **Scrim:** `scrim` over the window.
 - **Popup:** centred in the window; `surface-1` (dark: `surface-2`) with solid text; 0.5 px `line-2` border; radius 20; `shadow-dialog`; 384 px wide (wide: 512), never wider than the window less 32 px; 16 px sides and bottom, 14 px top.
-- **Title:** 20 / 28 semibold. **Description:** secondary 14 / 20, 8 px below. **Body:** a column 12 px below, 8 px gaps. **Error:** danger 13 px, announced. **Actions:** a right-aligned row 16 px below, 8 px gaps, extra-large buttons: Cancel (`base`) then OK (`primary`, the inverse); labels default to "Cancel" and "OK"; either can be disabled.
+- **Title:** 20 / 28 semibold, one line, cut at its end if too long (never wrapped). **Description:** secondary 14 / 20, 8 px below. **Body:** a column 12 px below, 8 px gaps. **Error:** danger 13 px, announced. **Actions:** a right-aligned row 16 px below, 8 px gaps, large buttons: Cancel (`base`) then OK (`primary`, the inverse); labels default to "Cancel" and "OK"; either can be disabled.
+- **Two guidelines** (the owner, 2026-12-21, T286: "in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description."):
+  - **Large controls.** Every control in a dialog that is given no size is large (28 pt, 14 pt text): the dialog's own buttons and whatever an app puts in its body (fields, selects, checkboxes, radio groups, segmented controls, switches' rows, sliders, text areas, further buttons). A size written on a control wins. A popover keeps the regular size, a popover opened from inside a dialog too; menus, toolbars and a window's content are unchanged. In code: one context for the size a control takes when given none (`ControlSizeContext`, `scale.ts`), set by the dialog to large, by a toolbar to the window's toolbar size and by a popover back to regular.
+  - **A fixed title, the variable in the description.** The title is a short fixed phrase with no variable in it (no file name, count or person), so that it is the same length in every use and translates as one message; what is acted on goes in the description. The title is one line: an app that passes one too long sees it cut at its end, and the whole title is still the dialog's accessible name. Ours, before and after:
+
+    | Before (title) | After (title / description) |
+    | --- | --- |
+    | Move “Quarterly report” to the Trash? | Move to Trash? / “Quarterly report” will be moved to the Trash. You can restore it until the Trash is emptied. |
+    | Delete “Report”? (description: This cannot be undone.) | Delete File? / “Report” will be deleted. You can't undo this. |
+    | Delete 3 tasks? | Delete Tasks? / 3 tasks will be deleted. |
+
+    Titles that were fixed already: Rename, New Task. Held by `test/dialogs.py` (behaviour part `dialogs`); judged in the canvas's "Dialog: large controls, a fixed title".
 - **Motion:** in: 150 ms ease-out from 98% scale and transparent; out: 120 ms ease-in back to them. Scrim: 140 ms in, 120 ms out. The leaving dialog stays on screen (inert) until its transition ends, even though its owner has already removed it.
 - **Behaviour:**
   - Always modal and always controlled: Escape, an outside press or Cancel asks the owner to close (unless dismissal is disabled, for example while saving); the owner closes it.

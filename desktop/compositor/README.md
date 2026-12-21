@@ -282,16 +282,33 @@ shares no build with the renderer.
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
-- **What is drawn and hit follows the state a client committed.** A server frame, the buttons, the
-  drag region and the radius read the decoration mode and the maximized and fullscreen states the
-  client acknowledged and committed (`decorations::current`), never the ones only asked for: a
-  client asked to change that does not commit keeps what it had. Fullscreen is answered with a
-  configure and nothing more for now (task T263).
+- **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
+  buttons, the drag region and the radius read the decoration mode the client acknowledged and
+  committed (`decorations::decorated`), never the one only asked for: a client asked to change that
+  does not commit keeps what it had. Maximized and fullscreen are the window's mode, below.
+- **The window's mode** (task T263, `src/mode.rs`; docs/window-frames.md): normal, maximized or
+  fullscreen, with one saved place and size, changed only by the compositor, at a request it grants
+  or at the person's act, and never at a commit. A client's acknowledge and commit only decide when
+  its buffer's size follows: until then a fullscreen window's smaller buffer is centered on a black
+  backdrop (the window's: presses there reach no client, the default pointer), and a too-large one
+  is cropped (to the output, the usable area, or the saved size after leaving). A fullscreen window
+  in front is above the top layer and below the overlay one; its popups are above it. The person
+  can always take a window out of fullscreen without the app: the modifier press, anywhere, acts at
+  the press whatever is under the pointer and whatever the client does or holds (a popup grab, an
+  unmap, a window above, leaving fullscreen as the keys arrive). It ends every grab, brings every
+  fullscreen window out, and flags them with the windows under the pointer and with the keyboard:
+  each is then refused fullscreen until the person presses in it, and for ten seconds no other
+  window may cover the screen unless the person has pressed in it since. A reserved key for the
+  same comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
   doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
-  rate, so a client that commits without damage cannot make the compositor spin.
+  rate, so a client that commits without damage cannot make the compositor spin. A surface shown
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
+  presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
+  later commit replaces it first or a flip is lost; a commit without damage, or one under other
+  windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
   through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
   no larger than 256 logical pixels a side and still alive; otherwise the arrow is drawn. The
@@ -400,6 +417,23 @@ What a client can and cannot do today:
   most 96 MiB (its worst case: two sets of 48 pieces of 1 MiB; a desktop uses a few MiB), pieces
   not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
   logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
+- Reading a client's shared memory. Our code reads a client's pool in two places, both through
+  Smithay's `with_buffer_contents`: the painter's pieces (`painter.rs`, `copy`) and the corners of
+  a window drawn by its client (`frames.rs`, `corner_copies`). A pool the client makes smaller
+  under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
+  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
+  after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
+  the client). The guard is a plain cell, and the compiler knows nothing of the handler: it may
+  move the guard's setting or reading across our copy, or reuse the value it stored (seen once,
+  in the painter's check B6). So both copies go through one helper, `painter::pool_read`: a fence
+  before the copy and one after, and an opaque barrier between (`black_box`) that makes the cell be
+  read again; the copy is raw into our own memory, and nothing else is computed from the pool
+  (whether a piece is opaque comes from the buffer's format, kept apart by Smithay). Only the
+  library can make this airtight (a volatile or atomic mark); if a detection were still missed,
+  the copy read the handler's zero pages, never other memory. When the pin moves,
+  `Pool::with_data` is read again. Everything else that reads a client's buffer (the renderer's
+  import of shared memory, cursor surfaces) is Smithay's own code, not ours; the shape protocol's
+  regions are not shared memory.
 
 ## Not in it yet
 
@@ -634,6 +668,59 @@ region and a geometry of 4000x4000 getting no buttons, a press there reaching th
 and our bar as wide as the surface; a geometry starting at (70000, 0) still hit at its surface;
 and a client asking to switch between our frame and its own without committing keeping what it
 had.
+Then a layer surface's first frame (`layer_first`): a background's first buffer gets its frame
+callback and `presented` within three frames; a commit without damage still gets its frame
+callback; a background under a fullscreen window gets its frame callback within a second, the
+screen idle, at its own deadline (a second after its last), not a fresh second later.
+Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
+request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
+and back to the saved place; two requests before one commit; the person's drag out of maximized and
+of fullscreen on a client that does not read; the guarantee (output-sized buffers cropped, fullscreen
+refused again, after unmap and map, for a new window of the client, lifted by a press); unmap in
+each mode; a client acknowledging and committing in each mode, which changes nothing; the toplevel
+destroyed and the client gone in each mode, nothing left behind, a new window of the connection
+mapping normal within the quiet time; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
+one, the overlay keeping the pointer; the backdrop (no client's press, the default pointer, the drag
+from it); a popup above a fullscreen window; and the frame time with six windows, one fullscreen.
+Then the second outside reading's corrections, each check tagged with its class and the findings it
+holds: a geometry or a subsurface after the take-out lifts nothing, and nothing beyond the saved
+rectangle is drawn or hit; a 20-point shadow around a fitting geometry lifts the crop; maximize and
+back, or fullscreen twice, before a commit save the effective rectangle; a server frame and a resize
+follow the saved rectangle; a popup past the crop is drawn and hit; a second window granted
+fullscreen and waiting to map, and a mapped fullscreen sibling, are demoted at the take-out; the
+client leaving fullscreen after the press, and entering it during the person's move (the move ends
+there, the next modifier press takes it out); a modifier key, a press on the bar, a press kept by the
+drag, a key delivered and a press on its popup leave the window's flag, a press on its content lifts
+it; three refused requests, one reply each and one log line; a fullscreen window at the output's origin, its smaller buffer centered
+by an offset that hits agree with; a decoration change on it; a take-out from a far corner of the
+backdrop staying on the output; the default pointer over a frame; the usable area shrinking under a
+maximized window waiting to map, moving without changing size, and shrinking under a saved place;
+and an empty usable area. Then configures outstanding: a client that reads and never acknowledges,
+resized by 200 motions or sending 201 maximize and unmaximize requests, has 64 outstanding and,
+after one acknowledgement, gets exactly one configure with the latest state; a take-out during
+such a storm moves the window at once. Then the third round (the take-out rule): on a client that
+answers and on one that has stopped reading, the modifier press takes a fullscreen window out at the
+press, before any motion, and it stays out through an unmap and a map before the release; a popup
+grab on the fullscreen window does not stop it, and the popup is dismissed; within the quiet time
+another app's fullscreen window behind is brought out, a new connection's window that asked to
+start fullscreen maps normal and is refused once mapped, a window pressed in since may go
+fullscreen, and after ten seconds the other app is granted while the window taken out is still
+refused; a layer surface mapped under a still pointer gets the press, and the window's flag stays.
+Then the narrow reading of the take-out: a client that leaves fullscreen, plain or back to
+maximized, when the modifier keys arrive is flagged all the same and a new window maps normal; a
+screen-sized popup grabbed on a fullscreen window (with the Control key's serial) or on a normal
+one, answering or stopped, is dismissed by the press, the pointer reaches another window, and a grab
+asked again with a serial from before is refused; a normal window of the screen's size above a
+fullscreen one does not shield it, and both are flagged.
+Then rulings 3 to 5: a client's move or resize request on a maximized window is refused; the client
+maximizing during the person's resize ends it, the maximized size standing; a left-edge resize's
+last commit after the window went fullscreen moves nothing; an unmap during a resize sends nothing
+more and the next map starts afresh; a resize's last configure held back by the bound keeps the
+opposite edge through both commits; maximize after a take-out leaves no crop and a press anywhere
+counts; a commit before the restore is acknowledged lifts no crop, one after does; an outward resize
+lifts the crop; a desynchronized subsurface's own commit lifts it; 200 popup repositions never
+acknowledged get 64 configures, then one; a take-out from the far corner keeps the point pressed on
+the window; a drag to each edge keeps 40 points of the window on the output.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

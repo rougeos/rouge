@@ -148,13 +148,16 @@ workflow's own token, not the agents' shared budget). Its lists:
 
 - **painter** (T258; the job `compositor (arm64)`, which builds our compositor, `desktop/compositor`,
   on the hosted image in about two minutes beside the build, and hands the binary to
-  `behaviour-2`, where the part `painter` starts it with the test painter and the desktop's painter app; without it that part
-  prints UNJUDGED, and on `main` fails): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
+  `behaviour-2`, where the part `painter` starts it with the test painter and the desktop's painter app, and the part
+  `shape` opens the components' app window in it; without it those parts print UNJUDGED, and on
+  `main` fail): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
   `packages/react/src/painter.ts`, the check (`packages/components/test/painter.py` and
   `test/app/painter.tsx`), the desktop's painter app (`apps/shell-painter`) and the frame's parts
   it shares (`packages/components/src/windowControl.tsx`, `windowTitle.tsx`),
-  `desktop/compositor/protocols/rouge-painter-v1.xml` and
-  `.github/workflows/kit.yml`. On `main` it runs always. `[painter]` in a commit message, or
+  `desktop/compositor/protocols/rouge-painter-v1.xml`; the window's shape
+  (`crates/backend-rune/src/shape.rs` and `window.rs`, `packages/components/src/windowFrame.tsx`,
+  the check `packages/components/test/shape.py` and `test/app/appWindow.tsx`,
+  `desktop/compositor/protocols/rouge-window-shape-v1.xml`); and `.github/workflows/kit.yml`. On `main` it runs always. `[painter]` in a commit message, or
   `kit/tests/tools/ci painter`, asks for it.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
@@ -211,6 +214,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
+| `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `tasks`, `worker` | 57 s and 42 s | 1 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that

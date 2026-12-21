@@ -115,6 +115,12 @@ pub trait Inspector: Send + Sync {
     fn appearance(&self, _dark: Option<bool>) -> Result<(), String> {
         Err("this backend cannot switch the appearance".into())
     }
+    /// Test only: draws the window as if the system asked for reduced motion (`Some(true)`) or
+    /// did not (`Some(false)`), or follows the system again (`None`). Stands in for the
+    /// accessibility setting, which a test cannot change.
+    fn reduced_motion(&self, _on: Option<bool>) -> Result<(), String> {
+        Err("this backend cannot override reduced motion".into())
+    }
     /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
     /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
     fn drawn(&self, _ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
@@ -223,6 +229,15 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                     Some(o) => return Err(format!("appearance: dark is true, false or null, not {o}")),
                 };
                 ins.appearance(dark)?;
+                Ok(json!(true))
+            }
+            "reduced_motion" => {
+                let on = match v.get("on") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(*b),
+                    Some(o) => return Err(format!("reduced_motion: on is true, false or null, not {o}")),
+                };
+                ins.reduced_motion(on)?;
                 Ok(json!(true))
             }
             "idle" => {

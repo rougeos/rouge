@@ -9,9 +9,9 @@ import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Button } from "./button.tsx";
 import { IconButton } from "./iconButton.tsx";
-import { pressable } from "./pressable.ts";
+import { usePressable } from "./usePressable.ts";
 import { ContextMenu } from "./contextMenu.tsx";
-import { Menu, type MenuTriggerProps } from "./menu.tsx";
+import { Menu } from "./menu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { MenuBar } from "./menuBar.tsx";
 import { Select } from "./select.tsx";
@@ -19,7 +19,8 @@ import { Dialog } from "./dialog.tsx";
 import { Popover } from "./popover.tsx";
 import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
-import { Preview, useForced } from "./preview.tsx";
+import { Checkbox } from "./checkbox.tsx";
+import { Preview } from "./preview.tsx";
 
 
 //
@@ -69,6 +70,12 @@ const BAR: { title: string; entries: MenuEntry[] }[] = [
     { value: "cut", label: "Cut", shortcut: "Mod+X" }, { value: "copy", label: "Copy", shortcut: "Mod+C" }, { value: "paste", label: "Paste", shortcut: "Mod+V" },
   ] },
   { title: "Arrange", entries: ARRANGE },
+];
+
+const FORMATS = [
+  { value: "pdf", label: "PDF" },
+  { value: "png", label: "PNG" },
+  { value: "md", label: "Markdown" },
 ];
 
 const SIZES = [
@@ -122,11 +129,15 @@ interface StageProps {
 
 interface BarTitleButtonProps {
   readonly label: string;
-  readonly t: MenuTriggerProps;
 }
 
 interface DialogDemoProps {
   readonly isDestructive?: boolean;
+}
+
+interface ExportFieldsProps {
+  /** Prefixes the test ids. */
+  readonly id: string;
 }
 
 //
@@ -256,6 +267,38 @@ const DialogStage = tiwi.view`
 `;
 
 
+// The entry that judges the dialog's two guidelines (T286): three stages side by side.
+const JudgeRow = tiwi(Row)`
+  items-start
+  gap-4
+`;
+
+const JudgeDialogStage = tiwi.view`
+  relative
+  w-[440px]
+  h-[320px]
+`;
+
+const JudgePopoverStage = tiwi(Column)`
+  items-start
+  gap-2
+  w-72
+  h-[320px]
+`;
+
+// The popover's form: as wide as the dialog's body would leave it room for.
+const PopoverForm = tiwi(Column)`
+  gap-2
+  w-64
+`;
+
+const PopoverActions = tiwi(Row)`
+  justify-end
+  gap-2
+  mt-2
+`;
+
+
 //
 // Component.
 //
@@ -267,8 +310,9 @@ const Stage: FC<StageProps> = props => {
 };
 
 const BarTitleButton: FC<BarTitleButtonProps> = props => {
-  const { label, t } = props;
-  return <BarTitle {...pressable({ ...t, label }, useForced(undefined))}><Text>{label}</Text></BarTitle>;
+  const { label } = props;
+  const host = usePressable({ label });
+  return <BarTitle {...host}><Text>{label}</Text></BarTitle>;
 };
 
 const PopoverDemo: FC = () => {
@@ -300,7 +344,7 @@ const DialogDemo: FC<DialogDemoProps> = props => {
       <Button onPress={() => setOpen(true)}>Open</Button>
       {open ? (
         isDestructive ? (
-          <Dialog title="Move “Quarterly report” to the Trash?" description="You can restore it from the Trash until it is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
+          <Dialog title="Move to Trash?" description="“Quarterly report” will be moved to the Trash. You can restore it until the Trash is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
         ) : (
           <Dialog title="Rename" description="Names may use any character but a slash." confirmLabel="Rename" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog">
             <TextInput label="Name" defaultValue="Quarterly report" />
@@ -308,6 +352,18 @@ const DialogDemo: FC<DialogDemoProps> = props => {
         )
       ) : null}
     </DialogStage></Preview>
+  );
+};
+
+// A field, a select and a checkbox, given no size: large in a dialog, regular in a popover.
+const ExportFields: FC<ExportFieldsProps> = props => {
+  const { id } = props;
+  return (
+    <>
+      <TextInput label="File Name" defaultValue="Quarterly Report" testID={`${id}-name`} />
+      <Select label="Format" options={FORMATS} defaultValue="pdf" testID={`${id}-format`} />
+      <Checkbox testID={`${id}-comments`}>Include comments</Checkbox>
+    </>
   );
 };
 
@@ -320,7 +376,7 @@ export const MenuEntryOpen = entry("Menu", () => (
     <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
-        trigger={(t) => <Button {...t}>File</Button>} />
+        trigger={<Button>File</Button>} />
     </Line4>
     <MenuRoom />
   </Stage>
@@ -331,7 +387,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     <Note>{SUBMENU_NOTE}</Note>
     <Line4>
       <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="arrange"
-        trigger={(t) => <Button {...t}>Arrange</Button>} />
+        trigger={<Button>Arrange</Button>} />
     </Line4>
     <SubmenuRoom />
   </Stage>
@@ -342,7 +398,7 @@ export const MenuBarOpen = entry("Menu bar", () => (
     <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. A menu can also be used in one gesture, as on a Mac: press a title, drag into its menu with the button held (onto another title, that title's menu opens in its place), and release on an item to choose it; a release on the menu but on no item, back on a title, or after a click leaves the menu open; anywhere else it closes. To try: press File, drag to Close, release; then press, drag across to View, release on As Icons.</Note>
     <BarRow role="group" aria-label="Menu Bar">
       <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
-        title={(m, t) => <BarTitleButton label={m.title} t={t} />} />
+        title={(m) => <BarTitleButton label={m.title} />} />
     </BarRow>
     <BarRoom />
   </Stage>
@@ -411,3 +467,31 @@ export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Com
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
+
+export const DialogGuidelines = entry("Dialog: large controls, a fixed title", () => (
+  <Stage>
+    <Note>The owner, 2026-12-21: “in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description.” A control in a dialog that is given no size is large (28 pt, 14 pt text), the dialog's own buttons too; the same form in a popover keeps the regular size (24 pt). The title is a short fixed phrase on one line, cut at its end if an app passes one too long; the file's name is in the description.</Note>
+    <JudgeRow>
+      <JudgeDialogStage>
+        <Dialog title="Delete File?" description="“Quarterly Report, Final Version, Reviewed by Finance and Legal.pdf” will be deleted. You can't undo this." confirmLabel="Delete" isDestructive onConfirm={() => {}} onCancel={() => {}} testID="guide-delete" />
+      </JudgeDialogStage>
+      <JudgeDialogStage>
+        <Dialog title="Export" description="“Quarterly Report” will be saved as a copy." confirmLabel="Export" onConfirm={() => {}} onCancel={() => {}} testID="guide-export">
+          <ExportFields id="guide-dialog" />
+        </Dialog>
+      </JudgeDialogStage>
+      <JudgePopoverStage>
+        <Button isOpen popup="dialog" testID="guide-pop-trigger">Export…</Button>
+        <Popover anchor="guide-pop-trigger" label="Export" align="start" onClose={() => {}} testID="guide-pop">
+          <PopoverForm>
+            <ExportFields id="guide-popover" />
+            <PopoverActions>
+              <Button isCancel>Cancel</Button>
+              <Button variant="primary">Export</Button>
+            </PopoverActions>
+          </PopoverForm>
+        </Popover>
+      </JudgePopoverStage>
+    </JudgeRow>
+  </Stage>
+), { group: "Components/Dialog", size: [1300, 540] });

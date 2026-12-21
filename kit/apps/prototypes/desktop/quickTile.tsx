@@ -19,7 +19,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronRight } from "@rouge-kit/icons";
-import { Column, Icon, Row, pressable, useForced } from "@rouge-kit/components";
+import { Column, Icon, Pressable, Row } from "@rouge-kit/components";
 
 //
 // Types.
@@ -92,7 +92,9 @@ const Wide = tiwi(Row)`
 `;
 
 // The part of a wide tile that toggles: everything but the chevron.
-const Toggle = tiwi(Row)`
+const Toggle = tiwi(Pressable)`
+  flex
+  flex-row
   grow
   shrink
   min-w-0
@@ -144,7 +146,7 @@ const Status = tiwi.text`
   opacity-70
 `;
 
-const Chevron = tiwi.view`
+const Chevron = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -172,7 +174,7 @@ const RoundBox = tiwi(Column)`
   w-[60px]
 `;
 
-const Circle = tiwi.view`
+const Circle = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -216,7 +218,7 @@ const Caption = tiwi.text`
   line-clamp-2
 `;
 
-const Square = tiwi.view`
+const Square = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -259,21 +261,15 @@ const Square = tiwi.view`
 
 export const QuickTile: FC<QuickTileProps> = props => {
   const { label, status, icon, shape, state, isAction, detailLabel, toggleRef, detailRef, testID, onToggle, onDetail } = props;
-  const forced = useForced(undefined);
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
-  const press = pressable({
-    label: `${label}, ${status}`,
-    isPressed: isAction ? undefined : isOn,
-    isDisabled,
-    testID,
-    onPress: onToggle,
-  }, forced);
+  const name = `${label}, ${status}`;
+  const isPressed = isAction ? undefined : isOn;
 
   if (shape === "round") {
     return (
       <RoundBox role="group" aria-label={label}>
-        <Circle ref={toggleRef} {...press} $look={state}>
+        <Circle ref={toggleRef} label={name} isPressed={isPressed} isDisabled={isDisabled} testID={testID} $look={state} onPress={onToggle}>
           <Icon icon={icon} size={20} stroke={1.75} />
         </Circle>
         <Caption>{label}</Caption>
@@ -282,14 +278,14 @@ export const QuickTile: FC<QuickTileProps> = props => {
   }
   if (shape === "square") {
     return (
-      <Square ref={toggleRef} {...press} $look={state}>
+      <Square ref={toggleRef} label={name} isPressed={isPressed} isDisabled={isDisabled} testID={testID} $look={state} onPress={onToggle}>
         <Icon icon={icon} size={20} stroke={1.75} />
       </Square>
     );
   }
   return (
     <Wide role="group" aria-label={label} $look={state}>
-      <Toggle ref={toggleRef} {...press} $look={isOn ? "on" : "off"}>
+      <Toggle ref={toggleRef} label={name} isPressed={isPressed} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           <Icon icon={icon} size={16} stroke={1.75} />
         </Disc>
@@ -299,7 +295,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
         </Texts>
       </Toggle>
       {onDetail && detailLabel && !isDisabled ? (
-        <Chevron ref={detailRef} {...pressable({ label: detailLabel, testID: `${testID}-detail`, onPress: onDetail }, forced)} $look={isOn ? "on" : "off"}>
+        <Chevron ref={detailRef} label={detailLabel} testID={`${testID}-detail`} $look={isOn ? "on" : "off"} onPress={onDetail}>
           <Icon icon={chevronRight} size={14} stroke={2} />
         </Chevron>
       ) : null}
