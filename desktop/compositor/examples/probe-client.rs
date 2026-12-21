@@ -105,8 +105,8 @@
 //!   layer-size                                   "size W H": the last layer surface configure's size
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
 //!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
-//!   order                                        "scale configure ...": the scale events (preferred buffer scale,
-//!                                                fractional scale) and toplevel configures since the last `order`
+//!   scale-order                                  "scale configure ...": the scale events (preferred buffer scale,
+//!                                                fractional scale) and toplevel configures since the last `scale-order`
 //!   cursor-told / icon-told                      "buffer N": the preferred buffer scale last told to the
 //!                                                `cursor` surface / the drag icon (0: none)
 //!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
@@ -745,6 +745,13 @@ fn main() {
                 };
                 let [w, h, rgb, grab @ ..] = rest else { panic!("popup W H RGB") };
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                if !grab.is_empty() {
+                    // The input the check just gave through the control
+                    // socket is answered there before the compositor flushes
+                    // its events to this client: a roundtrip first, so that
+                    // `last` is that input's serial and not an older one.
+                    cx.roundtrip();
+                }
                 let done_before = cx.state.popup_done;
                 let parent = &win.as_ref().unwrap().xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
@@ -902,7 +909,7 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["order"] => {
+            ["scale-order"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let s = cx.state.events.join(" ");
                 cx.state.events.clear();
