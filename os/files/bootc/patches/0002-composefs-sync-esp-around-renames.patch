@@ -2,63 +2,143 @@ composefs: sync the EFI partition around boot entry renames and exchanges
 
 On FAT (the EFI system partition), a rename's new directory entry reaches
 the disk only when the renamed inode is written back; an fsync of the
-folder does not write it. Freeing clusters, on the other hand, reaches
-the FAT at once. So:
+folder does not write it. Freeing clusters, on the other hand, reaches the
+FAT at once. So, in bootc 1.17.6:
 
 - after `bootc switch` or `bootc upgrade` returns, a power cut within
-  seconds leaves loader/entries.staged/<entry>.conf empty, and every later
-  bootc command fails with "Parsing bls config: Missing 'version' value";
-- after `bootc rollback` returns (and at the finalize of a staged
-  deployment), a power cut within seconds can leave loader/entries naming
-  clusters that the removal of the old folder freed: the boot loader finds
-  no entry and the machine does not start.
+  seconds leaves loader/entries.staged/<entry>.conf (and the new UKI)
+  empty, and every later bootc command fails with "Parsing bls config:
+  Missing 'version' value";
+- after `bootc rollback` returns, and at the finalize of a staged
+  deployment, a power cut before the kernel's writeback can leave
+  loader/entries naming clusters that the removal of the old folder freed:
+  the boot loader finds no entry and the machine does not start.
 
-Sync the whole file system (syncfs) once the staged entries are written,
-before the exchange of entries and entries.staged, and after the exchange
-before the old entries are removed; the same around the exchange of staged
-global UKI add-ons at finalize (not exercised: no add-ons were staged in
-the tests).
+Add sync_esp(dir): syncfs, then fsync on the same descriptor. Both are
+needed, in that order. Read in Linux v7.3.8:
+
+- syncfs(2) (fs/sync.c:148) calls sync_filesystem (fs/sync.c:30-71),
+  which writes every inode and buffer of the file system and ends in
+  sync_blockdev (fs/sync.c:70), filemap_write_and_wait on the device
+  (block/bdev.c:271-276): no cache flush is sent to the drive. vfat has
+  no ->sync_fs that would send one (fat_sops, fs/fat/inode.c:971-980).
+- fsync of a FAT file, and of a FAT folder (fat_dir_operations .fsync,
+  fs/fat/dir.c:905), is fat_file_fsync (fs/fat/file.c:187-202), which ends
+  in blkdev_issue_flush (fs/fat/file.c:201).
+
+So syncfs alone leaves its writes in a drive's volatile cache, which may
+then reorder them with the frees that follow; the fsync after it flushes.
+
+Called: after the staged entries are written (it was an fsync of the
+folder alone); before the exchange of entries and entries.staged; after
+it, before the old set is removed; after the removal (it was an fsync of
+loader/ alone); the same around the exchange of staged global UKI add-ons
+and after their removal; after the garbage collection at the end of the
+finalize; after the removal of entries in delete. The add-ons, the
+collection and the delete were not exercised by the tests: the images
+tested stage no add-ons.
+
+What the tests showed, and did not. Power cuts in VMs (QEMU killed, or
+the guest reset with sysrq b), on a virtio disk over a qcow2 file: with
+bootc as built, 9/9 and 10/10 cuts after the finalize and 18 cuts after a
+rollback, on aarch64 and x86_64, left a machine that did not start, and
+19 cuts after a switch left bootc failing. With syncfs alone at the first
+four places, none of 60 cuts (30 on each architecture: 10 after switch,
+10 after rollback, 10 in the finalize) left anything wrong. Not tested:
+cuts inside the sync calls, and real drives: a killed QEMU keeps what the
+guest had written in the host's page cache, so these cuts could not show
+a missing cache flush, which is why the fsync is added on the strength of
+the source above. A cut inside a sync call leaves the step before it on
+the disk; a drive that tears a sector or ignores flushes may still leave
+both sets unreadable.
+
+Accepted, not changed:
+
+- If a sync fails after the exchange, the command returns an error with
+  the exchange done in memory; a later command may then remove the old
+  set before the data is on the disk. Breaking a start needs that
+  failure, then a second command, then a cut.
+- The added calls can return an error where the old code went on; that
+  is wanted.
+- The renaming of older UKIs (backwards_compat/bcompat_boot.rs) renames
+  UKIs before its own exchange and is not made safe here: it has work only
+  on a partition whose UKIs under EFI/Linux/bootc lack the
+  "bootc_composefs-" prefix, which this bootc writes on every UKI it
+  installs.
 ---
 --- a/crates/lib/src/bootc_composefs/boot.rs
 +++ b/crates/lib/src/bootc_composefs/boot.rs
-@@ -1860,6 +1860,9 @@ fn write_type1_entries(
+@@ -1859,7 +1859,9 @@ fn write_type1_entries(
+         )?;
      }
  
-     rustix::fs::fsync(entries_dir.reopen_as_ownedfd()?).context("fsync")?;
-+    // The fsync of the folder does not reach the renamed entries on FAT (nor
-+    // the UKI written before them): sync the whole file system.
-+    rustix::fs::syncfs(entries_dir.reopen_as_ownedfd()?).context("syncfs")?;
+-    rustix::fs::fsync(entries_dir.reopen_as_ownedfd()?).context("fsync")?;
++    // The entries and the UKI written before them on the disk before this
++    // returns: an fsync of the folder alone leaves the renamed entries empty.
++    crate::bootc_composefs::rollback::sync_esp(&entries_dir).context("Syncing the staged entries")?;
  
      Ok(())
  }
+--- a/crates/lib/src/bootc_composefs/delete.rs
++++ b/crates/lib/src/bootc_composefs/delete.rs
+@@ -101,6 +101,10 @@ fn delete_type1_conf_file(
+             .context("Removing staged entries dir")?;
+     }
+ 
++    // A removed entry's clusters are freed in the FAT at once: its folder on
++    // the disk with it, or the boot-time check truncates it to an empty .conf.
++    crate::bootc_composefs::rollback::sync_esp(boot_dir).context("Syncing after removing entries")?;
++
+     Ok(())
+ }
+ 
 --- a/crates/lib/src/bootc_composefs/finalize.rs
 +++ b/crates/lib/src/bootc_composefs/finalize.rs
-@@ -167,6 +167,12 @@ pub(crate) async fn composefs_backend_finalize(
+@@ -2,7 +2,7 @@ use std::{path::Path, process::Command};
+ 
+ use crate::bootc_composefs::boot::{GLOBAL_UKI_ADDONS_DIR, STAGED_GLOBAL_UKI_ADDONS_DIR};
+ use crate::bootc_composefs::gc::{GCOpts, composefs_gc};
+-use crate::bootc_composefs::rollback::{rename_exchange_bls_entries, rename_exchange_user_cfg};
++use crate::bootc_composefs::rollback::{rename_exchange_bls_entries, rename_exchange_user_cfg, sync_esp};
+ use crate::bootc_composefs::status::get_composefs_status;
+ use crate::bootc_composefs::{aboot, boot::BootType};
+ use crate::composefs_consts::STATE_DIR_ABS;
+@@ -167,6 +167,10 @@ pub(crate) async fn composefs_backend_finalize(
  
      // Un-stage Global UKI Addons (if present) as the penultimate step
      if boot_mount.fd.exists(STAGED_GLOBAL_UKI_ADDONS_DIR) {
 +        // The same pattern as the entries' exchange (rollback.rs,
 +        // rename_exchange_bls_entries), for staged global UKI add-ons. Not
-+        // exercised by our tests: our images stage no add-ons. Everything
-+        // staged (the add-ons and the entries) on the disk first.
-+        rustix::fs::syncfs(boot_mount.fd.reopen_as_ownedfd()?)
-+            .context("syncfs before exchanging Global UKI Addons")?;
++        // exercised by our tests: our images stage no add-ons.
++        sync_esp(&boot_mount.fd).context("Syncing before exchanging Global UKI Addons")?;
          if boot_mount.fd.exists(GLOBAL_UKI_ADDONS_DIR) {
              tracing::debug!(
                  "Atomically exchanging {STAGED_GLOBAL_UKI_ADDONS_DIR} and {GLOBAL_UKI_ADDONS_DIR}"
-@@ -181,6 +187,12 @@ pub(crate) async fn composefs_backend_finalize(
+@@ -181,10 +185,14 @@ pub(crate) async fn composefs_backend_finalize(
              )
              .context("Atomically exchanging staged Global UKI Addons")?;
  
-+            // On FAT the exchange reaches the disk only with the inodes,
-+            // while freeing the old add-ons reaches the FAT at once: sync
-+            // before removing them.
-+            rustix::fs::syncfs(boot_mount.fd.reopen_as_ownedfd()?)
-+                .context("syncfs after exchanging Global UKI Addons")?;
++            sync_esp(&boot_mount.fd).context("Syncing after exchanging Global UKI Addons")?;
 +
              boot_mount
                  .fd
                  .remove_dir_all(STAGED_GLOBAL_UKI_ADDONS_DIR)
+                 .context("Removing staged Global UKI Addons dir")?;
++
++            sync_esp(&boot_mount.fd).context("Syncing after removing the old Global UKI Addons")?;
+         } else {
+             tracing::debug!(
+                 "No global addons in the current deployment. Finalizing global UKI Addons"
+@@ -230,6 +238,9 @@ pub(crate) async fn composefs_backend_finalize(
+     )
+     .await?;
+ 
++    // What the garbage collection removed from the EFI partition, on the disk.
++    sync_esp(&storage.require_boot_mount()?.fd).context("Syncing after the garbage collection")?;
++
+     Ok(())
+ }
+ 
 --- a/crates/lib/src/bootc_composefs/rollback.rs
 +++ b/crates/lib/src/bootc_composefs/rollback.rs
 @@ -5,7 +5,7 @@ use cap_std_ext::cap_std::fs::Dir;
@@ -70,24 +150,57 @@ the tests).
  
  use crate::bootc_composefs::aboot;
  use crate::bootc_composefs::boot::{
-@@ -61,6 +61,11 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
+@@ -54,6 +54,21 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
+     Ok(())
+ }
+ 
++/// Put everything written on the file system of `dir` on the disk: syncfs,
++/// then fsync on the same descriptor. On vfat (the EFI system partition) a
++/// rename's new directory entry reaches the disk only with the renamed
++/// inode, which an fsync of the folder does not write, while freed clusters
++/// reach the FAT at once: syncfs writes every inode and buffer. But syncfs
++/// sends no cache flush to the drive on vfat (fat has no ->sync_fs, and
++/// sync_filesystem ends in sync_blockdev), while fsync of a FAT file or
++/// folder ends in blkdev_issue_flush: both are needed, in this order.
++pub(crate) fn sync_esp(dir: &Dir) -> Result<()> {
++    let fd = dir.reopen_as_ownedfd().context("Reopening as owned fd")?;
++    syncfs(&fd).context("syncfs")?;
++    fsync(&fd).context("fsync")?;
++    Ok(())
++}
++
+ /// Atomically rename exchange "entries" <-> "entries.staged"
+ /// Performed as the last step in rollback/update/switch operation
+ ///
+@@ -61,6 +76,9 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
  /// Ex: entries_dir = ESP/loader or boot/loader
  #[context("Atomically exchanging BLS entries")]
  pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
-+    // On FAT a rename reaches the disk only with the renamed inode: sync the
-+    // whole file system so that the staged entries are on the disk before
-+    // the exchange, and the exchange before the old entries are freed.
-+    syncfs(entries_dir.reopen_as_ownedfd()?).context("syncfs before exchange")?;
++    // The staged entries on the disk before they are made current.
++    sync_esp(entries_dir).context("Syncing before the exchange")?;
 +
      tracing::debug!("Atomically exchanging {STAGED_BOOT_LOADER_ENTRIES} and {BOOT_LOADER_ENTRIES}");
      renameat_with(
          &entries_dir,
-@@ -71,6 +76,8 @@ pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
+@@ -71,17 +89,16 @@ pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
      )
      .context("renameat")?;
  
-+    syncfs(entries_dir.reopen_as_ownedfd()?).context("syncfs after exchange")?;
++    // The exchange on the disk before the old entries' clusters are freed.
++    sync_esp(entries_dir).context("Syncing after the exchange")?;
 +
      tracing::debug!("Removing {STAGED_BOOT_LOADER_ENTRIES}");
      entries_dir
          .remove_dir_all(STAGED_BOOT_LOADER_ENTRIES)
+         .context("Removing staged dir")?;
+ 
+     tracing::debug!("Syncing to disk");
+-    let entries_dir = entries_dir
+-        .reopen_as_ownedfd()
+-        .context("Reopening as owned fd")?;
+-
+-    fsync(entries_dir).context("fsync")?;
++    sync_esp(entries_dir).context("Syncing after the removal")?;
+ 
+     Ok(())
+ }
