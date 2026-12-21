@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:00Z
+updated: 2026-12-21T11:06Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -180,3 +180,9 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Renderer patch (a blur that trails the opacity, rune-motion only) read by the coordinator and pushed to the fork: fa381538 on patched, tag pin-2026-12-21i.
   - Ruled: the trail is the default for the animated number and for CrossFade (whose entry said it would take it); every other blur fade in the framework keeps today's look bit for bit until the owner says the trail is the standard. whileRolling and isClipped stay props; the round's other knobs leave the component.
 - 2026-12-21T11:00Z Verification phase started (coordinator's go, 10:59): renderer patch on the fork at fa381538 (pin-2026-12-21i); the trail is the number's and CrossFade's (n = 3), every other blur fade stays in step (1); blurTrail is dropped as a prop (whileRolling and isClipped stay).
+- 2026-12-21T11:06Z Verification: commit 4b8c9d7f pushed to kit/t283-round3 (merge of main 5f451e9f under it).
+  - The renderer pin moves to fa381538 (pin-2026-12-21i, the blur trail); the proposed patch file is removed and the fork's README notes it.
+  - blur-trail-3 on the animated number and on CrossFade only; theme::BLUR_TRAIL back to 1, so every other blur fade is drawn as before (proved by blur-fade.in/out, in step, and the pictures).
+  - blurTrail dropped as a prop; whileRolling (queue default) and isClipped (off) stay. The Blur fade entry gains a Blur trail switch (In step by default).
+  - New checks: animated-number.unclipped, .clipped.frames on a clipped number, .exit-window, .enter-window, .trail, .per-place, .queue, .retarget, the streams' .rolls and .never-blank, and cross-fade.blur.trail; core tests for the text rule and the trail; resolver and conformance lines for blur-fade-text and blur-trail-N.
+  - Remote behaviour suite started (20261221-110630-fbfc); the workflow runs on the push.

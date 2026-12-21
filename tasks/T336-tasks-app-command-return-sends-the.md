@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:02Z
+updated: 2026-12-21T11:30Z
 ---
 
 ## Goal
@@ -31,3 +31,15 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
   - Plan: a command answer.send (Mod+Enter) whose handler the answer's form registers, enabled exactly when Send is; the field keeps its own Command-Return through onSubmit, which the field consumes, so the window does not see that press (to be proven by a check).
   - New Task gets a modal command scope while open, so that Command-Return in the dialog never sends the answer behind it.
 - 2026-12-21T11:02Z Pushed ee419804 to kit/t336-cmd-return ([skip ci]); type check, native module and the Tasks suite started on the remote build machine.
+- 2026-12-21T11:10Z Remote run on ee419804 passed: the type check, and the whole Tasks suite, 0 failures, with the seven new checks:
+  - shortcut.not-sent-when-empty, shortcut.sent-from-option (focus on the group), shortcut.disabled-once-answered
+  - shortcut.send-tooltip (Send Answer, Ctrl+Enter), shortcut.sent-from-field-once
+  - shortcut.not-from-new-task, shortcut.thread-field-unchanged, shortcut.sent-reply-once
+  - Next: mutant runs, to see each check fail without the part it guards.
+- 2026-12-21T11:16Z Mutant runs on the remote machine (the code changed in the run's container only):
+  - Without the field's onSubmit: shortcut.sent-from-field-once fails, nothing is sent. So a multi-line field keeps Command-Return whether or not it submits, and the window's command never sees a press made in the field: one press, one send.
+  - With the command never enabled: shortcut.sent-from-option fails.
+  - The New Task check pressed the key in a multi-line field, which keeps it, so it could not fail; it now presses it from the dialog's Area menu (7ec92fc7). Rerunning with the dialog not modal, and comparing the Tasks canvas pictures with main's.
+- 2026-12-21T11:21Z Remote run on 7ec92fc7: the eight shortcut checks pass; with New Task not modal, shortcut.not-from-new-task fails (the answer behind the dialog was sent from its Area menu), so the modal scope is needed and the check bites.
+- 2026-12-21T11:24Z Started kit.yml on 7ec92fc7 by hand (its head is marked [skip ci]): run 50789974115. The picture comparison with main is queued on the remote machine behind two other jobs.
+- 2026-12-21T11:30Z Waiting: the picture comparison has been queued on the remote machine for ten minutes behind two long jobs of other tasks; left in the queue, not waited on. The workflow run goes on meanwhile.

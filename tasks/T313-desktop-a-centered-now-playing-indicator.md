@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:00Z
+updated: 2026-12-21T11:30Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -80,6 +80,82 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor.
 - 2026-12-21T10:59Z agent, state: seen
 - 2026-12-21T11:00Z agent, state: working on it: the notch's spacing and corners, the cross-blur-fade from the bar into the pill, a quicker close
+- 2026-12-21T11:04Z agent, iteration 6: Iteration 6, after your fourth note (commit be3867a6, no rebuild: close and reopen the preview, or it reloads by itself).
+  - Notch, track change:
+  - The pill under the notch is as wide as what it holds and no wider: 12 pt at each end, 10 pt between the artwork, the title and the level. A short title makes a narrow pill.
+  - Its inside curves now travel with its sides on the same spring and fade in and out with it, instead of popping in at their end place.
+  - The artwork and the level beside the notch no longer travel themselves: they start moving down 8 pt and cross-fade with a blur (0.2 s) into the pill's own. On the way back the pill's fade out as the bar's come back up.
+  - Hover panel, bar and notch:
+  - As the panel comes out, the item in the bar (or the notch's artwork and level) starts moving down toward it and fades with a blur, while the panel's content fades in with a blur. On the way back, the reverse.
+  - The panel now goes back 90 ms after the pointer has left the item and the panel, just enough to cross the 8 pt gap (it was 250 ms, and the whole middle of the bar kept it out).
+  - The stills entries show these moments held. The 8 and 10 pt moves, 0.2 s and 90 ms are proposals.
+  - your turn: does the notch's change and the panel's way in and out feel right now?
+- 2026-12-21T11:07Z owner: For the notch, on previous next: expand first, then switch the track title/art.
+  - For the hover: keep the area in the menu bar + the space between the menu bar and pill as active hover trigger in addition to the pill. The margins in the pill need to be reworked a little so that the elements appear to be more in the center of the corner radius circles.
+- 2026-12-21T11:07Z agent, state: seen
+- 2026-12-21T11:07Z agent: working on it: the notch expands before the track switches, the bar and the gap keep the panel out, the panel's margins around its corners
+- 2026-12-21T11:10Z agent, iteration 7: Iteration 7, after your fifth note (commit fa5ffbd0, no rebuild: it reloads by itself, or close and reopen the preview).
+  - Notch, Previous or Next:
+  - The pill first comes out with the song that was playing.
+  - Only once it is nearly out (0.3 s) does the artwork flip and the title change with a blur fade. Its width then follows the new title on the same spring.
+  - Hover, bar and notch:
+  - While the panel is out, the bar above it and the 8 pt between the bar and the panel keep it out too, besides the item and the panel. It still goes back 90 ms after the pointer has left all of them.
+  - The panel's margins, so what is in its corners sits on the corners' 22 pt circles:
+  - The artwork is 14 pt in, so its 8 pt corner turns around the same middle as the panel's.
+  - Next and the two times are centered across on their corners' circles (8 pt from the sides). The times are also centered down on them (16 pt from the bottom).
+  - The panel is 4 pt taller for it: 320 by 90.
+  - The 0.3 s and the margins are proposals.
+  - your turn: does the switch after the expand read right, and are the panel's margins what you meant?
+- 2026-12-21T11:12Z owner: The two step notch thing looks glitchy. Let's go back to just showing the new song.
+  - For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit.
+- 2026-12-21T11:12Z agent, state: seen
+- 2026-12-21T11:12Z agent: working on it: back to showing the new song at once under the notch; the bar's items come back at the end of the panel's way back
+- 2026-12-21T11:13Z owner: Also, in addition to just slide down, I think the pill could scale up during entrance.
+- 2026-12-21T11:13Z owner: The text with the times (left and right) are too close to the sides of the pill.
+- 2026-12-21T11:14Z agent, iteration 8: Iteration 8, after your sixth note (commit 89eca1a2, no rebuild).
+  - Notch:
+  - Back to showing the new song at once: the two steps are gone. The pill comes out with the new artwork, title and level, as in iteration 6.
+  - Hover panel's way back, bar and notch:
+  - The items in the bar now come back on the trailing edge, as they leave on the leading edge of the way out.
+  - The panel goes back in 0.32 s. The items wait 0.12 s, then come up and in with a blur over the last 0.2 s, so they are back as the black meets the bar.
+  - The stills entry shows it held at 50% of the way back: the panel's content gone, the item only starting to come back.
+  - your turn: do the items now come back at the right moment?
+- 2026-12-21T11:15Z owner: Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island.
+- 2026-12-21T11:15Z agent, state: seen
+- 2026-12-21T11:16Z agent: working on it: the item in the bar grows into the panel, its content blur-cross-fading into the panel's
+- 2026-12-21T11:16Z owner: Also, the space of the notch itself should count as hover (the real notch doesn't affect the software space here).
+- 2026-12-21T11:16Z owner: Oh I guess that's already the case.
+- 2026-12-21T11:19Z agent, iteration 9: Iteration 9, after your seventh note (commit a3b684d7, no rebuild).
+  - The island effect, in the bar and at the notch:
+  - A black shape starts as the item's own box in the bar (at the notch: the notch with its two sides), black on black so it is not seen.
+  - It grows on a spring (0.5 s, a little bounce) to the panel's place 8 pt under the bar.
+  - The item grows with it toward the panel's middle and fades out with a blur, while the panel's content grows from the item's size and fades in with a blur. So the one blur-cross-fades into the other.
+  - Let go, it shrinks back into the item the same way, and the item's content comes back as the panel's fades.
+  - The item's size is read as the pointer comes over it, so the shape starts exactly on it.
+  - The liquid motion is gone from these entries; it stays in the branch's history if you want it back. The stills entry shows the growth held at 10%, 25%, 50%, at rest, and halfway back. The spring's 0.5 s and its bounce are proposals.
+  - your turn: is this the island feel you meant?
+- 2026-12-21T11:20Z owner: That's much better for the animation, but it should be a fade to black instead of a cross fade.
+  - Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out).
+- 2026-12-21T11:20Z agent, state: seen
+- 2026-12-21T11:21Z agent: working on it: fade to black between the item and the panel, and a shorter, snappier curve
+- 2026-12-21T11:21Z owner: The notch expanded state (next song) should have the same height as the menu bar, and a bit more space around the content.
+- 2026-12-21T11:22Z owner: During the zoom animation, the initial content doesn't appear to be growing at the same rate as the pill. Check the freeze frames to see what I mean.
+- 2026-12-21T11:22Z owner: The content should be inside the pill at all times.
+- 2026-12-21T11:26Z agent, iteration 10: Iteration 10, after your eighth note (commit f1b302a7, no rebuild).
+  - Fade to black:
+  - The item fades out with a blur in the first 0.1 s. The panel's content fades in with a blur only from halfway, so in between there is only black.
+  - On the way back it is the other way round: the panel's content fades first, and the item comes back from halfway.
+  - Snappier:
+  - The growth now takes 0.3 s, eased in and out strongly (it was a 0.5 s spring with a little bounce).
+  - A new Panel row of switches tries 0.2, 0.3 and 0.4 s, and three strengths of the curve: medium, strong (the default) and strongest.
+  - One thing to watch for:
+  - The eased curve is a stand-in until the framework has a real ease-in-out for moves (T339).
+  - Unlike the spring, it does not keep its speed when it is turned around half-way. So if the pointer goes in and out quickly, the panel may jump.
+  - The times and curves are proposals.
+  - your turn: which time and curve feel right, and is the fade to black what you meant?
+- 2026-12-21T11:30Z owner: Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing).
+  - Notch version is pretty good for now.
+- 2026-12-21T11:30Z agent, state: seen
 
 ## Done when
 
@@ -134,3 +210,37 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - "For the notch: that's better. But there's too much space on each side of the text. There's no reason for that. Also, the animation is bugger (the black corners are glitchy, and we should crossblurfade the elements: they start moving down, but crossblurfade into the pill).
   - For the hover: we need better animations.
   - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor."
+- 2026-12-21T11:04Z Iteration 6 (be3867a6, local): notch pill hugs its content, its inside curves travel and fade with it, bar art and level move down and blur-fade into the pill; the bar item moves down and blur-fades into the panel and back; close after 90 ms (was 250). tsc clean; snapshots at scale 2, light and dark, looked at.
+- 2026-12-21T11:07Z Owner, 2026-12-21 11:07Z, in the thread:
+  - "For the notch, on previous next: expand first, then switch the track title/art."
+  - "For the hover: keep the area in the menu bar + the space between the menu bar and pill as active hover trigger in addition to the pill. The margins in the pill need to be reworked a little so that the elements appear to be more in the center of the corner radius circles."
+- 2026-12-21T11:10Z Iteration 7 (fa5ffbd0, local):
+  - notch pill expands with the old song, then switches at 0.3 s
+  - the bar above the panel and the 8 pt gap keep it out while it is out
+  - panel corners: artwork 14 pt in (concentric), next and times centered on the corner circles, panel 320 by 90
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:12Z Owner, 2026-12-21 11:12Z, in the thread:
+  - "The two step notch thing looks glitchy. Let's go back to just showing the new song."
+  - "For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit."
+- 2026-12-21T11:14Z Iteration 8 (89eca1a2, local):
+  - notch back to showing the new song at once (the two-step switch removed)
+  - the bar's items come back over the last 0.2 s of the panel's 0.32 s way back
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:16Z Owner, 2026-12-21 11:15Z, in the thread:
+  - "Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island."
+- 2026-12-21T11:19Z Iteration 9 (a3b684d7, local):
+  - hover panel is now an island: a black shape grows from the item's box (the notch with its sides at the notch) to the panel on a 0.5 s spring with a little bounce
+  - the item and the panel's content blur-cross-fade as it grows; the reverse on the way back
+  - the liquid motion is removed from these entries
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:21Z Owner, 2026-12-21 11:20Z, in the thread:
+  - "That's much better for the animation, but it should be a fade to black instead of a cross fade."
+  - "Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out)."
+- 2026-12-21T11:26Z Iteration 10 (f1b302a7, local):
+  - fade to black: the item fades out first (0.1 s), the panel's content only from halfway; reversed on the way back
+  - grow on a timed ease-in-out, 0.3 s by default; Panel switches for 0.2/0.3/0.4 s and three curve strengths
+  - the curve is a stand-in with a hair of dip so the resolver plays it exactly; replaced when T339 lands (the coordinator's ruling, agentcom #624)
+  - checked that the resolver turns the curves into timed motion (d 0.3, e [0.8,-0.001,0.2,1]); tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:30Z Owner, 2026-12-21 11:30Z, in the thread:
+  - "Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing)."
+  - "Notch version is pretty good for now."

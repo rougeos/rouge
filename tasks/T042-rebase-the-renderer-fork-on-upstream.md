@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:59Z
+updated: 2026-12-21T11:33Z
 ---
 
 ## Goal
@@ -76,3 +76,36 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Probe C (remote, kit-side ablations): the physics preset and its parts fail scroll.replay.*, scroll.mac-list.* and scroll.launch.default as expected; more batches running.
   - New check on kit/t042-patch-checks: a11y.tree-unchanged in the conformance group assistive (the AT-SPI tree of the demo's basics tab against a stored one), asked by the coordinator; the stored tree is being recorded on the remote.
   - Proposed for the board: the upstream Wayland dead-display fix (f61b535cf4) backported to today's base as kit/patches/rune/proposed/wayland-dead-display.patch (the renderer's test files left out).
+- 2026-12-21T11:06Z Waiting: the remote machine's two slots are taken (probe C's ablations, about 30 minutes, and another task's job). The recording of the stored accessibility tree has been queued there since 10:53. Probe runs A and B are in their test jobs on the workflow.
+- 2026-12-21T11:13Z port: state at fork tip b3806dcfa2 (branch patched-2026-12-21, pushed).
+  - Ported: 23 of the 43 patches on 3c837460 (24 commits; one is a fix-up of the presence blur for upstream's transition cache). Ported by hand where upstream moved the code: presence opt-in, Space press, pointer place, caret cycle and baseline, CPU layer blur and blur keep, continuous corners.
+  - Dropped: a1be6a52 (any-thread flag; upstream never reads it on Linux).
+  - Held: 5c1ddd2d, the Metal libraries, cannot be regenerated here; macOS compiles the WGSL at run time (metal-wgsl-compiler), to be checked on a Mac. The accesskit pair, d68e238b and bb1be371, waits on the drop measurement.
+  - Still to port: 94b58ee9, 752c5e70, 64c5dbfc and 30d8d9a9, the scroll family of 12 (78297903 and 6b310427 are drop candidates), then c1e61dbb last.
+  - Nothing stuck so far. Space press note: upstream added an opt-in Space-release activation that also reports the press; ours is kept because it presses on key-down.
+  - Compile against kit: a remote run on the tip from before the presence fix-up stopped at one rune-el error (sized_blur in the transition cache), now fixed; the next run is queued.
+- 2026-12-21T11:16Z port: 752c5e70 (backdrop blur through fading layers, about 800 lines in rune-render) is parked, not ported: upstream split rune-render into rune-render-core and rune-render-fx, and the patch wires into both (14 conflicts, items now across a crate boundary). Nothing of kit's Linux checks or interfaces depends on it (only a doc line in El); it is proven by hand on macOS only. Proposal: port it as its own step once the rest compiles, checked in the macOS VM. Its diff is kept under the gitignored build folder.
+- 2026-12-21T11:17Z Probe C (remote, kit-side ablations), first batch: every ablation fails its checks.
+  - Physics preset (1a2b6c35, c10f12dc, 6e3aa6d1) off: 38 of 103 scroll checks fail (scroll.replay.*, scroll.mac-list.*, scroll.launch.default, scroll.lift.stays, pan.free).
+  - 6e3aa6d1's parts: cubic glide, rubber length, release average and the 20,000 pt/s limit each fail scroll.mac-list.* (flick, pull, past-the-limit).
+  - d210d68b off: pan.list-diagonal.locked and .free. 65f15ce8's minimum lift off: scroll.lift.stays. 5132c7ee off: pan.free-curve*, pan.live.free, pan.margin-diagonal. 97a83b24 off: bounce.always, bounce.always.lists.
+  - Baseline at the pin: 102 PASS, one KNOWN (T098).
+  - Second batch started: the four scroll bar patches and presence opt-in.
+- 2026-12-21T11:20Z Ruled on two findings of the patch probes: the caret hung from the baseline is unused since the caret matches the line box (a fourth drop candidate, with the core's 'font' value, at the port); the layer-only start gets a check of its own against our compositor (the existing one passed without the patch).
+- 2026-12-21T11:21Z Probes, more results.
+  - Probe F (remote): without da7da3d4 the window-edge outline fails at scale 1, 2 and 3; without e969bf63 blur.self.* and blur.cases.layer fail. Both proven.
+  - Method note: the picture suite stops at its first failing script (set -e), so a probe that breaks an early picture check hides the later ones; F reran the two scripts batch A never reached.
+  - Caret hung from the baseline (fe37b7e2): no check fails without it; since T207 nothing sets --caret-extent: font. Coordinator: a fourth drop candidate, dropped at the port with the core's font value. tokens.md's stale line corrected on Part 1.
+  - LayerOnly (ec0203aa): shell.unavailable-exits-69 passes without it. New check patches.layer-only (our compositor, ordinary client, exit 69); probe G runs it with the patch taken away (workflow, with the compositor). Workflow probe runs: A, B, D, G = 4 of 6.
+- 2026-12-21T11:31Z port: fork tip 2538886d35 (patched-2026-12-21, pushed). Since b3806dcfa2:
+  - ported by hand onto upstream's scroll rework: scroll physics (1a2b6c35), release timestamps (e1d0b2a4), cross_axis_inert (d210d68b), glide helpers (c10f12dc), APPKIT_NATIVE with rubber length and Release::Average (6e3aa6d1), keep_end_in_view (8816a847), selection_one_shape without selection_follows (64c5dbfc)
+  - always_bounce (97a83b24): upstream now has El::always_bounce_x/y for touch drags; its API is kept, only our precise trackpad pan part is carried
+  - free pan (5132c7ee, ecae9f02, 65f15ce8) as one commit: upstream already steps a pan's coast through the fling's function, so that part of 65f15ce8 is upstream's own; min_lift_speed carried without release_gain
+  - dropped by the coordinator's ruling: the caret hung from the baseline (fe37b7e2), reverted on the branch (0c1d5b3e06, no rewrite of a published branch); kit/t042-rebase drops --caret-extent: font from the core with it (3c8345e8)
+  - not ported, waiting on probe D: 78297903, 6b310427, 30d8d9a9; held: the accesskit pair, 5c1ddd2d (Metal); parked: 752c5e70
+  - next: c1e61dbb (T315 edge fade), then the first full compile; the remote compile check queued at 11:19 is still waiting for a slot (two kit jobs running there)
+- 2026-12-21T11:31Z Part 1: the table 'What proves each patch' is written (kit/patches/rune/README.md), with rebase steps 4 to 6 (the accessibility tree, the macOS checks by hand, the reading of upstream).
+  - First full run of kit/t042-patch-checks started (arm64, x86_64, macOS, our compositor). It cannot be green yet: the stored accessibility tree is not recorded, because the remote machine's queue has held that job for 25 minutes. The run prints the tree, so it can be stored from its log.
+  - Still open: probe C's second batch (scroll bar, presence opt-in), probes D and G on the workflow.
+- 2026-12-21T11:33Z port: c1e61dbb (T315 edge fade) ported last (91a388c56d, pushed). All patches up to 3c837460 plus c1e61dbb are now on the fork branch except the held, parked and probe-D ones.
+  - waiting on the remote machine: my compile check (queued 11:19) is behind five other kit runs, with two running (one since 11:06); 14 minutes so far. Meanwhile the kit side of the branch (pins, features) goes on without a compile.

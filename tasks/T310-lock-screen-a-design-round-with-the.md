@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
-waiting: the owner
+updated: 2026-12-21T11:29Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -89,6 +88,64 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:59Z agent: your turn: in the power menu, what looks off: the icons' size, their height against the text, the space between icon and label, or the menu's left edge? (It is the library's standard Menu, drawn the same as the File menu.)
 - 2026-12-21T10:35Z agent, iteration 11: The picture and name now use the new standard CrossFade component (300 ms), as you asked; the look should be the same as before
   - your turn: the power menu question above, and anything else
+- 2026-12-21T11:04Z owner: When we remove the "signed in", it moves to the right as part of the animation and looks glitchy. Might be a problem with the underlying component? investigate.
+  - Also, the +X pill to overflow avatars could be a circle with the same size as an avatar.
+  - Battery needs to be optional for desktops, and wifi could be replaced with just an non-clickable ethernet icon.
+  - Also: do a review of the gnome code for their login screen and see if we're forgetting some cases.
+  - For the animation on sign in, it's not just the flakes, but everthing that should zoom in. Also, let's add some blur to that zoom in fade in/out.
+- 2026-12-21T11:04Z agent, state: seen
+- 2026-12-21T11:05Z agent, state: working on it: the 'Signed in' glitch and the +n circle first, then battery/ethernet for desktops, then the sign-in zoom with blur; the GNOME login screen review is running in parallel
+- 2026-12-21T11:06Z agent, iteration 12: 'Signed in' no longer slides right as it leaves: the line under the field was a row as wide as its text, centered; when the text left, the row shrank and re-centered, and the leaving text (drawn inside its row) moved with it. The line is now as wide as the field. Not a fault of the fade itself: a leaving element stays where it stood inside its parent, so a parent that re-centers carries it along (I've told the coordinator)
+  - the '+n' is now a ringed circle the size of a picture (choose Eight people to see '+4')
+  - still coming: battery and ethernet for desktops, the sign-in zoom with blur, the GNOME review
+  - your turn: these two
+- 2026-12-21T11:07Z agent, iteration 13: Desktops: a new knob, machine (laptop or desktop). On a desktop the bar has no battery, and the Wi-Fi menu is replaced by a plain wired-network icon that opens nothing, in the battery's place (12 pt before it, 4 after)
+  - also in the entry 'one person, a bar at the top right': a desktop's bar under the laptop's
+  - still coming: the sign-in zoom with blur, then the GNOME review
+  - your turn: the desktop bar
+- 2026-12-21T11:09Z owner: I don't see the laptop/desktop choice?
+  - Also, I think a new version of the animatedtext component was shipped on main, can you pull it?
+- 2026-12-21T11:09Z agent, state: seen
+- 2026-12-21T11:10Z agent, state: working on it: the laptop/desktop switch where you can see it, and pulling main's new animated text
+- 2026-12-21T11:10Z agent, state: main merged (the new animated text came with Rust changes): rebuilding the native module, a few minutes; I'll say when to close and reopen the preview
+- 2026-12-21T11:14Z agent, iteration 14: Close the preview and open it again (main's new animated text came with Rust changes; the module is rebuilt, so it opens at once)
+  - the laptop/desktop choice is now a switch beside the screen, Machine: Laptop / Desktop (it was a knob in the knob panel, which you could not see)
+  - signing in: the whole screen, not only the flakes, now grows (to 1.1) and blurs (to 8 pt) as it fades, and the desktop comes in from the same blur to sharp as it settles. Knobs zoom (none, 1.05, 1.1, 1.2, 1.4) and blur (none, 4, 8, 12, 20 pt); hold at lets you stop it at a moment; reduced motion keeps the plain fade
+  - your turn: the sign-in zoom and blur, and the Machine switch
+- 2026-12-21T11:14Z agent: The GNOME login and lock screen review (gnome-shell's main branch, read file by file). What they handle that our design does not, most important first:
+  - 1. Sign-in that asks more than one password: codes, a password that has expired and must be changed now, the questions in sequence with a Back button.
+  - 2. Messages from the system shown as text (account locked, expired, attempts left), each kept up long enough to read.
+  - 3. An account with no password: ours could never get in (an empty field does nothing).
+  - 4. The sign-in service failing: an 'Authentication error' state.
+  - 5. Escape during the check cancels it and counts as a failure, so it cannot be used to dodge the limit.
+  - 6. Left unattended for 2 minutes, the screen drops back and throws away a half-typed password.
+  - 7. After too many failures: our 60 s lockout carries over when another person is chosen; per person or per machine is not decided.
+  - 8. Other ways in: fingerprint ('or place finger on reader'), smartcard, a code from a phone.
+  - 9. A fuller accessibility menu: high contrast, zoom, large text, screen reader, screen keyboard, sticky/slow/bounce keys.
+  - 10. Locking itself: a dim first, a grace period, locking before sleep. We only designed the leaving.
+  - 11. Wi-Fi on the lock screen: a network that needs a password asks for it there; ours lists unknown networks with no way to join.
+  - 12. Power menu rules: Restart and Shut Down hidden when others are signed in or when not allowed; a warning about unsaved work.
+  - 13. Several screens: the scene on each, the field on the main one.
+  - 14. A 'Switch user' policy (allowed or not); a hidden people list with a 'Not listed?' name field (for the sign-in screen).
+  - 15. Smaller: long names, show/hide the password, the clipboard cleared on lock, typing before the screen is ready kept, right-to-left.
+  - What we do that they do not: a countdown lockout, 'Signed in' as text, Left/Right between people, the person named in the field's accessible name, a background that stills on battery.
+  - your turn: which of these to design now (I'd suggest 2, 3, 6 and 7 for this round, as states in the entry), and which to leave for later
+- 2026-12-21T11:19Z owner: Not sure that's a good icon for ethernet.
+  - Locking should play the opposite animation.
+  - Right now it's very laggy now that we've added the blur, so we'll have to see how that behaves on a dedicated system, because that's not viable this slow. We might have to revert to just fade if it's not better.
+  - I'm not seeing the new animated text logic? Or at least it's still clipping, there should be an option for that now.
+- 2026-12-21T11:19Z agent, state: seen
+- 2026-12-21T11:20Z agent, state: working on it: the ethernet icon, the lock animation in reverse, the animated time's clipping, and a cheaper blur
+- 2026-12-21T11:22Z agent, iteration 15: Ethernet: a Wired icon switch beside the screen when Machine is Desktop, with four to compare: Network (now the default), Cable, Port (the one you saw), Globe
+  - locking: Lock again now plays the sign-in backward. The lock screen comes in from grown and blurred to its place while the desktop shrinks back and blurs under it. The flakes do not fly backward; that would need a change in the scene, and I can make it if you want it
+  - the lag: the blur was driven by a value sent from the app every frame. It is now set once and the renderer eases it on its own, so there is far less work per frame. The blur itself still costs a full-screen pass, scene included. The blur knob has none, for comparing with the plain fade
+  - the animated time's clipping: the option (isClipped) is in the animated number's work, which is being verified and lands on main within the hour; I'll bring it in then and turn the clipping off on the time
+  - your turn: the lock animation, the wired icon, and whether the lag is better
+- 2026-12-21T11:24Z owner: During the lock animation, the time text appears to be animated in full pixels only, so the animation aliases. We need to support subpixel positioning.
+  - The icon: let's go with the "network" icon, with a tooltip.
+- 2026-12-21T11:24Z agent, state: seen
+- 2026-12-21T11:24Z agent, state: working on it: the network icon with a tooltip first; the time's pixel snapping I'm looking into
+- 2026-12-21T11:29Z agent, state: network icon with tooltip done; the time's pixel stepping is in our scene's shader: needs a rebuild, about 3 minutes
 
 ## Done when
 
@@ -131,3 +188,14 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The crossfade component: the person and field move to it once it exists (not built here).
 - 2026-12-21T10:35Z Iteration 11 (68a95cc7): main merged (CrossFade on main, a9c54312, D214); the chosen person crosses with CrossFade (contentKey the person's id, 300 ms) in place of the hand-written keyed fade. 'Signed in' under the field still appears and leaves with its own blur fade.
   - Owner, 09:53Z, in the thread: 'That's pretty good! Are we using standard dropdown components for the power menu? The icon placement looks off.' Answered: it is the library's Menu, drawn off screen identical to the File menu; asked what looks off.
+- 2026-12-21T11:10Z Owner, 2026-12-21 11:04Z, in the thread: 'When we remove the "signed in", it moves to the right as part of the animation and looks glitchy. Might be a problem with the underlying component? investigate. / Also, the +X pill to overflow avatars could be a circle with the same size as an avatar. / Battery needs to be optional for desktops, and wifi could be replaced with just an non-clickable ethernet icon. / Also: do a review of the gnome code for their login screen and see if we're forgetting some cases. / For the animation on sign in, it's not just the flakes, but everthing that should zoom in. Also, let's add some blur to that zoom in fade in/out.'
+  - 'Signed in' sliding: the line under the field re-centered as its text left; made as wide as the field. Iteration 12 (b970e409).
+  - '+n' as a ringed circle the size of a picture: iteration 12 (b82cbcd9).
+  - Desktop bar (no battery, a plain wired icon): iteration 13 (c1252f75).
+- 2026-12-21T11:14Z Owner, 2026-12-21 11:09Z, in the thread: 'I don't see the laptop/desktop choice? Also, I think a new version of the animatedtext component was shipped on main, can you pull it?'
+  - The choice was a knob; now a Machine switch beside the screen. Main merged (f6685701), the module rebuilt in the worktree (178 s).
+  - Sign-in zoom and blur (11:04Z remark): the whole screen grows to 1.1 and blurs to 8 pt as it fades; the desktop comes in from the same blur. Iteration 14 (d5b1b60d).
+  - GNOME login/lock screen review posted in the thread: 15 cases ranked; asked which to design now.
+- 2026-12-21T11:22Z Owner, 2026-12-21 11:19Z, in the thread: 'Not sure that's a good icon for ethernet. / Locking should play the opposite animation. / Right now it's very laggy now that we've added the blur, so we'll have to see how that behaves on a dedicated system, because that's not viable this slow. We might have to revert to just fade if it's not better. / I'm not seeing the new animated text logic? Or at least it's still clipping, there should be an option for that now.'
+  - Four wired icons to compare; reverse animation on lock; blur no longer driven per frame. Iteration 15.
+  - The clip option is on the animated number's branch (T283), not on main yet; the coordinator lands it within the hour, then it is merged here.
