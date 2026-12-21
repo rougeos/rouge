@@ -28,8 +28,8 @@ config:
   # bootc's staged boot entries left by a power cut, removed at start (T270).
   - install -Dm755 rouge-staged-entries "%{install-root}%{libexecdir}/rouge/staged-entries"
   - install -Dm644 rouge-staged-entries.service "%{install-root}%{indep-libdir}/systemd/system/rouge-staged-entries.service"
-  - install -d "%{install-root}%{indep-libdir}/systemd/system/sysinit.target.wants"
-  - ln -s ../rouge-staged-entries.service "%{install-root}%{indep-libdir}/systemd/system/sysinit.target.wants/rouge-staged-entries.service"
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
+  - ln -s ../rouge-staged-entries.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-staged-entries.service"
   - install -Dm644 rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-id-keep.service"
   - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
   - ln -s ../rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-machine-id-keep.service"

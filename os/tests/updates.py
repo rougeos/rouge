@@ -456,7 +456,10 @@ STRANDED = r"BootManagerMenuApp|EFI Firmware Setup|Shell>|UEFI Interactive Shell
 # clusters with no name. Either means a write had not reached the disk.
 FSCK_CMD = ("journalctl -b -o cat --no-pager -t systemd-fsck | grep -E 'Reclaimed|free cluster|Truncat|share' | head -4; "
             "echo FSCK-END")
-CLEANER_CMD = "journalctl -b -o cat --no-pager -u rouge-staged-entries.service | tail -8"
+# The cleaner runs off the way to the login: wait for its own lines.
+CLEANER_CMD = ("for i in $(seq 90); do journalctl -b -o cat --no-pager -u rouge-staged-entries.service "
+               "| grep -q '^rouge-staged-entries: ' && break; sleep 1; done; "
+               "journalctl -b -o cat --no-pager -u rouge-staged-entries.service | tail -8")
 # The machine is reset from inside, DELAY seconds after bootc's finalize
 # began at shutdown: the finalize unit's stop command is replaced, for this
 # start only (in /run), by one that runs the finalize in the background,
@@ -696,9 +699,9 @@ def t_clean():
         v, note = started(m, v, since=mk)
         if v is None:
             raise RuntimeError(f"no start after the plant: {note}")
+        _, log = leftover(v)
         _, ls = v.run("ls /boot >/dev/null; test -e /boot/loader/entries.staged && echo STILL-THERE || echo GONE")
         works, err = bootc_ok(v)
-        _, log = leftover(v)
         cyc = no_cycle(v)
         good = "GONE" in ls and works and "removed loader/entries.staged" in log and cyc
         ok &= good
@@ -711,18 +714,23 @@ def t_clean():
         _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; "
                       "print(s[\"composefs\"][\"verity\"] if s else \"\")'")
         staged = verity_in(st)
-        v.run("systemctl restart rouge-staged-entries.service")
-        _, log = v.run("journalctl -o cat --no-pager -u rouge-staged-entries.service | tail -1; "
-                       "ls /boot/loader/entries.staged | wc -l")
+        # The unit refuses a manual start: the program itself, as the unit
+        # runs it.
+        _, log = v.run("/usr/libexec/rouge/staged-entries; ls /boot/loader/entries.staged | wc -l")
         kept = "an update is staged" in log
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
         v, note = started(m, v, since=mk)
         now = booted_digest(v) if v else ""
-        good = "rc=0" in sw and bool(staged) and kept and now == staged
+        works2, err2 = bootc_ok(v) if v else (False, note)
+        _, log2 = leftover(v) if v else ("", "")
+        cyc2 = no_cycle(v) if v else False
+        good = "rc=0" in sw and bool(staged) and kept and now == staged and works2 and cyc2
         ok &= good
-        ev.append(f"a real staged update: switch {'ok' if 'rc=0' in sw else 'FAILED'}; the cleaner run again: "
-                  f"{' '.join(log.split())}; after the restart runs {'ours (the staged update)' if now == staged else now[:12] or note}")
+        ev.append(f"a real staged update: switch {'ok' if 'rc=0' in sw else 'FAILED'}; the cleaner run with it staged: "
+                  f"{' '.join(log.split())}; after the restart runs {'ours (the staged update)' if now == staged else now[:12] or note}; "
+                  f"bootc status {'works' if works2 else 'FAILS: ' + err2}; {'no ordering cycle' if cyc2 else 'ORDERING CYCLE'}; "
+                  f"cleaner at that start: {log2}")
         if v:
             v.poweroff()
     except Exception as e:  # noqa: BLE001

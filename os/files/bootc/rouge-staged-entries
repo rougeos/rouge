@@ -1,140 +1,262 @@
 #!/usr/bin/python3 -I
-"""rouge-staged-entries: remove bootc's staged boot entries that a restart
+"""rouge-staged-entries: remove bootc's staged boot entries that a power cut
 left behind on the EFI partition (task T270).
 
-THE FAULT. bootc 1.17.6 (composefs backend, systemd-boot) writes a staged
-deployment's entries into loader/entries.staged/ on the EFI partition, a FAT
-file system, with a write to a temporary file, a rename, and an fsync of the
-folder, but no fsync of the renamed file (crates/lib/src/bootc_composefs/
-boot.rs, write_type1_entries: atomic_write at lines 1849 and 1856, the
-folder's fsync at 1862). On FAT a rename's new size and first cluster reach
-the disk only with the file itself, so a power cut in the seconds after
-`bootc switch` or `bootc upgrade` leaves an empty .conf there (and the
-temporary file beside it). From then on every bootc command that lists the
-entries (status, switch, upgrade, rollback) fails with "Parsing bls config:
-Missing 'version' value", until someone removes the folder by hand.
+THE FAULT. bootc 1.17.6 (composefs backend, systemd-boot), as built before
+our patch os/files/bootc/patches/0002, wrote a staged deployment's entries
+into loader/entries.staged/ on the EFI partition (FAT) and returned before
+they were on the disk: a power cut in the seconds after `bootc switch` or
+`bootc upgrade` left an empty .conf there, and every later bootc command
+failed with "Parsing bls config: Missing 'version' value" until a person
+removed the folder. Seen in 19 of 19 such cuts in VMs. The patch syncs
+those writes; this is for disks cut before they had it, and for a cut
+during the removal of an old set at a finalize or a rollback.
 
-WHY THE FOLDER IS ALWAYS LEFT OVER AT START WHEN NOTHING IS STAGED (read in
-bootc 1.17.6's source, crates/lib/src/bootc_composefs/):
-  - Staging (boot.rs, write_type1_entries) writes the folder and records the
-    staged deployment in /run/composefs/staged-deployment (state.rs, 345).
-    bootc knows a staged deployment only from that file (status.rs, 959,
-    read_staged_deployment), and /run is empty at every start: a staged
-    deployment not finalized before a restart is forgotten, and its folder
-    is left over.
-  - Finalizing, at shutdown (finalize.rs, 209 and 217, through
-    rollback.rs, rename_exchange_bls_entries), exchanges the folder with
-    loader/entries and removes it: a cut in between leaves the previous
-    entries in it, unused.
-  - `bootc rollback` (rollback.rs, rollback_composefs_entries) removes,
-    writes, exchanges and removes the folder in one command; deleting a
-    staged deployment (delete.rs, 96 to 100) and a new update (update.rs,
-    117) remove it. A cut in any of these leaves a folder that no later
-    command reads as the truth: each writer removes or recreates it first.
-  - The renaming of older UKIs (backwards_compat/bcompat_boot.rs, 239 to
-    312), run by any bootc command, writes the folder, renames UKIs, then
-    exchanges. A cut after the renames and before the exchange leaves the
-    right names only in this folder, but systemd-boot never reads it and
-    bootc does not take it back; on a machine installed by this bootc, whose
-    UKIs carry the new names already, the renaming has nothing to do and
-    writes nothing.
-  So at start, before anything can stage an update, and with no
-  /run/composefs/staged-deployment, nothing will ever read this folder: it
-  is removed.
+WHY THE FOLDER IS LEFT OVER AT START WHEN NOTHING IS STAGED (read in bootc
+1.17.6, crates/lib/src/bootc_composefs/): bootc knows a staged deployment
+only from /run/composefs/staged-deployment (state.rs, 345; status.rs, 959),
+and /run is empty at every start, so a folder staged before a restart that
+did not finalize it is forgotten; every writer of the folder (staging,
+boot.rs 1831; rollback, rollback.rs 162-218; delete, delete.rs 96-100; a
+finalize, through rollback.rs rename_exchange_bls_entries) removes or
+recreates it first, so nothing later reads it as the truth.
 
-WHAT IT DOES, at each start (rouge-staged-entries.service, ordered before
-any unit that runs bootc): if /run/composefs/staged-deployment exists,
-nothing. Otherwise, on the partition the boot loader started from (mounted
-in a mount namespace of its own), it removes each regular file in
-loader/entries.staged/ by name through a descriptor of the folder, then the
-folder, and logs each name and size; one line when there was nothing.
-Nothing else under loader/ and nothing under EFI/ is touched; no link is
-followed; anything other than a regular file in the folder is left, and
-then the folder too. A failure is logged and never stops the start (exit 0).
+WHAT IT DOES, once at each start, after /boot is mounted (which happens
+only after the partition's check at start passed) and before bootc's unit
+that stages updates; never on the way to the login. It does nothing when an
+update is staged, when /boot is not a writable vfat mount, or when a bootc
+command holds the composefs repository (it takes that repository's lock,
+which every bootc command holds shared while it runs, exclusively and
+without waiting, and keeps it until it is done). Then everything is decided
+before anything is removed; it removes nothing unless:
 
-Our bootc carries a patch (os/files/bootc/patches/0002) that syncs the
-partition after these writes, so a cut no longer leaves the folder torn;
-this stays for disks cut before they had it, and for a cut during the
-removal of an old set (both in T270's proposal).
+  (i)  loader/entries holds at least one .conf, every one of them not empty
+       and naming (efi, uki or linux) a file under the partition that is a
+       regular file, not empty, reached without following a link;
+  (ii) loader/entries.staged is shown not to be the same folder as
+       loader/entries. vfat gives no way to read a folder's first cluster
+       (no FIBMAP or FIEMAP on a folder), so: its files are not the same
+       names with the same bytes as those of entries, and none of its files
+       starts on the same block as a file of entries (FIBMAP on the files,
+       when the kernel answers it). A cut inside the exchange of the two
+       folders can leave both names on one folder; removing through one name
+       would remove the live entries. Where the check at start has already
+       truncated one of the two names, opening it fails (EIO): left too.
 
-Not done: the staged UKI under EFI/Linux/bootc that the same cut leaves.
+When all hold, it removes each regular file of loader/entries.staged by
+name through the folder's descriptor, then the folder, syncs the partition
+(syncfs, then fsync: on vfat only the fsync sends a cache flush), and logs
+each name and size. Anything other than a regular file in the folder, a
+link anywhere, or any error while deciding: it leaves everything, says so
+at priority 3, and exits 0. It never fails the start.
+
+NOT COVERED. bootc takes no lock of its own around its writes to the
+partition; the repository's lock above is the nearest: a bootc command that
+starts while this runs waits for it, and this does nothing while one runs.
+A disk where the check at start truncated loader/entries itself is not
+repaired (it does not start; see the T270 proposal). The staged UKI a cut
+can leave under EFI/Linux/bootc is left.
 """
+import ctypes
+import fcntl
 import os
 import re
 import stat
-import subprocess
+import struct
 import sys
-import tempfile
 
 STAGED = "/run/composefs/staged-deployment"
-LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+BOOT = "/boot"
+REPO = "/sysroot/composefs"
+DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+FIBMAP = 1
 
 
 def say(msg, level=6):
     print(f"<{level}>rouge-staged-entries: {msg}", flush=True)
 
 
-def esp_device():
-    with open(f"/sys/firmware/efi/efivars/LoaderDevicePartUUID-{LOADER_GUID}", "rb") as f:
-        uuid = f.read()[4:].decode("utf-16-le").rstrip("\0")
-    if not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
-        raise RuntimeError(f"LoaderDevicePartUUID is {uuid!r}")
-    return os.path.realpath(f"/dev/disk/by-partuuid/{uuid.lower()}")
+class Leave(Exception):
+    """A reason to leave everything as it is."""
 
 
-def clean(mnt):
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-    top = os.open(mnt, flags)
+def regular_files(dfd, what):
+    """{name: stat} of a folder's entries; Leave on anything not a regular file."""
+    files = {}
+    for name in sorted(os.listdir(dfd)):
+        st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        if not stat.S_ISREG(st.st_mode):
+            raise Leave(f"{what}/{name} is not a regular file")
+        files[name] = st
+    return files
+
+
+def read(dfd, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
     try:
-        loader = os.open("loader", flags, dir_fd=top)
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(1 << 20)
     finally:
-        os.close(top)
+        os.close(fd)
+
+
+def first_block(dfd, name):
+    """The file's first block on the device (FIBMAP), or None when unknown."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
+    except OSError:
+        return None
+    try:
+        b = struct.unpack("i", fcntl.ioctl(fd, FIBMAP, struct.pack("i", 0)))[0]
+        return b or None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def boot_file(top, path):
+    """True when PATH (from the partition's root) is a regular, non-empty
+    file reached without following a link."""
+    parts = [p for p in path.split("/") if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        return False
+    fd = os.dup(top)
+    try:
+        for p in parts[:-1]:
+            nfd = os.open(p, DIR, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        st = os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
+        return stat.S_ISREG(st.st_mode) and st.st_size > 0
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def live_set_starts(top, live, files):
+    """Rule (i): the live entries can start something."""
+    confs = [n for n in files if n.endswith(".conf")]
+    if not confs:
+        raise Leave("loader/entries holds no .conf")
+    for n in confs:
+        text = read(live, n).decode("utf-8", "replace")
+        paths = re.findall(r"^\s*(?:efi|uki|linux)\s+(\S+)", text, re.M)
+        if not text.strip() or not paths:
+            raise Leave(f"loader/entries/{n} is empty or names nothing to start")
+        for p in paths:
+            if not boot_file(top, p):
+                raise Leave(f"loader/entries/{n} names {p}, which is missing, empty or behind a link")
+
+
+def not_same_folder(live, staged, lfiles, sfiles):
+    """Rule (ii)."""
+    if sfiles and set(sfiles) == set(lfiles) and all(read(live, n) == read(staged, n) for n in sfiles):
+        raise Leave("loader/entries.staged holds the same files as loader/entries: it may be the same folder")
+    blocks = {first_block(live, n) for n in lfiles} - {None}
+    for n in sfiles:
+        b = first_block(staged, n)
+        if b is not None and b in blocks:
+            raise Leave(f"loader/entries.staged/{n} starts on a block of a file of loader/entries: "
+                        "the two names may be one folder")
+
+
+def sync_partition(fd):
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.syncfs(fd) != 0:
+        e = ctypes.get_errno()
+        raise OSError(e, os.strerror(e))
+    os.fsync(fd)
+
+
+def clean(top):
+    """Decide, then remove; TOP is a descriptor of the partition's root."""
+    try:
+        loader = os.open("loader", DIR, dir_fd=top)
+    except FileNotFoundError:
+        say("no loader/: nothing to do")
+        return
     try:
         try:
-            d = os.open("entries.staged", flags, dir_fd=loader)
+            staged = os.open("entries.staged", DIR, dir_fd=loader)
         except FileNotFoundError:
             say("no loader/entries.staged: nothing to do")
             return
-        left = []
+        except OSError as e:
+            raise Leave(f"cannot open loader/entries.staged ({e})")
         try:
-            for name in sorted(os.listdir(d)):
-                st = os.stat(name, dir_fd=d, follow_symlinks=False)
-                if not stat.S_ISREG(st.st_mode):
-                    left.append(name)
-                    continue
-                os.unlink(name, dir_fd=d)
+            try:
+                live = os.open("entries", DIR, dir_fd=loader)
+            except OSError as e:
+                raise Leave(f"cannot open loader/entries ({e})")
+            try:
+                lfiles = regular_files(live, "loader/entries")
+                sfiles = regular_files(staged, "loader/entries.staged")
+                live_set_starts(top, live, lfiles)
+                not_same_folder(live, staged, lfiles, sfiles)
+            except OSError as e:
+                raise Leave(f"could not read the folders ({e})")
+            finally:
+                os.close(live)
+            for name, st in sfiles.items():
+                os.unlink(name, dir_fd=staged)
                 say(f"removed loader/entries.staged/{name} ({st.st_size} bytes)")
-            os.fsync(d)
         finally:
-            os.close(d)
-        if left:
-            say(f"left loader/entries.staged: it holds {left}, which are not regular files", 4)
-        else:
-            os.rmdir("entries.staged", dir_fd=loader)
-            say("removed loader/entries.staged")
-        os.fsync(loader)
-        os.sync()
+            os.close(staged)
+        os.rmdir("entries.staged", dir_fd=loader)
+        say("removed loader/entries.staged")
+        sync_partition(loader)
     finally:
         os.close(loader)
+
+
+def boot_mount(mountinfo="/proc/self/mountinfo"):
+    """(True, '') when /boot's top mount is vfat and writable; else (False, why)."""
+    top = None
+    with open(mountinfo) as f:
+        for line in f:
+            fields = line.split()
+            if fields[4] == BOOT:
+                top = fields  # the last one listed is the one on top
+    if top is None:
+        return False, f"{BOOT} is not mounted"
+    fstype, opts = top[top.index("-") + 1], top[5].split(",")
+    if fstype != "vfat":
+        return False, f"{BOOT} is {fstype}, not vfat"
+    if "rw" not in opts:
+        return False, f"{BOOT} is mounted read-only"
+    return True, ""
 
 
 def main():
     if os.path.exists(STAGED):
         say(f"an update is staged ({STAGED}): nothing done")
         return 0
-    if os.environ.get("ROUGE_STAGED_ENTRIES_NS") != "1":
-        os.environ["ROUGE_STAGED_ENTRIES_NS"] = "1"
-        os.execvp("unshare", ["unshare", "--mount", "--propagation", "private", sys.executable, "-I", *sys.argv])
-    mnt = tempfile.mkdtemp(prefix="rouge-staged-entries.", dir="/run")
+    ok, why = boot_mount()
+    if not ok:
+        say(f"{why}: nothing done", 3)
+        return 0
     try:
-        subprocess.run(["mount", "-t", "vfat", "-o", "nodev,nosuid,noexec,fmask=0177,dmask=0077", esp_device(), mnt],
-                       check=True)
+        repo = os.open(REPO, DIR)
+    except OSError as e:
+        say(f"cannot open {REPO} ({e.strerror}): nothing done", 3)
+        return 0
+    try:
         try:
-            clean(mnt)
+            fcntl.flock(repo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("a bootc command holds the composefs repository: nothing done", 3)
+            return 0
+        top = os.open(BOOT, DIR)
+        try:
+            clean(top)
+        except Leave as e:
+            say(f"left loader/entries.staged as it is: {e}", 3)
         finally:
-            subprocess.run(["umount", mnt], check=False)
+            os.close(top)
     finally:
-        os.rmdir(mnt)
+        os.close(repo)
     return 0
 
 
