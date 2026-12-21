@@ -6,8 +6,8 @@
 // hand stands in for it (named in kit/design/lock-screen.md).
 //
 // Layout D (T232, a trial asked for on T205) puts everything in one bar at the top right instead:
-// the network and the battery, then accessibility, the keyboard layout and power; nothing at the
-// bottom. What it is given (the other people's pictures) stands to its left, outside it, as tall as
+// the battery, then the Wi-Fi (a menu of the networks in reach, T310), accessibility, the keyboard
+// layout and power; nothing at the bottom. What it is given (the other people's pictures) stands to its left, outside it, as tall as
 // the bar, whose controls are as far from its top and bottom as from its ends (T310).
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -81,16 +81,20 @@ const Status = tiwi(Row)`
 export const LockControls: FC<LockControlsProps> = props => {
   const { inset, isOneBar, children } = props;
   const [layout, setLayout] = useState<string>(strings.layouts[0]);
+  const [network, setNetwork] = useState<string>(strings.networks[0]);
   const [aids, setAids] = useState<readonly string[]>([]);
   const toggle = (v: string) => setAids(a => (a.includes(v) ? a.filter(x => x !== v) : [...a, v]));
 
+  const battery = (
+    <Status role="image" aria-label={strings.battery}>
+      <Icon icon={batteryMedium} size={16} stroke={1.75} />
+      <Text role="none">82%</Text>
+    </Status>
+  );
   const status = (
     <>
       <Status role="image" aria-label={strings.network}><Icon icon={wifi} size={16} stroke={1.75} /></Status>
-      <Status role="image" aria-label={strings.battery}>
-        <Icon icon={batteryMedium} size={16} stroke={1.75} />
-        <Text role="none">82%</Text>
-      </Status>
+      {battery}
     </>
   );
   const controls = (
@@ -127,7 +131,15 @@ export const LockControls: FC<LockControlsProps> = props => {
       <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
         {children}
         <OneBar role="toolbar" aria-label={strings.controls} testID="lock-controls">
-          {status}
+          {battery}
+          <Menu
+            label={strings.wifi}
+            align="end"
+            entries={strings.networks.map(v => ({ value: v, label: v, isChecked: v === network }))}
+            testID="lock-wifi"
+            trigger={<IconButton icon={wifi} label={`${strings.wifi}: ${network}`} isRound />}
+            onAction={setNetwork}
+          />
           {controls}
         </OneBar>
       </Corner>

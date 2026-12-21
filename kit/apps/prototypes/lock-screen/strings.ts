@@ -33,6 +33,9 @@ export const strings = {
   keyboardLayout: "Keyboard Layout",
   layouts: ["U.S.", "French", "German", "Japanese"] as const,
   network: "Wi-Fi: Home",
+  /** Layout D's Wi-Fi menu (T310): the networks in reach, made up. */
+  wifi: "Wi-Fi",
+  networks: ["Home", "Home 5G", "Corner Café", "Library"] as const,
   battery: "Battery: 82%",
   power: "Power",
   sleep: "Sleep",
