@@ -455,13 +455,14 @@ export const LockScreenGoldLights = entry("Lock screen: the rays, three ways (co
   </Grid>
 ), { group: GROUP, size: [1824, 860], padding: 24, background: "sunken" });
 
-/** The clock at four moments of the scene's time, in seconds: a shaft across it, in the shadow
- *  between shafts, a mote near the lens in front of it, a flare beside it. */
+/** The clock at four moments of the scene's time, in seconds, chosen by looking at it every five
+ *  seconds over five minutes: a shaft across it, its right half in the shadow between shafts, a
+ *  mote near the lens passing in front of it, a flare beside it. */
 const CLOCK_MOMENTS: { readonly t: number; readonly label: string }[] = [
-  { t: 40, label: "a shaft across it" },
-  { t: 140, label: "in the shadow between shafts" },
-  { t: 60, label: "a mote near the lens in front of it" },
-  { t: 95, label: "a flare beside it" },
+  { t: 220, label: "a shaft across it" },
+  { t: 0, label: "its right half in the shadow between shafts" },
+  { t: 46, label: "a mote near the lens in front of it" },
+  { t: 185, label: "a flare beside it" },
 ];
 
 /** The part of B's resting screen around its clock, at full size. */
