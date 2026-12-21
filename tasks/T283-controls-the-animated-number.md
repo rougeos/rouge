@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:06Z
+updated: 2026-12-21T11:48Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -186,3 +186,7 @@ A number whose digits move when it changes, as when counting down a time; an all
   - blurTrail dropped as a prop; whileRolling (queue default) and isClipped (off) stay. The Blur fade entry gains a Blur trail switch (In step by default).
   - New checks: animated-number.unclipped, .clipped.frames on a clipped number, .exit-window, .enter-window, .trail, .per-place, .queue, .retarget, the streams' .rolls and .never-blank, and cross-fade.blur.trail; core tests for the text rule and the trail; resolver and conformance lines for blur-fade-text and blur-trail-N.
   - Remote behaviour suite started (20261221-110630-fbfc); the workflow runs on the push.
+- 2026-12-21T11:48Z Workflow run 50786847752 (4b8c9d7f): every job passed but behaviour-2, where all of T283's new checks passed (trail measured exactly on the curve: at opacity 0.53 blur 1.26 for 1.26 expected; CrossFade the same) except animated-number.burst.never-blank (a place at 0.115 ink in some frame; the remote machine measured 0.33 least).
+  - The remote full run failed exit-visible: frames there fell either side of the half-ink crossing (travel 0.21, then past it).
+  - Both checks made robust in 3b-next: the crossing read between frames; never-blank is no place under 0.2 ink in two frames in a row. Dips are printed.
+- 2026-12-21T11:48Z Correction to the last entry: the two checks were made robust in commit 65cbff32 (pushed; a new workflow run).

@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:47Z
+updated: 2026-12-21T11:49Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -164,6 +164,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:47Z owner: The flake get distorted during the animation. Could we not? But instead increase the Z distances, to give a feeling of acceleration (but without changing their shape).
 - 2026-12-21T11:47Z agent, state: seen
 - 2026-12-21T11:47Z agent, state: working on it: flakes keep their shape during the move, and fly further instead; needs a rebuild, about 2 minutes
+- 2026-12-21T11:49Z owner: Also, a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background.
+  - The enter animation will also be different when it's the same background.
 
 ## Done when
 

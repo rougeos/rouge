@@ -5,7 +5,8 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:46Z
+updated: 2026-12-21T11:49Z
+waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -186,6 +187,21 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:44Z agent, state: seen
 - 2026-12-21T11:44Z owner: The "Current" animation curve feels good.
 - 2026-12-21T11:46Z owner: 0.3s is the right duration, with bounce 0.15 and 50% overlap.
+- 2026-12-21T11:49Z agent, iteration 13: Iteration 13 (commit 248a49bf, no rebuild). Answers first, then what changed.
+  - What the Panel controls are:
+  - Motion switches the whole panel motion between Current (ours: the spring, with its time, bounce and overlap switches on the Current row) and Reference app's (the timings you asked to try).
+  - With blur only matters for Reference app's. That app's fades are plain opacity. With blur adds our blur to them, so the item and the panel's content blur as they fade, as ours do.
+  - The overflow, fixed in two ways:
+  - The shape now starts as a pill around the item: the bar's full height, 6 pt wider on each side. The item grows inside it and stays inside to the end.
+  - The item used to start moving 30 ms before the shape, so for the first frames it ran ahead of the pill. That is the overflow you saw. It now waits for the shape.
+  - Next and Previous:
+  - Two things changed since the version you liked.
+  - The title moved to the library's CrossFade (iteration 5). That control holds a second change until the first one ends, so on quick presses the title lags behind the artwork.
+  - Since the island (iterations 9 and 10), the item in the bar sits in an element that moves on the panel's curve. So a new title's different width made the whole item slide and stretch.
+  - Now the item only moves while the panel comes out or goes back: a new title at rest lands at once.
+  - The title is back to its own blur fade from before.
+  - A Title change switch (As before / Library's CrossFade) lets you compare, in both entries. I will pass the difference on for the standard control.
+  - your turn: is the start right now, and is Next and Previous back to how you liked it?
 
 ## Done when
 
@@ -292,3 +308,14 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - fades going out: 100 ms out from 0, 180 ms in from 100 ms; going back: 120 ms out from 0, 140 ms in from 100 ms; plain, with a With blur switch
   - the 90 ms close delay kept
   - tsc clean; snapshots at scale 2, light and dark, looked at (the notes were shortened to fit)
+- 2026-12-21T11:49Z Owner, 2026-12-21 11:44Z, in the thread:
+  - "That's much better. A few questions:"
+  - "What are the \"Panel\" controls you've added? What does \"with blur\" mean in this context?"
+  - "The scaling of the initial content still appears wrong, if you look at the frame by frame, the overflows the pill. The pill initial size should be as if it was around our menu bar content."
+  - "The next/previous crossblurfade is more glitchy than it was before. What changed? Is it the standard control swap? It was way better before."
+- 2026-12-21T11:49Z Iteration 13 (248a49bf, local):
+  - answered what the Panel switches and With blur are
+  - the shape starts as a pill around the item (the bar's height, 6 pt each side); the item grows inside it and now starts with the shape (it led it by 30 ms)
+  - the item's mover and fade move only while the panel comes out or goes back, so a new title's width lands at once at rest
+  - the title's blur fade is the hand-written one again; a Title change switch tries the library's CrossFade
+  - tsc clean; snapshots at scale 2, light and dark, looked at
