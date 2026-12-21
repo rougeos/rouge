@@ -1262,8 +1262,47 @@ def quiet(v):
         v.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
         p, _ = v.wait(r"READY42", 5, since=m)
         if p:
+            ordering_cycles(v)
             return True
     return False
+
+
+# Every start that reaches a login, in every test, is checked for an ordering
+# cycle in its journal (task T270): systemd breaks a cycle by dropping a job,
+# and a dropped mount or service makes a start that looks fine and is not
+# (a unit of ours once dropped the EFI partition's automount and the
+# machine's own subvolumes that way). A start with one adds a failing result
+# <test>-OC after its test; every start checked is listed in
+# OUT/ordering-cycles.txt.
+CYCLES = {}     # boot id -> (test, serial log, the journal's lines)
+
+
+def ordering_cycles(v):
+    try:
+        _, out = v.run("echo BOOTID $(cat /proc/sys/kernel/random/boot_id); "
+                       "journalctl -b -o cat --no-pager | grep -iE 'ordering cycle' | head -12; echo CYCLES-END", timeout=120)
+    except vmtest.Timeout:
+        return
+    m = re.search(r"BOOTID ([0-9a-f-]{36})", out)
+    if not m or m.group(1) in CYCLES:
+        return
+    lines = out[m.end():].split("CYCLES-END")[0].strip()
+    CYCLES[m.group(1)] = (CURRENT, os.path.basename(getattr(v, "log_path", "?")), lines)
+    with open(os.path.join(A.out, "ordering-cycles.txt"), "a") as f:
+        f.write(f"{CURRENT} {m.group(1)} {os.path.basename(getattr(v, 'log_path', '?'))}: "
+                f"{'CYCLE' if lines else 'none'}\n" + "".join(f"    {l}\n" for l in lines.splitlines()))
+
+
+_vm_login = vmtest.VM.login
+
+
+def _login_and_check(self, timeout=300):
+    secs = _vm_login(self, timeout)
+    ordering_cycles(self)
+    return secs
+
+
+vmtest.VM.login = _login_and_check
 
 
 def relogin(v, since, timeout=300):
@@ -3629,6 +3668,11 @@ def main():
             TESTS[t]()
         except Exception:
             record(t, f"{t} (harness error)", "-", "error", traceback.format_exc())
+        found = [(b, c) for b, c in CYCLES.items() if c[0] == t and c[2]]
+        if found:
+            record(f"{t}-OC", f"An ordering cycle at a start in {t}",
+                   "No start has an ordering cycle in its journal (systemd drops a job to break one)", False,
+                   "\n".join(f"boot {b} ({c[1]}):\n{c[2]}" for b, c in found))
         TIMES.append({"test": t, "seconds": round(time.time() - t0), "results": sum(r["test"] == t for r in RESULTS)})
         write_results()
         print(f"-- {t} took {time.time() - t0:.0f} s", flush=True)
