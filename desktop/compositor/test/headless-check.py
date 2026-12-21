@@ -3788,6 +3788,9 @@ def stuck(renderer, target, work):
     names its point."""
     rt = os.path.join(work, renderer + "-stuck")
     os.mkdir(rt, 0o700)
+    comp_pid = [0]
+    run_cenv = [None]
+    run_log = [None]
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BAR, BACK, C1, ACTIVE = 28, (40, 46, 58), (0x33, 0x55, 0xaa), (0x33, 0x66, 0xcc)
     DARK = tuple(round(c * 0.65) for c in C1)
@@ -3796,6 +3799,9 @@ def stuck(renderer, target, work):
         env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600", **(extra_env or {})}
         extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ())
         comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
+        comp_pid[0] = comp.pid
+        run_cenv[0] = cenv
+        run_log[0] = os.path.join(rt, name + ".log")
         probes = []
 
         def new(mode=None, rgb="3355aa"):
@@ -3977,14 +3983,221 @@ def stuck(renderer, target, work):
 
     run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
 
+    def many(ctl, new):
+        # One client with two hundred windows that stops answering (S4):
+        # all marked; one copy of the spinner a frame, whatever their
+        # number; the frame time within the usual bound; all unmarked at
+        # its pong.
+        name = renderer
+        p1, i1 = new()
+        r = p1("extra 199 120 90 5533aa", timeout=90)
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        marked = stop_answering(ctl, p1, i1)
+        ok = wait_for(lambda: all(w.get("answering") is False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+        check(r == "extras 199" and len(ws) == 200 and marked and ok,
+              f"{name}: one client's two hundred windows are all marked when it stops answering: {r}, {len(ws)} windows (D202 2, S4)")
+        time.sleep(0.3)
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]
+        time.sleep(0.5)
+        f1 = ask(ctl, {"cmd": "frames"})["frames"]
+        # Frames prepared: drawn, or found with nothing to draw.
+        drawn = (f1["drawn"] + f1["empty"]) - (f0["drawn"] + f0["empty"])
+        copies = f1.get("spinner_copies", 0) - f0.get("spinner_copies", 0)
+        check(drawn > 0 and copies <= drawn,
+              f"{name}: one copy of the spinner a frame at most, whatever the number of windows: {copies} copies in {drawn} frames (D202 2, S4)")
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        a = cpu_sample(comp_pid[0])
+        ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+        b = cpu_sample(comp_pid[0])
+        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
+        span = b[0] - a[0]
+        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
+        waited = (b[3] - a[3]) / span
+        bound = FRAME_P95_BOUND_MS[renderer]
+        seen = f"two hundred stuck windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
+        print(f"MEASURE {name}: {seen} (D202 2, S4)", flush=True)
+        if free < 1.0 or waited > 0.1:
+            print(f"UNJUDGED {name}: frame time not judged, the machine is loaded: {seen} (D202 2, S4)", flush=True)
+        else:
+            check(p95 <= bound, f"{name}: frame time, {seen} (D202 2, S4)")
+        p1("thaw")
+        back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+        check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")
+
+    run_one(renderer + "-stuck-many", many)
+
+    def review(ctl, new):
+        # The outside reading's points on the stuck state (S1 to S8).
+        name = renderer
+        # Frames prepared (drawn, or with nothing to draw): what the
+        # spinner's timer costs.
+        frames_now = lambda: (lambda f: f["drawn"] + f["empty"])(ask(ctl, {"cmd": "frames"})["frames"])  # noqa: E731
+
+        # S1, a grab held when it becomes stuck: a popup grabbed after a
+        # click; the client stops answering (a key pings it): its popup is
+        # dismissed, the grab ends, and a drag moves the window.
+        p1, i1 = new()
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+        r = p1("popup 100 60 22aa22 grab last")
+        d0 = p1("popup-done").split()[1]
+        p1("nopong on")
+        time.sleep(1.1)
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        marked = wait_for(lambda: byid(ctl, i1).get("answering") is False, 3)
+        d1 = p1("popup-done").split()[1]
+        ask(ctl, {"cmd": "test_drag", "x": x + 200, "y": y + 150, "to_x": x + 260, "to_y": y + 180})
+        m = byid(ctl, i1)
+        check(r == "ok done 0" and marked and d1 == str(int(d0) + 1) and (m["x"] - x, m["y"] - y) == (60, 30),
+              f"{name}: a client holding a popup grab that stops answering: its popup dismissed ({r}, done {d0} -> {d1}) and a drag moves its window by {(m['x'] - x, m['y'] - y)} (S1)")
+        # S1, a grab asked while stuck, with the serial of a key it was sent.
+        p1("popup-destroy")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        r2 = p1("popup 100 60 22aa22 grab last")
+        check(r2 == "ok done 1", f"{name}: a stuck client is refused a popup grab: {r2} (S1)")
+        p1.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S2: a move request with a serial of nothing sends no ping.
+        p9, i9 = new()
+        n0 = int(p9("pings").split()[1])
+        p9("move-serial 0")
+        time.sleep(0.2)
+        n1 = int(p9("pings").split()[1])
+        check(n1 == n0, f"{name}: a move request with a serial of no press sends no ping: pings {n0} -> {n1} (S2)")
+        p9.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S3: two binds of xdg_wm_base on one connection are one client:
+        # stuck together.
+        p2, i2 = new()
+        r = p2("extra 1 200 120 aa5533 newbind")
+        other = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != i2]
+        marked = stop_answering(ctl, p2, i2)
+        both = wait_for(lambda: all(byid(ctl, k).get("answering") is False for k in other), 2)
+        check(r == "extras 1" and marked and len(other) == 1 and both,
+              f"{name}: a window on a second xdg_wm_base of the same connection is marked with the first: {r}, {[(k, byid(ctl, k).get('answering')) for k in other]} (S3)")
+        p2("thaw")
+        p2("frame 300")
+        p2.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S5: a stuck window under another window still turns its spinner:
+        # frames keep being drawn.
+        p3, i3 = new()
+        marked = stop_answering(ctl, p3, i3)
+        p4 = Probe(target, run_cenv[0])
+        probes_extra.append(p4)
+        p4("toplevel 700 500 777777")
+        p4("frame 300")
+        park(ctl)
+        time.sleep(0.3)
+        n0 = frames_now()
+        time.sleep(0.5)
+        n1 = frames_now()
+        check(marked and n1 - n0 >= 10, f"{name}: a stuck window covered by another keeps its spinner turning: {n1 - n0} frames in 0.5 s (S5)")
+        p4.close()
+        p3("thaw")
+        p3("frame 300")
+        p3.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S6: a popup the stuck client put over its bar does not take the
+        # press meant for the close button.
+        p5, i5 = new("server")
+        w = byid(ctl, i5)
+        x, y = w["x"], w["y"]
+        marked = stop_answering(ctl, p5, i5)
+        p5("nopong on")
+        p5("thaw")
+        r = p5(f"popup-at 5 -24 120 {BAR} 22aa22")
+        cx, cy = x + 15, y - BAR // 2
+        ask(ctl, {"cmd": "test_click", "x": cx, "y": cy})
+        m = byid(ctl, i5)
+        logged = wait_for(lambda: any("not answering" in l and "close" in l for l in open(run_log[0], errors="replace")), 2)
+        check(marked and r == "ok" and logged and (m["x"], m["y"]) == (x, y),
+              f"{name}: a press on the close button of a stuck window with its popup over the bar is the button's (close only logged: {logged}; moved by {(m['x'] - x, m['y'] - y)}) (S6)")
+        p5.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S7: the spinner clipped to a small window, none on a tiny one and
+        # no frames for it.
+        p6 = Probe(target, run_cenv[0])
+        probes_extra.append(p6)
+        p6("toplevel 24 24 3355aa")
+        p6("frame 300")
+        w6 = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        p6("freeze")
+        ask(ctl, {"cmd": "test_click", "x": w6["x"] + 12, "y": w6["y"] + 12})
+        park(ctl)
+        marked = wait_for(lambda: byid(ctl, w6["id"]).get("answering") is False, 3)
+        time.sleep(0.3)
+        rows = pic(ctl)
+        outside = [pixel(rows, w6["x"] - 3, w6["y"] + 12), pixel(rows, w6["x"] + 27, w6["y"] + 12), pixel(rows, w6["x"] + 12, w6["y"] - 3)]
+        check(marked and all(near(p, BACK) for p in outside),
+              f"{name}: the spinner of a 24-point window stays inside it: around it {outside} (S7)")
+        p6.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+        p7 = Probe(target, run_cenv[0])
+        probes_extra.append(p7)
+        p7("toplevel 12 12 3355aa")
+        p7("frame 300")
+        w7 = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        p7("freeze")
+        ask(ctl, {"cmd": "test_click", "x": w7["x"] + 6, "y": w7["y"] + 6})
+        park(ctl)
+        marked = wait_for(lambda: byid(ctl, w7["id"]).get("answering") is False, 3)
+        time.sleep(0.3)
+        rows = pic(ctl)
+        n0 = frames_now()
+        time.sleep(0.5)
+        n1 = frames_now()
+        around = [pixel(rows, w7["x"] - 3, w7["y"] + 6), pixel(rows, w7["x"] + 15, w7["y"] + 6)]
+        check(marked and all(near(p, BACK) for p in around) and n1 - n0 <= 2,
+              f"{name}: a 12-point window gets no spinner and asks no frames: around it {around}, {n1 - n0} frames in 0.5 s (S7)")
+        p7.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S8: with another button held (on a frame part that takes no
+        # grab: a minimize button), a press on a stuck window's content
+        # moves neither a self-framed nor a server-framed window.
+        p0, i0 = new("server")
+        w0 = byid(ctl, i0)
+        for mode in (None, "server"):
+            p8, i8 = new(mode)
+            w = byid(ctl, i8)
+            x, y = w["x"], w["y"]
+            marked = stop_answering(ctl, p8, i8)
+            ask(ctl, {"cmd": "test_button", "x": w0["x"] + 35, "y": w0["y"] - 14, "state": "press", "button": 0x111})
+            px, py = x + w["width"] - 10, y + w["height"] - 10
+            ask(ctl, {"cmd": "test_button", "x": px, "y": py, "state": "press"})
+            ask(ctl, {"cmd": "test_motion", "x": px + 40, "y": py + 30})
+            ask(ctl, {"cmd": "test_button", "x": px + 40, "y": py + 30, "state": "release"})
+            ask(ctl, {"cmd": "test_button", "x": px + 40, "y": py + 30, "state": "release", "button": 0x111})
+            m = byid(ctl, i8)
+            check(marked and (m["x"], m["y"]) == (x, y),
+                  f"{name}: with another button held, a press on a stuck {'server-framed' if mode else 'self-framed'} window moves it by {(m['x'] - x, m['y'] - y)} (S8: neither)")
+            p8("thaw")
+            p8("frame 300")
+            p8.close()
+            wait_for(lambda: len(ask(ctl, {"cmd": "windows"})["windows"]) == 1, 3)
+
+    probes_extra = []
+    try:
+        run_one(renderer + "-stuck-review", review)
+    finally:
+        for p in probes_extra:
+            p.close()
+
 
 def first_place(renderer, target, work):
-    """A new window's first place (T299, found on the first image): its
-    whole frame, bar included, inside the usable area when it fits, and a
-    window that fits is not resized; one too big for it is configured down
-    to the usable area less 8 points a side before it is shown, and shown
-    after a second anyway, its bar at the usable area's top, when its app
-    does not draw the size asked."""
+    """A new window's first place (T299, found on the first image), never
+    held back: a window that fits is placed with its whole frame, bar
+    included, inside the usable area and never resized; one that does not
+    is shown at once at the area's top left (8 points in where there is
+    room) and sent one configure for the fitted size, each side on its
+    own. Bounds are told at the first configure, the bar counted."""
     rt = os.path.join(work, renderer + "-place")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -3996,30 +4209,37 @@ def first_place(renderer, target, work):
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-place", env, ("--no-shell-folders", "--shell", f"{probe} --connect {sock}"))
     probes = []
-    BAR, STRIP, MARGIN = 28, 60, 8
+    BAR, STRIP, M = 28, 60, 8
     UH = SIZE[1] - STRIP
 
     def wins():
-        # Shown windows only (one waiting for its first size is listed too).
+        # Shown windows only.
         return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
 
     def top(w):
         return w["y"] - (BAR if w.get("decorated") else 0)
 
-    def inside(w):
-        return w["x"] >= 0 and top(w) >= 0 and w["x"] + w["width"] <= SIZE[0] and w["y"] + w["height"] <= UH
+    def inside(w, h=UH):
+        return w["x"] >= 0 and top(w) >= 0 and w["x"] + w["width"] <= SIZE[0] and w["y"] + w["height"] <= h
 
     def new(w, h, flags=""):
         pr = Probe(target, cenv)
         probes.append(pr)
         before = {x["id"] for x in wins()}
         pr(f"toplevel {w} {h} 3355aa {flags}".strip())
-        # What is on the screen when the app has drawn only its own size.
-        shown = [x for x in wins() if x["id"] not in before]
-        return pr, before, shown
+        return pr, before
 
     def newest(before):
         return next((x for x in wins() if x["id"] not in before), None)
+
+    def rect(w):
+        return w and (w["x"], top(w), w["width"], w["height"])
+
+    def close_all():
+        for p in probes:
+            p.close()
+        probes.clear()
+        wait_for(lambda: not wins(), 3)
 
     try:
         sh = ShellProbe(listener)
@@ -4030,51 +4250,82 @@ def first_place(renderer, target, work):
         # however far the cascade has gone.
         fit = []
         for k in range(4):
-            pr, before, _ = new(300, 480)
+            pr, before = new(300, 480)
             fit.append(newest(before))
-        pr, before, _ = new(300, 440, "server")
+        pr, before = new(300, 440, "server")
         pr("frame 500")
         fit.append(newest(before))
         check(all(w and (w["width"], w["height"]) == (300, 480) for w in fit[:4]) and fit[4] and (fit[4]["width"], fit[4]["height"]) == (300, 440),
               f"{name}: a window that fits is not resized: {[(w['width'], w['height']) if w else None for w in fit]} (place)")
         check(all(w and inside(w) for w in fit),
               f"{name}: each new window's whole frame, bar included, is inside the usable area (0,0 {SIZE[0]}x{UH}) as the cascade goes on: "
-              f"{[(w['x'], top(w), w['width'], w['y'] + w['height']) if w else None for w in fit]} (place)")
-        for p in probes:
-            p.close()
-        probes.clear()
-        wait_for(lambda: not wins(), 3)
+              f"{[rect(w) for w in fit]} (place)")
+        close_all()
 
-        # Too tall: configured down before it is shown.
-        pr, before, shown = new(300, 700)
-        check(all(inside(w) for w in shown), f"{name}: a window taller than the usable area is not shown at its own size: {shown} (place)")
+        # Too tall: shown at once at the area's top left, 8 points in, and
+        # asked once for the fitted height; it shrinks when it obeys.
+        pr, before = new(300, 700)
+        first = newest(before)
+        st = pr("states")
+        check(first is not None and rect(first) == (M, M, 300, 700) and st.endswith(f"size 300 {UH - 2 * M}"),
+              f"{name}: a window taller than the usable area is shown at once at its top left, {M} points in: {rect(first)}; and asked for the fitted size: {st} (place)")
         pr("frame 500")
         w = newest(before)
-        want = UH - 2 * MARGIN
-        check(w is not None and w["height"] == want and w["width"] == 300 and inside(w),
-              f"{name}: it is configured down to the usable area less {MARGIN} points a side and shown inside it: {w and (w['x'], w['y'], w['width'], w['height'])}, height {want} wanted (place)")
-        # Too tall with a server frame: the bar counts.
-        pr, before, shown = new(300, 700, "server")
+        check(w is not None and rect(w) == (M, M, 300, UH - 2 * M) and inside(w),
+              f"{name}: when it obeys it is inside the area: {rect(w)} (place)")
+        # The size asked does not stick: a later configure (another window
+        # takes the focus) asks none.
+        pr2, before2 = new(200, 100)
+        time.sleep(0.2)
+        st = pr("states")
+        check(st.endswith("size 0 0"), f"{name}: the fitted size does not stick to later configures: {st} (place, N9)")
+        close_all()
+        # With a server frame the bar counts; a side that fits is not changed.
+        pr, before = new(300, 700, "server")
+        st = pr("states")
         pr("frame 500")
         w = newest(before)
-        want = UH - 2 * MARGIN - BAR
-        check(w is not None and w["height"] == want and inside(w),
-              f"{name}: with a server frame, the bar counts: {w and (w['x'], top(w), w['width'], w['height'])}, height {want} wanted (place)")
-        # Too wide as well.
-        pr, before, shown = new(900, 300)
+        check(w is not None and rect(w) == (M, M, 300, UH - 2 * M - BAR) and inside(w),
+              f"{name}: with a server frame the bar counts: {rect(w)}, asked {st} (place)")
+        close_all()
+        pr, before = new(900, 300)
+        st = pr("states")
         pr("frame 500")
         w = newest(before)
-        check(w is not None and w["width"] == SIZE[0] - 2 * MARGIN and inside(w) and all(inside(x) for x in shown),
-              f"{name}: a window wider than the area is configured down too: {w and (w['x'], w['y'], w['width'], w['height'])} (place)")
-        # An app that does not draw the size asked: shown after a second
-        # anyway, at its own size, its top at the area's top.
-        pr, before, shown = new(300, 700, "server")
-        t0 = time.monotonic()
-        late = wait_for(lambda: newest(before), 3)
-        took = time.monotonic() - t0
-        check(late is not None and late["height"] == 700 and top(late) == 0 and 0.5 <= took <= 2.0,
-              f"{name}: an app that does not draw the size asked is shown after about a second at its own size, its bar at the top: "
-              f"{late and (late['x'], top(late), late['width'], late['height'])} after {took:.1f} s (place)")
+        check(w is not None and (w["width"], w["height"]) == (SIZE[0] - 2 * M, 300) and (w["x"], w["y"]) == (M, M) and inside(w),
+              f"{name}: too wide only: its width fitted, its height kept: {rect(w)}, asked {st} (place)")
+        close_all()
+        # An app that does not draw the size asked stays as placed.
+        pr, before = new(300, 700, "server")
+        time.sleep(1.2)
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, 300, 700),
+              f"{name}: an app that does not draw the size asked stays as placed: {rect(w)} (place)")
+        close_all()
+
+        # Bounds: told at the first configure, the usable area less the
+        # bar; an app that keeps within them opens fitted at its first frame.
+        pr, before = new(300, 700, "server bounds")
+        w = newest(before)
+        check(w is not None and w["height"] == UH - BAR and inside(w),
+              f"{name}: a client that keeps within its bounds opens fitted at its first frame: {rect(w)} (place, bounds)")
+        close_all()
+
+        # A geometry of a huge height with a server bar: no overflow.
+        pr, before = new(100, 100, "server nobuffer")
+        g = pr("geometry 0 0 100 2147483647")
+        b = pr("buffer 100 100")
+        alive = ask(ctl, {"cmd": "windows"}).get("ok")
+        check(alive and g == "ok", f"{name}: a window geometry near i32::MAX with a server bar is placed without overflow: {g}, {b}, alive {alive} (place, N3)")
+        close_all()
+
+        # A usable area shorter than the bar: placed on the output.
+        sh(f"layer tall top 0 {UH - 10} aa0000 anchor=tlr exclusive={UH - 10}")
+        pr, before = new(300, 200, "server")
+        w = newest(before)
+        check(w is not None and inside(w, SIZE[1]) and w["height"] == 200,
+              f"{name}: with a usable area shorter than the bar, a new window is placed on the output: {rect(w)} (place, N8 C)")
+        sh("layer-destroy tall")
     finally:
         for p in probes:
             p.close()

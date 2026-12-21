@@ -293,6 +293,31 @@ impl Set {
     }
 }
 
+/// Copy the spinner sheet's cell for `phase` into `dst` (one cell,
+/// `side` pixels a side, rows packed): the sheet is `SPINNER_COLUMNS` cells
+/// a side, its rows packed, as `copy` keeps every piece (its stride and
+/// offset are ours, not the painter's). False, and nothing copied, if
+/// either length is not what `side` makes, `side` is 0 or over
+/// `SPINNER_CELL_MAX`, or the phase is not one of the 116.
+pub fn spinner_cell(sheet: &[u8], side: u32, phase: u32, dst: &mut [u8]) -> bool {
+    if side == 0 || side > SPINNER_CELL_MAX || phase >= SPINNER_PHASES {
+        return false;
+    }
+    let n = side as usize;
+    let cols = SPINNER_COLUMNS as usize;
+    let row = n * 4;
+    let sheet_row = row * cols;
+    if sheet.len() != sheet_row * n * cols || dst.len() != row * n {
+        return false;
+    }
+    let (cx, cy) = ((phase % SPINNER_COLUMNS) as usize, (phase / SPINNER_COLUMNS) as usize);
+    for y in 0..n {
+        let from = (cy * n + y) * sheet_row + cx * row;
+        dst[y * row..(y + 1) * row].copy_from_slice(&sheet[from..from + row]);
+    }
+    true
+}
+
 /// The one painter.
 struct Link {
     res: RougePainterManagerV1,
@@ -448,33 +473,36 @@ impl Painter {
         self.current.as_mut().filter(|c| c.name == name)
     }
 
-    fn sets(&self) -> impl Iterator<Item = &Set> {
-        self.current.iter().chain(self.coming.iter())
-    }
-
-    /// Make room for one piece of `bytes`: pieces not shown go first,
-    /// oldest first, from both sets. False if there is no room even so.
+    /// Make room for one piece of `bytes` (`make_room`).
     fn make_room(&mut self, bytes: usize) -> bool {
-        loop {
-            let total: usize = self.sets().map(|s| s.bytes).sum();
-            let count: usize = self.sets().map(|s| s.pieces.len()).sum();
-            if total + bytes <= STORE_MAX && count < STORED_MAX {
-                return true;
-            }
-            let wanted = &self.wanted;
-            let victim = [&self.current, &self.coming]
-                .iter()
-                .enumerate()
-                .filter_map(|(i, s)| s.as_ref().map(|s| (i, s)))
-                .flat_map(|(i, s)| s.pieces.iter().map(move |(k, p)| (i, k, p.used)))
-                .filter(|(_, k, _)| !wanted.contains(k))
-                .min_by_key(|(_, _, used)| *used)
-                .map(|(i, k, _)| (i, k.clone()));
-            let Some((i, k)) = victim else { return false };
-            let set = if i == 0 { self.current.as_mut() } else { self.coming.as_mut() };
-            if let Some(s) = set {
-                s.remove(&k);
-            }
+        make_room(&mut self.current, &mut self.coming, &self.wanted, bytes)
+    }
+}
+
+/// Make room in the two sets for one piece of `bytes`: pieces not shown
+/// (not in `wanted`) go first, oldest first, from both sets, until the
+/// store's bytes and count are within `STORE_MAX` and `STORED_MAX`. False
+/// if there is no room even so (what is shown is never evicted).
+fn make_room(current: &mut Option<Set>, coming: &mut Option<Set>, wanted: &[Key], bytes: usize) -> bool {
+    loop {
+        let sets = || current.iter().chain(coming.iter());
+        let total: usize = sets().map(|s| s.bytes).sum();
+        let count: usize = sets().map(|s| s.pieces.len()).sum();
+        if total + bytes <= STORE_MAX && count < STORED_MAX {
+            return true;
+        }
+        let victim = [&*current, &*coming]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.as_ref().map(|s| (i, s)))
+            .flat_map(|(i, s)| s.pieces.iter().map(move |(k, p)| (i, k, p.used)))
+            .filter(|(_, k, _)| !wanted.contains(k))
+            .min_by_key(|(_, _, used)| *used)
+            .map(|(i, k, _)| (i, k.clone()));
+        let Some((i, k)) = victim else { return false };
+        let set = if i == 0 { current.as_mut() } else { coming.as_mut() };
+        if let Some(s) = set {
+            s.remove(&k);
         }
     }
 }
@@ -778,7 +806,9 @@ impl Comp {
             return Err(Violation(Error::BadNumbers, "a or b out of range for the piece's kind"));
         }
         // The copy and its checks first (into memory of the size asked, at
-        // most PIECE_MAX), so that a bad buffer evicts nothing; then room.
+        // most PIECE_MAX, or SPINNER_MAX for the spinner's sheet), so that
+        // a bad buffer evicts nothing; then room. A piece is stored only
+        // whole, after its copy: nothing is ever half read.
         let bytes = key.bytes();
         let mut px = vec![0u8; bytes];
         copy(buffer, &key, &mut px)?;
@@ -1012,6 +1042,76 @@ mod tests {
         s.remove(&k(2));
         s.remove(&k(3));
         assert_eq!(s.bytes, 16);
+    }
+
+    #[test]
+    fn spinner_keys() {
+        let l = Appearance::Light;
+        // Zero is a multiple of 11: refused before that rule is read.
+        assert!(Key::new(SPINNER, 0, 0, 0, 120, l, "").is_none(), "zero");
+        assert!(Key::new(SPINNER, 0, 11, 11, 120, l, "").is_some());
+        assert!(Key::new(SPINNER, 0, 1012, 1012, 120, l, "").is_some());
+        assert!(Key::new(SPINNER, 0, 1023, 1023, 120, l, "").is_none(), "over the bound");
+        assert!(Key::new(SPINNER, 0, 1001, 1012, 120, l, "").is_none(), "not square");
+        assert!(Key::new(SPINNER, 0, 100, 100, 120, l, "").is_none(), "not a multiple of 11");
+        assert!(Key::new(SPINNER, 1, 11, 11, 120, l, "").is_none(), "state 1");
+        assert!(Key::new(SPINNER, 0, 11, 11, 120, l, "x").is_none(), "text");
+        assert_eq!(Key::new(SPINNER, 0, 1012, 1012, 120, l, "").unwrap().bytes(), SPINNER_MAX);
+    }
+
+    #[test]
+    fn spinner_cells() {
+        for side in [1u32, 7, 32, SPINNER_CELL_MAX] {
+            let n = side as usize;
+            let w = n * SPINNER_COLUMNS as usize;
+            // Each pixel holds its own x and y.
+            let mut sheet = vec![0u8; w * w * 4];
+            for y in 0..w {
+                for x in 0..w {
+                    let i = (y * w + x) * 4;
+                    sheet[i..i + 4].copy_from_slice(&[(x % 256) as u8, (x / 256) as u8, (y % 256) as u8, (y / 256) as u8]);
+                }
+            }
+            let mut dst = vec![0u8; n * n * 4];
+            for phase in 0..SPINNER_PHASES {
+                assert!(spinner_cell(&sheet, side, phase, &mut dst));
+                let (cx, cy) = ((phase % SPINNER_COLUMNS) as usize * n, (phase / SPINNER_COLUMNS) as usize * n);
+                for (y, x) in [(0, 0), (n - 1, n - 1), (0, n - 1)] {
+                    let i = (y * n + x) * 4;
+                    let (sx, sy) = (cx + x, cy + y);
+                    assert_eq!(&dst[i..i + 4], &[(sx % 256) as u8, (sx / 256) as u8, (sy % 256) as u8, (sy / 256) as u8], "side {side} phase {phase}");
+                }
+            }
+            // Lengths not of the side, and phases past the 116th: nothing.
+            assert!(!spinner_cell(&sheet[4..], side, 0, &mut dst));
+            assert!(!spinner_cell(&sheet, side, 0, &mut dst[4..]));
+            assert!(!spinner_cell(&sheet, side, SPINNER_PHASES, &mut dst));
+        }
+        assert!(!spinner_cell(&[], 0, 0, &mut []));
+        let big = (SPINNER_CELL_MAX + 1) as usize;
+        assert!(!spinner_cell(&vec![0; big * big * 121 * 4], SPINNER_CELL_MAX + 1, 0, &mut vec![0; big * big * 4]));
+    }
+
+    #[test]
+    fn store_holds_sheets_at_many_scales() {
+        // A painter answering the sheet at every scale, again and again:
+        // the store stays within its cap, and the sheet shown stays.
+        let key = |scale| Key::new(SPINNER, 0, 1012, 1012, scale, Appearance::Light, "").unwrap();
+        let shown = key(240);
+        let wanted = vec![shown.clone()];
+        let mut current = Some(Set::new("a".into()));
+        let mut coming = None;
+        let piece = |used| Piece { buf: None, px: None, a: 0, b: 0, number: used, bytes: SPINNER_MAX, used };
+        current.as_mut().unwrap().insert(shown.clone(), piece(0));
+        for round in 0..3u64 {
+            for scale in 120..=720u32 {
+                assert!(make_room(&mut current, &mut coming, &wanted, SPINNER_MAX));
+                current.as_mut().unwrap().insert(key(scale), piece(round * 1000 + scale as u64));
+                let s = current.as_ref().unwrap();
+                assert!(s.bytes <= STORE_MAX && s.pieces.len() <= STORED_MAX);
+                assert!(s.pieces.contains_key(&shown), "the sheet shown is kept");
+            }
+        }
     }
 
     #[test]

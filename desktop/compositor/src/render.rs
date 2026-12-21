@@ -308,6 +308,9 @@ pub struct FrameLog {
     pub first_window_frame_ms: Option<f64>,
     /// The last frames: [ms since start, µs to draw].
     pub recent: VecDeque<[f64; 2]>,
+    /// Copies into the stuck windows' shared spinner cell (frames.rs): at
+    /// most one a frame.
+    pub spinner_copies: u64,
 }
 
 impl FrameLog {

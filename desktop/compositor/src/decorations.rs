@@ -348,8 +348,13 @@ impl Comp {
             let off = self.mode_offset(w);
             let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
             // A window whose app is not answering: its content and popups
-            // are no client's (D202), its frame stays.
+            // are no client's (D202), and its frame (bar, buttons, edges) is
+            // hit before any of them (S6: a popup it left over the bar does
+            // not take the close button's press).
             let stuck = !self.answering(w);
+            if stuck && let Some(part) = self.frame_part(w, pos) {
+                return WinHit::Frame(w.clone(), part);
+            }
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
                 return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
