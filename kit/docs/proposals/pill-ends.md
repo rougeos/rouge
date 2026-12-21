@@ -84,3 +84,45 @@ power of two keeps the mantissa; anything else falls back to today's pill, never
 - **Risks to read in phase 2**: a radius packed to 16 bits or quantized (mixed clip corners) loses
   the tag and draws today's pill; blurred shadows keep circular corners as today; culling sees a
   large extent (conservative).
+
+## The round's patch, and what it leaves to phase 2
+
+The tagged radius is the round's carrier only (the coordinator: accepted for the round, not for
+phase 2). The round's renderer commit is on a fork branch of its own (`round-pill-ends`), never
+under what `main` pins. It draws the smoothed end in the fill, the border, the crisp shadow, the
+element's own rounded clip and an ancestor's. Phase 2's work, if the shape is kept:
+
+- the focus ring's and the outline's own radii (they draw today's pill around a smoothed one);
+- backdrop blur and effect slots, native materials, layer composites (`LayerSpec`'s clip);
+- blurred shadows (circular corners under every continuous shape today);
+- the liquid scene's pill (`PILL_EXPONENT` in `kit/crates/core/src/liquid.rs`), kept in step;
+- the utility (`corner-smoothing-*`) in both style resolvers, its conformance lines, the
+  pictures at both scales, and the Metal libraries at the port's gate.
+
+The canvas entry shows only fills, borders and outlines, none of which needs the list above.
+
+## Phase 2: an explicit carrier
+
+What exists (read on the pin and on the port of upstream's head, `patched-2026-12-21`): the
+instance is 128 bytes, eight words, all in use, on both; the children's clip radius is one packed
+word (a uniform f32, or a tag with four 7-bit lanes: full). Upstream's head still has all eight
+copies of the corner function, in moved crates: `clip.wgsl` in `rune-render-core`, `rune-paint`
+and `rune-fx`; `common.wgsl` and `glass.wgsl` in `rune-light`; `video.wgsl` in
+`rune-media-surface`; the CPU painter in `rune-cpu-boot`; `rune-light`'s CPU reference; `rune-ref`.
+
+- **One shape for every pill, as constants.** If the owner's end is meant for every pill (likely:
+  it is the look's capsule), it needs no carrier: the pill branch of `sd_continuous` takes the
+  chosen run and exponent as constants beside `CONTINUOUS_PILL_N`, as today's pill does. The
+  smallest and most explicit change; every pill's pictures move, on purpose, and no element can
+  choose another end.
+- **Spare bits.** The kind (`params[1]`) is an f32 with 20 low bits always zero, which could carry
+  a profile for fills, borders and shadows, but every reader of the kind would mask it, and the
+  children's clip word has none: clips would still need a tag. Not cleaner than the round's.
+- **A second word.** A 144-byte instance: a vertex-layout and ABI change in every pipeline, the
+  Metal libraries' layout hash, 12.5 % more instance bandwidth on every frame, for one value.
+- **A side table.** A small storage buffer of corner profiles indexed per instance: still needs
+  an index in the instance, plus a binding in every pipeline that draws corners.
+
+So: constants if one end serves all pills; otherwise the tagged radius, written as a documented
+encoding of `rune-paint` (one place that encodes, one that tests the round trip) rather than a
+trick, is the least change. The coordinator decides with the owner's answer.
