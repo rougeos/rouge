@@ -173,6 +173,41 @@ def note_stops(V, tid):
            + "".join(f" | SLOW user@{u}: {' | '.join(ev)}" for u, _, _, ev in bad))
 
 
+QUICK_PAIRS = 30
+QUICK_BUDGET = 100  # seconds of guest time at most
+
+
+def quick_stops(V):
+    """SV10's measure of the slow stop (T213): a test user's manager
+    started and stopped at once, QUICK_PAIRS times (fewer if they take
+    more than QUICK_BUDGET seconds). A session unit that ignores SIGTERM
+    just after its start holds such a stop for its stop timeout (90 s by
+    default; mpris-proxy's is bounded to 3 s). Prints how many took over
+    2 s and the longest; a stop over STOP_SLOW fails, as in "stops"."""
+    name = "svquick"
+    rc, _, err = sh(f"getent passwd {name} >/dev/null || useradd -M -d /nonexistent {name}")
+    if rc != 0:
+        V.note("SV10", "quick-stops", False, f"useradd {name}: rc={rc} {err}")
+        return
+    uid = pwd.getpwnam(name).pw_uid
+    t0, times, bad = time.monotonic(), [], []
+    while len(times) < QUICK_PAIRS and time.monotonic() - t0 < QUICK_BUDGET:
+        if sh(f"systemctl start user@{uid}.service")[0] != 0:
+            bad.append(f"pair {len(times) + 1}: the manager did not start")
+            break
+        stop_user(uid)
+        u, took, stopped, ev = STOPS.pop()
+        times.append(took)
+        if took > STOP_SLOW or not stopped:
+            bad.append(f"pair {len(times)}: {took} s, stopped {stopped}: {' | '.join(ev)}")
+    sh(f"userdel {name}")
+    over2 = sum(t > 2 for t in times)
+    V.note("SV10", "quick-stops", len(times) > 0 and not bad,
+           f"{len(times)} start-then-stop pairs of {name}'s manager in {time.monotonic() - t0:.0f} s: "
+           f"{over2} took over 2 s, longest {max(times, default=0)} s; times {times}"
+           + "".join(f" | SLOW {b}" for b in bad))
+
+
 def stop_manager(V, tid, key, uid):
     """Stop uid's manager and note whether it stopped (its time goes into
     the phase's "stops" check)."""
@@ -276,7 +311,7 @@ def before(user, other, out_user, never_user):
         "SV7": ["stop", "inactive", "socket", "cgroup", "credentials", "folder", "processes", "again"],
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
         "SV12": ["churn", "root", "threads", "limit"],
-        "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops"]
+        "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
     uid = pwd.getpwnam(user).pw_uid
@@ -701,6 +736,7 @@ def sv10(V, user, out_user, never_user):
     stop_user(uid)
     sh(f"systemctl start user@{uid}.service")
     note_stops(V, "SV10")
+    quick_stops(V)
 
 
 def after(user, want_secret, want_next):
