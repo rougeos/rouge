@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:36Z
+updated: 2026-12-21T11:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -258,3 +258,4 @@ Lean: 1
   - merged to main with no second outside round: what changed is the readers' own findings, each with its failing check
   - the step 'Lint and measure' is at 20,060 of GitHub's 21,000 characters: the next addition moves its script into a file (T320)
 - 2026-12-21T10:36Z Coordinator: merged to main at 847f901f (the mechanism, the TEST list, the lint, F9). The branch and its cache entries are deleted. A slip of mine, with no loss: my push of the merge was refused because main had moved, and my command went on to delete the branch a minute before the rebuilt merge landed; the branch's head (b728bccf) is an ancestor of main. Still open here: item 3 for the Electron app, and the owner's five points
+- 2026-12-21T11:39Z Coordinator: main's run 50781808702 on the merge (847f901f) is green, every job, F9 and SV9 included; the lab and dev tags moved to it and the Release was replaced

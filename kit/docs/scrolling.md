@@ -185,7 +185,11 @@ deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-
   points; we do not, the drawn offset is ours to snap.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`, as AppKit's; from a still hold, `s0 e^(-12.5 t)`. A
   glide that reaches an end starts that return from the edge with its speed there: deepest
-  `0.31 u / (12.5 e) = 0.00912 u`.
+  `0.31 u / (12.5 e) = 0.00912 u`. Fingers that lift past an end while still pulling carry 0.273
+  of their speed, not 0.31: `(s0 + 0.273 u t) e^(-12.5 t)`, a native list's ("A lift past an
+  end", T331). The earlier 0.31 stays a switch away in the "Glide and stretch" entry
+  (`{"op":"lift-return","lift":"native"|"earlier"}`; core `LiftReturn`, default `Native`; the
+  backend's `with_lift`, the renderer's `ScrollPhysics::lift_carry`).
 - **Mouse wheel on macOS:** AppKit's line, 10 points, at once (the system has already
   accelerated the line count). Elsewhere the renderer's own wheel (120 points a line on Linux,
   eased) until the wheel is designed with our compositor.
@@ -264,6 +268,72 @@ the list (2 of 40 did before, 35 with the rule), and 40 after which it sent mome
 launch glides at least 20 pt, of which at least 90% must glide (39). The rule is in the renderer
 since pin-2026-12-21d (patches/rune/README.md, "Scrolling: one path for every view").
 
+### A lift past an end
+
+The owner, 2026-12-21: "I think out bounce scrolling, when at an edge, still allows us to go way
+farther than macOS." (T331.) Their canvas's recording of that morning holds four arrivals at an
+edge, all at the top of the canvas's sidebar (995 points tall, fitted from its held pulls within
+0.03 points): a glide into the top at about 2,000 pt/s (18.5 points deep; a native list gives
+`0.009 u`, 18), a slow pull (4.4), and, just before the remark, ten fast flicks at the top, each
+begun while the last one was still springing back and lifted past the edge at 6,000 to 20,000
+pt/s. Those went 62 to 278 points deep: most of it after the lift, from the return's speed term.
+
+A native list does the same with such flicks, a little less deep. The AppKit reference's
+recordings of the owner's fingers (2026-12-16 and 17, a list 480 points tall, its height read
+from its knob on 1,192 frames; one session 593) hold 37 lifts past its top of the same kind, 24
+of them begun during a return, the deepest 244 points. Replayed through our physics:
+
+| | Ours with 0.31 (before) | Ours with 0.273 (now) |
+|---|---|---|
+| Deepest stretch after the lift, ours over native: median (p10, p90) | 1.09 (1.06, 1.14), deeper on 36 of 37 | 1.00 (0.95, 1.02) |
+| Whole runs, every drawn frame (rms, median of the lifts) | 6.1 points | 1.2 points |
+| Under the fingers, before the lift (median, ours minus native) | +0.4 points (the stretch and the catch of a return match) | the same |
+
+The stretch under the fingers and the catch of a return were already the native list's; only
+the speed carried into the return after a lift differed. One factor on that speed term, fitted
+over the whole returns, gives 0.88 of 0.31: 0.273. The factor is the same at every speed (1,100
+to 20,000 pt/s, 0.82 to 0.92 for single lifts) and capped lifts show it as well, so it is a
+carry, not a lower speed limit. A glide that reaches an end keeps 0.31 (`0.009 u` against
+`0.00912 u`, T220, "A plain list against AppKit"), so the two are separate values in the
+renderer (`rebound_carry` for a glide, `lift_carry` for a lift).
+
+The owner's ten flicks on the sidebar, the deepest stretch after each lift, ours as recorded
+against the native list's for the same input. The native column is the model carried to the
+sidebar's height, not a recording: the stretch under the fingers by the view's length is read
+from the system's code and checked at 300, 600 and 900 points; the return has no length in it
+(AppKit's own function, called in-process); the 0.88 is fitted at 480 and 593 points only.
+
+| Flick | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Ours before (recorded) | 62 | 94 | 112 | 107 | 140 | 142 | 251 | 148 | 273 | 278 |
+| Native (model) | 55 | 84 | 102 | 95 | 125 | 130 | 231 | 135 | 257 | 260 |
+| Ratio | 1.12 | 1.12 | 1.11 | 1.12 | 1.12 | 1.09 | 1.09 | 1.10 | 1.07 | 1.07 |
+
+So the stretch after a flick at an end was 7 to 12% deeper than a native list's. The depth
+itself, up to about 250 points, is a native list's too: the speed term of a return from a lift
+at the speed limit is `0.273 x 20,000 = 5,460` pt/s.
+
+The check `scroll.edge.lifts` (in the `mac-list` group, `tests/lib/scroll_edge.py`) replays 34 of
+those native lifts in 10 runs (`tests/data/scroll-edge/native-lifts.json`, made by
+`tests/bench/scroll_edge_lifts.py`, numbers only) through `scroll_trace` over a list as tall as
+the native one: the deepest stretch after each lift must be within 4% of the native list's at
+the median and 10% for every lift, and every run within 2 points rms of what it drew.
+`scroll.edge.lifts.earlier` holds that the switch's other side still goes deeper (median at least
+1.05).
+
+Not measured:
+
+- **A native list as tall as the sidebar.** The AppKit reference takes any size:
+  `build/kit-mac/akref build/scroll/appkit-ref-tall-$(date +%Y%m%d-%H%M%S).jsonl --rows 300 --w 260
+  --h 995 --x 60 --y 40 --seconds 3600 --font 12 --title "AppKit list" --beside` (after
+  `kit/apps/canvas/dev/open-appkit-ref` has built it), then `tests/bench/scroll_edge_lifts.py
+  FILE:995` reads the lifts.
+- **A view whose content fits** (sidebars and the Tasks app's list bounce, T267). A native list
+  whose content fits stretches under a held pull about as at a long list's end (12 points down
+  and 15 up for 150 points in a 600-point view, scripted events in the macOS test VM; the
+  formula gives 11; "Bounce when the content fits"). A flick there, and any real trackpad, are
+  not measured; ours treats it as any end.
+
 ### A plain list against AppKit, under the owner's fingers
 
 The review of 2026-12-21 (T220), phase by phase, ours against a native list on the owner's own
@@ -285,7 +355,8 @@ clean flick's launch (ratio 1.00, also for a flick during a glide: neither adds 
 to the new flick), the glide's natural end (above), the stretch while pulled (96% of 27 frames
 within 1 pt of the curve), the return after a lift (38 returns: AppKit's speed term within 0.96
 to 1.06 of ours, saturating at 6,250 pt/s, which is 0.31 times 20,160; ours caps the launch at
-20,000), a glide into an end (deepest `0.009 u` at 76 ms; ours `0.00912 u` at 80 ms), slow drags
+20,000; T331 found otherwise on 37 lifts past the top of the same recordings, 0.88 of ours,
+fitted over whole returns: "A lift past an end"), a glide into an end (deepest `0.009 u` at 76 ms; ours `0.00912 u` at 80 ms), slow drags
 (no points lost on either side: the first event's delta counts on both, all deltas are whole
 points) and frame pacing while scrolling (about 5% of refreshes doubled on both). Not measured:
 the sidebar's own frames, the scroll bar's fade under real fingers, and what AppKit does with a

@@ -5,9 +5,7 @@ status: in-progress
 owner: autocorrect research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:27Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T11:40Z
 ---
 
 ## Goal
@@ -47,6 +45,10 @@ Five choices, my recommendation first in each:
 3. No autocorrect for now
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T11:40Z option 1: All five as recommended; CC BY-SA might be acceptable, but let's try permissive first.
 
 ## Done when
 
@@ -89,3 +91,4 @@ Lean: 1
 - 2026-12-21T10:27Z checked: A proposal (kit/docs/proposals/autocorrect.md): the rule, the interaction (how a correction shows, how it is undone), the prop and the setting, macOS, the data it needs and its licenses, the effort
 - 2026-12-21T10:27Z asked: Autocorrect is possible, for typing slips only. The proposal is in kit/docs/proposals/autocorrect.md on the branch kit/t314-autocorrect. Measured: the recommended rule fixes about half of typing slips, 97% of its corrections right. It wrongly changes about 0.2 to 0.5 correct words per 10,000 words of everyday English, and 1.3 in encyclopedic text. In German it is about 0.4. Five choices, my recommendation first in each: (a) The rule on our OS: careful (above); or bolder (56% of slips fixed, two to three times the wrong changes); or no autocorrect for now, red marks only. (b) macOS: Apple's correction, its bubble and the user's system switch, as for cursors; or ours everywhere. (c) Taking a correction back: Backspace right after restores what was typed, plus Undo, a small bubble under the word and Change Back in the menu; or the Mac's own Backspace (it deletes the space, then shows the bubble); or no bubble. (d) The word-frequency data: a permissive source, measured again before shipping; or accept a CC BY-SA (copyleft) list, the one measured here. (e) The prop: one prop, spelling, with off, check or correct (on by default for TextArea, check for TextInput, off for search and passwords); or two booleans. (1: All five as recommended; 2: As recommended, with changes I'll write; 3: No autocorrect for now)
 - 2026-12-21T10:27Z checked: The choices put to the owner
+- 2026-12-21T11:40Z answered: option 1 (All five as recommended); CC BY-SA might be acceptable, but let's try permissive first.

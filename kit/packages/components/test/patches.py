@@ -9,16 +9,24 @@ its patch is taken off the fork. Linux, in the headless session:
   the compositor has reported the frame shown ("display", with the time), not when it was only
   handed over ("sent"). Without the patch the CPU painter's frame answers "sent" on the next turn
   of its loop, before the compositor has shown it.
+- `patches.layer-only` ("Overlays: a layer surface or nothing"): the desktop's background
+  (apps/shell-background) started as an ordinary client of our compositor, which offers
+  layer-shell to its own shell process only, exits 69 within 30 s, its last line kit's
+  (`kit: no shell surface: `; the renderer may say why on a line of its own before it). Without the patch the renderer falls back to an ordinary window and the
+  process stays up. Needs our compositor (KIT_COMPOSITOR or target/compositor/rouge-compositor,
+  as painter.py); without one an UNJUDGED line, except on main, where a missing one is a FAIL.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, sys
+import os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App  # noqa: E402
+from kitapp import App, CLI, NODE  # noqa: E402
 from behaviour import check, failures  # noqa: E402
+from painter import COMPOSITOR  # noqa: E402
+import shape  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "dialogs.mjs")
 
@@ -36,6 +44,34 @@ def present_confirmed():
         a.stop()
 
 
+def layer_only():
+    if not os.access(COMPOSITOR, os.X_OK):
+        where = os.path.relpath(COMPOSITOR, KIT)
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("patches.layer-only", False, f"no compositor at {where}, and this run must have one (main)")
+        else:
+            print(f"UNJUDGED patches.layer-only: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the "
+                  "workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        return
+    work = tempfile.mkdtemp(prefix="kit-patches-")
+    comp, log, log_path, rt, _ = shape.start(1, work, "wl-patches")
+    try:
+        env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_SOCKET", "DISPLAY")}
+        env.update(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="wl-patches")
+        try:
+            p = subprocess.run([NODE, CLI, "start"], cwd=os.path.join(KIT, "apps", "shell-background"), env=env,
+                               capture_output=True, text=True, timeout=30)
+            code, lines = p.returncode, [l for l in p.stderr.splitlines() if l.strip()]
+        except subprocess.TimeoutExpired as e:
+            code, lines = "still running after 30 s", [l for l in (e.stderr or b"").decode(errors="replace").splitlines() if l.strip()]
+        ok = code == 69 and bool(lines) and lines[-1].startswith("kit: no shell surface: ")
+        check("patches.layer-only", ok, {"exit": code, "stderr": lines[:4]})
+    finally:
+        shape.stop(comp, log, log_path, "patches-layer-only.log")
+        shutil.rmtree(work, ignore_errors=True)
+
+
 if __name__ == "__main__":
     present_confirmed()
+    layer_only()
     sys.exit(len(failures))

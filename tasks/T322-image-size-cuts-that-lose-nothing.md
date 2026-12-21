@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:07Z
+updated: 2026-12-21T11:39Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
 ## Done when
 
 - [ ] Each cut made with its size before and after, compressed, in the lint job's table The lint job fails when one of the removed things comes back The three choices put to the owner when image size next matters
+
+## Log
+
+- 2026-12-21T11:39Z Coordinator: the published aarch64 installer disk went from 1,873,515,221 to 1,893,981,175 bytes (+20.5 MB) between main's runs of 6d69538f and 847f901f, while the x86_64 one grew by 40 KB for the same change (the Flatpak patch). So the aarch64 disk's compressed size moves by tens of megabytes for reasons other than content: to look at when this task starts (how the disk is filled and whether its free space is written as zeros). Room left under the job's 1.9 GiB limit: 146 MB
