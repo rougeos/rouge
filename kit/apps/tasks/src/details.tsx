@@ -5,7 +5,7 @@
 // text as it is. Opens scrolled to the top; a change to the same file keeps the place. What it
 // shows of the folder comes from its controller, useTaskDetails (kit/docs/app-structure.md).
 import { tiwi } from "@rouge-kit/style";
-import { Icon } from "@rouge-kit/components";
+import { Column, Icon, Link, Row } from "@rouge-kit/components";
 import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint, userRound } from "@rouge-kit/icons";
 import { useCallback, useMemo, type FC } from "react";
 import { Choice } from "./choice.tsx";
@@ -47,9 +47,7 @@ interface DetailsProps {
 // Style.
 //
 
-const Pane = tiwi.view`
-  flex
-  flex-col
+const Pane = tiwi(Column)`
   w-full
   px-6
   pt-5
@@ -57,9 +55,7 @@ const Pane = tiwi.view`
   gap-4
 `;
 
-const Head = tiwi.view`
-  flex
-  flex-col
+const Head = tiwi(Column)`
   w-full
   gap-1.5
 `;
@@ -72,9 +68,7 @@ const Title = tiwi.text`
   text-primary
 `;
 
-const StatusLine = tiwi.view`
-  flex
-  flex-row
+const StatusLine = tiwi(Row)`
   items-center
   gap-1.5
 
@@ -95,9 +89,7 @@ const StatusText = tiwi.text`
   text-secondary
 `;
 
-const Notice = tiwi.view`
-  flex
-  flex-row
+const Notice = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -128,16 +120,12 @@ const NoticeIcon = tiwi.view`
   }}
 `;
 
-const Fields = tiwi.view`
-  flex
-  flex-col
+const Fields = tiwi(Column)`
   w-full
   gap-1
 `;
 
-const Field = tiwi.view`
-  flex
-  flex-row
+const Field = tiwi(Row)`
   items-start
   w-full
   gap-3
@@ -156,17 +144,6 @@ const Value = tiwi.text`
   whitespace-normal
   text-xs
   text-primary
-`;
-
-const Link = tiwi.text`
-  text-xs
-  text-accent
-  truncate
-  min-w-0
-  shrink
-  focus-visible:ring-2
-  ring-focus-ring
-  rounded-sm
 `;
 
 const Separator = tiwi.view`
@@ -278,9 +255,7 @@ export const Details: FC<DetailsProps> = props => {
           <Field role="none">
             <Label>{strings.parent}</Label>
             {parent ? (
-              <Link role="link" aria-label={`${t.parent} ${parent.title}`} focusable testID={`${testID}-parent`} onPress={() => onSelect(parent.file)}>
-                {`${t.parent} ${parent.title}`}
-              </Link>
+              <Value><Link testID={`${testID}-parent`} onPress={() => onSelect(parent.file)}>{`${t.parent} ${parent.title}`}</Link></Value>
             ) : <Value testID={`${testID}-parent`}>{t.parent}</Value>}
           </Field>
         ) : null}

@@ -2,6 +2,7 @@
 // app's id"). Read by `kit-react start`, `dev` and `build`.
 //
 //   "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
+//   "kit": { "id": "io.rouge.Tasks", "name": "Tasks", "minSize": [640, 420] }
 //
 // - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is what the
 //   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
@@ -10,11 +11,16 @@
 // - `hasSurfaces`: with `hasWindow: false`, false for a piece that draws nothing on screen at all
 //   (the desktop's painter, docs/painter.md): the launcher then runs its script with no drawing
 //   loop, so that the connection the shell hands it stays the script's own.
+// - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: the
+//   platform's default. Only for an app with a window.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "io.rouge";
+
+/** The largest minimum size a window may declare, in points, on either side. */
+const MIN_SIZE_CAP = 10000;
 
 /**
  * Why `id` is not a valid application id, or undefined when it is. Flatpak's rules: at most 255
@@ -54,16 +60,29 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
   if (kit.hasSurfaces !== undefined && typeof kit.hasSurfaces !== "boolean") throw new Error(`${file}: kit.hasSurfaces must be true or false`);
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
-  return { id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true };
+  if (kit.minSize !== undefined) {
+    const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
+    if (!Array.isArray(kit.minSize) || kit.minSize.length !== 2 || !kit.minSize.every(isSide)) {
+      throw new Error(`${file}: kit.minSize must be [width, height] in points, two whole numbers from 1 to ${MIN_SIZE_CAP}`);
+    }
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.minSize is for an app with a window (kit.hasWindow is false)`);
+  }
+  return {
+    id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
+    ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
+  };
 }
 
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
- * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, and KIT_TITLE
- * from the name when none is set.
+ * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
+ * from the name when none is set, and KIT_MIN_SIZE from the minimum size (the launcher's own
+ * channel to the native module: the declaration is the only place an app states it).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
   if (decl.hasWindow === false) process.env.KIT_SHELL = "1";
   if (decl.name && process.env.KIT_TITLE === undefined) process.env.KIT_TITLE = decl.name;
+  if (decl.minSize) process.env.KIT_MIN_SIZE = `${decl.minSize[0]}x${decl.minSize[1]}`;
+  else delete process.env.KIT_MIN_SIZE;
 }

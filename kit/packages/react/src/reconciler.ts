@@ -183,7 +183,13 @@ function flush(force = false) {
       ops.push(["cm", JSON.parse(text)]);
     }
   }
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
+    // Nothing to send: whether these commits were to land at once or move is moot, and must not
+    // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
+    // jump, T291).
+    pendingAnimate = undefined;
+    return;
+  }
   const seq = ++thread.seq;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:49Z
+updated: 2026-12-21T05:37Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ It is the test's control (that the image would merge if let in), not the product
   - In a VM loop of PE's by-hand control: 72 of 80 fail as it was, 0 of 80 with the newline, and 6 of 6 still fail when the marker is really absent.
   - The fix (35ebb466) rides on base/services, so that one run proves it with the services round
 - 2026-12-21T04:49Z The fix is on base/services as 8a538d68 (cherry-picked from 35ebb466), pushed with T213; base/pe-flake was never pushed, and its local branch and worktree are deleted. The base/services run is this fix proof.
+- 2026-12-21T05:37Z Run 50730816141 on base/services (with 8a538d68): PE passed, all four by-hand controls wrote their marker. One run; the twenty-run check is still open.

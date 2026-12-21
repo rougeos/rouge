@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:36Z
+updated: 2026-12-21T06:03Z
 ---
 
 ## Goal
@@ -63,3 +63,12 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Fixed: removed children leave on the parent's own curve (the core's plan carries the child exit with its curve; the backend sets the renderer's child exit motion); the roll's fade points are now ours: the leaving digit whole for the first 30% of its way, the entering one from 30% of its way in. A change right after the first render now rolls too.
   - Measured after: Linux, the leaving digit drawn 162 to 170 ms of a 233 to 240 ms roll, whole until 55 to 60% of the line; macOS, drawn about 170 ms, and 4 presses 0.5 s apart all roll out.
   - New check animated-number.exit-visible (first-render and made-by-a-change): on main's core and backend both fail (remote 20261221-053147-9383), on the branch both pass (20261221-053146-6123).
+- 2026-12-21T05:57Z Part 2 (blur fade), written, not yet run:
+  - the renderer drops a presence blur on anything that travels (a roll) and caps it at 4 points; a blur by the element's size needs the renderer too. A patch is proposed under kit/patches/rune/proposed/presence-blur.patch (rune-motion only, not pushed to the fork).
+  - framework: blur_fade style (blur-fade, blur-fade-N, blur-fade-none) on every fading entrance and exit, roll included; enter-blur/exit-blur become a fade with a blur by size; the frame recorder reports the blur drawn.
+  - the animated number blurs by default (blurFade prop for the canvas knobs); a Foundations/Motion entry 'Blur fade'.
+  - next: build and check on the remote machine with the patch applied in the run only.
+- 2026-12-21T06:03Z Part 1 landed on main (signed, c963641b) from d95d3b5c; run 50736459525 read by the coordinator: 8 of 8.
+  - Why the leaving digit was not seen, measured by the agent on Linux and in the macOS test VM, and not what the coordinator had guessed: a digit brought in by a change left at once (the renderer kept the removed child's own instant exit over the parent's), so only the first change after a mount rolled out; and where it did roll, the leaving digit had faded out about 70 to 85 ms into a 240 ms roll.
+  - Now: the leaving digit stays whole for the first 30% of its way and is drawn for about 165 ms of the roll; checks animated-number.exit-visible.* fail on the old code and pass.
+  - Part 2 (blur fade): the renderer zeroed a blur on anything that travels and capped it at 4 pt. The agent's patch (a blur by the node's size, kept on travel, up to 12 pt) was read by the coordinator and is on the fork: patched at 3c837460, tag pin-2026-12-21e. The agent moves the pin on its branch and pushes for a run.

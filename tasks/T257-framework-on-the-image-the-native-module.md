@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:46Z
+updated: 2026-12-21T06:16Z
 ---
 
 ## Goal
@@ -55,7 +55,7 @@ Lean: 1
 
 - [x] A proposal (kit/docs/proposals/framework-on-the-image.md) read by the coordinator and by the base system's coordinator before the build: sources and pins, how TSX is built, the layout under /usr, the build's cost measured or bounded, stages.
 - [x] The native module as an element of the TEST and dev images; its build time, peak memory and cache behaviour on the image's runners stated.
-- [ ] The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
+- [x] The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
 - [ ] The desktop's background installed as a piece with its generated declaration;
   - on the dev image in a VM, rouge-session start with our compositor shows the background with nothing copied or written by hand; picture read by the coordinator;
   - size added to the image stated.
@@ -417,3 +417,10 @@ Lean: 1
 - 2026-12-21T05:46Z Run 50729951239 ended 05:45Z: failure in integrity tamper-1 only (its set-up, apt 403 from the runner's Microsoft mirror, before any test; not ours); every other job passed, memory included. N1 passed with the launcher's cases: seven refusals exit 2 with their one line; no display exits 69 with one line; NODE_OPTIONS and LD_PRELOAD do not reach node. Module 45.4 MB on x86_64. Verdict and figures sent to the base system's coordinator and the desktop coordinator; re-run of tamper-1 left to them. Boot check: VM disk being made from this run's aarch64 image (own VM folder and port, no window).
 - 2026-12-21T05:46Z Run 50729951239 on f2a74d86 read by the coordinator: both images, both lints and every test green but integrity tamper-1 (x86_64), which failed in its set-up on a 403 from the runner image's package mirror before any test ran (it passed on main's run at the same base). D211 on the branch read: the owner's choice in the owner's words, the recommendation's reasons marked as the coordinator's. Told to the base system's coordinator as checked; merging is its call, with stage 4 as a second push.
   - Figures: the module cold with the spell checker 9 min 07 s on aarch64, 15 min 38 s on x86_64; image jobs 29.5 and 34.4 minutes; the TEST image grows by 758 KB and 819 KB uncompressed; product images are exactly the same size.
+- 2026-12-21T05:47Z Stage 4 committed locally (3585caf7), not pushed: per the base system's coordinator it goes as a second small branch from main after its T301 (our compositor by default, pin 54089050) lands, since both touch G6 and G3; f2a74d86 merges as it stands once tamper-1's re-run is green.
+- 2026-12-21T06:03Z Boot check, run 50729951239's aarch64 image in the VM tool (own folder and port, no window, stopped after): boots to running; module at cfbc1682; /usr/bin/kit-react and the background installed; spellbook-0.4.2's LICENSE and SOURCE under /usr/share/licenses/rouge-kit/crates (INDEX 291 lines). Stage 4 rehearsed on it: the new wrapper bind-mounted, background.shell put in a shell.d folder, rouge-session start dev --compositor rouge: our compositor starts the background from the piece, as the user, and the screen's corners are exactly #3d4a5c and #8a6a52 (what G6 now checks, within 14).
+- 2026-12-21T06:14Z OS coordinator: base/kit-build-tools read under os/ (the launcher's path checks, the build tools from source or as text with the no-binary check, the workflow's new cache entry) and its run read: every job green, the one failure (a runner package source answering 403) passed on re-run. Merged with the services brick and the package-source fix in one push
+- 2026-12-21T06:16Z Stages 2 and 3 are on main (merged by the base system's coordinator at f2654580, with the services brick; base/kit-build-tools deleted). Stage 4 now sits alone on a local branch from main, base/kit-background-piece (5ee8a8c7: the background's piece, the wrapper's full bundle path, G6's check and picture), not pushed: it waits for T301 on main, then main merged, then the base system's coordinator's word.
+- 2026-12-21T06:16Z Correction to the last entry: stage 4's local commit on base/kit-background-piece is 5a10fd88, not 5ee8a8c7.
+- 2026-12-21T06:16Z checked: The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
+- 2026-12-21T06:16Z On main: the base system's coordinator merged the branch as f2654580 (the module with the spell checker, the build tools from source, the launcher at /usr/bin/kit-react, D211), with its services brick; the branch and its cache entries are deleted. It reads main's run 50741342183. Stage 4 (the background piece) is ready on a local branch and waits for the session to start our compositor by default (its T301).

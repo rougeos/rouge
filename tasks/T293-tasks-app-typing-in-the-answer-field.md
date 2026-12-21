@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:47Z
+updated: 2026-12-21T05:59Z
 ---
 
 ## Goal
@@ -89,3 +89,6 @@ To find, with measurements and not guesses: where the delay between a key and th
 - 2026-12-21T05:46Z Workflow run 50733847427 of kit/t293-typing at 35b0c9de passed: build, macOS compile, unit and pictures, conformance, both behaviour shards (arm64). Ready to land; done on my side.
 - 2026-12-21T05:46Z checked: Fixed, with a check that fails before and passes after
 - 2026-12-21T05:47Z Landed on main (signed, 11eb7db3) from 35b0c9de; run 50733847427 read by the coordinator: 8 of 8 green. The owner's Tasks app is restarted on it when no answer is being typed.
+- 2026-12-21T05:51Z The owner's Tasks app is restarted on main at 11eb7db3 (no answer was typed or picked in it; read from its tree first). It is up: first frame 1.3 s after launch.
+- 2026-12-21T05:59Z One more commit, 7e9b336d: the inline code run used text-code-xs, which carries a line height, and a run takes its paragraph's; the app warned once per paragraph with inline code. The run now sets its size alone.
+  - remote machine: the behaviour suite 96 of 96, no such warning left; the app's pictures byte-identical before and after

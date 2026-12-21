@@ -79,7 +79,7 @@ jobs:
         # near 105 of the disk's 155 GB without one.
         CLEANUP=skip MIN_FREE_GB=40 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
-        sudo apt-get update -q
+        os/tools/ci-apt-update
         sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
           dosfstools sbsigntool skopeo zstd python3-venv python3-cryptography python3-pefile
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -129,7 +129,7 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03), then F4, the one with the network (a real Flathub
           # install, UNJUDGED when the network or Flathub is the cause).
-          O) args=(--parts O,FP,F4) ;;
+          O) args=(--parts O,FP,F4,SV) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \

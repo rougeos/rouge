@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:25Z
+updated: 2026-12-21T06:25Z
 ---
 
 ## Goal
@@ -65,3 +65,9 @@ Given to the agent already working in this app on the typing lag (T293), after i
   - no class strings in JSX; the one inline style is a template row's icon size, as the library's own lists write it
   - the coordinator has filed the five library gaps on T282 and T279; not built here
 - 2026-12-21T05:25Z Workflow run of kit/t296-tasks-components started by hand at 05:26 UTC (with the macOS job).
+- 2026-12-21T05:59Z 9b1ce0f7: the app declares its id and name in package.json's kit section (io.rouge.Tasks, Tasks, hasWindow true), for the image's opener (coordinator's ruling); it builds and the behaviour suite is 96 of 96. T293's last commit merged in.
+- 2026-12-21T06:01Z Head 56e7f19b on kit/t296-tasks-components: stage 1, the app id, T293's code-run fix, and origin/main merged (one conflict, markdown.tsx, kept both sides).
+  - checked against the pressable rule from main (cd92f5df): the app's only element of its own that presses is the task row in its template list, which the library's List and Sidebar also press directly; nothing else presses outside a library control
+  - remote machine: typecheck, unit 38 of 38, behaviour 96 of 96, no line-height warning
+  - workflow run 50739428083 started by the push at 06:00 UTC
+- 2026-12-21T06:25Z Landed on main as e73febca, on run 50739428083 read by the coordinator (7 of 7). The owner's running Tasks app is restarted on it after the lock screen's landing, in one module build for both.

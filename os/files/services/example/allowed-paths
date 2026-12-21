@@ -1,0 +1,11 @@
+# Where the elements of the service rouge-example may install files,
+# checked by os/tools/service-check within its own outer bound. One pattern
+# a line: `*` any run of characters but `/`, `**` any run at all.
+usr/libexec/rouge-example/rouge-example
+usr/libexec/rouge-example/rouge-example-user
+usr/lib/systemd/system/rouge-example.service
+usr/lib/systemd/system/rouge-example.socket
+usr/lib/systemd/system/sockets.target.wants/rouge-example.socket
+usr/lib/systemd/user/rouge-example-user.service
+usr/lib/sysusers.d/rouge-example.conf
+usr/share/licenses/rouge-example/**

@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set prototype-windows blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -108,6 +108,9 @@ if want animated-number; then timeout 300 python3 packages/components/test/anima
 # A dialog's controls are large and its title one line; a popover's and the window's controls are
 # regular; a size written out wins (T286).
 if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py || failed=$((failed + $?)); fi
+# The Files and Messages prototypes as windows of their own: started as they ship, made their
+# minimum size, a middle size and full screen, re-laid out without a fault (T304).
+if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi
