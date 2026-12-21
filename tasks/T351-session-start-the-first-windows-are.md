@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:49Z
+updated: 2026-12-21T17:14Z
 ---
 
 ## Goal
@@ -66,3 +66,19 @@ The coordinator's design: the compositor reports the session ready only when eve
   - The branch's own check (session_ready) passed in the workflow while the image fails, so the check does not reproduce what the image does; that gap is part of the fix.
   - Given to the compositor agent ahead of T357. No merge of the play image on this run.
 - 2026-12-21T16:49Z started
+- 2026-12-21T16:55Z Reopened for the image's failure (run 50836546803: the first two windows still below the strip's top). Cause (a), with evidence:
+  - kit/t351-zone-ready e3f63850 logs each shell layer commit while READY=1 waits (its buffer, its exclusive zone, the usable area after it), and the READY line names the usable area.
+  - On the remote machine, kit's real painter and dev strip started as the session starts them, under NOTIFY_SOCKET, and a window opened at READY=1, three starts on each renderer: every time, the strip's first commit has no buffer and exclusive zone Neutral (0); the strip is let in on it, READY=1 goes 53 to 100 ms after start with the usable area 0,0 1280x800, and the window is placed to 790 against a strip from 768. It stays there.
+  - So the strip gives its zone on a later commit, after its first layout (kit, backend-rune shell.rs laid_out). Its order of events (configure, first buffer, zone) is being read next, with READY held to the bound so every commit is logged.
+- 2026-12-21T16:59Z Image agent, order of events on the image (compositor at 16fe7d76, Mac VM): READY=1 at 479 ms right after dev-strip counted in at its first layer surface; Demo mapped 160 ms later and Tasks 710 ms later, both against the whole screen; the strip's first frame 920 ms after it counted in.
+  - Same image, strip long in, the play set reopened: Tasks centred above the strip (bottom 743), Demo fitted (frame 0 to 767). So placement uses the usable area; the strip's zone does not count yet when the first windows are placed.
+  - Whether its first commit lacks the zone or the zone counts only once mapped could not be told from outside (no protocol log reachable); sent to the compositor agent.
+- 2026-12-21T17:08Z Cause found by the compositor agent, with each layer commit logged (remote machine, both renderers, the real painter and strip): the strip's first commit carries no reserved zone, nor does its first buffer; the zone (29 points) comes on a later commit, because the framework sets it from its first layout, which follows its first frame. So counting the strip in at its first commit sends READY=1 with the whole screen still usable.
+  - Ruled by the coordinator, of the agent's three ways: the piece says it. A shell piece's file declares that it reserves space, and such a process is in when one of its layer surfaces holds a zone in the layout (to the 2 s bound, as before); the others as now. No guess from timing or from anchors. Not chosen: making every shell process wait for its first buffer (it needs the framework to lay out before its first frame, deeper, and the background's first frame would hold every start), and guessing from a surface anchored across an edge (a bar that reserves nothing would hold every start to the bound).
+  - Follow-up noted, not in this fix: the framework could send a zone the app gives as a fixed size with its first commit, so the wait is shorter.
+- 2026-12-21T17:14Z The order of the strip's commits, with READY held to the bound so each is logged (remote machine, kit's real strip, pixman and gles, 2 starts each, the same every time):
+  - first commit: no buffer, zone Neutral (counted in here until now);
+  - 85 ms later the configure is answered; 9 ms after that the first buffer, zone Neutral, then another buffer, Neutral;
+  - the zone, Exclusive(29), on the next commit, within 2 ms (kit's laid_out, after its first layout), usable area 1280x771.
+  - The coordinator chose the way: the piece says it reserves space (reserves = yes in its piece file, kit-react shell-piece --reserves, --shell-reserving on the command line), and such a process is in once one of its layer surfaces holds a non-zero zone in the layout.
+  - Checks committed first, cffaa421 (failing on main): the probe's zone-later (first commit and first buffer without the zone, as kit's), a window opened at READY above the zone, both renderers, 3 FAIL each; kit's real painter and strip from a pieces folder written by kit-react shell-piece under our compositor (new behaviour part session-start, shard 2), run on the remote machine. The compositor now logs the usable area when it changes.

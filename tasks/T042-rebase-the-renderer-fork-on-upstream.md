@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T16:50Z
+updated: 2026-12-21T17:19Z
 ---
 
 ## Goal
@@ -263,3 +263,17 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T16:50Z Port (t042-port), 17:40. First trace of the Messages thread (remote 20261221-164601-a91f): at the port the Show End request arrives in the same frame and finds the thread already at its end (offset 412 = max 412).
   - The bad first frame is still about 120 pt short of the true end. So the extent is an underestimate in frame 1 (the template list's rows not yet measured), and the end moves in frame 2.
   - A second trace, of the virtual list's passes in scroll_to_bottom and of the keep-end moves, is running.
+- 2026-12-21T17:08Z Port (t042-port), 18:15.
+  - Gate run 2 (50847982062 on d1bc0a51): every build is green (arm64, x86_64, macOS), so the corrector compiles at the port.
+  - window-motion.turn-back passed this time, so it was a sampling stall.
+  - Still failing: first-frame on the taskbar entry (both architectures), and inline-text's 60 s limit on arm64 unit-pictures.
+  - Second trace (remote 20261221-165253-056c): the commit lays the thread out at its true extent (412). The scroll-to-end's virtual pass then remounts it as a fresh bottom-pinned window (upstream's PinnedFirst budget): extent 236, then the rows above are filled in over the next frames (236 to 412, upstream's PinnedFill), with keep-end following.
+  - Probe running: a following template list mounted in one pass (VirtualFill::Eager, a backend-only change).
+  - Fork: the port branch is at ceb4dedd, with the fallback-fonts patch ported from T356's file; the kit pin follows (81f318e3).
+- 2026-12-21T17:09Z Gate run 2 (50847982062 on d1bc0a51): builds green on arm64, x86_64 and macOS with the spelling corrector at the port; window-motion's timing term passed (a sampler stall the first time). Failing: the first frame of the desktop entry with a Messages thread, on both architectures, and one inline-text 60 s case on arm64 (Node's lock-up after exit, T356).
+  - The first-frame difference traced by the agent: at the port the scroll to the thread's end remounts the list under upstream's budget for a pinned list (visible rows plus a guard), and upstream then fills the rows above over about eight frames; so the first frame is not the settled one. It is upstream's budgeted fill meeting D70, not a patch of ours. The agent is trying the renderer's own eager fill for a list that follows its end, from the backend, with no fork change.
+- 2026-12-21T17:19Z Port (t042-port), 18:30.
+  - The eager probe failed 4 of 4 (remote 20261221-171031-8a22): VirtualFill::Eager on a following list does not fix the desktop's first frame. So the budgeted fill is not the cause, and that change is dropped.
+  - The extent's growth after frame 1 (236 to 412 over about 8 frames, in uneven steps) looks like an eased change.
+  - A trace with a backtrace at the growth is running (remote 20261221-171903-eede).
+  - For the coordinator's cost question: a 10,000-message thread probe (longthread) is on the port and on kit/t042-check-fixes (main's pin, as a probe vehicle). It is not run, since Eager is dropped.

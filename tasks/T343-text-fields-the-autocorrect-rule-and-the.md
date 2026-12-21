@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:49Z
+updated: 2026-12-21T17:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -167,3 +167,11 @@ Lean: 1
   - Measured by the agent in the build machine (aarch64, release): English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; dictionaries en_US 3 ms and 3 to 5 MB, the German one 24 ms and 24 to 26 MB. A word typed while they load (20 to 50 ms) is left alone, never corrected late. The autocorrect part adds about 45 s to behaviour-2, which is itself now about 21 minutes on main, not 14 to 15.
   - Ruled by the coordinator: the load ahead starts at the first keyboard focus of a field that corrects, not when it is drawn, so a window whose field is never used does not pay the memory.
   - Found by the coordinator before setting up the preview: on macOS our rule never runs (D216: Apple's correction there), so the owner cannot choose a variant by typing in a preview on the Mac as the entry's note invites. Asked of the agent: the cheapest honest way to try the three variants on the Mac.
+- 2026-12-21T16:54Z Stage 3, at the coordinator's rulings (#876), pushed cea3652a:
+  - The loads (languages, the checker's dictionaries, the lists) start at the first keyboard focus of a field that corrects, not when it is drawn: a window whose fields are never used pays nothing. The behaviour check types its first word at once after the click.
+  - On macOS the renderer has no autocorrection of Apple's on the desktop, and our rule cannot ask the system's checker, so nothing corrects there. For the owner's preview, a dev setting (T343) lets the canvas entry stand the word lists in for the dictionary on a Mac while it is shown; the entry's note says so. Never on our OS.
+  - Measured earlier: lists 16 to 19 ms and 6 to 7 MB a language; en_US dictionary 3 ms and 3 to 5 MB.
+- 2026-12-21T16:55Z Found while preparing the preview: on macOS nothing corrects today. The renderer has no Apple autocorrection on the macOS desktop, so D216's 'on macOS the correction is Apple's' is not built; the left area only marks words through the system's checker. To bring to the owner with the variant choice: build Apple's correction on macOS as its own task, or run our rule there too.
+  - For the owner's trial on the Mac the agent built a dev-only stand-in (cea3652a): while the entry 'Text fields: autocorrect' is shown, our rule runs with the word lists standing in for the dictionary, and the entry's note says so. Not yet run on a Mac; asked to be proven once on the macOS test machine before the preview is set up.
+- 2026-12-21T17:06Z On the coordinator's request (#881): the canvas entry's stand-in is to be proved once on the macOS test VM, through real key events, before the owner's preview.
+  - Started at 17:05Z: a clone of the branch and one build of the native module, niced, in a folder of my own there. Nothing else runs in parallel.

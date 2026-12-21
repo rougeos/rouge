@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:49Z
+updated: 2026-12-21T17:08Z
 ---
 
 ## Goal
@@ -45,3 +45,4 @@ The check does a roundtrip before taking the click's serial, so it is not a coun
   - The fix: the ping is flushed as it is sent (state.rs, ping_window). After it, both pass. The grab rule is not touched.
 - 2026-12-21T16:49Z The temporary repeat on the workflow's runner (run 50846416743): the stuck step on GLES 20 times, S1 passed all 20; at about 3 in 88 runs, 20 tries catch it less often than not. So the evidence is the mechanism and the check that shows it on main on both renderers, not a caught CI failure.
   - The check and the fix are committed on kit/t357-popup-grab (2fae442f the check with the temporary repeat reverted, 7a90ffab the fix), not pushed yet: T351 came back first, by the coordinator's order. They will be pushed after T351's fix.
+- 2026-12-21T17:08Z Cause found by the compositor agent, fixed locally, not pushed yet: a press's ping was sent only at the end of the loop's turn, after the frame drawn for the press; a slow first frame on GLES used up the client's 600 ms, the client was marked as not answering for a moment, and a menu opened then was dismissed. The check (a click with a slow frame) fails on main on both renderers and passes with a flush at the ping. The rule for granting a grab is unchanged.

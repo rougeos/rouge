@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:10Z
+updated: 2026-12-21T17:19Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ What the outside review of the display scale work (T292) left, and what the owne
 ## Done when
 
 - [x] Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
-- [ ] On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
-- [ ] The owner has what is needed to compare the two ways on a real screen (T292's last item)
+- [x] On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
+- [x] The owner has what is needed to compare the two ways on a real screen (T292's last item)
 
 ## Log
 
@@ -74,3 +74,15 @@ What the outside review of the display scale work (T292) left, and what the owne
   - 5: the backdrop reaches the last row and column at 1366x768 at 1.25 and 1440x900 at 1.75. The output's size in points is rounded up (615 and 515 points), so the window's rule cannot fall short. Not changed.
   - The probe first had to attach a buffer with each change of scale or view: the renderer reads them from a commit that attaches one. The first form of the checks did not see the faults for that reason.
   - Fixes committed; the run is under way.
+- 2026-12-21T16:55Z The review's fixes, checked on the remote machine:
+  - Every check of scale_follow_review and scale_follow passes on both renderers; 26 unit tests; clippy clean.
+  - The whole check found T292's popup check (review 18) expecting a popup's place rounded once. Finding 6 places it by the window's rule, so that check now expects the surface origin's pixel plus its distance (97, not 96, at 1.375).
+  - One gles failure in the stuck step (a ping counted before its events were flushed) did not come back in three runs. It is the race main fixed meanwhile (T355).
+  - Main merged; pushed at 9012163e; desktop run 50851506505.
+- 2026-12-21T17:19Z Landed on main as 572bc223 (branch head 9012163e, desktop run 50851506505 green: build, unit tests, clippy and the whole headless check on both renderers).
+  - The two outside readings: fourteen findings between them. Twelve taken, each with its check seen failing first; one dismissed with a check that passed before any change (the fullscreen backdrop: both readers assumed the output's size in points is rounded to nearest, ours is rounded up); one not taken because the code already does it (popups are walked at our pin), its check kept as a guard; one not ours (a subsurface's far edge is rounded by Smithay), the comment corrected. Read by the coordinator: the agent's report against the diff's shape (1103 lines, 486 of them checks).
+  - Not proven anywhere: on a real screen a change of filter makes the output's buffers again (the DRM path); the headless path uses a buffer age of 0. To be seen on hardware.
+  - Known and small: side-by-side windows can overlap by one pixel at 1.5 (placement work).
+- 2026-12-21T17:19Z checked: Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
+- 2026-12-21T17:19Z checked: On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
+- 2026-12-21T17:19Z checked: The owner has what is needed to compare the two ways on a real screen (T292's last item)
