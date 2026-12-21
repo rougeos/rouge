@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:33Z
+updated: 2026-12-21T23:41Z
 parent: T165
 ---
 
@@ -15,7 +15,7 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 
 ## Done when
 
-- [ ] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
+- [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
 - [ ] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
 - [ ] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
 - [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
@@ -30,3 +30,10 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - Read: D217, the proposal's sections 3, 6 and 9, kit/docs/component-style.md, the style build pass (packages/style/src/transform.mjs, plugins.mjs), and the reconciler's text and label paths.
   - Worktree on kit/t170-intl, from main eeda391a.
   - Stage 1 of the coordinator's order is next: the package @rouge-kit/intl with unit tests, and the MF2 subset written as a list.
+- 2026-12-21T23:41Z Step 1 done: the package @rouge-kit/intl (kit/packages/intl), commits 897a4bce and a8c9e988 on kit/t170-intl, [skip ci].
+  - Exports: Tr, t, t.string, Plural, Select, Ordinal and their function forms (plural, select, ordinal); the message value (Msg, msg, isMsg, the Text type); useLocale; the pseudo-language (KIT_LANG=pseudo-long).
+  - The MF2 subset: our own parser, canonical writer and formatter. The package's README lists what is supported and what is not; each unsupported feature is an error that names it.
+  - A message value is text with String(), and a React child as an iterable: its text, or the text with the elements of its markup around their words. The reconciler will know it by a shared symbol, without importing the package.
+  - Verified on the remote machine: 14 unit tests pass; tsc over kit is clean; npm's lock file regenerated there matches the one committed; lock-check passes.
+  - Next: step 2, the transform in the build plugin's pass, with its table of cases written first.
+- 2026-12-21T23:41Z checked: The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
