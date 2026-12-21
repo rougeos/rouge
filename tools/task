@@ -23,10 +23,10 @@ try:
 except ImportError:  # not on a POSIX system: fall back to exclusive creation only
     fcntl = None
 
-FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent"]
+FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent", "preview"]
 REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
 STATUSES = ["queued", "in-progress", "done"]
-SECTIONS = ["Goal", "Choice", "Answer", "Done when", "Log", "Result"]
+SECTIONS = ["Goal", "Choice", "Answer", "Thread", "Done when", "Log", "Result"]
 OWNER = "the owner"
 UNASSIGNED = "unassigned"
 ASK_BLOCKED = "waiting for the owner's answer"
@@ -38,6 +38,15 @@ DONE_BY = ("orchestrator", "coordinator")
 OPTION_RE = re.compile(r"^(\d+)\. (.+)$")
 LEAN_RE = re.compile(r"^Lean: (\d+)$")
 ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
+# An entry of a task's '## Thread': the owner's message, the agent's, a short state of the agent's
+# work, or an iteration (something new on screen), numbered from 1. Further lines as in the Log.
+THREAD_RE = re.compile(r"^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$")
+# The 'preview' field: what the Tasks app's button opens (specs/14-task-board.md, "Previews").
+#   canvas <branch>: <entry title>[; <entry title>...]   the focused canvas, from the branch's worktree
+#   page <short name>                                     a web page; its address is kept off the file
+PREVIEW_CANVAS_RE = re.compile(r"^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$")
+PREVIEW_PAGE_RE = re.compile(r"^page (\S.*)$")
+BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 NAME_RE = re.compile(r"^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$")
 ID_RE = re.compile(r"^T\d+$")
@@ -1025,6 +1034,242 @@ def cmd_answer(folder, args):
     return 0
 
 
+# ---------------------------------------------------------------- previews
+
+
+def preview_parts(value):
+    """The 'preview' field as ('canvas', branch, [titles]) or ('page', name, []), or a problem
+    as a string."""
+    m = PREVIEW_CANVAS_RE.match(value or "")
+    if m:
+        branch = m.group(1)
+        if ".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch:
+            return f"preview: {branch!r} is not a branch's name"
+        titles = [t.strip() for t in m.group(2).split(";")]
+        if not all(titles):
+            return "preview: an entry's title is empty"
+        return ("canvas", branch, titles)
+    m = PREVIEW_PAGE_RE.match(value or "")
+    if m:
+        return ("page", m.group(1).strip(), [])
+    return f"preview {value!r} is not 'canvas <branch>: <entry title>' or 'page <name>'"
+
+
+def preview_store(folder):
+    """The untracked file that keeps a page's address, by task id: build/preview/targets.json in
+    the checkout whose tasks/ folder this is (gitignored), or TASK_PREVIEW_STORE. A private page's
+    address never goes in a task file: the repository is public."""
+    env = os.environ.get("TASK_PREVIEW_STORE")
+    if env:
+        return os.path.abspath(env)
+    return os.path.join(os.path.dirname(os.path.abspath(folder)), "build", "preview", "targets.json")
+
+
+def read_store(path):
+    import json
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise TaskError(f"cannot read the previews' addresses ({os.path.basename(path)}): {e}")
+
+
+def write_store(path, change):
+    import json
+    folder = os.path.dirname(path)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as e:
+        raise cannot_write(os.path.basename(path), e) from None
+    with FolderLock(folder):
+        data = read_store(path)
+        change(data)
+        try:
+            fd, tmp = tempfile.mkstemp(prefix=".targets-", suffix=".tmp", dir=folder)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, sort_keys=True)
+                f.write("\n")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except OSError as e:
+            raise cannot_write(os.path.basename(path), e) from None
+
+
+def check_url(url):
+    from urllib.parse import urlsplit
+    url = (url or "").strip()
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or any(c.isspace() for c in url) or parts.username or parts.password:
+        raise TaskError("--url must be an https address with a host, and no spaces or user name")
+    return url
+
+
+def cmd_preview(folder, args):
+    kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
+    if kinds != 1:
+        raise TaskError("give --branch with --entry (a canvas), --page with --url (a web page), or --clear")
+    tid_path = find_task(folder, args.id)
+    tid = os.path.basename(tid_path).split("-")[0].removesuffix(".md")
+    store = preview_store(folder)
+    if args.clear:
+        def change(t):
+            if t.get("preview") is None:
+                raise TaskError(f"{t.get('id') or t.name} has no preview")
+            t.remove("preview")
+            t.append_to_section("Log", [log_line("preview cleared")])
+        update(folder, args.id, change)
+        if os.path.exists(store):
+            write_store(store, lambda d: d.pop(tid, None))
+        print(f"{tid} no preview")
+        return 0
+    if args.branch:
+        if args.url:
+            raise TaskError("--url goes with --page")
+        if not BRANCH_RE.match(args.branch) or preview_parts(f"canvas {args.branch}: x")[0] != "canvas":
+            raise TaskError(f"--branch {args.branch!r} is not a branch's name")
+        titles = [one_line(e, "an --entry") for e in (args.entry or [])]
+        if not titles:
+            raise TaskError("--branch needs at least one --entry (an entry's title, or Group/Title)")
+        if any(";" in e for e in titles):
+            raise TaskError("an entry's title may not hold ';' (it separates the titles)")
+        value = f"canvas {args.branch}: " + "; ".join(titles)
+    else:
+        if args.entry:
+            raise TaskError("--entry goes with --branch")
+        name = one_line(args.page, "--page")
+        url = check_url(args.url)
+        value = f"page {name}"
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        t.set("preview", value)
+        t.append_to_section("Log", [log_line(f"preview: {value}")])
+    update(folder, args.id, change)
+    if args.page:
+        write_store(store, lambda d: d.__setitem__(tid, {"url": url}))
+    elif os.path.exists(store):
+        write_store(store, lambda d: d.pop(tid, None))
+    print(f"{tid} preview {value}")
+    return 0
+
+
+# ---------------------------------------------------------------- the thread
+#
+# One thread per task, for a design round: the owner writes (from the Tasks app or the focused
+# canvas, through `thread owner`), the agent answers (`thread say`, `state`, `iteration`). It is a
+# section of the task file, written only by this tool under the folder's lock. It is public like
+# the rest of the file.
+
+
+def thread_entries(t):
+    """[(time, who, kind, iteration or None, [text lines])] of the task's '## Thread', in order;
+    kind is 'message', 'state' or 'iteration'. Lines that are not entries are left out (validate
+    reports them)."""
+    lines, start, end = t.section("Thread")
+    out = []
+    if start is None:
+        return out
+    for i in range(start + 1, end):
+        line = lines[i].rstrip("\r\n")
+        m = THREAD_RE.match(line)
+        if m:
+            kind = "message" if not m.group(3) else ("state" if m.group(3) == "state" else "iteration")
+            out.append((m.group(1), m.group(2), kind, int(m.group(4)) if m.group(4) else None, [m.group(5)]))
+            continue
+        sm = SUB_RE.match(line)
+        if sm and out:
+            out[-1][4].append(sm.group(1))
+    return out
+
+
+def unread_by_agent(t):
+    """The owner's entries written after the agent's last entry."""
+    entries = thread_entries(t)
+    last_agent = max((i for i, e in enumerate(entries) if e[1] == "agent"), default=-1)
+    return [e for e in entries[last_agent + 1:] if e[1] == "owner"]
+
+
+def format_entry(e):
+    stamp, who, kind, n, text = e
+    label = who if kind == "message" else f"{who}, {'state' if kind == 'state' else f'iteration {n}'}"
+    return "\n".join([f"{stamp} {label}: {text[0]}"] + [f"  {l}" for l in text[1:]])
+
+
+def thread_append(folder, raw_id, who, kind, text):
+    body = entry_lines(text, "the text")
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        label = who
+        if kind == "state":
+            label = f"{who}, state"
+        elif kind == "iteration":
+            n = max((e[3] for e in thread_entries(t) if e[3] is not None), default=0) + 1
+            label = f"{who}, iteration {n}"
+            # Something new is on screen: the task waits for the owner's eyes (the inbox).
+            t.set("waiting", OWNER)
+        t.append_to_section("Thread", [f"- {now_stamp()} {label}: {body[0]}"] + body[1:])
+        if who == "owner" and t.get("waiting") == OWNER:
+            # The owner has looked: out of the inbox, unless a question of theirs is still open.
+            if read_choice(t) is None or answered(t):
+                t.remove("waiting")
+    return update(folder, raw_id, change)
+
+
+def cmd_thread(folder, args):
+    if args.action in ("say", "state", "iteration", "owner"):
+        who = "owner" if args.action == "owner" else "agent"
+        kind = {"say": "message", "owner": "message"}.get(args.action, args.action)
+        t = thread_append(folder, args.id, who, kind, args.text)
+        e = thread_entries(t)[-1]
+        print(f"{t.get('id')} {e[1]}" + (f" iteration {e[3]}" if e[3] else ""))
+        return 0
+    path = find_task(folder, args.id)
+    if args.action == "show":
+        entries = thread_entries(read_task(path))
+        for e in entries:
+            print(format_entry(e))
+        return 0
+    # wait: the owner's messages since the agent last wrote; at once if there are some.
+    deadline = None if args.timeout is None else time.monotonic() + args.timeout
+    key = None
+    while True:
+        try:
+            st = os.stat(path)
+            now = (st.st_mtime_ns, st.st_size, st.st_ino)
+        except FileNotFoundError:
+            path = find_task(folder, args.id)  # renamed: look it up again
+            continue
+        if now != key:
+            key = now
+            try:
+                t = read_task(path)
+            except TaskError:
+                t = None  # caught while being written: read again in a second
+                key = None
+            if t is not None:
+                if t.get("status") == "done":
+                    raise TaskError(f"{t.get('id') or t.name} is done")
+                new = unread_by_agent(t)
+                if new:
+                    for e in new:
+                        print(format_entry(e))
+                    sys.stdout.flush()
+                    if not args.no_ack:
+                        # Read: the owner sees it was, and the next wait does not print it again.
+                        thread_append(folder, args.id, "agent", "state", "seen")
+                    return 0
+        if deadline is not None and time.monotonic() >= deadline:
+            print(f"task: no message from the owner in {args.timeout} s", file=sys.stderr)
+            return 3
+        time.sleep(1.0)
+
+
 def last_log(t):
     """(time, text) of the task's last log line, or ('', '')."""
     lines, start, end = t.section("Log")
@@ -1147,14 +1392,18 @@ def cmd_watch(folder, args):
 
 def waiting_since(t):
     """When a waiting task was put in the inbox: its last 'asked:' (or, in the form used before
-    'ask', 'blocked:') log line, else its last update."""
+    'ask', 'blocked:') log line or its thread's last iteration, whichever is later, else its last
+    update."""
+    found = []
     lines, start, end = t.section("Log")
     if start is not None:
         for i in range(end - 1, start, -1):
             m = re.match(r"^- (\S+) (asked|blocked):", lines[i])
             if m:
-                return m.group(1)
-    return t.get("updated") or ""
+                found.append(m.group(1))
+                break
+    found += [e[0] for e in thread_entries(t) if e[2] == "iteration"][-1:]
+    return max(found) if found else (t.get("updated") or "")
 
 
 def cmd_inbox(folder):
@@ -1294,6 +1543,30 @@ def validate_task(folder, name, ids, areas=None):
                 problems.append(f"answer line {line!r} is not '- YYYY-MM-DDTHH:MMZ option N: ...' or '... wrote: ...'")
             elif am.group(2) and choice is not None and int(am.group(2)) not in choice[1]:
                 problems.append(f"answer line {line!r} names an option that does not exist")
+    preview = t.get("preview")
+    if preview is not None:
+        parts = preview_parts(preview)
+        if isinstance(parts, str):
+            problems.append(parts)
+    _, start, end = t.section("Thread")
+    if start is not None:
+        seen_entry, last_n = False, 0
+        for i in range(start + 1, end):
+            line = lines[i].rstrip("\r\n")
+            if not line.strip():
+                continue
+            if SUB_RE.match(line) and seen_entry:
+                continue
+            tm = THREAD_RE.match(line)
+            if not tm or not (STAMP_RE.match(tm.group(1)) and valid_stamp(tm.group(1))):
+                problems.append(f"thread line {line!r} is not '- YYYY-MM-DDTHH:MMZ owner: ...' or '... agent[, state|, iteration N]: ...'")
+            elif tm.group(2) == "owner" and tm.group(3):
+                problems.append(f"thread line {line!r}: only the agent posts a state or an iteration")
+            elif tm.group(4):
+                if int(tm.group(4)) != last_n + 1:
+                    problems.append(f"thread line {line!r}: iterations are numbered 1, 2, 3...")
+                last_n = int(tm.group(4))
+            seen_entry = True
     _, start, end = t.section("Log")
     seen_entry = False
     if start is not None:
@@ -1345,6 +1618,28 @@ def cmd_validate(folder, args):
 
 
 # ---------------------------------------------------------------- main
+
+THREAD_HELP = """\
+A design round's back and forth with the owner, kept in the task's '## Thread' section.
+
+  thread wait ID [--timeout S]   waits until the owner has written, prints their messages written
+                                 since your last entry, posts the state 'seen' and exits (at once
+                                 if some are there already)
+  thread say ID "text"           a message to the owner (several lines: the first, then items)
+  thread state ID "text"         a short state: "working on it", "needs a rebuild, about two minutes"
+  thread iteration ID "text"     something new is on screen: what changed, what to look at, what you
+                                 wait for. Numbered for you; puts the task in the owner's inbox
+  thread show ID                 the thread as it stands
+  thread owner ID "text"         the owner's message: written by the Tasks app and the focused canvas,
+                                 never by an agent
+
+Trust and scope: a message from the owner in the thread is the owner's word for THIS change only:
+its look, its behavior, its values. Anything else asked there (another task, a permission, an
+install, a landing, a push to main) is answered "that goes to the coordinator" and passed on to
+the coordinator; the thread is never an approval for anything outside the change. When a remark
+is settled, copy what the owner decided into the task's log, in the owner's words (tools/task log).
+The task file is public: nothing private goes in the thread.
+"""
 
 
 def main(argv=None):
@@ -1407,6 +1702,27 @@ def main(argv=None):
     s.add_argument("--section", required=True, metavar="|".join(REFLOW_SECTIONS))
     s.add_argument("--dry-run", action="store_true", help="check the new text and write nothing")
 
+    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry from a branch, or a web page",
+                       description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
+                                   "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
+                                   "machine, with hot reload and the task's thread beside them. A page is opened in the browser; its address "
+                                   "is kept in build/preview/targets.json of the main checkout, never in the task file.")
+    s.add_argument("id")
+    s.add_argument("--branch", help="the work branch whose worktree runs the canvas (kit/<name>)")
+    s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
+    s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
+    s.add_argument("--url", help="the page's https address (kept off the task file)")
+    s.add_argument("--clear", action="store_true", help="remove the preview")
+
+    s = sub.add_parser("thread", help="the design round's back and forth with the owner (say, state, iteration, wait, show)",
+                       formatter_class=argparse.RawDescriptionHelpFormatter,
+                       description=THREAD_HELP)
+    s.add_argument("action", choices=["say", "state", "iteration", "wait", "show", "owner"])
+    s.add_argument("id")
+    s.add_argument("text", nargs="?")
+    s.add_argument("--timeout", type=int, metavar="SECONDS", help="wait: give up after this long (exit 3); default: wait as long as it takes")
+    s.add_argument("--no-ack", action="store_true", help="wait: do not post the state 'seen' after printing the owner's messages")
+
     s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")
     s.add_argument("id")
     s.add_argument("--owner", required=True)
@@ -1428,12 +1744,14 @@ def main(argv=None):
     sub.add_parser("validate", help="check every file against the spec")
 
     args = p.parse_args(argv)
+    if args.cmd == "thread" and (args.text is None) == (args.action in ("say", "state", "iteration", "owner")):
+        p.error(f"thread {args.action}: " + ("give the text" if args.text is None else "takes no text"))
     commands = {
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
-        "reflow": cmd_reflow,
+        "reflow": cmd_reflow, "preview": cmd_preview, "thread": cmd_thread,
     }
     try:
         folder = tasks_dir(args.dir)
