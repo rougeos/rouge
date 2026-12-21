@@ -311,6 +311,9 @@ pub struct FrameLog {
     /// Copies into the stuck windows' shared spinner cell (frames.rs): at
     /// most one a frame.
     pub spinner_copies: u64,
+    /// Wake-ups for covered surfaces' overdue frame callbacks
+    /// (`arm_overdue`).
+    pub overdue_wakes: u64,
 }
 
 impl FrameLog {
@@ -536,6 +539,7 @@ impl Comp {
         let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
         match self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
             state.overdue_timer = None;
+            state.frames.overdue_wakes += 1;
             state.send_frame_callbacks();
             TimeoutAction::Drop
         }) {

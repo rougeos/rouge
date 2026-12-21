@@ -3781,6 +3781,291 @@ def modes(renderer, target, work):
             stop(*run["comp"])
 
 
+def lesser(renderer, target, work):
+    """T303: the lesser findings left from the outside readings of the
+    window's mode (T263) and of the stuck state (D202). Each check names its
+    finding: Astra N (the second correctness reading of T263), or the
+    task's own list (state outliving its toplevel, the pointer's focus, a
+    release with no press, unmaximize by a client's move)."""
+    rt = os.path.join(work, renderer + "-lesser")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-lesser", env, extra)
+    name = renderer
+    BAR = 28
+    probes = []
+
+    def ctl_ask(req, timeout=10):
+        return ask(ctl, req, timeout)
+
+    def wins():
+        try:
+            return {w["id"]: w for w in ctl_ask({"cmd": "windows"})["windows"]}
+        except Exception:
+            return {}
+
+    def byid(i):
+        return wins().get(i) or {}
+
+    def new(w=300, h=200, rgb="3355aa", flags=""):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = set(wins())
+        pr(f"toplevel {w} {h} {rgb} {flags}".strip())
+        return pr, next(i for i in wins() if i not in before)
+
+    def presses(pr):
+        return int(pr("pointer").split()[3])
+
+    def enters(pr):
+        return int(pr("pointer").split()[1])
+
+    def configures(pr):
+        return int(pr("configures").split()[1])
+
+    def close_all():
+        while probes:
+            probes.pop().close()
+        wait_for(lambda: not wins(), 3)
+        # The quiet time after a check's take-out does not reach the next.
+        ctl_ask({"cmd": "test_quiet_over"})
+
+    def held_press(pr, x, y):
+        """A press delivered to the probe, still held, its serial read."""
+        b0 = presses(pr)
+        ctl_ask({"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        return wait_for(lambda: presses(pr) > b0, 2)
+
+    try:
+        # Astra 10: maximize, then a server frame, both before the first
+        # commit: the configure leaves the bar room on the output.
+        pr, i = new(flags="maximized")
+        pr("frame 300")
+        w0 = byid(i)
+        y0, h0 = w0.get("y"), w0.get("height")
+        close_all()
+        pr, i = new(flags="maximized server")
+        pr("frame 300")
+        w = byid(i)
+        check((w.get("y"), w.get("height")) == (y0 + BAR, h0 - BAR),
+              f"{name}: maximized and then a server frame asked before the first commit: content at y {w.get('y')} height {w.get('height')}, "
+              f"{(y0 + BAR, h0 - BAR)} wanted (Astra 10)")
+        # Astra 11: back to its own frame, not acknowledged yet: placed by
+        # what is committed (the bar still drawn); moved at the commit.
+        pr("noack on")
+        pr("decoration client")
+        y1 = byid(i).get("y")
+        pr("noack off")
+        pr("ack-last")
+        pr("frame 300")
+        y2 = byid(i).get("y")
+        check(y1 == y0 + BAR and y2 == y0,
+              f"{name}: a maximized window's frame change is placed at its commit: y {y1} before (bar still drawn), {y2} after; {y0 + BAR} and {y0} wanted (Astra 11)")
+        close_all()
+
+        # Astra 12: one decoration request, one configure.
+        pr, i = new(flags="maximized")
+        pr("frame 300")
+        r = pr("decoration server")
+        check(r.startswith("configures 1 "), f"{name}: a server frame asked by a maximized window: {r}, one configure wanted (Astra 12)")
+        close_all()
+
+        # Astra 13 and state outliving its toplevel: a configure held back
+        # (64 outstanding) is not sent to the window's next mapping, after
+        # an unmap or after its toplevel is destroyed while shown.
+        def remap_configures(how, owed):
+            pr, i = new()
+            if owed:
+                pr("noack on")
+                pr("toggle-maximize 70")
+                pr("noack off")
+            c0 = configures(pr)
+            if how == "unmap":
+                pr("unmap")
+                pr("remap")
+            else:
+                pr("retoplevel mapped")
+            time.sleep(0.3)
+            n = configures(pr) - c0
+            close_all()
+            return n
+        for how in ("unmap", "retoplevel"):
+            plain, after = remap_configures(how, False), remap_configures(how, True)
+            check(after == plain, f"{name}: a configure held back before {how}: {after} configures after it, {plain} without (Astra 13, the task's state list)")
+
+        # Astra 14: a press on a fullscreen window's backdrop goes to no
+        # client, and its release neither.
+        pr, i = new()
+        pr("noack on")
+        pr("fullscreen on")
+        pr("buffer 100 100")
+        time.sleep(0.2)
+        b0 = presses(pr)
+        ctl_ask({"cmd": "test_button", "x": 50, "y": 50, "state": "press"})
+        ctl_ask({"cmd": "test_motion", "x": SIZE[0] // 2, "y": SIZE[1] // 2})
+        ctl_ask({"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": "release", "still": True})
+        b1 = presses(pr)
+        check(b1 == b0, f"{name}: a backdrop press released on the content: {b1 - b0} button events to the client, none wanted (Astra 14)")
+        pr("noack off")
+        close_all()
+        # The same for the way out's press with no window under it.
+        pr, i = new()
+        w = byid(i)
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+        b0 = presses(pr)
+        ctl_ask({"cmd": "test_button", "x": 5, "y": SIZE[1] - 5, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
+        ctl_ask({"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
+        ctl_ask({"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release", "still": True})
+        b1 = presses(pr)
+        check(b1 == b0, f"{name}: the way out's press on no window, released on one: {b1 - b0} button events to the client, none wanted (the task's list)")
+        close_all()
+
+        # Astra 16: a window at the top that gains a server frame while
+        # fullscreen comes back with its bar on the output.
+        pr, i = new()
+        w = byid(i)
+        seen = held_press(pr, w["x"] + 150, w["y"] + 100)
+        pr("move")
+        ctl_ask({"cmd": "test_motion", "x": w["x"] + 150, "y": 90})
+        ctl_ask({"cmd": "test_button", "x": w["x"] + 150, "y": 90, "state": "release", "still": True})
+        top = byid(i).get("y")
+        pr("fullscreen on")
+        pr("frame 300")
+        was_full = (byid(i).get("mode") or {}).get("mode") == "fullscreen"
+        pr("decoration server")
+        pr("fullscreen off")
+        pr("frame 300")
+        w = byid(i)
+        check(seen and top == 0 and was_full and w.get("y", 0) >= BAR,
+              f"{name}: a window moved to the top ({top}), given a server frame while fullscreen, back at y {w.get('y')}: its bar on the output (Astra 16)")
+        close_all()
+
+        # Astra 18: a fullscreen window asked for a server frame reports none.
+        pr, i = new(flags="server")
+        pr("frame 300")
+        r = pr("fullscreen on")
+        pr("frame 300")
+        w = byid(i)
+        f = w.get("frame", "absent")
+        check(f is None, f"{name}: a server-framed window made fullscreen reports no frame: {f}, {r}, {w.get('mode')}, {pr('states')} (Astra 18)")
+        close_all()
+
+        # Astra 19: a covered window's callback, once sent, asks for no
+        # further wake-up.
+        pa, ia = new(200, 150)
+        pb, ib = new(760, 560, "777777")
+        r = pa("frame 2500")
+        time.sleep(0.1)
+        f1 = ctl_ask({"cmd": "frames"})["frames"].get("overdue_wakes", 0)
+        time.sleep(1.6)
+        f2 = ctl_ask({"cmd": "frames"})["frames"].get("overdue_wakes", 0)
+        check(r.startswith("done") and f2 == f1, f"{name}: a covered window's callback answered ({r}): {f2 - f1} wake-ups after it, none wanted (Astra 19)")
+        close_all()
+
+        # The pointer's focus: after a popup under it is destroyed, the
+        # window under it has it.
+        pr, i = new()
+        w = byid(i)
+        # The popup is centered on the window's point (10, 10): (30, 20)
+        # of the window is on it.
+        pr("popup 100 60 22aa22")
+        ctl_ask({"cmd": "test_motion", "x": w["x"] + 30, "y": w["y"] + 20})
+        on_popup = pr("pointer")
+        e0 = enters(pr)
+        pr("popup-destroy")
+        time.sleep(0.3)
+        e1 = enters(pr)
+        at = [int(v) for v in pr("pointer").split()[5:7]]
+        check(on_popup.endswith("at 70 40") and e1 == e0 + 1 and at == [30, 20],
+              f"{name}: a popup under the pointer ({on_popup}) destroyed: the window gets the pointer ({e1 - e0} enters, at {at}) (the task's list)")
+        close_all()
+        # At the end of a move the client asked for.
+        pr, i = new()
+        w = byid(i)
+        held_press(pr, w["x"] + 150, w["y"] + 100)
+        pr("move")
+        ctl_ask({"cmd": "test_motion", "x": w["x"] + 190, "y": w["y"] + 130})
+        e0 = enters(pr)
+        ctl_ask({"cmd": "test_button", "x": w["x"] + 190, "y": w["y"] + 130, "state": "release", "still": True})
+        time.sleep(0.3)
+        e1 = enters(pr)
+        moved = byid(i)
+        check((moved["x"] - w["x"], moved["y"] - w["y"]) == (40, 30) and e1 == e0 + 1,
+              f"{name}: at the end of a client's move the window under the pointer gets it ({e1 - e0} enters) (the task's list)")
+        close_all()
+
+        # Unmaximize by a client's own move (its title bar dragged): taken
+        # out at the first motion and moved, as by our bar.
+        pr, i = new()
+        pr("maximize")
+        pr("frame 300")
+        w = byid(i)
+        held_press(pr, w["x"] + 400, w["y"] + 20)
+        r = pr("move")
+        ctl_ask({"cmd": "test_motion", "x": w["x"] + 460, "y": w["y"] + 80})
+        ctl_ask({"cmd": "test_button", "x": w["x"] + 460, "y": w["y"] + 80, "state": "release", "still": True})
+        pr("frame 300")
+        m = (byid(i).get("mode") or {}).get("mode")
+        st = pr("states")
+        check(m == "normal" and st.startswith("states max 0"), f"{name}: a maximized window moved by its app's own bar: {m}, {st} (the task's list: unmaximize by drag)")
+        close_all()
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
+def control_file(renderer, target, work):
+    """T303: the control socket's file. A stale one (its compositor died
+    and left it) is taken over at start; the compositor's own goes at a
+    clean stop and when it dies of a fatal signal."""
+    rt = os.path.join(work, renderer + "-control-file")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    tag = renderer + "-cf"
+    path = os.path.join(rt, tag + ".control")
+
+    def ready():
+        try:
+            return ask(path, {"cmd": "info"}).get("ok")
+        except Exception:
+            return None
+
+    stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    stale.bind(path)
+    stale.close()
+    comp, _, _, log = start(renderer, target, rt, tag)
+    ok = wait_for(ready, 10)
+    check(ok, f"{name}: a stale control socket left at the path is taken over at start (the task's list)")
+    comp.send_signal(signal.SIGTERM)
+    try:
+        rc = comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+        rc = "killed"
+    log.close()
+    check(rc == 0 and not os.path.exists(path), f"{name}: a clean stop removes its control socket: exit {rc}, left {os.path.exists(path)}")
+    for sig in (signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS):
+        comp, _, _, log = start(renderer, target, rt, tag)
+        wait_for(ready, 10)
+        comp.send_signal(sig)
+        try:
+            rc = comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+            rc = "killed"
+        log.close()
+        left = os.path.exists(path)
+        check(rc == -sig and not left, f"{name}: a compositor that dies of {sig.name} removes its control socket: exit {rc}, left {left} (the task's list)")
+        if left:
+            os.unlink(path)
+
+
 def stuck(renderer, target, work):
     """D202 point 2: a window whose app is not answering is darkened, with a
     spinner, and moves from anywhere in it (not fullscreen); with the styled
@@ -3915,6 +4200,22 @@ def stuck(renderer, target, work):
         ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
         corner = pixel(pic(ctl), x + 6, y + 6)
         check(marked and ok and near(corner, DARK), f"{name}: a rounded window's corners are darkened as the rest: {corner} (D202 2, look)")
+        p3("thaw")
+        wait_for(lambda: byid(ctl, i3).get("answering") is True, 2)
+        p3.close()
+        time.sleep(0.2)
+        # A translucent rounded window: its corners darkened as its body
+        # (the layer over them, its opacity included; D202 reading, Astra 8).
+        p3, i3 = new(rgb="80ffffff")
+        ask(ctl, {"cmd": "test_radius", "id": i3, "radius": 12})
+        p3("frame 500")
+        marked = stop_answering(ctl, p3, i3)
+        w = byid(ctl, i3)
+        x, y = w["x"], w["y"]
+        time.sleep(0.3)
+        rows = pic(ctl)
+        corner, body = pixel(rows, x + 6, y + 6), pixel(rows, x + 20, y + 20)
+        check(marked and near(corner, body), f"{name}: a translucent rounded window's corners darkened as its body: corner {corner}, body {body} (D202 reading, Astra 8)")
         p3("thaw")
         wait_for(lambda: byid(ctl, i3).get("answering") is True, 2)
         p3.close()
@@ -4303,6 +4604,25 @@ def stuck(renderer, target, work):
               f"{name}: a 12-point window gets no spinner and asks no frames: around it {around}, {n1 - n0} frames in 0.5 s (S7)")
         p7.close()
         wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+        # A rounded window smaller than the spinner: none (it would reach
+        # into the cut corners), and no frames for it (D202 reading, F8).
+        p7 = Probe(target, run_cenv[0])
+        probes_extra.append(p7)
+        p7("toplevel 24 24 3355aa")
+        w7 = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        ask(ctl, {"cmd": "test_radius", "id": w7["id"], "radius": 12})
+        p7("frame 300")
+        p7("freeze")
+        ask(ctl, {"cmd": "test_click", "x": w7["x"] + 12, "y": w7["y"] + 12})
+        park(ctl)
+        marked = wait_for(lambda: byid(ctl, w7["id"]).get("answering") is False, 3)
+        time.sleep(0.3)
+        n0 = frames_now()
+        time.sleep(0.5)
+        n1 = frames_now()
+        check(marked and n1 - n0 <= 2, f"{name}: a rounded window smaller than the spinner gets none: {n1 - n0} frames in 0.5 s (D202 reading, F8)")
+        p7.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
 
         # S8: with another button held (on a frame part that takes no
         # grab: a minimize button), a press on a stuck window's content
@@ -4513,7 +4833,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, lesser, control_file, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
