@@ -5,7 +5,7 @@ status: in-progress
 owner: autocorrect research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:33Z
+updated: 2026-12-21T09:34Z
 ---
 
 ## Goal
@@ -29,3 +29,7 @@ Then the build, in the order the plan gives it.
 - [ ] A proposal (kit/docs/proposals/autocorrect.md): the rule, the interaction (how a correction shows, how it is undone), the prop and the setting, macOS, the data it needs and its licenses, the effort
 - [ ] The choices put to the owner
 - [ ] Built and checked, after the owner's answer
+
+## Log
+
+- 2026-12-21T09:34Z started
