@@ -38,11 +38,11 @@ The checks:
   settled the same digits are drawn as before the stream, none of them leaving (nothing left
   behind). `.rolls`: every digit drawn during the stream came in on a roll (never swapped in
   place at full ink: the owner, 2026-12-21, "I can still see non animated numbers when going
-  fast."). `.never-blank`: from the stream's first frame to its end, no place is without ink (its
-  glyphs' opacities summing to under 0.2) in two frames in a row, and no place has more than
-  three glyphs with ink. (A queued roll can start late on a loaded machine, and a place then
-  dips for a frame: seen once at 0.115, on a runner, 2026-12-21; on the remote machine the least
-  was 0.33.) `.resumes`: a change half a second after the stream rolls again. Also printed: the
+  fast."). `.never-blank`: from the stream's first frame to its end, each place has ink (its
+  glyphs' opacities sum to 0.2 or more) in every frame, and no place has more than three glyphs
+  with ink. (It found a fault on 2026-12-21: a queued roll timed from its render, which a busy
+  machine commits late, cut the roll before it, and a place had no ink for 10 frames.) Printed:
+  the frames where a place has under 0.3 ink, and the longest run under 0.2. `.resumes`: a change half a second after the stream rolls again. Also printed: the
   least ink a place had, and the largest step a digit takes between two frames.
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
   `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the
@@ -612,7 +612,7 @@ def main():
             print(f"MEASURE animated-number.{name}: frames {len(frames)}, digits that came in {len(firsts)}, least ink a place had {least:.2f}, frames in a row with a place under 0.2 ink {longest}, most glyphs with ink in one place {most}, largest vertical step {step:.2f} pt", flush=True)
             print(f"MEASURE animated-number.{name}.dips: frames where a place has under 0.3 ink, [frame, ms, {{place: [[element, opacity, leaving, offset from the row]]}}] {json.dumps(dips[:40])}", flush=True)
             check(f"animated-number.{name}.rolls", bool(firsts) and not swapped, {"came in at rest": swapped[:6], "came in": len(firsts)})
-            check(f"animated-number.{name}.never-blank", bool(rows) and longest <= 1 and most <= 3, {"least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most})
+            check(f"animated-number.{name}.never-blank", bool(rows) and least >= 0.2 and most <= 3, {"least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most})
             settled_equals_fresh(a, name)
             # Rolling resumes once changes slow down.
             time.sleep(0.5)
