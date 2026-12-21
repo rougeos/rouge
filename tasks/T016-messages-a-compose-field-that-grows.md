@@ -35,7 +35,8 @@ The compose field is single-line, so a long draft scrolls sideways. Return sends
 - 2026-12-17T06:42Z Renderer commit 06ed9043a on the fork's patched head (247f801a5): El::keep_end_in_view, opt-in, a flag in ScrollEdges and a few lines in the frame's scroll step;
   - not a ScrollSpec field, because that struct is built by name in over a thousand places across the renderer's crates. Type-checked only (cargo check -p rune).
   - Kit sets it on follow_end lists in template.rs and drops the WIP's layout handler.
-  - New checks on drawn frames: field grows and shrinks at the end (the gap from the last row to the field 11.0 pt in every frame, first included), scrolled up (27 rows, none moved), the window 40 pt shorter and back (gap 11.0 in all 33 frames, through a test-only control in the test app that changes the frame's height).
+  - New checks on drawn frames: field grows and shrinks at the end (the gap from the last row to the field 11.0 pt in every frame, first included),
+  - scrolled up (27 rows, none moved), the window 40 pt shorter and back (gap 11.0 in all 33 frames, through a test-only control in the test app that changes the frame's height).
   - Prototypes suite 53 PASS, 0 FAIL, including open-at-end-first-frame, send-adds-and-reorders and return-sends-lines. Full behaviour suite running.
 - 2026-12-17T07:16Z Kit commit 95042f3 on branch t016, rebased on main e5893f5; renderer commit 06ed9043a on the fork's patched 247f801a5, patch file under the worktree's build/comp/rune-t016/.
   - Results with the patched renderer: the whole behaviour suite gave 410 PASS and 9 FAIL under load (8 lists glide-timing cases and settled.files.new-folder, none on a following list);

@@ -33,7 +33,8 @@ Find why our release speed is that low, fit it to macOS's on real recordings (sp
 
 - 2026-12-17T05:29Z started
 - 2026-12-17T05:48Z Cause: the release was a least-squares slope over the finger's last 60 ms with no gain, capped at 8000 pt/s.
-  - On a quick flick the finger speeds up to the lift, so that slope is about its mean speed over the window (0.53 of macOS's start in replay; 0.33 read from the live list), and macOS itself starts at about 1.75 times an average of the last finger events (1.6 times the fastest), measured on 842 flicks of the owner's trackpad.
+  - On a quick flick the finger speeds up to the lift, so that slope is about its mean speed over the window (0.53 of macOS's start in replay; 0.33 read from the live list),
+  - and macOS itself starts at about 1.75 times an average of the last finger events (1.6 times the fastest), measured on 842 flicks of the owner's trackpad.
   - No estimator from 60/s finger events predicts a single flick better than about a quarter either way, so the fit is on the median.
   - The flick that did not glide was not over a list: nothing moved during its finger events either.
   - Fix: renderer ScrollPhysics::release_gain (renderer commit 6b3104277 on top of the fork head 6e3aa6d15, type-checked through the kit build only);

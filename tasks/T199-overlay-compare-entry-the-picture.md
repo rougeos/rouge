@@ -47,7 +47,9 @@ The owner's rule is that the first frame is the content: find what arrives late 
   - first_frame.py copies the first five bad samples of a run to first-frame-failures/NN-entry/ (bad.png, previous.png, settled.png, sample.json) under the repository's build/ci-logs when it exists (the job's logs artifact), else in the run folder;
   - verdict, thresholds and sampling unchanged; docs/backend.md says where and how.
   - Remote check with a temporary fade-in on one entry: FAIL as expected, the four files written and readable (1280x800 pictures). Now the same forcing on a runner (unmarked push).
-- 2026-12-18T17:14Z Forced failure on a runner, run 50343447228 (a32c21f9): conformance failed as forced (first-frame.entries, the A, B and D entry's note fading in), and the job's logs artifact kit-logs-conformance-ARM64 holds first-frame-failures/01-.../bad.png, previous.png, settled.png (1280x800, read: the bad frame shows the note half faded in, previous is the compare entry, settled the note at full ink) and sample.json (entry, entry shown before, sample 1 at 838 ms, frame 1, box [313, 104, 1280, 289], 8,777 pixels, unsettled []).
+- 2026-12-18T17:14Z Forced failure on a runner, run 50343447228 (a32c21f9):
+  - conformance failed as forced (first-frame.entries, the A, B and D entry's note fading in), and the job's logs artifact kit-logs-conformance-ARM64 holds first-frame-failures/01-.../bad.png, previous.png,
+  - settled.png (1280x800, read: the bad frame shows the note half faded in, previous is the compare entry, settled the note at full ink) and sample.json (entry, entry shown before, sample 1 at 838 ms, frame 1, box [313, 104, 1280, 289], 8,777 pixels, unsettled []).
   - Forcing commit reverted; clean unmarked push made.
 - 2026-12-18T17:31Z Clean run 50347082433 on 2de39924: passed. Branch kit/t199 against main: docs/backend.md, tests/lib/first_frame.py, tests/lib/frames.py. Ready for the coordinator.
 - 2026-12-18T17:32Z Landed on main as ad98cdbe (run 50347082433 read: arm64 green; the diff read by the coordinator: three files, the verdict untouched).

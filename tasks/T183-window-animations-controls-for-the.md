@@ -37,7 +37,9 @@ Wanted: the opacity's curve and timing set from the page, separately for opening
   - opacityControls.tsx (both sides' panels with a plot); knobs openFade and closeFade.
   - First remote checks: typecheck and unit tests pass; the held poses of every kind hash the same as main's.
   - One fix: basis-0 is not supported by the style compiler (the page failed to load); now w-0 with grow.
-- 2026-12-18T09:47Z Remote run 20261218-093647-a22b at 88982c99: every check of the windows part passes, the new ones included (opacity-untouched: 40 held frames of every kind draw today's opacity and scale; opacity-held on linear, ease-out and custom curves with delays, opening and closing; opacity-slow-delay; opacity-turn-back; labels-opacity light and dark, 29 rows).
+- 2026-12-18T09:47Z Remote run 20261218-093647-a22b at 88982c99:
+  - every check of the windows part passes,
+  - the new ones included (opacity-untouched: 40 held frames of every kind draw today's opacity and scale; opacity-held on linear, ease-out and custom curves with delays, opening and closing; opacity-slow-delay; opacity-turn-back; labels-opacity light and dark, 29 rows).
   - Plans and held poses hash the same as main's.
   - Of the 144 held pictures, 11 differ in hash from main's: a second run of main is queued on the remote machine (both slots busy) to see whether main differs from itself.
 - 2026-12-18T09:59Z Held pictures, main against itself: identical (remote runs 20261218-092659-8627 and -094042-fd80). Branch against main, same run and machine (20261218-095451-8c03): 133 of 144 identical;

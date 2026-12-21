@@ -63,7 +63,9 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
   - So the form is open (Q168): a panel over the current screen, or an overview of the whole screen with search in it. The goal's "one key opens it" is the coordinator's wording, not a choice of form
 - 2026-12-18T05:18Z The owner, the same day: "Spotlight these days on mac is extremely slow, we'll have to design the whole thing for speed speed speed from the ground up."
   - Speed is the first constraint of the design (D174): targets with numbers, measured in every build, and a source that cannot answer within the target is not added to the list
-- 2026-12-18T06:52Z From the OS coordinator, for the launcher's design: the file index (T144) is proposed as a Unix socket in the user's runtime folder that only the session's shell (session.slice) and our own Files app may use, with a small binary protocol: Query {seq, flags, text} answered by one or more Results {seq, batch, last};
+- 2026-12-18T06:52Z From the OS coordinator, for the launcher's design:
+  - the file index (T144) is proposed as a Unix socket in the user's runtime folder that only the session's shell (session.slice) and our own Files app may use, with a small binary protocol:
+  - Query {seq, flags, text} answered by one or more Results {seq, batch, last};
   - a Query with a higher seq cancels the one in progress; Open {seq, index} records a pick for ranking.
   - Measured index side at 1 million files: about 1 ms worst case for 3 or more characters, so the launcher's own lay-out and drawing are what the keystroke-to-screen time will be made of.
   - The design is in build/file-index/design.md (not tracked yet); six product questions are with the owner on T144
@@ -94,7 +96,8 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
   - the 7 entries render in light and dark there (snapshot 0 failed).
   - Found on the way: an input's autoFocus does not move the focus to a field mounted after the window's first frame; the field focuses itself in a layout effect (native.focus).
 - 2026-12-18T22:59Z Workflow run 50403183189 (first): behaviour shards passed;
-  - two faults found and fixed: the late-answer entry's four frames reached outside the stage (checks.mjs), and the first-frame check failed on the live entry because the launcher's field taking the focus made the desktop prototype's Messages thread lay out again (reproduced 4/4 on the remote machine, gone without the focus; the live entry now shows the Files window alone).
+  - two faults found and fixed: the late-answer entry's four frames reached outside the stage (checks.mjs),
+  - and the first-frame check failed on the live entry because the launcher's field taking the focus made the desktop prototype's Messages thread lay out again (reproduced 4/4 on the remote machine, gone without the focus; the live entry now shows the Files window alone).
   - Remote: first-frame passes 3/3, snapshots and checks clean. Second run started on 8156cfbe.
 - 2026-12-18T23:17Z Workflow run 50406296990 on 8156cfbe passed (arm64: build, unit and pictures, conformance with the first-frame check, both behaviour shards).
   - Pictures of the 7 launcher entries read in light and dark: nothing cut or off the stage.
@@ -110,7 +113,10 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
   - This goes with the app grid's question (T204): if you pick the GNOME kind here, the app grid's candidate C is the same surface.
   - Smaller points you can answer in a note: whether the empty field shows nothing (the agent's pick) or the recent apps; whether Command-1 to 9 open the n-th row;
   - whether it keeps the last text when opened again.
-  - (1: C: a bar attached under the middle of the menu bar, two-line rows, grows with its results (the agent's pick); 2: A: a panel in the middle of the screen with a preview of the selected row, as Spotlight from 2014 to 2024; 3: B: a small menu from a search item at the menu bar's end, as Spotlight before 2014; 4: None of these: the GNOME kind, search and the app grid in one overview (T204's C))
+  - (1: C: a bar attached under the middle of the menu bar, two-line rows, grows with its results (the agent's pick);
+  - 2: A: a panel in the middle of the screen with a preview of the selected row, as Spotlight from 2014 to 2024;
+  - 3: B: a small menu from a search item at the menu bar's end, as Spotlight before 2014;
+  - 4: None of these: the GNOME kind, search and the app grid in one overview (T204's C))
 - 2026-12-19T00:13Z answered: Answered by the owner's choice of the combined launcher (T219, D99), given in conversation on 2026-12-18: "Combined launcher looks good as a starting point."
   - The quick launcher is the large search field at the top of the app grid's panel, not a separate surface.
 - 2026-12-19T00:13Z The owner's choice (D99) settles the form (Q168 (a)): the search lives at the top of the app grid's panel.

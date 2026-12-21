@@ -2,10 +2,10 @@
 id: T292
 title: Compositor: display scales between 1x and 2x, exact and drawn-at-2-and-shrunk, with a switch
 status: queued
-owner: unassigned
+owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:11Z
+updated: 2026-12-21T04:12Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - [ ] The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
 - [ ] Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
 - [ ] The owner has compared both on a real screen
+
+## Log
+
+- 2026-12-21T04:12Z assigned: coordinator

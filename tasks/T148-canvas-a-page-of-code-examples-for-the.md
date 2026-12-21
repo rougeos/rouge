@@ -16,7 +16,8 @@ A page in the canvas that shows, for the components a developer uses most, the c
 
 ## Done when
 
-- [x] A canvas page (or a small group of pages) with code examples for a representative set: a button and its variants, a text field with its state, a select, a menu with shortcuts, a switch and a checkbox, a table with rows from data, a sidebar, a window with a toolbar, a dialog, styling with our styled components and classes, and one small whole app;
+- [x] A canvas page (or a small group of pages) with code examples for a representative set:
+  - a button and its variants, a text field with its state, a select, a menu with shortcuts, a switch and a checkbox, a table with rows from data, a sidebar, a window with a toolbar, a dialog, styling with our styled components and classes, and one small whole app;
   - each in TSX and in Rust, beside the live component
 - [x] The examples cannot drift from the truth: the TSX shown is the source of the live example on the page (read from the file, not retyped), and the Rust shown is compiled and type-checked by the workflow (and run where the Rust interface can run today);
   - where one language cannot yet say what the other can, the page says so plainly instead of hiding it
@@ -49,7 +50,8 @@ A page in the canvas that shows, for the components a developer uses most, the c
   - Pictures of run 50236262439 read: pages render in light and dark, the small app's live query works.
 - 2026-12-18T06:32Z Workflow run 50238515923 on f4e0824a (main merged): every job passed on arm64 and x86_64 (unit with the tokenizer, examples and style parity tests; pictures with code-view.mjs; conformance with canvas.switch).
   - Pictures of the 16 pages and the code view entries, light and dark at scale 2, in the worktree's build/t148/pages. Done from my side; for the coordinator to review and land.
-- 2026-12-18T06:32Z checked: A canvas page (or a small group of pages) with code examples for a representative set: a button and its variants, a text field with its state, a select, a menu with shortcuts, a switch and a checkbox, a table with rows from data, a sidebar, a window with a toolbar, a dialog, styling with our styled components and classes, and one small whole app;
+- 2026-12-18T06:32Z checked: A canvas page (or a small group of pages) with code examples for a representative set:
+  - a button and its variants, a text field with its state, a select, a menu with shortcuts, a switch and a checkbox, a table with rows from data, a sidebar, a window with a toolbar, a dialog, styling with our styled components and classes, and one small whole app;
   - each in TSX and in Rust, beside the live component
 - 2026-12-18T06:32Z checked: The examples cannot drift from the truth: the TSX shown is the source of the live example on the page (read from the file, not retyped), and the Rust shown is compiled and type-checked by the workflow (and run where the Rust interface can run today);
   - where one language cannot yet say what the other can, the page says so plainly instead of hiding it

@@ -25,7 +25,8 @@ The third whole-screen prototype: a simulated desktop in the canvas holding File
 - 2026-12-17T07:25Z Window frame controls at the end and the menu row under the title bar built; desktop prototype with the two layouts (global menu bar and dock; menus in the window and a taskbar) on one fixture.
   - Pictures of every existing window-frame and prototype entry are identical to main's (28 of 28, decoded pixels, scale 2, light and dark); only the two entries that use the new props differ.
 - 2026-12-17T07:31Z Commit a0094d0 on branch t017 (local).
-  - Checks: prototypes behaviour (files, messages, desktop) 63 passed, 0 failed, including 15 new desktop checks for both layouts (focus by press, background focuses none, dock and taskbar focus, global and in-window menus act, first press on an inactive window only focuses it, controls at the end, no paint change on hover, which fails when a hover fill is added);
+  - Checks: prototypes behaviour (files, messages, desktop) 63 passed, 0 failed,
+  - including 15 new desktop checks for both layouts (focus by press, background focuses none, dock and taskbar focus, global and in-window menus act, first press on an inactive window only focuses it, controls at the end, no paint change on hover, which fails when a hover fill is added);
   - settled 0 failures; typecheck clean. Not run: the components suite, conformance, cargo tests.
 - 2026-12-17T08:09Z CI pictures failure (Help in the global menu bar, light, 1.69 pt): the label is in place (cap top and baseline on the same rows as File, Edit, Window).
   - The measure was fooled: the bar's material over the wallpaper's gradient drifts from the sampled fill toward the bottom (about 2 of coverage per row in light), which with the p's stem carried the descender's rows over the band's 12% share.

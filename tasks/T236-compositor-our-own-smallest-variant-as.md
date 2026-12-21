@@ -62,7 +62,9 @@ Not in this stage: a background scene, layer-shell panels, effects, several outp
   - no file written at a requester's word; a reader that does not read must not stop the event loop;
   - leave cleanly when the session goes; a small workflow so the crate is checked on main.
   - The base system's coordinator is told about the workflow and given four more points for the session contract.
-- 2026-12-19T03:10Z Coordinator's five changes made (93597ad6, pushed): control socket opt-in (--control, warning at start), picture as header line + raw PNG bytes (no path), non-blocking control writes with one request a loop turn and a 2 s stall drop (headless check: stalled reader, frames answered in 2-5 ms, animated window 54 callbacks/s), leave on logind session removal/closing (exit 0) and exit 69 when the seat cannot be taken, .github/workflows/desktop.yml (arm64, build, clippy -D warnings, headless check both renderers; toolchain 1.99.1 as kit's).
+- 2026-12-19T03:10Z Coordinator's five changes made (93597ad6, pushed):
+  - control socket opt-in (--control, warning at start), picture as header line + raw PNG bytes (no path), non-blocking control writes with one request a loop turn and a 2 s stall drop (headless check: stalled reader, frames answered in 2-5 ms, animated window 54 callbacks/s),
+  - leave on logind session removal/closing (exit 0) and exit 69 when the seat cannot be taken, .github/workflows/desktop.yml (arm64, build, clippy -D warnings, headless check both renderers; toolchain 1.99.1 as kit's).
   - Clippy was clean but for two large_enum_variant warnings, allowed with a reason.
   - Pitfall: right after an edit on the Mac, the OrbStack machine twice read the old or a partial file (a no-op build, then 'unclosed delimiter'); rerunning fixed it.
 - 2026-12-19T03:16Z Desktop workflow green twice on kit/t236: run 50436021846 (93597ad6, cold, 2m22s: apt 32 s, toolchain 5 s, build 64 s, clippy 21 s, headless check 17 s; gles ran on the runner's llvmpipe, LLVM 20) and run 50436352886 (36266080).

@@ -135,7 +135,10 @@ Lean: 1
   - The cost is against D70 (a late frame rather than a frame the app has not produced): for one trip the element is drawn where the app is expected to put it, not where it has put it.
   - It is the same kind of exception you accepted for typed keys (drawn at once; a field can opt into the app answering first).
   - It is being built opt-in, with a switch in the desktop example so you can feel both.
-  - (1: Yes: opt-in per element, and our components (window chrome, slider, split view) opt in (Recommended); 2: Yes, but only where the delay is felt on macOS; on our OS the compositor moves windows and the components stay as today; 3: No: keep D70 strict for drags; only cut the frame cost and the trip itself; 4: Let me feel the switch in the canvas first, then decide)
+  - (1: Yes: opt-in per element, and our components (window chrome, slider, split view) opt in (Recommended);
+  - 2: Yes, but only where the delay is felt on macOS; on our OS the compositor moves windows and the components stay as today;
+  - 3: No: keep D70 strict for drags; only cut the frame cost and the trip itself;
+  - 4: Let me feel the switch in the canvas first, then decide)
 - 2026-12-18T03:46Z Step 2 build on kit/t135-3 (from kit/t135-1, main merged).
   - Core: props Follow (handle, axes, within, step, stops, grab, value), bind targets w and h, kit_core::follow::place (pure, tested: axes, limits, steps, stops, centre grab, right to left), Drawn.following.
   - Backend: follow.rs (the offset = place(now) - place(answered), set where the answering batch is applied), view.rs, range.rs, lib.rs, drags.rs (stage input-followed), inspect drawn.
@@ -173,7 +176,8 @@ Lean: 1
   - Core protocol (InputAnswer.committing) and node-host (now) change: macOS type-check and rebuild.
   - Linux reading: long intervals (220-280 ms) are idle (busy ~1 ms: the pointer held still after the press), not slow frames; held frames are 43.5 ms busy, 42 of it encode;
   - submitted-applied 44 ms is the batch waiting behind the frame being encoded. Also fixed: 'centre' in a core name failed the spelling unit test; follow-first-frame paced for slow runners.
-- 2026-12-18T04:37Z From the agent, on the owner's numbers (kit/t135-3, pushed): the record now carries each held frame's own parts (update, encode, the present call, busy and idle per interval, the five longest intervals in full) and, per input, the frame whose update handled it, so waiting for a frame and drawing it can be told apart at the next reading;
+- 2026-12-18T04:37Z From the agent, on the owner's numbers (kit/t135-3, pushed):
+  - the record now carries each held frame's own parts (update, encode, the present call, busy and idle per interval, the five longest intervals in full) and, per input, the frame whose update handled it, so waiting for a frame and drawing it can be told apart at the next reading;
   - every stage is on one clock (the negative step was two clocks a few ms apart);
   - the 6 ms between handler and commit is split at React's commit start (expected: the whole desktop renders again on each move, because the windows' places live in its root).
   - What following will do on the Mac: it removes the app's trip (about 9 ms) and the wait from applied to the next frame, so the median goes from about 49 to 30 to 40 ms and the p95 should drop more;
@@ -219,7 +223,8 @@ Lean: 1
 - 2026-12-18T06:02Z kit/t135-3 merged with main again (T133b squash, T128); follow-recorded now judged in proportions (3/4 of numbered moves drawn by following; followed delay at most 3/4 of the trip through the app).
   - CI run 50234846778 on 0854bf0: arm64 and macOS green, x86 green but conformance still running at the verdict.
 - 2026-12-18T06:09Z kit/t135-4: merged main;
-  - window_drag.py pressed the Files view control since the unified toolbar (0 frames on main, checked on the remote), now presses the bar's widest free stretch found from the tree (kitapp.bar_grab; 33 frames, following 57 ms vs through the app 122 ms median, material, scale 1) and exits with an error when no frame showed the window moved;
+  - window_drag.py pressed the Files view control since the unified toolbar (0 frames on main, checked on the remote),
+  - now presses the bar's widest free stretch found from the tree (kitapp.bar_grab; 33 frames, following 57 ms vs through the app 122 ms median, material, scale 1) and exits with an error when no frame showed the window moved;
   - blur_keep() uses the same grab; blur-keep.cheaper prints SKIP 'waiting for the pin' while keep on and off encode the same (50.0 vs 50.5 ms);
   - the pin's move removes that branch. Remote: materials, blur-keep and corners parts 0 failures.
 - 2026-12-18T06:11Z Step 2 landed on main as 906ab854 (signed); run 50234846778 read by the coordinator.
@@ -236,11 +241,15 @@ Lean: 1
   - One more on one core: after-drag shot 05 differed once (325k px in 219,46-1133,760, a window's area), so I am recording window bounds per shot to see whether the window itself landed elsewhere.
   - The remote is unreachable at the moment.
 - 2026-12-18T07:01Z The remote machine was unreachable from about 06:50Z; the one-core diagnostic moves to the local build machine through build/locks/heavy.
-- 2026-12-18T07:16Z Diagnostic on the local build machine (remote unreachable), app on one core, frames 530-930 ms under load: same-pixels differs in shots where the windows are at other places or stacked differently in the pictures (270k-620k px), while the tree gives the same window bounds in both runs: the capture showed a frame older than the app's state.
+- 2026-12-18T07:16Z Diagnostic on the local build machine (remote unreachable), app on one core, frames 530-930 ms under load:
+  - same-pixels differs in shots where the windows are at other places or stacked differently in the pictures (270k-620k px), while the tree gives the same window bounds in both runs:
+  - the capture showed a frame older than the app's state.
   - Not the keep (it only replaces a blur's result). Fix: each shot waits for idle and for the frame counter to hold 0.8 s each side of the capture;
   - a shot still drawing after 20 s is listed, and differences only at such shots print UNJUDGED;
   - a failure reports pixels, window places and keeps the pictures in the CI logs. follow-first-frame: UNJUDGED when it drew too few frames with under 2 free cores or over 15 ms wait a move (kitapp.Others).
-- 2026-12-18T07:36Z kit/t135-4 cf85e230 pushed, CI run 50249350163: main merged (renderer pin from main, 94b58ee9, which carries the keep; own pin change dropped; the keep's note sits before the scroll fade's in patches/rune/README.md). blur-keep: each shot waits for idle and for the frame counter to hold 2.5 recent frames' time (50 ms to 0.8 s) each side of the capture;
+- 2026-12-18T07:36Z kit/t135-4 cf85e230 pushed, CI run 50249350163:
+  - main merged (renderer pin from main, 94b58ee9, which carries the keep; own pin change dropped; the keep's note sits before the scroll fade's in patches/rune/README.md). blur-keep:
+  - each shot waits for idle and for the frame counter to hold 2.5 recent frames' time (50 ms to 0.8 s) each side of the capture;
   - prints how many shots were judged, and a NOTE line when under half; cheaper is read on one long drag of Messages (16 frames after the first).
   - Build machine, 4 runs: one core twice and all cores twice, 10 of 10 shots judged and same pixels each time, cheaper 974->655, 515->417, 117->88, 321->272 ms; 40 s a run when idle.
 - 2026-12-18T07:50Z Run 50249350163 (cf85e230): all arm64 and macOS green; x86_64 green but conformance still running when read. blur-keep 10 of 10 shots judged and same pixels on both arches;
@@ -255,13 +264,17 @@ Lean: 1
   - The cost is against D70 (a late frame rather than a frame the app has not produced): for one trip the element is drawn where the app is expected to put it, not where it has put it.
   - It is the same kind of exception you accepted for typed keys (drawn at once; a field can opt into the app answering first).
   - It is being built opt-in, with a switch in the desktop example so you can feel both.
-  - (1: Yes: opt-in per element, and our components (window chrome, slider, split view) opt in (Recommended); 2: Yes, but only where the delay is felt on macOS; on our OS the compositor moves windows and the components stay as today; 3: No: keep D70 strict for drags; only cut the frame cost and the trip itself; 4: Let me feel the switch in the canvas first, then decide)
+  - (1: Yes: opt-in per element, and our components (window chrome, slider, split view) opt in (Recommended);
+  - 2: Yes, but only where the delay is felt on macOS; on our OS the compositor moves windows and the components stay as today;
+  - 3: No: keep D70 strict for drags; only cut the frame cost and the trip itself;
+  - 4: Let me feel the switch in the canvas first, then decide)
 - 2026-12-21T03:27Z answered: I think the problem with that is how do we let app specify constraints as to how things get dragged.
   - Either we provide a library like Floating UI, that runs on the UI thread and lets apps declare contraints that will be enforced on the UI thread, OR we let apps run code on the UI thread.
   - Through worklets for JS, and just native Rust code for rust. What do you think? We might need this escape hatch regardless at some point.
 - 2026-12-21T03:29Z asked: Your question: how does an app say how a thing may be dragged, if the interface thread moves it before the app answers?
   - A set of declared constraints enforced on that thread (as Floating UI does for placement), or app code running on that thread (worklets in JS, native code in Rust)? What I think: both, in that order.
-  - What exists today. The opt-in drag that follows the pointer already takes declared constraints, enforced on the interface thread: which part is the handle, the axes, a rectangle or an element it must stay within, a step, a list of stops it snaps to, and a number it drives (a slider's value, a column's width) that other elements can be bound to in the same frame.
+  - What exists today. The opt-in drag that follows the pointer already takes declared constraints, enforced on the interface thread:
+  - which part is the handle, the axes, a rectangle or an element it must stay within, a step, a list of stops it snaps to, and a number it drives (a slider's value, a column's width) that other elements can be bound to in the same frame.
   - The slider uses it. The app still gets every move and has the last word: the element always ends where the app puts it.
   - So when the declared constraints and the app's own rule agree, nothing is seen; when they differ, the element corrects itself one trip later. Declared constraints first.
   - They cover what we have and what the first apps need: window chrome, slider, split view, column resize, a sheet that snaps to heights, a reorder along one axis.
@@ -270,12 +283,16 @@ Lean: 1
   - Code on the interface thread as the escape hatch, in Rust first.
   - In Rust it is natural: a function the component hands over, called on that thread with the pointer's position, returning where the element goes.
   - It arrives with the Rust interface, which you have just put later.
-  - In JS it is a much bigger thing: a second JavaScript engine instance on the interface thread, a build step that lifts the marked function and what it captures out of the component, rules for what such a function may touch, and, the real cost, a garbage collector that can pause the one thread whose whole purpose is never to be late.
+  - In JS it is a much bigger thing:
+  - a second JavaScript engine instance on the interface thread, a build step that lifts the marked function and what it captures out of the component, rules for what such a function may touch, and, the real cost, a garbage collector that can pause the one thread whose whole purpose is never to be late.
   - I would not build JS worklets until a real case has shown that declared constraints cannot express it and that it cannot wait for Rust.
   - So the proposal: say yes to the opt-in follow with declared constraints for our components now;
   - write down, in the drag's document, the escape hatch as designed-for (a constraint can later be a Rust function with the same inputs and outputs as the declared ones, so nothing in the protocol has to change shape);
   - no JS worklets for now.
-  - (1: As proposed: declared constraints now, our components opt in; Rust code on the interface thread later as the escape hatch; no JS worklets for now; 2: Declared constraints now, and design JS worklets now too (a proposal with costs first); 3: Let me feel the switch in the canvas first, then decide; 4: Something else (I'll write it))
+  - (1: As proposed: declared constraints now, our components opt in; Rust code on the interface thread later as the escape hatch; no JS worklets for now;
+  - 2: Declared constraints now, and design JS worklets now too (a proposal with costs first);
+  - 3: Let me feel the switch in the canvas first, then decide;
+  - 4: Something else (I'll write it))
 - 2026-12-21T03:52Z answered: option 2 (Declared constraints now, and design JS worklets now too (a proposal with costs first)); Let's take some inspiration from FloatingUI for the API.
   - And yeah, let's look at the feasibility for worklets.
 - 2026-12-21T03:53Z Constraints API and interface-thread code: two proposals for the owner (Floating UI-inspired declared constraints; feasibility and costs of code on the interface thread) and a draft decision record, on kit/t135-constraints.
@@ -283,7 +300,8 @@ Lean: 1
 - 2026-12-21T03:54Z Owner, 2026-12-21: option 2, 'Declared constraints now, and design JS worklets now too (a proposal with costs first)'; 'Let's take some inspiration from FloatingUI for the API.
   - And yeah, let's look at the feasibility for worklets.'
   - An agent writes both proposals (the constraints API; code on the interface thread: feasibility and costs) and drafts the record; nothing is built before the owner's choice.
-- 2026-12-21T03:57Z Spike started on the remote build machine (run 20261221-035727-8d74, branch kit/t135-constraints, throwaway files under kit/tests/spikes/, to be removed from the branch's head): JavaScript functions called from native code on Node's main thread, as the drawing loop holds it, while a worker stands in for a busy app;
+- 2026-12-21T03:57Z Spike started on the remote build machine (run 20261221-035727-8d74, branch kit/t135-constraints, throwaway files under kit/tests/spikes/, to be removed from the branch's head):
+  - JavaScript functions called from native code on Node's main thread, as the drawing loop holds it, while a worker stands in for a busy app;
   - per-call cost and the worst pause over a minute at 120 frames a second.
 - 2026-12-21T04:03Z Spike, first part (remote run 20261221-035727-8d74, Linux arm64 container, Node 26.15, a busy worker standing in for the app): a small JavaScript function called from native code on Node's main thread while that thread is held inside a native call, as the drawing loop holds it.
   - One call, Node-API round trip included: 0.1 to 0.3 us median. Over a minute at 120 frames a second, 4 calls a frame: a clamp returning an array, worst 40 us;

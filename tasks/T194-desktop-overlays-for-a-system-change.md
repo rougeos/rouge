@@ -16,7 +16,9 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 
 This task is the second item:
 
-the overlay the desktop shows when a system value is changed from the keyboard or a device (the sound's volume and mute, the screen's and the keyboard's brightness, the microphone's mute, an output device that changed, caps lock, a disc ejected), drawn by the shell above every window, full screen apps included, and never taking the focus.
+the overlay the desktop shows when a system value is changed from the keyboard or a device (the sound's volume and mute, the screen's and the keyboard's brightness, the microphone's mute, an output device that changed, caps lock, a disc ejected),
+
+drawn by the shell above every window, full screen apps included, and never taking the focus.
 
 ## Choice
 
@@ -32,7 +34,8 @@ None has an animation; each stays 1.5 s after the last change, and a repeating k
 
 ## Done when
 
-- [ ] The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks), compared with macOS's old centered square and its newer small one, shown in a canvas entry for the owner to choose
+- [ ] The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks),
+  - compared with macOS's old centered square and its newer small one, shown in a canvas entry for the owner to choose
 - [ ] The chosen design built as a shell piece with made-up values in the canvas's desktop prototype; it never takes the focus or a click; what it needs from the base system listed for the OS coordinator
 
 ## Log
@@ -41,7 +44,8 @@ None has an animation; each stays 1.5 s after the last change, and a repeating k
 - 2026-12-18T12:13Z assigned: overlays agent
 - 2026-12-18T12:14Z Given to an agent, first item: a canvas entry with candidate overlay designs and made-up values, for the owner to choose. Branch kit/t194.
 - 2026-12-18T12:15Z started
-- 2026-12-18T12:20Z Branch kit/t194: SystemOverlay (apps/prototypes/desktop/systemOverlay.tsx) in three boxes, two canvas entries (systemOverlay.canvas.tsx: the screen with four candidates and ten changes, and every change over a bright and a dark wallpaper), and a behaviour check in the prototypes part (overlay_checks).
+- 2026-12-18T12:20Z Branch kit/t194: SystemOverlay (apps/prototypes/desktop/systemOverlay.tsx) in three boxes,
+  - two canvas entries (systemOverlay.canvas.tsx: the screen with four candidates and ten changes, and every change over a bright and a dark wallpaper), and a behaviour check in the prototypes part (overlay_checks).
   - Running tsc and the structure test on the remote machine.
 - 2026-12-18T12:22Z Remote checks at 643bdbde: tsc and the structure test pass; both entries snapshot with no error;
   - the overlay check passes (8 PASS: each box a status, live-polite, named with its value, nothing focusable or exposed inside, Tab skips it, a press takes nothing).
@@ -61,7 +65,10 @@ None has an animation; each stays 1.5 s after the last change, and a repeating k
 - 2026-12-18T12:59Z asked: Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)?
   - All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch;
   - two more entries show every change over a bright and a dark wallpaper. None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place.
-  - (1: B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.; 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.; 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.; 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)
+  - (1: B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.;
+  - 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.;
+  - 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.;
+  - 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)
 - 2026-12-18T12:59Z The OS coordinator took the base system's part into T197 (with the status items' needs): the sound server's volume, mute, default output and microphone mute with change notices;
   - the screen's and keyboard's brightness with the right to set them from the session; that the hardware keys arrive as key events.
   - The compositor's part stays with the desktop: delivering those keys to the shell with repeat under a full-screen app, the caps lock state, and the shell layer above every window with an empty input region.
@@ -69,4 +76,7 @@ None has an animation; each stays 1.5 s after the last change, and a repeating k
 - 2026-12-21T02:07Z reworded: Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)?
   - All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch;
   - two more entries show every change over a bright and a dark wallpaper. None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place.
-  - (1: B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.; 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.; 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.; 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)
+  - (1: B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.;
+  - 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.;
+  - 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.;
+  - 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)

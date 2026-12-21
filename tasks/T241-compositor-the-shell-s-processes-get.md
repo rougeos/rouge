@@ -50,7 +50,8 @@ The compositor restarts a shell process that dies, with a limit, and the desktop
   - Not proven and written in the README: a shell process that passes its descriptor on to a child of its own gives that child the shell's connection; nothing has run on the screen backend yet;
   - the configure on a change of the output's size; the two middle layers' ordering.
   - The VM item waits for the framework's side (T242).
-- 2026-12-19T07:54Z Found on the lab run of the landed compositor (the base system's coordinator's observation): the cascade for new windows counts every window since the compositor started and never comes back when windows close (the fourth window of a session opened 96 px from the centre with no other window on screen).
+- 2026-12-19T07:54Z Found on the lab run of the landed compositor (the base system's coordinator's observation):
+  - the cascade for new windows counts every window since the compositor started and never comes back when windows close (the fourth window of a session opened 96 px from the centre with no other window on screen).
   - To fix with the next change to the compositor: the offset follows the windows that are open (first free step), and a headless check holds it.
 - 2026-12-19T08:45Z Merged origin/main. Cascade: check written first and seen to fail (a window opened after three closed ones at 96 px from the centre), then fixed (first free step among shown windows);
   - middle-layer ordering and on-demand keyboard checks added, both passed on their first run (the compositor already did it; one sample point in the top-layer check was mine and wrong, moved).
@@ -67,6 +68,8 @@ The compositor restarts a shell process that dies, with a limit, and the desktop
 
 The compositor starts the desktop's pieces itself, each on a connection it hands over, and only those may draw shell surfaces: on main as 9772de71 (the stage) and 4afd210e (the cascade found on the lab's card, and two checks).
 
-Proven by the headless check (203 steps on both renderers, in the desktop workflow, green on main), and on the dev image in a VM with the framework's background as the shell process and the canvas's window over it (T242's run, picture read by the coordinator: shown 829 ms after ready, started again 100 ms after a kill with the window keeping its place, a clean stop).
+Proven by the headless check (203 steps on both renderers, in the desktop workflow, green on main), and on the dev image in a VM with the framework's background as the shell process
+
+and the canvas's window over it (T242's run, picture read by the coordinator: shown 829 ms after ready, started again 100 ms after a kill with the window keeping its place, a clean stop).
 
 Not proven: a second screen, the configure on a change of the output's size; a shell process that hands its connection to a child of its own gives it shell rights, which is written in the README.

@@ -40,7 +40,8 @@ Whether it fades in on focus is asked again on T030; build nothing for that unti
 - 2026-12-17T05:29Z Parked for T066 (owner's priority).
   - Branch t048-caret, commit 6948fb8: caret token 1.21em (font ascender to descender, centred on the line box), accent ink, core test updated (passes), backend sizes the caret per field, AppKit probe and test/caret_height.py (per field size and text area, light and dark; run at scale 1 and 2).
   - Not yet: the picture check's first real result (a rerun was in flight), docs/caret.md Height section, tokens.md line.
-- 2026-12-17T05:30Z First run of test/caret_height.py (scale 1 and 2, light and dark): caret heights are as intended (14.6, 15.8, 17.1 pt for 12, 13, 14 pt text), but the check's own baseline reading is not yet trustworthy (the H's cap height reads 8.8 pt where Inter's is 9.45 at 13 pt), so the top/bottom against AppKit (now 0.5 to 1 pt off) cannot be judged yet.
+- 2026-12-17T05:30Z First run of test/caret_height.py (scale 1 and 2, light and dark):
+  - caret heights are as intended (14.6, 15.8, 17.1 pt for 12, 13, 14 pt text), but the check's own baseline reading is not yet trustworthy (the H's cap height reads 8.8 pt where Inter's is 9.45 at 13 pt), so the top/bottom against AppKit (now 0.5 to 1 pt off) cannot be judged yet.
   - Next when resumed: fix the baseline reading, then judge. The behaviour suite's caret checks pass with the accent and the new height (7 of 7).
 - 2026-12-17T08:30Z Resumed after T071. The caret commit is alone on main (branch t048-caret2).
   - Fixing the picture check's baseline reading: a full stem row is now the median of the H's inner rows, not a quantile of rows above half the crossbar's ink (which counted the crossbar as full, read edge rows short and the cap height 0.6 pt low).

@@ -85,7 +85,8 @@ Checked in the headless check and proven on the dev image in a VM with the backg
 - 2026-12-19T10:13Z Four base folders passed to folder pieces (c74901c0); B6 extended, seen failing, then passing on both renderers locally; clippy clean. Pushed; desktop run 50474940375.
 - 2026-12-19T10:17Z desktop run 50474940375 on c74901c0 green on its first attempt (bad_options passed). T253 work finished; VM stopped.
 - 2026-12-19T10:18Z Landed on main as 4e4231d0, after the review round and one addition (a folder piece also gets the user's four base folders, which the session places elsewhere on our image; branch head c74901c0, desktop run 50474940375 green on its first attempt).
-  - The coordinator read the reworked reader, the launch code's environment list and kill-and-reap paths, the README's trust notes, the second VM picture (the background from the machine's folder by the session's own command, clean environment), and ran the CLI's tests on the tree merged with main (10 of 10).
+  - The coordinator read the reworked reader, the launch code's environment list and kill-and-reap paths, the README's trust notes,
+  - the second VM picture (the background from the machine's folder by the session's own command, clean environment), and ran the CLI's tests on the tree merged with main (10 of 10).
   - Not explained: one first-step timeout (bad_options, 10 s) on run 50473737579's first attempt, gone on its rerun and on the next push. The image's own pin still has to move to carry this (T240).
 - 2026-12-19T10:18Z checked: The compositor starts the pieces its folders declare, in order, with the same restart rule as --shell; a bad file is logged and skipped;
   - headless checks hold each case; the desktop workflow is green.

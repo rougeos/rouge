@@ -36,7 +36,8 @@ The proper animation is T045, later.
   - On the land6 tree (renderer 5ebad690c): 96 of 96 pass, the control's 3 caught.
   - Nothing in the reconciler, core or backend matched rows by position: virtual rows are keyed by the row's node (React key), template rows by record key.
 - 2026-12-17T05:06Z The first version of the check judged rows by their drawn place with a free offset, so rows sliding together looked like scrolling, and it passed on the renderer before the fix too.
-  - Now rows are judged in the content (the renderer's own scroll offset per element added back) and the content's origin must not move: against the renderer just before 5ebad690c it fails 15 cases (rows after a removed row hold the gap and slide in every growth-stack list: virtual, template, List, Table, Sidebar; plain children do not).
+  - Now rows are judged in the content (the renderer's own scroll offset per element added back) and the content's origin must not move:
+  - against the renderer just before 5ebad690c it fails 15 cases (rows after a removed row hold the gap and slide in every growth-stack list: virtual, template, List, Table, Sidebar; plain children do not).
   - Waited about 2.5 h for that build in the shared lock (behind the one-at-a-time compile of the renderer's main crate).
 - 2026-12-17T05:11Z On land6 (renderer 5ebad690c): lists.* 108 of 108 pass (6 kinds x 9 changes, at rest and gliding) and the control is caught 3 of 3; nothing further moves, so no fix beyond 5ebad690c was needed.
   - Commits 4351bfb and 0b4b72b on branch t044-lists.

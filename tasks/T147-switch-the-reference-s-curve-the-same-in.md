@@ -38,7 +38,8 @@ Ours moves the thumb with a spring (0.25 s, bounce 0.3) on its inset, which was 
   - Switch thumb: transition duration-250 ease-overshoot, still on its inset.
   - Remote, after: t50 36.5-39 ms (one 45), t90 87-94, peak 5.1-5.3% at 157-168 ms, every frame within 0.011 of the curve (0.13 px), the same both ways; 16/16 PASS in the new switch_curve.py.
   - Pushed for the workflow.
-- 2026-12-18T05:54Z Conformance motion: new checks motion.overshoot-grow/shrink (a width on ease-[cubic-bezier(0.34,1.4,0.64,1)] passes each end by 10.3-10.6 px of the 10.6 expected), 3 of 3 remote runs pass after making the check start from rest (it had started mid-reversal: a test race, not the product). behaviour main+switch parts pass remotely (switch.interrupted, track-fades, press, rings unchanged).
+- 2026-12-18T05:54Z Conformance motion: new checks motion.overshoot-grow/shrink (a width on ease-[cubic-bezier(0.34,1.4,0.64,1)] passes each end by 10.3-10.6 px of the 10.6 expected),
+  - 3 of 3 remote runs pass after making the check start from rest (it had started mid-reversal: a test race, not the product). behaviour main+switch parts pass remotely (switch.interrupted, track-fades, press, rings unchanged).
   - Waiting on the workflow run for 086ef5e1.
 - 2026-12-18T05:58Z Workflow run 50234706201 on 086ef5e1: every arm64 job passed but conformance, which failed only motion.overshoot-grow (the start-from-rest race, fixed in 9665b51 and passing 3/3 remotely since).
   - Merged origin/main again and pushed for a final run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:09Z
+updated: 2026-12-21T04:13Z
 ---
 
 ## Goal
@@ -29,7 +29,8 @@ and draft the decision record for the two trial choices.
 
 ## Log
 
-- 2026-12-21T03:41Z Started. Read the proposal, the research scripts under build/t268, the image element (decoded at its box x scale; fit fill in a box of half the picture's pixels at scale 2 asks for the picture's own size) and the renderer's line rule (border widths floored to whole device pixels, line_width in the fork's pixel_snap/edges.rs).
+- 2026-12-21T03:41Z Started. Read the proposal, the research scripts under build/t268, the image element (decoded at its box x scale; fit fill in a box of half the picture's pixels at scale 2 asks for the picture's own size)
+  - and the renderer's line rule (border widths floored to whole device pixels, line_width in the fork's pixel_snap/edges.rs).
   - D205 is free on origin/main. Building the Mac native module for this worktree (nice 15) to render the scene off screen.
 - 2026-12-21T03:47Z Entries and pictures made (Mac, off screen, our renderer's GPU path): group Lab/Display scale, 'Exact and shrunk at 1.25/1.5/1.75' and 'The 1 pt line', hidden fixtures 'Scene' and 'Lines at ...'.
   - Shrunk = one bilinear sample per pixel, sRGB-encoded values, no mipmaps (a compositor's GL_LINEAR).
@@ -49,3 +50,9 @@ and draft the decision record for the two trial choices.
   - Done on my side: branch kit/t289-display-scale (2b19d786, 10d5254d) ready for the coordinator to read and land; the owner's look is still to come.
 - 2026-12-21T04:09Z Landed on main (signed) from 10d5254d; run 50723613801 on 2b19d786 read by the coordinator: 7 of 7 green.
   - D205 read: the owner's two answers quoted, the reasons labeled as the proposal's. The canvas entries reach the owner's canvas at the next pull; the coordinator looks at them there before telling the owner.
+- 2026-12-21T04:13Z Coordinator looked at 'Exact and shrunk at 1.5' rendered from main at scale 2: both pictures, the flip control and the notes are there. The owner's canvas was reopened on main (255 entries, no errors) and lists the Lab/Display scale group.
+- 2026-12-21T04:13Z Merged main (598e5979) and drafted D208 on the owner's T268 answers to questions 2 and 3:
+  - scales offered, the default from density, a per-app X11 switch;
+  - exact against drawn-at-2-and-shrunk left open, both offered by the compositor (T292). D205 marked refined_by D208 with a pointer under its status and in What stays open;
+  - rows in decisions/README.md and specs/open-questions.md;
+  - Decided note in spec 02 10.8; kit plan line. Pushed 3e19cd7a [skip ci]. D208 was free on origin/main and on every remote branch, kit/t203-notifications included.

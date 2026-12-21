@@ -73,7 +73,8 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - Research: GNOME's banner code read (4 s, one banner at a time, a queue of 3, critical never times out); Windows 5 s default (5 s to 5 min in accessibility settings);
   - KDE 5 s (1 to 120 s); Android heads-up 5 s;
   - macOS banners about 5 s, alerts stay. Owner's refinement on hover noted: hover allowed for notifications where it is the better design, each use named, everything reachable without a pointer.
-- 2026-12-18T22:32Z Built at ea6194f9: kit/design/notifications.md (research on macOS, GNOME, Windows 11, KDE, iOS, Android and others; candidates; recommendation; two proposed questions), desktop/notificationCard.tsx, notificationCenter.tsx, notifications.ts, notifications.canvas.tsx (5 entries), an optional pressable clock on Desktop (additive), and notification_checks in the prototypes' behaviour check.
+- 2026-12-18T22:32Z Built at ea6194f9: kit/design/notifications.md (research on macOS, GNOME, Windows 11, KDE, iOS, Android and others; candidates; recommendation; two proposed questions), desktop/notificationCard.tsx,
+  - notificationCenter.tsx, notifications.ts, notifications.canvas.tsx (5 entries), an optional pressable clock on Desktop (additive), and notification_checks in the prototypes' behaviour check.
   - Remote checks: tsc clean, structure test passes, the 5 entries snapshot in light and dark with no error (pictures looked at), notification_checks 12 PASS and overlay_checks 8 PASS.
   - Starting the workflow run.
 - 2026-12-18T23:10Z Run 50402419012 (ea6194f9) failed only in unit-pictures: the picture checks read texts and controls that shared a parent as one row (captions beside panels, the calendar's days beside its month buttons), and read the light sliders of center C against the entry's ground.
@@ -132,4 +133,9 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - An agent takes this and T225 together.
 - 2026-12-21T04:02Z Started on the owner's answer of 2026-12-21: banners at the top end, the column on black from the clock as the default;
   - work in a worktree, branch kit/t203-notifications, in three stages (hover controls, black column and motion; quick controls; the record).
-- 2026-12-21T04:11Z Stage (a) built at c64ff6e8 on kit/t203-notifications: a notice's controls (close and actions) only under the pointer or with the keyboard, as buttons in one press; the T203 entries say what is decided. Framework gap told to the coordinator: no way to draw a subtree in the dark appearance; added a host prop 'dark' (the twin of 'inactive') for the column's content. No delay in motion: the reveal's delay is a timer in the prototype. Remote check run started.
+- 2026-12-21T04:11Z Stage (a) built at c64ff6e8 on kit/t203-notifications:
+  - a notice's controls (close and actions) only under the pointer or with the keyboard, as buttons in one press;
+  - the T203 entries say what is decided. Framework gap told to the coordinator:
+  - no way to draw a subtree in the dark appearance;
+  - added a host prop 'dark' (the twin of 'inactive') for the column's content. No delay in motion:
+  - the reveal's delay is a timer in the prototype. Remote check run started.

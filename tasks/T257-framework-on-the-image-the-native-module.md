@@ -85,13 +85,16 @@ Lean: 1
   - Note for later, same question: the dev-mode tooling (not shipped on the image) also pulls one MPL-2.0 package for CSS.
   - (1: MPL-2.0 dependencies are fine when used unchanged (recommended): turn spell checking on; 2: Keep it off for now; decide MPL later; 3: No MPL-2.0: find or write another spell checker)
 - 2026-12-19T10:34Z The base system's coordinator has read the whole proposal and accepts its shape and stages (10:34 UTC); the first item now holds.
-  - Its answers: npm tarballs as sources yes, under three conditions recorded as its decision D179 (pinned from the lock file with a check; JavaScript text only, the build failing on a native module, an executable or WebAssembly in a tarball, that check written with a failing case first; licences recorded, and shipped where content reaches the image);
+  - Its answers: npm tarballs as sources yes,
+  - under three conditions recorded as its decision D179 (pinned from the lock file with a check; JavaScript text only, the build failing on a native module, an executable or WebAssembly in a tarball, that check written with a failing case first; licences recorded, and shipped where content reaches the image);
   - bundles made by CI stay refused, also as a fallback; go_module yes, through the junction already pinned, with a mirror alias for the Go module;
   - an own cache entry for the module yes, done as Node's (the name from os/tools/ci-keys, a mode in os/tools/own-elements);
   - x86_64: measure first, then the levers, a swap file is fine, a larger runner is the owner's call with a number.
   - For stage 1: the element's comment says why hunspell is off; the product lint names the element in the product's absence list.
   - Stages 1 and 2 may run in parallel after the pin branch; a word to it before each first push.
-- 2026-12-19T11:11Z Stage 1 prepared on base/kit-module (from main ebdf23aa), nothing pushed: commit 5246a88f (kit only, [skip ci]) adds a hunspell feature of ours, default on (rune taken without defaults, all listed but hunspell; rune-render, rune-edit, rune-transfer taken directly for the defaults a feature list cannot name; Cargo.lock gains three edges). cargo tree: the workspace's resolved features are unchanged;
+- 2026-12-19T11:11Z Stage 1 prepared on base/kit-module (from main ebdf23aa), nothing pushed:
+  - commit 5246a88f (kit only, [skip ci]) adds a hunspell feature of ours, default on (rune taken without defaults, all listed but hunspell; rune-render, rune-edit, rune-transfer taken directly for the defaults a feature list cannot name; Cargo.lock gains three edges). cargo tree:
+  - the workspace's resolved features are unchanged;
   - kit-node-host --no-default-features compiles rune-spell without hunspell and no spellbook.
   - Element kit/node-host.bst (uncommitted until the cargo-vendor ref can be tracked after commit A is pushed): /usr/lib/rouge/kit, fonts, licences of the COMPILED crates (cargo tree for the build's features), failing on MPL/GPL-family without a permissive alternative;
   - tested on the kit machine: 473 vendored = lock, 289 compiled crates + 3 ours pass with the image's features, and fail on spellbook with kit's defaults.
@@ -118,7 +121,8 @@ Lean: 1
   - A restored entry would save these ~15 min per architecture (Node's restored step takes about 30 s).
   - Rest of stage 1 prepared locally, uncommitted: TEST stack entry, N1 loads the module, KIT_KEY in ci-keys, own-elements kit mode, base.yml restore/build-alone/export/save/prune as Node's;
   - not in repro's list (asked).
-- 2026-12-19T12:03Z Stage 1's measurement (run 50482640830, workflow kit-module-measure, 11:37 to 12:00 UTC on runners slower than in the morning; element pinned to main ea3148cf, without the spell checker), cold on standard runners: aarch64 build 14 min 55 s, 913 s in all, peak rustc 7.0 GiB, lowest available memory 6.3 of 15.9 GiB, module 40.9 MB;
+- 2026-12-19T12:03Z Stage 1's measurement (run 50482640830, workflow kit-module-measure, 11:37 to 12:00 UTC on runners slower than in the morning; element pinned to main ea3148cf, without the spell checker), cold on standard runners:
+  - aarch64 build 14 min 55 s, 913 s in all, peak rustc 7.0 GiB, lowest available memory 6.3 of 15.9 GiB, module 40.9 MB;
   - x86_64 build 14 min 48 s, 905 s in all, peak 6.9 GiB, lowest available 6.5 GiB, module 44.8 MB; licences 4.4 MB. x86_64 fits a standard runner with nothing added.
   - Three points put to the base system's coordinator before the branch's first base run: the form of the product absence check, whether the module joins the reproducibility workflow, and removing the measurement workflow in that push.
 - 2026-12-19T12:04Z Stage 2 paused at a clean stop (nothing written in the tree; base/kit-build-tools has no commit): oxc's parser binding is the crate oxc_parser_napi 0.163.0 at oxc's tag crates_v0.163.0 (source tarball sha256 668331c3...; workspace lock 450 packages);
@@ -155,7 +159,8 @@ Lean: 1
 - 2026-12-19T13:19Z Stage 2 at a clean stop for stage 1's disk change: item 1 proven (logged);
   - item 2 begun on paper only: esbuild v0.28.2's only module is golang.org/x/sys (go.sum read by go_module's track), the element not yet written;
   - item 3 not started. Branch base/kit-build-tools holds the uncommitted parser element only.
-- 2026-12-19T13:21Z Stage 1 pushed again: base/kit-module ecf7abb5 (main merged in with its 24G update disk and the lab tag rule; a branch run skips lab, so the tag job does not run), base run 50492398636 started 13:20 UTC. updates.py now records the root's free space (df on /sysroot) right before each update case, no threshold;
+- 2026-12-19T13:21Z Stage 1 pushed again: base/kit-module ecf7abb5 (main merged in with its 24G update disk and the lab tag rule; a branch run skips lab, so the tag job does not run),
+  - base run 50492398636 started 13:20 UTC. updates.py now records the root's free space (df on /sysroot) right before each update case, no threshold;
   - the summary leads with the smallest. One waiter, bounded at 55 min (45 usual plus ten; the module should now restore).
   - The repro run 50492051212 (bdd85889) goes on; repro.yml has no concurrency group, so the push does not cancel it.
 - 2026-12-19T13:24Z The cause of the red update test, found by the base system's coordinator: not image size as such, and nothing stored twice.
@@ -191,7 +196,9 @@ Lean: 1
   - the bundling process started one program (that esbuild) and loaded one native file (the parser binding built from source); bundle 172 KiB, 0 warnings.
   - Cold element times on the aarch64 build machine: oxc-parser 94 s before the 12-19 stop, 3m35s today on a shared machine; esbuild 10 s with Go pulled (23 s for the pull); npm-packages 7 s.
   - No image depends on any kit/tools element (bst show of oci/image.bst and oci/test/image.bst: 0). Waiting for the coordinator's word before the first push.
-- 2026-12-21T00:51Z Stage 2 holds locally (one commit on base/kit-build-tools, not pushed): the parser's binding from source (oxc at crates_v0.163.0, 379 vendored crates), esbuild from source at v0.28.2 with golang.org/x/sys as one go_module source, and seven JavaScript tarballs as remote sources (react, react-reconciler, scheduler, tailwindcss, magic-string, the sourcemap codec, esbuild's JavaScript wrapper), each checked against the lock's sha512.
+- 2026-12-21T00:51Z Stage 2 holds locally (one commit on base/kit-build-tools, not pushed):
+  - the parser's binding from source (oxc at crates_v0.163.0, 379 vendored crates), esbuild from source at v0.28.2 with golang.org/x/sys as one go_module source,
+  - and seven JavaScript tarballs as remote sources (react, react-reconciler, scheduler, tailwindcss, magic-string, the sourcemap codec, esbuild's JavaScript wrapper), each checked against the lock's sha512.
   - The check that a tarball holds only text was written first (7 of 8 cases failing against a stub), passes on the real packages (133 files) and refuses the two tarballs D179 refuses.
   - End to end: the background bundles with only these (one program started, the esbuild built here; one native file loaded, the parser built here; 172 KiB, no warnings). No image carries any of it.
   - From stage 1's run 50492398636: the smallest free space before an update was 2.87 GiB (the F cases; M and S had about 17 GiB on the same disk size), and the TEST image is 2,010,060,078 bytes compressed.
@@ -201,7 +208,8 @@ Lean: 1
   - the parser gets its own cache entry in the same push if it costs more than about five minutes on a runner;
   - and it is told before a stage adds more than 300 MB compressed to the TEST image (the update test's smallest machine has about 1 GiB of margin until its T262 lands). Stage 3 is being built locally.
 - 2026-12-21T00:53Z Stage 3 plan, 1 of 3 (what installs where): one element kit/launcher.bst builds the framework's JavaScript from our repository at a pinned main commit, with no network: build-depends on the three kit/tools elements and rouge/nodejs.bst, depends at run time on rouge/nodejs.bst and kit/node-host.bst.
-  - It installs /usr/lib/rouge/kit/kit-react.mjs (the launcher, cli.mjs bundled into one file by the esbuild built from source; build and dev mode left out), /usr/bin/kit-react (a shell script), and the background app as the first installed app, /usr/lib/rouge/apps/background/{package.json,dist/app.mjs} (about 172 KiB, its shell.d declaration stays stage 4's).
+  - It installs /usr/lib/rouge/kit/kit-react.mjs (the launcher, cli.mjs bundled into one file by the esbuild built from source; build and dev mode left out), /usr/bin/kit-react (a shell script),
+  - and the background app as the first installed app, /usr/lib/rouge/apps/background/{package.json,dist/app.mjs} (about 172 KiB, its shell.d declaration stays stage 4's).
   - Expected under 0.5 MB in all. kit/launcher.bst joins the TEST stack and the product-absent list; the check is to be seen failing first on a product image that would carry it.
 - 2026-12-21T00:53Z Stage 3 plan, 2 of 3 (the launcher): /usr/bin/kit-react runs only 'start --app DIR [--bundle FILE] [options] [-- backend flags]'.
   - It refuses any other command (build, dev, shell-piece are not on the image), a DIR that does not resolve to a folder directly under /usr/lib/rouge/apps/, and a bundle path that is absolute or has '..'.
@@ -216,7 +224,9 @@ Lean: 1
   - Local build limit found: the element build-depends on rouge/nodejs.bst, which no local cache holds (80-90 min cold, past the lock's 40-min stop), and a full local TEST image would also need our kernel cold.
   - So the local proof takes main's latest green CI image-aarch64 (Node, the module and the compositor already in it) plus one layer with this element's files, made by the element's own commands run outside BuildStream with the stage-2 tools;
   - the element's own sandbox build is first proven by the branch's CI run. Said here before doing it.
-- 2026-12-21T00:58Z Stage 3: the element's own commands, run outside BuildStream on aarch64 with stage 2's tools and the tree at a1566b22, install 9 files, about 197 KB: /usr/bin/kit-react 2074 B, /usr/lib/rouge/kit/kit-react.mjs 14402 B (6 of kit's files; the metafile check finds nothing else, imports of node:* and ./build.mjs only), /usr/lib/rouge/apps/background/{package.json 635 B, dist/app.mjs 176115 B}, /usr/share/licenses/rouge-kit/{LICENSE, tiwi/LICENSE, npm/react, npm/react-reconciler, npm/scheduler}.
+- 2026-12-21T00:58Z Stage 3: the element's own commands, run outside BuildStream on aarch64 with stage 2's tools and the tree at a1566b22, install 9 files, about 197 KB:
+  - /usr/bin/kit-react 2074 B, /usr/lib/rouge/kit/kit-react.mjs 14402 B (6 of kit's files; the metafile check finds nothing else, imports of node:* and ./build.mjs only),
+  - /usr/lib/rouge/apps/background/{package.json 635 B, dist/app.mjs 176115 B}, /usr/share/licenses/rouge-kit/{LICENSE, tiwi/LICENSE, npm/react, npm/react-reconciler, npm/scheduler}.
   - Found and fixed on the way: an apostrophe inside the element's single-quoted node -e script would have failed the sandbox build.
 - 2026-12-21T00:59Z Stage 3: kit/launcher.bst added to the TEST stack (oci/test/stack.bst) and to os/files/product-absent.
   - The absence check seen failing first: with kit/launcher.bst put on the product stack (oci/stack.bst) by hand, 'product-absent check oci/image.bst' exits 1 naming kit/launcher.bst (and the rouge/nodejs.bst and kit/node-host.bst it brings at run time);
@@ -231,7 +241,8 @@ Lean: 1
   - The launcher's refusals all held as uid 1000 (build, dev, shell-piece, no --app, --app /tmp, a folder below an app, apps/../kit, a bundle with .. or absolute: each exit 2 with its reason).
   - Fix proposed for kit (a framework change, so a kit/ branch, not this one): the block also requires its file to be named fonts.mjs.
   - With that line patched locally the launcher gets past it, loads the declaration and the module, and stops only for want of a Wayland display (then aborts with std::bad_alloc on the way out, a second thing to look at).
-- 2026-12-21T01:21Z Stage 3 local proof in the booted TEST image (VM build/mac-vm-kit; main's CI image of run 50499104287 + this element's files, with the fonts.mjs fix patched into the launcher): with /etc/rouge/shell.d/background.shell naming '/usr/bin/kit-react start --app /usr/lib/rouge/apps/background', 'rouge-session start dev --compositor rouge' rc 0;
+- 2026-12-21T01:21Z Stage 3 local proof in the booted TEST image (VM build/mac-vm-kit; main's CI image of run 50499104287 + this element's files, with the fonts.mjs fix patched into the launcher):
+  - with /etc/rouge/shell.d/background.shell naming '/usr/bin/kit-react start --app /usr/lib/rouge/apps/background', 'rouge-session start dev --compositor rouge' rc 0;
   - the compositor started the piece ('shell process background started (pid 2149)'), node runs as uid 1000 in session.slice/rouge-compositor.service, and the screen shows the app's gradient: picture corners #3d4a5c (top left) and #8a6a52 (bottom right), the exact ends of the background's gradient;
   - the compositor draws none of its own. NOT seen: the app's {event: first-frame} line.
   - It waits for the renderer's 'presented' callback for the first commit, which never came for this layer surface in 78 s (the frame is on screen);
@@ -298,14 +309,17 @@ Lean: 1
 - 2026-12-21T01:57Z Workflow run 50708596946 on kit/t257-fonts-guard at 85d0233d (fonts guard b0cccebc, main merged, the exit check and the _exit fix) passed: build, unit-pictures, conformance, behaviour-1 and -2, the shard check and the macOS compile, all arm64;
   - shard 2's log has PASS shell.unavailable-exits-69 (20 runs, 20 times 69, nothing after the line) among its 12 shell passes. x86_64 not run (nothing architecture-specific).
   - Ready for the coordinator to land; re-pin waits for main's commit.
-- 2026-12-21T01:58Z Both framework fixes are on main as cfbc1682 (kit/t257-fonts-guard at 85d0233d, run 50708596946 green, macOS job included; read by the coordinator): a shell piece with no display ends with 69 every time (the check: twenty starts, seen failing twenty of twenty without the fix), and the fonts tool's command line stays out of bundles.
+- 2026-12-21T01:58Z Both framework fixes are on main as cfbc1682 (kit/t257-fonts-guard at 85d0233d, run 50708596946 green, macOS job included; read by the coordinator):
+  - a shell piece with no display ends with 69 every time (the check: twenty starts, seen failing twenty of twenty without the fix), and the fonts tool's command line stays out of bundles.
   - The first-frame line: not the compositor and not the VM;
   - the compositor answered 'presented' 45 ms after the first drawn commit, but the framework's first-frame event waits on the window's transaction, and a shell app has no window (its tree moves into the overlay in that same batch), so it never fires for any shell app.
   - With the framework agent.
 - 2026-12-21T01:58Z Fixes on main as cfbc1682. Re-pinning base/kit-build-tools: both refs and the vendor hash to cfbc1682, the wip commit reworded, main merged, the branch in base.yml's push list;
   - local sanity next; no push until the base system's coordinator's word.
 - 2026-12-21T02:00Z The base system's coordinator said go for the push of stages 2 and 3 with the pin at cfbc1682, and wants the launcher's refusals as a test that runs in CI; the image agent adds it before pushing.
-- 2026-12-21T02:03Z Pushed base/kit-build-tools at 1cc2559f (the go of the base system's coordinator): stage 2's tools, stage 3's launcher, both refs and the vendor hash at cfbc1682 (vendor 2696d3fc...), the launcher's refusals and the exit 69 checked in N1 (seen judging right on the VM's outputs: the refusals pass, the unfixed module's 69 cases fail, a refusal let through and LD_PRELOAD reaching node fail), the wrapper clearing NODE_*/LD_* before any other program.
+- 2026-12-21T02:03Z Pushed base/kit-build-tools at 1cc2559f (the go of the base system's coordinator):
+  - stage 2's tools, stage 3's launcher, both refs and the vendor hash at cfbc1682 (vendor 2696d3fc...), the launcher's refusals
+  - and the exit 69 checked in N1 (seen judging right on the VM's outputs: the refusals pass, the unfixed module's 69 cases fail, a refusal let through and LD_PRELOAD reaching node fail), the wrapper clearing NODE_*/LD_* before any other program.
   - Local: product stack carries no kit/ element (absence check passes), TEST stack carries node-host and launcher only, tools build-only;
   - keys own-ARCH-kit-917f0dd716c2deb4ccf7, own-ARCH-kitbuild-b81842a3d131b43817be, own-ARCH-node-08f06e0091cb3a6d4933.
   - Base run 50711493999; one waiter, bounded at 90 minutes (to 03:33 UTC), then one question to the coordinator.
@@ -342,8 +356,10 @@ Lean: 1
 - 2026-12-21T03:31Z Bound reached (03:33 UTC): run 50711493999's image jobs are still in their Build step on both architectures, about 62 min against 6 to 7 min on main; no test job has started.
   - A hang in one new element (most likely kit/launcher.bst inside the sandbox) would last to the job's 300-minute limit.
   - Asked the coordinator whether to cancel the run to read the Build step's log (served only once the job ends) or to let it run.
-- 2026-12-21T03:34Z Cause of the long Build step (the base system's coordinator's reading): every cache name in base.yml hashes the whole of os/include/aliases.yml and os/project.conf, and this branch adds two aliases (golang, npm) and one plugin (go_module), so no entry is restored by name and the image's Build step compiles the kernel on both architectures, about an hour;
+- 2026-12-21T03:34Z Cause of the long Build step (the base system's coordinator's reading):
+  - every cache name in base.yml hashes the whole of os/include/aliases.yml and os/project.conf, and this branch adds two aliases (golang, npm) and one plugin (go_module), so no entry is restored by name and the image's Build step compiles the kernel on both architectures, about an hour;
   - a branch that touches either file pays the kernel once, and main pays it once at merge. Not a hang; local reproduction stopped (nothing found).
   - The BuildStream keys themselves did not move (Node, restored by prefix, built in under 30 s): only the names did.
-  - The lines cannot go into an element's file: aliases and plugin declarations are project-wide in BuildStream, and unaliased URLs are a fatal warning here. go_module alone could be dropped (git_repo into vendor/ plus a written vendor/modules.txt), but the two aliases would still change the names, so that buys nothing;
+  - The lines cannot go into an element's file:
+  - aliases and plugin declarations are project-wide in BuildStream, and unaliased URLs are a fatal warning here. go_module alone could be dropped (git_repo into vendor/ plus a written vendor/modules.txt), but the two aliases would still change the names, so that buys nothing;
   - the lasting fix is the narrower names on the base system's coordinator's review. Waiter back on run 50711493999 until 04:25 UTC; nothing will be pushed while it runs.

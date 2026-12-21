@@ -103,4 +103,7 @@ One thing to look at: the controls and the notices are in cards that follow the 
   - Better controls: feedback given in other task.' So a press anywhere on the desktop area closes the column and is not passed to the window under it; sent to the agent with T203's feedback.
 - 2026-12-21T04:02Z Owner's answer folded in (2026-12-21): Escape and a press anywhere on the desktop close the column, and that press is not passed to the window under it; the column on real black without cards;
   - a softer end to the edge's motion and a zoom and fade reveal of the column's content.
-- 2026-12-21T04:11Z Stage (a) at c64ff6e8: the column on the bar's black with no boxes, content in the dark treatment, notices separated by space and type (two looks: under the app's name, proposed; each with its tile); a press anywhere on the cropped desktop closes the column and reaches nothing under it; the edge on a 0.45 s critically damped spring (provisional, one constant CROP_MOTION), the content revealed from 96% with a fade 60 ms behind; sliders for duration, zoom and delay. Checks added for the black, the dark treatment, the press and the easing frame by frame.
+- 2026-12-21T04:11Z Stage (a) at c64ff6e8: the column on the bar's black with no boxes, content in the dark treatment, notices separated by space and type (two looks: under the app's name, proposed; each with its tile);
+  - a press anywhere on the cropped desktop closes the column and reaches nothing under it;
+  - the edge on a 0.45 s critically damped spring (provisional, one constant CROP_MOTION), the content revealed from 96% with a fade 60 ms behind;
+  - sliders for duration, zoom and delay. Checks added for the black, the dark treatment, the press and the easing frame by frame.

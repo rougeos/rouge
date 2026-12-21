@@ -34,7 +34,9 @@ Can you point at the exact transition so it can be matched?
 
 ## Done when
 
-- [x] Research written up before any building: what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads), from primary descriptions and frame-by-frame study of public recordings, with sources;
+- [x] Research written up before any building:
+  - what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads),
+  - from primary descriptions and frame-by-frame study of public recordings, with sources;
   - what is known and what is inferred
 - [ ] What our renderer can do today for this (transforms, opacity, perspective, per-frame cost on a translucent window) and what it lacks, measured;
   - if a renderer change is needed, a patch proposed to the coordinator, not pushed
@@ -52,7 +54,9 @@ Can you point at the exact transition so it can be matched?
   - GNOME (150 ms, scale from the bottom centre, ease-out-expo) and KDE Scale (200 ms, 0.8 to 1) also read in source.
   - Page plan: None, Fade and scale, Top first (tilt about the top edge that settles slower than a 12 pt rise, so the top edge lands first), Glide, From the dock.
   - The renderer already draws rotateX with perspective and an origin; the framework lacked style properties for it (adding rotx, persp, origin).
-- 2026-12-18T05:29Z checked: Research written up before any building: what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads), from primary descriptions and frame-by-frame study of public recordings, with sources;
+- 2026-12-18T05:29Z checked: Research written up before any building:
+  - what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads),
+  - from primary descriptions and frame-by-frame study of public recordings, with sources;
   - what is known and what is inferred
 - 2026-12-18T05:30Z Research summary from the agent (kit/docs/proposals/window-animations.md on kit/t146): the reference effect is not established.
   - No vendor documentation or write-up describes a 3D tilt or a top-first arrival in the current release of the phone system;
@@ -87,7 +91,8 @@ Can you point at the exact transition so it can be matched?
   - The perspective turn on the GPU painter is to be looked at in the macOS test VM by the agent. The software painter's gap is T156.
 - 2026-12-18T06:53Z Software painter (Linux, the workflow) does not draw rotateX/rotateY/rot/scaleX/scaleY, only uniform scale, offset and opacity: now T156.
   - The behaviour checks tilt-drawn and stretch-drawn print GAP (T156) there and fail if the gap closes while still listed.
-  - Proved by hand on the GPU painter (macOS test VM, Metal, 2026-12-18) from this branch: held poses drawn where the model puts them, within 0.5 pt (Glide 12 deg at 0: bottom 421.5 against 421.3, bottom/top width 0.941 against 0.937; Top first tilt at 0.2: 0.980 against 0.979; stretch at 0.3: bottom 486.5 against 486.6; a rotateX -40 box and a scaleY 0.5 box drawn).
+  - Proved by hand on the GPU painter (macOS test VM, Metal, 2026-12-18) from this branch:
+  - held poses drawn where the model puts them, within 0.5 pt (Glide 12 deg at 0: bottom 421.5 against 421.3, bottom/top width 0.941 against 0.937; Top first tilt at 0.2: 0.980 against 0.979; stretch at 0.3: bottom 486.5 against 486.6; a rotateX -40 box and a scaleY 0.5 box drawn).
   - Pictures in build/t146/mac (untracked). Added 'Opens from' (dock icon, in place, center of the screen) with the comparison in the page's note and the proposal, section 4. Merged origin/main.
   - Frame times on the remote (software painter) in the proposal, section 7.
 - 2026-12-18T07:14Z Workflow run 50244415832 (dispatched, e27d469): pictures passed on arm64; behaviour-1 failed only on turn-back, which judged per-sample steps and the runner samples 4 times less often.
@@ -97,13 +102,15 @@ Can you point at the exact transition so it can be matched?
 - 2026-12-18T07:31Z Run 50246472442 on 76b23ae: build, unit, pictures, conformance (arm64), behaviour-1 and behaviour-2 pass on both architectures, window-motion included (tilt and stretch print GAP T156).
   - One failure: behaviour-3 arm64, materials.follow-first-frame [30, 3, []], a check from main's drag-following work that this branch does not touch; it passed on x86_64 in the same run.
   - Not investigated. Finished on my side; coordinator to read and land.
-- 2026-12-18T07:44Z Merged origin/main (de3d8a0): resolved core/src/style.rs (the merge list keeps the scroll fade's fields and the new transform fields), behaviour.sh and behaviour-shards (every part kept; windows in shard 1 beside switch and fade), docs/README.md (both sides' rows). windows.canvas.tsx added to the component structure check's not-converted list.
+- 2026-12-18T07:44Z Merged origin/main (de3d8a0): resolved core/src/style.rs (the merge list keeps the scroll fade's fields and the new transform fields), behaviour.sh
+  - and behaviour-shards (every part kept; windows in shard 1 beside switch and fade), docs/README.md (both sides' rows). windows.canvas.tsx added to the component structure check's not-converted list.
   - Build machine: cargo test kit-core, kit-style-resolve, kit-macros all ok; style package tests 34 pass;
   - style conformance pass; component-structure 4 pass;
   - unit 8 pass; typecheck pass; windows part pass (tilt and stretch GAP T156).
   - Pushed; run 50250445783.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50250445783 read (green on arm64, and macOS where it ran).
-  - Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together.
+  - Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main:
+  - T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together.
   - Run 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green;
   - unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again.

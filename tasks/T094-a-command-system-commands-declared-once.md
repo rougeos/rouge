@@ -67,7 +67,9 @@ Three choices are yours; the options here are the recommended set and the main a
 - 2026-12-18T23:04Z Read: the menus (menu, menuBar, contextMenu, menuList, menu-entry), the shortcut notation, button, icon button, tooltip;
   - how keys reach an app (a focused element's keys claim a key with every modifier; the rest arrive as the window-level key event, which the renderer never consumes today);
   - the Files prototype (window keys by hand in a key listener, Command-Up and Down through the table's own key handler, menus by value through menuRef) and the desktop prototype's menus.ts.
-  - Checked in the renderer's own key routing: a focused text field keeps plain characters, the editing keys and the edit chords (Command-A, Z, the selection's C and X, V to the paste target, Y elsewhere than macOS, B I U in rich text) and passes every other Command or Control chord on to the window, which is the macOS behaviour the design wants.
+  - Checked in the renderer's own key routing:
+  - a focused text field keeps plain characters, the editing keys and the edit chords (Command-A, Z, the selection's C and X, V to the paste target, Y elsewhere than macOS, B I U in rich text)
+  - and passes every other Command or Control chord on to the window, which is the macOS behaviour the design wants.
   - Branch kit/t094 made from origin/main.
 - 2026-12-18T23:04Z Design outline, for the coordinator before the large part of the building (kit/docs/commands.md will hold it whole): (1) A new package @rouge-kit/commands between @rouge-kit/react and the component library, naming no renderer.
   - A command is a declaration in one module per app: command("file.new-folder", { title: "New Folder" }), command<{ place: Place }>("go.place", ...) for a typed input; no behaviour.
@@ -102,7 +104,9 @@ Three choices are yours; the options here are the recommended set and the main a
 - 2026-12-18T23:45Z Workflow run 50410001348 (5f24a32a): every behaviour and conformance job passed on arm64 and x86_64, including the new checks files.commands-inspect-then-press, files.commands-mod-up-in-sidebar, files.commands-chord-from-field and the desktop menu checks;
   - snapshots 588 passed; unit-pictures failed on one structure rule (the example file's name);
   - renamed and pushed again.
-- 2026-12-19T00:03Z Workflow run 50412739152 (ef0671e2) passed on arm64: unit-pictures (commands 25/25, components 27/27, prototypes 27/27, canvas-app 8/8; snapshots 588 PASS; style conformance 2), conformance, behaviour-1 and -2 (new checks files.commands-inspect-then-press, files.commands-mod-up-in-sidebar, files.commands-chord-from-field pass; the list, table and desktop menu checks unchanged), macOS compile. x86_64 green except behaviour-2 still running when read.
+- 2026-12-19T00:03Z Workflow run 50412739152 (ef0671e2) passed on arm64:
+  - unit-pictures (commands 25/25, components 27/27, prototypes 27/27, canvas-app 8/8; snapshots 588 PASS; style conformance 2), conformance, behaviour-1
+  - and -2 (new checks files.commands-inspect-then-press, files.commands-mod-up-in-sidebar, files.commands-chord-from-field pass; the list, table and desktop menu checks unchanged), macOS compile. x86_64 green except behaviour-2 still running when read.
   - Work finished on kit/t094; ready for the coordinator's review.
 - 2026-12-19T00:04Z Coordinator: report read (branch kit/t094 at ef0671e2, run 50412739152 green on arm64 and the macOS compile). The TSX example read.
   - Asked before landing: alternates optional in defineShortcuts; a command's input required and typed in its handler;
@@ -129,7 +133,8 @@ Three choices are yours; the options here are the recommended set and the main a
 - 2026-12-19T01:53Z Landed on main as ea882f13 (branch run 50424663746 read: all arm64 jobs and the macOS compile green, behaviour 986 PASS; the x86_64 conformance job's one failure is a first-frame timing on a lock screen entry that came from main, and x86_64 does not decide a run; clean merge; merged tree type-checked, structure and style tests 10/10, the commands package's unit tests 25/25; the core and the packages name nothing of the renderer).
   - Mac module rebuilt and the workspace links refreshed by the build script (86 s); the owner's canvas and Tasks app reopened (healthy, 226 entries; recording rec-61).
   - Every entry rendered on the Mac before and after: 444 of 450 pictures identical;
-  - what differs is the code examples' overview (the new page listed), the motion loops, and the desktop's 'a menu bar menu open' entry, where File > Open is now shown disabled with nothing selected (the command has no handler that can run: correct, an unavailable item is shown disabled and never hidden).
+  - what differs is the code examples' overview (the new page listed), the motion loops, and the desktop's 'a menu bar menu open' entry,
+  - where File > Open is now shown disabled with nothing selected (the command has no handler that can run: correct, an unavailable item is shown disabled and never hidden).
   - The coordinator looked at the Commands page (the live note example with its menu bar, buttons and context area, the TSX beside the proposed Rust). The three choices are in the owner's inbox.
 - 2026-12-19T01:53Z asked: The command system is on main and in your canvas: Code examples / Commands shows it live with the TSX and the proposed Rust side by side (kit/docs/commands.md has the whole design).
   - Commands are declared once (an id, a title, optionally a typed input); one shortcut table gives every command its keys per platform, and the type checker names a command with no entry;
@@ -138,7 +143,10 @@ Three choices are yours; the options here are the recommended set and the main a
   - (1) What a developer writes: as built (shortcuts in one table apart from the declarations), or the shortcut beside each declaration.
   - (2) Two enabled handlers for one command at the same depth: throw in development, and in a release log it and show the command disabled (recommended), or log everywhere, or throw everywhere.
   - (3) Ids: lower-case dotted ('file.new-folder') as built, or with the app's id in front, or camelCase parts.
-  - (1: As built, with the recommended handling of two handlers (throw in development, disabled in release), dotted ids; 2: The same, but a command's shortcut written beside its declaration instead of in one table; 3: The same, but ids carry the app's id in front (for a shared namespace in the shell); 4: I will answer the three points in a note)
+  - (1: As built, with the recommended handling of two handlers (throw in development, disabled in release), dotted ids;
+  - 2: The same, but a command's shortcut written beside its declaration instead of in one table;
+  - 3: The same, but ids carry the app's id in front (for a shared namespace in the shell);
+  - 4: I will answer the three points in a note)
 - 2026-12-21T02:07Z reworded: The command system is on main and in your canvas: Code examples / Commands shows it live with the TSX and the proposed Rust side by side (kit/docs/commands.md has the whole design).
   - Commands are declared once (an id, a title, optionally a typed input); one shortcut table gives every command its keys per platform, and the type checker names a command with no entry;
   - handlers register in scopes that follow the React tree; the menu bar, context menus and command buttons are built from the same declarations.
@@ -146,4 +154,7 @@ Three choices are yours; the options here are the recommended set and the main a
   - (1) What a developer writes: as built (shortcuts in one table apart from the declarations), or the shortcut beside each declaration.
   - (2) Two enabled handlers for one command at the same depth: throw in development, and in a release log it and show the command disabled (recommended), or log everywhere, or throw everywhere.
   - (3) Ids: lower-case dotted ('file.new-folder') as built, or with the app's id in front, or camelCase parts.
-  - (1: As built, with the recommended handling of two handlers (throw in development, disabled in release), dotted ids; 2: The same, but a command's shortcut written beside its declaration instead of in one table; 3: The same, but ids carry the app's id in front (for a shared namespace in the shell); 4: I will answer the three points in a note)
+  - (1: As built, with the recommended handling of two handlers (throw in development, disabled in release), dotted ids;
+  - 2: The same, but a command's shortcut written beside its declaration instead of in one table;
+  - 3: The same, but ids carry the app's id in front (for a shared namespace in the shell);
+  - 4: I will answer the three points in a note)

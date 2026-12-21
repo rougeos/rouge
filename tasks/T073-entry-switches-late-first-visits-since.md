@@ -42,9 +42,12 @@ If it is real, find which commit (the ping and the busy watchdog on the event pa
   - BarInsets 1243 ops, render 12.9, 4.0, 1.8, 47 ms; Bar 1163 ops, 12.5, 3.0, 1.3, 41 ms;
   - Compare 894 ops, 8.7, 4.0, 1.3, 40 ms; Messages 7 ops, 402 KB, 3.7, 8.7, 6.2, 33 ms;
   - TasksScreen 89 ops, render 16.4, 29 ms. Light entries (30-110 ops) take 3-5 ms render, 10-20 ms in all.
-  - So the time goes to React's render where an entry renders many elements or heavy components (BounceLists and BigListScreen above all), to encoding and applying the records of template lists, and to the remainder after apply (the renderer's layout and paint of the new tree plus the wait for the frame: 20-28 ms on Bar, BarInsets, Compare and BounceLists).
+  - So the time goes to React's render where an entry renders many elements or heavy components (BounceLists and BigListScreen above all), to encoding and applying the records of template lists,
+  - and to the remainder after apply (the renderer's layout and paint of the new tree plus the wait for the frame: 20-28 ms on Bar, BarInsets, Compare and BounceLists).
   - Not profiled further.
-- 2026-12-17T07:06Z Commit 4499648 on kit/t073-switch-load (from main e5893f5, not pushed): canvas.switch above 1.0 load per core (higher of start and end, os.cpu_count) prints 'UNJUDGED canvas.switch: not judged (load N on C cores, above 1.0 per core) {...}', counted apart in the last line ('0 failed; 1 not judged: canvas.switch'), exit status unchanged;
+- 2026-12-17T07:06Z Commit 4499648 on kit/t073-switch-load (from main e5893f5, not pushed):
+  - canvas.switch above 1.0 load per core (higher of start and end, os.cpu_count) prints 'UNJUDGED canvas.switch:
+  - not judged (load N on C cores, above 1.0 per core) {...}', counted apart in the last line ('0 failed; 1 not judged: canvas.switch'), exit status unchanged;
   - at or below it the limits are as before; lost or too few switches still FAIL at any load;
   - first visits listed slowest first with render ms and ops.
   - Tried both paths in rouge-de-ts with KIT_SWITCH_MAX_LOAD_PER_CORE (test only): 0.01 gave the UNJUDGED line and exit 0, 100 gave PASS (median 0.93, worst 3.3, load 6.7).

@@ -45,6 +45,8 @@ To do:
   - 29 tool tests pass; app unit tests added for the forms; Answers not split (choice.ts would drop the form).
   - Waiting Choices (13) and Goals (7) of every area laid out by sentence at a 200-character bar.
 - 2026-12-21T04:10Z checked: Every goal, result and question of the kit and apps tasks longer than a few lines is in short paragraphs or lists, words unchanged
-- 2026-12-21T04:10Z Board laid out through reflow, every area: Logs of every task (2,459 entries now in lines: 405 waiting, 766 in progress, 65 queued, 1,223 done; 24 stay one long sentence with nothing to cut), Done-when items over 200 characters in 72 tasks (cut at ';' or sentence ends, as items under the item), the waiting tasks' questions and goals; validate passes with the branch's tool.
+- 2026-12-21T04:10Z Board laid out through reflow, every area:
+  - Logs of every task (2,459 entries now in lines: 405 waiting, 766 in progress, 65 queued, 1,223 done; 24 stay one long sentence with nothing to cut), Done-when items over 200 characters in 72 tasks (cut at ';' or sentence ends, as items under the item), the waiting tasks' questions and goals;
+  - validate passes with the branch's tool.
   - Answers not split: the app's choice parser reads any other line there as a broken choice.
   - Rule text for the spec and AGENTS.md committed on the branch (148906d6), not yet pushed: waiting for the branch run so as not to cancel it.

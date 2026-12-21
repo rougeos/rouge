@@ -48,7 +48,8 @@ The code examples (T148) show the structure of D94:
 - 2026-12-18T08:10Z Workflow run 50251866854 on 4689a890 (merged with main) passed: build, macOS, unit and pictures, conformance, both behaviour shards (arm64; x86_64 not asked for by the change).
   - Ready for the coordinator: the 'How a component is written' item is left unticked because SettingRow is an app component written in the library's style (the library itself is still being converted in T161), not a library component.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251866854 read (green on arm64, and macOS where it ran).
-  - Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together.
+  - Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main:
+  - T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together.
   - Run 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green;
   - unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again.

@@ -74,11 +74,25 @@ Pick any number, in your order; sizes are agent-days and rough.
 - 2026-12-18T09:15Z asked: Which of these groups of controls should we build, and in what order?
   - The inventory is kit/docs/proposals/controls-inventory.md (121 standard SwiftUI controls: we have 25, have 29 in part, lack 67; and 38 livelier pieces).
   - Each group's items and sizes are in its Part 3. Pick any number, in your order; sizes are agent-days and rough.
-  - (1: 1. Form controls a settings app needs: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert (about 24 days; Settings first); 2: 2. Pickers for dates and colors (about 22 days; Mail and Calendar first); 3: 3. Navigation and presentation: split views with a draggable divider, inspector, tabs, sheets, commands (about 53 days; Files and the browser first); 4: 4. Data display, lists and search: progress and spinners, empty states, table and outline completion, grids, token field, search suggestions (about 75 days; Files and Mail first); 5: 5. Lively pieces, the animated number first: symbol effects, gauges, timers, matched geometry, shimmer, swipe actions (about 56 days; a yes allows these motions as exceptions to the motion rules); 6: 6. System views and services, later: charts, map, photos picker, video player, web view, share, file panels (98 days and more; each needs design); 7: Only the animated number now, the rest later; 8: None for now)
+  - (1: 1. Form controls a settings app needs: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert (about 24 days; Settings first);
+  - 2: 2. Pickers for dates and colors (about 22 days; Mail and Calendar first);
+  - 3: 3. Navigation and presentation: split views with a draggable divider, inspector, tabs, sheets, commands (about 53 days; Files and the browser first);
+  - 4: 4. Data display, lists and search: progress and spinners, empty states, table and outline completion, grids, token field, search suggestions (about 75 days; Files and Mail first);
+  - 5: 5. Lively pieces, the animated number first: symbol effects, gauges, timers, matched geometry, shimmer, swipe actions (about 56 days; a yes allows these motions as exceptions to the motion rules);
+  - 6: 6. System views and services, later: charts, map, photos picker, video player, web view, share, file panels (98 days and more; each needs design);
+  - 7: Only the animated number now, the rest later;
+  - 8: None for now)
 - 2026-12-21T02:07Z reworded: Which of these groups of controls should we build, and in what order?
   - The inventory is kit/docs/proposals/controls-inventory.md (121 standard SwiftUI controls: we have 25, have 29 in part, lack 67; and 38 livelier pieces).
   - Each group's items and sizes are in its Part 3. Pick any number, in your order; sizes are agent-days and rough.
-  - (1: 1. Form controls a settings app needs: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert (about 24 days; Settings first); 2: 2. Pickers for dates and colors (about 22 days; Mail and Calendar first); 3: 3. Navigation and presentation: split views with a draggable divider, inspector, tabs, sheets, commands (about 53 days; Files and the browser first); 4: 4. Data display, lists and search: progress and spinners, empty states, table and outline completion, grids, token field, search suggestions (about 75 days; Files and Mail first); 5: 5. Lively pieces, the animated number first: symbol effects, gauges, timers, matched geometry, shimmer, swipe actions (about 56 days; a yes allows these motions as exceptions to the motion rules); 6: 6. System views and services, later: charts, map, photos picker, video player, web view, share, file panels (98 days and more; each needs design); 7: Only the animated number now, the rest later; 8: None for now)
+  - (1: 1. Form controls a settings app needs: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert (about 24 days; Settings first);
+  - 2: 2. Pickers for dates and colors (about 22 days; Mail and Calendar first);
+  - 3: 3. Navigation and presentation: split views with a draggable divider, inspector, tabs, sheets, commands (about 53 days; Files and the browser first);
+  - 4: 4. Data display, lists and search: progress and spinners, empty states, table and outline completion, grids, token field, search suggestions (about 75 days; Files and Mail first);
+  - 5: 5. Lively pieces, the animated number first: symbol effects, gauges, timers, matched geometry, shimmer, swipe actions (about 56 days; a yes allows these motions as exceptions to the motion rules);
+  - 6: 6. System views and services, later: charts, map, photos picker, video player, web view, share, file panels (98 days and more; each needs design);
+  - 7: Only the animated number now, the rest later;
+  - 8: None for now)
 - 2026-12-21T02:40Z answered: 1. Yes. We'll also need standard ways to lay out settings panel, like iOS/macOS have, so that apps can easily have a 'standard' looking settings panel. Same for an about panel.
   - 2. Yes. 3. We've already kind of started on this with the files/tasks/messages apps. We'll stardardize once it feels good in apps.
   - But yes, we'll need more. Make suggestions for the core components we'll need for our initial list of apps.

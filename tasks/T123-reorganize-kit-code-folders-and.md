@@ -14,7 +14,9 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 
 Kit grew task by task: about 640 tracked files in eight crates, six packages, five apps, with tests, tools, benches and docs in several places.
 
-An agent reads all of it and first writes a map (what each part is for, what depends on what, which interfaces a developer writes against and which are internal) and a list of what is out of place (code in the wrong crate or package, a thing done twice, files grown too large, names that disagree, tests and tools scattered, docs that no longer match, anything of the renderer's outside the backend crate), then a plan in small stages.
+An agent reads all of it and first writes a map (what each part is for, what depends on what, which interfaces a developer writes against and which are internal)
+
+and a list of what is out of place (code in the wrong crate or package, a thing done twice, files grown too large, names that disagree, tests and tools scattered, docs that no longer match, anything of the renderer's outside the backend crate), then a plan in small stages.
 
 After the coordinator has read the plan, the stages are carried out one at a time, each a branch that passes the full workflow with no change in behaviour, pictures or number of checks, landed between other work so that branches in flight are not broken.
 
@@ -67,13 +69,16 @@ A change to what a developer writes (names of components, properties, the Rust i
   - Docs-only proof: ad95b45 (kit-macros README, no [skip ci]) pushed at 02:28:59Z; one gh run list at 02:31 shows no run for it (the branch's only run is ab35682's).
 - 2026-12-18T02:31Z Stage 3 run 50207559789 on kit/t123-3 (483f8cf): all 16 jobs green; every stage's counts equal main's; 436 pictures byte-identical to main's; type check passes with apps/web-demo/src included.
   - Stages 1, 2 and 3 ready for the coordinator to land one at a time; nothing marked done.
-- 2026-12-18T02:32Z Stages 1 to 3 landed on main: the checks that ran nowhere now run (67 new PASS lines: the two style resolvers agree on all 602 classes and 17 component cases, the task tool's 21 tests, 44 label-centering pictures), docs-only pushes start no workflow run, kit/README.md is the entry point with the rule for where things go, a docs index and an environment-variable reference exist, the unused cn.ts and clsx are gone and the web demo is in the workspace and the type check.
+- 2026-12-18T02:32Z Stages 1 to 3 landed on main: the checks that ran nowhere now run (67 new PASS lines: the two style resolvers agree on all 602 classes and 17 component cases, the task tool's 21 tests, 44 label-centering pictures), docs-only pushes start no workflow run,
+  - kit/README.md is the entry point with the rule for where things go, a docs index and an environment-variable reference exist, the unused cn.ts and clsx are gone and the web demo is in the workspace and the type check.
   - Runs 50206837917 (stage 1) and 50207559789 (stage 3) read by the coordinator, each with every earlier count unchanged and the 436 pictures byte-identical; stage 2 is docs only.
   - The three were tested separately and touch different files; main's own run on the combined tree is read next.
   - Waiting: stages 4 and later, for the interface-review branches to land and for the coordinator to read sections 2 and 3.
 - 2026-12-18T02:34Z Stage 4a/4b started (coordinator): corrections to docs/backend.md, docs/protocol.md, docs/macos-scrolling-values.md on kit/t123-4a (docs only);
   - node-host lib.rs module comment on kit/t123-4b. kit/t119 (Merged events in protocol.md) not on main yet: protocol.md edits avoid its section and main is merged in once it lands.
-- 2026-12-18T02:36Z Stage 4a pushed on kit/t123-4a (1726689, docs only, starts no run): backend.md (crate list, the trait's real reach, node-host's three calls past the trait, inspect table gains appearance, lists, busy, scroll; launch is a protocol request; worker default), protocol.md (scope instead of 'whole boundary'; run is the default; answers and trace; tlist, surface, rd; template, key, no_scroll_bar, reveal, source; rows, row, key events; launch request), macos-scrolling-values.md (the comparison table marked as against the removed first fit, numbers kept).
+- 2026-12-18T02:36Z Stage 4a pushed on kit/t123-4a (1726689, docs only, starts no run):
+  - backend.md (crate list, the trait's real reach, node-host's three calls past the trait, inspect table gains appearance, lists, busy, scroll; launch is a protocol request; worker default),
+  - protocol.md (scope instead of 'whole boundary'; run is the default; answers and trace; tlist, surface, rd; template, key, no_scroll_bar, reveal, source; rows, row, key events; launch request), macos-scrolling-values.md (the comparison table marked as against the removed first fit, numbers kept).
   - Merges cleanly with kit/t119 (git merge-tree). Stage 4b on kit/t123-4b (8b66d02): node-host lib.rs and here.rs module comments; its run is being waited on.
 - 2026-12-18T03:00Z Stage 4b run 50210445770 on kit/t123-4b (8b66d02, comments only): all 16 jobs green; arm64 PASS counts equal to stage 1's run per stage.
   - 124 pictures differ from main's 50200771421, all windows with traffic lights (and the edges entry): main's 333ab45 (lights' hairline) landed in between; a comment cannot change a picture.
@@ -82,12 +87,20 @@ A change to what a developer writes (names of components, properties, the Rust i
   - 4b on run 50210445770 (16 of 16, read by the coordinator; comment lines only, checked in the diff), 4a docs only. Protocol.md keeps the Merged events section.
 - 2026-12-18T03:03Z Coordinator, after reading the plan's sections 2.3 to 2.7, 3 and 4 in full.
   - Spec 13 edited: section 11's copy of the tree replaced by a pointer to kit/README.md and kit/docs/README.md; section 4's element list matches the code (no image element yet).
-  - Decided on the stages: stage 4 goes ahead in two parts, the launcher's package first (packages/cli, which removes the cycle between the renderer and style packages, and the declared dependencies), the inspect package after T135's first step lands, because that step adds a request to the canvas's control code.
+  - Decided on the stages: stage 4 goes ahead in two parts, the launcher's package first (packages/cli, which removes the cycle between the renderer and style packages, and the declared dependencies),
+  - the inspect package after T135's first step lands, because that step adds a request to the canvas's control code.
   - Stages 6 and 7 wait for the interface review's branches (T125 to T128) to land: they are in the behaviour checks, the menus and both style resolvers.
   - Stage 5 (one developer environment) after stage 4, with a Mac run by the coordinator. Stage 8 and 9 after T134 and T135.
-  - Decided on the interface proposals (section 3): taken, each as its own later stage: I1 (one double press), I2 (no untyped aliases), I4 (the list's range event renamed), I5 (one key event type), I6 (the lists' names after D81; rowHeight), I7 (value and selection conventions, one controlled hook), I8 (open state), I9 (destructive), I10 (item shapes), I12 (diagnostics apart), I13 (names by meaning, start and end), I14 (the Rust interface's names), I15 (one inspect document), I16 (a framework variable for the painter), I17 (script hooks on the backend trait).
-  - Held: I3 (whether text input keeps a DOM-like onChange is tied to the spec's line on DOM-like events: the coordinator's proposal is to keep onChangeText and onHoverChange only, to confirm with the owner), I11 (sizes in a toolbar: only if no picture changes, else it is shown to the owner in a compare entry first).
-- 2026-12-18T03:06Z Stage 4c pushed on kit/t123-4c: 589da91 (git mv of build, cli, dev-worker, fonts, launch from packages/react/node to packages/cli/node), 50c595a (packages/cli/package.json: @rouge-kit/cli, bin kit-react, exports ./launch ./build ./fonts, depends on react and style; react keeps node/addon.mjs, which its runtime seam imports, exported as ./addon, and declares no package of ours; style declares react (its type import), live-query declares react; canvas depends on cli; components and the three apps with kit-react scripts declare cli as a dev dependency; lock edited to match; every path in scripts, Python, docs and the Tasks Mac scripts updated), merged with origin/main (0bb64f9).
+  - Decided on the interface proposals (section 3):
+  - taken, each as its own later stage:
+  - I1 (one double press), I2 (no untyped aliases), I4 (the list's range event renamed), I5 (one key event type), I6 (the lists' names after D81; rowHeight), I7 (value and selection conventions, one controlled hook), I8 (open state),
+  - I9 (destructive), I10 (item shapes), I12 (diagnostics apart), I13 (names by meaning, start and end), I14 (the Rust interface's names), I15 (one inspect document), I16 (a framework variable for the painter), I17 (script hooks on the backend trait).
+  - Held: I3 (whether text input keeps a DOM-like onChange is tied to the spec's line on DOM-like events: the coordinator's proposal is to keep onChangeText and onHoverChange only, to confirm with the owner),
+  - I11 (sizes in a toolbar: only if no picture changes, else it is shown to the owner in a compare entry first).
+- 2026-12-18T03:06Z Stage 4c pushed on kit/t123-4c:
+  - 589da91 (git mv of build, cli, dev-worker, fonts, launch from packages/react/node to packages/cli/node),
+  - 50c595a (packages/cli/package.json: @rouge-kit/cli, bin kit-react, exports ./launch ./build ./fonts, depends on react and style; react keeps node/addon.mjs, which its runtime seam imports, exported as ./addon, and declares no package of ours; style declares react (its type import), live-query declares react; canvas depends on cli; components and the three apps with kit-react scripts declare cli as a dev dependency; lock edited to match; every path in scripts, Python, docs and the Tasks Mac scripts updated),
+  - merged with origin/main (0bb64f9).
   - No moved file is edited on any in-flight branch. Conflict ahead: kit/t125 edits packages/components/test/behaviour.sh next to the lines changed here and adds a build line with the old path.
   - Waiting on the run with ci wait.
 - 2026-12-18T03:06Z Bottleneck note (13-minute arm64 build, run 50210445770): not a cold renderer compile (the artifact was found and downloaded in 54 s; Build took 1m55s);
@@ -104,19 +117,23 @@ A change to what a developer writes (names of components, properties, the Rust i
   - Slow jobs again: conformance (arm64) waited 23m25s and behaviour-3 (arm64) about 30 min in 'Start the Fedora 44 container'; the tests themselves took their usual time.
   - Ready for the coordinator's Mac run and landing; nothing marked done.
 - 2026-12-18T03:57Z Stage 4c (the launcher's package, @rouge-kit/cli; run 50214541910, 16 of 16, pictures byte-identical per the agent) is stacked on kit/land38 with T126 and T125.
-  - Mac check by the coordinator from the landing worktree, with a module and packages of its own: build-mac installed the packages (the new package linked), the off-screen snapshot of every component and prototype entry rendered 103 entries with 0 failed, and the launcher built the Tasks app from its new path.
+  - Mac check by the coordinator from the landing worktree, with a module and packages of its own:
+  - build-mac installed the packages (the new package linked), the off-screen snapshot of every component and prototype entry rendered 103 entries with 0 failed, and the launcher built the Tasks app from its new path.
   - The Tasks app's own Mac launcher is checked after landing, when it is reopened from main.
 - 2026-12-18T05:04Z Stage 4c (the launcher as the package @rouge-kit/cli) landed on main in the same stack (fc16d9ab, 2dba3758); the Mac's canvas and the Tasks app start through it from main.
   - Stage 4d still waits for T135's step 2.
 - 2026-12-18T05:05Z Started, while 4d waits: I14's first part on kit/t123-i14 (from origin/main): tiwi! accepts icon as tiwi.icon does (kit-macros' lib.rs, a test in tests/tiwi.rs, a README line).
   - Touches only crates/kit-macros, which no branch in flight edits. The wire renames of I14 (no_scroll_bar, autofocus, key) touch the core and the backend and wait for T135.
   - Waiting on the run.
-- 2026-12-18T05:26Z I14 part 1 (kit/t123-i14, 5cb95ab9: tiwi! accepts icon as an element, as the TypeScript side does; a test and a README line): run 50229512952, every arm64 and macOS job green (x86_64 still running when read). cargo-test log: tiwi.rs 6 tests ok, the new an_icon_is_declared_as_in_typescript among them.
+- 2026-12-18T05:26Z I14 part 1 (kit/t123-i14, 5cb95ab9: tiwi! accepts icon as an element, as the TypeScript side does; a test and a README line):
+  - run 50229512952, every arm64 and macOS job green (x86_64 still running when read). cargo-test log:
+  - tiwi.rs 6 tests ok, the new an_icon_is_declared_as_in_typescript among them.
   - Touches kit-macros only, so no picture or behaviour can move. Ready for the coordinator.
 - 2026-12-18T05:33Z Interface stage I14, part 1 (the Rust macro declares icon components, as the TypeScript side does) landed on main; run 50229512952 on its branch read by the coordinator, all jobs passed;
   - three files in kit-macros.
 - 2026-12-18T08:34Z For the list (coordinator, 2026-12-18), not for now: adding a behaviour part edits two shared lines (behaviour.sh's parts=(...) and tests/ci/behaviour-shards), so every second landing conflicts.
-  - Proposed shape: one small file per part in kit/tests/behaviour/parts/<name>.sh (or a header in the check itself), declaring its order key, its shard, its build step if any, its timeout and the command, e.g. '# shard: 2', '# order: 60', 'timeout 300 python3 apps/canvas/test/pan.py'. behaviour.sh lists the folder (sorted by order key) instead of a parts array, builds the test apps a part names, and runs the ones --only asks for;
+  - Proposed shape: one small file per part in kit/tests/behaviour/parts/<name>.sh (or a header in the check itself), declaring its order key, its shard, its build step if any, its timeout and the command, e.g. '# shard:
+  - 2', '# order: 60', 'timeout 300 python3 apps/canvas/test/pan.py'. behaviour.sh lists the folder (sorted by order key) instead of a parts array, builds the test apps a part names, and runs the ones --only asks for;
   - shards.py reads the shard from each part's header (a part with none goes to the default shard, or fails the check, as today) and the shards file goes.
   - Adding a part is then one new file plus its check, with no shared line; 'blur' keeps its last place by its order key.
   - Cost: one stage moving 13 parts, proven by --list printing the same order and each shard running the same parts as before.
@@ -140,7 +157,9 @@ A change to what a developer writes (names of components, properties, the Rust i
 - 2026-12-18T16:56Z Coordinator: the agent had stalled for about three hours after stage 4d (no log line, no file changed in its folder, a message to it not picked up), found when the task's log was read at 16:41Z.
   - Stopped and restarted at 16:58Z with: list the remaining stages and what each collides with, then start the first free one.
   - Cause not known beyond a wait that did not return; from now on the coordinator reads each running agent's task log at every watch re-arm (every 30 minutes) and asks after 45 minutes of silence.
-- 2026-12-18T16:56Z Stages that remain after 4d (plan in kit/docs/layout-review.md on kit/t123), in the order I would do them, against what is in flight (T161 stage 11/12: packages/react's lists and webView, then the button and everything pressable in packages/components/src and callers; T199: apps/prototypes/desktop/systemOverlay*.tsx, and per the earlier note tests/lib/first_frame.py and docs/backend.md): (6a) conformance fixtures packages/canvas/test/{control,broken}.canvas.txt to tests/conformance/fixtures/, one SESS_STATE default in tests/lib (kitapp.py, input.sh, session.sh): collides with nothing;
+- 2026-12-18T16:56Z Stages that remain after 4d (plan in kit/docs/layout-review.md on kit/t123), in the order I would do them,
+  - against what is in flight (T161 stage 11/12: packages/react's lists and webView, then the button and everything pressable in packages/components/src and callers; T199: apps/prototypes/desktop/systemOverlay*.tsx, and per the earlier note tests/lib/first_frame.py and docs/backend.md):
+  - (6a) conformance fixtures packages/canvas/test/{control,broken}.canvas.txt to tests/conformance/fixtures/, one SESS_STATE default in tests/lib (kitapp.py, input.sh, session.sh): collides with nothing;
   - (6b) a shared report.py for check/KNOWN/FIXED, used by packages/components/test/behaviour.py and both settled.py, and picture.mjs for the picture scripts: touches packages/components/test, wait for T161;
   - (7a) split crates/style-resolve/src/lib.rs, crates/core/src/style.rs, packages/style/src/resolve.mjs and tiwi-transform.mjs, packages/canvas/node/control/server.mjs, each a pure move: collides with nothing;
   - (7b) menus.tsx: done by T161;
@@ -164,9 +183,12 @@ A change to what a developer writes (names of components, properties, the Rust i
 - 2026-12-18T17:21Z Stage 6a landed on main as 2a1136f1 (run 50344377107 read: 7 arm64 jobs green; merged tree type-checked; the control export gives stopHeadless; no reference to the fixtures' old place is left).
   - The canvas stayed healthy.
 - 2026-12-18T17:21Z Stage 7a, Rust part, started on kit/t123-7a-rust from origin/main fd192019: crates/style-resolve/src/lib.rs (1189 lines) and crates/core/src/style.rs (901 lines), pure moves of whole items into modules.
-- 2026-12-18T17:23Z 7a Rust, split done locally (not committed): style-resolve lib.rs 1189 -> lib.rs 399 (constants, Issue, Resolver, resolve, resolve_in_context, pick) + variants.rs 70 (VARIANTS, rank, pseudo, state_props, variant_error, split_variants) + ease.rs 54 (bounce_for_overshoot, bezier_for_ease, timed_ease, spring_for_ease) + utility.rs 687 (shadow_list and the Resolver methods from spacing to shadow_theme, utility included);
+- 2026-12-18T17:23Z 7a Rust, split done locally (not committed):
+  - style-resolve lib.rs 1189 -> lib.rs 399 (constants, Issue, Resolver, resolve, resolve_in_context, pick) + variants.rs 70 (VARIANTS, rank, pseudo, state_props, variant_error, split_variants) + ease.rs 54 (bounce_for_overshoot, bezier_for_ease, timed_ease, spring_for_ease) + utility.rs 687 (shadow_list and the Resolver methods from spacing to shadow_theme, utility included);
   - public names re-exported at the crate root, unchanged.
-  - Made pub(crate): VARIANTS, rank, pseudo, state_props, variant_error, Resolver::utility (resolve() calls them). core style.rs 901 -> style.rs 369 (Style, BREAKPOINTS, States, Env) + style/values.rs 440 (Color .. Ring) + style/text.rs 103 (Inherited, TextStyle, the text constants, single_line_input_padding), re-exported with pub use, so kit_core::style::X paths do not change;
+  - Made pub(crate): VARIANTS, rank, pseudo, state_props, variant_error,
+  - Resolver::utility (resolve() calls them). core style.rs 901 -> style.rs 369 (Style, BREAKPOINTS, States, Env) + style/values.rs 440 (Color .. Ring) + style/text.rs 103 (Inherited, TextStyle, the text constants, single_line_input_padding),
+  - re-exported with pub use, so kit_core::style::X paths do not change;
   - no visibility widened. A line-multiset comparison old vs new shows only the module lines, headers and the pub(crate) words.
   - Nothing names the renderer. Remote: tests, check of backend-rune and node-host, style conformance (20261218-172303-3a54).
 - 2026-12-18T17:29Z 7a Rust: first remote compile failed on a textual macro scope (merge_fields, defined in style.rs and used in text.rs) and warned on an unused import in variants.rs;
@@ -230,7 +252,8 @@ A change to what a developer writes (names of components, properties, the Rust i
   - canvas-control.mjs directly 70 ok, 0 failed, the same 70 check names as main. Pushed kit/t123-7c (ca8cdb8d); waiting for its workflow run.
 - 2026-12-18T18:07Z Stage 7c: workflow run 50356539418 on ca8cdb8d started.
 - 2026-12-18T18:12Z Coordinator's decision on the candidates (for the stage after 7c, one branch, kit/t123-3b). Delete: 1 to 4 (lists_smoke.py, lists_shots.py, mem_baseline.py, block_control.py: aids nothing refers to);
-  - 7 to 9 (the scrollref fixture and the two AppKit gesture scripts, whose driver is already gone so none can run), with the KIT_SCROLLREF rows in docs/environment.md and the structure test's exception entry, keeping the numbers in docs/scrolling.md with one line saying the scripts are in the history before this commit.
+  - 7 to 9 (the scrollref fixture and the two AppKit gesture scripts, whose driver is already gone so none can run), with the KIT_SCROLLREF rows in docs/environment.md
+  - and the structure test's exception entry, keeping the numbers in docs/scrolling.md with one line saying the scripts are in the history before this commit.
   - Remove 13 (the 'fixed' look-ahead mode in virtualList.tsx, its environment row and the two benches' mode), as no default changes.
   - Keep: 5 (typing_frames.py, cited as a source of numbers), 6 (switch_load, calibrates a live rule), 10 (symbols.swift, beside the other AppKit references), 11 (window_drag.py, live).
   - Not in this stage: 12 (retiring the single-thread variant needs a refinement of D76 and a change on the fork: its own task); 16 (the icon fitting study waits for the owner's answer on T041);

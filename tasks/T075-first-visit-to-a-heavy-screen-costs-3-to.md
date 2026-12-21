@@ -37,7 +37,8 @@ D70 holds: one pass, no deferred content.
   - RUNE_FRAME_LOG writes nothing on the Linux session (the live frame log needs stamps the software path does not set), so the renderer's side is to be profiled with perf on a module built with symbols.
 - 2026-12-17T08:09Z Profile done (rouge-de-ts, arm64, Linux software painter, load under 1.5, 5-6 first visits per entry; dev canvas with a V8 profile of the app's thread, production bundle with a V8 profile and with perf on a module built with symbols).
   - Dev vs production press-to-frame medians: bounce lists 41.5/40.0 ms, 10,000 rows 45.8/33.5, template 34.8/40.9, scroll bar insets 41.9/20.8, scroll bar 34.2/21.3, compare 28.4/21.1.
-  - Shares: many small components = React's development build and our dev JSX runtime (most of the render in dev, gone in production), compiling the row templates in template.ts (about 30% of the bounce lists' render in both builds), and in the 10,000-row screens the fixture query of all 10,000 rows from SQLite (about half the app thread's time, 11-12 ms).
+  - Shares: many small components = React's development build and our dev JSX runtime (most of the render in dev, gone in production),
+  - compiling the row templates in template.ts (about 30% of the bounce lists' render in both builds), and in the 10,000-row screens the fixture query of all 10,000 rows from SQLite (about half the app thread's time, 11-12 ms).
   - Large payload = decoding 438 KB of JSON into generic values on the app thread (apply 5-6 ms) plus the same SQLite query.
   - About 600 elements = 17-21 ms on the drawing thread, of which layout 0.1-0.4 ms, text 0.6-1.8, paint under 1;
   - the rest is the allocator (about a third), reading and freeing the generic JSON property maps (about a fifth) and building the renderer's elements (about a fifth).
@@ -48,7 +49,9 @@ D70 holds: one pass, no deferred content.
 - 2026-12-17T08:19Z Call stacks of the drawing thread (perf with dwarf, production bundle, 4 first visits each of Bar, BarInsets, Compare, BounceLists; window from the press reaching JavaScript to the frame).
   - Correction to the first profile: its windows began before the press and took in the test harness's own inspect 'tree' request (the whole tree serialized to JSON on the drawing thread), which is where the serde_json and BTreeMap share came from;
   - it is not in the press-to-frame time.
-  - Per first visit the drawing thread spends 9-14 ms: accessibility 38-48% (all of it the renderer's AT-SPI adapter update, accesskit_unix update_if_active from rune::a11y::Adapter::sync_core; the test session turns accessibility on), the renderer building its tree 38-49%, ours (kit_core tree apply, Props::decode, Style clone and decode, view::build_inner) 10-15%, 1.1-1.8 ms.
+  - Per first visit the drawing thread spends 9-14 ms:
+  - accessibility 38-48% (all of it the renderer's AT-SPI adapter update, accesskit_unix update_if_active from rune::a11y::Adapter::sync_core; the test session turns accessibility on),
+  - the renderer building its tree 38-49%, ours (kit_core tree apply, Props::decode, Style clone and decode, view::build_inner) 10-15%, 1.1-1.8 ms.
   - Ours is under a third, so (a) is stopped and the coordinator told.
   - Turning the bus's IsEnabled off after the session starts did not deactivate the adapter. perf_event_paranoid was lowered to 1 in rouge-de-ts for these runs and set back to 2.
 - 2026-12-17T08:19Z Correction for the record: the first profile's drawing-thread table (allocator about a third, generic JSON property maps about a fifth, a Value serialized back to text) is not true of a first visit: its windows started before the press and took in the test harness's own inspect 'tree' request.
@@ -56,7 +59,8 @@ D70 holds: one pass, no deferred content.
 - 2026-12-17T08:27Z Commits on kit/t075 (not pushed yet): 76046dd Props::decode reads the map in place instead of copying it;
   - 2c4481d health answers 'assistive' (an assistive client reads the window's accessibility tree), from the renderer's own active state read in the backend's view;
   - the canvas-control checks pass on the build machine with health.assistive true in the test session.
-  - Row templates (b): the walker reuses a part it has already made (the children a styled component passes through are the same elements for every value of its variant, so they were made again for every value at every level: 20 times for the list row's cursor), and compares variants field by field instead of through JSON.stringify;
+  - Row templates (b): the walker reuses a part it has already made (the children a styled component passes through are the same elements for every value of its variant, so they were made again for every value at every level: 20 times for the list row's cursor),
+  - and compares variants field by field instead of through JSON.stringify;
   - a new test holds the templates to what main's walker makes for rows shaped as the component library's, and fails on main's walker (it calls the line 20 times, not 10).
   - Measuring it now, production bundles before and after.
 - 2026-12-17T08:32Z (b) measured, production bundles on the build machine, 5 first visits each side alternating, load 2-5 (other machines' work; OrbStack machines share one kernel, so the load average counts every agent's machine): bounce lists render 26.1 -> 12.3 ms, press to frame 45.0 -> 31.9 ms;
@@ -72,7 +76,8 @@ D70 holds: one pass, no deferred content.
   - The three commits are now on today's origin/main as kit/t075b (55679f2, 1de97b6, e3bcf38), pushed; reading that run.
   - The local A/B is unreliable while the Mac is on battery (it sleeps between short wakes); it moves to a hosted runner.
 - 2026-12-17T12:07Z Run 50029001108 on kit/t075b green, all ten jobs, no UNJUDGED.
-  - Accessibility A/B on hosted runners (run 50037807567, throwaway branch kit/t075-ab, never merged; production bundle, 5 interleaved rounds, runners idle): with accessibility enabled, first visits to the bar screens cost 10-15 ms more press to frame (arm64 Bar 33.0 on vs 19.9 off; x86_64 42.6 vs 27.1), the list screens 4-6 ms more;
+  - Accessibility A/B on hosted runners (run 50037807567, throwaway branch kit/t075-ab, never merged; production bundle, 5 interleaved rounds, runners idle):
+  - with accessibility enabled, first visits to the bar screens cost 10-15 ms more press to frame (arm64 Bar 33.0 on vs 19.9 off; x86_64 42.6 vs 27.1), the list screens 4-6 ms more;
   - the bus present but not enabled is the same as no bus; the inspect tree has the same node count in all three.
   - With it off, every entry except the two 10,000-row screens is within about 1.3 frames on both architectures.
   - Load measure: /proc/loadavg in the shared OrbStack kernel read 4.19 while /proc/stat showed 0.03-0.08 busy CPUs (checked against a one-core burner: 0.94), so busy CPUs from /proc/stat are used from now on;
@@ -96,9 +101,13 @@ D70 holds: one pass, no deferred content.
   - To split React's development build from the rest, throwaway branch kit/t075-dev (never merged) adds dev mode on React's production build (React and the reconciler loaded with NODE_ENV=production in the dev worker, our packages left in development), with and without source positions;
   - running on hosted runners.
 - 2026-12-17T21:38Z (d) renderer accessibility, from the call stacks of 8 first visits with accessibility on (perf with dwarf, build machine, production canvas; Bar, BarInsets, Compare, BounceLists x2): 96.5 ms in the renderer's accessibility sync, 12 ms a visit.
-  - Of it 67 ms (70%) is AccessKit's consumer walking up to the root for each node's inherited hidden flag (NodeRef::is_hidden via filters::common_filter, called again for each ancestor and by filtered_parent: O(depth squared) a node, several calls a node), 13 ms other filter work, 9.5 ms the renderer building the update, 2.5 ms process_changes, 2 ms the AT-SPI adapter's add_node, 1.5 ms the diff, 0.5 ms drops.
+  - Of it 67 ms (70%) is AccessKit's consumer walking up to the root for each node's inherited hidden flag (NodeRef::is_hidden via filters::common_filter, called again for each ancestor and by filtered_parent: O(depth squared) a node, several calls a node),
+  - 13 ms other filter work, 9.5 ms the renderer building the update, 2.5 ms process_changes, 2 ms the AT-SPI adapter's add_node, 1.5 ms the diff, 0.5 ms drops.
   - The D-Bus messages are sent from the adapter's own thread and do not show. accesskit_consumer 0.39.3 (the pinned one) has the same common_filter_base and is_hidden as 0.39.2.
-- 2026-12-17T21:55Z Step 1 done: kit/t075-session c7439539a5, run 50162369134 green, all ten jobs, no FAIL, KNOWN or UNJUDGED (accessibility off by default everywhere: components behaviour 438 PASS, Tasks 90, worker 11, snapshots 73+12+8 entries 0 failed, restart 8, switches 8, conformance 188 PASS on both architectures). health.assistive is false with the session off (canvas-control) and true in the assistive group (canvas.health-assistive.assistive). canvas.switch with it off: median 0.755 frames arm64, 0.825 x86_64.
+- 2026-12-17T21:55Z Step 1 done: kit/t075-session c7439539a5, run 50162369134 green, all ten jobs, no FAIL,
+  - KNOWN or UNJUDGED (accessibility off by default everywhere: components behaviour 438 PASS, Tasks 90, worker 11, snapshots 73+12+8 entries 0 failed, restart 8, switches 8, conformance 188 PASS on both architectures). health.assistive is false with the session off (canvas-control)
+  - and true in the assistive group (canvas.health-assistive.assistive). canvas.switch with it off:
+  - median 0.755 frames arm64, 0.825 x86_64.
   - First visits, off then .assistive, ms: arm64 BounceLists 26.4/30.6, Bar 26.9/32.7, BarInsets 31.1/42.9, Compare 25.0/32.7, BigList 52.3/58.3, BigListTemplate 47.7/52.5;
   - x86_64 BounceLists 27.7/34.5, Bar 43.4/37.4, BarInsets 33.8/47.9, Compare 28.5/37.9, BigList 61.8/68.8, BigListTemplate 57.0/72.4 (one run each, dev mode).
 - 2026-12-17T21:56Z coordinator: step 1 landed on main (test sessions run with no assistive client; one conformance group turns it on and still runs the a11y checks).

@@ -92,7 +92,9 @@ Still open after that, for a note if you have a view: recent or pinned apps abov
   - and whether an app is selected on open. Eleven more entries show the cases.
   - If you take it, it answers the app grid's question (T204) and the quick launcher's (T143) together.
   - Still open after that, for a note if you have a view: recent or pinned apps above the grid when nothing is typed; which key opens it.
-  - (1: Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick); 2: Take it, with the first app selected on open: Return opens it at once; 3: Keep the two apart: an app grid and a separate quick launcher, chosen from the earlier candidates)
+  - (1: Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick);
+  - 2: Take it, with the first app selected on open: Return opens it at once;
+  - 3: Keep the two apart: an app grid and a separate quick launcher, chosen from the earlier candidates)
 - 2026-12-19T00:13Z answered: option 1 (Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick));
   - Given in conversation with the coordinator, 2026-12-18: "Combined launcher looks good as a starting point."
   - Recorded as D99; whether an app is selected on open was not said, so the prototype's default (nothing selected) stays as a default, not a decision.

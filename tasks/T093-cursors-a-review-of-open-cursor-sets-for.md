@@ -55,7 +55,10 @@ Which set do we take as the desktop's cursors?
 - 2026-12-17T22:54Z CI run 50173576416 on kit/t093 (d917f55) passed on arm64 and x86_64. Work finished; waiting on the coordinator to publish the page and put the choice to the owner.
 - 2026-12-17T22:55Z asked: The cursor review is ready as a private page (the link is in the coordinator's message): six open sets beside the macOS set, at 1x and 2x on light and dark, with pads where the pointer becomes each set's cursor.
   - Which set do we take as the desktop's cursors?
-  - (1: Adwaita 51.0 (recommended): closest to the classic Mac without copying it; drawn at 24, 36 and 48 px; LGPL-3.0 or CC-BY-SA-3.0; lacks two kinds we would add; frozen upstream, so we keep our own copy; 2: Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0; 3: Breeze, Bibata or Hackneyed: say which (GPL-2.0, GPL-3.0, MIT); 4: None of these: comments first, or draw our own later)
+  - (1: Adwaita 51.0 (recommended): closest to the classic Mac without copying it; drawn at 24, 36 and 48 px; LGPL-3.0 or CC-BY-SA-3.0; lacks two kinds we would add; frozen upstream, so we keep our own copy;
+  - 2: Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0;
+  - 3: Breeze, Bibata or Hackneyed: say which (GPL-2.0, GPL-3.0, MIT);
+  - 4: None of these: comments first, or draw our own later)
 - 2026-12-17T22:56Z The note, the fetch script and the page template are on main (kit/design/cursors.md, kit/design/cursors/; run 50173576416 green on its branch).
   - Reviewed by the coordinator: no cursor files or images in the commit, the macOS script uses AppKit's public calls only.
   - The page, built with the macOS row, was read file by file and given to the owner as a private page; the choice of set is in the owner's inbox.
@@ -77,7 +80,8 @@ Which set do we take as the desktop's cursors?
   - Coordinator may republish now; going on to T101.
 - 2026-12-17T23:41Z Owner, 2026-12-17: "Can you also add the Windows cursors to the page as reference?"
   - "(Windows 11)". Handed to the agent: Windows 11's default scheme as a reference row beside macOS's, Microsoft's artwork kept out of every tracked file like Apple's, built from files supplied locally.
-- 2026-12-17T23:44Z Windows reference row added (owner's ask): Windows Default (aero) files from a public copy of Windows 10's C:\Windows\Cursors (archive.org, checksums and cross-checks in build/cursors/windows/SOURCE.txt, untracked), read by our own .cur/.ani parser (kit/design/cursors/wincur.mjs), opt-in with --windows DIR.
+- 2026-12-17T23:44Z Windows reference row added (owner's ask):
+  - Windows Default (aero) files from a public copy of Windows 10's C:\Windows\Cursors (archive.org, checksums and cross-checks in build/cursors/windows/SOURCE.txt, untracked), read by our own .cur/.ani parser (kit/design/cursors/wincur.mjs), opt-in with --windows DIR.
   - 23/36 kinds; rows show the 32/48/64 px images. Grouped with macOS as 'Reference: not ours to ship'.
   - Page rebuilt in build/t093-page (87 sprites, 4.3 MB; headless check: no console errors, all files 200). Pushed 2ba2171 to kit/t101.
 - 2026-12-17T23:48Z Coordinator:

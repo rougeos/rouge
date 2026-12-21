@@ -65,8 +65,10 @@ Tell me what to change in a note, or pick.
   - a front layer (a second element of the same scene, params layer=1 and the same group number, above the clock) draws only the grains nearer than the clock, additively, transparent elsewhere.
   - So grains pass behind and in front of the time; the time stays real text (accessibility, any locale and time format, 12-hour, other numerals), crisp, and without a GPU it is simply the clock.
   - For the scene to react, it takes the clock's shape: a new optional prop, shape, naming an element by its id;
-  - the compositor repaints that element alone into a mask texture of ours with the renderer's existing call for painting one keyed subtree (paint_subtree_at_scale, then draw_scaled_range_with into our own view; no renderer change), only when its text or place changes (once a minute), and blurs it in two passes into a soft field.
-  - From it: the flow parts around the digits (the field's gradient bends the grains), grains near the digits pick up light, the digits cast shadows down the rays (a short march toward the light in the composite), and the front layer is held to a contrast floor over the digits (its grains at most 25% there).
+  - the compositor repaints that element alone into a mask texture of ours with the renderer's existing call for painting one keyed subtree (paint_subtree_at_scale, then draw_scaled_range_with into our own view; no renderer change),
+  - only when its text or place changes (once a minute), and blurs it in two passes into a soft field.
+  - From it: the flow parts around the digits (the field's gradient bends the grains), grains near the digits pick up light,
+  - the digits cast shadows down the rays (a short march toward the light in the composite), and the front layer is held to a contrast floor over the digits (its grains at most 25% there).
   - Interface: additive only. Two numbers in params (layer, group) and one optional string prop (shape); the dust and the liquid overlay need nothing.
   - Cost: one subtree repaint and two small blur passes a minute; per frame, a few texture samples.
   - Recommended over a baked digit atlas (numbers only, but no locale, no 12-hour, the clock drawn twice) and over the scene drawing the text from a texture in place of the element (the time leaves the interface; legibility and the no-GPU form become the scene's problem).
@@ -86,7 +88,9 @@ Tell me what to change in a note, or pick.
   - the desktop prototype mounts behind at its start scale and springs to 1. Live entry knobs: sign-in length, travel, desktop start (smaller/larger/none), hold at, reduce motion.
   - Remote run 20261219-015442-143c: build ok, all picture checks pass. Workflow run 50427251041 (first version): build, macOS, conformance, both behaviour shards green; unit-pictures still running.
   - Noted the coordinator's rule on scenes without a GPU (plain form, window painter unchanged): the gold's plain form is its fallback color, the front layer transparent, the sign-in a cross-fade.
-- 2026-12-19T02:18Z Clock and sign-in checked on the macOS test VM's GPU (Metal, offscreen snapshot at scale 2): the gold around the clock (flakes clustered and lit around the digits, none over them, the time and date legible), the four moments, the rays/shine/density grid, and signing in held at 0/25/50/75% (the lock screen fading with the scene honoring the fade, the flakes streaking past, the desktop scaling in from 94%).
+- 2026-12-19T02:18Z Clock and sign-in checked on the macOS test VM's GPU (Metal, offscreen snapshot at scale 2):
+  - the gold around the clock (flakes clustered and lit around the digits, none over them, the time and date legible), the four moments, the rays/shine/density grid,
+  - and signing in held at 0/25/50/75% (the lock screen fading with the scene honoring the fade, the flakes streaking past, the desktop scaling in from 94%).
   - Frame cost on the VM's GPU, 1920x1080, medium, moving, 3 s recorded: gold 180 frames, interval median 16.5 ms, p95 19.8 ms, one frame of 32.7 ms; encode median 0.40 ms (p95 0.46), update 0.16 ms.
   - The dust in the same session: interval median 16.7 ms, p95 19.6, max 20.2; encode 0.27 ms, update 0.09 ms. The VM reports no GPU use, so the GPU's own time is not measured.
   - Remote 20261219-020843-67f3: build ok, all picture checks pass. Merged origin/main (clean) and pushed ad66a953 for a workflow run.

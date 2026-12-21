@@ -52,14 +52,20 @@ Nothing specific to the renderer in the interface.
   - One licence note for the owner, not blocking: a crate the renderer already links is BSD-3-Clause, outside the MIT-or-Apache set though not copyleft.
 - 2026-12-19T09:23Z checked: A short proposal of the interface read by the coordinator before it is built (props, fitting, loading and failure, formats, memory rule).
 - 2026-12-19T09:24Z Proposal accepted with rulings.
-  - Alignment needs no fork patch after all: the renderer's El::surface_anchor(h, v) sets the anchor its shared fitting helper already uses for contain and cover, in both painters (read in the clone, crates/rune/src/el/visuals/image.rs and rune-image place.rs fit_in_exact). fit none: a child at the picture's own size in points, placed by align, clipped.
+  - Alignment needs no fork patch after all:
+  - the renderer's El::surface_anchor(h, v) sets the anchor its shared fitting helper already uses for contain and cover, in both painters (read in the clone, crates/rune/src/el/visuals/image.rs and rune-image place.rs fit_in_exact). fit none:
+  - a child at the picture's own size in points, placed by align, clipped.
   - So no patch is pushed; the pin stays at ec0203aa. Building: core and wire first.
-- 2026-12-19T09:29Z Pushed cb4d143f [skip ci]: the core (kit_core::image: source, fit, align, states, the held-size rule, the bytes store, warnings), the kind image and its events load and loadfailed, the native module's putBytes and dropBytes, the backend (image.rs: one picture cache per drawing thread, decoded at the laid-out box with no mips and no copy kept, a resize decoded again after 200 ms still, fit none as a child at its own size), the inspect state and fit, and the React Image (label or isDecorative, a union).
+- 2026-12-19T09:29Z Pushed cb4d143f [skip ci]: the core (kit_core::image: source, fit, align, states, the held-size rule, the bytes store, warnings), the kind image and its events load and loadfailed, the native module's putBytes and dropBytes,
+  - the backend (image.rs: one picture cache per drawing thread, decoded at the laid-out box with no mips and no copy kept, a resize decoded again after 200 ms still, fit none as a child at its own size), the inspect state and fit, and the React Image (label or isDecorative, a union).
   - Compiling and testing on the remote machine, run 20261219-092856-3868, read by 09:50 UTC.
-- 2026-12-19T09:33Z Pushed 1a962dad [skip ci]: canvas entries in a new group Images (fits, alignments, formats, failures, an 8K picture, corners and a shadow, icons at 16 points from 16 and 32 px files and SVG), the test pictures under kit/tests/data/pictures made by kit/tests/tools/make-pictures.py (run once in the OrbStack machine rouge-de-ts through the shared lock; it uses Pillow, MIT-CMU licensed, already on that machine: a tool for making the files, not a dependency of the product or CI; the 8K PNG is 105 KB), and the behaviour part images in the second shard.
+- 2026-12-19T09:33Z Pushed 1a962dad [skip ci]: canvas entries in a new group Images (fits, alignments, formats, failures, an 8K picture, corners and a shadow, icons at 16 points from 16 and 32 px files and SVG),
+  - the test pictures under kit/tests/data/pictures made by kit/tests/tools/make-pictures.py (run once in the OrbStack machine rouge-de-ts through the shared lock; it uses Pillow, MIT-CMU licensed, already on that machine: a tool for making the files, not a dependency of the product or CI; the 8K PNG is 105 KB),
+  - and the behaviour part images in the second shard.
   - Remote run 20261219-093310-8abf (type-check, native module, the images part), read by 09:55 UTC.
 - 2026-12-19T09:35Z Pushed 9fd7f70b: kit/docs/images.md (the proposal now a pointer), the protocol's image kind, prop, bytes and events, the docs index.
-  - Earlier remote run 20261219-093310-8abf on 1a962dad: type-check and native module clean, the images part 7 of 7 (cover crops, contain letterboxes, cover aligned left, a missing file fails with its reason, bytes draw as the file, cover and the same source share one picture, inspect gives state and fit).
+  - Earlier remote run 20261219-093310-8abf on 1a962dad:
+  - type-check and native module clean, the images part 7 of 7 (cover crops, contain letterboxes, cover aligned left, a missing file fails with its reason, bytes draw as the file, cover and the same source share one picture, inspect gives state and fit).
   - A Markdown push starts no run, so a run was asked for with ci macos (Rust changed); reading it every 3 minutes until 10:35 UTC.
 - 2026-12-19T09:38Z Canvas snapshots of the Images group (remote, scale 2) read: fits, alignments, formats, corners and shadow, icons right.
   - Found and fixed in 03e1fdc5: (1) bytes made anew at each render handed over a new id each time, and the backend reported the dropped id as a failure;
@@ -71,12 +77,15 @@ Nothing specific to the renderer in the interface.
   - Pushed unmarked; workflow run 50471821279 (it replaced 50471480143), read every 3 minutes until 10:25 UTC.
 - 2026-12-19T10:00Z Workflow run 50471821279 on 07e0dba4 passed: build, unit and pictures, conformance, both behaviour shards (images in the second), the shard check, and macOS compile (arm64; x86_64 not run on this branch).
   - The element is on kit/t252 with its canvas entries; reporting to the coordinator before the background part. Snapshots read: build/t252/canvas2 (outside the repo's tracked files).
-- 2026-12-19T10:02Z The element landed on main as f57621ff after the coordinator read it: six canvas pictures (fits, alignments, the four formats, the three failures, icons at two sizes, corners and shadow), the React component, the backend's loading code, the change to inspect's idle (accepted), the run 50471821279 (green; the core's six image tests seen in the unit job's log), and on the tree merged with main the type-check (0) and the structure and style tests (10 of 10).
+- 2026-12-19T10:02Z The element landed on main as f57621ff after the coordinator read it:
+  - six canvas pictures (fits, alignments, the four formats, the three failures, icons at two sizes, corners and shadow), the React component, the backend's loading code, the change to inspect's idle (accepted),
+  - the run 50471821279 (green; the core's six image tests seen in the unit job's log), and on the tree merged with main the type-check (0) and the structure and style tests (10 of 10).
   - No fork patch was needed for alignment.
   - Two follow-ups for the same branch before the background part: onError gives a stable kind beside the decoder's text; one pending wake a picture during a resize, not a thread a layout.
 - 2026-12-19T10:02Z checked: Built in the core, the backend, React and the component rules; canvas entries (fit modes, formats, a failed source, a large picture); unit tests, and behaviour checks in the workflow.
 - 2026-12-19T10:07Z Follow-ups started on kit/t252 after merging origin/main (only conflict: docs/images.md, main's landed version taken). Pushed 51ca5b48 [skip ci]: onError({kind, detail});
-  - the renderer's error is a bare string and gives only is_not_found() as a fact, so the other kinds are found from the source on a thread of their own (our open and stat; the renderer's public probe_raster_with_format under the decode's limits and under none; a signature table of the formats we decode), never from the text;
+  - the renderer's error is a bare string and gives only is_not_found() as a fact,
+  - so the other kinds are found from the source on a thread of their own (our open and stat; the renderer's public probe_raster_with_format under the decode's limits and under none; a signature table of the formats we decode), never from the text;
   - the decision is a pure function in kit-core with tests. One pending settle timer for all pictures, re-armed by settle while a box moves.
   - Remote run 20261219-100702-1206 (types, core tests, native module, images part with the kinds and a 30-size resize), read by 10:35 UTC.
 - 2026-12-19T10:09Z Remote run 20261219-100702-1206 on 51ca5b48: kit-core image tests 8 of 8 (two new: kinds from what was found, signatures), type-check and native module clean, the images part 10 of 10: missing notFound, corrupt corrupt, bytes unsupported, a folder unreadable, a 9000x9000 header tooLarge;
@@ -91,7 +100,8 @@ Nothing specific to the renderer in the interface.
 - 2026-12-19T11:10Z Main's kit run is red on a timing check since the element landed, and the cause is not yet known.
   - Run 50475401310 (4e4231d0) failed canvas.switch on x86_64 (the Panning entry's first visit, 6.56 frames) and one first-frame sample on arm64;
   - on a rerun x86_64 passed (4.02) and arm64 failed canvas.switch (6.15). The run on the element alone (f57621ff) had passed (4.88, 4.61).
-  - Control by the coordinator: the conformance job of a green run from before the element (a95dccb6), rerun at 11:00 UTC on unchanged code, gave a median of 1.455 frames against 1.145 that morning and a worst of 4.72 against 3.87: the runners are about a quarter slower than this morning, which explains part and not 6 to 7 frames.
+  - Control by the coordinator: the conformance job of a green run from before the element (a95dccb6), rerun at 11:00 UTC on unchanged code, gave a median of 1.455 frames against 1.145 that morning and a worst of 4.72 against 3.87:
+  - the runners are about a quarter slower than this morning, which explains part and not 6 to 7 frames.
   - The agent measures with and without the Images entries (ten runs each) before any fix; raising the limit is not the fix.
 - 2026-12-19T11:15Z Missed: from 10:12 I was in one call building the VM payload (git archive, npm ci and the background's bundle in rouge-de-ts through the shared lock, 15-minute timeout) that had not returned when it was stopped at about 11:16;
   - before it the remote shell part on 4d420274 passed (shell.background-wallpaper exact colors) and the follow-up run 50474538234 was being polled in the background. No more calls over 10 minutes.
@@ -109,14 +119,17 @@ Nothing specific to the renderer in the interface.
   - In the visiting order Panning is switch 38 of 46 and the Images entries 39-45, after it, so its first visit comes before any picture is asked for; its predecessor is Glide with and without the group.
   - Panning first visit: with 2.86 mean (max 3.28), without 2.68 (max 2.82); second visit (after the Images entries' decodes): with 2.69, without 2.75.
   - No late switch in 20 runs; run medians 1.10 with, 1.23 without; others_cores 0.01-0.02.
-  - On the CI runners Panning was already 5.14/5.18 frames on 3ea9dbe1 before the element, its React render 27-31 ms at 08:41 and 40-48 ms at 09:17 on the same code: runner speed on an entry within a frame of its 6-frame limit. first-frame.entries was not in these runs (canvas.switch only), so nothing to say on the 10,000-row sample.
+  - On the CI runners Panning was already 5.14/5.18 frames on 3ea9dbe1 before the element, its React render 27-31 ms at 08:41 and 40-48 ms at 09:17 on the same code:
+  - runner speed on an entry within a frame of its 6-frame limit. first-frame.entries was not in these runs (canvas.switch only), so nothing to say on the 10,000-row sample.
   - A real but separate defect found on the way: a decode whose element has gone was not cancelled (entries dropped only on a wake); prune() after each view build, verifying now.
 - 2026-12-19T11:32Z 11:34: prune checked on the remote (run 20261219-113144-b7fb: images part 10 of 10).
   - Asked the workflow for a run of the head 5076badc (main merged, onError kinds, one settle timer, the wallpaper, prune), read every 3 minutes in short calls until 12:05 UTC.
 - 2026-12-19T11:45Z For the weekly performance review: Panning's first visit (entries/scrolling.canvas.tsx#Panning) costs about 39 ms of React render and 3,306 operations in one batch (1,667 elements built);
   - that is why it sits within a frame of canvas.switch's 6-frame limit on CI runners. A candidate for a cut; not worked on now.
 - 2026-12-19T11:50Z 11:51: the 5076badc workflow run (50482193739) still running.
-  - Guard written and pushed [skip ci] at 47ae7889: tests/lib/speed.mjs (a JS loop and one React render of a fixed 1,500-element tree, medians of seven), tests/conformance/speed.py (ratio to speed-reference.json per architecture; canvas.switch UNJUDGED over 1.3; ratio printed in canvas.switch, its assistive REPORT, the first-visit REPORTs and REPORT runner.speed), docs/ci.md 'Unjudged by speed'.
+  - Guard written and pushed [skip ci] at 47ae7889:
+  - tests/lib/speed.mjs (a JS loop and one React render of a fixed 1,500-element tree, medians of seven),
+  - tests/conformance/speed.py (ratio to speed-reference.json per architecture; canvas.switch UNJUDGED over 1.3; ratio printed in canvas.switch, its assistive REPORT, the first-visit REPORTs and REPORT runner.speed), docs/ci.md 'Unjudged by speed'.
   - Margin from the day's jobs replayed with Panning's render as the gauge: judged and passing at 1.00, 1.24, 1.26; passing and failing alike at 1.41-2.11 (the two reds 1.45 and 2.11).
   - Reference figures still empty (no runner measured yet); remote run 20261219-115047-ac2c proves both paths, read by 12:05.
 - 2026-12-19T11:54Z 11:55 where things stand: run 50482193739 on 5076badc failed one thing, a section-order rule in apps/shell-background/src/main.tsx (Constants after Style), fixed in 9f2d9e81;
@@ -136,7 +149,9 @@ Nothing specific to the renderer in the interface.
   - Asked for a run of 43785b06 on both architectures and macOS (ci all), read every 3 minutes until 13:05 UTC.
 - 2026-12-19T13:04Z 13:05: run 50488306470 on 43785b06 green on arm64, x86_64 and macOS.
   - Branch ready for landing: follow-ups (onError kinds, one settle timer), prune of decodes whose element has gone, the wallpaper commits, the speed guard with reference figures, and the images check's events file.
-- 2026-12-19T13:05Z On main as 3424b0ef (branch kit/t252 at 43785b06, run 50488306470 green on arm64, x86_64 and macOS): onError's kinds, decodes of removed elements dropped, one pending wake during a resize, the background's wallpaper from a file, and the speed guard on canvas.switch (ratio over 1.3 against a stored reference prints UNJUDGED; in that run arm64 at 1.08 was judged and passed at 4.9 frames, x86_64 at 1.62 was unjudged).
+- 2026-12-19T13:05Z On main as 3424b0ef (branch kit/t252 at 43785b06, run 50488306470 green on arm64, x86_64 and macOS):
+  - onError's kinds, decodes of removed elements dropped, one pending wake during a resize, the background's wallpaper from a file,
+  - and the speed guard on canvas.switch (ratio over 1.3 against a stored reference prints UNJUDGED; in that run arm64 at 1.08 was judged and passed at 4.9 frames, x86_64 at 1.62 was unjudged).
   - Read by the coordinator: the guard's code and its reference file.
   - Open: the references come from one run per architecture and x86_64 read 1.62 twice, so either its runners are steadily slow today or its figure is too low: for the weekly performance review.
   - Not yet: the wallpaper on our image in a VM; first-frame.entries shares the weakness and is not under the rule.

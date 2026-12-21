@@ -12,7 +12,9 @@ updated: 2026-12-18T06:43Z
 
 Found while writing the code examples (T148): the style compiler refuses the class border-e (and its start counterpart was not tried), so a divider at the end edge has to be written border-r, against our own rule that classes name start and end, never left and right.
 
-Every logical border class a developer would expect (border-s, border-e, with widths and colors, and the rounded-s/-e family if it has the same gap) is accepted by both compilers (TypeScript and Rust), mirrors in a right-to-left layout, and the components and prototypes that wrote border-l or border-r for a start or end edge are moved to the logical class.
+Every logical border class a developer would expect (border-s, border-e, with widths and colors, and the rounded-s/-e family if it has the same gap) is accepted by both compilers (TypeScript and Rust),
+
+mirrors in a right-to-left layout, and the components and prototypes that wrote border-l or border-r for a start or end edge are moved to the logical class.
 
 ## Done when
 

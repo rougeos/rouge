@@ -32,7 +32,8 @@ The canvas has about 140 entries from 30 files, grown one task at a time:
 ## Log
 
 - 2026-12-18T05:23Z started
-- 2026-12-18T05:32Z Step 1 done, nothing changed: all 145 entries on main (efa9872b) read and rendered (workflow pictures; remote snapshots of apps/canvas and apps/prototypes, 0 failed) and classified: keep 71, open 13, hold 39 (in T127/T128/T133b/T135/T139/T141/T142 files), merge 3, update 5, remove 14. The list, the proposed five groups (Foundations, Components, Patterns, Prototypes, Lab) and their rule, and the stages are with the coordinator;
+- 2026-12-18T05:32Z Step 1 done, nothing changed: all 145 entries on main (efa9872b) read and rendered (workflow pictures; remote snapshots of apps/canvas and apps/prototypes, 0 failed) and classified:
+  - keep 71, open 13, hold 39 (in T127/T128/T133b/T135/T139/T141/T142 files), merge 3, update 5, remove 14. The list, the proposed five groups (Foundations, Components, Patterns, Prototypes, Lab) and their rule, and the stages are with the coordinator;
   - no deletion until its reply.
   - Findings: the canvas has no hidden setting (fixtures cannot be hidden); the two Performance entries are dead (their test/perf.mjs is gone); five compares were never put to the owner.
 - 2026-12-18T05:33Z started
@@ -73,7 +74,9 @@ The canvas has about 140 entries from 30 files, grown one task at a time:
 - 2026-12-18T06:47Z Runs read, all passed (arm64 and macOS): stage 2 kit/t145-2 50239520071 (0ff2afd0), stage 3 kit/t145-3 50239967383 (ac7e12f0), stage 4 kit/t145-4 50239970843 (dd8a2ddd), scale stage kit/t145-5 50239975191 (c745fb8b).
   - Ready to land in that order. Stage 5 (regrouping) being prepared on kit/t145-6 from t145-5 with main merged (T135 step 2, T142, T147, T148, T150 now on main); not pushed until checked on the remote.
 - 2026-12-18T07:01Z Stage 5 (regrouping) on kit/t145-6 (a4a866fd; on t145-5 with main merged, so T135 step 2, T142, T147, T148 and T150 are in).
-  - 148 entries in six top-level groups, in this order whatever the folders' order (TOP_GROUPS in apps/canvas/src/entries.ts): Foundations (Type, Color, Layout, Corners, Shadows, Focus, Icons, Motion), Components (one per component; 'Search field' split from Toolbar), Code examples (T148, as it is), Patterns (Toolbar, Windows), Prototypes (Desktop, Files, Messages, Tasks), Lab (Fixtures, Canvas fakes, Template lists, Scrolling, Blur test, Materials).
+  - 148 entries in six top-level groups, in this order whatever the folders' order (TOP_GROUPS in apps/canvas/src/entries.ts):
+  - Foundations (Type, Color, Layout, Corners, Shadows, Focus, Icons, Motion), Components (one per component; 'Search field' split from Toolbar), Code examples (T148, as it is),
+  - Patterns (Toolbar, Windows), Prototypes (Desktop, Files, Messages, Tasks), Lab (Fixtures, Canvas fakes, Template lists, Scrolling, Blur test, Materials).
   - Renamed: 'Marks on the accent (compare)', 'Text input: invalid and focused (compare)', 'Demo button' and 'Demo field' (fixtures), 'Text colors' (the tokens' text ladder).
   - The rule is under 'Where an entry goes' in apps/canvas/README.md.
   - Checks and docs that name entries or slugs follow (checks.mjs, corners-vs-reference, icons-vs-resvg, shadows-vs-browser, blur-scroll, blur_frames, canvas-control, docs).

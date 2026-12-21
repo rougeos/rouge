@@ -32,7 +32,8 @@ Every change under os/ and to the base workflows is agreed with the base system'
 - 2026-12-19T03:22Z started
 - 2026-12-19T03:22Z assigned: image agent
 - 2026-12-19T03:22Z The base system's coordinator agreed, in two stages.
-  - Stage one now, on base/compositor-element: the element rouge/compositor.bst (our repository as a git source pinned at a commit of main, crates vendored by the base system's plugin, same dependencies as the example compositor's element), in own-elements and in the TEST and dev stack, started by nothing;
+  - Stage one now, on base/compositor-element:
+  - the element rouge/compositor.bst (our repository as a git source pinned at a commit of main, crates vendored by the base system's plugin, same dependencies as the example compositor's element), in own-elements and in the TEST and dev stack, started by nothing;
   - a lint check that no product image holds the binary; build time, peak memory and a check that the element's key does not move with unrelated changes.
   - Stage two after their T237 is on main: 'rouge-session start USER --compositor anvil|rouge' (default the example compositor for now), the unit's variant without the wrapper, and one new session test with ours.
   - The default flips to ours after the outside review (T239) and a run on real hardware, which the base system's coordinator does on the lab machine. The image agent does stage one.
@@ -43,7 +44,8 @@ Every change under os/ and to the base workflows is agreed with the base system'
   - Local measured build in the BuildStream sandbox (build machine, 10 processors, max-jobs 8, rustc 1.100.0): cargo 45 s, peak rustc RSS 1.66 GB (the rouge_compositor crate itself).
   - Key check: bst show of rouge/compositor.bst and oci/test/stack.bst gave the same keys (3af7d3fb..., b55f7a42...) before and after editing an unrelated file under os/docs and one under kit/;
   - the element's key depends only on its two pinned refs, its dependencies and its commands. Pushed base/compositor-element at 90684742; base run 50437985911.
-- 2026-12-19T03:46Z A wait that is not this task's: the base system's coordinator reports that until about 05:30 UTC every arm64 image job of the base workflow takes 85 to 115 minutes instead of 7 (main's arm64 cache entry for the unserved freedesktop-sdk elements was pruned by mistake; fixed on main, the entry is being rebuilt).
+- 2026-12-19T03:46Z A wait that is not this task's:
+  - the base system's coordinator reports that until about 05:30 UTC every arm64 image job of the base workflow takes 85 to 115 minutes instead of 7 (main's arm64 cache entry for the unserved freedesktop-sdk elements was pruned by mistake; fixed on main, the entry is being rebuilt).
   - The run on base/compositor-element is left to finish, not cancelled; x86_64 jobs are read meanwhile; the branch merges main before its next push.
 - 2026-12-19T03:46Z Waiting on the shared cache, not on this work: run 50437985911's arm64 image job rebuilds freedesktop-sdk's unserved elements because main's arm64 cache entry was pruned (fixed on main in d8c149f1);
   - the arm64 job takes 85 to 115 min until it is rebuilt. Not cancelled; the wait's end moved to two hours from the run's start; reading the x86_64 jobs meanwhile.
@@ -59,29 +61,36 @@ Every change under os/ and to the base workflows is agreed with the base system'
   - Peak memory was not sampled on the runner;
   - in the same BuildStream sandbox on our build machine (max-jobs 8, rustc 1.100.0) the build took 45 s and the largest rustc (the rouge_compositor crate) peaked at 1.66 GB, so a runner's 16 GB is far off.
   - Lint: rouge-test holds /usr/libexec/rouge-compositor (6.4 MB, stripped) and its licences; rouge_compositor_absent_rouge=yes and rouge_compositor_absent_rouge-nvidia=yes.
-  - Key check: bst show gave rouge/compositor.bst 3af7d3fb... and oci/test/stack.bst b55f7a42... both before and after an edit under os/docs and one under kit/ (inputs are only the two pinned refs, the dependencies and the commands). x86_64 image job 22.5 min: build step 12.5 min (16 elements built, the three images about 2.5 min each since images are never cached, the compositor 2.5 min, filesystems about 0.6 min each), cache restores 2.3 min, an earlier build step 2.3 min, the export 3 min.
+  - Key check: bst show gave rouge/compositor.bst 3af7d3fb... and oci/test/stack.bst b55f7a42... both before and after an edit under os/docs and one under kit/ (inputs are only the two pinned refs, the dependencies and the commands). x86_64 image job 22.5 min:
+  - build step 12.5 min (16 elements built, the three images about 2.5 min each since images are never cached, the compositor 2.5 min, filesystems about 0.6 min each), cache restores 2.3 min, an earlier build step 2.3 min, the export 3 min.
   - Stage two on paper (not pushed): build/t240/stage2.patch in the main checkout's build folder. It moves the pin to main c76ee52f (after 9772de71; the vendored crates' digest is unchanged, f917fd48...);
-  - rouge-session start USER --compositor anvil|rouge (default anvil): rouge writes a runtime drop-in /run/systemd/user/rouge-compositor.service.d/50-rouge-session.conf (NotifyAccess=main, EnvironmentFile= emptied, ExecStart=/usr/libexec/rouge-compositor [--scale S]), reloads the user's manager if it runs, refuses --software;
+  - rouge-session start USER --compositor anvil|rouge (default anvil):
+  - rouge writes a runtime drop-in /run/systemd/user/rouge-compositor.service.d/50-rouge-session.conf (NotifyAccess=main, EnvironmentFile= emptied, ExecStart=/usr/libexec/rouge-compositor [--scale S]), reloads the user's manager if it runs, refuses --software;
   - anvil removes the drop-in; status prints the unit's program. test/session.bst depends on rouge/compositor.bst.
   - Test G6 beside G3 (same function, comp=rouge; group graphics): the same checks with the compositor found by path (its name is longer than pgrep -x reads), G5's crash checks in G6's record, G4 not repeated, plus 'stop leaves the compositor inactive with result success'.
   - Notes for the test writer: with the pin moved, --layer-shell no longer exists and --shell <command> is new; popup grabs need the input and a sent event's serial;
   - the unit runs no shell processes unless --shell is given. Waiting on the arm64 image (cache rebuild) for the VM proof.
 - 2026-12-19T05:54Z Run 50437985911 green, arm64 included (05:53 UTC).
-  - Where the arm64 image job's 2 h 19 min went: the Build step took 123 min 48 s and built 185 elements, almost all freedesktop-sdk's (Pull Queue 1 of 676 pulled from their cache, 185 built: mesa 15.4 min, glycin 9.8, cargo-c 6.9, systemd-base 5.6, gstreamer-plugins-rs 5.3, spirv-tools 4.8, git-minimal 4.1 and so on, element times summing to about 122 min, run 2 to 4 at a time), i.e. the pruned freedesktop-sdk arm64 entry;
+  - Where the arm64 image job's 2 h 19 min went:
+  - the Build step took 123 min 48 s and built 185 elements,
+  - almost all freedesktop-sdk's (Pull Queue 1 of 676 pulled from their cache, 185 built: mesa 15.4 min, glycin 9.8, cargo-c 6.9, systemd-base 5.6, gstreamer-plugins-rs 5.3, spirv-tools 4.8, git-minimal 4.1 and so on, element times summing to about 122 min, run 2 to 4 at a time),
+  - i.e. the pruned freedesktop-sdk arm64 entry;
   - the rest of the job was about 14 min (cache restores 2.3, coverage 1, saves and export about 7).
   - Ours: rouge/compositor.bst fetched in 33 s and built in 2 min 18 s (cargo 2 min 10 s) on arm64, key 3af7d3fb..., the same key bst show gave locally before the push.
 - 2026-12-19T06:02Z VM proof of the element's own binary (pre-review: pin a8b0d254, before the review's fixes in d29227e7): my VM remade from run 50437985911's aarch64 TEST image (7 min, SSH in 19 s);
   - /usr/libexec/rouge-compositor from the image (6.2 MB, sha256 fdc23c68...) with its two licences.
   - Through the README's drop-in (NotifyAccess=main, EnvironmentFile emptied, ExecStart=/usr/libexec/rouge-compositor --control) and rouge-session start dev: ready on wayland-1 in 287 ms, pixman (software EGL device found), 1280x800 at 75 Hz;
   - the canvas from the kept payload, started as dev's transient unit with nothing set, had its first frame in 0.54 s;
-  - the control socket listed one window, Canvas, 1280x800 at 0,0, focused, and its picture is build/t240/control-picture.png (the canvas's type specimen with its own title bar). rouge-session stop dev: session unit inactive, compositor unit 'inactive success', no wayland socket, lock or control socket left, the canvas exited (display connection broken, as with anvil).
+  - the control socket listed one window, Canvas, 1280x800 at 0,0, focused, and its picture is build/t240/control-picture.png (the canvas's type specimen with its own title bar). rouge-session stop dev:
+  - session unit inactive, compositor unit 'inactive success', no wayland socket, lock or control socket left, the canvas exited (display connection broken, as with anvil).
   - Warnings in the compositor's log: 'Unable to become drm master, assuming unprivileged mode', 'using legacy fbadd', the control socket's own warning, and at stop 'Failed to restore previous state: Invalid argument' from Smithay's DRM device.
   - Drop-in removed, VM stopped. Stage one is done on my side; stage two waits for the base system's coordinator's word.
 - 2026-12-19T06:02Z Stage one read by the coordinator: the element on the branch (pin, sources, depends, what it installs), the run (green on every job), and the picture taken through the control socket in the VM (the canvas full-screen at 1280x800 under the image's own binary).
   - The stage-two patch read too; one fault noted (the drop-in under /run/systemd/user/ is read by every user's manager, so the choice of compositor is not per user).
   - Sent to the base system's coordinator with two questions: who merges, and whether stages one and two merge together so that main never carries the pre-review pin;
   - and whether its session fixes are on main.
-- 2026-12-19T06:03Z The base system's coordinator's answers: it takes stage one's merge, once the element's pin is moved on the branch to the reviewed compositor (main's 9772de71 or later) and one run is green, so that main never carries the pre-review binary and the lab image carries the reviewed one for a first real-GPU run by hand.
+- 2026-12-19T06:03Z The base system's coordinator's answers:
+  - it takes stage one's merge, once the element's pin is moved on the branch to the reviewed compositor (main's 9772de71 or later) and one run is green, so that main never carries the pre-review binary and the lab image carries the reviewed one for a first real-GPU run by hand.
   - Its session fixes (T237) are not on main yet (later today); stage two stays unpushed until then and is laid over the new files.
   - Its ruling on the fault the coordinator found: the choice of compositor is per user (the tool records it under /run/rouge-session/, the session's leader writes the drop-in in the user's own runtime unit folder and removes it when the session ends).
   - The agent is told all three.
@@ -89,12 +98,15 @@ Every change under os/ and to the base workflows is agreed with the base system'
   - the vendored crates' digest is unchanged (f917fd48...); header now says layer-shell goes to the shell's own processes started with --shell <command> and that --layer-shell is gone.
   - Pushed 90f06a4a; base run 50452208853. Waiting with an end at about 35 min, then one status call.
 - 2026-12-19T06:05Z Stage two patch reworked on paper for the ruling (build/t240/stage2.patch, not pushed; to be laid over T237's files when it lands): rouge-session start USER --compositor anvil|rouge records the choice in root's /run/rouge-session/USER (0644; no file = anvil; --software refused with rouge);
-  - the session's leader, as the user, reads it, writes the drop-in into $XDG_RUNTIME_DIR/systemd/user/rouge-compositor.service.d/50-rouge-session.conf (NotifyAccess=main, EnvironmentFile emptied, ExecStart=/usr/libexec/rouge-compositor [--scale S]), reloads the user's manager, starts the unit, and removes the drop-in (with a reload) when the session ends.
+  - the session's leader, as the user, reads it, writes the drop-in into $XDG_RUNTIME_DIR/systemd/user/rouge-compositor.service.d/50-rouge-session.conf (NotifyAccess=main, EnvironmentFile emptied, ExecStart=/usr/libexec/rouge-compositor [--scale S]),
+  - reloads the user's manager, starts the unit, and removes the drop-in (with a reload) when the session ends.
   - Nothing under /run/systemd/user.
   - G6 gains: while A's session runs ours, a second user B's unit runs anvil's wrapper and has no drop-in, there is none under /run/systemd/user, and A's choice file is root:644;
   - A's next start without --compositor runs anvil with no drop-in and no choice file left. status printing the program and the 'inactive success' check after stop kept.
 - 2026-12-19T06:39Z Run 50452208853: both image jobs green;
-  - at the 35-min bound (06:38) the test jobs were still running. arm64 image job 22.4 min, cache hit: freedesktop-sdk's entries restored (fdsdk-aarch64 and fdsdk-all-aarch64 from this branch's run 50437985911, saved after the rebuild), and its Build step took 13 min building only ours (accounts, initramfs, the compositor 2 min 16 s with cargo 2 min 9 s, the filesystems, and the images about 3.5 min each).
+  - at the 35-min bound (06:38) the test jobs were still running. arm64 image job 22.4 min, cache hit:
+  - freedesktop-sdk's entries restored (fdsdk-aarch64 and fdsdk-all-aarch64 from this branch's run 50437985911, saved after the rebuild),
+  - and its Build step took 13 min building only ours (accounts, initramfs, the compositor 2 min 16 s with cargo 2 min 9 s, the filesystems, and the images about 3.5 min each).
   - Proving the new binary in the VM now.
 - 2026-12-19T06:46Z VM proof of the reviewed binary (pin 6212ed31) from run 50452208853's arm64 TEST image (sha256 be4d0029...; --help lists --shell CMD and no --layer-shell): drop-in by hand with ExecStart=/usr/libexec/rouge-compositor --control --shell "sh -c 'echo t240-shell-check: no shell here >&2;
   - exit 69'"; rouge-session start dev: ready on wayland-1 in 275 ms, pixman.
@@ -114,14 +126,16 @@ Every change under os/ and to the base workflows is agreed with the base system'
   - Stage two waits for the word that T237 has landed, on a new branch from main; build/t240/stage2.patch kept as it is, to be laid over T237's unit, leader and wrapper.
   - Added to stage two, as a step of the element: ship the licence texts of every vendored crate, generated at build time from the vendored tree (no hand-kept list).
   - Method planned: in install-commands, for each directory in .cargo-home/vendor, copy its LICENSE*, LICENCE*, COPYING*, NOTICE* and UNLICENSE files to %{datadir}/licenses/rouge-compositor/crates/<name>-<version>/, and write an index of name, version and the Cargo.toml license field;
-  - the build fails if the number of vendored crates differs from the lock file's packages less our own (144 in desktop/compositor/Cargo.lock at main, rouge-compositor included, so 143 vendored), or if a crate has no licence file and no license field. cargo vendor copies every lock entry (dev-dependencies and other platforms' crates included), so this ships a superset of what the binary links;
+  - the build fails if the number of vendored crates differs from the lock file's packages less our own (144 in desktop/compositor/Cargo.lock at main, rouge-compositor included, so 143 vendored),
+  - or if a crate has no licence file and no license field. cargo vendor copies every lock entry (dev-dependencies and other platforms' crates included), so this ships a superset of what the binary links;
   - the log will say so with the count. VM stopped. Waiting for the coordinator's word.
 - 2026-12-19T07:52Z First run on a real card, by the base system's coordinator on the lab desktop from main's image (run 50457118931, a5799213, the element at the reviewed pin), through a drop-in by hand: ready in 250 ms, OpenGL ES on the Nvidia card chosen by itself at 2560x1440;
   - three test clients at 60.6 to 61.1 fps, two of them giving dmabuf buffers from the Nvidia driver (never run before); 70 MB; stop clean (unit inactive, result success, no socket or lock left).
   - One ERROR line at stop from the DRM device ('Failed to restore previous state', EINVAL). The coordinator read the screen's picture (the client's rectangle and our pointer over it).
   - Asked next, in order: whether the next session draws after our stop, the control socket's picture and frames on the card, two clients at once, and a kill under the unit after the session fixes land.
   - Not tried: input, resize, a second screen, sleep.
-- 2026-12-19T07:54Z Lab tries 1 to 3 by the base system's coordinator (07:53 UTC), read by the coordinator with both read-back pictures: after a stop under our compositor the next session draws (ours again: ready in 251 ms, 61.3 fps; then the test compositor: 61.1 fps) and the text console is back, so the DRM device's ERROR line at stop is noise on that machine;
+- 2026-12-19T07:54Z Lab tries 1 to 3 by the base system's coordinator (07:53 UTC), read by the coordinator with both read-back pictures:
+  - after a stop under our compositor the next session draws (ours again: ready in 251 ms, 61.3 fps; then the test compositor: 61.1 fps) and the text console is back, so the DRM device's ERROR line at stop is noise on that machine;
   - no frame drawn while idle (1 frame at 2.5 s and still 1 at 6.5 s);
   - with a client drawing, frame interval median 16.677 ms (min 15.75, max 17.62) against a refresh of 16.680, time to draw median 535 microseconds;
   - the control socket's picture works on the card (GLES read-back, 2560x1440); two dmabuf clients at once (EGL and Vulkan) stacked and focused as listed, interval median 16.675 ms.
@@ -153,11 +167,13 @@ Every change under os/ and to the base workflows is agreed with the base system'
   - a client's 280x176 window drawn at 75 fps (picture kept under build/t240); stop: inactive success, no socket, drop-in or choice left.
   - Image holds /usr/share/licenses/rouge-compositor/crates: 143 crate folders plus INDEX, 1.7 MB. VM stopped. Not merged; the base.yml line stays for the coordinator.
 - 2026-12-19T09:16Z Stage two: run 50464748508 completed with success on every job;
-  - the coordinator read the session's diff (the per-user choice, the drop-in replacing only the TEST lines) and the VM picture (a client drawn under our compositor started by 'rouge-session start dev --compositor rouge' with nothing by hand), and handed it to the base system's coordinator to read and merge.
+  - the coordinator read the session's diff (the per-user choice, the drop-in replacing only the TEST lines)
+  - and the VM picture (a client drawn under our compositor started by 'rouge-session start dev --compositor rouge' with nothing by hand), and handed it to the base system's coordinator to read and merge.
   - The pin stays at 6212ed31 for this merge; it moves to the cascade fix (4afd210e or later) in a small branch after main's Node cache entry is saved.
 - 2026-12-19T09:17Z Plan for base/compositor-pin (on paper until the stage-two merge lands; then a new branch from that main, one commit, one run): (1) pin rouge/compositor.bst to main's 4afd210e (cascade fix, T241);
   - desktop/compositor/Cargo.lock and Cargo.toml are unchanged from 6212ed31 to 4afd210e, so the cargo-vendor digest should stay f917fd48..., to be confirmed with a local source track and fetch before the push;
-  - (2) G6: a missing rouge-session or /usr/libexec/rouge-compositor becomes a failed check, not 'recorded': G6 runs only in integrity.yml's graphics group, on the TEST disk (rouge-test, --disk out/test.raw), and no other workflow or tool runs it (mac-vm test-graphics runs G1 and G2 only), so no 'recorded' case is kept;
+  - (2) G6: a missing rouge-session or /usr/libexec/rouge-compositor becomes a failed check, not 'recorded':
+  - G6 runs only in integrity.yml's graphics group, on the TEST disk (rouge-test, --disk out/test.raw), and no other workflow or tool runs it (mac-vm test-graphics runs G1 and G2 only), so no 'recorded' case is kept;
   - (3) nothing else.
 - 2026-12-19T10:25Z base/compositor-pin from main 4e4231d0: desktop run 50475401203 on 4e4231d0 green (10:24 UTC) before pinning.
   - One commit 3864cd27: rouge/compositor.bst pinned to 4e4231d0 (lock file unchanged since 6212ed31, vendored digest f917fd48 accepted by a local fetch; local build 50 s, licence step 143 vendored / 143 lock packages / 143 folders);
@@ -166,7 +182,9 @@ Every change under os/ and to the base workflows is agreed with the base system'
 - 2026-12-19T11:11Z Base run 50475984648 (3864cd27, pin 4e4231d0) green in 45 min, every job: arm64 image 23.7 min, x86_64 image 25.4 min; compositor fetch 16/18 s, build 2 min 16 s arm64 / 2 min 20 s x86_64;
   - lock unchanged, 143 crates with licence folders (local build); G6 PASS in 64 s, all 14 checks.
   - Ready for the base system's coordinator to merge; the base.yml line comes out at the merge.
-- 2026-12-19T11:12Z The pin branch read by the coordinator: base/compositor-pin, one commit 3864cd27 (the element at main's 4e4231d0; G6's guard a failure instead of 'recorded'), base run 50475984648 green on every job in 45 minutes (image 23.7 min arm64, 25.4 min x86_64; the compositor built in 2 min 16 s and 2 min 20 s; 143 crates with their licences; G6's 14 checks in 64 s).
+- 2026-12-19T11:12Z The pin branch read by the coordinator:
+  - base/compositor-pin, one commit 3864cd27 (the element at main's 4e4231d0; G6's guard a failure instead of 'recorded'),
+  - base run 50475984648 green on every job in 45 minutes (image 23.7 min arm64, 25.4 min x86_64; the compositor built in 2 min 16 s and 2 min 20 s; 143 crates with their licences; G6's 14 checks in 64 s).
   - One fault found in the reading, small: the new guard joins its two commands with ';', so its status is the second command's alone and a TEST image without rouge-session but with the compositor would pass the guard (the next step, which calls rouge-session, would still fail).
   - To be made '&&' in the next branch that touches that file, not worth a run of its own. Passed to the base system's coordinator to merge.
 - 2026-12-19T11:14Z The pin branch is on main as ae7adcd7 (merged by the base system's coordinator, with the guard's two commands joined by && as the coordinator's reading asked).

@@ -73,7 +73,10 @@ Lean: 1
   - Recommended with any option, unless you say otherwise in a note: (a) Scrolling works in the window under the pointer without bringing it forward, as today. (b) A window's close and minimize buttons act on the first click without bringing the window forward;
   - zoom brings it forward. (c) Command held while dragging a window moves it without raising it. (d) A drag of a file or of text out of a background window leaves that window where it is;
   - otherwise a background window comes forward when the button is released. Not verified: how today's macOS apps behave in detail (the reports found are old, and nothing was tried on a Mac).
-  - (1: C (recommended): in our apps, the window's buttons and toolbar act; a click in the content only brings the window forward. Other toolkits' apps: every click acts; 2: A: every click acts, in every app (as today, Windows and GNOME); 3: B: the first click only brings the window forward, in every app (classic Mac OS); 4: D: in our apps, everything acts except selecting, placing the caret, links and destructive buttons. Other toolkits' apps: every click acts)
+  - (1: C (recommended): in our apps, the window's buttons and toolbar act; a click in the content only brings the window forward. Other toolkits' apps: every click acts;
+  - 2: A: every click acts, in every app (as today, Windows and GNOME);
+  - 3: B: the first click only brings the window forward, in every app (classic Mac OS);
+  - 4: D: in our apps, everything acts except selecting, placing the caret, links and destructive buttons. Other toolkits' apps: every click acts)
 - 2026-12-21T02:44Z checked: The choice put to the owner
 - 2026-12-21T02:44Z The proposal is on main (desktop/compositor/docs/proposals/first-click.md), read by the coordinator;
   - the choice is in the owner's inbox with the agent's recommendation (C) and four side answers proposed with any option.

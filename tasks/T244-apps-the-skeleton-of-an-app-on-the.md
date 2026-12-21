@@ -115,7 +115,8 @@ Lean: 1
   - 4. PERMISSION REASONS. Should the first-launch permission dialog show a short reason written by the app next to each permission ('Camera: to scan a document')?
   - Recommended: yes, shown as the app's own words, and the dialog still works without one.
   - (1: All four as recommended; 2: As recommended, except what I write in the note; 3: Let's talk first: questions in the note)
-- 2026-12-19T05:49Z The base system's coordinator agrees with the recommendation and will build the shared framework piece (its task T245), with three points written into what the owner is asked: only the direction of 'one shared copy' is asked, its form (a whole runtime of ours, or an extension over the stock platform), remote, signing and name come later from it with numbers;
+- 2026-12-19T05:49Z The base system's coordinator agrees with the recommendation and will build the shared framework piece (its task T245), with three points written into what the owner is asked:
+  - only the direction of 'one shared copy' is asked, its form (a whole runtime of ours, or an extension over the stock platform), remote, signing and name come later from it with numbers;
   - the shell's pieces in the image answers 'no' to the owner's earlier idea of the desktop as a Flatpak, and says so;
   - unsandboxed Files and Settings are acceptable if they hold no privilege, parse no foreign content in-process (a sandboxed helper does) and take the unit protections that cost nothing.
   - The runtime's Node and the image's are one element. The four questions are in the owner's inbox.

@@ -32,7 +32,8 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T06:50Z blocked: Waiting on the coordinator to approve the smallest mechanism for a separator to follow a neighbour's press, or to choose another
 - 2026-12-18T06:52Z unblocked
 - 2026-12-18T06:53Z Approved: adjacent-active: sibling variant. Branch kit/t157 from origin/main (a1630376); starting the implementation.
-- 2026-12-18T06:58Z Implemented adjacent-active: (core adjacent_press, TS and Rust resolvers + conformance lines, backend registration with immediate sibling groups in group_press.rs/view.rs), JoinedButtons separators (members are groups; transparent beside a pressed one; not drawn beside one on; continuous fill between two on), canvas states, behaviour checks joined.sep.* (light and dark, pointer, Space, open, two on, boxes unmoved).
+- 2026-12-18T06:58Z Implemented adjacent-active: (core adjacent_press, TS and Rust resolvers + conformance lines, backend registration with immediate sibling groups in group_press.rs/view.rs),
+  - JoinedButtons separators (members are groups; transparent beside a pressed one; not drawn beside one on; continuous fill between two on), canvas states, behaviour checks joined.sep.* (light and dark, pointer, Space, open, two on, boxes unmoved).
   - Rust change in core and backend: macOS type-check and Mac module rebuild needed at landing.
   - Remote runs started: unit 20261218-065838-f56a, build+desktop behaviour 20261218-065840-aee6 (commit 4cb537ac, pushed with [skip ci]).
 - 2026-12-18T07:03Z Remote unit run 20261218-070131-01dd passed (conformance 685/685 equal, cargo tests, npm tests, typecheck); backend unit test group_press::neighbours passed.
@@ -60,7 +61,8 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
   - desktop 20261218-074521-8f9e 0 failures with all joined.sep.* checks, backend group_press test and component-structure.test.mjs passing.
   - The merge commit went out marked [skip ci], so the workflow was started by hand on the same head: run 50251324706.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251324706 read (green on arm64, and macOS where it ran).
-  - Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together.
+  - Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main:
+  - T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together.
   - Run 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green;
   - unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again.

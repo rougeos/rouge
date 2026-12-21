@@ -36,7 +36,8 @@ Say how many seconds and how many downloads a run spends on fonts today.
 - 2026-12-18T20:13Z started
 - 2026-12-18T20:13Z The retry fix is on main as c08ee0e1, committed by the coordinator directly (one line; main's own run is its proof). The failed jobs of run 50373841161 were started again.
   - Read from one failed job's log (unit and pictures, arm64): 'curl: (7) Failed to connect to github.com port 443 after 26 ms', setup failed (exit 7) after 4 s, 0 checks run.
-- 2026-12-18T20:19Z The refusals went on: at 20:07Z stage 16's run (50377664762) lost its conformance and unit-and-pictures jobs the same way, and there cargo too could not reach the host (so a job other than the build asks cargo for something over the network: to be found and removed with the fonts), and reorganization stage 8's run 50378011823 failed at 20:04Z.
+- 2026-12-18T20:19Z The refusals went on: at 20:07Z stage 16's run (50377664762) lost its conformance and unit-and-pictures jobs the same way,
+  - and there cargo too could not reach the host (so a job other than the build asks cargo for something over the network: to be found and removed with the fonts), and reorganization stage 8's run 50378011823 failed at 20:04Z.
   - Their agents started the failed jobs again. So for about half an hour the runners could not reliably reach the release host; nothing of ours caused it, and three runs paid for it.
 - 2026-12-18T20:39Z assigned: reorganization agent
 - 2026-12-18T20:39Z started
@@ -49,7 +50,8 @@ Say how many seconds and how many downloads a run spends on fonts today.
   - To load the workspace, cargo first fetches the renderer's git repository (rougeos/rune: 16.4 s arm64, 17.2 s x86_64), then the crates.io index and 25 crates (under 1 s).
   - That is about 17 s a job of network work, and it is what failed at 20:07Z.
 - 2026-12-18T20:42Z kit/t202 c8e8e4aa pushed, with no workflow change.
-  - Fonts: setup-fedora.sh --install fetches them once into /opt/kit-fonts (fetch.sh takes an output folder now; its hashes are checked; the licence texts go with the fonts). fetch.sh is added to box.sh's tag inputs, so this run has no image and takes the fall-back path, and its box image jobs publish the new tag. suite.sh's setup copies /opt/kit-fonts into kit/fonts/files when it is there, else fetches as before.
+  - Fonts: setup-fedora.sh --install fetches them once into /opt/kit-fonts (fetch.sh takes an output folder now; its hashes are checked; the licence texts go with the fonts). fetch.sh is added to box.sh's tag inputs,
+  - so this run has no image and takes the fall-back path, and its box image jobs publish the new tag. suite.sh's setup copies /opt/kit-fonts into kit/fonts/files when it is there, else fetches as before.
   - Cargo: new tests/ci/cargo-offline.sh.
   - The build job packs the git databases, the registry index and the crates (from cargo tree of kit-core/kit-style-resolve/kit-macros, with dev and build deps) into target/cargo-offline.tar.zst;
   - the unit job unpacks it and runs cargo-test and style-conformance with CARGO_NET_OFFLINE=true when the file is there.
@@ -63,7 +65,10 @@ Say how many seconds and how many downloads a run spends on fonts today.
   - The whole file is about 113 MB zstd-compressed (git objects do not compress further).
   - PROPOSAL, for the coordinator before any workflow push: (a) the build job's pack stage gets the missing crates with 'cargo fetch --locked' (offline first; online only when the carried cargo home lacks them, about 1 s against crates.io; a cold build's renderer artifact then carries them).
   - If that fails, the stage does not fail the build;
-  - it writes no file, and the unit job falls back to the network as today. (b) kit.yml, build steps: a new upload step after 'Hand the built files', artifact kit-cargo-<arch> = kit/target/cargo-offline.tar.zst (retention 7 days, compression-level 0, if the file exists). (c) kit.yml, test steps: a download step after 'Get the built files', only when matrix.suite == 'unit-pictures', continue-on-error and timeout 5 minutes, into kit/target. (d) Optional: kit/fonts/fetch.sh added to the plan job's x86_64 list, since it is now an input of the image.
+  - it writes no file, and the unit job falls back to the network as today. (b) kit.yml, build steps:
+  - a new upload step after 'Hand the built files', artifact kit-cargo-<arch> = kit/target/cargo-offline.tar.zst (retention 7 days, compression-level 0, if the file exists). (c) kit.yml, test steps:
+  - a download step after 'Get the built files', only when matrix.suite == 'unit-pictures', continue-on-error and timeout 5 minutes, into kit/target. (d) Optional:
+  - kit/fonts/fetch.sh added to the plan job's x86_64 list, since it is now an input of the image.
   - A separate artifact rather than kit-bin, so that the 7 other test jobs do not download 113 MB they do not use.
   - Expected: the unit job's 17 s fetch from github.com becomes a few seconds' download from the artifact store.
   - Waiting for the coordinator's answer on (b) to (d); meanwhile finishing (a) and the fonts' proof.

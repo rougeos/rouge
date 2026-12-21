@@ -39,7 +39,9 @@ The coordinator's evidence is in the gitignored build/kit-mac/incidents/ (the lo
 - 2026-12-17T05:12Z rouge-de-web has no Rust toolchain; using rouge-de-ts instead, in a folder of my own (~/t062).
 - 2026-12-17T05:21Z Fix written (Stage.tsx closes a fixture database once and only when nothing shows it; dev mode logs uncaught errors instead of ending the worker; the worker's end is logged from its own thread; node-host's cleanup hook on the worker's environment tells the backend, which logs it and draws the window busy for good; a ping/pong draws the window busy when events wait for a stuck worker; only saves that can update the app are timed as hot updates).
   - New check apps/canvas/test/worker.sh. Before-run on the unfixed copy is queued behind the shared lock (all three slots held by other agents' suites since 21:20).
-- 2026-12-17T05:27Z Reproduced in the build machine (rouge-de-ts, headless): the canvas in dev mode, a hot update of apps/canvas/src/Stage.tsx while an entry with a fixture database is shown, then switches: the worker dies, the control record and socket vanish, the log holds nothing, presses change nothing, the window draws on.
+- 2026-12-17T05:27Z Reproduced in the build machine (rouge-de-ts, headless):
+  - the canvas in dev mode, a hot update of apps/canvas/src/Stage.tsx while an entry with a fixture database is shown, then switches:
+  - the worker dies, the control record and socket vanish, the log holds nothing, presses change nothing, the window draws on.
   - New check apps/canvas/test/worker.sh: 5 of 10 fail on the unfixed tree, 10 of 10 pass with the fix.
   - Running typecheck, npm test, the core protocol test, the components behaviour suite and the busy and canvas-control conformance groups.
 - 2026-12-17T05:44Z checked: The cause, stated with evidence; a check that reproduces it and fails before the fix.

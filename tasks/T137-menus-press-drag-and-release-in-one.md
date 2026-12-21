@@ -36,7 +36,9 @@ It needs a change in the core (a press that opens an overlay hands the held poin
   - Release rule written in menus.tsx and docs/overlays.md. Context menus not covered: they open on the secondary release (needs a track of the secondary button).
   - Pushed the first cut; remote run started.
 - 2026-12-18T06:16Z Remote run 20261218-061627 started to read the gesture checks' lines (the run before passed typecheck and main, menus and desktop with 0 failures).
-- 2026-12-18T06:19Z Remote run 20261218-061627 at 1a367b25: all gesture checks pass (menu bar: press-drag-release, across titles, triangle into a submenu, slow click stays, release on a disabled row stays, back on the title stays, release away closes; menu button: press-drag-release, triangle into a submenu, straight down hands over; select: press-drag-release, click stays; context menu: triangle and straight down, without a held press), with every existing menu check.
+- 2026-12-18T06:19Z Remote run 20261218-061627 at 1a367b25:
+  - all gesture checks pass (menu bar: press-drag-release, across titles, triangle into a submenu, slow click stays, release on a disabled row stays, back on the title stays, release away closes; menu button: press-drag-release, triangle into a submenu, straight down hands over; select: press-drag-release, click stays; context menu: triangle and straight down, without a held press),
+  - with every existing menu check.
   - Merged origin/main (clean); pushed for the final workflow run.
 - 2026-12-18T06:38Z Run 50239108478 at f7702bef (with origin/main merged): every job passed but behaviour-3 arm64, on materials.follow-first-frame (T135's new timing check: 30 moves, 3 frames drawn where it wants 4; the materials app has no menus; x86_64 passed it; main passed at 77fef2d4).
   - Re-running the failed jobs once.

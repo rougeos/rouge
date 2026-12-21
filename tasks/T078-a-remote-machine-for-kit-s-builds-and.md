@@ -50,7 +50,8 @@ Agents and the coordinator can run kit's builds and targeted checks there instea
   - Settled: 2 slots of 6.5 GB (sum 13 GB = what the host has free idle, 17 GB, less 4), 6 cargo jobs, one compile of the renderer's main crate at a time;
   - cold compile within 6.5 GB passes (110 s, no OOM kill). If the macOS test VM were stopped: 3 slots of 7 GB.
   - Hosted arm64 behaviour job on the same commit: 15m08s (run 50165850703, all green), against 13m49s remote (829 s in the container incl. a warm build).
-- 2026-12-17T22:27Z End to end from the worktree: 'remote suite kit/t078 unit' passed (run 20261217-222547-ace5: build 1 s warm, setup 3, typecheck 0, cargo-test 8, npm-test 2 (29 pass), Cargo.lock unchanged; 14 s in the container, 17 s from the laptop). start/status/wait/log cycle (run 20261217-222611-fda0): a caller of 'wait' killed after 20 s left the run going;
+- 2026-12-17T22:27Z End to end from the worktree: 'remote suite kit/t078 unit' passed (run 20261217-222547-ace5: build 1 s warm, setup 3, typecheck 0, cargo-test 8, npm-test 2 (29 pass), Cargo.lock unchanged; 14 s in the container, 17 s from the laptop). start/status/wait/log cycle (run 20261217-222611-fda0):
+  - a caller of 'wait' killed after 20 s left the run going;
   - a later 'wait' streamed it and exited 7 with its FAIL line; 'status' 4 while running, 1 after.
   - Footprint on the machine: image 3.4 GB (toolchain inside), cargo home 0.76 GB, npm cache 38 MB, runs 0.5 MB, two slot worktrees 3.2 + 2.4 GB (targets 3.0 + 2.3 GB, partly shared as clones; node_modules 174 MB each);
   - about 10 GB in all. Free disk 167 GB after the owner's clean-up. Laptop's sway segfault on rouge-de-ts noted, not pursued.
