@@ -103,7 +103,8 @@ const TIME_CONTRAST = [1, 1.5, 2, 3, 4.5];
 
 /** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
  *  desktop starts from (it settles to 1), and a moment to hold the move at, for looking at it. */
-const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 s": 1, "1.2 s": 1.2, "1.5 s": 1.5 };
+/** T310: "Let's try slightly shorter timing for the animation." (12:12Z, after 1.2 s.) */
+const SIGN_IN_LENGTH: Record<string, number> = { "0.8 s": 0.8, "0.9 s": 0.9, "1 s": 1, "1.1 s": 1.1, "1.2 s (before)": 1.2 };
 /** How far the camera travels through the flakes. T310: "the flakes animation is too dramatic"
  *  (11:37Z), then, with the streaks gone, "increase the Z distances, to give a feeling of
  *  acceleration" (11:47Z): 1.6 is the default; 1 was the first design, 0.4 the gentle one. */
@@ -144,14 +145,6 @@ const CLOCKS: Record<string, number | undefined> = { "a minute every 3 s": 3000,
 const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
   { value: "field", label: "Under the field" },
   { value: "name", label: "Under the name" },
-];
-
-/** T310: the lock screen over the whole screen, or under a black band as tall as the desktop's
- *  black bar, in an area with the same rounded corners. */
-type LockTop = "full" | "band";
-const LOCK_TOPS: { value: LockTop; label: string }[] = [
-  { value: "full", label: "Whole screen" },
-  { value: "band", label: "Under a black band" },
 ];
 
 /** Layout D's bar (T310): a laptop's (battery, Wi-Fi) or a desktop's (a wired network). */
@@ -281,12 +274,26 @@ const Behind = tiwi.view`
   absolute
 `;
 
-// The lock screen in an area under a black band, its corners rounded as the desktop's under its
-// black bar (T310: "we should have similar rounded corners here"; the radius in style).
-const BandArea = tiwi.view`
+// The screen's corners drawn over everything (T310: "the lock screen should be rounded too (the
+// flakes are showing under the rounded corners)"): the gold is drawn on the GPU and clipped to its
+// element's rectangle, not to the screen's rounded panel. Each corner is a clip the size of the
+// radius holding a black ring whose inner edge is the screen's corner; nothing is pressed there.
+const CornerClip = tiwi.view`
   absolute
   overflow-hidden
+`;
+
+const CornerRing = tiwi.view`
+  absolute
+  border-black
   corner-continuous
+
+  ${{
+    r: {
+      r16: "rounded-[32px] border-[16px]",
+      r22: "rounded-[44px] border-[22px]",
+    },
+  }}
 `;
 
 const Box = tiwi.view`
@@ -367,7 +374,7 @@ const Live: FC = () => {
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
   const [curveName, setCurveName] = useState("soft landing");
-  const [lockTop, setLockTop] = useState<LockTop>("band");
+  const [lengthName, setLengthName] = useState("1 s");
   const [person, setPerson] = useState<LockUser>(USERS[0]!);
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
@@ -383,7 +390,6 @@ const Live: FC = () => {
     shine: knob<string>("designed", Object.keys(SHINE)),
     corners: knob<number>(16, [0, 16, 22]),
     capsLock: knob<boolean>(false),
-    signIn: knob<string>("1.2 s", Object.keys(SIGN_IN_LENGTH)),
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
     zoom: knob<string>("1.1", Object.keys(ZOOM)),
     blur: knob<string>("8 pt", Object.keys(LEAVE_BLUR)),
@@ -410,7 +416,7 @@ const Live: FC = () => {
   // at that point of the move. Reduced motion: the fade alone.
   const [phase, setPhase] = useState<Phase>("locked");
   const [hasArrived, setHasArrived] = useState(false);
-  const length = SIGN_IN_LENGTH[k.signIn] ?? 1.2;
+  const length = SIGN_IN_LENGTH[lengthName] ?? 1;
   const curve = CURVES[curveName];
   const holdAt = HOLD_AT[k.holdAt];
   useEffect(() => {
@@ -439,15 +445,13 @@ const Live: FC = () => {
   const desktopScale = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
   const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
   const desktopBlur = background === "own" ? 0 : background === "ownBlurred" ? 40 : leaveBlur;
-  // Under the desktop's black bar, the lock screen's area starts where the desktop's does.
-  const band = lockTop === "band" && k.corners > 0 ? DESKTOP_BAR.h : 0;
   const screen = (
     <LockScreen
       key={`${design}-${people}`}
       design={design}
       users={usersOf(Number(people))}
       w={W}
-      h={H - band}
+      h={H}
       background={background}
       color={COLORS[k.color]}
       speed={speed === 0 ? 1 : speed}
@@ -478,10 +482,15 @@ const Live: FC = () => {
     <Stage style={{ w: W, h: H }}>
       {phase === "locked" ? null : (
         <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={desktopBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}>
-          <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H - DESKTOP_BAR.h} /> : undefined} testID="lock-desktop" />
+          <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={holdAt === undefined && !hasArrived && !k.reduceMotion} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
         </Behind>
       )}
-      {phase === "in" ? null : band > 0 ? <BandArea role="none" style={{ abs: [0, band], w: W, h: H - band, radius: k.corners }}>{screen}</BandArea> : screen}
+      {phase === "in" ? null : screen}
+      {corner === "square" ? null : ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([x, y]) => (
+        <CornerClip key={`${x}${y}`} role="none" style={{ abs: [x * (W - k.corners), y * (H - k.corners)], w: k.corners, h: k.corners }}>
+          <CornerRing role="none" $r={corner} style={{ abs: [x ? -2 * k.corners : -k.corners, y ? -2 * k.corners : -k.corners], w: 4 * k.corners, h: 4 * k.corners }} />
+        </CornerClip>
+      ))}
     </Stage>
   );
 
@@ -514,8 +523,8 @@ const Live: FC = () => {
           </Control>
         ) : null}
         <Control>
-          <ControlLabel>Lock screen top</ControlLabel>
-          <SegmentedControl label="Lock screen top" options={LOCK_TOPS} value={lockTop} size="small" testID="lock-top" onChange={setLockTop} />
+          <ControlLabel>Sign-in length</ControlLabel>
+          <SegmentedControl label="Sign-in length" options={Object.keys(SIGN_IN_LENGTH).map(l => ({ value: l, label: l }))} value={lengthName} size="small" testID="lock-length" onChange={setLengthName} />
         </Control>
         <Control>
           <ControlLabel>Sign-in curve</ControlLabel>
@@ -628,9 +637,9 @@ export const LockScreenOwnWallpaper = entry("Lock screen: each person's own wall
     ))}
     <GridRow>
       {[0, 1, 2].map(i => (
-        <Shrunk key={i} scale={0.3} caption={`${USERS[i]!.name}'s desktop, behind`}>
+        <Shrunk key={i} scale={0.3} caption={i === 0 ? "Sign-in starts: the area over the bar" : `${USERS[i]!.name}'s desktop, behind`}>
           <ScreenMask corner="r16" w={W} h={H}>
-            <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", DESKTOP_BAR)} wallpaper={<PersonWallpaper user={USERS[i]!} w={W} h={H - DESKTOP_BAR.h} />} testID={`lock-desktop-${i}`} />
+            <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", DESKTOP_BAR)} wallpaper={<PersonWallpaper user={USERS[i]!} w={W} h={H} />} isBarHidden={i === 0} testID={`lock-desktop-${i}`} />
           </ScreenMask>
         </Shrunk>
       ))}

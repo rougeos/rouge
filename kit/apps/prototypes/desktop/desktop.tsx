@@ -171,8 +171,15 @@ export interface DesktopProps {
   /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
   readonly crop?: DesktopCrop;
   /** With the black bar: a wallpaper of the caller's in place of the gradient, under everything in
-   *  the area (the lock screen prototype's person's own, T310). */
+   *  the area, as tall as the whole screen and held at its top (the lock screen prototype's
+   *  person's own, T310). */
   readonly wallpaper?: ReactNode;
+  /** With the black bar: the area drawn up over the bar, to the screen's top (T310: the lock
+   *  screen is the whole screen, and at sign-in "the black bar and rounded corner come down as a
+   *  crop on the wallpaper"). A change moves the area's top edge on `barMotion`; the wallpaper stays. */
+  readonly isBarHidden?: boolean;
+  /** The move of `isBarHidden`: a length in seconds and a cubic Bézier. */
+  readonly barMotion?: { readonly d: number; readonly e: readonly [number, number, number, number] };
   readonly testID?: string;
 }
 
@@ -243,11 +250,11 @@ const CropShield = tiwi.view`
   inset-0
 `;
 
-// A caller's wallpaper, under everything in the area.
+// A caller's wallpaper, under everything in the area, held at the screen's top.
 const WallpaperLayer = tiwi.view`
   absolute
-  inset-0
-  overflow-hidden
+  left-0
+  right-0
 `;
 
 const Background = tiwi.view`
@@ -631,7 +638,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, wallpaper, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -673,12 +680,15 @@ export const Desktop: FC<DesktopProps> = props => {
   const c = isBlack ? crop : undefined;
   // Cropped (T225): the area's end edge moves in by the crop, its two corners at the edge's
   // radius; its contents keep the screen's width and place.
+  // The area's top edge over the bar (T310), the wallpaper held in place against it.
+  const barHidden = isBlack && isBarHidden ? -(f?.h ?? 0) : 0;
+  const moveStyle = barMotion ? { motion: { d: barMotion.d, e: [...barMotion.e] } } : {};
   const areaStyle = c
     ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.isOpen ? c.width : 0 }
     : { radius: f?.area };
   const below = (node: ReactNode) => (isBlack ? (
-    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={areaStyle}>
-      {wallpaper ? <WallpaperLayer role="none">{wallpaper}</WallpaperLayer> : null}
+    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={{ ...areaStyle, mt: barHidden, ...moveStyle }}>
+      {wallpaper ? <WallpaperLayer role="none" style={{ top: -(f?.h ?? 0) - barHidden, ...moveStyle }}>{wallpaper}</WallpaperLayer> : null}
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
       {c?.isOpen ? (
         <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />
