@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "@rouge-kit/components";
-import { strings } from "../../tasks/src/strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { Thread } from "../../tasks/src/thread.tsx";
 import { latestIteration, splitThread, threadMoment, type Replier } from "../../tasks/src/thread.ts";
 import { ThreadComposer } from "../../tasks/src/threadComposer.tsx";
@@ -96,7 +96,7 @@ export const ThreadPanel: FC<ThreadPanelProps> = props => {
   const thread = useMemo(() => splitThread(task?.body ?? "").thread ?? [], [task?.body]);
   const moment = threadMoment(thread);
   const look = latestIteration(thread);
-  const momentText = moment === "look" && look !== undefined ? strings.threadLook(look) : moment === "working" ? strings.threadWorking : "";
+  const momentText = moment === "look" && look !== undefined ? t`Iteration ${look} is ready to look at` : moment === "working" ? t`The agent is working on it` : "";
   // The newest entry in view, in the frame that draws it.
   const scroll = useRef<HostNode>(null);
   useLayoutEffect(() => {
@@ -106,15 +106,15 @@ export const ThreadPanel: FC<ThreadPanelProps> = props => {
   }, [thread.length]);
 
   return (
-    <Layout role="region" aria-label={strings.designRound} testID={testID}>
+    <Layout role="region" aria-label={t`Design Round`} testID={testID}>
       <Head role="none">
-        <Heading role="heading">{strings.designRound}</Heading>
+        <Heading role="heading"><Tr>Design Round</Tr></Heading>
         <Moment role="status" testID={`${testID}-moment`}>{momentText}</Moment>
       </Head>
       <Line role="none" />
       <Entries ref={scroll} vertical initialScroll="end" testID={`${testID}-scroll`}>
         <EntriesContent role="none">
-          {thread.length ? <Thread entries={thread} now={now} offset={offset} testID={`${testID}-thread`} /> : <Empty>{strings.threadEmpty}</Empty>}
+          {thread.length ? <Thread entries={thread} now={now} offset={offset} testID={`${testID}-thread`} /> : <Empty><Tr>No messages yet</Tr></Empty>}
         </EntriesContent>
       </Entries>
       <Line role="none" />
