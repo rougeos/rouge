@@ -1,5 +1,6 @@
 #!/bin/sh
-# TEST IMAGE ONLY (spec 34; task T208): rouge-compositor.service's program.
+# TEST IMAGE ONLY (spec 34; task T208): rouge-compositor.service's program,
+# for `rouge-session start USER --compositor anvil` (ours is the default, T301).
 # Runs anvil (Smithay's example compositor, udev backend) as the user, in
 # the user's logind session, then does what the contract asks of any
 # compositor once its socket listens: WAYLAND_DISPLAY into the manager's
@@ -36,12 +37,6 @@ if [ "${ROUGE_SESSION_SOFTWARE:-}" = 1 ]; then
   export ANVIL_ALLOW_SOFTWARE=1
   card=$(screen_card)
   [ -n "$card" ] && export ANVIL_DRM_DEVICE="$card"
-fi
-
-# For the session tests (G5): a compositor that fails before it is ready.
-if [ -e /run/rouge-test-session/fail-before-ready ]; then
-  echo "rouge-compositor: failing before ready (/run/rouge-test-session/fail-before-ready)"
-  exit 1
 fi
 
 # anvil's socket is the one made after it started (a dead socket of a

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T06:55Z
+updated: 2026-12-21T08:02Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
 ## Done when
 
 - [ ] rouge-session start dev starts our compositor on the TEST/dev image; the TEST compositor stays behind an option
-- [ ] The session test (G3) passes against ours in every base run, with the contract of spec 34 checked: ready, the socket, a clean stop, what a kill does
+- [x] The session test (G3) passes against ours in every base run, with the contract of spec 34 checked: ready, the socket, a clean stop, what a kill does
 - [ ] Seen by the coordinator on the lab machine after the merge: a session of ours on the Nvidia card, with its picture
 
 ## Log
@@ -47,3 +47,8 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
 - 2026-12-21T06:54Z Run 50739119369 (7a3fcad8, before the merge): success, 56.6 min, every job green. Graphics group: G1, G2, G3, G5, G6 pass, G4 recorded; in G3 ours logged 'the EGL device is a software one: drawing with pixman' on the CI VM's virtio card.
   - Pushing the merge of main (59c5978e) now, as the coordinator asked; a second run for the merged tree.
 - 2026-12-21T06:55Z Pushed 59c5978e (merge of main f2654580). Base run 50746746594 queued; waiting (75 min max).
+- 2026-12-21T08:01Z Run 50746746594 (59c5978e, the merge of main f2654580): success, 63.1 min, every job green; graphics: G1, G2, G3, G5, G6 pass, G4 recorded.
+  - Branch base/session-ours ready for the coordinator: 7a3fcad8 and its merge 59c5978e. base.yml's branch line to remove at the merge.
+  - Not done here: the lab machine (coordinator's, after the merge); the spec 34 sentences go in the report.
+- 2026-12-21T08:01Z checked: The session test (G3) passes against ours in every base run, with the contract of spec 34 checked: ready, the socket, a clean stop, what a kill does
+- 2026-12-21T08:02Z Coordinator: the branch read (the tool, the leader, the stop hook, the element's pin, the tests) and its picture looked at: a client's window in the middle of our compositor's background with the pointer, drawn in software in a VM. Run 50746746594 on the merge of main green, every job, 63.1 min. Merged with the branch line taken out of base.yml and spec 34's eight sentences corrected. One check of the old G6 is gone with the default: that one user's choice leaves a second user's unit alone; G3 still checks that nothing is written under /run/systemd/user, which is what would reach a second user. Lab check on the Nvidia card after main's run

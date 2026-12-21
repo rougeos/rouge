@@ -1,15 +1,20 @@
 # Our own Wayland compositor, rouge-compositor (desktop/compositor, task
 # T236; this element, T240). Carried by the TEST/dev image only
 # (oci/test/stack.bst, and test/session.bst depends on it); the session
-# (spec 34) runs anvil unless `rouge-session start USER --compositor rouge`
-# asks for this one, for that user's session. The lint job checks that no
-# product image has /usr/libexec/rouge-compositor.
+# (spec 34) runs this one by default (T301), and anvil only when
+# `rouge-session start USER --compositor anvil` asks for it, for that user's
+# session. The lint job checks that no product image has
+# /usr/libexec/rouge-compositor.
 #
-# The pin (4e4231d0) is after the outside review's fixes (d29227e7), the
-# shell's processes (T241), the cascade fix and the shell's pieces from
-# declarations (T253): at start the compositor reads /usr/share/rouge/shell.d/
-# and /etc/rouge/shell.d/ (a missing folder starts no piece); no piece is
-# installed yet, so the session's unit gives no --shell.
+# The pin (54089050, T301) is the fullscreen work (T263, T120): maximize
+# and restore, fullscreen, and one way out of it that no client can undo
+# (Control and the logo key, pressed). It follows the outside review's
+# fixes (d29227e7), the shell's processes (T241), the cascade fix and the
+# shell's pieces from declarations (T253): at start the compositor reads
+# /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder starts
+# no piece); no piece is installed yet, so the session's unit gives no
+# --shell. Its Cargo.lock vendors the same crates as 4e4231d0's (the
+# cargo-vendor digest did not move) and the same Smithay (82b88fd).
 #
 # Sources: desktop/compositor/ lives outside os/, which is all that
 # os/tools/bst sees, so the element takes our repository at a pinned commit
@@ -33,7 +38,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 4e4231d0eba76c1629d4d7b97da88486606ac68f
+  ref: 540890506899672280844c8788d6768cceac13d6
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67

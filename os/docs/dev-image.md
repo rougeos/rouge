@@ -48,7 +48,7 @@ How a client learns it: the console shows `rouge-dev: SSH host key SHA256:... (E
 `dev`, password `rouge-dev` (it is written here on purpose), an administrator, display name "Developer (TEST/dev image)". On a machine given a developer key, `rouge-dev-user.service` makes it at the first start if it is missing, signs it in at every start (its folder is opened at `/home/dev`), and starts its user manager (`loginctl enable-linger dev`). So, as root over SSH:
 
 - `systemd-run -M dev@ --user --wait -P CMD` runs a command in dev's user manager;
-- T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open).
+- T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open), with our compositor (`/usr/libexec/rouge-compositor`, since T301); `rouge-session start dev --compositor anvil` runs the TEST compositor instead, for that session; `rouge-session stop dev` ends it.
 
 Plainly: the folder's encryption protects nothing on a dev machine. The password is published here, and the folder is opened at every start without anyone typing it. That is the point of the image, and it is why the image is TEST-signed and never offered to a product machine.
 
