@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:48Z
+updated: 2026-12-21T04:58Z
 ---
 
 ## Goal
@@ -281,3 +281,4 @@ Real signing keys are not part of this task: they need the owner and are made wh
 - 2026-12-21T04:48Z lab-tag gets profiles (lab unchanged; dev: rouge-dev, tag latest, every lab job plus the dev workflow, the move copies the whole index) and a rehearse mode that writes only to a registry on the runner.
   - Seven new self-test cases seen failing on a placeholder profile first (7 failed), then passing (0 failed).
   - New os/tools/dev-publish: push, index, Release, prune; writes to ghcr.io or the Release only in a run of main. Its self-test (22 cases) was seen failing under five mutations (writing from a branch, pruning latest's images, ignoring the 30 days, no limit of 20, index order).
+- 2026-12-21T04:58Z Coordinator: the owner on the Release's 2 GiB limit per file: 'we'll host on cloudflare probably, so release size limit is not something I'd optimize for.' So nothing is built to split files; the job still fails plainly above the limit, and the day it does the disk moves to other hosting (Q177). Recorded in D189
