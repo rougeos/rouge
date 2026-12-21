@@ -22,7 +22,7 @@
 //
 // The check is made up: PASSWORD (users.ts) is accepted after 0.7 s, anything else refused and the
 // field emptied; after ATTEMPTS refusals the field closes for 60 s, counted down.
-import { useEffect, useLayoutEffect, useState, type FC } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CrossFade, Text } from "@rouge-kit/components";
@@ -65,7 +65,25 @@ export interface LockLeaving {
   /** Locking (T310, "Locking should play the opposite animation"): the same move backward, the
    *  screen coming in from grown, blurred and clear to its place. */
   readonly isArriving?: boolean;
+  /** The move's curve, a CSS cubic Bézier played exactly over `length` (T310: "I want something
+   *  much smoother"); without it, a spring of that length. */
+  readonly curve?: readonly [number, number, number, number];
 }
+
+/** Where a CSS cubic Bézier stands at `x` (0 to 1) of its time: its x solved by Newton's
+ *  method, then its y. */
+export const bezierAt = (curve: readonly [number, number, number, number], x: number): number => {
+  const [x1, y1, x2, y2] = curve;
+  const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  const slope = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 + 6 * (b - a) * t * (1 - t) + 3 * (1 - b) * t * t;
+  let t = x;
+  for (let i = 0; i < 8; i++) {
+    const d = slope(x1, x2, t);
+    if (Math.abs(d) < 1e-6) break;
+    t = Math.min(1, Math.max(0, t - (at(x1, x2, t) - x) / d));
+  }
+  return at(y1, y2, t);
+};
 
 //
 // Constants.
@@ -337,15 +355,35 @@ export const LockScreen: FC<LockScreenProps> = props => {
   }, [isArriving]);
   const gone = !leaving ? 0 : leaving.at !== undefined ? leaving.at : isArriving ? (hasArrivalStarted ? 0 : 1) : 1;
   const isMoving = !!leaving && leaving.at === undefined && (!isArriving || hasArrivalStarted);
-  const leaveStyle = leaving ? { opacity: 1 - gone } : {};
-  const zoomStyle = { left: 0, top: 0, w, h, ...(leaving ? { scale: 1 + (zoom - 1) * gone } : {}) };
-  const spring: [number, number] | undefined = isMoving ? [leaving!.length, 0] : undefined;
+  // On the move's curve, played exactly, or else a spring of its length.
+  const curve = leaving?.curve;
+  const motion = isMoving && curve ? { motion: { d: leaving!.length, e: [...curve] } } : {};
+  const leaveStyle = leaving ? { opacity: 1 - gone, ...motion } : {};
+  const zoomStyle = { left: 0, top: 0, w, h, ...(leaving ? { scale: 1 + (zoom - 1) * gone, ...motion } : {}) };
+  const spring: [number, number] | undefined = isMoving && !curve ? [leaving!.length, 0] : undefined;
   // The blur follows the same value, published for the desktop behind to blur in step. It is set
   // once a change, and the renderer eases a bound value on its own (about a third of a second),
   // so nothing is sent every frame.
   const leaveValue = `${testID}-leave`;
   const leaveBind = blur > 0 ? [{ p: "blur" as const, src: leaveValue, i: [0, 1] as [number, number], o: [0, blur] as [number, number] }] : undefined;
-  useLayoutEffect(() => { native.setValue(leaveValue, gone); }, [gone, leaveValue]);
+  // On a curve, the blur follows it, a value a frame from here to there; else one change, eased
+  // by the renderer on its own.
+  const lastGone = useRef(gone);
+  const moveLength = leaving?.length ?? 0.7;
+  const curveKey = curve?.join(",");
+  useLayoutEffect(() => {
+    const from = lastGone.current;
+    lastGone.current = gone;
+    const bezier = curveKey ? (curveKey.split(",").map(Number) as [number, number, number, number]) : undefined;
+    if (!isMoving || !bezier || from === gone) { native.setValue(leaveValue, gone); return; }
+    const start = Date.now();
+    const t = setInterval(() => {
+      const x = Math.min(1, (Date.now() - start) / 1000 / moveLength);
+      native.setValue(leaveValue, from + (gone - from) * bezierAt(bezier, x));
+      if (x >= 1) clearInterval(t);
+    }, 16);
+    return () => clearInterval(t);
+  }, [gone, leaveValue, isMoving, curveKey, moveLength]);
 
   return (
     <Layout

@@ -93,8 +93,17 @@ const TIME_CONTRAST = [1, 1.5, 2, 3, 4.5];
 
 /** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
  *  desktop starts from (it settles to 1), and a moment to hold the move at, for looking at it. */
-const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 s": 1 };
-const TRAVEL: Record<string, number> = { short: 0.5, designed: 1, long: 1.6 };
+const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 s": 1, "1.2 s": 1.2, "1.5 s": 1.5 };
+/** T310: "the flakes animation is too dramatic": gentle is the default; 1 was the first design. */
+const TRAVEL: Record<string, number> = { gentle: 0.4, short: 0.6, "first design": 1, long: 1.6 };
+/** T310: "the animation curve feels wrong. I want something much smoother." The lock screen, the
+ *  desktop and the blur share the curve, played exactly; the spring is the curve before. */
+const CURVES: Record<string, readonly [number, number, number, number] | undefined> = {
+  "sine in-out": [0.37, 0, 0.63, 1],
+  "cubic in-out": [0.65, 0, 0.35, 1],
+  "ease out": [0.22, 1, 0.36, 1],
+  "spring (before)": undefined,
+};
 const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none: 1 };
 /** T310: the scale the whole lock screen grows to as it leaves, and the blur, in points, that it
  *  fades out with and that the desktop fades in from. */
@@ -322,6 +331,8 @@ const Live: FC = () => {
   const [people, setPeople] = useState<People>("3");
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
+  const [curveName, setCurveName] = useState("sine in-out");
+  const [travelName, setTravelName] = useState("gentle");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -334,8 +345,7 @@ const Live: FC = () => {
     shine: knob<string>("designed", Object.keys(SHINE)),
     corners: knob<number>(0, [0, 16, 22]),
     capsLock: knob<boolean>(false),
-    signIn: knob<string>("0.7 s", Object.keys(SIGN_IN_LENGTH)),
-    travel: knob<string>("designed", Object.keys(TRAVEL)),
+    signIn: knob<string>("1 s", Object.keys(SIGN_IN_LENGTH)),
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
     zoom: knob<string>("1.1", Object.keys(ZOOM)),
     blur: knob<string>("8 pt", Object.keys(LEAVE_BLUR)),
@@ -362,7 +372,8 @@ const Live: FC = () => {
   // at that point of the move. Reduced motion: the fade alone.
   const [phase, setPhase] = useState<Phase>("locked");
   const [hasArrived, setHasArrived] = useState(false);
-  const length = SIGN_IN_LENGTH[k.signIn] ?? 0.7;
+  const length = SIGN_IN_LENGTH[k.signIn] ?? 1;
+  const curve = CURVES[curveName];
   const holdAt = HOLD_AT[k.holdAt];
   useEffect(() => {
     if (phase !== "leaving" || holdAt !== undefined) return;
@@ -413,13 +424,13 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, isReduced: k.reduceMotion, isArriving: true } : undefined}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 0.4, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 0.4, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true } : undefined}
     />
   );
   const stage = (
     <Stage style={{ w: W, h: H }}>
       {phase === "locked" ? null : (
-        <Behind role="none" spring={[length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale }} bind={leaveBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [leaveBlur, 0] }] : undefined}>
+        <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={leaveBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [leaveBlur, 0] }] : undefined}>
           <Desktop layout="bar-and-dock" testID="lock-desktop" />
         </Behind>
       )}
@@ -455,6 +466,14 @@ const Live: FC = () => {
             <SegmentedControl label="Machine" options={MACHINES} value={machine} size="small" testID="lock-machine" onChange={setMachine} />
           </Control>
         ) : null}
+        <Control>
+          <ControlLabel>Sign-in curve</ControlLabel>
+          <SegmentedControl label="Sign-in curve" options={Object.keys(CURVES).map(c => ({ value: c, label: c }))} value={curveName} size="small" testID="lock-curve" onChange={setCurveName} />
+        </Control>
+        <Control>
+          <ControlLabel>Flight through the flakes</ControlLabel>
+          <SegmentedControl label="Flight through the flakes" options={Object.keys(TRAVEL).map(t => ({ value: t, label: t }))} value={travelName} size="small" testID="lock-travel" onChange={setTravelName} />
+        </Control>
         {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
       </Side>
@@ -632,7 +651,7 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
                 {/* The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame. */}
                 <Desktop layout="bar-and-dock" initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
               </Behind>
-              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 0.7, travel: 1, zoom: 1.1, blur: 8, at }} testID={`lock-${at}`} />
+              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 1, travel: 0.4, zoom: 1.1, blur: 8, at }} testID={`lock-${at}`} />
             </Box>
           </Shrunk>
         ))}
