@@ -235,7 +235,7 @@ const StillCell: FC<StillProps> = props => {
   const { still } = props;
 
   return (
-    <StillBox role="none">
+    <StillBox role="group" aria-label={still.caption}>
       <Caption>{still.caption}</Caption>
       <Cell role="none">
         <Wallpaper role="none" style={{ abs: [-(1440 - CELL_W) / 2, DESKTOP_BAR.h], w: 1440, h: 872 }} />

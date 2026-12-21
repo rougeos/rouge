@@ -165,9 +165,9 @@ export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
           </Control>
         </Buttons>
       </Head>
-      <Position role="none">
+      <Position role="group" aria-label={S.position}>
         <Time $side="start">{nowPlayingTime(elapsed)}</Time>
-        <Track role="image" aria-label={S.position}>
+        <Track role="none">
           <Played role="none" style={{ abs: [0, 0], w: Math.max(4, trackW * share) }} />
         </Track>
         <Time $side="end">{nowPlayingTime(track.length - elapsed, true)}</Time>
