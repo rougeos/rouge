@@ -103,7 +103,7 @@ const Notes: FC = () => {
         <Controls>
           <CommandButton command={NewNote} />
           <CommandIconButton command={ToggleStar} icon={star} />
-          <CommandMenu label="Color" items={COLORS} trigger={(props) => <Button {...props}>Color</Button>} />
+          <CommandMenu label="Color" items={COLORS} trigger={<Button>Color</Button>} />
         </Controls>
         <CommandContextMenu label="Note" items={CONTEXT}>
           <Area>
@@ -123,7 +123,7 @@ export const NoteCommands: FC = () => {
   return (
     <CommandWindow registry={registry}>
       <Layout>
-        <CommandMenuBar registry={registry} testID="notes-bar" title={(m, props) => <Button {...props}>{m.title}</Button>} />
+        <CommandMenuBar registry={registry} testID="notes-bar" title={(m) => <Button>{m.title}</Button>} />
         <Notes />
       </Layout>
     </CommandWindow>

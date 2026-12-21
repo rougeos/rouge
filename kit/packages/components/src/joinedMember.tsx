@@ -4,8 +4,7 @@
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import type { JoinedAt } from "./joined-context.ts";
-import { pressable, type PressableInput } from "./pressable.ts";
-import { useForced } from "./preview.tsx";
+import type { PressableHost } from "./usePressable.ts";
 
 //
 // Props.
@@ -19,8 +18,8 @@ export interface JoinedMemberProps {
   readonly isSelected?: boolean;
   /** Its size and corners. */
   readonly style: Record<string, unknown>;
-  /** What makes it pressable (pressable.ts). */
-  readonly press: PressableInput;
+  /** Its element's props, from the button's usePressable (usePressable.ts). */
+  readonly host: PressableHost;
   readonly children: ReactNode;
 }
 
@@ -88,9 +87,7 @@ const PressEdge = tiwi.view`
 /** A member of JoinedButtons: its part of the shape, and the pressed fill's edges over the
  *  columns beside it (none at the shape's ends). */
 export const JoinedMember: FC<JoinedMemberProps> = props => {
-  const { at, isDim, isSelected, style, press, children } = props;
-  const forced = useForced(press.forceState);
-  const host = pressable(press, forced);
+  const { at, isDim, isSelected, style, host, children } = props;
   return (
     <Member $dim={isDim} $selected={isSelected} style={style} {...host}>
       {at === "middle" || at === "last" ? <PressEdge role="none" $side="start" $selected={isSelected} /> : undefined}
