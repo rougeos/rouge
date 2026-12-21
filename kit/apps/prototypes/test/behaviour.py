@@ -2087,6 +2087,50 @@ def notifications():
         a.stop()
 
 
+def edge_verdict(widths, end):
+    """Whether an edge, seen as (time in ms, width) at each drawn frame, eases into rest at `end`:
+    its last step under a point, its speed falling from the peak on (a rise of more than a quarter
+    between two frames fails), the last speed a tenth of the peak's or less. None when it cannot
+    be judged: too few moving frames, or frame intervals too uneven to read a speed from (on a
+    loaded machine a frame drawn late and the next one early make a rise that the motion does not
+    have; seen 2026-12-21 with two suites side by side). A pair of steps whose intervals differ by
+    more than half is not judged; more than a third of such pairs after the peak and the whole is
+    not. A rise between two evenly spaced frames always fails."""
+    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
+    speeds = [round(d / dt * 1000) for _, d, dt in moves]
+    seen = {"frames moving": len(moves), "last steps (pt)": [round(d, 2) for _, d, _ in moves[-6:]], "speeds (pt/s)": speeds,
+            "intervals (ms)": [round(dt, 1) for _, _, dt in moves], "end width": widths[-1][1] if widths else None}
+    if len(moves) < 8:
+        seen["why"] = "too few frames on a loaded machine"
+        return None, seen
+    peak = speeds.index(max(speeds))
+    pairs = list(zip(moves[peak:], moves[peak + 1:]))
+    uneven = [max(m0[2], m1[2]) / min(m0[2], m1[2]) > 1.5 for m0, m1 in pairs]
+    if pairs and sum(uneven) * 3 > len(pairs):
+        seen["why"] = f"frame intervals uneven in {sum(uneven)} of {len(pairs)} steps after the peak"
+        return None, seen
+    rises = [(round(m0[1] / m0[2] * 1000), round(m1[1] / m1[2] * 1000)) for (m0, m1), bad in zip(pairs, uneven)
+             if not bad and m1[1] / m1[2] * 1000 > m0[1] / m0[2] * 1000 * 1.25 + 5]
+    seen["rises on even frames"] = rises
+    tail = speeds[peak:]
+    return abs(widths[-1][1] - end) < 0.5 and moves[-1][1] <= 1.0 and not rises and tail[-1] <= tail[0] / 10, seen
+
+
+def edge_verdict_checks():
+    """The judgement itself, on made-up frames: a critically damped edge at an even 60 Hz passes,
+    the same with one step too long fails (a real rise on even frames), and the same drawn at
+    uneven times is not judged."""
+    def spring(times, start=1440.0, end=1080.0, duration=0.45):
+        w = 2 * math.pi / duration
+        return [(t, end + (start - end) * (1 + w * t / 1000) * math.exp(-w * t / 1000)) for t in times]
+    even = [i * 1000 / 60 for i in range(0, 80)]
+    smooth = spring(even) + [(even[-1] + 1000 / 60, 1080.0)]
+    bumped = [(t, w - (6 if i == 20 else 0)) for i, (t, w) in enumerate(smooth)]
+    jittered = spring([t + (6 if i % 2 else -6) for i, t in enumerate(even)]) + [(even[-1] + 1000 / 60, 1080.0)]
+    results = {name: edge_verdict(frames, 1080)[0] for name, frames in (("even", smooth), ("rise on even frames", bumped), ("uneven", jittered))}
+    check("onblack.edge-judgement-itself", results == {"even": True, "rise on even frames": False, "uneven": None}, results)
+
+
 def on_black_checks(a):
     """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
     clock opens the column with the focus inside it and Escape gives it back to the clock; the
@@ -2096,6 +2140,7 @@ def on_black_checks(a):
     reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
     and dark, its content in the dark treatment in both; and the edge eases into rest, with the
     content revealed behind it (CROP_MOTION)."""
+    edge_verdict_checks()
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
     is_open = lambda: bool(node(a, "ob-shield"))
     cover = node(a, "ob-messages-cover")
@@ -2197,16 +2242,11 @@ def on_black_checks(a):
     widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
     reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
     moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    speeds = [round(d / dt * 1000) for _, d, dt in moves]
-    peak = speeds.index(max(speeds)) if speeds else 0
-    tail = speeds[peak:]
-    seen = {"frames moving": len(moves), "last steps (pt)": [round(d, 2) for _, d, _ in moves[-6:]], "speeds (pt/s)": speeds,
-            "end width": widths[-1][1] if widths else None}
-    if len(moves) < 8:
-        print(f"UNJUDGED onblack.edge-eases-into-rest: not judged (too few frames on a loaded machine) {json.dumps(seen)}", flush=True)
+    verdict, seen = edge_verdict(widths, 1440 - 360)
+    if verdict is None:
+        print(f"UNJUDGED onblack.edge-eases-into-rest: not judged ({seen['why']}) {json.dumps(seen)}", flush=True)
     else:
-        check("onblack.edge-eases-into-rest", abs(widths[-1][1] - (1440 - 360)) < 0.5 and moves[-1][1] <= 1.0
-              and all(b <= a_ * 1.25 + 5 for a_, b in zip(tail, tail[1:])) and tail[-1] <= tail[0] / 10, seen)
+        check("onblack.edge-eases-into-rest", verdict, seen)
     first_move = moves[0][0] if moves else None
     first_seen = next((t for t, op, _ in reveal if (op or 0) > 0.02), None)
     scales = [sc for _, _, sc in reveal if sc is not None]
