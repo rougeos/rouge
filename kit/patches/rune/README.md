@@ -850,7 +850,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
   pin-2026-12-21d), where it applied cleanly.
 
-### Clipping: an edge fade's inset and bands, and a fading clamp (proposed)
+### Clipping: an edge fade's inset and bands, and a fading clamp
 
 - **What**: three additions to the soft clip (`El::clip_fade`), and a clamp that fades.
   (1) `El::clip_inset(l, t, r, b)`: the clip and its fade end that far in from the box's sides,
@@ -876,8 +876,12 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Used by**: `crates/backend-rune/src/edge_fade.rs` and `paint.rs` (`apply_text`).
 - **Tests**: none in the renderer (its test binary is not built). In the framework: `ef.*`
   (`packages/components/test/edge_fade.py`) and `tf.*.clamp` (`truncate_fade.py`).
-- **Upstream**: ours. The file is `proposed/edge-fade.patch`, against 3c837460, until it is on
-  the fork.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: c1e61dbb (tag pin-2026-12-21f), on 3c837460 (tag
+  pin-2026-12-21e).
+- **Later**: `clamp_fade_line` keeps an unused `r_exact` parameter (drop it or use it), and
+  `close_clip_bands` walks the ancestors once per open band at each close (fine while bands do
+  not nest deeply).
 
 ## Open
 
