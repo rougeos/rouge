@@ -28,7 +28,7 @@ import { Button, Column, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { LockClock } from "./lockClock.tsx";
-import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
+import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
@@ -109,6 +109,8 @@ interface LockScreenProps {
   readonly rays?: number;
   readonly light?: GoldLight;
   readonly shine?: number;
+  /** How the gold lights the time (goldBackground.tsx). */
+  readonly timeLook?: TimeLook;
   /** Opens at rest: B's clock alone, A's row with nobody chosen. */
   readonly isInitiallyAtRest?: boolean;
   readonly initialText?: string;
@@ -171,7 +173,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -311,7 +313,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </Across>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       ) : null}
       {design === "b" && isAtRest ? (
         <>

@@ -50,9 +50,11 @@ struct U {
     shape: vec4f,
     // w: 1 when there is a shape.
     field: vec4f,
-    // x: the layer (0 whole, 1 behind, 2 in front); y: the shape's depth; z: the opacity.
+    // x: the layer (0 whole, 1 behind, 2 in front); y: the shape's depth; z: the opacity; w: how
+    // much of the flakes' glow the shape takes.
     layer: vec4f,
-    // x: the sign-in move's progress, 0 to 1; y: how far the camera travels.
+    // x: the sign-in move's progress, 0 to 1; y: how far the camera travels; z: the least contrast
+    // of the shape against what is behind it.
     enter: vec4f,
     // The ground's color, linear.
     ground: vec4f,
@@ -60,7 +62,8 @@ struct U {
     flare: vec4f,
     // The accent (one flake in seventeen, and the warm discs), linear.
     accent: vec4f,
-    // x: one band of depth alone (0 all, 1 near, 2 mid, 3 far).
+    // x: one band of depth alone (0 all, 1 near, 2 mid, 3 far); the shape's look: y its tint
+    // toward the metal, z its light where no shaft reaches, w what a shaft adds.
     pad: vec4f,
 };
 
@@ -588,15 +591,13 @@ fn mask_at(px: vec2f) -> f32 {
     return textureLoad(mask, vec2i(q), 0).a;
 }
 
-// The least contrast of the shape against what is behind it (WCAG 2's ratio of luminances).
-const CONTRAST: f32 = 4.5;
 const FLAKES_BEHIND: f32 = 1.5;
 
 // The front layer: the flakes nearer than the shape, the air before it, and the shape itself (the
 // clock's time), drawn as a surface standing in the scene at `depth`: pale, tinted by the palette,
 // brighter where a shaft crosses it and dimmer in the shadow between shafts, its edges that face
 // the light catching it, and a little of the flakes' glow on it. Held at a contrast of at least
-// 4.5:1 against what is behind it: the ground and the shafts, and the flakes lit in them, which this
+// u.enter.z (4.5:1 by default; WCAG 2's ratio of luminances) against what is behind it: the ground and the shafts, and the flakes lit in them, which this
 // layer does not see and counts as half as much light again as the air itself (measured on stills:
 // the flakes behind and their glow add about that much in a shaft, and little in the shadow).
 @fragment
@@ -625,12 +626,12 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
         let g = vec2f(mask_at(local + vec2f(dpx, 0.0)) - mask_at(local - vec2f(dpx, 0.0)), mask_at(local + vec2f(0.0, dpx)) - mask_at(local - vec2f(0.0, dpx)));
         let toward = normalize(source_uv(t) * u.size - local);
         let edge = clamp(dot(-g, toward), 0.0, 1.0);
-        let face = mix(u.light.rgb, u.metal.rgb, 0.28);
-        let surface = face * (0.30 + 0.95 * here) + u.light.rgb * edge * (0.25 + 1.2 * here) + bloom * 0.6;
+        let face = mix(u.light.rgb, u.metal.rgb, u.pad.y);
+        let surface = face * (u.pad.z + u.pad.w * here) + u.light.rgb * edge * (0.25 + 1.2 * here) + bloom * u.layer.w;
         var y = tone(surface * u.look.x);
         // What is behind: the ground and every shaft, as the back layer composes them.
         let behind = tone(ground_at(uv) + u.light.rgb * (sh.r + sh.g) * SHAFT * u.place.w * u.look.x);
-        let need = CONTRAST * (FLAKES_BEHIND * luma(behind) + 0.05) - 0.05;
+        let need = u.enter.z * (FLAKES_BEHIND * luma(behind) + 0.05) - 0.05;
         let have = luma(y);
         if (have < need) {
             y = min(y * (need / max(have, 1.0e-4)), vec3f(1.0));

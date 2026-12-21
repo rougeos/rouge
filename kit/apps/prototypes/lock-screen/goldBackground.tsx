@@ -19,6 +19,18 @@ import type { BackgroundDensity } from "./bandsBackground.tsx";
 /** Broad shafts through a window's frame, fine shafts through leaves, or one wide beam. */
 export type GoldLight = "shafts" | "leaves" | "beam";
 
+/** How the scene lights the time (T310; docs/scenes.md, `timeTint` and the rest): its face's tint
+ *  from the light toward the metal (0 to 1), its light where no shaft reaches it, what a shaft
+ *  adds, how much of the flakes' glow it takes, and the least contrast it keeps against what is
+ *  behind it. */
+export interface TimeLook {
+  readonly tint: number;
+  readonly shade: number;
+  readonly light: number;
+  readonly glow: number;
+  readonly contrast: number;
+}
+
 //
 // Constants.
 //
@@ -71,6 +83,8 @@ interface GoldBackgroundProps {
   readonly enterAt?: number;
   /** One band of depth alone, for showing them apart. */
   readonly only?: "near" | "mid" | "far";
+  /** How the time is lit, in the front layer; without it, the scene's own defaults. */
+  readonly timeLook?: TimeLook;
 }
 
 //
@@ -86,13 +100,14 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, only } = props;
+  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, only, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
   if (shapeOf) params.layer = layer === "front" ? 2 : 1;
   if (isEntering) params.enter = 1;
   if (enterAt !== undefined) params.enterAt = enterAt;
+  if (timeLook) Object.assign(params, { timeTint: timeLook.tint, timeShade: timeLook.shade, timeLight: timeLook.light, timeGlow: timeLook.glow, timeContrast: timeLook.contrast });
   if (only) params.only = only === "near" ? 1 : only === "mid" ? 2 : 3;
 
   return (

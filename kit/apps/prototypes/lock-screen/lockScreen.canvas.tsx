@@ -14,7 +14,7 @@ import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
-import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
+import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
@@ -80,6 +80,16 @@ const LIGHTS: { value: GoldLight; label: string }[] = [
   { value: "beam", label: "One wide beam" },
 ];
 const SHINE: Record<string, number> = { matte: 0, soft: 0.5, designed: 1, glittering: 2 };
+
+/** How the gold lights the time (T310), tuned in the live entry's knobs. T232's look was tint 0.28,
+ *  shade 0.3, light 0.95, glow 0.6, contrast 4.5: the contrast floor lifted the whole time to near
+ *  white, so the shafts and the flakes barely showed on it. */
+const TIME_LOOK: TimeLook = { tint: 0.6, shade: 0.1, light: 0.7, glow: 2, contrast: 1.5 };
+const TIME_TINT = [0, 0.15, 0.28, 0.45, 0.6, 0.8, 1];
+const TIME_SHADE = [0.03, 0.06, 0.1, 0.15, 0.2, 0.3];
+const TIME_LIGHT = [0.25, 0.5, 0.7, 0.95, 1.4, 2];
+const TIME_GLOW = [0.6, 1, 1.5, 2, 3, 4];
+const TIME_CONTRAST = [1, 1.5, 2, 3, 4.5];
 
 /** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
  *  desktop starts from (it settles to 1), and a moment to hold the move at, for looking at it. */
@@ -306,6 +316,11 @@ const Live: FC = () => {
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
     holdAt: knob<string>("off", Object.keys(HOLD_AT)),
     reduceMotion: knob<boolean>(false),
+    timeTint: knob<number>(TIME_LOOK.tint, TIME_TINT),
+    timeShade: knob<number>(TIME_LOOK.shade, TIME_SHADE),
+    timeLight: knob<number>(TIME_LOOK.light, TIME_LIGHT),
+    timeGlow: knob<number>(TIME_LOOK.glow, TIME_GLOW),
+    timeContrast: knob<number>(TIME_LOOK.contrast, TIME_CONTRAST),
   });
   const speed = SPEEDS[k.speed] ?? 1;
   // Signing in: the desktop is mounted at its start scale, then (the next commit) set to 1 on the
@@ -345,6 +360,7 @@ const Live: FC = () => {
       rays={RAYS[k.rays]}
       light={k.light}
       shine={SHINE[k.shine]}
+      timeLook={{ tint: k.timeTint, shade: k.timeShade, light: k.timeLight, glow: k.timeGlow, contrast: k.timeContrast }}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}
       initialChosen={0}

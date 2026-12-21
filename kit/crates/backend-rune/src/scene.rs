@@ -89,6 +89,22 @@ struct Params {
     travel: f32,
     /// The move held at this point of it, 0 to 1 (previews and the "hold at" knob).
     enter_at: Option<f32>,
+    /// Gold only: how the shape (the clock's time) is lit (T310): how far its face is tinted from
+    /// the light toward the metal, its light where no shaft reaches it, how much a shaft adds, how
+    /// much of the flakes' glow it takes, and the least contrast it is held at against what is
+    /// behind it.
+    shape_look: ShapeLook,
+}
+
+/// How the gold lights its shape (`timeTint`, `timeShade`, `timeLight`, `timeGlow`,
+/// `timeContrast`); the defaults are the look of T232.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ShapeLook {
+    tint: f32,
+    shade: f32,
+    light: f32,
+    glow: f32,
+    contrast: f32,
 }
 
 fn linear(c: f32) -> f32 {
@@ -123,6 +139,13 @@ impl Params {
             enter_length: get("enterLength", 0.7).clamp(0.1, 4.0),
             travel: get("travel", 1.0).clamp(0.0, 4.0),
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
+            shape_look: ShapeLook {
+                tint: get("timeTint", 0.28).clamp(0.0, 1.0),
+                shade: get("timeShade", 0.30).clamp(0.0, 2.0),
+                light: get("timeLight", 0.95).clamp(0.0, 4.0),
+                glow: get("timeGlow", 0.6).clamp(0.0, 4.0),
+                contrast: get("timeContrast", 4.5).clamp(1.0, 7.0),
+            },
         }
     }
 

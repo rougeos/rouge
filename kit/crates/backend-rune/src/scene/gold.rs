@@ -375,6 +375,12 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[52..55].copy_from_slice(&pal.flare);
     u[56..59].copy_from_slice(&pal.accent);
     u[60] = p.only as f32;
+    // How the shape is lit (gold.wgsl, fs_front).
+    u[61] = p.shape_look.tint;
+    u[62] = p.shape_look.shade;
+    u[63] = p.shape_look.light;
+    u[43] = p.shape_look.glow;
+    u[46] = p.shape_look.contrast;
 }
 
 #[cfg(test)]
