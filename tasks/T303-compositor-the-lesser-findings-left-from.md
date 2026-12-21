@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:45Z
+updated: 2026-12-21T09:00Z
 ---
 
 ## Goal
@@ -34,3 +34,23 @@ Each gets its check first, seen to fail, then the fix. Placed after the first im
   - On main's code (pixman) 17 of them fail: Astra 8, 10, 11, 12, 13 (unmap and a destroyed shown toplevel), 14, 16, 18, 19; F8 (a rounded window smaller than the spinner); the way out's press on no window, released on one; a popup under the pointer destroyed; unmaximize by a client's move; the control file left at SIGSEGV, SIGABRT and SIGBUS (SIGSEGV sent by kill did not even end the process: Rust's own handler returned).
   - Two pass on main and are kept as guards: the pointer at the end of a client's move, and a stale control socket taken over at start.
   - With the fixes all pass on pixman; clippy clean. Full suites next.
+- 2026-12-21T09:00Z Fixes, per item:
+  - Astra 10: a mode's refit no longer waits for the window to be shown, so a server frame asked before the first commit of a maximized window leaves the bar's room.
+  - Astra 11: a maximized window is placed by the frame it has committed, and moved at the commit that changes it (its size still follows the frame it asked for).
+  - Astra 12: one configure for a decoration request (the mode's, when the refit sent one).
+  - Astra 13 and the state kept on a surface: a held-back configure is forgotten at unmap and when the toplevel is destroyed, shown or not; a resize's last commit is forgotten at a destroyed toplevel too. The way-out flag stays on the surface on purpose: a new toplevel must not lift it.
+  - Astra 14 and the way out's press on no window: a press that went to no client and started nothing of ours keeps its release from clients; a new press of that button clears it.
+  - Astra 16: a window put back on the usable area keeps room for its bar (one it has or has asked for).
+  - Astra 18: a fullscreen window reports and hits no frame.
+  - Astra 19: a covered surface's callback, once sent, arms no further wake-up.
+  - D202 Astra 8: a translucent window's corner copies are darkened as its body, the opacity included.
+  - F8: a rounded window smaller than the spinner gets none.
+  - The pointer after a popup is destroyed: the focus is checked again.
+  - Unmaximize by drag: a client's move request on a maximized window takes it out at the first motion, as our own bar does (window-frames.md updated; the old check of a refused move narrowed to resize).
+  - The control file: removed at a death by SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGQUIT, SIGHUP or SIGSYS (if still ours and in our own process), then the same signal; SIGKILL is left to the next start and the session's stop hook.
+  - Ruled not a fault, with the reason:
+  - Maximize while flagged or in the quiet time: allowed by the ruling written in window-frames.md (a maximized window is under the top layer and is no trap).
+  - The pointer after a top or left resize's commit: every commit already asks for the check, and it runs once the grab ends.
+  - The pointer at the end of a move: its check passes on main (kept as a guard).
+  - A stale control socket at start: already taken over by listen() (kept as a guard).
+  - Full suites with these fixes, before the last small change: pixman and GLES, 1 failure each, the old refused-move check, now narrowed. Rerunning both.

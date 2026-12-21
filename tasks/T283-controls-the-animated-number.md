@@ -5,7 +5,8 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:10Z
+updated: 2026-12-21T08:56Z
+preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
 ## Goal
@@ -87,3 +88,8 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T08:06Z Run 50749447131 on 8cf4132b passed, every job (arm64 conformance after one re-run of its timing line canvas.switch). Ready to land; the task's folder on the macOS VM is removed.
 - 2026-12-21T08:06Z Part 2 (blur fade, the leaving number animated) is on main as 3242d26a (run 50749447131 read by the coordinator, 13 of 13 after one rerun of a timing line; renderer pin 3c837460). Next: the Mac module rebuilt on the new pin, the entries looked at from main, then the owner.
 - 2026-12-21T08:10Z Looked at from main by the coordinator (off-screen renders at 3242d26a: the Blur fade entry under Foundations / Motion and the Animated number entry, both with a Blur fade / Plain fade switch and a radius slider). The motion itself is the owner's to judge. The owner's canvas is restarted on the new pin.
+- 2026-12-21T08:55Z Owner, 2026-12-21, after trying it in the canvas: 'For animated numbers: I see we fixed the exit animation, so that's much better. Two things:
+  - I'm still not seeing blur fade, are we still on that?
+  - We should have an option to clip the animation or not. Right now it's clipped to the text bounds, but this is an effect that we'll often want to not clip.'
+  - What the coordinator found before answering: the blur is in the build the owner runs, but for digits the by-size rule gives its floor, 2 points, and the row clips to its line, which cuts what blur there is; and the check reads the radius a digit is drawn with, not pixels, and the new build was never seen moving on the Mac's GPU. So 'not seeing it' is most likely real. Handled as a design round on this task.
+- 2026-12-21T08:56Z preview: canvas kit/t283-round3: Animated number; Blur fade

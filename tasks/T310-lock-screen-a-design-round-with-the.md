@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:53Z
+updated: 2026-12-21T09:01Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -26,6 +26,16 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - press Open Preview on this task; the password is letmein
   - waiting for: what to change
 - 2026-12-21T08:53Z agent: the preview window's layout and dragging are fixed: close it and open it again
+- 2026-12-21T08:59Z owner: Feedback for this round:
+  - Time text is still too white, we don't see enough the interaction with the elements.
+  - I don't like the sizes of items in the top right. We should pull the avatars out, so that the bar can be smaller (and match avatars), and have the controls have the same y margin as they have x margin.
+  - The center control (avatar, name, password box) are too high. They should be centered within the space under the time.
+  - Also, in the case when the person is not "signed in", the white space where that text should be is weird. Let's either reclaim that space when it's not there, or let's try having it under the input.
+- 2026-12-21T08:59Z agent, state: seen
+- 2026-12-21T08:59Z agent, state: working on it: the person's place and the 'Signed in' line first, then the bar, then the time (the time is lit in the shader, so it needs a rebuild)
+- 2026-12-21T09:01Z agent, iteration 2: The person, name and field are now centered in the space under the time; 'Signed in' has a switch in the panel: under the field (shown now) or under the name, with its space taken back when nobody is signed in
+  - choose Tomás (TR) in the bar to see a person with no session; the bar and the time are still to come
+  - waiting for: which place for 'Signed in', and whether the height is right
 
 ## Done when
 
