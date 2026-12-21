@@ -30,6 +30,14 @@
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   move-serial N                                xdg_toplevel.move with that serial
+//!   kfocus                                       where the keyboard is: "kfocus main|other|none"
+//!   decoration-toggle N                          N decoration set_mode requests, server and client in
+//!                                                turn, no commit: "configures C"
+//!   drag                                         wl_data_device.start_drag from the window with the
+//!                                                last press's serial; "ok"
+//!   drag-cancelled                               "cancelled N": the drags cancelled so far
+//!   drop-main                                    destroy the window and its xdg_wm_base (the
+//!                                                `extra ... newbind` windows stay)
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
@@ -191,6 +199,10 @@ struct State {
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
+    /// Drags this client started that were cancelled (`drag`).
+    drag_cancelled: u32,
+    /// The surface the keyboard is on (its last enter, none after a leave).
+    kb_on: Option<wayland_client::backend::ObjectId>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
     /// Do not answer pings (`nopong on`), even while reading.
@@ -247,6 +259,8 @@ fn main() {
     // More windows of the same connection (`extra`), kept mapped.
     let mut extras: Vec<Win> = Vec::new();
     let mut popup: Option<Popup> = None;
+    // Drags started (`drag`): their sources and devices, kept alive.
+    let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
@@ -355,6 +369,23 @@ fn main() {
                 wn.surface.commit();
                 cx.roundtrip();
                 format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)
+            }
+            ["decoration-toggle", n] => {
+                // N set_mode requests, server and client in turn, with no
+                // commit: "configures C", the configures that came.
+                let wn = win.as_mut().unwrap();
+                if wn.decoration.is_none() {
+                    let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
+                    wn.decoration = Some(m.get_toplevel_decoration(&wn.toplevel, &cx.qh, ()));
+                }
+                let before = cx.state.configures;
+                for i in 0..n.parse::<u32>().unwrap() {
+                    let mode = if i % 2 == 0 { zxdg_toplevel_decoration_v1::Mode::ServerSide } else { zxdg_toplevel_decoration_v1::Mode::ClientSide };
+                    wn.decoration.as_ref().unwrap().set_mode(mode);
+                }
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
             }
             ["fullscreen", on] => {
                 let wn = win.as_ref().unwrap();
@@ -831,6 +862,49 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["kfocus"] => {
+                // Where the keyboard is: the window, another surface, none.
+                cx.dispatch_for(Duration::from_millis(100));
+                let main = win.as_ref().map(|wn| wayland_client::Proxy::id(&wn.surface));
+                match &cx.state.kb_on {
+                    None => "kfocus none".into(),
+                    Some(id) if Some(id) == main.as_ref() => "kfocus main".into(),
+                    Some(_) => "kfocus other".into(),
+                }
+            }
+            ["drag"] => {
+                // wl_data_device.start_drag from the window, with the last
+                // press's serial (the press still held).
+                use wayland_client::protocol::{wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager, wl_data_source::WlDataSource};
+                let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
+                let source: WlDataSource = m.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, cx.state.input_serial);
+                cx.roundtrip();
+                drags.push((source, dev));
+                "ok".into()
+            }
+            ["drag-cancelled"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("cancelled {}", cx.state.drag_cancelled)
+            }
+            ["drop-main"] => {
+                // The window and the xdg_wm_base it was made on, destroyed
+                // (its popup first, if any).
+                if let Some(pp) = popup.take() {
+                    pp.popup.destroy();
+                    pp.xdg.destroy();
+                    pp.surface.destroy();
+                }
+                let wn = win.take().unwrap();
+                wn.toplevel.destroy();
+                wn.xdg.destroy();
+                wn.surface.destroy();
+                cx.wm.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
@@ -981,6 +1055,24 @@ delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);
 delegate_noop!(State: ignore WlBuffer);
 delegate_noop!(State: XdgPositioner);
+delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager);
+delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffer);
+
+impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for State {
+    fn event(_: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, _: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+
+    wayland_client::event_created_child!(State, wayland_client::protocol::wl_data_device::WlDataDevice, [
+        wayland_client::protocol::wl_data_device::EVT_DATA_OFFER_OPCODE => (wayland_client::protocol::wl_data_offer::WlDataOffer, ()),
+    ]);
+}
+
+impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for State {
+    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_data_source::Event::Cancelled = ev {
+            st.drag_cancelled += 1;
+        }
+    }
+}
 delegate_noop!(State: ignore WpPresentation);
 delegate_noop!(State: ZxdgDecorationManagerV1);
 delegate_noop!(State: ZwlrLayerShellV1);
@@ -1022,7 +1114,11 @@ impl Dispatch<WlKeyboard, ()> for State {
                     st.release_serial = serial;
                 }
             }
-            wl_keyboard::Event::Enter { .. } => st.kb_enters += 1,
+            wl_keyboard::Event::Enter { surface, .. } => {
+                st.kb_enters += 1;
+                st.kb_on = Some(wayland_client::Proxy::id(&surface));
+            }
+            wl_keyboard::Event::Leave { .. } => st.kb_on = None,
             _ => {}
         }
     }

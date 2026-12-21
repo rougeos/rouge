@@ -4047,16 +4047,143 @@ def stuck(renderer, target, work):
         ask(ctl, {"cmd": "test_key", "code": 30})
         marked = wait_for(lambda: byid(ctl, i1).get("answering") is False, 3)
         d1 = p1("popup-done").split()[1]
-        ask(ctl, {"cmd": "test_drag", "x": x + 200, "y": y + 150, "to_x": x + 260, "to_y": y + 180})
+        kf = p1("kfocus")
+        check(marked and kf == "kfocus main", f"{name}: the popup grab ended, the keyboard is back on the popup's toplevel: {kf} (pass 2, fault 8)")
+        # The very first press after the timeout, with no motion between,
+        # is the frame's: it moves the window.
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press", "still": True})
+        ask(ctl, {"cmd": "test_motion", "x": x + 210, "y": y + 130})
+        ask(ctl, {"cmd": "test_button", "x": x + 210, "y": y + 130, "state": "release", "still": True})
         m = byid(ctl, i1)
         check(r == "ok done 0" and marked and d1 == str(int(d0) + 1) and (m["x"] - x, m["y"] - y) == (60, 30),
-              f"{name}: a client holding a popup grab that stops answering: its popup dismissed ({r}, done {d0} -> {d1}) and a drag moves its window by {(m['x'] - x, m['y'] - y)} (S1)")
+              f"{name}: a client holding a popup grab that stops answering: its popup dismissed ({r}, done {d0} -> {d1}) and the first press, with no motion before it, moves its window by {(m['x'] - x, m['y'] - y)} (S1, pass 2 fault 1)")
         # S1, a grab asked while stuck, with the serial of a key it was sent.
         p1("popup-destroy")
         ask(ctl, {"cmd": "test_key", "code": 30})
+        refused = lambda: sum(1 for l in open(run_log[0], errors="replace") if "popup grab refused: its client is not answering" in l)  # noqa: E731
+        n0 = refused()
         r2 = p1("popup 100 60 22aa22 grab last")
-        check(r2 == "ok done 1", f"{name}: a stuck client is refused a popup grab: {r2} (S1)")
+        n1 = refused()
+        check(r2.startswith("ok done ") and int(r2.split()[2]) >= 1 and n1 == n0 + 1, f"{name}: a stuck client is refused a popup grab: {r2}, refusals logged {n1 - n0} (S1)")
+        # A popup made while stuck, with no grab: dismissed at once.
+        p1("popup-destroy")
+        d0 = int(p1("popup-done").split()[1])
+        r3 = p1("popup 100 60 22aa22")
+        wait_for(lambda: int(p1("popup-done").split()[1]) > d0, 1)
+        d1 = int(p1("popup-done").split()[1])
+        check(r3 == "ok" and d1 == d0 + 1, f"{name}: a popup a stuck client makes is dismissed at once: {r3}, done {d0} -> {d1} (pass 2, fault 6)")
         p1.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S1 and pass 2 fault 1, a drag and drop: a client that started
+        # one, the button held, stops answering: the drag is cancelled, and
+        # the first press after the release, with no motion, moves its window.
+        pd, i_d = new()
+        w = byid(ctl, i_d)
+        x, y = w["x"], w["y"]
+        pd("nopong on")
+        b0 = int(pd("pointer").split()[3])
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press"})
+        # The press's serial read by the probe before it starts the drag.
+        wait_for(lambda: int(pd("pointer").split()[3]) > b0, 2)
+        r = pd("drag")
+        marked = wait_for(lambda: byid(ctl, i_d).get("answering") is False, 4)
+        c = pd("drag-cancelled")
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "release", "still": True})
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press", "still": True})
+        ask(ctl, {"cmd": "test_motion", "x": x + 190, "y": y + 120})
+        ask(ctl, {"cmd": "test_button", "x": x + 190, "y": y + 120, "state": "release", "still": True})
+        m = byid(ctl, i_d)
+        check(r == "ok" and marked and c == "cancelled 1" and (m["x"] - x, m["y"] - y) == (40, 20),
+              f"{name}: a client that started a drag and drop stops answering: the drag cancelled ({c}) and the first press moves its window by {(m['x'] - x, m['y'] - y)} (S1, pass 2 fault 1)")
+        pd.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 6: a move asked while stuck, with a press held since
+        # before, is refused.
+        pm, im = new()
+        w = byid(ctl, im)
+        x, y = w["x"], w["y"]
+        pm("nopong on")
+        b0 = int(pm("pointer").split()[3])
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press"})
+        seen = wait_for(lambda: int(pm("pointer").split()[3]) > b0, 2)
+        marked = wait_for(lambda: byid(ctl, im).get("answering") is False, 4)
+        r = pm("move")
+        ask(ctl, {"cmd": "test_motion", "x": x + 190, "y": y + 130})
+        ask(ctl, {"cmd": "test_button", "x": x + 190, "y": y + 130, "state": "release", "still": True})
+        m = byid(ctl, im)
+        check(seen and marked and (m["x"], m["y"]) == (x, y), f"{name}: a move a stuck client asks with a press held since before is refused: moved by {(m['x'] - x, m['y'] - y)} (pass 2, fault 6)")
+        pm.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 3: a client's move ended at the stuck moment leaves
+        # nothing behind: when its window unmaps later, another client's
+        # grab (a press held on it) is kept.
+        pa, ia = new()
+        w = byid(ctl, ia)
+        x, y = w["x"], w["y"]
+        pa("nopong on")
+        b0 = int(pa("pointer").split()[3])
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press"})
+        wait_for(lambda: int(pa("pointer").split()[3]) > b0, 2)
+        r = pa("move")
+        marked = wait_for(lambda: byid(ctl, ia).get("answering") is False, 4)
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "release", "still": True})
+        pz = Probe(target, run_cenv[0])
+        probes_extra.append(pz)
+        pz("toplevel 700 500 777777")
+        pz("frame 300")
+        wz = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        ask(ctl, {"cmd": "test_button", "x": wz["x"] + 20, "y": wz["y"] + 20, "state": "press"})
+        pa("unmap")
+        time.sleep(0.2)
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
+        at = [int(v) for v in pz("pointer").split()[5:7]]
+        ask(ctl, {"cmd": "test_button", "x": SIZE[0] - 5, "y": SIZE[1] - 5, "state": "release", "still": True})
+        check(r == "ok" and marked and at[0] > wz["width"] and at[1] > wz["height"],
+              f"{name}: a stuck client's move ended, its window unmapped later: another client's held press keeps its grab (motion outside reaches it at {at}) (pass 2, fault 3)")
+        pz.close()
+        pa.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 2: the bind a ping went through destroyed: the next
+        # act on the connection's other window pings it through its own,
+        # and it answers.
+        pb, ib = new()
+        r = pb("extra 1 200 120 aa5533 newbind")
+        wb = byid(ctl, ib)
+        other = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != ib)
+        pb("nopong on")
+        # Its top left corner: the other window, newer, is over its middle.
+        ask(ctl, {"cmd": "test_click", "x": wb["x"] + 10, "y": wb["y"] + 10})
+        n0 = int(pb("pings").split()[1])
+        d = pb("drop-main")
+        pb("nopong off")
+        time.sleep(1.1)
+        other = byid(ctl, other["id"])
+        ask(ctl, {"cmd": "test_click", "x": other["x"] + 100, "y": other["y"] + 60})
+        time.sleep(0.3)
+        n1 = int(pb("pings").split()[1])
+        time.sleep(3.2)
+        ans = byid(ctl, other["id"]).get("answering")
+        check(r == "extras 1" and d == "ok" and n1 == n0 + 1 and ans is not False,
+              f"{name}: the bind of a ping destroyed: the other window is pinged through its own ({n0} -> {n1}) and answers ({ans}) (pass 2, fault 2)")
+        pb.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 7: a client gone before its ping's timeout: nothing
+        # is said.
+        said = lambda: sum(1 for l in open(run_log[0], errors="replace") if "did not answer a ping" in l)  # noqa: E731
+        pg, ig = new()
+        wg = byid(ctl, ig)
+        pg("nopong on")
+        n0 = said()
+        ask(ctl, {"cmd": "test_click", "x": wg["x"] + 150, "y": wg["y"] + 100})
+        pg.close()
+        time.sleep(3.6)
+        n1 = said()
+        check(n1 == n0, f"{name}: a client gone before its ping's timeout: nothing said ({n1 - n0} lines) (pass 2, fault 7)")
         wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
 
         # S2: a move request with a serial of nothing sends no ping.
@@ -4119,6 +4246,24 @@ def stuck(renderer, target, work):
         check(marked and r == "ok" and logged and (m["x"], m["y"]) == (x, y),
               f"{name}: a press on the close button of a stuck window with its popup over the bar is the button's (close only logged: {logged}; moved by {(m['x'] - x, m['y'] - y)}) (S6)")
         p5.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+        # The same for a shaped window's own controls (pass 2, fault 4).
+        ps, i_s = new()
+        ps("shape controls 10 20")
+        ps("shape commit")
+        w = byid(ctl, i_s)
+        x, y = w["x"], w["y"]
+        marked = stop_answering(ctl, ps, i_s)
+        ps("nopong on")
+        ps("thaw")
+        r = ps("popup-at 0 0 120 40 22aa22")
+        n0 = sum(1 for l in open(run_log[0], errors="replace") if "not answering" in l and "close" in l)
+        ask(ctl, {"cmd": "test_click", "x": x + 16, "y": y + 26})
+        m = byid(ctl, i_s)
+        logged = wait_for(lambda: sum(1 for l in open(run_log[0], errors="replace") if "not answering" in l and "close" in l) > n0, 2)
+        check(marked and r == "ok" and logged and (m["x"], m["y"]) == (x, y),
+              f"{name}: a press on a stuck shaped window's close with its popup over the controls is the button's (close logged: {logged}; moved by {(m['x'] - x, m['y'] - y)}) (pass 2, fault 4)")
+        ps.close()
         wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
 
         # S7: the spinner clipped to a small window, none on a tiny one and
@@ -4279,6 +4424,35 @@ def first_place(renderer, target, work):
         time.sleep(0.2)
         st = pr("states")
         check(st.endswith("size 0 0"), f"{name}: the fitted size does not stick to later configures: {st} (place, N9)")
+        close_all()
+        # The fitted size stays pending until a configure carrying it is
+        # acknowledged: one sent meanwhile for another reason carries it;
+        # once acknowledged, later ones do not.
+        pr, before = new(300, 700, "nobuffer")
+        pr("noack on")
+        pr("buffer 300 700")
+        time.sleep(0.2)
+        pr2, _ = new(200, 100)
+        time.sleep(0.2)
+        st = pr("states")
+        check(st.endswith(f"size 300 {UH - 2 * M}"), f"{name}: a configure sent before the fitted one is acknowledged carries it: {st} (place, pass 2 fault 5)")
+        pr("noack off")
+        pr("ack-last")
+        pr2.close()
+        time.sleep(0.3)
+        st = pr("states")
+        check(st.endswith("size 0 0"), f"{name}: once acknowledged, later configures do not carry it: {st} (place, pass 2 fault 5)")
+        close_all()
+        # Configures held back: the one that goes out carries the fitted size.
+        pr, before = new(300, 700, "nobuffer")
+        pr("noack on")
+        held = pr("decoration-toggle 70")
+        pr("buffer 300 700")
+        time.sleep(0.2)
+        out = pr("ack-last")
+        st = pr("states")
+        check(st.endswith(f"size 300 {UH - 2 * M}"), f"{name}: with configures held back, the one that goes out carries the fitted size: {held}, {out}, {st} (place, pass 2 fault 5)")
+        pr("noack off")
         close_all()
         # With a server frame the bar counts; a side that fits is not changed.
         pr, before = new(300, 700, "server")
