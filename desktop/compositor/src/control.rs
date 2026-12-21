@@ -2,9 +2,10 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `test_click`, `test_drag`, `test_key` and `close`, which answer
-//! only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`,
-//! for the check.
+//! except `set_scale` (a development tool: the display's scale, until a
+//! setting exists), and `test_click`, `test_drag`, `test_key` and `close`,
+//! which answer only on the headless backend started with
+//! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
@@ -17,6 +18,13 @@
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames
+//!   {"cmd":"scale"}     each output's scale, its default and what that
+//!                       was made from (scale.rs)
+//!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
+//!                       from 0.25 to 8, kept in 120ths, or "default");
+//!                       `output` may name it (there is one); `way`:
+//!                       "exact" or "shrink" (scale.rs); `nudge`: true to
+//!                       move it to the nearest scale the screen divides by
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
@@ -72,6 +80,10 @@ enum Request {
     Windows,
     Picture,
     Frames,
+    /// Each output's scale, its default and why.
+    Scale,
+    /// An output's scale set: a number, or "default".
+    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
     /// Test input, refused unless the check turned it on (headless only).
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
@@ -98,6 +110,9 @@ enum Request {
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
     TestPieceClear,
+    /// Test only: the renderer's largest texture side taken as `size`
+    /// (the shrink way's bound; T292's check of a picture over it).
+    TestMaxTexture { size: i32 },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -502,12 +517,45 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
+                "grabs": {
+                    "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
+                    "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),
+                },
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
+        Request::Scale => json!({"ok": true, "outputs": [scale_report(state)]}),
+        Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
+            json!({"ok": false, "error": format!("no output {name:?}")})
+        }
+        Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
+            json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
+        }
+        Request::SetScale { scale, way, nudge, .. } => {
+            let way = way.as_deref().and_then(crate::scale::Way::parse);
+            let want = match &scale {
+                // The way alone: the scale as it is.
+                None if way.is_some() => Some(state.scale()),
+                Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                Some(v) => v.as_f64(),
+                None => None,
+            };
+            // Nudged for the output's size: none, nothing to nudge for.
+            let px = crate::scale::mode_px(&state.output);
+            let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
+                (false, _) => Ok(s),
+                (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
+                (true, None) => Err("the output has no size to nudge for".to_string()),
+            });
+            match want.and_then(|s| state.set_scale(s, way)) {
+                Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
+            | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
             | Request::TestQuietOver
             | Request::TestRadius { .. }
@@ -583,7 +631,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
-            let scale = state.output.current_scale().fractional_scale();
+            let scale = state.draw_scale();
             let px = |v: u32| (v as f64 * scale).round() as u32;
             let s120 = (scale * 120.0).round() as u32;
             let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
@@ -596,8 +644,15 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
             }
         }
+        Request::TestMaxTexture { size } => {
+            // Taken at the next frame, which this does not ask for.
+            state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
+            json!({"ok": true})
+        }
         Request::TestShadow { radius, active, dark, x, y } => {
-            let scale = state.output.current_scale().fractional_scale();
+            // At the scale the frame asks it at: the output's, or in the
+            // shrink way the whole number composed at (T292).
+            let scale = state.draw_scale();
             let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
             match crate::frames::shadow_key(radius, active, scale, appearance) {
                 Some(key) => {
@@ -655,6 +710,31 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
     (answer, None)
 }
 
+/// What `scale` says of the output.
+fn scale_report(state: &Comp) -> Value {
+    let scale = state.scale();
+    let mode = state.output.current_mode();
+    let logical = state.output_rect().size;
+    let d = state.output.user_data().get::<crate::scale::Defaults>();
+    json!({
+        "name": state.output.name(),
+        "scale": scale,
+        "scale_120": (scale * 120.0).round() as u32,
+        "whole": crate::scale::whole(state.draw_scale()),
+        "way": state.scale_way().name(),
+        "way_note": state.scale_way_note(),
+        "drawn_at": state.draw_scale(),
+        "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
+        "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
+        "size": mode.map(|m| [m.size.w, m.size.h]),
+        "logical": [logical.w, logical.h],
+        "default": d.map(|d| d.default),
+        "why": d.map(|d| d.why.clone()),
+        "physical_mm": d.and_then(|d| d.panel.mm).map(|(w, h)| [w, h]),
+        "internal": d.map(|d| d.panel.internal),
+    })
+}
+
 fn windows(state: &Comp) -> Vec<Value> {
     let focus = state.seat.get_keyboard().and_then(|k| k.current_focus());
     state
@@ -685,6 +765,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
+                "untouched": crate::state::untouched_now(w),
             })
         })
         .collect()

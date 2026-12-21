@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T12:26Z
+updated: 2026-12-21T13:28Z
 ---
 
 ## Goal
@@ -55,3 +55,16 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 - 2026-12-21T12:18Z reading 2 requested after fixing all 12 reading-1 items, converting v7.3.9 to a real 2-parent git merge, compile-checking all touched drivers/KUnit targets, and adding the 1-line asahi DRM driver name commit for stock Mesa compatibility
 - 2026-12-21T12:24Z reading 2: 2 minor fixes (R1, R3), list held locally
 - 2026-12-21T12:26Z OS coordinator: the kernel range is cleared for its first push at f1f019ce (41 commits on the merge of v7.3.9, all signed). Two readings by a reader that wrote none of it, then my own read of the last two changed commits; the findings stay in a local untracked file. The fork is created by the Mac coordinator under the owner's answer on T326 (D195), two refs pushed by name
+- 2026-12-21T13:18Z Created and pushed public kernel repository rougeos/linux-apple (D195) and verified directly from GitHub:
+  - Repository: https://github.com/rougeos/linux-apple (public, plain repository, issues and wiki off, description: 'Linux for the Mac variant')
+  - Default branch: rouge-apple-7.3.9 -> f1f019cef37a1ac71a213a99541a2902682869f0
+  - Signed tag: rouge-apple-7.3.9-rev6h -> tag object 576ac10a57528f36bb97fe1fb033c3d5f98edf92 (verified: true) -> commit f1f019cef37a1ac71a213a99541a2902682869f0
+  - Base merge commit: a1e89e95e24107143016ce4e4a51088d678d0e43 (real 2-parent merge of v7.3.9 onto aurora-silicon/linux 647e0475e2eb)
+  - GitHub verification: 41/41 commits verified, only those two refs exist on the remote.
+- 2026-12-21T13:20Z OS coordinator: rougeos/linux-apple read back from GitHub by me: public, not a fork, issues and wiki off, default branch rouge-apple-7.3.9 at f1f019ce, one tag, no other ref.
+  - base/variant-apple (897656ca, 19 files, 404 lines added) read by me before its first push. Two changes asked: a header comment in the modprobe file cut down to what the file does, and the udev rules for services not yet in the image moved to the stage that brings those services.
+  - Its runs are started by hand (the branch's push starts none). I merge on one hand-started run with the variant and every test, after a measurement that no cache key of the generic build moved
+- 2026-12-21T13:28Z Measured BuildStream generic cache-key drift (bst show --deps all oci/image.bst oci/test/image.bst, main c8c89a75 vs base/variant-apple 317ab0cd, kernel=rouge):
+  - aarch64: 0 of 802 generic elements moved
+  - x86_64: 0 of 808 generic elements moved
+  - os/tools/ci-keys: 14/14 generic cache keys byte-for-byte identical on both architectures.

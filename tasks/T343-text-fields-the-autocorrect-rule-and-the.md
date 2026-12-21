@@ -5,7 +5,9 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:34Z
+updated: 2026-12-21T14:59Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,10 +22,31 @@ Before anything ships: a permissive source for the frequency list and the list o
 
 Later, each its own task: the mark and the bubble (a design round with the owner first), learned words and the switches (with the Settings app), macOS (Apple's correction).
 
+## Choice
+
+The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in?
+
+Shipped with the framework (about 1.4 MB):
+
+- Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike.
+- A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice.
+
+Test data only, never shipped (about 0.7 MB):
+
+- 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France.
+
+Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only.
+
+1. Yes to all three, with the notices as written
+2. Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only)
+3. Not yet: I want to read the notices and the licences first
+
+Lean: 1
+
 ## Done when
 
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
-- [ ] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
 
@@ -62,3 +85,41 @@ Later, each its own task: the mark and the bubble (a design round with the owner
   - Stages 2 and 3 not started, as asked.
 - 2026-12-21T13:34Z Stage 1 landed on main (544dd9cd) and recorded in D216 (fce83be3): Google Books Ngram (CC BY 3.0, terms read directly), counts over 1990 to 2019, is not worse than the list under CC BY-SA on any measured list and wrongly changes fewer correct words; about two points fewer everyday slips fixed. The permissive list ships. The measurement program is rewritten and committed, and first reproduced the study's figures.
   - Stage 2 (the rule) started on the coordinator's word: one patch that applies to both the fork's branches while the port is in flight, the rule's tests where ours can run them, the lists as build inputs of ours.
+- 2026-12-21T13:34Z Stage 2 started on the coordinator's word, on kit/t343-autocorrect-rule. First step: compare rune-spell at the fork's two tips (patched, on the old base; patched-2026-12-21, on upstream's head) so that one patch applies to both.
+- 2026-12-21T13:36Z Stage 2's place changed by the coordinator on the agent's proposal: the rule lives in our own code (a small crate under kit/crates with no renderer in it, the word lists and their loader beside it), not on the fork. The fork's patch shrinks to one function that answers whether the loaded dictionary accepts a word.
+  - Why: the rule's tests run in seconds without the renderer, the data stays ours, and the patch carried through each port of the fork is about 30 lines; it is also the shape our own spell engine (D211) will want.
+  - Found first: the fork's spell crate differs a lot between today's base and the port (the dictionary crate was replaced upstream), so a rule written inside it would have had to be written twice.
+- 2026-12-21T13:36Z Condition 1 checked: rune-spell differs a lot between the fork's two tips (spellbook replaced by the renderer's own Hunspell crate, lib.rs and the worker reworked), but linux.rs differs only by that type's name and lib.rs's tail is identical. So one patch applies to both if it never names the dictionary crate.
+  - Coordinator's decision (refining stage 2's 'where'): the rule lives in our code, a small pure crate under kit/crates with its data and loader; the fork's patch is one function, accepted_in(tag, words), answering only whether the loaded dictionary of a language accepts each word.
+  - Reasons: the rule's tests run in seconds without the renderer, the data stays ours, the patch carried through ports is tiny, and it is the shape our own engine (D211) will want.
+- 2026-12-21T13:37Z The rule's tests, ruled by the coordinator: mechanics, data hashes and the never-into list offline in every run; the floors (slips fixed, wrong changes on a held-out sample, with dictionaries fetched pinned by commit and hash) in a step of their own that runs only when the rule or its data changes and at the weekly review, where a failed fetch fails it. No GPL dictionary enters the repository or the build image.
+  - To show the owner: the word lists (CC BY 3.0) and a test sample of everyday sentences (CC BY 2.0 FR) would be the first files in the repository under a license other than MIT, each with a notice beside it.
+- 2026-12-21T13:38Z Coordinator's decisions on the tests (2026-12-21):
+  - Layer 1, in cargo test, offline, every run: the rule's mechanics on hand fixtures, the data files' hashes, the never-into list.
+  - Layer 2, the floors: a step of its own that the workflow's plan adds only when the crate, its data or the step changes (and on a word in brackets, and at the weekly performance review). Dictionaries fetched pinned by commit and sha256, a failed fetch fails it.
+  - A committed Tatoeba sample (CC BY 2.0 FR) and the word lists (CC BY 3.0), each with a NOTICE; the coordinator shows the notices to the owner as the first non-MIT files.
+- 2026-12-21T13:57Z Stage 2 written (branch kit/t343-autocorrect-rule):
+  - The rule in a new crate, kit/crates/autocorrect (kit-autocorrect): names no renderer and no dictionary; the caller says which words the dictionary accepts.
+  - The fork patch kit/patches/rune/proposed/spell-accepted-in.patch adds rune::spell::accepted_in(language, words). It names neither dictionary crate and applies with git apply --check to both patched (b928a1ff) and patched-2026-12-21 (43560130).
+  - Its body was type-checked against spellbook 0.4.2 in a stand-in with the same types, not inside the fork.
+  - The data: en.words.gz 652,744 bytes, de.words.gz 758,390, never lists 2,367 and 712. Generated by lists.py ship/never from the pinned Google Books counts and LDNOOBW (commit 5faf2ba4), each with NOTICE and SHA256SUMS.
+  - One change from the measured rule: a known word outside the top 20,000 counts as the last of the top (no counts shipped for those; a count class would add about 285 KB a language). Measured with the bench: English everyday slips 1,657/23 against 1,696/24, news changes 24 against 28; German slips 1,643/31 against 1,687/33.
+- 2026-12-21T13:57Z The floors, measured in the build machine with the shipped lists and the fetched dictionaries:
+  - English: slips 49.3% corrected, 98.6% right; 0.24 changes per 10,000 words of the Tatoeba sample; 4.25 per 10,000 over our specs and decisions (218 changes, mostly software names in small letters: envd, restic, repart).
+  - German: 51.2% and 98.2%; 0.64 per 10,000.
+  - Floors set a little below. With the ratio loosened from 30 to 3, all three tests fail (seen).
+  - The docs count needs the dictionary, so it is in the floors job, not the offline unit tests.
+  - A correction takes 50 to 75 µs a word in a release build; a language loaded takes about 4 to 5 MB.
+- 2026-12-21T13:59Z Pushed kit/t343-autocorrect-rule at 39edec22 (the first push, 12f7a546, was replaced 3 minutes in by a tidy-up). Waiting for the run: arm64, x86_64, macOS, the painter's compositor and the new autocorrect floors job all run, since the branch changes Cargo.toml, the lock and the workflow.
+- 2026-12-21T14:27Z Run 50816744256 (39edec22): every job green but unit-pictures on both architectures, from one check. The canvas's examples test looks for the exact text 'cargo test -p kit-core -p kit-style-resolve -p kit-macros' in docs/ci.md, and I had put kit-autocorrect in the middle of it.
+  - The floors job passed in 57 s; cargo test of the crate (16 tests) and the hashes passed in the unit job.
+  - Fixed by putting the crate last in that command; pushed.
+- 2026-12-21T14:58Z Run 50822288846 on 3ce3864d: green, every job on arm64, x86_64 and macOS.
+  - autocorrect floors (arm64), 59 s: the four dictionaries fetched and matched; English 49.3% fixed, 98.6% right, 0.24 changes per 10,000; German 51.2%, 98.2%, 0.64; our docs 4.25 per 10,000. Same as in the build machine.
+  - The unit job: 16 tests of the crate and the data hashes passed.
+  - Stage 2 done on the branch; the fork patch is for the coordinator to read and push. Stage 3 waits for the coordinator's word.
+- 2026-12-21T14:58Z checked: The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- 2026-12-21T14:59Z Stage 2 read by the coordinator: head 3ce3864d, run 50822288846 green on arm64, x86_64 and macOS, with the floors job (English 49.3% of slips fixed, 98.6% of corrections right, 0.24 wrong changes per 10,000 words; German 51.2%, 98.2%, 0.64).
+  - The renderer patch (one added function that asks loaded dictionaries whether they accept words, never loading and never waiting) applies to the fork's head and matches its types; it is pushed with stage 3, which is the first thing to call it.
+  - Not landed: the branch holds the first files in the repository under a licence other than MIT, which is the owner's call (D122). The question is put to the owner with both notices.
+- 2026-12-21T14:59Z asked: The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in? Shipped with the framework (about 1.4 MB): - Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike. - A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice. Test data only, never shipped (about 0.7 MB): - 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France. Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only. (1: Yes to all three, with the notices as written; 2: Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only); 3: Not yet: I want to read the notices and the licences first)

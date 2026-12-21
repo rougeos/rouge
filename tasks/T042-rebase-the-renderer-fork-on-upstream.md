@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T13:26Z
+updated: 2026-12-21T14:51Z
 ---
 
 ## Goal
@@ -178,3 +178,58 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Rows built on demand: new checks lists.side.fling, .bar-drag, lists.tmpl.fling and .bar-drag (lists.py, kit 7f86e5bc). All four pass at today's pin b928a1ff (remote 20261221-130703-d80a). The direction is in the reading doc (8b51a788), with 4c426d10 and f901e6fb.
   - Running at the port (remote 20261221-131321-7e7f): lists, mac-list conformance (scroll.edge.lifts), cap-centring, and a probe of the Wayland group (wl-debug.sh).
 - 2026-12-21T13:26Z port: both remote slots are taken by other branches (t283-round3, t292-scale) since about 13:24, so I'm not queuing. A workflow run on the merged port (main, the lift's carry, the lists fix) with the painter's job instead, as the remote rule says.
+- 2026-12-21T13:40Z port handoff (13:45):
+  - Fork patched-2026-12-21: tip 43560130, pushed, clean. It now carries everything on patched (the lift's carry is d3c6b3cc and 43560130).
+  - kit/t042-rebase: tip 132cbe1a, pushed, clean, no merge in progress. Main is merged (Part 1 with it); the pin is 43560130. Temporary files under kit/t042-port/ (use-fork.sh, features.sh, wl-probe.mjs, wl-debug.sh) go before landing.
+  - No workflow run exists for 44ab7404: an empty commit touches no kit/ path, so nothing started. The last run is 50801882037 (f7d8618b). Remote 20261221-134010-2835 is a canvas-fit probe for cap-centring.
+  - Groups:
+  - fade.inset closed (fork b95b23e1).
+  - lists.side sorted: the header gap is misread under lazy overscan. Fix 60ddf07d, not yet proven at the port.
+  - shell.overlay sorted: the renderer now holds a window to its declared minimum of 420x400. Fix proposed, awaiting a ruling.
+  - zoomed, cap-centring @1 and first-frame are open. First-frame looks like a following thread showing its end before the rows near it are measured.
+  - Next: merge main's head (ce3bf4c9, 3b40a7a0); start a run with kit/tests/tools/ci painter for lists, zoomed and the merged checks; sort cap-centring from the probe.
+- 2026-12-21T13:41Z Third failing group sorted (shell.overlay): upstream's new windowing code holds a window to the minimum size it declares (420 by 400, the renderer's default), where the old one opened a 400 by 300 window below it. Not fixed in the port or in the test: kit names a window's minimum itself (T350, the framework agent), landing on main on its own.
+- 2026-12-21T13:42Z port: shell.overlay stays failing at the port, as ruled: kit will name a window's minimum itself (T350, branch kit/t350-min-size). The test app is not changed; I'll run T350's check at the port's pin when it exists. Reading doc line added (90e973f5). kit/t042-rebase tip 90e973f5 (main merged at 64e5aad4); painter run started on 64e5aad4.
+- 2026-12-21T13:44Z Fourth failing group sorted (the centring of controls' captions at 1x): the canvas, when it fits its window to an entry's stage, was ignored by the old windowing code under the test compositor, so an entry wider than its stage was still whole; upstream's obeys, and the controls past 840 pt fell outside the window. Ruled: the entry declares the size it needs, every other entry wider than its stage is found and given its size in the same commit, and it lands on main on its own.
+- 2026-12-21T14:14Z port handoff (14:15):
+  - Fork tip 43560130. kit/t042-rebase tip: the probe commit after 9efcb232, pushed, clean; main merged at 64e5aad4.
+  - kit/t042-stage-sizes 292c6792 (from main, one commit): the agent canvas fits content entries. Its workflow run is in flight. It closes cap-centring @1 (54 measured, 0 failures at both pins on the remote).
+  - Run 50813559230 (64e5aad4, all jobs):
+  - lists closed (60ddf07d).
+  - shell.overlay waits for T350; at the port T350's check passes with its kit change and fails only 'small' without it.
+  - zoomed: the remote probe 20261221-141330-2519 is in flight.
+  - a11y.tree-unchanged is new: the frame gains Collection and loses read-only, because AccessKit was replaced by rune-a11y. The reference move is the coordinator's call.
+  - first-frame: one entry.
+  - Next: sort zoomed from the probe; first-frame; once stage-sizes and T350 land, merge main and run the gate with [x86_64] [macos] [painter].
+- 2026-12-21T14:14Z The port's run 50813559230 (with main merged): lists green in full on both architectures. Failing: the two groups that wait on kit's own changes (the agent canvas's fit, T350), the zoomed shape check (open), one entry's first frame (open), and a new one: the accessibility tree's reference differs on the application's frame, because upstream has replaced AccessKit with its own accessibility layer.
+  - Ruled by the coordinator: the reference moves on the port branch with the difference written in the reading. Before the pin can move, three answers with evidence: what the port gives VoiceOver on macOS (AccessKit gave us that), which accessibility checks ran green at the port, and a paragraph for the reading. The two held AccessKit patches are neither carried nor dropped blind: the check that proves them is run at the port without them.
+- 2026-12-21T14:20Z Port (t042-port), 14:25: coordinator's rulings on #780 (a11y).
+  - a11y.tree-unchanged: the reference moves on kit/t042-rebase only, in one commit with the diff judged line by line in the reading doc; main's is untouched.
+  - macOS: upstream has its own NSAccessibility bridge (rune-a11y/src/macos, about 7,200 lines, since 2026-12-15, in place of accesskit_macos), turned on by kit's accessibility feature and compiled by the macOS job. It has not been run under VoiceOver.
+  - AccessKit filter pair (d68e238b, bb1be371): dropped at the port. At the port, with no pair and no AccessKit, an assistive client adds at most 2.2 ms to a first visit (run 50813559230), against 3 to 9 ms with the pair at the old pin.
+  - Linux: 39 a11y checks pass at the port on each architecture; only a11y.tree-unchanged fails. All but that one read the renderer's own tree through inspect, not AT-SPI.
+  - Zoom: our compositor does not answer the double press with a maximized configure as far as one app's traffic shows. Remote probe 20261221-141811-d24e dumps every app's traffic and the full tree diff.
+  - stage-sizes run 50815362341: canvas.switch failed (Panning, 6.33 frames against 6, runner speed 1.11). Sorted as not the change's: that check runs the interactive canvas, which the change leaves alone. The failed job was rerun once.
+  - Tips: fork patched-2026-12-21 4356013040; kit/t042-rebase 9d17e825 (pushed); kit/t042-stage-sizes 292c6792 (pushed).
+  - Next: the probe's tree diff, then the reference commit and the reading-doc paragraph; the zoom's sorting; then the gate run once stage-sizes and T350 are on main.
+- 2026-12-21T14:20Z The port's accessibility, answered by the port agent: on macOS upstream has its own bridge to the system's accessibility (about 7,200 lines, added 2026-12-15 in place of AccessKit's); it compiles in our macOS job and has never been run under VoiceOver. So the gate gains a line: the port's canvas under VoiceOver on the macOS test VM, compared with the old pin on the same controls.
+  - The two held AccessKit patches are dropped at the port by their own row's rule: with accessibility on, the port adds 1 to 2 ms to the three scroll benches where the old pin with the patches added 3 to 9.
+- 2026-12-21T14:28Z Port (t042-port), 14:31.
+  - Accessibility: the reference tree moved on the port (8aa55813), with each difference judged in the reading doc. The diff is five lines, none worse.
+  - The tree check's state numbers are shifted by 32 because it parses gdbus's type word. The parse fix is the coordinator's call.
+  - VoiceOver gate line and the AccessKit pair's drop are in the README (def2670d).
+  - zoomed sorted as our check's race: the double press came while the stopped app's pong was still in flight, so the window was still marked not answering. Fix f9a7d48f (wait for answering).
+  - main merged into the port (7bb91bc7).
+  - In flight: remote 20261221-142812-c7e2 (shape with the fix; then first-frame on the failing entry, as pinned and with upstream's instant-pose cap lifted); stage-sizes rerun 50815362341 (conformance).
+  - Tips: fork 4356013040; kit/t042-rebase b6cdebc2+1 (pushed); kit/t042-stage-sizes 292c6792.
+  - Next: read the probe and sort first-frame; land stage-sizes on the rerun's verdict; merge main again, then the gate run with [x86_64] [macos] [painter].
+- 2026-12-21T14:28Z From the port agent: the accessibility tree's difference at the port, read correctly (the check's parse shifted every state number by 32), is five lines, roles and names all the same: the frame is no longer focusable (same for a reader), the frame and a list gain the collection interface, two text fields gain the text interfaces (a reader gets the text and the caret), a row out of view is no longer marked showing. 39 other accessibility checks ran green at the port on both architectures, but they read the renderer's tree, not what a screen reader gets. The zoomed shape check was our check's race (a press sent before the app was seen answering again).
+  - Ruled by the coordinator: a branch from main with the parse fix and the race fix; and, since one check over 43 objects is all that reads the Linux bridge, a second reference over a richer screen and three live cases (an action, a value, a focus move), captured at today's pin first and then judged at the port. The VoiceOver line runs both pins in one session on the macOS test VM.
+- 2026-12-21T14:35Z The agent canvas's fit to content landed on main (branch kit/t042-stage-sizes at 292c6792, run 50815362341 green after one rerun of a timing check in the interactive canvas, which this change does not run; no picture changed). The count in the branch's own commit message (47) is the scan's over every kind of entry; the entries sized by their content that ran past the window were 30, as the landing's message says. The zoomed shape check's fix is proven at the port, twice at each scale.
+- 2026-12-21T14:51Z Port (t042-port), 14:55.
+  - kit/t042-check-fixes (from main): shape's zoom race fixed; the tree check's parse fixed, with the stored tree moved by the shift alone (a recording at today's pin left it unchanged); a new behaviour part 'assistive' (shard 2) with two richer AT-SPI trees and three live cases. All pass at today's pin, twice. Its workflow run is in flight on 68b5e3f3.
+  - zoom fix proven at the port: both zoomed checks pass.
+  - The fit against T350's minimum at today's pin: no content entry ends at the minimum, and timing is unchanged.
+  - first-frame at the port: 4 of 4 fail, as pinned and with upstream's instant-pose cap lifted (that hypothesis is ruled out). Next ablation: the idle overscan gate off.
+  - Tips: kit/t042-rebase 997b8820+2 (main and check-fixes merged); fork 4356013040.
+  - Next: read the port probe (assistive diffs, basics, first-frame ablation); the check-fixes run; then the gate run.

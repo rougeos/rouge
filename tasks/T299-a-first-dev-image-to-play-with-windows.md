@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:33Z
+updated: 2026-12-21T14:56Z
 ---
 
 ## Goal
@@ -206,3 +206,35 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T13:33Z The first push's run (50795208818, attempt 2 after a hung download) ended red on one check the branch does not touch: G1's four test clients together under the example compositor, where the shm client's window was covered by the others. G2 to G7 passed, G7 in full: the play set, the too-tall window fitted, the shadow under the active window, no could-not-paint line.
   - Coordinator's reading: no rerun; this run's image is used for the by-hand checks and the coordinator's own boot; the merge rides on the second push's run, which names no job. The OS coordinator decides the merge.
 - 2026-12-21T13:33Z OS coordinator: the red job of run 50795208818 (attempt 2) is G1's part with four clients at once, and the fault is the check's: anvil places new windows at random, so one may lie under the others (402 of 49280 pixels of the first showing, all four drawing). The check is changed to ask for 5 frames from each and one colour over half a window; it rides on the branch's second push as its own commit. No rerun; the merge is judged on that push's run
+- 2026-12-21T13:58Z Main's kit and desktop runs on 3b40a7a0 are green and read by the coordinator, so the second push may go: the five elements pinned to 3b40a7a0 (the strip's appearance, spell checking, our cursors), three new checks on the image, and the OS coordinator's fix to its own check.
+- 2026-12-21T13:59Z Second push on base/kit-play: 343aeba4, run 50816662621, naming no job (the five pins at main 3b40a7a0; G7's strip colour, spelling and cursor lines; the OS coordinator's G1 commit). Waiter bounded at 100 minutes (the elements rebuild cold).
+  - First image's VM disk made from run 50795208818 (third try: the first two hit the loop-node race fixed on main; main's make-disk-subvol was used for the make only). Offered to the kit coordinator to boot first.
+- 2026-12-21T14:03Z Seen by the coordinator: the first image (run 50795208818, the pins at f2016807) started in a VM with no window, the session started as documented (rouge-session start dev).
+  - What shows: the background, the strip at the bottom (light, as the windows), Tasks with its sample folder (16 tasks) in front and Demo behind, each with its shadow; window buttons in the accent color, minimize off; no failed unit; warnings only of Bluetooth and two portals without a backend; 1.0 GB of 3.9 in use.
+  - Tried through the VM's own pointer: dragging Tasks by its bar moves it; pressing Files in the strip opens it in front, focused, above the strip.
+  - One fault: the two windows opened at the session's start are placed against the whole screen and sit 24 and 26 points behind the strip (T351).
+  - Not in this image, by its pins: our cursors and the strip's appearance fix (they are in the second push).
+- 2026-12-21T14:12Z By-hand checks on the first image (run 50795208818, compositor and apps at f2016807), Mac VM, input through the VM's own USB tablet and keyboard:
+  - First click, one of ours: a press on Demo's Motion tab while Tasks was in front left Demo behind while held; at the release Demo came forward and the tab had switched (the click reached it).
+  - First click, GTK: a press on a button of a GTK 3 window behind Demo left it behind while held; at the release it came forward and the button had counted the click.
+  - A menu at once: a right click on a row of Files behind Demo opened its context menu at once, and Files came forward with it.
+  - A drag out of a background window: a GTK text drag (drag-begin, drag-end) out of the GTK window behind Demo, dropped over Demo: the GTK window stayed behind during the drag and after the drop. A plain drag in Tasks' or Files' content (no system drag: our apps start none yet) brings the window forward at the release, as a click does.
+  - A window too tall: Messages asking 980x1400 opened at (278, 0) 980x767, exactly above the strip.
+  - Shadows: under each window, in the pictures (vm-p3-*.png in build/t257 of the main checkout, untracked).
+  - No failed unit; no 'could not paint' line.
+  - At the start the two windows sit behind the strip on 3 starts of 3 (T351, logged there).
+  - The cursor check's reading tried on this image: the built-in arrow reads as the arrow over the desktop (box 0,0 to 11,18 from the hot spot), and over Demo's left edge too, so the new G7 cursor line fails on this image as it should.
+  - One remark for the kit coordinator: a press 7 points above Tasks' top (on Demo's tab, behind) did nothing at all: it falls in the compositor's 8-point resize band around Tasks, which is drawn by nothing.
+- 2026-12-21T14:12Z By-hand checks on the first image, by the image agent: the first click in a window behind (ours and a GTK 3 one) acts and brings it forward at the release; a context menu opens at once; a text drag out of a window behind leaves it behind; a window asking 980 by 1400 is fitted above the strip; shadows under each window. Three starts of three show T351's fault.
+  - One remark kept for the owner's play: a press within 8 points outside a window's edge belongs to that window's resize, so what shows there of a window behind takes no click; our cursors (second image) show the resize shape there.
+- 2026-12-21T14:12Z Kit coordinator on the 8-point band: by design (a press there starts the window's resize; nothing showed it on the first image because its pointer is the built-in arrow). To check on the second image's disk: the pointer over the band shows the resize shape, 9 points above the edge over Demo's tab the arrow, and the tab takes the press.
+- 2026-12-21T14:27Z Third push of base/kit-play, queued: T352's session scale patch (the scale agent's, read by the OS coordinator with three changes asked); its G3 line needs the compositor's set_scale, on main from 23d8fd09, so the third push's pin must be at or after it. Waiting on run 50816662621 and the kit coordinator's target.
+- 2026-12-21T14:31Z Third push, prepared: the scale agent's revised T352 patch applied as local commit e9c4f001 (bash -n and ast parse pass); not pushed. Its pin moves to T351's landing when the kit coordinator names it.
+- 2026-12-21T14:38Z Run 50816662621: both images green (about 35 min); its test jobs queued for runners at 14:37. Making the VM disk from it now.
+  - Third push, prepared locally: T352's scale commit e9c4f001 and T351's G7 line 5f79be85 (start windows above the strip); pins to move to T351's landing when named.
+- 2026-12-21T14:54Z Second image (run 50816662621, pins at 3b40a7a0) in the Mac VM:
+  - The band: over Tasks' top band a resize shape, 9 points above it the arrow, and a press there switches Demo's tab and raises Demo at the release; over a left edge band an ew shape; over the desktop the arrow.
+  - The strip is light beside light windows; 'wrnog' is marked in Messages' field (picture and inspect tree); an I-beam over the field.
+  - Finding: Messages opens with no text field focused; typed keys go nowhere until a click (told the kit coordinator).
+  - My fault: the new G7 spelling line types without focusing, so it most likely fails in this run. Fixed locally in 8916c73b (G7 focuses messages-field through the inspect interface first; tried by hand), for the third push.
+- 2026-12-21T14:56Z Seen by the coordinator on the second image (run 50816662621's image, the pins at 3b40a7a0), in the VM with no window: our cursors (the arrow over content, the resize shape over a window's top band), the strip light, Messages opened from the strip in front and above the strip; no failed unit. Its message field has no focus at start (T353), and the session's first windows are still behind the strip, which T351 fixes.

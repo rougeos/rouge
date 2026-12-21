@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:07Z
+updated: 2026-12-21T13:15Z
 ---
 
 ## Goal
@@ -20,3 +20,9 @@ About ten minutes off every run of main, from the weekly review (T259).
 ## Done when
 
 - [ ] The test jobs start without waiting for the product and Nvidia images, and the lab tag's rule still requires them The tamper tests end on evidence; a tampered image that does reach a login still fails them No test job of main ends more than three minutes after the others, over five runs
+
+## Log
+
+- 2026-12-21T13:15Z Coordinator: a limit found by the desktop's coordinator on run 50795208818 (base/kit-play): the integrity graphics job sat 38 minutes in its first download-artifact step, where the same job took 13 minutes in the run before; every other job had passed. It was cancelled and its failed jobs started again.
+  - No download-artifact step in our workflows has a time limit of its own, so a stuck download holds a job until the job's limit (60 minutes).
+  - The cut: timeout-minutes of about 5 on each download step, with one retry. It would have cost 5 minutes instead of 38 (60 if left alone)

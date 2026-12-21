@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:21Z
+updated: 2026-12-21T14:50Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -402,3 +402,27 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - conformance, first-frame: the every-state and 1280 pt entries drew the bar's item fading in on a switch to them; its place entered with a blur fade on mount. It now enters only when something starts playing after nothing was (as CrossFade's first layer is drawn at rest).
   - unit-pictures: the picture checks measured the desktop's windows under the 1280 pt strip's clip, outside its 200 pt picture (it failed the same way in the first run, hidden behind the structure failure). The strip shows only the bar, so its desktop draws no windows: a previews-only hasWindows on Desktop, as hasDock. Rendered off-screen: the bar, the menus, the item and the status as before, the wallpaper under it.
   - aa7042e2 pushed; run 50809748309 started 13:20Z.
+- 2026-12-21T13:50Z Run 50809748309 (aa7042e2): all green but unit-pictures. Its picture checks reached T313's entries for the first time (earlier runs stopped before them): 60 failures in three kinds.
+  - Captions and the panel's times read as labels of the buttons beside them: each still is now a group named by its caption, the panel's position row a group (Position) holding the times. 7e84a2cf.
+  - The notch entry's notes ran 36 pt past its 1000 pt size: the entry is 1064 pt tall. 7e84a2cf.
+  - Screens shown as a strip (the notch entry, the 1280 pt strip) draw a whole desktop inside a clipping box, which the check's overflow rule does not honor (it honors a scroll view's clip only). Asked the coordinator whether the check should honor such a clip or the screens be made as short as what is shown (which changes the wallpaper's colors in the strip).
+- 2026-12-21T13:50Z Fourth verification run: everything green but the picture checks, which reached this task's entries for the first time: captions read as labels of neighbouring controls and a notes column past its size (the agent's, being fixed), and screens shown as a strip, whose desktop is taller than the strip and cut by its mask.
+  - Ruled by the coordinator on the third: not a shorter mask (it changes colors in entries the owner settled) and not every clipping box honoured (content cut by a box is usually a fault the check should catch), but a declared viewport: the screen's mask is a named group the check treats as a clip, as it does a scroll view, with a case proving an ordinary cut label still fails.
+- 2026-12-21T13:52Z Coordinator's ruling on the clipped screens: a declared viewport, not a wider rule and not shorter screens.
+  - ScreenMask is now a group named Screen with the test id viewport-screen, shown down to a new shownHeight; checks.mjs overflow() honours a node whose id starts with VIEWPORT_PREFIX (viewport-) as it does a scroll view, and judges the viewport itself against the stage.
+  - overflow.test.mjs: a viewport and a scroll view clip what they hold; an ordinary clipping box declares nothing, so what it cuts off is still reported; a cut label is reported; a viewport that reaches outside the stage is reported. Documented in the components README.
+  - The notch entry and the 1280 pt strip use shownHeight. Their pictures, and the other two now-playing entries', are byte for byte as before.
+  - 2d5fcb4e pushed; run started 13:52Z.
+- 2026-12-21T14:18Z Run 50815585549 (2d5fcb4e): everything green but two picture failures, the viewport and the groups having cleared the rest.
+  - Left: the item in the 150 ms still, scaled and moved by its mover while it fades, read 2.09 pt off centre against its box at rest (light and dark).
+  - Fix 19efeb50: the held stills have their own test id (np-still-held), and that item is on checks.mjs's measured-not-held list with the reason; the item at rest stays held.
+  - Run started 14:18Z.
+- 2026-12-21T14:19Z Fifth run green but for two picture failures: an item held part way through the panel's growth read off centre against its box at rest; such a still is now named apart and not judged for centring, with the reason (the item at rest stays judged).
+  - For the overlays (T344), ruled by the coordinator: the per-control measurement skips a control wholly hidden by a declared viewport, by the same helper as the overflow rule, with unit cases and the count of skipped controls printed.
+- 2026-12-21T14:22Z Coordinator's ruling on controls a viewport hides (asked for T344's strips, put in T313 since its run was not yet green): the same narrow rule for the measurement of controls.
+  - One helper, hiddenByViewport, decides it for both overflow() and nodes(): wholly outside the viewport's box, nothing of it drawn. overflow() judges what a viewport cuts by its drawn part; the measurement skips a control it hides and counts it, and measures one it cuts as any control. The summary line prints the count.
+  - overflow.test.mjs, 6 cases, all pass on the remote machine: hidden is skipped and counted, cut is measured, an ordinary clipping box hides nothing.
+  - np-still-held accepted as done.
+  - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
+- 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
+  - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.
