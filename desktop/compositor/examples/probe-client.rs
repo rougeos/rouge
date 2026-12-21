@@ -38,7 +38,13 @@
 //!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen)
 //!   popup-destroy                                destroy it
-//!   popup-done                                   "done D": popup_done seen since the start
+//!   popup-done                                   "done D configures C": popup_done and the popup's
+//!                                                configures seen since the start
+//!   popup-reposition N                           N xdg_popup.reposition requests: "configures C", the
+//!                                                popup's configures that came (none acknowledged while
+//!                                                noack is on)
+//!   move / resize EDGES                          xdg_toplevel.move or .resize (EDGES as xdg-shell's
+//!                                                number) with the last button serial; "ok"
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
@@ -165,6 +171,8 @@ struct State {
     feedback_at: Option<Instant>,
     layer_commit_at: Option<Instant>,
     popup_done: u32,
+    /// Configures of the popup seen in all.
+    popup_configures: u32,
     seat: Option<WlSeat>,
     pointer: Option<WlPointer>,
     keyboard: Option<WlKeyboard>,
@@ -557,10 +565,37 @@ fn main() {
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
             }
+            ["popup-reposition", n] => {
+                let n: u32 = n.parse().unwrap();
+                let before = cx.state.popup_configures;
+                if let Some(p) = popup.as_ref() {
+                    for k in 0..n {
+                        let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                        pos.set_size(80, 40);
+                        pos.set_anchor_rect(10 + (k % 7) as i32, 10, 1, 1);
+                        p.popup.reposition(&pos, k);
+                        pos.destroy();
+                    }
+                }
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(300));
+                format!("configures {}", cx.state.popup_configures - before)
+            }
+            ["move"] => {
+                win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), cx.state.input_serial);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["resize", edges] => {
+                let e = xdg_toplevel::ResizeEdge::try_from(edges.parse::<u32>().unwrap()).unwrap();
+                win.as_ref().unwrap().toplevel.resize(cx.state.seat.as_ref().unwrap(), cx.state.input_serial, e);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-done"] => {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(100));
-                format!("done {}", cx.state.popup_done)
+                format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
             ["popup-destroy"] => {
                 if let Some(p) = popup.take() {
@@ -983,6 +1018,7 @@ impl Dispatch<XdgSurface, ()> for State {
             // first (xdg_popup.configure), so count only when it was not.
             if st.popup_configured_pending() {
                 st.popup_configured = true;
+                st.popup_configures += 1;
             } else {
                 st.configured = true;
                 st.configures += 1;

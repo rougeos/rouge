@@ -3313,7 +3313,7 @@ def modes(renderer, target, work):
                 pr("thaw")
             d = pr("popup-done")
             r = pr("fullscreen on")
-            check(g == "ok done 0" and m.get("mode") == "normal" and m.get("taken_out") and d == "done 1" and not full(pr),
+            check(g == "ok done 0" and m.get("mode") == "normal" and m.get("taken_out") and d.startswith("done 1 ") and not full(pr),
                   f"{name}, {how}: a popup grab on the fullscreen window does not stop the modifier press; the popup is dismissed: {g}, {m}, {d}, {r} (ruling 1; N2)")
             close_all()
 
@@ -3386,6 +3386,201 @@ def modes(renderer, target, work):
               f"{name}: a layer surface mapped over the window under a still pointer gets the press; the window's flag stays: "
               f"layer {o0} -> {o1}, window {p0} -> {p1}, {md(i)} (ruling 2 (a); N5)")
         close_all()
+
+        # === Rulings 3 to 5 (T263, the second reading). Ruling 3: a move or
+        # a resize exists only while its window is Normal.
+        for what in ("move", "resize 8"):
+            pr, i = new()
+            pr("maximize")
+            follow(pr)
+            p0, s0 = place(i), pr("states")
+            ctl_ask({"cmd": "test_button", "x": 150, "y": 100, "state": "press"})
+            r = pr(what)
+            ctl_ask({"cmd": "test_motion", "x": 230, "y": 160})
+            p1, s1, m1 = place(i), pr("states"), md(i)
+            ctl_ask({"cmd": "test_button", "x": 230, "y": 160, "state": "release"})
+            time.sleep(0.2)
+            check(r == "ok" and m1.get("mode") == "maximized" and p1 == p0 and s1 == s0 and pr("states") == s0,
+                  f"{name}: the client's {what.split()[0]} request on a maximized window is refused: {r}, {m1}, {p0} -> {p1}, {s0} -> {s1} (ruling 3; N7, Astra #2)")
+            close_all()
+        # The client maximizing its window during the person's resize: the
+        # resize ends there, before the mode's size and place are written.
+        pr, i = new()
+        x, y = place(i)[:2]
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": x + 297, "y": y + 100, "state": "press"})
+        ctl_ask({"cmd": "test_motion", "x": x + 330, "y": y + 100})
+        pr("maximize")
+        ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
+        mod_up()
+        time.sleep(0.2)
+        s = pr("states")
+        check(md(i).get("mode") == "maximized" and s == "states max 1 full 0 size 800 600" and place(i)[:2] == (0, 0),
+              f"{name}: the client maximizing during the person's resize: the resize ends, the maximized size and place stand: {s}, {place(i)} (ruling 3; N8, Astra #2)")
+        close_all()
+        # A resize by the left edge, released; the client goes fullscreen
+        # before committing the resize's last configure, then commits the
+        # fullscreen one: placed at the output's origin, not by the resize.
+        pr, i = new()
+        x, y = place(i)[:2]
+        pr("noack on")
+        mod_down()
+        ctl_ask({"cmd": "test_drag", "x": x + 2, "y": y + 100, "to_x": x - 48, "to_y": y + 100})
+        mod_up()
+        pr("fullscreen on")
+        pr("ack-last")
+        pr("buffer 800 600")
+        time.sleep(0.2)
+        check(place(i)[:2] == (0, 0) and md(i).get("mode") == "fullscreen",
+              f"{name}: a resize's last commit after the window went fullscreen moves nothing: {place(i)}, {md(i)} (ruling 3; Astra #1)")
+        pr("noack off")
+        close_all()
+        # Unmapped during the person's resize: the resize ends, and nothing
+        # of it reaches the toplevel afterwards, nor its next map.
+        pr, i = new()
+        x, y = place(i)[:2]
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": x + 297, "y": y + 100, "state": "press"})
+        ctl_ask({"cmd": "test_motion", "x": x + 330, "y": y + 100})
+        pr("unmap")
+        c0 = pr("configures")
+        ctl_ask({"cmd": "test_motion", "x": x + 360, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 360, "y": y + 100, "state": "release"})
+        mod_up()
+        time.sleep(0.2)
+        c1 = pr("configures")
+        pr("remap")
+        s = pr("states")
+        check(c1 == c0 and s == "states max 0 full 0 size 0 0",
+              f"{name}: unmapped during the person's resize: no configure after the unmap, and the next map starts afresh: {c0}, {c1}, {s} (ruling 3; Astra #4)")
+        close_all()
+        # The resize's last configure held back by the bound of 64: the
+        # opposite edge is kept until the client commits that configure.
+        pr, i = new()
+        x, y = place(i)[:2]
+        pr("noack on")
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": x + 2, "y": y + 100, "state": "press"})
+        for k in range(1, 101):
+            ctl_ask({"cmd": "test_motion", "x": x + 2 - k, "y": y + 100})
+        ctl_ask({"cmd": "test_button", "x": x + 2 - 100, "y": y + 100, "state": "release"})
+        mod_up()
+        s64 = pr("states")
+        w64 = int(s64.split()[6])
+        a = pr("ack-last")
+        pr(f"buffer {w64} 200")
+        time.sleep(0.1)
+        g1 = place(i)
+        pr("ack-last")
+        sf = pr("states")
+        pr("buffer 400 200")
+        time.sleep(0.2)
+        g = place(i)
+        check(a == "configures 1" and sf == "states max 0 full 0 size 400 200" and g1[0] + w64 == x + 300 and g[0] + 400 == x + 300,
+              f"{name}: a left-edge resize whose last configure was held back: the right edge stays at {x + 300} through both commits: "
+              f"{s64}, {a}, {sf}, {g1}, {g} (ruling 3; Astra #3)")
+        pr("noack off")
+        close_all()
+
+        # Ruling 4: the crop holds only in Normal, from a restore the client
+        # has reached, until the person resizes.
+        pr, i = new()
+        out_by_person(pr, i)
+        pr("maximize")
+        follow(pr)
+        m = md(i)
+        n = clicks(pr, 700, 500)
+        check(m.get("crop") is None and m.get("mode") == "maximized" and n > 0 and not md(i).get("taken_out"),
+              f"{name}: maximized after a take-out, before the client followed the restore: no crop, and a press anywhere on it counts: {m}, {n}, {md(i)} (ruling 4; N6, N11, Astra #6)")
+        close_all()
+        pr, i = new()
+        pr("noack on")
+        pr("maximize")
+        pr("unmaximize")
+        pr("buffer 300 200")
+        c1 = md(i).get("crop")
+        pr("buffer 800 600")
+        c2 = md(i).get("crop")
+        pr("ack-last")
+        pr("buffer 300 200")
+        c3 = md(i).get("crop")
+        check(c1 == [300, 200] and c2 == [300, 200] and c3 is None,
+              f"{name}: a commit before the client acknowledged the restore lifts no crop, one after it does: {c1}, {c2}, {c3} (ruling 4; Astra #7)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        out_by_person(pr, i)
+        x, y = place(i)[:2]
+        mod_down()
+        ctl_ask({"cmd": "test_drag", "x": x + 297, "y": y + 100, "to_x": x + 397, "to_y": y + 100})
+        mod_up()
+        follow(pr)
+        m = md(i)
+        s = pr("states")
+        rows = pic()
+        check(m.get("crop") is None and s == "states max 0 full 0 size 400 200" and close(pixel(rows, x + 380, y + 100), C),
+              f"{name}: the person resizing a cropped window outward: the crop goes, the new size is shown: {m}, {s}, {pixel(rows, x + 380, y + 100)} (ruling 4; Astra #8)")
+        close_all()
+        # A desynchronized subsurface's own commit is a commit of the
+        # window: the crop lifts when the whole tree fits.
+        pr, i = new()
+        out_by_person(pr, i)
+        pr("subsurface 0 0 400 300")
+        pr("buffer 300 200")
+        time.sleep(0.1)
+        c1 = md(i).get("crop")
+        pr("subsurface-size 100 100")
+        time.sleep(0.2)
+        c2 = md(i).get("crop")
+        check(c1 == [300, 200] and c2 is None,
+              f"{name}: the root fitting with a subsurface reaching out keeps the crop; the subsurface's own commit that fits lifts it: {c1}, {c2} (Astra #9)")
+        close_all()
+
+        # Ruling 5: bounds. A popup's repositions while it acknowledges
+        # nothing: at most 64 configures outstanding, then one with the
+        # latest place after an acknowledgement.
+        pr, i = new()
+        pr("popup 80 40 aa0000")
+        c0 = int(pr("popup-done").split()[3])
+        pr("noack on")
+        r = pr("popup-reposition 200")
+        pr("noack off")
+        pr("ack-last")
+        time.sleep(0.2)
+        c1 = int(pr("popup-done").split()[3])
+        check(r == "configures 64" and c1 - c0 == 65,
+              f"{name}: 200 popup repositions never acknowledged: {r}, then one after an acknowledgement ({c1 - c0} in all) (ruling 5; N10)")
+        close_all()
+        # The take-out from the output's far corner: the point pressed is
+        # inside the window.
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        mod_down()
+        ctl_ask({"cmd": "test_button", "x": 799, "y": 599, "state": "press"})
+        g = place(i)
+        # (The report gives the client's size; the window's is its crop.)
+        ew, eh = md(i).get("crop") or g[2:4]
+        ctl_ask({"cmd": "test_button", "x": 799, "y": 599, "state": "release"})
+        mod_up()
+        check(g[0] <= 799 < g[0] + ew and g[1] <= 599 < g[1] + eh,
+              f"{name}: taken out from the output's far corner: the point pressed is inside the window: {g}, {ew}x{eh} (ruling 5; C4, S12, Astra #17)")
+        close_all()
+        # A move keeps some of every window on the output: 40 points across,
+        # and its top between the usable area's top and 40 points above the
+        # output's bottom.
+        cases = []
+        for gx, gy, tx, ty in ((20, 100, 799, None), (280, 100, 0, None), (150, 20, None, 599), (150, 20, None, 0)):
+            pr, i = new()
+            x, y = place(i)[:2]
+            px, py = x + gx, y + gy
+            mod_drag(px, py, 0 if tx is None else tx - px, 0 if ty is None else ty - py)
+            cases.append(place(i))
+            close_all()
+        g1, g2, g3, g4 = cases
+        check(800 - g1[0] >= 40 and g2[0] + 300 >= 40 and 600 - g3[1] >= 40 and g4[1] >= 0,
+              f"{name}: dragged to each edge, some of the window stays on the output: {g1}, {g2}, {g3}, {g4} (ruling 5; C4, S12)")
 
         # C: the usable area changes. A maximized window waiting to map is
         # configured again; a usable area that moves without changing size
