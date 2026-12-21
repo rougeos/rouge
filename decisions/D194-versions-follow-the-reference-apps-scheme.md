@@ -16,7 +16,7 @@ specs:
 
 A published build of Rouge is numbered `1.<UTC date as YYYYMMDD>.<N>`, for example `1.20261221.482`: the scheme of another project of the owner's, called here the reference app.
 
-**Status:** decided on 2026-12-21 by the owner. How the scheme is applied to our images is the base system's coordinator's, marked as such below, and not yet built (task T324).
+**Status:** decided on 2026-12-21 by the owner. How the scheme is applied to our images is the base system's coordinator's, marked as such below, and not yet built (task T325).
 
 ## The decision, in the owner's words
 

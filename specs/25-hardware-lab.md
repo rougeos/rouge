@@ -217,7 +217,7 @@ Sending to the subnet's directed broadcast failed on the Mac ("No route to host"
 
 This is the first test of an update that changes the kernel (spec 08 section 10). It needed nothing special: the UKI carries the kernel, and bootc installs the new UKI like any other file.
 
-### Versions (D194, decided by the owner on 2026-12-21; not built yet, T324)
+### Versions (D194, decided by the owner on 2026-12-21; not built yet, T325)
 
 A published build is numbered `1.<UTC date as YYYYMMDD>.<N>` (for example `1.20261221.482`), the scheme of the owner's reference app: the constant 1, the UTC date at which the build workflow's run started, and that workflow's run number. One workflow publishes every channel, so the numbers form one rising sequence and two channels never share a version. Versions are ordered by date, then by N.
 
