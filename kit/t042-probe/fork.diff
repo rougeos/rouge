@@ -1,0 +1,1415 @@
+diff --git a/changelog/unreleased/2026-12-18-free-pan-edges.md b/changelog/unreleased/2026-12-18-free-pan-edges.md
+deleted file mode 100644
+index ee74c9ee6a..0000000000
+--- a/changelog/unreleased/2026-12-18-free-pan-edges.md
++++ /dev/null
+@@ -1 +0,0 @@
+-- **`El::free_pan`: a pull past an edge stretches, and a flick back from a stretch glides on.** While fingers pan a free-pan viewport, each frame now keeps the offset they gave each axis (`free_pan_hold`, through `step_touch_scroll`) instead of clamping an axis at rest back into range: a drag that reaches an edge or a corner stretches past it as a one-axis pan does, and fingers that turn back undo the stretch at once rather than first making up the travel the clamp had hidden. The axis's limit follows a change of the content's or the view's size while held, and the pan's origin moves with it. When the fingers lift while moving back towards the content from past an edge, the return starts at the speed that crosses the edge at the speed a glide from the fingers (the stretch undone) would have there, so the content glides on into its range instead of stopping at the edge.
+diff --git a/changelog/unreleased/2026-12-21-one-scroll-path.md b/changelog/unreleased/2026-12-21-one-scroll-path.md
+deleted file mode 100644
+index 8f7eaf5ed6..0000000000
+--- a/changelog/unreleased/2026-12-21-one-scroll-path.md
++++ /dev/null
+@@ -1 +0,0 @@
+-- Scrolling: a free pan (`El::free_pan`) and a pan locked to one axis now let go, glide, stop and return through the same functions: a lift past an edge while moving back towards the content glides on into it on every view (`lift_speed`), a trackpad glide stops at 1 pt/s on both paths (`CoastBrake::Trackpad`), and a return caught and let go without moving starts as from a still hold. A free pan stretches horizontally only when its content is wider than the view (or with `El::always_bounce_x`), vertically always, as AppKit's default elasticity. New `ScrollPhysics::min_lift_speed`: a trackpad lift whose last movement is slower starts no glide (100 pt/s in `APPKIT_NATIVE`, 0 elsewhere).
+diff --git a/crates/rune-fx/src/shaders/clip.wgsl b/crates/rune-fx/src/shaders/clip.wgsl
+index 544141d473..f73612020a 100644
+--- a/crates/rune-fx/src/shaders/clip.wgsl
++++ b/crates/rune-fx/src/shaders/clip.wgsl
+@@ -3,28 +3,19 @@
+ // `fade` words (`vec4<u32>`), and returns the coverage of its rectangular, soft-edged and rounded
+ // (circular or continuous) clip.
+ 
+-// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+-// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+-// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+-// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+-// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+-// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+-// curve, first-order off it (borders and rings a pixel or two wide stay even).
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.82842712;
+-const CONTINUOUS_PILL_N: f32 = 2.14354693;
++// Apple's continuous corner of radius r: its curve leaves each edge K·r from the corner, and
++// from the point (K·r, K·r) inside the corner it lies K·r·g(u) away, u running -1..1 across
++// the quarter turn (0 on the diagonal; within 0.32% of r). Each quadrant takes its own
++// corner's whole curve, as Core Animation does when K·r passes half the shorter side.
++const CONTINUOUS_K: f32 = 1.52866483;
+ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+-    let m = min(half.x, half.y);
+-    let pill = r >= m;
+-    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+-    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
++    let e = CONTINUOUS_K * r;
+     let q = half - abs(p);
+     let v = vec2<f32>(e) - q;
+-    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+-    let a = v / e;
+-    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+-    let g = pow(a / f, vec2<f32>(n - 1.0));
+-    return e * (f - 1.0) / max(length(g), 1e-6);
++    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
++    let u = atan2(v.y, v.x) * (4.0 / 3.14159265) - 1.0;
++    let u2 = u * u;
++    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+ }
+ 
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+diff --git a/crates/rune-light/src/cpu.rs b/crates/rune-light/src/cpu.rs
+index b12bf4a939..f911e659e0 100644
+--- a/crates/rune-light/src/cpu.rs
++++ b/crates/rune-light/src/cpu.rs
+@@ -7,25 +7,18 @@
+ 
+ use crate::{FLAG_OCCLUDER, Light, Prim};
+ 
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.828_427_1;
+-const CONTINUOUS_PILL_N: f32 = 2.143_546_9;
++const CONTINUOUS_K: f32 = 1.528_664_8;
+ 
+-/// The continuous corner, a superellipse: see `sd_continuous` in rune-render's `clip.wgsl`.
+ fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+-    let m = half[0].min(half[1]);
+-    let pill = r >= m;
+-    let e = if pill { m } else { (CONTINUOUS_K * r).min(m) };
+-    let n = if pill { CONTINUOUS_PILL_N } else { CONTINUOUS_N };
++    let e = CONTINUOUS_K * r;
+     let q = [half[0] - p[0].abs(), half[1] - p[1].abs()];
+     let v = [e - q[0], e - q[1]];
+-    if v[0] <= 0.0 || v[1] <= 0.0 || e <= 0.0 {
++    if v[0] <= 0.0 || v[1] <= 0.0 {
+         return (-q[0]).max(-q[1]);
+     }
+-    let a = [v[0] / e, v[1] / e];
+-    let f = (a[0].powf(n) + a[1].powf(n)).powf(1.0 / n);
+-    let g = [(a[0] / f).powf(n - 1.0), (a[1] / f).powf(n - 1.0)];
+-    e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
++    let u = v[1].atan2(v[0]) * (4.0 / std::f32::consts::PI) - 1.0;
++    let u2 = u * u;
++    (v[0] * v[0] + v[1] * v[1]).sqrt() - e * (1.146_022_9 + u2 * (-0.375_731_61 + u2 * (0.307_966_09 - 0.077_243_54 * u2)))
+ }
+ 
+ fn sd_rrect(p: [f32; 2], half: [f32; 2], radii: [f32; 4]) -> f32 {
+diff --git a/crates/rune-light/src/shaders/common.wgsl b/crates/rune-light/src/shaders/common.wgsl
+index 8861c64d14..4a7ecddc63 100644
+--- a/crates/rune-light/src/shaders/common.wgsl
++++ b/crates/rune-light/src/shaders/common.wgsl
+@@ -44,28 +44,17 @@ fn flags_of(p: Prim) -> u32 {
+     return u32(p.mat.z + 0.5);
+ }
+ 
+-// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+-// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+-// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+-// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+-// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+-// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+-// curve, first-order off it (borders and rings a pixel or two wide stay even).
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.82842712;
+-const CONTINUOUS_PILL_N: f32 = 2.14354693;
++// Rune's rounded rect (crates/rune/src/shaders/clip.wgsl `sd_continuous` / `sd_rounded`):
++// radii tl, tr, br, bl, y down; negative selects Apple's continuous corner.
++const CONTINUOUS_K: f32 = 1.52866483;
+ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+-    let m = min(half.x, half.y);
+-    let pill = r >= m;
+-    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+-    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
++    let e = CONTINUOUS_K * r;
+     let q = half - abs(p);
+     let v = vec2<f32>(e) - q;
+-    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+-    let a = v / e;
+-    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+-    let g = pow(a / f, vec2<f32>(n - 1.0));
+-    return e * (f - 1.0) / max(length(g), 1e-6);
++    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
++    let u = atan2(v.y, v.x) * (4.0 / PI) - 1.0;
++    let u2 = u * u;
++    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+ }
+ 
+ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+diff --git a/crates/rune-light/src/shaders/glass.wgsl b/crates/rune-light/src/shaders/glass.wgsl
+index a2e776ce77..c61066fbfc 100644
+--- a/crates/rune-light/src/shaders/glass.wgsl
++++ b/crates/rune-light/src/shaders/glass.wgsl
+@@ -50,28 +50,16 @@ fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+     return vec4<f32>(uv * 2.0 - 1.0, 0.0, 1.0);
+ }
+ 
+-// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+-// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+-// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+-// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+-// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+-// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+-// curve, first-order off it (borders and rings a pixel or two wide stay even).
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.82842712;
+-const CONTINUOUS_PILL_N: f32 = 2.14354693;
++// Apple's continuous corner (crates/rune/src/shaders/clip.wgsl `sd_continuous` / `sd_rounded`).
++const CONTINUOUS_K: f32 = 1.52866483;
+ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+-    let m = min(half.x, half.y);
+-    let pill = r >= m;
+-    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+-    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
++    let e = CONTINUOUS_K * r;
+     let q = half - abs(p);
+     let v = vec2<f32>(e) - q;
+-    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+-    let a = v / e;
+-    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+-    let g = pow(a / f, vec2<f32>(n - 1.0));
+-    return e * (f - 1.0) / max(length(g), 1e-6);
++    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
++    let u = atan2(v.y, v.x) * (4.0 / PI) - 1.0;
++    let u2 = u * u;
++    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+ }
+ 
+ fn sd_rrect(p: vec2<f32>, half: vec2<f32>, r0: f32) -> f32 {
+diff --git a/crates/rune-media/src/native_surface/video.wgsl b/crates/rune-media/src/native_surface/video.wgsl
+index fe500891e9..e52d7bac1d 100644
+--- a/crates/rune-media/src/native_surface/video.wgsl
++++ b/crates/rune-media/src/native_surface/video.wgsl
+@@ -204,28 +204,16 @@ fn convert(a: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {
+ fn sample_linear(uv: vec2<f32>) -> vec4<f32> {
+     return convert(textureSampleLevel(plane0, filtering, uv, 0.0), textureSampleLevel(plane1, filtering, uv, 0.0).rg);
+ }
+-// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+-// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+-// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+-// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+-// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+-// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+-// curve, first-order off it (borders and rings a pixel or two wide stay even).
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.82842712;
+-const CONTINUOUS_PILL_N: f32 = 2.14354693;
++// Apple's continuous corner (crates/rune/src/shaders/clip.wgsl `sd_continuous` / `sd_rounded`).
++const CONTINUOUS_K: f32 = 1.52866483;
+ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+-    let m = min(half.x, half.y);
+-    let pill = r >= m;
+-    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+-    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
++    let e = CONTINUOUS_K * r;
+     let q = half - abs(p);
+     let v = vec2<f32>(e) - q;
+-    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+-    let a = v / e;
+-    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+-    let g = pow(a / f, vec2<f32>(n - 1.0));
+-    return e * (f - 1.0) / max(length(g), 1e-6);
++    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
++    let u = atan2(v.y, v.x) * (4.0 / 3.14159265) - 1.0;
++    let u2 = u * u;
++    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+ }
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+     var r = radii.x;
+diff --git a/crates/rune-motion/src/transition.rs b/crates/rune-motion/src/transition.rs
+index 85bef0b489..4c17961e7c 100644
+--- a/crates/rune-motion/src/transition.rs
++++ b/crates/rune-motion/src/transition.rs
+@@ -209,8 +209,9 @@ impl Effect {
+     pub fn kit_rules(mut self, removal: bool) -> Effect {
+         let floor = if self.small_scale { SMALL_SCALE_FLOOR } else { 0.9 };
+         self.scale = self.scale.clamp(floor, 1.1);
+-        self.blur = if self.blur.is_finite() { self.blur.clamp(0.0, MAX_PRESENCE_BLUR) } else { 0.0 };
+-        self.sized_blur = if self.sized_blur.is_finite() { self.sized_blur.clamp(0.0, 1.0) } else { 0.0 };
++        // T042 probe: the earlier rule, no blur on anything that travels.
++        self.blur = if self.travels() || !self.blur.is_finite() { 0.0 } else { self.blur.clamp(0.0, MAX_PRESENCE_BLUR) };
++        self.sized_blur = if self.travels() || !self.sized_blur.is_finite() { 0.0 } else { self.sized_blur.clamp(0.0, 1.0) };
+         self.opacity = self.opacity.clamp(0.0, 1.0);
+         self.draw = self.draw.clamp(0.0, 1.0);
+         let (lo, hi) = self.opacity_window;
+diff --git a/crates/rune-paint/build/consts.rs b/crates/rune-paint/build/consts.rs
+index ac812b5842..787751459b 100644
+--- a/crates/rune-paint/build/consts.rs
++++ b/crates/rune-paint/build/consts.rs
+@@ -26,10 +26,19 @@ pub(super) fn parse_shader_consts(src: &WgslSources<'_>) -> String {
+     let clip_code = strip_comments(src.clip);
+     let continuous_k = parse_decl(clip_path, &clip_code, "const", "CONTINUOUS_K", "f32");
+     let (_, continuous_k_lit) = parse_f32(clip_path, "CONTINUOUS_K", &continuous_k.raw_value);
+-    let continuous_n = parse_decl(clip_path, &clip_code, "const", "CONTINUOUS_N", "f32");
+-    let (_, continuous_n_lit) = parse_f32(clip_path, "CONTINUOUS_N", &continuous_n.raw_value);
+-    let continuous_pill_n = parse_decl(clip_path, &clip_code, "const", "CONTINUOUS_PILL_N", "f32");
+-    let (_, continuous_pill_n_lit) = parse_f32(clip_path, "CONTINUOUS_PILL_N", &continuous_pill_n.raw_value);
++    let sd_cont = wgsl_block(clip_path, &clip_code, "fn", "sd_continuous");
++    let (_, continuous_pi_lit) = parse_f32(
++        clip_path,
++        "CONTINUOUS_PI",
++        capture_once(clip_path, "sd_continuous pi", &sd_cont, "atan2(v.y, v.x) * (4.0 / {}) - 1.0;")[0],
++    );
++    let poly_caps = capture_once(clip_path, "sd_continuous poly", &sd_cont, "e * ({} + u2 * ({} + u2 * ({} - {} * u2)))");
++    let (_, cp0) = parse_f32(clip_path, "CONTINUOUS_POLY[0]", poly_caps[0]);
++    let (_, cp1) = parse_f32(clip_path, "CONTINUOUS_POLY[1]", poly_caps[1]);
++    let (_, cp2) = parse_f32(clip_path, "CONTINUOUS_POLY[2]", poly_caps[2]);
++    let (cp3_pos, _) = parse_f32(clip_path, "CONTINUOUS_POLY[3]", poly_caps[3]);
++    assert!(cp3_pos > 0.0, "{clip_path}: expected positive subtracted term in sd_continuous poly");
++    let (_, cp3) = parse_f32(clip_path, "CONTINUOUS_POLY[3]", &format!("-{}", poly_caps[3]));
+ 
+     let unpack = wgsl_block(clip_path, &clip_code, "fn", "unpack_clip_radii");
+     let tag_caps = capture_once(clip_path, "clip radii mixed tag", &unpack, "((w & {}) != {})");
+@@ -421,8 +430,8 @@ pub(super) fn parse_shader_consts(src: &WgslSources<'_>) -> String {
+     let mut out = String::with_capacity(4096);
+     writeln!(out, "// Generated by rune-paint/build.rs from {}/*.wgsl. Do not edit by hand.", src.dir).unwrap();
+     writeln!(out, "pub const CONTINUOUS_K: f32 = {continuous_k_lit};").unwrap();
+-    writeln!(out, "pub const CONTINUOUS_N: f32 = {continuous_n_lit};").unwrap();
+-    writeln!(out, "pub const CONTINUOUS_PILL_N: f32 = {continuous_pill_n_lit};").unwrap();
++    writeln!(out, "pub const CONTINUOUS_PI: f32 = {continuous_pi_lit};").unwrap();
++    writeln!(out, "pub const CONTINUOUS_POLY: [f32; 4] = [{cp0}, {cp1}, {cp2}, {cp3}];").unwrap();
+     writeln!(out, "pub const CLIP_RADII_MIXED_TAG: u32 = {clip_radii_mixed_tag:#010x};").unwrap();
+     writeln!(out, "pub const CLIP_RADII_COARSE_BIT: u32 = {clip_radii_coarse_bit:#010x};").unwrap();
+     writeln!(out, "pub const CLIP_RADII_CONTINUOUS_BIT: u32 = {clip_radii_continuous_bit:#010x};").unwrap();
+diff --git a/crates/rune-paint/shaders/clip.wgsl b/crates/rune-paint/shaders/clip.wgsl
+index 544141d473..f73612020a 100644
+--- a/crates/rune-paint/shaders/clip.wgsl
++++ b/crates/rune-paint/shaders/clip.wgsl
+@@ -3,28 +3,19 @@
+ // `fade` words (`vec4<u32>`), and returns the coverage of its rectangular, soft-edged and rounded
+ // (circular or continuous) clip.
+ 
+-// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+-// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+-// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+-// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+-// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+-// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+-// curve, first-order off it (borders and rings a pixel or two wide stay even).
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.82842712;
+-const CONTINUOUS_PILL_N: f32 = 2.14354693;
++// Apple's continuous corner of radius r: its curve leaves each edge K·r from the corner, and
++// from the point (K·r, K·r) inside the corner it lies K·r·g(u) away, u running -1..1 across
++// the quarter turn (0 on the diagonal; within 0.32% of r). Each quadrant takes its own
++// corner's whole curve, as Core Animation does when K·r passes half the shorter side.
++const CONTINUOUS_K: f32 = 1.52866483;
+ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+-    let m = min(half.x, half.y);
+-    let pill = r >= m;
+-    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+-    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
++    let e = CONTINUOUS_K * r;
+     let q = half - abs(p);
+     let v = vec2<f32>(e) - q;
+-    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+-    let a = v / e;
+-    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+-    let g = pow(a / f, vec2<f32>(n - 1.0));
+-    return e * (f - 1.0) / max(length(g), 1e-6);
++    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
++    let u = atan2(v.y, v.x) * (4.0 / 3.14159265) - 1.0;
++    let u2 = u * u;
++    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+ }
+ 
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+diff --git a/crates/rune-ref/src/shader/sdf.rs b/crates/rune-ref/src/shader/sdf.rs
+index 714c58d027..65e345d2d3 100644
+--- a/crates/rune-ref/src/shader/sdf.rs
++++ b/crates/rune-ref/src/shader/sdf.rs
+@@ -30,24 +30,18 @@ pub(super) fn sd_slanted(p: [f32; 2], h: [f32; 2], radii: [f32; 4], slant: f32)
+     let c = 1.0 / sqrtf(1.0 + t * t);
+     sd([(p[0] + t * p[1]) * c, p[1]], [hx * c, h[1]], radii)
+ }
+-/// The continuous corner, a superellipse: see `sd_continuous` in rune-render's `clip.wgsl`.
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.828_427_1;
+-const CONTINUOUS_PILL_N: f32 = 2.143_546_9;
+-fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+-    let m = half[0].min(half[1]);
+-    let pill = r >= m;
+-    let e = if pill { m } else { (CONTINUOUS_K * r).min(m) };
+-    let n = if pill { CONTINUOUS_PILL_N } else { CONTINUOUS_N };
+-    let q = [half[0] - p[0].abs(), half[1] - p[1].abs()];
++/// Apple's continuous corner: from (K·r, K·r) inside the corner, the curve lies K·r·g(u) away.
++fn sd_continuous(p: [f32; 2], h: [f32; 2], r: f32) -> f32 {
++    let e = 1.528_664_8 * r;
++    let q = [h[0] - p[0].abs(), h[1] - p[1].abs()];
+     let v = [e - q[0], e - q[1]];
+-    if v[0] <= 0.0 || v[1] <= 0.0 || e <= 0.0 {
++    if v[0] <= 0.0 || v[1] <= 0.0 {
+         return (-q[0]).max(-q[1]);
+     }
+-    let a = [v[0] / e, v[1] / e];
+-    let f = (a[0].powf(n) + a[1].powf(n)).powf(1.0 / n);
+-    let g = [(a[0] / f).powf(n - 1.0), (a[1] / f).powf(n - 1.0)];
+-    e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
++    let u = atan2f(v[1], v[0]) * (4.0 / std::f32::consts::PI) - 1.0;
++    let u2 = u * u;
++    let g = 1.146_022_9 + u2 * (-0.375_731_6 + u2 * (0.307_966_1 - 0.077_243_54 * u2));
++    sqrtf(v[0] * v[0] + v[1] * v[1]) - e * g
+ }
+ /// Matches WGSL `sign(r) * max(abs(r) - cut, 0.0)`: zero stays zero even when `cut < 0.0`.
+ pub(super) fn inset_radius(r: f32, cut: f32) -> f32 {
+diff --git a/crates/rune-render/src/shaders/clip.wgsl b/crates/rune-render/src/shaders/clip.wgsl
+index 544141d473..f73612020a 100644
+--- a/crates/rune-render/src/shaders/clip.wgsl
++++ b/crates/rune-render/src/shaders/clip.wgsl
+@@ -3,28 +3,19 @@
+ // `fade` words (`vec4<u32>`), and returns the coverage of its rectangular, soft-edged and rounded
+ // (circular or continuous) clip.
+ 
+-// The continuous corner: a superellipse, |x|^n + |y|^n = 1, the shape CSS draws for
+-// `corner-shape: superellipse(K)` with n = 2^K. At a nominal radius r the corner spans
+-// e = K_REACH * r from the corner along each edge, with n = 2^1.5; when r reaches half the shorter
+-// side (a pill) the corner spans that half with n = 2^1.1, so the ends stay round. For n > 2 the
+-// curvature is zero where the corner meets each edge, so the outline's curvature is continuous.
+-// The distance is the superellipse norm's level, divided by its gradient's length: exact on the
+-// curve, first-order off it (borders and rings a pixel or two wide stay even).
+-const CONTINUOUS_K: f32 = 1.25;
+-const CONTINUOUS_N: f32 = 2.82842712;
+-const CONTINUOUS_PILL_N: f32 = 2.14354693;
++// Apple's continuous corner of radius r: its curve leaves each edge K·r from the corner, and
++// from the point (K·r, K·r) inside the corner it lies K·r·g(u) away, u running -1..1 across
++// the quarter turn (0 on the diagonal; within 0.32% of r). Each quadrant takes its own
++// corner's whole curve, as Core Animation does when K·r passes half the shorter side.
++const CONTINUOUS_K: f32 = 1.52866483;
+ fn sd_continuous(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+-    let m = min(half.x, half.y);
+-    let pill = r >= m;
+-    let e = select(min(CONTINUOUS_K * r, m), m, pill);
+-    let n = select(CONTINUOUS_N, CONTINUOUS_PILL_N, pill);
++    let e = CONTINUOUS_K * r;
+     let q = half - abs(p);
+     let v = vec2<f32>(e) - q;
+-    if (v.x <= 0.0 || v.y <= 0.0 || e <= 0.0) { return max(-q.x, -q.y); }
+-    let a = v / e;
+-    let f = pow(pow(a.x, n) + pow(a.y, n), 1.0 / n);
+-    let g = pow(a / f, vec2<f32>(n - 1.0));
+-    return e * (f - 1.0) / max(length(g), 1e-6);
++    if (v.x <= 0.0 || v.y <= 0.0) { return max(-q.x, -q.y); }
++    let u = atan2(v.y, v.x) * (4.0 / 3.14159265) - 1.0;
++    let u2 = u * u;
++    return length(v) - e * (1.14602295 + u2 * (-0.37573161 + u2 * (0.30796609 - 0.07724354 * u2)));
+ }
+ 
+ fn sd_rounded(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
+diff --git a/crates/rune/src/render/abi_tests.rs b/crates/rune/src/render/abi_tests.rs
+index ba6da0c54e..aba19a0306 100644
+--- a/crates/rune/src/render/abi_tests.rs
++++ b/crates/rune/src/render/abi_tests.rs
+@@ -802,6 +802,7 @@ fn shader_consts_and_clip_radii_invariants() {
+ 
+     // Analytic checks on WGSL math constants mirrored into Rust.
+     assert_eq!(CONTINUOUS_K.to_bits(), sc::CONTINUOUS_K.to_bits());
++    assert_eq!(sc::CONTINUOUS_PI.to_bits(), std::f32::consts::PI.to_bits());
+     let unit_g = |x: f32| (-0.5 * x * x).exp() / (2.0 * std::f32::consts::PI).sqrt();
+     let expected_shadow_inside = 3.0 * (unit_g(0.75) + unit_g(2.25));
+     assert!((sc::SHADOW_INSIDE - expected_shadow_inside).abs() < 1e-6);
+diff --git a/crates/rune/src/render/continuous_corner_tests.rs b/crates/rune/src/render/continuous_corner_tests.rs
+index 8726ccced1..b6a3748643 100644
+--- a/crates/rune/src/render/continuous_corner_tests.rs
++++ b/crates/rune/src/render/continuous_corner_tests.rs
+@@ -1,17 +1,25 @@
+ use super::*;
+ use super::tests::{pixels, rect};
+ 
+-// The continuous corner at nominal radius r, corner at the origin: a quarter superellipse
+-// |x|^n + |y|^n = 1 (n = 2^1.5) of radius 1.25 r, from (0, 1.25 r) to (1.25 r, 0).
++// Apple's continuous corner for r = 1, corner at the origin: three cubics from (0, K) to (K, 0),
++// as Core Animation and SwiftUI draw it.
++const CURVE: [[f32; 2]; 10] = [
++    [0.0, 1.528_664_8], [0.0, 1.088_493_2], [0.0, 0.868_407], [0.074_911_41, 0.631_494],
++    [0.169_06, 0.372_824], [0.372_824, 0.169_06], [0.631_494, 0.074_911_41],
++    [0.868_407, 0.0], [1.088_493_2, 0.0], [1.528_664_8, 0.0],
++];
++
+ fn polyline(r: f32) -> Vec<[f32; 2]> {
+-    let (e, n) = (1.25 * r, 2.0f32.powf(1.5));
+-    (0..=256)
+-        .map(|k| {
+-            let t = k as f32 / 256.0 * std::f32::consts::FRAC_PI_2;
+-            let (c, s) = (t.cos(), t.sin());
+-            [e - e * c.powf(2.0 / n), e - e * s.powf(2.0 / n)]
+-        })
+-        .collect()
++    let mut points = Vec::new();
++    for c in CURVE[..].windows(4).step_by(3) {
++        for k in 0..64 {
++            let t = k as f32 / 64.0;
++            let b = [(1.0 - t).powi(3), 3.0 * t * (1.0 - t).powi(2), 3.0 * t * t * (1.0 - t), t.powi(3)];
++            points.push(std::array::from_fn(|a| (0..4).map(|j| b[j] * c[j][a]).sum::<f32>() * r));
++        }
++    }
++    points.push(CURVE[9].map(|v| v * r));
++    points
+ }
+ 
+ /// Signed distance (negative inside) from `p`, relative to the corner, to the curve, extended
+@@ -32,7 +40,7 @@ fn oracle(p: [f32; 2], line: &[[f32; 2]]) -> f32 {
+ }
+ 
+ #[test]
+-fn continuous_corners_follow_the_superellipse_in_fills_and_clips() {
++fn continuous_corners_follow_apples_curve_in_fills_and_clips() {
+     let Some(gpu) = Gpu::test_headless() else { return };
+     let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+     let target = Offscreen::new(&gpu.device, 96, 80);
+diff --git a/crates/rune/src/render/cpu_boot/backdrop.rs b/crates/rune/src/render/cpu_boot/backdrop.rs
+index 4b5a9eaa3e..183c9941ee 100644
+--- a/crates/rune/src/render/cpu_boot/backdrop.rs
++++ b/crates/rune/src/render/cpu_boot/backdrop.rs
+@@ -7,9 +7,6 @@
+ 
+ use std::sync::Mutex;
+ 
+-mod keep;
+-pub(super) use keep::Window;
+-
+ use super::raster::{Exec, f16_bits_to_f32x4, f32x4_to_f16_bits};
+ use super::shade::{Clip, sd_rounded};
+ use crate::render::Instance;
+@@ -310,8 +307,6 @@ pub(super) struct BlurScratch {
+     down_xs: Vec<[Axis; 5]>,
+     down_ys: Vec<[Axis; 5]>,
+     up_axes: UpAxes,
+-    /// Results kept across frames, for records whose pixels did not change (`keep.rs`).
+-    keep: keep::Keep,
+     gauge: procwatch::Lease,
+     #[cfg_attr(
+         not(any(target_os = "windows", target_os = "linux", target_os = "macos", test)),
+@@ -345,7 +340,6 @@ impl Default for BlurScratch {
+             down_xs: Vec::new(),
+             down_ys: Vec::new(),
+             up_axes: UpAxes::default(),
+-            keep: keep::Keep::default(),
+             gauge: procwatch::Lease::empty(&CPU_BLUR_GAUGE),
+             used_since_trim: false,
+             peak_down_levels: 0,
+@@ -360,32 +354,6 @@ impl BlurScratch {
+     /// releasing its capacity or marking the scratch active.
+     pub(super) fn begin_frame(&mut self) {
+         self.current.valid = false;
+-        self.keep.begin_frame();
+-    }
+-
+-    /// Blurs the window's pixels under `rec` into the slot tagged with `instance`, or takes the
+-    /// result kept from an earlier frame when the record's geometry and the pixels it samples are
+-    /// unchanged: the same result, bit for bit, as the pyramid is a pure function of them.
+-    pub(super) fn compute_or_keep(&mut self, instance: u32, rec: &Record, viewport: (u32, u32), exec: &dyn Exec, w: Window<'_>) {
+-        let key = keep::Key::of(rec, viewport);
+-        let rect = keep::sampled(rec, viewport);
+-        match self.keep.find(key, rect, w, &mut self.current.blurred) {
+-            keep::Found::Kept => {
+-                self.used_since_trim = true;
+-                self.current.instance = instance;
+-                self.current.valid = true;
+-            }
+-            keep::Found::Blur { store } => {
+-                self.compute(instance, rec, viewport, exec, |x, y| {
+-                    let at = y as usize * w.stride + x as usize * 4;
+-                    let px = w.px;
+-                    [px[at + 2] as f32 / 255.0, px[at + 1] as f32 / 255.0, px[at] as f32 / 255.0, px[at + 3] as f32 / 255.0]
+-                });
+-                if store && self.current.valid {
+-                    self.keep.store(key, rect, w, &self.current.blurred);
+-                }
+-            }
+-        }
+     }
+ 
+     /// Invalidates the current output slot when a blur phase has no dirty tiles to composite.
+@@ -612,7 +580,6 @@ impl BlurScratch {
+         allow(dead_code)
+     )]
+     pub(super) fn trim_unused(&mut self) {
+-        self.keep.trim_unused();
+         if !self.used_since_trim {
+             self.release_all();
+             return;
+@@ -652,7 +619,6 @@ impl BlurScratch {
+         super::clear_and_release(&mut self.down_xs);
+         super::clear_and_release(&mut self.down_ys);
+         self.up_axes.release_all();
+-        self.keep.release_all();
+         self.used_since_trim = false;
+         self.peak_down_levels = 0;
+         self.peak_down_xs = 0;
+@@ -669,7 +635,6 @@ impl BlurScratch {
+             + self.up_b.retained_bytes()
+             + (self.down_xs.capacity() + self.down_ys.capacity()) * std::mem::size_of::<[Axis; 5]>()
+             + self.up_axes.retained_bytes()
+-            + self.keep.bytes()
+     }
+ 
+     fn sync_gauge(&mut self) {
+diff --git a/crates/rune/src/render/cpu_boot/backdrop/keep.rs b/crates/rune/src/render/cpu_boot/backdrop/keep.rs
+deleted file mode 100644
+index 37bc7fdeb3..0000000000
+--- a/crates/rune/src/render/cpu_boot/backdrop/keep.rs
++++ /dev/null
+@@ -1,201 +0,0 @@
+-//! A backdrop blur's result kept across frames. A record whose geometry is unchanged, over window
+-//! pixels that are byte for byte the ones it last blurred, takes its last result instead of
+-//! running the pyramid again: the pyramid is a pure function of those pixels and that geometry, so
+-//! the result is bit-identical. A record that moves costs one comparison of its geometry: its
+-//! pixels are kept only once it has stood still for a frame.
+-
+-use super::{Blurred, Level, Record};
+-
+-/// Results kept at most.
+-const MAX_ENTRIES: usize = 8;
+-/// Bytes kept at most, the sampled pixels and the results together.
+-const MAX_BYTES: usize = 48 * 1024 * 1024;
+-
+-/// `RUNE_CPU_BLUR_KEEP=0` blurs every record every frame, as before: for comparing the two.
+-static ON: std::sync::LazyLock<bool> =
+-    std::sync::LazyLock::new(|| std::env::var_os("RUNE_CPU_BLUR_KEEP").is_none_or(|v| v != "0"));
+-
+-/// What the pyramid depends on beside the pixels: the record's plan and the viewport.
+-#[derive(Clone, Copy, PartialEq, Eq)]
+-pub(super) struct Key {
+-    levels: usize,
+-    share: u32,
+-    region: [u32; 4],
+-    origin: [u32; 2],
+-    size: [u32; 2],
+-    viewport: (u32, u32),
+-}
+-
+-impl Key {
+-    pub(super) fn of(rec: &Record, viewport: (u32, u32)) -> Self {
+-        Key {
+-            levels: rec.levels,
+-            share: rec.share.to_bits(),
+-            region: rec.region.map(f32::to_bits),
+-            origin: rec.origin.map(f32::to_bits),
+-            size: rec.size,
+-            viewport,
+-        }
+-    }
+-}
+-
+-/// The window pixels a record's first down pass reads: its region, widened by the bilinear taps'
+-/// reach (one pixel each way), inside the viewport. `[x0, y0, x1, y1)`.
+-pub(super) fn sampled(rec: &Record, viewport: (u32, u32)) -> [u32; 4] {
+-    let lo = |v: f32, n: u32| ((v.floor() as i64 - 1).clamp(0, n as i64)) as u32;
+-    let hi = |v: f32, n: u32| ((v.ceil() as i64 + 1).clamp(0, n as i64)) as u32;
+-    [lo(rec.region[0], viewport.0), lo(rec.region[1], viewport.1), hi(rec.region[2], viewport.0), hi(rec.region[3], viewport.1)]
+-}
+-
+-/// The window's 4-byte pixels, `stride` bytes a row.
+-#[derive(Clone, Copy)]
+-pub(crate) struct Window<'a> {
+-    pub(crate) px: &'a [u8],
+-    pub(crate) stride: usize,
+-}
+-
+-impl Window<'_> {
+-    fn row(&self, r: [u32; 4], y: u32) -> &[u8] {
+-        let at = y as usize * self.stride;
+-        &self.px[at + r[0] as usize * 4..at + r[2] as usize * 4]
+-    }
+-}
+-
+-struct Kept {
+-    key: Key,
+-    rect: [u32; 4],
+-    /// The sampled pixels, row after row.
+-    input: Vec<u8>,
+-    blurred: Blurred,
+-    /// The frame it was last used in.
+-    used: u64,
+-}
+-
+-impl Kept {
+-    fn bytes(&self) -> usize {
+-        self.input.capacity() + self.blurred.up.px.capacity() * std::mem::size_of::<[u16; 4]>()
+-    }
+-
+-    fn same_pixels(&self, w: Window<'_>) -> bool {
+-        let rw = (self.rect[2] - self.rect[0]) as usize * 4;
+-        (self.rect[1]..self.rect[3]).enumerate().all(|(i, y)| w.row(self.rect, y) == &self.input[i * rw..(i + 1) * rw])
+-    }
+-}
+-
+-#[derive(Default)]
+-pub(super) struct Keep {
+-    entries: Vec<Kept>,
+-    /// Geometries blurred last frame, and this frame, with nothing kept for them yet.
+-    seen_before: Vec<Key>,
+-    seen_now: Vec<Key>,
+-    frame: u64,
+-    /// Since the last trim.
+-    used_since_trim: bool,
+-}
+-
+-/// What [`Keep::find`] found.
+-pub(super) enum Found {
+-    /// The result for these pixels, copied into the slot.
+-    Kept,
+-    /// Not kept: blur, then call [`Keep::store`] if `store`.
+-    Blur { store: bool },
+-}
+-
+-impl Keep {
+-    pub(super) fn begin_frame(&mut self) {
+-        self.frame += 1;
+-        self.seen_before = std::mem::take(&mut self.seen_now);
+-    }
+-
+-    /// Looks for `key` over `w`'s pixels; on a hit, copies the kept result into `out`.
+-    pub(super) fn find(&mut self, key: Key, rect: [u32; 4], w: Window<'_>, out: &mut Blurred) -> Found {
+-        if !*ON {
+-            return Found::Blur { store: false };
+-        }
+-        self.used_since_trim = true;
+-        if let Some(e) = self.entries.iter_mut().find(|e| e.key == key && e.rect == rect) {
+-            e.used = self.frame;
+-            if e.same_pixels(w) {
+-                copy(&mut out.up, &e.blurred.up);
+-                out.place = e.blurred.place;
+-                return Found::Kept;
+-            }
+-            return Found::Blur { store: true };
+-        }
+-        // A record that stood still since last frame is worth keeping; one that moves is not.
+-        let store = self.seen_before.contains(&key);
+-        if !store && !self.seen_now.contains(&key) {
+-            self.seen_now.push(key);
+-        }
+-        Found::Blur { store }
+-    }
+-
+-    /// Keeps `blurred`, the result for `key` over `w`'s pixels in `rect`.
+-    pub(super) fn store(&mut self, key: Key, rect: [u32; 4], w: Window<'_>, blurred: &Blurred) {
+-        let i = match self.entries.iter().position(|e| e.key == key && e.rect == rect) {
+-            Some(i) => i,
+-            None => {
+-                if self.entries.len() == MAX_ENTRIES {
+-                    self.evict_oldest();
+-                }
+-                self.entries.push(Kept { key, rect, input: Vec::new(), blurred: Blurred::default(), used: self.frame });
+-                self.entries.len() - 1
+-            }
+-        };
+-        let e = &mut self.entries[i];
+-        e.used = self.frame;
+-        e.input.clear();
+-        for y in rect[1]..rect[3] {
+-            e.input.extend_from_slice(w.row(rect, y));
+-        }
+-        copy(&mut e.blurred.up, &blurred.up);
+-        e.blurred.place = blurred.place;
+-        while self.bytes() > MAX_BYTES && self.entries.len() > 1 {
+-            self.evict_oldest();
+-        }
+-        if self.bytes() > MAX_BYTES {
+-            self.release_all();
+-        }
+-    }
+-
+-    fn evict_oldest(&mut self) {
+-        if let Some(i) = self.entries.iter().enumerate().min_by_key(|(_, e)| e.used).map(|(i, _)| i) {
+-            self.entries.swap_remove(i);
+-        }
+-    }
+-
+-    pub(super) fn bytes(&self) -> usize {
+-        self.entries.iter().map(Kept::bytes).sum::<usize>() + self.entries.capacity() * std::mem::size_of::<Kept>()
+-    }
+-
+-    #[cfg_attr(
+-        not(any(target_os = "windows", target_os = "linux", target_os = "macos", test)),
+-        allow(dead_code)
+-    )]
+-    /// The periodic trim: drops everything when no blur ran since the last one, else the results
+-    /// not used since the last frame.
+-    pub(super) fn trim_unused(&mut self) {
+-        if !self.used_since_trim {
+-            self.release_all();
+-            return;
+-        }
+-        self.used_since_trim = false;
+-        let frame = self.frame;
+-        self.entries.retain(|e| e.used + 1 >= frame);
+-        self.entries.shrink_to_fit();
+-    }
+-
+-    pub(super) fn release_all(&mut self) {
+-        self.entries = Vec::new();
+-        self.seen_before = Vec::new();
+-        self.seen_now = Vec::new();
+-        self.used_since_trim = false;
+-    }
+-}
+-
+-fn copy(dst: &mut Level, src: &Level) {
+-    dst.w = src.w;
+-    dst.h = src.h;
+-    dst.px.clone_from(&src.px);
+-    dst.peak_px = dst.peak_px.max(dst.px.len());
+-}
+diff --git a/crates/rune/src/render/cpu_boot/raster.rs b/crates/rune/src/render/cpu_boot/raster.rs
+index d9cb2704be..1eaa2ed312 100644
+--- a/crates/rune/src/render/cpu_boot/raster.rs
++++ b/crates/rune/src/render/cpu_boot/raster.rs
+@@ -211,7 +211,10 @@ pub(super) fn run_with_cache(
+             });
+             let began = crate::time::now();
+             if shown {
+-                blur.compute_or_keep(*n, rec, scene.size, wide, backdrop::Window { px, stride });
++                blur.compute(*n, rec, scene.size, wide, |x, y| {
++                    let at = y as usize * stride + x as usize * 4;
++                    [px[at + 2] as f32 / 255.0, px[at + 1] as f32 / 255.0, px[at] as f32 / 255.0, px[at + 3] as f32 / 255.0]
++                });
+             } else {
+                 blur.clear_current();
+             }
+diff --git a/crates/rune/src/render/cpu_boot/raster/shadow_spans.rs b/crates/rune/src/render/cpu_boot/raster/shadow_spans.rs
+index daf4be0032..777b34c65f 100644
+--- a/crates/rune/src/render/cpu_boot/raster/shadow_spans.rs
++++ b/crates/rune/src/render/cpu_boot/raster/shadow_spans.rs
+@@ -8,6 +8,7 @@ use super::Painter;
+ use super::segments::{centres, row_segments};
+ use super::super::bin::{Solid, TILE_W, intersect};
+ use super::super::shade::{self, Clip};
++use crate::render::instance::shader_consts;
+ use crate::render::{Instance, corner_extent};
+ 
+ /// Conservative ULP margin so float rounding in `p - center` never admits a boundary pixel of an
+@@ -92,12 +93,16 @@ impl ShadowHole {
+             return None;
+         }
+         let pad = ulp_pad(edges);
+-        // The superellipse corner stays inside the nominal hole edges; a hair of margin keeps
+-        // AA rows and columns near the tangent join on the exact hole shader.
++        // Apple's continuous corner polynomial `g(u)` exceeds `1.0` near `u = ±1` by
++        // `sum(CONTINUOUS_POLY) - 1.0`, so `sd_continuous < 0.5` extends outside the nominal
++        // hole edges by up to `e * overshoot`. Pad all four exterior bounds by that margin so
++        // AA rows and columns near the tangent join always run the exact hole shader.
+         let continuous_margin = if i.radii[3] < 0.0 {
+             let m = (i.uv[2] * 0.5).min(i.uv[3] * 0.5);
+             let e = corner_extent(-(-i.radii[3]).min(m));
+-            e * 1e-4
++            let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
++            let overshoot = (c0 + c1 + c2 + c3 - 1.0).max(0.0);
++            e * overshoot + e * 1e-4
+         } else {
+             0.0
+         };
+diff --git a/crates/rune/src/render/cpu_boot/shade.rs b/crates/rune/src/render/cpu_boot/shade.rs
+index c8fa32e6dd..90618e944d 100644
+--- a/crates/rune/src/render/cpu_boot/shade.rs
++++ b/crates/rune/src/render/cpu_boot/shade.rs
+@@ -16,7 +16,7 @@ pub(super) use image_sample::{
+ pub(super) use shadow::{SHADOW_INSIDE, inset_shadow_row, shadow_cov, shadow_row};
+ 
+ use crate::render::instance::shader_consts;
+-use crate::render::{Instance, Kind};
++use crate::render::{CONTINUOUS_K, Instance, Kind};
+ 
+ fn clamp01(x: f32) -> f32 {
+     x.clamp(0.0, 1.0)
+@@ -29,21 +29,19 @@ fn mix4(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+ fn scale4(a: [f32; 4], k: f32) -> [f32; 4] {
+     a.map(|v| v * k)
+ }
+-/// The continuous corner, a superellipse: see `sd_continuous` in rune-render's `clip.wgsl`.
++
++/// `sd_continuous`.
+ fn sd_continuous(p: [f32; 2], half: [f32; 2], r: f32) -> f32 {
+-    let m = half[0].min(half[1]);
+-    let pill = r >= m;
+-    let e = if pill { m } else { (shader_consts::CONTINUOUS_K * r).min(m) };
+-    let n = if pill { shader_consts::CONTINUOUS_PILL_N } else { shader_consts::CONTINUOUS_N };
++    let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
++    let e = CONTINUOUS_K * r;
+     let q = [half[0] - p[0].abs(), half[1] - p[1].abs()];
+     let v = [e - q[0], e - q[1]];
+-    if v[0] <= 0.0 || v[1] <= 0.0 || e <= 0.0 {
++    if v[0] <= 0.0 || v[1] <= 0.0 {
+         return (-q[0]).max(-q[1]);
+     }
+-    let a = [v[0] / e, v[1] / e];
+-    let f = (a[0].powf(n) + a[1].powf(n)).powf(1.0 / n);
+-    let g = [(a[0] / f).powf(n - 1.0), (a[1] / f).powf(n - 1.0)];
+-    e * (f - 1.0) / (g[0] * g[0] + g[1] * g[1]).sqrt().max(1e-6)
++    let u = v[1].atan2(v[0]) * (4.0 / shader_consts::CONTINUOUS_PI) - 1.0;
++    let u2 = u * u;
++    (v[0] * v[0] + v[1] * v[1]).sqrt() - e * (c0 + u2 * (c1 + u2 * (c2 + c3 * u2)))
+ }
+ 
+ /// `sd_rounded`: radii top-left, top-right, bottom-right, bottom-left (y down); negative is
+diff --git a/crates/rune/src/render/cpu_boot/shade/shadow.rs b/crates/rune/src/render/cpu_boot/shade/shadow.rs
+index 3791a961d2..76cfcc7dca 100644
+--- a/crates/rune/src/render/cpu_boot/shade/shadow.rs
++++ b/crates/rune/src/render/cpu_boot/shade/shadow.rs
+@@ -9,7 +9,7 @@ use crate::render::instance::shader_consts;
+ pub(in crate::render::cpu_boot) use shader_consts::SHADOW_INSIDE;
+ 
+ fn gaussian(x: f32, sigma: f32) -> f32 {
+-    (-(x * x) / (2.0 * sigma * sigma)).exp() / ((2.0 * std::f32::consts::PI).sqrt() * sigma)
++    (-(x * x) / (2.0 * sigma * sigma)).exp() / ((2.0 * shader_consts::CONTINUOUS_PI).sqrt() * sigma)
+ }
+ 
+ fn erf(x: f32) -> f32 {
+diff --git a/crates/rune/src/runtime/motion/tracks/scrolling.rs b/crates/rune/src/runtime/motion/tracks/scrolling.rs
+index ed83046f7b..03388ad585 100644
+--- a/crates/rune/src/runtime/motion/tracks/scrolling.rs
++++ b/crates/rune/src/runtime/motion/tracks/scrolling.rs
+@@ -418,7 +418,6 @@ impl RuntimeCore {
+                         crate::runtime::scroll_fling::CoastBrake::from_decel(
+                             st.coast_decel[1],
+                             shared_t_stop,
+-                            st.coast_trackpad[1],
+                         ),
+                     );
+                 let _ = scroll_mode::step(
+diff --git a/crates/rune/src/runtime/paint/build/layers_tests.rs b/crates/rune/src/runtime/paint/build/layers_tests.rs
+index 40a1b5aefd..530a7953a2 100644
+--- a/crates/rune/src/runtime/paint/build/layers_tests.rs
++++ b/crates/rune/src/runtime/paint/build/layers_tests.rs
+@@ -3,20 +3,18 @@ use crate::render::{CONTINUOUS_K, KIND_GLYPH, KIND_LAYER, KIND_RECT, shader_cons
+ use crate::{Color, Cx, El, Env, Live, Runtime, ScrollSpec, TextEdit, TextStyle, col, el, row, text, text_input};
+ 
+ fn sd_continuous_oracle(px: f32, py: f32, hx: f32, hy: f32, r: f32) -> f32 {
+-    // The superellipse corner (`sd_continuous` in clip.wgsl).
+-    let m = hx.min(hy);
+-    let pill = r >= m;
+-    let e = if pill { m } else { (CONTINUOUS_K * r).min(m) };
+-    let n = if pill { shader_consts::CONTINUOUS_PILL_N } else { shader_consts::CONTINUOUS_N };
+-    let (qx, qy) = (hx - px.abs(), hy - py.abs());
+-    let (vx, vy) = (e - qx, e - qy);
+-    if vx <= 0.0 || vy <= 0.0 || e <= 0.0 {
++    let [c0, c1, c2, c3] = shader_consts::CONTINUOUS_POLY;
++    let e = CONTINUOUS_K * r;
++    let qx = hx - px.abs();
++    let qy = hy - py.abs();
++    let vx = e - qx;
++    let vy = e - qy;
++    if vx <= 0.0 || vy <= 0.0 {
+         return (-qx).max(-qy);
+     }
+-    let (ax, ay) = (vx / e, vy / e);
+-    let f = (ax.powf(n) + ay.powf(n)).powf(1.0 / n);
+-    let (gx, gy) = ((ax / f).powf(n - 1.0), (ay / f).powf(n - 1.0));
+-    e * (f - 1.0) / gx.hypot(gy).max(1e-6)
++    let u = vy.atan2(vx) * (4.0 / shader_consts::CONTINUOUS_PI) - 1.0;
++    let u2 = u * u;
++    vx.hypot(vy) - e * (c0 + u2 * (c1 + u2 * (c2 + c3 * u2)))
+ }
+ 
+ fn clip_alpha_oracle(px: f32, py: f32, rect: [f32; 4], radii: Option<[f32; 4]>) -> f32 {
+diff --git a/crates/rune/src/runtime/paint/build/primitives.rs b/crates/rune/src/runtime/paint/build/primitives.rs
+index ec00bcf767..d7da3807a8 100644
+--- a/crates/rune/src/runtime/paint/build/primitives.rs
++++ b/crates/rune/src/runtime/paint/build/primitives.rs
+@@ -527,15 +527,7 @@ impl RuntimeCore {
+                     let rr = rr * s * sc;
+                     [if n.vis_flags.continuous_corners() && rr > 0.0 { -rr } else { rr }; 4]
+                 }
+-                // A ring is the shape grown by `g`. A circular corner grows by g; a continuous
+-                // one (negative) spans CONTINUOUS_K times its nominal radius, so its nominal
+-                // radius grows by g / K, except a pill's, which stays a pill.
+-                _ => {
+-                    let pill = 0.5 * w.min(h);
+-                    radii.map(|v| {
+-                        if v > 0.0 { v + g } else if v < 0.0 && -v >= pill { v - g } else if v < 0.0 { v - g / crate::render::CONTINUOUS_K } else { 0.0 }
+-                    })
+-                }
++                _ => radii.map(|v| if v != 0.0 { v + g.copysign(v) } else { 0.0 }),
+             };
+             if c.a > 0.0 && ol.width > 0.0 {
+                 let (gx, ol_uv) = if slant != 0.0 && h > 0.0 {
+diff --git a/crates/rune/src/runtime/scroll/fling.rs b/crates/rune/src/runtime/scroll/fling.rs
+index 843e6aa91e..8d17a93610 100644
+--- a/crates/rune/src/runtime/scroll/fling.rs
++++ b/crates/rune/src/runtime/scroll/fling.rs
+@@ -27,28 +27,18 @@ enum FlingCurve {
+     StopOnly,
+ }
+ 
+-/// Braking law for one axis of an elastic coast: a `Tx::fling` / `Tx::fling_with` one, a free
+-/// pan's (`runtime/scroll/free_pan.rs`), or a touch or trackpad pan's (`runtime/scroll/touch.rs`).
++/// Braking law for one axis of an elastic `Tx::fling` / `Tx::fling_with` coast.
+ #[derive(Clone, Copy)]
+ pub(in crate::runtime) enum CoastBrake {
+-    /// The glide of the physics in effect, stopping in bounds under `TOUCH_END_COAST_VEL` (a
+-    /// touchscreen's lift, `Tx::fling`).
+     Touch,
+-    /// The same glide, stopping in bounds at `DEFAULT_END_COAST_VEL` (trackpad fingers that
+-    /// lifted: a pan locked to one axis or a free pan, alike).
+-    Trackpad,
+     Linear { decel: f32, shared_t_stop: Option<f64> },
+ }
+ 
+ impl CoastBrake {
+-    /// The brake of an elastic coast with constant deceleration `decel` (0: none) released by
+-    /// trackpad fingers (`trackpad`) or not.
+     #[inline]
+-    pub(in crate::runtime) fn from_decel(decel: f32, shared_t_stop: Option<f64>, trackpad: bool) -> Self {
++    pub(in crate::runtime) fn from_decel(decel: f32, shared_t_stop: Option<f64>) -> Self {
+         if decel.is_finite() && decel > 0.0 {
+             Self::Linear { decel, shared_t_stop }
+-        } else if trackpad {
+-            Self::Trackpad
+         } else {
+             Self::Touch
+         }
+@@ -89,12 +79,11 @@ pub(in crate::runtime) fn shared_linear_t_stop(
+     }
+ }
+ 
+-/// Steps one axis of an elastic coast by `dt` seconds: a `Tx::fling` / `Tx::fling_with` one or a
+-/// free pan's (`coast_elastic[axis] == true`), and a touch or trackpad pan's once its fingers lift
+-/// (`TouchEffect::Coast`), so that every view glides, stops, crosses an end and returns from
+-/// past it through this one function. Constant linear deceleration (`CoastBrake::Linear`, exact
+-/// finite-time rest at `v == 0.0`) or the glide of the physics in effect (stopping in bounds at
+-/// the brake's speed), plus `scroll_touch::rebound` edge return.
++/// Steps one axis of an elastic `Tx::fling` / `Tx::fling_with` coast
++/// (`coast_elastic[axis] == true`) by `dt` seconds, using either constant linear deceleration
++/// (`CoastBrake::Linear`, exact finite-time rest at `v == 0.0`) or touch-parity exponential decay
++/// (`SCROLL_DECAY` with `TOUCH_END_COAST_VEL` stop cutoff), plus `scroll_touch::rebound` edge
++/// return.
+ ///
+ /// Returns `(next_v, moving, source, moved)`.
+ pub(in crate::runtime) fn step_elastic_coast(
+@@ -154,7 +143,7 @@ pub(in crate::runtime) fn step_elastic_coast(
+                     }
+                 }
+             }
+-            CoastBrake::Touch | CoastBrake::Trackpad => {
++            CoastBrake::Touch => {
+                 let (step, after) = crate::scroll_physics::glide_step(v, dt);
+                 (before + step, after)
+             }
+@@ -176,8 +165,7 @@ pub(in crate::runtime) fn step_elastic_coast(
+         } else {
+             *offset = next;
+             v = next_v;
+-            let touch = matches!(brake, CoastBrake::Touch);
+-            if !linear && *offset >= 0.0 && *offset <= max && scroll_touch::coast_vel_stopped(v, touch) {
++            if !linear && *offset >= 0.0 && *offset <= max && scroll_touch::coast_vel_stopped(v, true) {
+                 v = 0.0;
+             }
+         }
+@@ -404,7 +392,6 @@ impl RuntimeCore {
+                             st.halt();
+                         }
+                         st.coast_elastic[axis] = true;
+-                        st.coast_trackpad[axis] = false;
+                         st.coast_decel[axis] = if starts_coast { decel } else { 0.0 };
+                         st.coast_keep_reduced[axis] = keep_reduced;
+                         st.fling_snap[axis] = false;
+diff --git a/crates/rune/src/runtime/scroll/free_pan.rs b/crates/rune/src/runtime/scroll/free_pan.rs
+index 14a0e88e75..c3222cab9c 100644
+--- a/crates/rune/src/runtime/scroll/free_pan.rs
++++ b/crates/rune/src/runtime/scroll/free_pan.rs
+@@ -63,23 +63,6 @@ impl RuntimeCore {
+         self.scroll.free_pan.is_some()
+     }
+ 
+-    /// Whether a free pan stretches viewport `id` past its ends on `horizontal`: AppKit's default
+-    /// elasticity (`NSScrollElasticityAutomatic`), vertically always and horizontally only when
+-    /// the content is wider than the view (or with `El::always_bounce_x`), and never where the
+-    /// viewport forbids it (`OverscrollBehavior::None`).
+-    fn free_pan_stretches(&self, id: NodeId, horizontal: bool) -> bool {
+-        let overflow = self.scroll.scrolls.get(&id).map_or(0.0, |st| if horizontal { st.x.max } else { st.max });
+-        self.free_pan_stretches_with(id, horizontal, overflow)
+-    }
+-
+-    /// [`Self::free_pan_stretches`] with the viewport's overflow on that axis given.
+-    fn free_pan_stretches_with(&self, id: NodeId, horizontal: bool, overflow: f64) -> bool {
+-        self.allows_rubber_band(id, horizontal)
+-            && (!horizontal
+-                || overflow > 0.0
+-                || self.tree.node_index.get(&id).is_some_and(|&i| self.tree.nodes[i].scroll_edges.always_bounces(true)))
+-    }
+-
+     /// The fingers took viewport `id` for `gesture`: whatever it was doing on either axis (a
+     /// glide, a return from an edge) stops where it is, and the pan starts from there.
+     pub(in crate::runtime) fn free_pan_begin(&mut self, gesture: Attempt, id: NodeId) {
+@@ -93,7 +76,7 @@ impl RuntimeCore {
+         }
+         let now = self.input_clock();
+         let lens = [self.rubber_len(id, true), self.rubber_len(id, false)];
+-        let rubber = [self.free_pan_stretches(id, true), self.free_pan_stretches(id, false)];
++        let rubber = [self.allows_rubber_band(id, true), self.allows_rubber_band(id, false)];
+         let Some(st) = self.scroll.scrolls.get_mut(&id) else { return };
+         st.fold_slack();
+         st.x.motion = XMotion::Rest;
+@@ -123,7 +106,7 @@ impl RuntimeCore {
+         let now = self.input_clock();
+         let id = pan.id;
+         let instant = self.reduced_motion || self.settled;
+-        let rubber = [self.free_pan_stretches(id, true) && !instant, self.free_pan_stretches(id, false) && !instant];
++        let rubber = [self.allows_rubber_band(id, true) && !instant, self.allows_rubber_band(id, false) && !instant];
+         let (track_hand, clock) = (self.tracks_hand_scroll_hover(), self.now_clock());
+         let mut moved = false;
+         {
+@@ -168,40 +151,6 @@ impl RuntimeCore {
+         log_event!(self, "free-pan {dx:.1} {dy:.1}");
+     }
+ 
+-    /// A frame while a free pan holds viewport `id`: the axis keeps the offset the fingers gave
+-    /// it, stretched past an edge included, instead of the clamp a viewport at rest gets. Its
+-    /// limit follows a change of the content's or the view's size, and the pan's origin on that
+-    /// axis moves with it so the next movement goes on from what is drawn (as a held drag does,
+-    /// `TouchEffect::Hold`). `None` when no free pan holds `id`.
+-    pub(in crate::runtime) fn free_pan_hold(&mut self, id: NodeId, horizontal: bool, overflow: f64) -> Option<bool> {
+-        let mut pan = self.scroll.free_pan.filter(|f| f.id == id)?;
+-        let axis = usize::from(!horizontal);
+-        let instant = self.reduced_motion || self.settled;
+-        let rubber = self.free_pan_stretches_with(id, horizontal, overflow) && !instant;
+-        let st = self.scroll.scrolls.get_mut(&id)?;
+-        let len = st.rubber_len[axis];
+-        let (offset, old_max) = st.axis(horizontal);
+-        let max = overflow.max(0.0);
+-        if !rubber {
+-            *offset = offset.clamp(0.0, max);
+-        }
+-        if (max - old_max).abs() > 1e-6 {
+-            let unstretched = |o: f64, m: f64| if rubber { scroll_touch::inv_rubber_band_in(o, m, len) } else { o.clamp(0.0, m) };
+-            let correction = unstretched(*offset, max) - unstretched(*offset, old_max);
+-            if correction.is_finite() {
+-                pan.origin[axis] += correction;
+-            }
+-        }
+-        if horizontal {
+-            st.x.max = max;
+-        } else {
+-            st.max = max;
+-            let _ = crate::runtime::scroll_mode::step(&mut st.mode, crate::runtime::scroll_mode::Event::Hold);
+-        }
+-        self.scroll.free_pan = Some(pan);
+-        Some(false)
+-    }
+-
+     /// The fingers lifted (`lost`: the gesture was cancelled or the window lost it): each axis
+     /// glides from its own release speed, or returns from past its edge, or comes to rest.
+     pub(in crate::runtime) fn free_pan_end(&mut self, lost: bool) {
+@@ -218,7 +167,7 @@ impl RuntimeCore {
+         for axis in [0usize, 1usize] {
+             let horizontal = axis == 0;
+             let finger = if lost || instant { 0.0 } else { pan.vel[axis].release_for(now, release).clamp(-cap, cap) };
+-            let allow_rubber = self.free_pan_stretches(id, horizontal);
++            let allow_rubber = self.allows_rubber_band(id, horizontal);
+             let Some(st) = self.scroll.scrolls.get_mut(&id) else { return };
+             let v = if horizontal { st.x.toward(f64::from(finger)) as f32 } else { -finger };
+             let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
+@@ -236,8 +185,11 @@ impl RuntimeCore {
+                 rest.push(horizontal);
+                 continue;
+             }
+-            // As a pan locked to one axis lets go (`TouchEffect::Fling`): the same speed.
+-            let v = scroll_touch::lift_speed(off, max, v, st.rubber_len[axis]);
++            let v = if overscrolled && crate::scroll_physics::scroll_physics().shaped_entry() {
++                scroll_touch::rebound_entry(off - edge, v)
++            } else {
++                v
++            };
+             if horizontal {
+                 st.x.motion = if v != 0.0 { XMotion::Momentum(v) } else { XMotion::Rest };
+             } else if v != 0.0 {
+@@ -246,7 +198,6 @@ impl RuntimeCore {
+                 st.halt();
+             }
+             st.coast_elastic[axis] = true;
+-            st.coast_trackpad[axis] = true;
+             st.coast_decel[axis] = 0.0;
+             st.coast_keep_reduced[axis] = false;
+             st.fling_snap[axis] = false;
+diff --git a/crates/rune/src/runtime/scroll/touch.rs b/crates/rune/src/runtime/scroll/touch.rs
+index f18c25db34..cb9a80fb78 100644
+--- a/crates/rune/src/runtime/scroll/touch.rs
++++ b/crates/rune/src/runtime/scroll/touch.rs
+@@ -298,54 +298,6 @@ pub(in crate::runtime) fn rebound_entry(displacement: f64, velocity: f32) -> f32
+     (f64::from(velocity * p.rebound_carry) - kick) as f32
+ }
+ 
+-/// The speed an axis that fingers let go at `offset` (against `[0.0, max]`, the stretch tending
+-/// to `len`) while moving at `velocity` (offset per second) goes on with, for every view alike:
+-/// a pan locked to one axis ([`TouchEffect::Fling`]), a free pan's axes
+-/// (`runtime/scroll/free_pan.rs`) and a return a touch caught and let go
+-/// (`trackpad_release_catch`). In range, the velocity itself. Past an edge, under a shaped
+-/// return, the return's start ([`rebound_entry`]); and when the fingers lift while moving back
+-/// towards the content, the speed that carries the content on into it ([`through_entry`]), when
+-/// that is faster.
+-pub(in crate::runtime) fn lift_speed(offset: f64, max: f64, velocity: f32, len: f64) -> f32 {
+-    let edge = offset.clamp(0.0, max);
+-    if offset == edge || !crate::scroll_physics::scroll_physics().shaped_entry() {
+-        return velocity;
+-    }
+-    let entry = rebound_entry(offset - edge, velocity);
+-    through_entry(offset, edge, velocity, len, max).map_or(entry, |t| if t.abs() > entry.abs() { t } else { entry })
+-}
+-
+-/// The speed a return from `off` (past `edge`) starts with when fingers lift while moving back
+-/// towards the content at `v`, so that it crosses the edge at the speed a glide from where the
+-/// fingers are (the stretch undone: `inv_rubber_band_in`) would have there, and glides on from
+-/// it. `None` when `v` points away from the content, or when that glide would stop before the
+-/// edge (the return is then the usual one).
+-///
+-/// The return is `x(t) = (x0 + b t) e^(-k t)` ([`rebound`], rate `k`), from `x0` past the edge;
+-/// it crosses the edge at `t = |x0| / b` with speed `b e^(-k |x0| / b)`, which grows with `b`, so
+-/// `b` is found by bisection between that speed and that speed plus `k |x0|`. Its starting speed
+-/// is `b + k |x0|` towards the content.
+-fn through_entry(off: f64, edge: f64, v: f32, len: f64, max: f64) -> Option<f32> {
+-    let past = off - edge;
+-    if past == 0.0 || f64::from(v) * past >= 0.0 {
+-        return None;
+-    }
+-    let raw = inv_rubber_band_in(off, max, len);
+-    let tau = crate::scroll_physics::glide_time_to(v, edge - raw)?;
+-    let w = f64::from(crate::scroll_physics::glide_speed_after(v, tau).abs());
+-    if w <= 0.0 {
+-        return None;
+-    }
+-    let k = crate::scroll_physics::scroll_physics().rebound_rate;
+-    let a = past.abs();
+-    let (mut lo, mut hi) = (w, w + k * a);
+-    for _ in 0..60 {
+-        let b = 0.5 * (lo + hi);
+-        if b * (-k * a / b).exp() < w { lo = b } else { hi = b }
+-    }
+-    Some((-past.signum() * (0.5 * (lo + hi) + k * a)) as f32)
+-}
+-
+ impl RuntimeCore {
+     /// Returns `Some(CaughtScroll)` when viewport `id` on axis `horizontal` is actively coasting
+     /// (`|v| >= CATCH_MOMENTUM_VEL`) or overscrolled/rebounding past `[0.0, max]`.
+@@ -471,10 +423,6 @@ impl RuntimeCore {
+         if self.is_touch_viewport_hidden(id) {
+             return None;
+         }
+-        // A two-way viewport panned freely (`runtime/scroll/free_pan.rs`) holds both axes.
+-        if let Some(active) = self.free_pan_hold(id, horizontal, overflow) {
+-            return Some(active);
+-        }
+         let effects = step(self.pointer.touch_scroll_mut(), TouchEvent::Tick { id, horizontal, overflow, dt });
+         self.apply_touch(effects)
+     }
+@@ -541,7 +489,12 @@ impl RuntimeCore {
+                     }
+                     if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+                         let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
+-                        let offset_vel = lift_speed(off, max, offset_vel, st.rubber_len[usize::from(!horizontal)]);
++                        let edge = off.clamp(0.0, max);
++                        let offset_vel = if off != edge && crate::scroll_physics::scroll_physics().shaped_entry() {
++                            rebound_entry(off - edge, offset_vel)
++                        } else {
++                            offset_vel
++                        };
+                         if horizontal { st.x.set_coast(offset_vel) } else { st.mode = st.mode.to_momentum(offset_vel) }
+                     }
+                 }
+@@ -624,15 +577,51 @@ impl RuntimeCore {
+                     let (moving, hand_stepped) = {
+                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
+                         if horizontal { st.x.max = overflow.max(0.0); } else { st.max = overflow.max(0.0); }
+-                        let v0 = if horizontal { st.x.coast() } else { st.coast() };
++                        let mut v = if horizontal { st.x.coast() } else { st.coast() };
++                        let v0 = v;
+                         let (offset, max) = st.axis(horizontal);
+                         let before = *offset;
+                         let edge = offset.clamp(0.0, max);
+-                        // The one elastic coast every view glides, stops and returns through.
+-                        let brake = if touch_origin { scroll_fling::CoastBrake::Touch } else { scroll_fling::CoastBrake::Trackpad };
+-                        let instant = self.reduced_motion || self.settled;
+-                        let (v, moving, source, moved) =
+-                            scroll_fling::step_elastic_coast(offset, v0, max, dt, allow_rubber, instant, brake);
++                        let source = if self.reduced_motion || self.settled {
++                            *offset = edge;
++                            v = 0.0;
++                            if (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
++                        } else if *offset != edge {
++                            if allow_rubber {
++                                (*offset, v) = rebound(*offset, v, edge, dt);
++                                if (*offset - edge).abs() < 0.1 && v.abs() < 1.0 { *offset = edge; v = 0.0; }
++                            } else {
++                                *offset = edge;
++                                v = 0.0;
++                            }
++                            if dt > 0.0 || (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
++                        } else {
++                            let (step, after) = crate::scroll_physics::glide_step(v, dt);
++                            let next = *offset + step;
++                            let crossing = allow_rubber && (next < 0.0 || next > max)
++                                && crate::scroll_physics::scroll_physics().shaped_entry();
++                            if crossing {
++                                // Split the frame at the edge: coast up to it, then hand the speed
++                                // there to the shaped return for the rest of the frame.
++                                let edge_to = if next < 0.0 { 0.0 } else { max };
++                                let tau = crate::scroll_physics::glide_time_to(v, edge_to - *offset).unwrap_or(dt);
++                                let tau = tau.clamp(0.0, dt);
++                                let v_edge = crate::scroll_physics::glide_speed_after(v, tau);
++                                (*offset, v) = rebound(edge_to, rebound_entry(0.0, v_edge), edge_to, dt - tau);
++                            } else if !allow_rubber && (next < 0.0 || next > max) {
++                                *offset = next.clamp(0.0, max);
++                                v = 0.0;
++                            } else {
++                                *offset = next;
++                                v = after;
++                                if *offset >= 0.0 && *offset <= max && coast_vel_stopped(v, touch_origin) {
++                                    v = 0.0;
++                                }
++                            }
++                            if (*offset - before).abs() > 1e-6 { crate::ScrollSource::Momentum } else { crate::ScrollSource::None }
++                        };
++                        let moved = (*offset - before).abs() > 1e-6;
++                        let moving = v.abs() > 1.0 || *offset < 0.0 || *offset > max;
+                         let _ = mode::step(&mut st.mode, ModeEvent::Coast { moving: v0.abs() > 1.0 || before != edge, source });
+                         if horizontal { st.x.set_coast(v); } else if v != 0.0 { st.mode = st.mode.to_momentum(v); } else { st.halt(); }
+                         (moving, moved && track_hand && dt > 0.0)
+diff --git a/crates/rune/src/runtime/scroll/trackpad.rs b/crates/rune/src/runtime/scroll/trackpad.rs
+index ecf0f6c17e..907bf21048 100644
+--- a/crates/rune/src/runtime/scroll/trackpad.rs
++++ b/crates/rune/src/runtime/scroll/trackpad.rs
+@@ -260,16 +260,8 @@ impl VelocityTrack {
+     /// Release speed under `release` (`ScrollPhysics::release`), with the same holds, floor and
+     /// cap as [`Self::release_velocity`].
+     pub(in crate::runtime) fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+-        let physics = crate::scroll_physics::scroll_physics();
+-        let gain = physics.release_gain;
++        let gain = crate::scroll_physics::scroll_physics().release_gain;
+         let v = self.release_measured(now, release);
+-        let min_gap = match release {
+-            crate::scroll_physics::Release::Average { min_gap, .. } => min_gap,
+-            crate::scroll_physics::Release::LeastSquares => 0.0,
+-        };
+-        if v != 0.0 && physics.min_lift_speed > 0.0 && self.last_speed(min_gap) < f64::from(physics.min_lift_speed) {
+-            return 0.0;
+-        }
+         if gain == 1.0 || v == 0.0 || !gain.is_finite() || gain <= 0.0 {
+             return v;
+         }
+@@ -277,25 +269,6 @@ impl VelocityTrack {
+         (v * gain).clamp(-max, max)
+     }
+ 
+-    /// The speed of the last movement recorded (points per second, unsigned): from the newest
+-    /// sample back to the first one at least `min_gap` seconds older. Infinite when there is no
+-    /// such sample, so that a lone movement is judged by the release speed alone.
+-    fn last_speed(&self, min_gap: f64) -> f64 {
+-        if self.len < 2 {
+-            return f64::INFINITY;
+-        }
+-        let newest = self.back_idx(0);
+-        let (t, x) = (self.t[newest], f64::from(self.x[newest]));
+-        for k in 1..self.len as usize {
+-            let i = self.back_idx(k);
+-            let dt = t - self.t[i];
+-            if dt >= min_gap.max(TIME_EPS) {
+-                return (x - f64::from(self.x[i])).abs() / dt;
+-            }
+-        }
+-        f64::INFINITY
+-    }
+-
+     /// The release speed `release` measures, before [`crate::ScrollPhysics::release_gain`].
+     fn release_measured(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+         let crate::scroll_physics::Release::Average { weight, min_gap, reset } = release else {
+@@ -739,19 +712,6 @@ impl RuntimeCore {
+                 && !self.reduced_motion
+                 && !self.settled
+             {
+-                // A return caught and let go without moving starts as a free pan's does when its
+-                // fingers lift still (`scroll_touch::lift_speed`): from the stretch, with the
+-                // shaped return's kick, not from rest.
+-                if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+-                    let len = st.rubber_len[usize::from(!horizontal)];
+-                    if horizontal {
+-                        let v = scroll_touch::lift_speed(st.x.offset, st.x.max, 0.0, len);
+-                        st.x.set_coast(v);
+-                    } else {
+-                        let v = scroll_touch::lift_speed(st.offset, st.max, 0.0, len);
+-                        if v != 0.0 { st.mode = st.mode.to_momentum(v); }
+-                    }
+-                }
+                 *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Coasting { id, horizontal, touch_origin: false });
+             } else {
+                 if let Some(st) = self.scroll.scrolls.get_mut(&id) {
+diff --git a/crates/rune/src/runtime/scroll/x/overflow.rs b/crates/rune/src/runtime/scroll/x/overflow.rs
+index 7217013840..9d402b617c 100644
+--- a/crates/rune/src/runtime/scroll/x/overflow.rs
++++ b/crates/rune/src/runtime/scroll/x/overflow.rs
+@@ -39,7 +39,7 @@ impl requests::ScrollTables {
+                 || (matches!(st.x.motion, XMotion::Glide { snap: true, .. }) && st.hand_at(now)));
+         let max = st.x.max;
+         let stepped = if elastic {
+-            let brake = scroll_fling::CoastBrake::from_decel(st.coast_decel[0], shared_t_stop, st.coast_trackpad[0]);
++            let brake = scroll_fling::CoastBrake::from_decel(st.coast_decel[0], shared_t_stop);
+             st.x.motion.step_elastic(&mut st.x.offset, max, dt, allow_rubber, instant, brake)
+         } else {
+             let frame = mode::XFrame {
+diff --git a/crates/rune/src/runtime/types.rs b/crates/rune/src/runtime/types.rs
+index debaf9224b..8532720a50 100644
+--- a/crates/rune/src/runtime/types.rs
++++ b/crates/rune/src/runtime/types.rs
+@@ -233,9 +233,6 @@ pub(crate) struct ScrollState {
+     /// touch-parity `TOUCH_END_COAST_VEL` stop cutoff and rubber-band rebound
+     /// (`runtime/scroll/fling.rs`).
+     pub(super) coast_elastic: [bool; 2],
+-    /// Whether the elastic coast on `[x, y]` was let go by trackpad fingers (a free pan): it
+-    /// stops as a trackpad pan's glide does (`scroll_fling::CoastBrake::Trackpad`).
+-    pub(super) coast_trackpad: [bool; 2],
+     /// Per-axis constant deceleration (`pt/s²`) for an in-flight `Tx::fling_with` linear coast
+     /// (`0.0` = touch-parity exponential `SCROLL_DECAY`, `> 0.0` = constant linear deceleration
+     /// until exact rest `v == 0.0`).
+@@ -265,7 +262,6 @@ impl ScrollState {
+     #[inline]
+     pub(in crate::runtime) fn clear_fling_axis(&mut self, axis: usize) {
+         self.coast_elastic[axis] = false;
+-        self.coast_trackpad[axis] = false;
+         self.coast_decel[axis] = 0.0;
+         self.coast_keep_reduced[axis] = false;
+         self.fling_snap[axis] = false;
+diff --git a/crates/rune/src/scroll_physics.rs b/crates/rune/src/scroll_physics.rs
+index b60918ff16..54df18f77a 100644
+--- a/crates/rune/src/scroll_physics.rs
++++ b/crates/rune/src/scroll_physics.rs
+@@ -39,12 +39,6 @@ pub struct ScrollPhysics {
+     pub release_gain: f32,
+     /// The fastest a trackpad glide starts or reaches an end (points per second).
+     pub max_glide_speed: f32,
+-    /// A trackpad pan whose last movement before the fingers lift (its distance over the time
+-    /// since the movement before, those under [`Release::Average`]'s `min_gap` apart counted
+-    /// together) is slower than this starts no glide (points per second; 0: any speed glides).
+-    /// macOS starts no momentum after a stroke that slows to a stop under the fingers, so a
+-    /// native list stays where the fingers left it however fast the stroke was before.
+-    pub min_lift_speed: f32,
+     /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
+     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
+     /// scrolling the other axis by its smaller share.
+@@ -116,7 +110,6 @@ impl ScrollPhysics {
+         release: Release::LeastSquares,
+         release_gain: 1.0,
+         max_glide_speed: 8000.0,
+-        min_lift_speed: 0.0,
+         cross_axis_inert: false,
+         system_momentum: false,
+     };
+@@ -137,7 +130,6 @@ impl ScrollPhysics {
+         release: Release::LeastSquares,
+         release_gain: 1.0,
+         max_glide_speed: 8000.0,
+-        min_lift_speed: 0.0,
+         cross_axis_inert: true,
+         system_momentum: false,
+     };
+@@ -145,8 +137,7 @@ impl ScrollPhysics {
+     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
+     /// return: a cubic glide (`k` 0.063) launched from an average of the finger's speed (newest
+     /// movement weighted 0.8, movements under 2 ms apart counted with the next, a pause over
+-    /// 0.2 s starting over), up to 20,000 points per second, and none when the last movement
+-    /// before the lift is under 100 points per second; a stretch of `c x / (1 + c x / H)`
++    /// 0.2 s starting over), up to 20,000 points per second; a stretch of `c x / (1 + c x / H)`
+     /// with `c` 0.075 and `H` the viewport's length; and the return of [`Self::APPKIT`]. The
+     /// launch is the least certain part: it follows the documented average, not a recording of
+     /// the drawn glide under a real trackpad.
+@@ -162,7 +153,6 @@ impl ScrollPhysics {
+         release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
+         release_gain: 1.0,
+         max_glide_speed: 20000.0,
+-        min_lift_speed: 100.0,
+         cross_axis_inert: true,
+         system_momentum: false,
+     };

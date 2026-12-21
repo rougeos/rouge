@@ -1,0 +1,15 @@
+batch B: fork reverts 65f15ce8 ecae9f02 4ea55727 7d2a0b9a 2743f23a, fork edit (3c837460's travel rule undone), kit without selection_one_shape, the caret cycle, keep_end_in_view, LayerOnly, the reveal fade, premultiplied surfaces
+
+Fork (fork.diff, from patched 3c837460 with git revert, newest first, then one edit):
+- 65f15ce8 one scroll path              expect: scroll.same.*, pan.fits.*, scroll.lift.*
+- ecae9f02 free panning at the edges    expect: pan.edge.*, pan.corner.* (beyond what 65f15ce8 moves)
+- 4ea55727 CPU painter keeps a blur     expect: prototypes blur-keep.*
+- 7d2a0b9a + 2743f23a continuous corners (superellipse)   expect: picture checks of corners (window-corner, others)
+- edit in rune-motion transition.rs: a presence blur is zeroed on anything that travels (3c837460's (1) undone)   expect: animated-number.blur.* (the roll)
+Kit (kit.diff, crates/backend-rune only):
+- paint.rs without .selection_one_shape()   (64c5dbfc)   expect: selection_shape.py
+- paint.rs without .cycle(CaretCycle)       (58feeadb)   expect: caret.follows-cycle, caret.fades, caret.hides
+- template.rs without keep_end_in_view      (8816a847)   expect: messages.end-in-view-*
+- shell.rs WaylandSurface::Layer            (ec0203aa)   expect: shell.*
+- scroll_fade.rs feather(length) in place of reveal (94b58ee9)   expect: fade.*
+- surface.rs set_premultiplied(false)       (86aa4cdd)   expect: nothing on Linux (no check draws a surface)

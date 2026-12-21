@@ -1,0 +1,82 @@
+diff --git a/kit/crates/backend-rune/src/paint.rs b/kit/crates/backend-rune/src/paint.rs
+index 53701100..baefcaaf 100644
+--- a/kit/crates/backend-rune/src/paint.rs
++++ b/kit/crates/backend-rune/src/paint.rs
+@@ -32,11 +32,10 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
+     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
+     // to the text's edge, and only the shape's outer corners are rounded (T207).
+     let style = rune::CaretStyle::new()
+-        .selection_one_shape()
+         .width(c.width)
+         .radius(c.radius)
+-        .extent(c.extent.height(t.size, line) / line)
+-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
++        .extent(c.extent.height(t.size, line) / line);
++    let _ = (secs, b);
+     // The font the renderer draws `t` with: its ascender and descender per em.
+     let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
+     match around {
+diff --git a/kit/crates/backend-rune/src/scroll_fade.rs b/kit/crates/backend-rune/src/scroll_fade.rs
+index d010cb15..10691ad1 100644
+--- a/kit/crates/backend-rune/src/scroll_fade.rs
++++ b/kit/crates/backend-rune/src/scroll_fade.rs
+@@ -8,7 +8,8 @@ use kit_core::scroll_fade::{FadeEnd, ScrollFade};
+ use rune::El;
+ 
+ fn fade(f: &ScrollFade, end: &FadeEnd) -> rune::ScrollFade {
+-    rune::ScrollFade::reveal(end.length, end.min, end.reveal).share(f.share).inset(end.inset)
++    let _ = f;
++    rune::ScrollFade::feather(end.length)
+ }
+ 
+ /// `viewport`, a scrolling element, with the fade `f`: the start's fade on the start edge (the
+diff --git a/kit/crates/backend-rune/src/shell.rs b/kit/crates/backend-rune/src/shell.rs
+index c7f3f41a..89b33244 100644
+--- a/kit/crates/backend-rune/src/shell.rs
++++ b/kit/crates/backend-rune/src/shell.rs
+@@ -246,7 +246,7 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
+         // A layer surface, never an ordinary window in its place: where none is offered the
+         // overlay fails, and the process exits 69 (patches/rune/README.md, "Overlays: a layer
+         // surface or nothing").
+-        .wayland(WaylandSurface::LayerOnly)
++        .wayland(WaylandSurface::Layer)
+         .on_availability(on_availability)
+         .options(options)
+         .sizing(sizing(s))
+diff --git a/kit/crates/backend-rune/src/surface.rs b/kit/crates/backend-rune/src/surface.rs
+index 64542248..09ac6acb 100644
+--- a/kit/crates/backend-rune/src/surface.rs
++++ b/kit/crates/backend-rune/src/surface.rs
+@@ -75,8 +75,8 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
+         .or_insert_with(|| {
+             let s = RuneSurface { main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
+             // A browser engine's output, like any compositor's, is premultiplied.
+-            s.main.set_premultiplied(true);
+-            s.popup.set_premultiplied(true);
++            s.main.set_premultiplied(false);
++            s.popup.set_premultiplied(false);
+             let s = Arc::new(s);
+             let weak = Arc::downgrade(&s);
+             s.main.set_observer(Arc::new(move |t: rune::native_surface::FrameTiming| {
+@@ -175,7 +175,7 @@ impl SurfaceHost for RuneSurface {
+             Layer::Main => &self.main,
+             Layer::Popup => &self.popup,
+         };
+-        target.set_premultiplied(frame.alpha == Alpha::Premultiplied);
++        target.set_premultiplied(false && frame.alpha == Alpha::Premultiplied);
+         let t0 = std::time::Instant::now();
+         let id = {
+             let mut st = self.state.lock().unwrap();
+diff --git a/kit/crates/backend-rune/src/template.rs b/kit/crates/backend-rune/src/template.rs
+index 8df859aa..02afa286 100644
+--- a/kit/crates/backend-rune/src/template.rs
++++ b/kit/crates/backend-rune/src/template.rs
+@@ -147,7 +147,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
+     // A following list at its end stays there when its own height changes (the compose field
+     // below it grows or shrinks, the window is resized) or its rows' do, in the frame laid out
+     // with the change, with no glide (D70). Scrolled up, it keeps its place.
+-    let view = if follow { view.keep_end_in_view() } else { view };
++    let _ = follow;
+     view.child(rows)
+ }
+ 
