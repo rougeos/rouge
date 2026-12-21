@@ -240,7 +240,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     );
     output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(start_scale)), Some((0, 0).into()));
     output.user_data().insert_if_missing(|| scale::Defaults { panel, default, why: why.clone() });
-    output.user_data().insert_if_missing(|| scale::WayCell(std::cell::Cell::new(args.way)));
+    output.user_data().insert_if_missing(scale::WayCell::default);
     output.set_preferred(mode);
     let backend = match backend_open {
         Some(open) => Backend::Udev(open.start(&output, &handle)?),
@@ -301,6 +301,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    // The shrink way's bound: the renderer's own limit too. The way asked
+    // goes through the same check as set_scale; what is kept is what is in
+    // effect.
+    state.max_texture = state.backend.max_texture();
+    state.start_way(args.way);
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),

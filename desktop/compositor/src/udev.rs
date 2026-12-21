@@ -415,6 +415,7 @@ impl Udev {
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
         on_screen!(&mut self.screen, |_m, o| o.reset_buffers());
+        self.shrink.reset();
     }
 }
 
@@ -447,11 +448,14 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
+        let mut failed = None;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
-                let elems = compose_gles(r, &input, &mut u.shrink);
+                let mut c = compose_gles(r, &input, &mut u.shrink);
+                failed = c.failed.take();
+                let inner = c.inner.take();
                 output
-                    .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
+                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
                     .map(|f| {
                         // Without usable fences, the frame must be finished
                         // before it is queued for scan-out.
@@ -461,19 +465,24 @@ impl Comp {
                         {
                             tracing::warn!("waiting for the frame's rendering was interrupted");
                         }
-                        (!f.is_empty, f.states)
+                        (!f.is_empty, crate::render::merged(f.states, inner))
                     })
                     .map_err(|e| format!("{e:?}"))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
-                let elems = compose_pixman(r, &input);
+                let mut c = compose_pixman(r, &input, &mut u.shrink);
+                failed = c.failed.take();
+                let inner = c.inner.take();
                 output
-                    .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, f.states))
+                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
+                    .map(|f| (!f.is_empty, crate::render::merged(f.states, inner)))
                     .map_err(|e| format!("{e:?}"))
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
+        if let Some(why) = failed {
+            self.shrink_failed(why);
+        }
         let (drawn, states) = match result {
             Ok(v) => v,
             Err(e) => {

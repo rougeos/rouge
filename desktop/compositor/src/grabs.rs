@@ -141,6 +141,7 @@ impl PointerGrab<Comp> for MoveGrab {
         }
         let loc = data.mode_reach(&self.window, (self.initial.to_f64() + delta).to_i32_round());
         data.space.relocate_element(&self.window, loc);
+        crate::state::touch(&self.window);
         data.schedule_redraw();
     }
 
@@ -215,6 +216,7 @@ impl ResizeGrab {
         let tl = window.toplevel().unwrap();
         // The person chooses a size: a crop from a restore no longer stands.
         crate::mode::crop_clear(&window);
+        crate::state::touch(&window);
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Resizing { edges, initial });
         tl.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
         crate::mode::configure(tl, true);

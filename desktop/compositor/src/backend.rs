@@ -81,8 +81,37 @@ impl Backend {
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
         match self {
-            Backend::Headless(h) => h.age = 0,
+            Backend::Headless(h) => {
+                h.age = 0;
+                h.shrink.reset();
+            }
             Backend::Udev(u) => u.redraw_all(),
+        }
+    }
+
+    /// The renderer's largest texture side (OpenGL ES's
+    /// GL_MAX_TEXTURE_SIZE; pixman has none of its own).
+    pub fn max_texture(&mut self) -> i32 {
+        let gles = |r: &mut GlesRenderer| {
+            r.with_context(|gl| {
+                let mut v = 0;
+                // SAFETY: one integer written by GL into `v`, the context current.
+                unsafe { gl.GetIntegerv(smithay::backend::renderer::gles::ffi::MAX_TEXTURE_SIZE, &mut v) };
+                v
+            })
+            .ok()
+            .filter(|v| *v > 0)
+            .unwrap_or(4096)
+        };
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => gles(renderer),
+                HeadlessGfx::Pixman { .. } => i32::MAX,
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => gles(r),
+                ScreenRenderer::Pixman(_) => i32::MAX,
+            },
         }
     }
 
@@ -191,20 +220,25 @@ impl Comp {
         let age = h.age;
         let injected = h.fail_renders > 0;
         h.fail_renders = h.fail_renders.saturating_sub(1);
+        let mut failed = None;
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
-                let elems = compose_gles(renderer, &input, &mut h.shrink);
+                let mut c = compose_gles(renderer, &input, &mut h.shrink);
+                failed = c.failed.take();
+                let inner = c.inner.take();
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
-                })
+                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
+                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
-                let elems = compose_pixman(renderer, &input);
+                let mut c = compose_pixman(renderer, &input, &mut h.shrink);
+                failed = c.failed.take();
+                let inner = c.inner.take();
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
-                })
+                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
+                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
         } };
         h.age = 1;
@@ -213,6 +247,9 @@ impl Comp {
             h.seq += 1;
         }
         let seq = h.seq;
+        if let Some(why) = failed {
+            self.shrink_failed(why);
+        }
         match result {
             Ok((drawn, states)) => {
                 self.update_primary_outputs(&states);
@@ -240,18 +277,20 @@ impl Comp {
         let mut times = Vec::with_capacity(n);
         for _ in 0..n {
             let mut tracker = OutputDamageTracker::from_output(&output);
+            // Whole frames: the shrink way's picture drawn in full too.
+            h.shrink.reset();
             let t = Instant::now();
             match &mut h.gfx {
                 HeadlessGfx::Gles { renderer, fb } => {
-                    let e = compose_gles(renderer, &input, &mut h.shrink);
+                    let c = compose_gles(renderer, &input, &mut h.shrink);
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    let res = tracker.render_output(renderer, &mut target, 0, &e, BG).map_err(|e| format!("{e:?}"))?;
+                    let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
                     renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
                 }
                 HeadlessGfx::Pixman { renderer, fb } => {
-                    let e = compose_pixman(renderer, &input);
+                    let c = compose_pixman(renderer, &input, &mut h.shrink);
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    let res = tracker.render_output(renderer, &mut target, 0, &e, BG).map_err(|e| format!("{e:?}"))?;
+                    let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
                     res.sync.wait().map_err(|e| format!("{e:?}"))?;
                 }
             }
@@ -261,6 +300,7 @@ impl Comp {
         // told of these.
         if let Backend::Headless(h) = &mut self.backend {
             h.age = 0;
+            h.shrink.reset();
         }
         self.schedule_redraw();
         Ok(times)
@@ -292,12 +332,12 @@ impl Comp {
                 let size = u.mode_size;
                 let data = match &mut u.renderer {
                     ScreenRenderer::Gles(r) => {
-                        let elems = compose_gles(r, &input, &mut u.shrink);
-                        snapshot::<_, GlesRenderbuffer>(r, size, scale, &elems)?
+                        let c = compose_gles(r, &input, &mut u.shrink);
+                        snapshot::<_, GlesRenderbuffer>(r, size, scale, &c.elems)?
                     }
                     ScreenRenderer::Pixman(r) => {
-                        let elems = compose_pixman(r, &input);
-                        snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &elems)?
+                        let c = compose_pixman(r, &input, &mut u.shrink);
+                        snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &c.elems)?
                     }
                 };
                 Ok((size.w as u32, size.h as u32, data))

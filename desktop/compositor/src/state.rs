@@ -46,7 +46,7 @@ use smithay::{
             protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial},
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
     wayland::{
         buffer::BufferHandler,
         compositor::{
@@ -98,17 +98,32 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
-    /// Where the compositor last placed it (`place`), and whether a bar was
-    /// counted then: a window still there when the scale changes is placed
-    /// again by the same rule, with the same bar (scale.rs), so that it is
-    /// where a fresh start at the new scale would put it.
-    pub placed: Option<Point<i32, Logical>>,
-    pub placed_bar: bool,
+    /// Its size when the compositor placed it (`place`), and whether the
+    /// person has moved or resized it since: a window nobody moved or
+    /// resized is placed again by the cascade when the scale or its bar
+    /// changes (scale.rs, decorations.rs), where a fresh start would put it.
+    pub placed_size: Option<Size<i32, Logical>>,
+    pub touched: bool,
 }
 
-/// Where the compositor last placed a window, if it did.
-pub fn placed_at(w: &Window) -> Option<Point<i32, Logical>> {
-    w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().placed)
+/// Whether nobody has moved or resized a window since the compositor
+/// placed it: the person (`touch`), or its client (its size is not the
+/// one it was placed at, seen here; it stays touched after).
+pub fn untouched(w: &Window) -> bool {
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return false };
+    let mut d = d.borrow_mut();
+    if d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size) {
+        // Its client resized it: kept as touched from now on.
+        d.touched = true;
+    }
+    d.placed_size.is_some() && !d.touched
+}
+
+/// The person moved or resized a window (grabs.rs).
+pub fn touch(w: &Window) {
+    if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+        d.borrow_mut().touched = true;
+    }
 }
 
 // Some protocol states are only held so their globals live.
@@ -150,6 +165,11 @@ pub struct Comp {
 
     pub cursor_status: CursorImageStatus,
     pub cursor_arrow: MemoryRenderBuffer,
+    /// The last drag's icon (told the scale at a change while it lives).
+    pub drag_icon: Option<WlSurface>,
+    /// The renderer's largest texture side (the shrink way's bound; set
+    /// from the backend at the start, lowered by `test_max_texture`).
+    pub max_texture: i32,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -314,6 +334,8 @@ impl Comp {
             seat,
             cursor_status: CursorImageStatus::default_named(),
             cursor_arrow: crate::cursor::arrow(scale),
+            drag_icon: None,
+            max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -578,38 +600,42 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().step = Some(n);
         }
-        self.place_at_step(window, n, None)
+        self.place_at_step(window, n)
     }
 
-    /// A window still where it was placed, placed again by the same rule at
-    /// the same step (scale.rs, after a change of scale).
+    /// A window nobody moved or resized, placed again by the same rule at
+    /// the same step, with its bar as it is now (scale.rs after a change of
+    /// scale, decorations.rs after a change of decoration).
     pub fn place_again(&mut self, window: &Window) -> Point<i32, Logical> {
         match window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step) {
-            Some(n) => {
-                let bar = window.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().placed_bar);
-                self.place_at_step(window, n, Some(bar))
-            }
+            Some(n) => self.place_at_step(window, n),
             None => self.place(window),
         }
     }
 
     /// The place of a window at a step of the cascade: centred on the usable
-    /// area, never past its top or left edge, 32 points a step from there.
-    /// `with_bar`: whether to count a server frame's bar (None: if it has one).
-    fn place_at_step(&mut self, window: &Window, n: i32, with_bar: Option<bool>) -> Point<i32, Logical> {
+    /// area, 32 points a step from there, kept inside the area (its bar
+    /// too, on a server frame): never past its top or left edge, and not
+    /// past its right or bottom edge while the window fits.
+    fn place_at_step(&mut self, window: &Window, n: i32) -> Point<i32, Logical> {
         let out = self.usable_rect();
         let size = crate::shape::geometry(window).size;
-        // A server frame's bar is above the content, and on the output.
-        let has_bar = with_bar.unwrap_or_else(|| window.toplevel().is_some_and(crate::decorations::decorated));
-        let bar = if has_bar { crate::decorations::BAR } else { 0 };
-        let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
-        let y = out.loc.y + bar + (out.size.h.saturating_sub(size.h + bar) / 2).max(0) + 32 * n;
+        // A server frame's bar is above the content, and on the output: the
+        // bar it has, or has just been given (decorations.rs places a window
+        // again when it is asked, before its client commits it).
+        let bar = if window.toplevel().is_some_and(|t| crate::decorations::decorated(t) || crate::decorations::frame_asked(t)) {
+            crate::decorations::BAR
+        } else {
+            0
+        };
+        let (ox, oy, ow, oh) = (out.loc.x as i64, out.loc.y as i64, out.size.w as i64, out.size.h as i64);
+        let (w, h, b, n) = (size.w as i64, size.h as i64, bar as i64, n as i64);
+        let x = (ox + ((ow - w) / 2).max(0) + 32 * n).min(ox + (ow - w).max(0));
+        let y = (oy + b + ((oh - h - b) / 2).max(0) + 32 * n).min(oy + b + (oh - h - b).max(0));
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            let mut d = d.borrow_mut();
-            d.placed = Some((x, y).into());
-            d.placed_bar = has_bar;
+            d.borrow_mut().placed_size = Some(size);
         }
-        (x, y).into()
+        (x as i32, y as i32).into()
     }
 
     /// The output in the popup's parent's coordinates. The popup's offsets
@@ -1397,7 +1423,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), placed: None, placed_bar: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), placed_size: None, touched: false }));
         self.unmapped.push(window);
     }
 
@@ -1629,6 +1655,11 @@ impl SeatHandler for Comp {
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        // A surface that becomes the cursor is told the scale now: it may
+        // have been made at another (scale.rs).
+        if let CursorImageStatus::Surface(s) = &image {
+            self.tell_scale_tree(s);
+        }
         self.cursor_status = image;
         self.schedule_redraw();
     }
@@ -1666,7 +1697,12 @@ impl PrimarySelectionHandler for Comp {
 
 impl DndGrabHandler for Comp {}
 impl WaylandDndGrabHandler for Comp {
-    fn dnd_requested<S: Source>(&mut self, source: S, _icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
+    fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
+        // The icon is told the scale, now and at a change (scale.rs).
+        if let Some(i) = &icon {
+            self.tell_scale_tree(i);
+        }
+        self.drag_icon = icon;
         match type_ {
             GrabType::Pointer => {
                 let ptr = seat.get_pointer().unwrap();

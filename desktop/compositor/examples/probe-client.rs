@@ -85,6 +85,15 @@
 //!   layer-size                                   "size W H": the last layer surface configure's size
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
 //!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
+//!   order                                        "scale configure ...": the scale events (preferred buffer scale,
+//!                                                fractional scale) and toplevel configures since the last `order`
+//!   cursor-told / icon-told                      "buffer N": the preferred buffer scale last told to the
+//!                                                `cursor` surface / the drag icon (0: none)
+//!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
+//!                                                with the last button serial: "ok"
+//!   paced N MS                                   N frames, each drawn when the last one's callback came, each
+//!                                                asking presentation feedback: "done D presented P ms T"
+//!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
 use std::{
@@ -118,12 +127,16 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
 };
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer::WlBuffer,
         wl_callback::{self, WlCallback},
         wl_compositor::WlCompositor,
+        wl_data_device::{self, WlDataDevice},
+        wl_data_device_manager::WlDataDeviceManager,
+        wl_data_offer::WlDataOffer,
+        wl_data_source::WlDataSource,
         wl_keyboard::{self, WlKeyboard},
         wl_pointer::{self, WlPointer},
         wl_registry::WlRegistry,
@@ -210,6 +223,13 @@ struct State {
     /// (120ths) told; 0: none.
     told_buffer: i32,
     told_fractional: u32,
+    /// The preferred buffer scale last told to each surface.
+    told_each: std::collections::HashMap<wayland_client::backend::ObjectId, i32>,
+    /// Scale events and toplevel configures, in order (`order`).
+    events: Vec<&'static str>,
+    /// The drag icon and what keeps its drag alive (`drag-icon`).
+    icon: Option<WlSurface>,
+    drag: Option<(WlDataSource, WlDataDevice, WlDataDeviceManager)>,
 }
 
 /// How a window draws (`toplevel ... whole | fractional`).
@@ -740,6 +760,65 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["order"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let s = cx.state.events.join(" ");
+                cx.state.events.clear();
+                if s.is_empty() { "none".into() } else { s }
+            }
+            ["cursor-told"] | ["icon-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let which = if line.trim() == "cursor-told" { &cx.state.cursor } else { &cx.state.icon };
+                let n = which.as_ref().and_then(|c| cx.state.told_each.get(&c.id())).copied().unwrap_or(0);
+                format!("buffer {n}")
+            }
+            ["drag-icon"] => {
+                let icon = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer(8, 8, 0x00ffff);
+                icon.attach(Some(&buf), 0, 0);
+                icon.damage_buffer(0, 0, 8, 8);
+                icon.commit();
+                let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("wl_data_device_manager");
+                let src = mgr.create_data_source(&cx.qh, ());
+                src.offer("text/plain".into());
+                let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                let wn = win.as_ref().unwrap();
+                dev.start_drag(Some(&src), &wn.surface, Some(&icon), cx.state.input_serial);
+                cx.state.icon = Some(icon);
+                cx.state.drag = Some((src, dev, mgr));
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["paced", n, ms] => {
+                let n: u32 = n.parse().unwrap();
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let (d0, p0) = (cx.state.done, cx.state.presented);
+                let start = Instant::now();
+                let end = start + Duration::from_millis(ms.parse().unwrap());
+                let mut sent = 0;
+                while cx.state.done - d0 < n && Instant::now() < end {
+                    if cx.state.done - d0 == sent {
+                        let wn = win.as_mut().unwrap();
+                        cx.draw(wn);
+                        wn.surface.frame(&cx.qh, ());
+                        p.feedback(&wn.surface, &cx.qh, ());
+                        wn.surface.commit();
+                        sent += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                let took = start.elapsed().as_millis();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
+            }
+            ["still", n] => {
+                let wn = win.as_ref().unwrap();
+                for _ in 0..n.parse::<u32>().unwrap() {
+                    wn.surface.commit();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
@@ -1060,9 +1139,11 @@ delegate_noop!(State: WpViewporter);
 delegate_noop!(State: WpViewport);
 
 impl Dispatch<WlSurface, ()> for State {
-    fn event(st: &mut Self, _: &WlSurface, ev: wayland_client::protocol::wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, s: &WlSurface, ev: wayland_client::protocol::wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wayland_client::protocol::wl_surface::Event::PreferredBufferScale { factor } = ev {
             st.told_buffer = factor;
+            st.told_each.insert(s.id(), factor);
+            st.events.push("scale");
         }
     }
 }
@@ -1071,10 +1152,21 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
     fn event(st: &mut Self, _: &WpFractionalScaleV1, ev: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = ev {
             st.told_fractional = scale;
+            st.events.push("scale");
         }
     }
 }
 delegate_noop!(State: ignore WlShm);
+delegate_noop!(State: WlDataDeviceManager);
+delegate_noop!(State: ignore WlDataSource);
+delegate_noop!(State: ignore WlDataOffer);
+
+impl Dispatch<WlDataDevice, ()> for State {
+    fn event(_: &mut Self, _: &WlDataDevice, _: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    wayland_client::event_created_child!(State, WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, ()),
+    ]);
+}
 delegate_noop!(State: WlShmPool);
 delegate_noop!(State: ignore WlBuffer);
 delegate_noop!(State: XdgPositioner);
@@ -1194,6 +1286,7 @@ impl Dispatch<XdgSurface, ()> for State {
             } else {
                 st.configured = true;
                 st.configures += 1;
+                st.events.push("configure");
             }
         }
     }

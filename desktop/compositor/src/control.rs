@@ -109,6 +109,9 @@ enum Request {
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
     TestPieceClear,
+    /// Test only: the renderer's largest texture side taken as `size`
+    /// (the shrink way's bound; T292's check of a picture over it).
+    TestMaxTexture { size: i32 },
 }
 
 struct Conn {
@@ -449,9 +452,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(v) => v.as_f64(),
                 None => None,
             };
-            let px = state.output.current_mode().map_or((1, 1), |m| (m.size.w, m.size.h));
-            let want = want.map(|s| if nudge == Some(true) { crate::scale::nudge(s, px) } else { s });
-            match want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| state.set_scale(s, way)) {
+            // Nudged for the output's size: none, nothing to nudge for.
+            let px = crate::scale::mode_px(&state.output);
+            let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
+                (false, _) => Ok(s),
+                (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
+                (true, None) => Err("the output has no size to nudge for".to_string()),
+            });
+            match want.and_then(|s| state.set_scale(s, way)) {
                 Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
@@ -459,6 +467,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
+            | Request::TestMaxTexture { .. }
             | Request::TestQuietOver
             | Request::TestRadius { .. }
             | Request::Bench { .. }
@@ -546,6 +555,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
             }
         }
+        Request::TestMaxTexture { size } => {
+            state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
+            state.schedule_redraw();
+            json!({"ok": true})
+        }
         Request::TestPieceClear => {
             state.painter.test_shown.clear();
             state.schedule_redraw();
@@ -602,7 +616,9 @@ fn scale_report(state: &Comp) -> Value {
         "scale_120": (scale * 120.0).round() as u32,
         "whole": crate::scale::whole(state.draw_scale()),
         "way": state.scale_way().name(),
+        "way_note": state.scale_way_note(),
         "drawn_at": state.draw_scale(),
+        "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],
