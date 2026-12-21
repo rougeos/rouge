@@ -152,6 +152,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
 | Spelling: whether loaded dictionaries accept a list of words (`87c72d6d`) | behaviour `autocorrect` (`autocorrect.*.corrects`: the rule corrects only with the dictionary's answer) | T343 |
 | Text editing: a spelling corrector for typed words, Backspace gives the word back (`6e15acfd`) | behaviour `autocorrect` (`autocorrect.*`), seen to fail before the pin carried it | T343 |
+| Text editing: the corrector forgets with its field, an undone correction is not made again (`4aa22e07`) | behaviour `autocorrect.input-undo.not-again-after-undo`, seen to fail before the pin carried it | T343 |
 
 ## Worth offering upstream
 
@@ -182,7 +183,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
 | The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
 | Whether loaded dictionaries accept a list of words (`87c72d6d`) | maybe, with the corrector it serves | a small read-only question any correction rule outside the renderer needs; alone it is of little use |
-| A spelling corrector for typed words (`6e15acfd`) | maybe | general (any app with its own autocorrect), but it sets a process-wide hook, which upstream may want per field |
+| A spelling corrector for typed words (`6e15acfd`, `4aa22e07`) | maybe | general (any app with its own autocorrect), but it sets a process-wide hook, which upstream may want per field |
 | Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
 | Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
 | Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
@@ -1165,11 +1166,18 @@ This is the renderer's part of the running list of patches that their own projec
 - **Tests**: none in the renderer. Driven before it was pushed by a stand-in program through the
   edit model's public interface (typing, Undo, Backspace, Return, a secure field, an apostrophe,
   an input method's commits, smart quotes); in kit, the behaviour part `autocorrect`.
-- **Known limits**: what it remembers (the last correction and the last 64 words given back) is
-  process-wide, outlives the field, and is kept by byte offset; Undo then the word's end again
-  corrects again. `proposed/edit-spelling-corrector-2.patch` fixes the first and the last.
+- **The follow-up** (`edit-spelling-corrector-2.patch`, 4aa22e07): Undo right after a correction
+  counts as giving the word back, as Backspace does; what is remembered about a field (the last
+  correction, the words given back) is forgotten when the model's last copy is dropped, by a
+  `Drop` on its identity; and the lock on what is remembered is never held across a call into a
+  model, since that drop takes it.
+- **Known limits**: the words given back (the last 64) are process-wide and kept by byte offset,
+  so an edit earlier in the text leaves an entry stale (at worst the word is corrected again
+  there; `autocorrect.input-stale` shows it). A quote typed while smart quotes are on ends no
+  word (kit does not turn them on).
 - **Upstream**: maybe; see the table.
-- **In the pin** since 2026-12-21: 6e15acfd (tag pin-2026-12-21l), on 87c72d6d.
+- **In the pin** since 2026-12-21: 6e15acfd (tag pin-2026-12-21l), on 87c72d6d; with the
+  follow-up, 4aa22e07 (tag pin-2026-12-21m).
 
 ## Open
 
