@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:51Z
+updated: 2026-12-21T22:32Z
 ---
 
 ## Goal
@@ -258,3 +258,26 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T16:50Z The way to main, settled between the coordinators (16:50Z): no further run on the branch. The one-file change (the first-windows line recorded, not judged) is pushed with no run; the OS coordinator reads it, merges into main itself and pushes that alone; main's own run, which is the first to build the dev disks with the play set, is the proof. If it is red because of the play set, the merge is reverted on main at once. The kit coordinator's look is at the dev disk from that run.
 - 2026-12-21T16:50Z Third push's follow-up: 9198a595 on base/kit-play (skip ci): G7's first-windows line recorded, not judged, as a known fault (T351), to be judged again when the pins move to its fix. The OS coordinator merges base/kit-play into main on run 50836546803 plus a reading of that one-file diff; main's run on the merge is the proof (reverted at once if red because of the play set).
 - 2026-12-21T16:51Z OS coordinator: base/kit-play at 9198a595 read whole (the two elements, the opener, the unit, the lint step, the pins, the session tool's scale command, G7 with its recorded line) and merged into main. The workflow file's conflict resolved as main's file plus the play set's lint step; on the merged tree the workflow parses, ci-plan prints a full run, the harness tests pass (32). Main's run on the merge is the proof; if it is red because of the play set the merge is reverted
+- 2026-12-21T16:51Z Merged into main by the OS coordinator as 583fd0dd (base/kit-play at 9198a595). Main's run on it: 50850819379; its dev-x86_64 and dev-aarch64 jobs give the dev disks. base/kit-play is kept, and not pushed to, until that run is read.
+- 2026-12-21T17:01Z The coordinator's own look at the third image (the disk from run 50836546803, the tree that merged; Mac VM, 1280x800, pixman), 17:00Z to 17:06Z:
+  - the session starts in about 0.45 s to READY, no failed unit, the only warnings Bluetooth and two portals;
+  - Tasks over Demo at start, both with their bottoms behind the strip (the known fault, T351);
+  - Messages opened from the strip is placed above it (980x640 at 214, 127), focused, with its shadow, the other windows dimmed; its field is not focused, as expected until the pins carry T353;
+  - the window controls are the accent's three shades with minimize off, as designed;
+  - rouge-session scale dev 1.5 works in both ways (exact at 1.5, shrink at 2 then scaled): text and the cursor are sharp the exact way and a little softer the shrink way, as expected; the strip stays at the bottom edge;
+  - found: at 1.5 the screen is 854x534 points and the Messages window, 980x640, keeps its size and runs past the right edge and behind the strip. A change of scale that makes the screen smaller in points does not bring the open windows back inside it. Filed with the placement work, to be asked of the owner with the question of windows and a panel that appears later.
+  - 'rouge-session scale --help' is read as a user named --help (a line for the OS coordinator's tool).
+  - The VM is stopped.
+- 2026-12-21T17:02Z Correction to the coordinator's look, the item marked found: it was misread. At 1.5 the windows ARE brought inside the smaller screen: the window list after the change shows all three at 853x500 points at (8, 8) or (8, 36), which is what the picture shows (Messages from the left margin to the right edge, above the strip). So a change of scale does fit the open windows.
+  - What remains true and is small: back at scale 1 the three windows keep that fitted size and sit on top of each other at the same corner; their earlier sizes and places are not kept. Noted for the placement work, not a fault of this image.
+- 2026-12-21T17:02Z OS coordinator: the desktop's coordinator booted the disk of run 50836546803 (the tree that merged) and found nothing new: session ready in 0.45 s, no failed unit, the known 27 pixels, a window from the strip placed above it, the scale command at 1.5 both ways.
+  - One small fault of the session tool, to fix with its next change: 'rouge-session scale --help' is read as a user named --help
+- 2026-12-21T17:03Z Next push plan (OS coordinator, #889): base/kit-play is deleted once main's run 50850819379 is read.
+  - The pin move after T351's fix, G7's T351 line back among the checks, and the scale --help fix go on a new branch cut from main (base/kit-pins or as named), using job words while iterating and none on the last push.
+- 2026-12-21T17:20Z Next pin move's floor (kit coordinator, #907): compositor at or after 572bc223 (T352's seams), with T351's fix once it lands, and kit at or after 94a99040 (T353).
+- 2026-12-21T22:31Z Resumed at 22:30Z after the usage-limit stop (17:47Z).
+  - Main's run 50850819379 on the merged play set (583fd0dd) is green.
+  - Next: the Mac VM disk from that run's dev aarch64 image, for the kit coordinator's look before the owner is told.
+- 2026-12-21T22:32Z OS coordinator: main's run 50850819379 on the play set's merge (583fd0dd) is green: every job, 84.5 min, the dev and lab tags moved. base/kit-play and its four cache entries (1.9 GB) deleted
+- 2026-12-21T22:32Z Making the Mac VM disk (build/mac-vm-kit) from main's run 50850819379, artifact image-aarch64.
+  - That artifact is the TEST/dev image (os/docs/dev-image.md: the TEST image is the development image); dev-disk-aarch64 is the installer disk made from the same image.

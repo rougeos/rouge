@@ -3,8 +3,8 @@
 # like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
 # reads the result later (kit/tests/tools/ci).
 #
-# Five jobs per architecture: the build, then unit and pictures in one job, conformance, and the
-# behaviour checks in two shards (tests/ci/behaviour-shards), then a check that the shards ran every
+# Six jobs per architecture: the build, then unit and pictures in one job, conformance, and the
+# behaviour checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
 # when the branch touches what differs between architectures (the plan job below; T152). Beside them, from the start, a macOS job compiles the native
@@ -393,7 +393,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2]
+        suite: [behaviour-1, behaviour-2, behaviour-3]
     steps: *test-steps
 
   behaviour-x86_64:
@@ -408,7 +408,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [behaviour-1, behaviour-2]
+        suite: [behaviour-1, behaviour-2, behaviour-3]
     steps: *test-steps
 
   # The prepared container image (kit/tests/ci/box.sh image, kit/docs/ci.md): built and pushed

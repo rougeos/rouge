@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T16:42Z
+updated: 2026-12-21T22:31Z
 ---
 
 ## Goal
@@ -81,3 +81,11 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - Also recorded own-aarch64-vkernel-apple-f78c21f756063298ff69 Actions cache size from run 50834666387: 135.31 MiB.
 - 2026-12-21T16:42Z OS coordinator: base/variant-apple at 38fc49c6 read against e05dc534 (6 files, +22/-10): the initramfs element's conditional on the variant's config element, the guide's rows, the built-in nvme_core out of the required list. Accepted.
   - Asked before the merge run: origin/main merged into the branch (43 commits behind, 6 files under os/; no conflict in a trial merge), then variant=apple with every other input at its default
+- 2026-12-21T17:11Z OS coordinator: base/variant-apple at 78ed739b read: hid_apple out of the variant's initramfs list (our own rule leaves hid_.* out of every initramfs), then main merged in, nothing of main missing. The merge run is 50854677304 (variant=apple, other inputs at their defaults)
+- 2026-12-21T18:21Z Mac coordinator: full default merge CI run 50854677304 on base/variant-apple (78ed739b141b784f3dcad4c06a58b8c7e116eaa6, variant=apple, all other inputs default) passed 25/25 jobs in 66.5 min.
+  - variant-check apple: pass (196695 generic -> 196760 variant: same 191464, replaced 5230, generated 1, derived 1, variant 5294).
+  - kernel-check: page size 16 KiB, 6923 options set, 0 required option(s) missing, 7.3.9-rouge-apple, VARIANT_ID=test-apple; bootc container lint: 17 passed, 1 skipped.
+  - Unsealed initramfs (initramfs-variant.txt + initramfs-files-variant.txt, 88.0 MB stored, 1265 files): 832/832 module deps present, all 11 required modules present; explicit listing confirms usr/lib/modprobe.d/50-rouge-apple.conf (366 B), thunderbolt_apple.ko, phy-apple-atc.ko, dwc3-apple.ko, tps6598x.ko, tps6598x-core.ko, macsmc.ko, macsmc-reboot.ko, macsmc-power.ko, macsmc-hwmon.ko, gpio-macsmc.ko, rtc-macsmc.ko, spi-hid-apple.ko, spi-hid-apple-of.ko.
+  - Sealed initramfs (seal-variant.log, UKI 7.3.9-rouge-apple.efi 111.6 MB = .linux 23.0 MB + .initrd 88.4 MB stored, 1264 files, 3027 signed modules, initramfs_sha256=86b59d5e87cfcc0bd30f90d479a0ea8e85f78e3f9f334224345d56e08524b425): rebuilt inside image root with 50-rouge-apple.conf (other: 58 files, modules/drivers/thunderbolt: 2 files), 832/832 module deps present, all 11 required modules present, Apple kargs + lockdown=integrity + module.sig_enforce=1 + composefs digest signed into UKI.
+  - Ready for OS coordinator merge of base/variant-apple onto main.
+- 2026-12-21T22:31Z OS coordinator: the merge run 50854677304 (base/variant-apple at 78ed739b, variant=apple, other inputs at their defaults) read: 25 jobs passed, 66.5 min; the variant job's checks (variant check, kernel options, both initramfs images, sealing with TEST keys) and every generic job. Main had moved by three commits since, none under os/ or the workflows. Stage A merged into main
