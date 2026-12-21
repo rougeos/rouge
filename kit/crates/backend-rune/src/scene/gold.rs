@@ -322,8 +322,10 @@ impl Slot {
         }
         let mask = self.mask.as_ref().unwrap();
         f.draw_scaled_range_with(&scaled, &mask.view, MASK_FORMAT, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), scaled.instance_range(), &mut |_, _| {});
-        // Whole pixels, so that the mask's pixels fall on the target's.
-        self.shape_rect = [(bbox[0] - sb[0] - rect[0]).round(), (bbox[1] - sb[1] - rect[1]).round(), msize[0] as f32, msize[1] as f32];
+        // Where it stands to a fraction of a pixel: the front layer samples the mask between its
+        // pixels, so that a shape that moves or grows slowly glides instead of stepping a pixel at a
+        // time (T310: "the time text appears to be animated in full pixels only").
+        self.shape_rect = [bbox[0] - sb[0] - rect[0], bbox[1] - sb[1] - rect[1], msize[0] as f32, msize[1] as f32];
         self.signature = signature;
         self.generation += 1;
         self.generation
@@ -339,7 +341,8 @@ impl Slot {
             return None;
         }
         let start = *self.enter_start.get_or_insert(clock);
-        Some((((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0))
+        let gone = (((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0);
+        Some(if p.enter_reverse { 1.0 - gone } else { gone })
     }
 
     /// The gold's part of the uniforms (gold.wgsl's `U`).
@@ -391,6 +394,7 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[42] = 1.0;
     u[44] = progress.unwrap_or(0.0);
     u[45] = p.travel;
+    u[47] = p.time_blur;
     u[48..51].copy_from_slice(&pal.ground);
     u[52..55].copy_from_slice(&pal.flare);
     u[56..59].copy_from_slice(&pal.accent);

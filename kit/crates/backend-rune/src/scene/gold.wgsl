@@ -54,7 +54,8 @@ struct U {
     // much of the flakes' glow the shape takes.
     layer: vec4f,
     // x: the sign-in move's progress, 0 to 1; y: how far the camera travels; z: the least contrast
-    // of the shape against what is behind it.
+    // of the shape against what is behind it; w: how much the shape blurs at the end of the move,
+    // in points.
     enter: vec4f,
     // The ground's color, linear.
     ground: vec4f,
@@ -579,16 +580,46 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     return vec4f(out * op, op);
 }
 
-// The shape's coverage at a place in the element (device pixels), 0 outside it.
+// One pixel of the shape's mask, 0 outside it.
+fn mask_texel(i: vec2i) -> f32 {
+    if (i.x < 0 || i.y < 0 || f32(i.x) >= u.shape.z || f32(i.y) >= u.shape.w) {
+        return 0.0;
+    }
+    return textureLoad(mask, i, 0).a;
+}
+
+// The shape's coverage at a place in the element (device pixels), 0 outside it: between the
+// mask's pixels, so that a shape standing at a fraction of a pixel is drawn there (T310). At a
+// whole-pixel place it is the mask's own pixel.
 fn mask_at(px: vec2f) -> f32 {
     if (u.field.w < 0.5) {
         return 0.0;
     }
-    let q = px - u.shape.xy;
-    if (q.x < 0.0 || q.y < 0.0 || q.x >= u.shape.z || q.y >= u.shape.w) {
-        return 0.0;
+    let q = px - u.shape.xy - vec2f(0.5);
+    let i = floor(q);
+    let f = q - i;
+    let c = vec2i(i);
+    let top = mix(mask_texel(c), mask_texel(c + vec2i(1, 0)), f.x);
+    let bottom = mix(mask_texel(c + vec2i(0, 1)), mask_texel(c + vec2i(1, 1)), f.x);
+    return mix(top, bottom, f.y);
+}
+
+// The coverage blurred by `r` device pixels (the sign-in move, T310), about as much as the
+// interface's own blur of that radius: the place and three rings of eight around it, out to 1.8
+// times the radius, weighted toward the middle (each ring turned from the last).
+fn mask_soft(px: vec2f, r: f32) -> f32 {
+    if (r < 0.5) {
+        return mask_at(px);
     }
-    return textureLoad(mask, vec2i(q), 0).a;
+    var sum = mask_at(px) * 0.06;
+    for (var k = 0; k < 8; k++) {
+        let a = f32(k) * 0.7853982;
+        let d0 = vec2f(cos(a), sin(a));
+        let d1 = vec2f(cos(a + 0.2618), sin(a + 0.2618));
+        let d2 = vec2f(cos(a + 0.5236), sin(a + 0.5236));
+        sum += mask_at(px + d0 * r * 0.6) * 0.07 + mask_at(px + d1 * r * 1.2) * 0.035 + mask_at(px + d2 * r * 1.8) * 0.0125;
+    }
+    return sum;
 }
 
 const FLAKES_BEHIND: f32 = 1.5;
@@ -613,7 +644,10 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let before = u.light.rgb * sh.g * SHAFT * u.place.w * u.look.x;
     var c = textureLoad(src, texel, 0).rgb + bloom * 1.1 + before;
     let lit = tone(c);
-    let m = mask_at(local);
+    // The shape blurs with the interface as the move goes (T310).
+    let e = u.enter.x;
+    let soft = u.enter.w * u.look.z * e * e * (3.0 - 2.0 * e);
+    let m = mask_soft(local, soft);
     let encoded = u.cam.w > 0.5;
     var out = select(lit, encode(min(lit, vec3f(1.0))), encoded);
     var alpha = 0.0;
@@ -623,7 +657,9 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
         let here = reach(p, t) * u.place.w;
         // The edges facing the light: the mask's slope, toward the light's place on the screen.
         let dpx = 1.5 * u.look.z;
-        let g = vec2f(mask_at(local + vec2f(dpx, 0.0)) - mask_at(local - vec2f(dpx, 0.0)), mask_at(local + vec2f(0.0, dpx)) - mask_at(local - vec2f(0.0, dpx)));
+        // A blurred shape has no edge to catch the light: it fades out as the blur grows.
+        let crisp = clamp(1.0 - soft / (4.0 * u.look.z), 0.0, 1.0);
+        let g = crisp * vec2f(mask_at(local + vec2f(dpx, 0.0)) - mask_at(local - vec2f(dpx, 0.0)), mask_at(local + vec2f(0.0, dpx)) - mask_at(local - vec2f(0.0, dpx)));
         let toward = normalize(source_uv(t) * u.size - local);
         let edge = clamp(dot(-g, toward), 0.0, 1.0);
         let face = mix(u.light.rgb, u.metal.rgb, u.pad.y);

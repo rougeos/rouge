@@ -413,7 +413,7 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, isReduced: k.reduceMotion, isArriving: true } : undefined}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, isReduced: k.reduceMotion, isArriving: true } : undefined}
     />
   );
   const stage = (

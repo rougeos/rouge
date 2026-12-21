@@ -48,6 +48,8 @@ interface LockBackgroundProps {
   readonly isEntering?: boolean;
   readonly enterLength?: number;
   readonly travel?: number;
+  /** The move backward (locking, T310). */
+  readonly isReversed?: boolean;
   readonly enterAt?: number;
   /** The gold: how long a change of color takes, in seconds (T310). */
   readonly colorLength?: number;
@@ -88,7 +90,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, colorLength } = props;
+  const { kind, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, colorLength } = props;
 
   return (
     <>
@@ -101,7 +103,7 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
       {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
       {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
-      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} colorLength={colorLength} /> : null}
+      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} colorLength={colorLength} /> : null}
       {kind === "wallpaper" || kind === "bright" ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
     </>

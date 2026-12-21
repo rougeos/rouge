@@ -89,6 +89,11 @@ struct Params {
     travel: f32,
     /// The move held at this point of it, 0 to 1 (previews and the "hold at" knob).
     enter_at: Option<f32>,
+    /// The move run backward, from 1 to 0 (`enterReverse`; locking, T310).
+    enter_reverse: bool,
+    /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
+    /// (`timeBlur`; T310: the time blurs with the rest of the interface).
+    time_blur: f32,
     /// Gold only: how the shape (the clock's time) is lit (T310): how far its face is tinted from
     /// the light toward the metal, its light where no shaft reaches it, how much a shaft adds, how
     /// much of the flakes' glow it takes, and the least contrast it is held at against what is
@@ -142,6 +147,8 @@ impl Params {
             enter_length: get("enterLength", 0.7).clamp(0.1, 4.0),
             travel: get("travel", 1.0).clamp(0.0, 4.0),
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
+            enter_reverse: get("enterReverse", 0.0) >= 0.5,
+            time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
             shape_look: ShapeLook {
                 tint: get("timeTint", 0.28).clamp(0.0, 1.0),
                 shade: get("timeShade", 0.30).clamp(0.0, 2.0),
