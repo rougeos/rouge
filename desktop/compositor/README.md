@@ -704,6 +704,15 @@ another app's fullscreen window behind is brought out, a new connection's window
 start fullscreen maps normal and is refused once mapped, a window pressed in since may go
 fullscreen, and after ten seconds the other app is granted while the window taken out is still
 refused; a layer surface mapped under a still pointer gets the press, and the window's flag stays.
+Then rulings 3 to 5: a client's move or resize request on a maximized window is refused; the client
+maximizing during the person's resize ends it, the maximized size standing; a left-edge resize's
+last commit after the window went fullscreen moves nothing; an unmap during a resize sends nothing
+more and the next map starts afresh; a resize's last configure held back by the bound keeps the
+opposite edge through both commits; maximize after a take-out leaves no crop and a press anywhere
+counts; a commit before the restore is acknowledged lifts no crop, one after does; an outward resize
+lifts the crop; a desynchronized subsurface's own commit lifts it; 200 popup repositions never
+acknowledged get 64 configures, then one; a take-out from the far corner keeps the point pressed on
+the window; a drag to each edge keeps 40 points of the window on the output.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

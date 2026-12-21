@@ -391,7 +391,9 @@ its buffer drawn as it is, cropped to the usable area.
 | Maximized | unset_maximized, zoom button | Normal at saved | consumed | yes, saved size |
 | Maximized | set_maximized, unset_fullscreen | Maximized | kept | one, unchanged |
 | Maximized | modifier press (at the press), reserved key | Normal under the pointer | consumed | yes, saved size |
-| Maximized | bar drag, client's move request (first motion) | Normal under the pointer | consumed | yes, saved size |
+| Maximized | bar drag (first motion) | Normal under the pointer | consumed | yes, saved size |
+| Maximized, Fullscreen{b} | client's move or resize request | unchanged (refused) | kept | none |
+| any | a mode change, unmap or destroy during a move or resize | the move or resize ends first | — | the resize's last one only if still Normal and mapped |
 | Fullscreen{b} | unset_fullscreen | b (Normal at saved, or Maximized) | consumed if b is Normal | yes |
 | Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | one, unchanged |
 | Fullscreen{b} | unset_maximized | Fullscreen{back Normal} | kept | one, unchanged |
@@ -422,7 +424,8 @@ too-large buffers cropped to the saved size. Two small states follow:
   delivers there. Keys never lift it.
 - *Nothing else can cover the screen for ten seconds after an escape*, so the person always has the
   desktop for that long. At the take-out every other fullscreen window, of any app, mapped or
-  waiting to map, is brought out. For ten seconds (`mode::QUIET`) fullscreen is granted only to a
+  waiting to map, is brought out. (This is for one output, as today; with several outputs it
+  becomes "on the output where the take-out happened".) For ten seconds (`mode::QUIET`) fullscreen is granted only to a
   window the person has pressed in, as above, since the take-out; every other request, from any
   app or connection, mapped or at its first map, is refused (a window that asked to start
   fullscreen maps `Normal`). After the ten seconds every window not taken out is granted fullscreen
@@ -521,9 +524,35 @@ geometry, or what was granted before the person took the window out).
   pointer's focus follows the scene without a motion (`pointer_follow`: after commits, layer
   changes, and windows placed by their mode, at the loop's pass and before each press with no
   grab), so a press goes where the person sees. Maximize stays allowed while flagged (a maximized
-  window is under the top layer and is no trap). A move exists only while its window is `Normal`: a
-  mode the window enters during the person's move ends it. The bar drag of a maximized window and a
-  client's own move request take the window out at their first motion, flagging nothing.
+  window is under the top layer and is no trap). The bar drag of a maximized window takes it out at
+  its first motion, flagging nothing.
+- *A grab and a mode never overlap (ruling 3).* A move or a resize exists only while its window is
+  `Normal`: a client's move or resize request on a maximized or fullscreen window is refused (a
+  maximized window dragged out by its app's own title bar, "unmaximize by drag", is a later piece).
+  A mode change of the window, its unmap or its destruction ends a move or resize on it at once,
+  before the mode's own size and place are written (`end_move_resize`; the grab's record is
+  `grab_window`); a resize that ends on a window no longer mapped or `Normal` writes no size and
+  sends nothing. A resize's placement at a commit (the opposite edge kept) runs only while the
+  window is `Normal` and mapped, and waits for the client to reach the resize's last configure,
+  also one held back by the bound of 64 (`mode::Awaited`: held, then the serial of the configure
+  that went for it).
+- *The crop (ruling 4).* It stays a stored size: it cannot be derived from the buffer, because once
+  the client has fitted it is an ordinary window, which may grow again on its own. But it is read
+  only in `Normal`, through one function (`crop_of`, behind `effective` and `shape::geometry`, which
+  the bar, the buttons, the content rectangle, the drawing and the press that lifts the flag all
+  read); it is cleared on entering `Maximized` or `Fullscreen` and when an interactive resize starts
+  (the person has then chosen a size); and it lifts only at a commit made after the client
+  acknowledged the restore's configure (an earlier commit that happens to fit says nothing about
+  the restore). A desynchronized subsurface's own commit is a commit of the window for this.
+- *Bounds (ruling 5).* A popup's repositions are bounded as a toplevel's configures: at most 64
+  outstanding, the latest token answered at its next acknowledgement (and one configure each, not
+  two). The take-out keeps the point pressed on the window, bar included. A move keeps some of
+  every window reachable: at least 40 points of it across on the output (`MOVE_REACH`), and its top
+  (its bar's, on a server frame) between the usable area's top and 40 points above the output's
+  bottom. The copy out of a client's pool puts its barrier on the destination, as its comment said
+  and its code did not (it passed `()`; read in the IR of a small sample, that too gave the
+  barrier with its memory clobber and the guard read after it, so it was the comment that was
+  wrong, not the fence), and the corner copies make their memory before the pool is read.
 - *Nothing placed at a commit.* A fullscreen window's place is the output's origin and a maximized
   one's the usable area's (less the bar), whatever its buffer; a fullscreen window's smaller buffer
   is centered by an offset applied in one place to drawing and to hits (`mode_offset`). A change of

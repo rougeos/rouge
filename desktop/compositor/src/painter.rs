@@ -841,12 +841,17 @@ impl Comp {
 ///
 /// When the pin moves, read `Pool::with_data` again: if the guard is read
 /// some other way, this reasoning must be redone (README, security notes).
-pub(crate) fn pool_read<T>(copy: impl FnOnce() -> T) -> T {
+pub(crate) fn pool_read<D: ?Sized>(dst: &mut D, copy: impl FnOnce(&mut D)) {
     use std::sync::atomic::{Ordering, compiler_fence};
     compiler_fence(Ordering::SeqCst);
-    let t = std::hint::black_box(copy());
+    copy(dst);
+    // On the destination, as said above. (The earlier form passed `()`;
+    // read in the IR of a small sample on the build machine's rustc 1.100,
+    // that too gave the assembly barrier with its memory clobber, and the
+    // guard was read after it; passing the destination makes this not
+    // depend on how a value with no size is lowered.)
+    std::hint::black_box(&mut *dst);
     compiler_fence(Ordering::SeqCst);
-    t
 }
 
 fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
@@ -856,7 +861,6 @@ fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
     if kw == 0 || kh == 0 || dst.len() != kw * kh * 4 {
         return Err(Violation(Error::BadSize, "the piece's memory is not of the size asked"));
     }
-    let out = dst.as_mut_ptr();
     let r = with_buffer_contents(buffer, |ptr, len, d| -> Result<bool, Violation> {
         if d.width <= 0 || d.height <= 0 {
             return Err(Violation(Error::BadSize, "a piece with no pixels"));
@@ -883,7 +887,8 @@ fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
         if end.is_none_or(|e| e > len) {
             return Err(Violation(Error::BadPool, "the buffer runs past its pool"));
         }
-        pool_read(|| {
+        pool_read(&mut *dst, |dst| {
+            let out = dst.as_mut_ptr();
             for y in 0..kh {
                 // SAFETY: offset + stride * y + row <= len (checked above),
                 // the pool maps len bytes (Smithay maps zeroes over a part

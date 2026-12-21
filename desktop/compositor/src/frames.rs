@@ -329,8 +329,11 @@ fn corner_copies(
     let corners = [(false, false), (true, false), (false, true), (true, true)];
     // The four corners' pixels, copied raw out of the client's memory
     // (painter::pool_read); everything else is computed from these copies,
-    // after Smithay has said the pool was read whole.
-    let (raw, opaque) = with_buffer_contents(&buffer, |ptr, len, d| {
+    // after Smithay has said the pool was read whole. Their memory is made
+    // before: nothing is allocated while the pool is read.
+    let row = (n * 4) as usize;
+    let mut raw = vec![vec![0u8; row * n as usize]; 4];
+    let opaque = with_buffer_contents(&buffer, |ptr, len, d| {
         let opaque = match d.format {
             smithay::reexports::wayland_server::protocol::wl_shm::Format::Argb8888 => false,
             smithay::reexports::wayland_server::protocol::wl_shm::Format::Xrgb8888 => true,
@@ -344,18 +347,16 @@ fn corner_copies(
         if stride < usize::try_from(w).ok()?.checked_mul(4)? || end > len {
             return None;
         }
-        let mut at = Vec::with_capacity(4);
-        for (right, bottom) in corners {
+        let mut at = [(0usize, 0usize); 4];
+        for (k, (right, bottom)) in corners.into_iter().enumerate() {
             let x0 = if right { (geo_loc.x + geo_size.w - r) * bs } else { geo_loc.x * bs };
             let y0 = if bottom { (geo_loc.y + geo_size.h - r) * bs } else { geo_loc.y * bs };
             if x0 < 0 || y0 < 0 || x0 + n > w || y0 + n > h {
                 return None;
             }
-            at.push((x0 as usize, y0 as usize));
+            at[k] = (x0 as usize, y0 as usize);
         }
-        let row = (n * 4) as usize;
-        let mut raw = vec![vec![0u8; row * n as usize]; 4];
-        crate::painter::pool_read(|| {
+        crate::painter::pool_read(&mut raw[..], |raw| {
             for (dst, (x0, y0)) in raw.iter_mut().zip(&at) {
                 for y in 0..n as usize {
                     let src = offset + (y0 + y) * stride + x0 * 4;
@@ -366,7 +367,7 @@ fn corner_copies(
                 }
             }
         });
-        Some((raw, opaque))
+        Some(opaque)
     })
     .ok()??;
     let mut out = Vec::with_capacity(4);

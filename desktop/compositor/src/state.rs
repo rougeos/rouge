@@ -168,6 +168,9 @@ pub struct Comp {
     /// having moved). `pointer_follow` acts on them.
     pub pointer_recheck: bool,
     pub pointer_moved: bool,
+    /// The window a move or resize grab of ours is on (grabs.rs): ended
+    /// when that window changes mode, unmaps or goes.
+    pub grab_window: Option<Window>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -313,6 +316,7 @@ impl Comp {
             last_take_out: None,
             pointer_recheck: false,
             pointer_moved: false,
+            grab_window: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
             control_conns: 0,
@@ -748,6 +752,7 @@ impl Comp {
                 pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc), serial, Focus::Clear);
             }
         }
+        self.grab_window = Some(w.clone());
         // The press goes to the grab, which hands it to no surface.
         let state = smithay::backend::input::ButtonState::Pressed;
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
@@ -877,6 +882,22 @@ impl Comp {
             && target.as_ref() == Some(&s)
         {
             self.mode_press_delivered(&s, pos);
+        }
+    }
+
+    /// A move or resize of `w` is over now: its mode changes, it unmaps or
+    /// it goes (ruling 3). The grab, if one of ours holds it, ends (a
+    /// resize's own end writes its last size only on a mapped window in
+    /// `Normal`), and no later commit is placed by the resize. Never from
+    /// inside a grab: the pointer's grab is locked there.
+    pub fn end_move_resize(&mut self, w: &Window) {
+        if self.grab_window.as_ref() == Some(w) {
+            let pointer = self.seat.get_pointer().unwrap();
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
+            self.grab_window = None;
+        }
+        if let Some(tl) = w.toplevel() {
+            grabs::resize_forget(tl.wl_surface());
         }
     }
 
@@ -1037,6 +1058,10 @@ impl CompositorHandler for Comp {
                 } else {
                     unmapped = self.unmap_window(&window);
                 }
+            } else {
+                // A desynchronized subsurface's own commit changes what the
+                // window has on screen too.
+                self.mode_commit(&window);
             }
         }
         self.popups.commit(surface);
@@ -1106,6 +1131,7 @@ impl Comp {
             return false;
         }
         self.space.unmap_elem(window);
+        self.end_move_resize(window);
         self.mode_unmapped(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
@@ -1266,11 +1292,19 @@ impl XdgShellHandler for Comp {
     /// A configure held back while too many were outstanding goes at the
     /// next acknowledgement (mode.rs, `configure`).
     fn ack_configure(&mut self, surface: WlSurface, configure: smithay::wayland::shell::xdg::Configure) {
-        if let smithay::wayland::shell::xdg::Configure::Toplevel(_) = configure
-            && let Some(w) = self.window_for_surface(&surface)
-            && let Some(tl) = w.toplevel()
-        {
-            crate::mode::configure_acked(tl);
+        match configure {
+            smithay::wayland::shell::xdg::Configure::Toplevel(_) => {
+                if let Some(w) = self.window_for_surface(&surface)
+                    && let Some(tl) = w.toplevel()
+                {
+                    crate::mode::configure_acked(tl);
+                }
+            }
+            smithay::wayland::shell::xdg::Configure::Popup(_) => {
+                if let Some(PopupKind::Xdg(p)) = self.popups.find_popup(&surface) {
+                    crate::mode::popup_acked(&p);
+                }
+            }
         }
     }
 
@@ -1315,6 +1349,7 @@ impl XdgShellHandler for Comp {
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         self.space.unmap_elem(&window);
+        self.end_move_resize(&window);
         self.focus_after_loss(&window);
         self.refresh_pointer_focus();
         self.schedule_redraw();
@@ -1335,9 +1370,11 @@ impl XdgShellHandler for Comp {
             state.positioner = positioner;
         });
         self.unconstrain_popup(&surface);
-        surface.send_repositioned(token);
-        // xdg_popup.reposition: repositioned, then a configure.
-        let _ = surface.send_configure();
+        // xdg_popup.reposition: repositioned, then a configure (Smithay's
+        // `send_repositioned` sends both). At most `OUTSTANDING_MAX`
+        // outstanding, as for toplevels; one held back goes at the next
+        // acknowledgement, with the latest token and place.
+        crate::mode::popup_reposition(&surface, token);
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
@@ -1376,8 +1413,15 @@ impl XdgShellHandler for Comp {
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
+        // A move exists only while the window is `Normal` (a maximized
+        // window dragged out by its app's own title bar is a later piece).
+        if crate::mode::mode_of(&window) != crate::mode::Mode::Normal {
+            tracing::debug!("window {}: move request refused (not in normal mode)", win_id(&window));
+            return;
+        }
         let pointer = seat.get_pointer().unwrap();
-        pointer.set_grab(self, MoveGrab::new(start_data, window, initial), serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
+        self.grab_window = Some(window);
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
@@ -1388,10 +1432,16 @@ impl XdgShellHandler for Comp {
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(loc) = self.space.element_location(&window) else { return };
+        // A resize exists only while the window is `Normal`.
+        if crate::mode::mode_of(&window) != crate::mode::Mode::Normal {
+            tracing::debug!("window {}: resize request refused (not in normal mode)", win_id(&window));
+            return;
+        }
         let rect = Rectangle::new(loc, crate::shape::geometry(&window).size);
-        let grab = ResizeGrab::start(start_data, window, edges, rect);
+        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect);
         let pointer = seat.get_pointer().unwrap();
         pointer.set_grab(self, grab, serial, Focus::Clear);
+        self.grab_window = Some(window);
     }
 
     // Requests from the client: the window's mode decides (mode.rs).

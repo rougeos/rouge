@@ -61,10 +61,10 @@ use smithay::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Point, Rectangle, Size},
+    utils::{Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor::with_states,
-        shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
+        shell::xdg::{PopupSurface, ToplevelSurface, XdgPopupSurfaceData, XdgToplevelSurfaceData},
     },
 };
 
@@ -113,17 +113,77 @@ struct WinMode {
     /// The place and size it had in `Normal`, written on leaving it.
     saved: Option<Rectangle<i32, Logical>>,
     /// Back in `Normal` from another mode: the window is this size (its
-    /// effective rectangle) until what its client has fits it.
-    crop: Option<Size<i32, Logical>>,
+    /// effective rectangle) until the client has reached the restore's
+    /// configure and what it has fits it. Read only in `Normal`
+    /// (`crop_of`); cleared on entering another mode and when the person
+    /// starts a resize.
+    crop: Option<Crop>,
     /// The fullscreen backdrop's buffer (one id for the window's life, so
     /// that it is not redrawn each frame).
     backdrop: Option<SolidColorBuffer>,
+}
+
+#[derive(Clone, Copy)]
+struct Crop {
+    size: Size<i32, Logical>,
+    /// The restore's configure: no commit before the client acknowledged
+    /// it lifts the crop.
+    until: Awaited,
+}
+
+/// A configure a client must have acknowledged before its commit counts as
+/// following it: its serial; or, while it is held back by the bound of 64
+/// (`configure`), the one owed, whose serial is known once it is sent; or
+/// nothing to wait for (the initial configure not yet sent).
+#[derive(Clone, Copy, Debug)]
+pub enum Awaited {
+    Serial(Serial),
+    Held,
+    Nothing,
+}
+
+impl Awaited {
+    /// What `configure` returned for a toplevel.
+    pub fn from_sent(tl: &ToplevelSurface, sent: Option<Serial>) -> Self {
+        match sent {
+            Some(s) => Awaited::Serial(s),
+            None if owed(tl, |o| o.get()) => Awaited::Held,
+            None => Awaited::Nothing,
+        }
+    }
+
+    /// Whether the toplevel's last acknowledgement reaches it. A held one
+    /// that has gone since becomes the serial of the last configure sent
+    /// (that one, or a later one: waiting for it is waiting longer).
+    pub fn reached(&mut self, tl: &ToplevelSurface) -> bool {
+        let (acked, last) = with_states(tl.wl_surface(), |s| {
+            s.data_map.get::<XdgToplevelSurfaceData>().map_or((None, None), |d| {
+                d.lock().map_or((None, None), |d| {
+                    let acked = d.last_acked.as_ref().map(|c| c.serial);
+                    (acked, d.pending_configures().last().map(|c| c.serial).or(acked))
+                })
+            })
+        });
+        if let Awaited::Held = *self {
+            if owed(tl, |o| o.get()) {
+                return false;
+            }
+            *self = last.map_or(Awaited::Nothing, Awaited::Serial);
+        }
+        match *self {
+            Awaited::Serial(want) => acked.is_some_and(|a| a >= want),
+            _ => true,
+        }
+    }
 }
 
 fn with<T>(w: &Window, f: impl FnOnce(&mut WinMode) -> T) -> T {
     w.user_data().insert_if_missing(|| RefCell::new(WinMode::default()));
     f(&mut w.user_data().get::<RefCell<WinMode>>().unwrap().borrow_mut())
 }
+
+/// How much of a window a move keeps on the output (`mode_reach`).
+pub const MOVE_REACH: i64 = 40;
 
 /// How long after the person takes a window out of fullscreen nothing but
 /// a window they pressed in since may cover the screen.
@@ -158,10 +218,22 @@ pub fn mode_of(w: &Window) -> Mode {
 /// by `shape::geometry`), or, while it is cropped, the saved size at the
 /// same origin. The one place that says what size a window is.
 pub fn effective(w: &Window, raw: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
-    match with(w, |m| m.crop) {
+    match crop_of(w) {
         Some(c) => Rectangle::new(raw.loc, c),
         None => raw,
     }
+}
+
+/// The crop's size, read only while the window is `Normal`: the one place
+/// that says whether a window is cropped.
+fn crop_of(w: &Window) -> Option<Size<i32, Logical>> {
+    with(w, |m| if m.mode == Mode::Normal { m.crop.map(|c| c.size) } else { None })
+}
+
+/// The person starts resizing the window: they have chosen a size, so a
+/// crop no longer stands.
+pub fn crop_clear(w: &Window) {
+    with(w, |m| m.crop = None);
 }
 
 /// What the `windows` report says of a window's mode.
@@ -173,7 +245,7 @@ pub fn report(w: &Window) -> serde_json::Value {
             "mode": m.mode.name(),
             "back_maximized": matches!(m.mode, Mode::Fullscreen { back_maximized: true }),
             "saved": m.saved.map(|r| [r.loc.x, r.loc.y, r.size.w, r.size.h]),
-            "crop": m.crop.map(|s| [s.w, s.h]),
+            "crop": if m.mode == Mode::Normal { m.crop.map(|c| [c.size.w, c.size.h]) } else { None },
             "taken_out": taken_out,
             "outstanding": outstanding,
         })
@@ -233,6 +305,41 @@ pub fn configure_acked(tl: &ToplevelSurface) {
     }
 }
 
+/// A popup's reposition held back (`OUTSTANDING_MAX` of its configures
+/// outstanding): the latest token, answered at its next acknowledgement.
+#[derive(Default)]
+struct RepositionOwed(std::cell::Cell<Option<u32>>);
+
+fn popup_owed<T>(p: &PopupSurface, f: impl FnOnce(&std::cell::Cell<Option<u32>>) -> T) -> T {
+    with_states(p.wl_surface(), |s| {
+        s.data_map.insert_if_missing(RepositionOwed::default);
+        f(&s.data_map.get::<RepositionOwed>().unwrap().0)
+    })
+}
+
+/// xdg_popup.reposition answered (its place is already set): the
+/// repositioned event and its configure now, or, while `OUTSTANDING_MAX`
+/// of the popup's configures are outstanding, at its next acknowledgement
+/// with the latest token (Smithay keeps each popup configure until it is
+/// acknowledged, as a toplevel's).
+pub fn popup_reposition(p: &PopupSurface, token: u32) {
+    let outstanding = with_states(p.wl_surface(), |s| {
+        s.data_map.get::<XdgPopupSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
+    });
+    if outstanding >= OUTSTANDING_MAX {
+        popup_owed(p, |o| o.set(Some(token)));
+        return;
+    }
+    p.send_repositioned(token);
+}
+
+/// A popup acknowledged a configure: a reposition held back goes now.
+pub fn popup_acked(p: &PopupSurface) {
+    if let Some(token) = popup_owed(p, |o| o.take()) {
+        p.send_repositioned(token);
+    }
+}
+
 /// `v` brought into `[lo, hi]`, `hi` raised to `lo` when it is below (an
 /// empty area): never a panic.
 fn clamp_to(v: i64, lo: i64, hi: i64) -> i32 {
@@ -254,6 +361,16 @@ impl Comp {
                 self.mode_reply(tl);
             }
             return;
+        }
+        // A mode change ends a move or a resize of the window first, before
+        // the mode's own size and place are written (ruling 3).
+        if matches!(
+            (cur, ask),
+            (Mode::Normal, Ask::Fullscreen | Ask::Maximize)
+                | (Mode::Maximized, Ask::Fullscreen | Ask::Unmaximize)
+                | (Mode::Fullscreen { .. }, Ask::Unfullscreen)
+        ) {
+            self.end_move_resize(&w);
         }
         let next = match (cur, ask) {
             (Mode::Normal, Ask::Fullscreen) => {
@@ -301,7 +418,10 @@ impl Comp {
                 return;
             }
         };
-        with(&w, |m| m.mode = next);
+        with(&w, |m| {
+            m.mode = next;
+            m.crop = None;
+        });
         self.mode_apply(&w, tl, None);
     }
 
@@ -395,9 +515,16 @@ impl Comp {
         let u = self.usable_rect();
         let bar = if crate::decorations::decorated(&tl) { crate::decorations::BAR as i64 } else { 0 };
         let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64, u.size.w as i64, u.size.h as i64);
-        let at = Point::from((
+        let at: Point<i32, Logical> = Point::from((
             clamp_to(x.round() as i64, ux, ux + uw - size.w as i64),
             clamp_to(y.round() as i64, uy + bar, uy + uh - size.h as i64),
+        ));
+        // And the point pressed is on the window (its bar included), so a
+        // drag from it carries the window (ruling 5).
+        let (px, py) = (pointer_at.x.floor() as i64, pointer_at.y.floor() as i64);
+        let at = Point::from((
+            clamp_to(at.x as i64, px - size.w as i64 + 1, px),
+            clamp_to(at.y as i64, py - size.h as i64 + 1, py + bar),
         ));
         self.mode_apply(w, &tl, Some(size));
         self.space.relocate_element(w, at);
@@ -426,6 +553,7 @@ impl Comp {
     fn mode_demote(&mut self, w: &Window) {
         let Some(tl) = w.toplevel().cloned() else { return };
         let Mode::Fullscreen { back_maximized } = mode_of(w) else { return };
+        self.end_move_resize(w);
         if self.space.element_location(w).is_none() {
             with(w, |m| {
                 m.mode = Mode::Normal;
@@ -493,7 +621,18 @@ impl Comp {
     /// the client has fits the saved size: its geometry at most that size,
     /// and its surfaces' bounding box within it and `SHADOW_ROOM` around.
     pub fn mode_commit(&mut self, w: &Window) {
-        let Some(c) = with(w, |m| m.crop) else { return };
+        let Some(tl) = w.toplevel() else { return };
+        let Some(mut crop) = with(w, |m| if m.mode == Mode::Normal { m.crop } else { None }) else { return };
+        let reached = crop.until.reached(tl);
+        with(w, |m| {
+            if let Some(c) = m.crop.as_mut() {
+                c.until = crop.until;
+            }
+        });
+        if !reached {
+            return;
+        }
+        let c = crop.size;
         let geo = crate::shape::sane_rect(w.geometry());
         let bbox = crate::shape::sane_rect(w.bbox());
         let rel = Rectangle::new(bbox.loc - geo.loc, bbox.size);
@@ -548,7 +687,7 @@ impl Comp {
     /// cut.
     pub fn mode_clip(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let loc = self.space.element_location(w)?;
-        let (mode, crop) = with(w, |m| (m.mode, m.crop));
+        let (mode, crop) = (mode_of(w), crop_of(w));
         let to = match mode {
             Mode::Fullscreen { .. } => self.output_rect(),
             Mode::Maximized => self.zoomed_rect(w.toplevel()?),
@@ -626,11 +765,28 @@ impl Comp {
                 ))
             }
         };
-        with(w, |m| m.crop = Some(r.size));
+        // The restore's configure is not sent yet: `mode_apply` notes it.
+        with(w, |m| m.crop = Some(Crop { size: r.size, until: Awaited::Nothing }));
         if self.space.element_location(w).is_some() {
             self.space.relocate_element(w, r.loc);
         }
         Some(r.size)
+    }
+
+    /// Where a move puts a window, kept reachable: at least `MOVE_REACH`
+    /// points of it across on the output, and its top (its bar's, on a
+    /// server frame) between the usable area's top and `MOVE_REACH` points
+    /// above the output's bottom (ruling 5).
+    pub fn mode_reach(&self, w: &Window, at: Point<i32, Logical>) -> Point<i32, Logical> {
+        let out = self.output_rect();
+        let u = self.usable_rect();
+        let size = crate::shape::geometry(w).size;
+        let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
+        let (ox, ow, oy, oh) = (out.loc.x as i64, out.size.w as i64, out.loc.y as i64, out.size.h as i64);
+        Point::from((
+            clamp_to(at.x as i64, ox + MOVE_REACH - size.w as i64, ox + ow - MOVE_REACH),
+            clamp_to(at.y as i64, u.loc.y as i64 + bar, oy + oh - MOVE_REACH + bar),
+        ))
     }
 
     /// A rectangle kept on the usable area: its size at most the area's
@@ -693,7 +849,16 @@ impl Comp {
             self.space.relocate_element(w, at);
         }
         if tl.is_initial_configure_sent() {
-            configure(tl, false);
+            let sent = configure(tl, false);
+            // Back in `Normal` with a crop: this is the restore's configure.
+            if mode_of(w) == Mode::Normal {
+                let until = Awaited::from_sent(tl, sent);
+                with(w, |m| {
+                    if let Some(c) = m.crop.as_mut() {
+                        c.until = until;
+                    }
+                });
+            }
         }
         // What is under a still pointer may have changed (state.rs,
         // `pointer_follow`).
