@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:31Z
+updated: 2026-12-21T16:10Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ What the outside review of the display scale work (T292) left, and what the owne
 
 ## Done when
 
-- [ ] Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
+- [x] Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
 - [ ] On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
 - [ ] The owner has what is needed to compare the two ways on a real screen (T292's last item)
 
@@ -46,3 +46,31 @@ What the outside review of the display scale work (T292) left, and what the owne
   - A window opened after a switch to the shrink way was told the screen's scale (1.5) when its fractional object was made, then the right one (2) at its first commit, before its configure; so it never draws at 1.5.
   - The fix (new_fractional_scale tells draw_scale()) removes the wrong first event. Its check passed before the fix and stays as a guard.
   - The goal's line is not changed here: the task tool changes no words of a goal; the coordinator can.
+- 2026-12-21T15:23Z The fixes, checked on the remote machine and pushed to kit/t352-scale-follow-up at ecb5dca1 (main merged, with T351); desktop run 50833197224 started.
+  - Seams and placement (C1, C2 b): every part of a framed window is placed by one rule from its surface origin's pixel, and a bar piece is read for exactly those pixels. At 1, 2, 1.25, 1.5 and 1.75, both renderers: the bar's line sits exactly on the content's ends, and the window is the same picture at four places. Before: faults at 1.25, 1.5 and 1.75.
+  - Filter (C2 a): chosen in each frame from every surface shown. Smooth when any is enlarged by a fraction or through a viewport; sharp only when all are enlarged by whole numbers. Per frame and not per surface because the renderer takes one filter a frame at our pin.
+  - The whole check then found the shrink switch's picture differing from a fresh start (2055 pixels, pixman): parts kept by damage had the other filter. Fixed: a change of filter draws the whole picture again, in that frame only. scale_ways passed three times running after it.
+  - Whole check on that commit: 1162 passed; one gles frame time over its bound while the machine was loaded (12 free cores against 18). Timed against main, alternating, three runs each: p95 8.05 to 8.38 ms on main, 8.13 to 8.66 on the branch, which then drew the repaint every frame (now only on a change). With that: 8.28, 6.62 and 8.00 ms for the three gles timings.
+  - After main's merge: build, 23 unit tests, clippy, session_ready and scale_follow pass on both renderers.
+- 2026-12-21T15:42Z desktop run 50833197224 on ecb5dca1: green (build, unit tests, clippy, the whole headless check on both renderers).
+  - Item 1 checked. Three of the four faults were seen failing on both renderers before their fixes. The fourth, the new window's scale, never showed (see the correction above); its check stays as a guard, as the coordinator agreed.
+  - Item 2 waits for the image: the rouge-session patch is with the image agent for the third push of base/kit-play.
+- 2026-12-21T15:42Z checked: Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
+- 2026-12-21T15:44Z Read by the coordinator: head ecb5dca1, desktop run 50833197224 green (both renderers). The filter chosen per frame and not per surface is accepted: at our Smithay pin a frame takes one filter. Left open by the agent: two windows side by side can overlap by one pixel at 1.5, which needs windows placed on whole pixels.
+  - Not landed yet: the compositor is reachable by any local program, so the change is with both outside readers first (started 15:47Z from an empty folder outside the repository, the diff alone with the project's names and task ids stripped; the first lines of both read: no instructions file loaded).
+- 2026-12-21T15:51Z Both outside readings are back (the texts are kept under the gitignored build/t352/; the scratch folder they ran in is emptied). The first gave ten faults of correctness and declined the part about inputs that crash. The second found no way for a client to panic the compositor in the change, two unchecked i32 sums that depend on bounds set elsewhere, and confirmed the first's main faults independently (the repaint element does not force a redraw behind opaque windows nor on two changes running; the viewport's source is ignored; a piece that straddles the origin is stretched by a pixel; the backdrop one row short; cursor surfaces told the wrong scale), adding three: popups are not counted in the filter choice, a subsurface's far edge is rounded by Smithay's own rule, and the repaint rectangle ignores a rotated output.
+  - Rulings sent to the agent for each; each one taken gets its check first, seen to fail.
+- 2026-12-21T16:10Z The two outside readings of the follow-up: checks written first (a new step, scale_follow_review, and three unit tests). Run before the fixes, on both renderers:
+  - Failed, as the faults say:
+  - 1, the filter changing on frames running: the still window left smoothed in the third frame.
+  - 2, behind an opaque fullscreen window: not redrawn smoothed.
+  - 3, a viewport's 60x60 source shown at 100x100: chosen sharp. 8, 100 shown at 101: sharp.
+  - 4: a hidden client cursor decided the frame (ours over the background), and the shrink way's picture (composed at 3 for 2.5).
+  - 9: a cursor surface told 240 in the shrink way at 1.5.
+  - 6: a popup on its window's right edge a pixel off it at 1.25 (gles and pixman).
+  - 7 and A: the unit tests (a piece across the origin one pixel long; sums at the numbers' ends panic).
+  - Held, kept as guards:
+  - B: popups are counted. Smithay's Window::with_surfaces at our pin walks them.
+  - 5: the backdrop reaches the last row and column at 1366x768 at 1.25 and 1440x900 at 1.75. The output's size in points is rounded up (615 and 515 points), so the window's rule cannot fall short. Not changed.
+  - The probe first had to attach a buffer with each change of scale or view: the renderer reads them from a commit that attaches one. The first form of the checks did not see the faults for that reason.
+  - Fixes committed; the run is under way.

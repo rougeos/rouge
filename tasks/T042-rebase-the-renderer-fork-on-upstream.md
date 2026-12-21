@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T14:35Z
+updated: 2026-12-21T16:50Z
 ---
 
 ## Goal
@@ -226,3 +226,40 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T14:28Z From the port agent: the accessibility tree's difference at the port, read correctly (the check's parse shifted every state number by 32), is five lines, roles and names all the same: the frame is no longer focusable (same for a reader), the frame and a list gain the collection interface, two text fields gain the text interfaces (a reader gets the text and the caret), a row out of view is no longer marked showing. 39 other accessibility checks ran green at the port on both architectures, but they read the renderer's tree, not what a screen reader gets. The zoomed shape check was our check's race (a press sent before the app was seen answering again).
   - Ruled by the coordinator: a branch from main with the parse fix and the race fix; and, since one check over 43 objects is all that reads the Linux bridge, a second reference over a richer screen and three live cases (an action, a value, a focus move), captured at today's pin first and then judged at the port. The VoiceOver line runs both pins in one session on the macOS test VM.
 - 2026-12-21T14:35Z The agent canvas's fit to content landed on main (branch kit/t042-stage-sizes at 292c6792, run 50815362341 green after one rerun of a timing check in the interactive canvas, which this change does not run; no picture changed). The count in the branch's own commit message (47) is the scan's over every kind of entry; the entries sized by their content that ran past the window were 30, as the landing's message says. The zoomed shape check's fix is proven at the port, twice at each scale.
+- 2026-12-21T14:51Z Port (t042-port), 14:55.
+  - kit/t042-check-fixes (from main): shape's zoom race fixed; the tree check's parse fixed, with the stored tree moved by the shift alone (a recording at today's pin left it unchanged); a new behaviour part 'assistive' (shard 2) with two richer AT-SPI trees and three live cases. All pass at today's pin, twice. Its workflow run is in flight on 68b5e3f3.
+  - zoom fix proven at the port: both zoomed checks pass.
+  - The fit against T350's minimum at today's pin: no content entry ends at the minimum, and timing is unchanged.
+  - first-frame at the port: 4 of 4 fail, as pinned and with upstream's instant-pose cap lifted (that hypothesis is ruled out). Next ablation: the idle overscan gate off.
+  - Tips: kit/t042-rebase 997b8820+2 (main and check-fixes merged); fork 4356013040.
+  - Next: read the port probe (assistive diffs, basics, first-frame ablation); the check-fixes run; then the gate run.
+- 2026-12-21T15:06Z Port (t042-port), 15:07.
+  - Gate run 50829498376 started on kit/t042-rebase c0ceb996 with [x86_64] [macos] [painter]. It includes main and kit/t042-check-fixes.
+  - The port's pin is now fork abdd0afa: the spell dictionaries' accepted_in, cherry-picked onto patched-2026-12-21 at the coordinator's word.
+  - Accessibility at the port: the new trees differ only for the better (Collection, Table, Text and EditableText added). 29 out-of-view objects are no longer called showing, checked by their extents. The live cases pass at both pins.
+  - first-frame (Desktop taskbar entry): still unsorted. Upstream's instant-pose cap and idle overscan gate are both ruled out by ablation, 4 of 4 failing each.
+  - Next: read the gate run, sort its pictures, send the gate report.
+- 2026-12-21T16:34Z The port agent's turn hung at 15:40Z on reading a picture and stayed so for 56 minutes; found by the coordinator's stalled-agent watch at 16:10Z (a message was queued, which could not reach a hung turn) and again at 16:34Z, then stopped and resumed by the coordinator at 16:36Z. Meanwhile the gate run 50829498376 on c0ceb996 ended with failures in behaviour and behaviour-2 on arm64 and conformance on both architectures; its reading is asked of the agent.
+- 2026-12-21T16:35Z Port (t042-port), 16:45. Stalled 15:40 to 16:36 on reading a picture; resumed by the coordinator.
+  - Gate run 50829498376 (c0ceb996) read. Two failing cases: first-frame on the Desktop taskbar entry, both architectures (known since run 50813559230), and window-motion.turn-back, arm64 only (new; its only failing term is one 268 ms gap between samples against 250).
+  - Groups closed by this run: shell.overlay, zoomed, cap-centring, a11y.tree-unchanged and the assistive part all pass on both architectures.
+  - kit/t042-check-fixes x86_64 run 50833127130 on 68b5e3f3: green on both architectures.
+  - Pictures, arm64, main 50823728912 against the port: 352 identical, 598 within 2 levels, 4 within 32, 28 above. Their sorting is in progress.
+  - Fork patched-2026-12-21 at 9f58fe70 (corrector 6e15acfd ported); 4aa22e07 to follow. Repin commit 263c6d22 held locally until the next push.
+- 2026-12-21T16:36Z The checks landed on main as a21162a0 (branch kit/t042-check-fixes at 68b5e3f3, run 50833127130 green on arm64 and x86_64, the stored assistive trees holding on both): the assistive part over AT-SPI on controls and tables, the tree check's state words, the shape check's zoom. The two lists of behaviour parts were merged by hand with main's focus-at-start part; the partition check passes (37 parts in 2 shards).
+  - Gate run 50829498376 on c0ceb996, the agent's reading: conformance on both architectures fails one case, the first frame of the desktop entry with a Messages thread, where the scroll to the thread's end is applied one frame late at the port (a difference of the port, 8 of 8 before; not the font cause); behaviour-2 on arm64 fails one timing term of window-motion (a 268 ms gap between samples against 250, every motion term passing); nothing else. Next gate push after main is merged and the two spelling patches are on the dated branch.
+- 2026-12-21T16:36Z Port (t042-port), 16:55.
+  - Fork patched-2026-12-21 now at 525c3242, with the three spelling patches from patched (abdd0afa, 9f58fe70, 525c3242), each applied clean.
+  - kit/t042-rebase 865a3510: main merged (focus-at-start; focus_when_shown is unchanged at the port); the shards keep both new parts; the reading notes upstream's draw-now fonts (T356).
+  - A second gate run was started with [x86_64] [macos] [painter]: the first compile of the corrector at the port.
+  - Now: the first-frame failure, read as the Messages thread's Show End applied one frame late (frame 1 shows the thread at its top). Then the picture sorting.
+- 2026-12-21T16:39Z Port (t042-port), 17:15.
+  - main merged again (kit/t042-check-fixes landed, 37 parts), the port's trees kept; gate run on d1bc0a51 in flight.
+  - first-frame is now a gate item (coordinator). A trace probe of the Messages thread's scroll to its end is pushed (ff-trace.sh). It waits on the remote: both slots have been busy since 16:27, with other branches' jobs.
+  - Pictures, arm64, main against the port: 352 identical, 598 within 2 levels (noise), 32 real. Looked at:
+  - Hebrew text is now drawn at the Latin text's regular weight (main drew it bold): upstream's improvement. This covers fade-truncation and text-area selection.
+  - A truncated label keeps one more letter (row-and-column): upstream's text measure.
+  - The animated number's steady-width column sits 5 to 9 pt closer at scale 1: a real change whose cause has not been read.
+- 2026-12-21T16:50Z Port (t042-port), 17:40. First trace of the Messages thread (remote 20261221-164601-a91f): at the port the Show End request arrives in the same frame and finds the thread already at its end (offset 412 = max 412).
+  - The bad first frame is still about 120 pt short of the true end. So the extent is an underestimate in frame 1 (the template list's rows not yet measured), and the end moves in frame 2.
+  - A second trace, of the virtual list's passes in scroll_to_bottom and of the keep-end moves, is running.

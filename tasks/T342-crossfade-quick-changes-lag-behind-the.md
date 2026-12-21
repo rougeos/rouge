@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:18Z
+updated: 2026-12-21T16:18Z
 waiting: the owner
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
@@ -31,6 +31,10 @@ The round's preview now lets the owner compare the three. This task takes the an
   - A stream (every 5 ms or every frame): Held stays readable (no frame where the text is under half its opacity; median 0.91). At once is near blank while it runs (53 of 68 frames under half; median 0.03). Replacing stays readable (3 of 68 frames under half; median 0.72), with up to 3 layers seen at Young 50%.
   - With replacing, the arriving text's box springs from the old text's width to the new one (it is the same layer): a longer text may look revealed rather than faded. Watch for it on Three Quick.
   - your turn: which of the three should be CrossFade's one behaviour (and, if replacing, where Young should sit)?
+- 2026-12-21T14:43Z agent: One more measurement, with Young at 100% (the arriving text replaced until it is fully in):
+  - Three quick changes: the latest at about 150 ms, one arriving layer, at most 2 seen (as at 50%).
+  - A stream: as readable as Held (no frame under half opacity; median 0.91), at most 2 layers seen, and fewer texts shown (5 in a second against 9 at 50%).
+  - So at 100% it is Held's calm under a stream with At once's speed on quick presses.
 
 ## Done when
 
@@ -81,3 +85,9 @@ The round's preview now lets the owner compare the three. This task takes the an
   - 5 ms flood / 16 ms stream, frames under half opacity while running: Held 0 of 74 / 0 of 76 (median 0.91). At once 53 of 69 / 53 of 68 (median 0.02 to 0.03). Replace 3 of 65 / 3 of 68 (median 0.72), up to 3 seen.
   - Blur trail measured: opacity 0.23 blur 1.21, 0.53 blur 0.28, 0.77 blur 0.03 (radius 2.6 by size).
   - Run 50820240669 adds replace with Young at the whole fade.
+- 2026-12-21T14:43Z Run 50820240669 (f831796e): all arm64 jobs green, 38 cross-fade checks pass.
+  - Replace with Young at the whole fade: three quick changes, latest at 152 ms, at most 2 seen; streams 0 frames under half opacity (median 0.91), at most 2 seen, 5 layers in a second.
+  - Replace at Young 50%: 152 ms; streams 5 of 63 / 5 of 66 under half (median 0.71 / 0.69), up to 3 seen.
+  - The new read gave wait and interrupt wrong times (0 and 63 ms); 1e37cf1f keeps their earlier read (260 and 126 ms in 50815150125), the heading read for replace only.
+  - Posted to the thread as a note (no new question).
+- 2026-12-21T16:18Z No answer in the thread for two hours after iteration 1; still waiting (the wait is started again).

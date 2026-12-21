@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:03Z
+updated: 2026-12-21T14:56Z
 ---
 
 ## Goal
@@ -45,3 +45,4 @@ A shell surface follows the system's appearance, at start and when it changes.
 - 2026-12-21T13:03Z Run 50800272483 on 4b7d38a70e (pin b928a1ff) passed: every job on arm64 and x86_64, the macOS compile, and the partition check. shell-appearance runs in behaviour-2. - Left: Done-when 3, seen in a picture from the image. That needs kit-play pinned to a main that has this, which the coordinator schedules with the image agent.
 - 2026-12-21T13:03Z Landed on main as 3fe20749 (branch head 4b7d38a7, run 50800272483 green on arm64 and x86_64 with the macOS compile; read by the coordinator; the two behaviour lists merged with main's spelling part, partition check PASS, 33 parts in 2 shards). The renderer's pin on main is b928a1ff.
   - Left: the strip seen light beside light windows in a picture from the image, with the play image's second push.
+- 2026-12-21T14:56Z Seen on the second play image: the strip is light beside light windows.

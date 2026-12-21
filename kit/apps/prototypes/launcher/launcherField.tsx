@@ -25,9 +25,9 @@ interface LauncherFieldProps {
   readonly design: LauncherDesign;
   readonly value: string;
   readonly label: string;
-  /** The live launcher's field takes the focus in the frame it appears in (a layout effect, as
-   *  an input's `autoFocus` does not move the focus to a field mounted after the window's first
-   *  frame); the pictures' do not. */
+  /** The live launcher's field takes the focus in the frame it appears in, whatever had it (a
+   *  layout effect: an input's `autoFocus` takes it only when nothing in the window has it);
+   *  the pictures' do not. */
   readonly shouldAutoFocus?: boolean;
   /** The keys given to `onKey` before the field's editing; LAUNCHER_KEYS unless a host takes more
    *  (the combined launcher takes the grid's while the field is empty, T219). */
