@@ -513,7 +513,7 @@ export const MenuList: FC<MenuListProps> = props => {
                     {hasSubmenus ? <Slot $at="trail" style={slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : undefined}</Slot> : undefined}
                   </>
                 )}
-                {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
+                {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5 + (tune.submenuShift ?? 0), -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>
             );
           })}
@@ -525,7 +525,7 @@ export const MenuList: FC<MenuListProps> = props => {
           entries={subItem.submenu}
           label={subItem.label}
           role="menu"
-          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: SUBMENU_GAP, fit: true, restore: false }}
+          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: tune.submenuGap ?? SUBMENU_GAP, fit: true, restore: false }}
           initial={sub.hasKeys ? subItem.submenu.filter(isMenuItem).find((i) => !i.isDisabled)?.value : undefined}
           keysTo={childKeys}
           onPick={onPick}

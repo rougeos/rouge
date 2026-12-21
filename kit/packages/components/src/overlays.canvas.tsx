@@ -175,7 +175,7 @@ const DROPDOWN_BAR: { title: string; entries: MenuEntry[] }[] = [
 ];
 
 // Where the page's context menu opens: a point in its target, in the stage's points.
-const CONTEXT_AT = [560, 520] as const;
+const CONTEXT_AT = [560, 576] as const;
 
 const ROW_SWITCH = [
   { value: "label", label: "Labels line up" },
@@ -526,6 +526,9 @@ const DropdownsPage: FC = () => {
     inset: knob<number>(d.inset),
     check: knob<number>(d.check),
     rows: knob<"label" | "icon">("label", ["label", "icon"]),
+    // The owner, 2026-12-21T11:31Z: "Add a control for the offset of the submenu."
+    subGap: knob<number>(d.submenuGap),
+    subShift: knob<number>(d.submenuShift),
   });
   const tuning: MenuRowTuning = {
     icon: k.icon !== d.icon ? k.icon : undefined,
@@ -535,6 +538,8 @@ const DropdownsPage: FC = () => {
     isLabelAligned: k.rows === "label" ? undefined : false,
     // The owner, 2026-12-21T11:28Z: the check and the shortcuts were not all the way to the right.
     hasOneEnd: true,
+    submenuGap: k.subGap !== d.submenuGap ? k.subGap : undefined,
+    submenuShift: k.subShift !== d.submenuShift ? k.subShift : undefined,
   };
   return (
     <Stage>
@@ -548,7 +553,11 @@ const DropdownsPage: FC = () => {
           <Caption>A row without an icon</Caption>
           <SegmentedControl label="A row without an icon" options={[...ROW_SWITCH]} value={k.rows} size="small" testID="dd-rows" onChange={(v) => setKnobs({ rows: v })} />
         </KnobBox>
-        <Button size="small" testID="dd-reset" onPress={() => setKnobs({ icon: d.icon, gap: d.gap, inset: d.inset, check: d.check, rows: "label" }, true)}>Today's values</Button>
+      </KnobLine>
+      <KnobLine>
+        <SpacingKnob label="Submenu gap" value={k.subGap} today={d.submenuGap} min={-6} max={12} step={0.5} testID="dd-sub-gap" onChange={(v) => setKnobs({ subGap: v })} />
+        <SpacingKnob label="Submenu up or down" value={k.subShift} today={d.submenuShift} min={-12} max={12} step={0.5} testID="dd-sub-shift" onChange={(v) => setKnobs({ subShift: v })} />
+        <Button size="small" testID="dd-reset" onPress={() => setKnobs({ icon: d.icon, gap: d.gap, inset: d.inset, check: d.check, rows: "label", subGap: d.submenuGap, subShift: d.submenuShift }, true)}>Today's values</Button>
       </KnobLine>
       <MenuRowTuningContext.Provider value={tuning}>
         <DropdownLine>
@@ -607,7 +616,7 @@ const DropdownsPage: FC = () => {
 
 // The one page for every dropdown (T337; the owner, 2026-12-21: "I want one page for dropdowns,
 // as I'm going to want to tweak the icon spacing.").
-export const Dropdowns = entry("Dropdowns", () => <DropdownsPage />, { group: "Components/Menu", size: [1580, 800] });
+export const Dropdowns = entry("Dropdowns", () => <DropdownsPage />, { group: "Components/Menu", size: [1580, 860] });
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>

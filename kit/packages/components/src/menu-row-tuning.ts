@@ -22,9 +22,13 @@ export interface MenuRowTuning {
    *  "the checkmark is not all the way to the right", "shortcuts are not all the way to the
    *  right"). Today each is a column of the whole menu. */
   readonly hasOneEnd?: boolean;
+  /** From the menu's edge to its submenu's (SUBMENU_GAP). */
+  readonly submenuGap?: number;
+  /** The submenu moved down (up, below zero) from where its first row lies on its item. */
+  readonly submenuShift?: number;
 }
 
 /** The rows' own values (MENU_SIZE, regular), as menuList.tsx draws them. */
-export const MENU_ROW_DEFAULTS = { icon: 14, gap: 8, inset: 10, check: 14, isLabelAligned: true } as const;
+export const MENU_ROW_DEFAULTS = { icon: 14, gap: 8, inset: 10, check: 14, isLabelAligned: true, submenuGap: 1, submenuShift: 0 } as const;
 
 export const MenuRowTuningContext = createContext<MenuRowTuning>({});
