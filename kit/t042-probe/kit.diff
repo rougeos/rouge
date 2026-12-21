@@ -1,0 +1,30 @@
+diff --git a/kit/crates/backend-rune/src/paint.rs b/kit/crates/backend-rune/src/paint.rs
+index 53701100..b62140ff 100644
+--- a/kit/crates/backend-rune/src/paint.rs
++++ b/kit/crates/backend-rune/src/paint.rs
+@@ -40,7 +40,7 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
+     // The font the renderer draws `t` with: its ascender and descender per em.
+     let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
+     match around {
+-        Some((above, below)) => style.baseline(above, below),
++        Some(_) => style,
+         None => style,
+     }
+ }
+@@ -155,7 +155,6 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
+             match b {
+                 BlurFade::BySize => {
+                     e.blur = 0.0;
+-                    e.sized_blur = 1.0;
+                 }
+                 BlurFade::Points(_) => e.blur = b.radius(0.0, 0.0),
+             }
+@@ -336,7 +335,7 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
+         // radians. A corner (`to bottom right`) takes its angle from the box's proportions, as
+         // CSS's does, which only the renderer knows when it paints (T151).
+         e = match g.corner {
+-            Some([x, y]) => e.linear_gradient_to_corner(x, y, stops),
++            Some(_) => e.linear_gradient(g.angle.to_radians(), stops),
+             None => e.linear_gradient(g.angle.to_radians(), stops),
+         };
+     }

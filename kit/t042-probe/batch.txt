@@ -1,0 +1,15 @@
+batch A: fork reverts 950b7f0a da7da3d4 e969bf63 e9b38704 247f801a 5ebad690 a1be6a52 65f15ce8; kit without the corner gradient, the caret's baseline, the blur by size
+
+Fork (fork.diff, from patched 3c837460 with git revert, newest first):
+- 950b7f0a CPU painter reports presentation     expect: patches.present-confirmed
+- da7da3d4 crisp shadow on continuous corners   expect: window-edge.mjs (outline width round the corner)
+- e969bf63 CPU painter draws a layer's blur      expect: blur.mjs (element blur, backdrop blur inside a layer)
+- e9b38704 focus loss keeps the pointer's place  expect: blur.scroll-inactive-window, blur.scroll-after-refocus-without-moving
+- 247f801a Space held reports a press           expect: *.space-held-shows-press
+- 5ebad690 a row that leaves at once             expect: lists.* (remove-new and removals)
+- a1be6a52 event loop off the main thread        expect: single-context (conformance group single)
+- 65f15ce8 one scroll path                      expect: scroll.same.*, pan.fits.*, scroll.lift.*
+Kit (kit.diff, crates/backend-rune only):
+- paint.rs linear_gradient at the core's angle in place of linear_gradient_to_corner (f3484354)   expect: gradients.mjs, the 2:1 box's corners
+- paint.rs no CaretStyle::baseline (fe37b7e2)    expect: caret-height.*, caret-rows.*
+- paint.rs no Effect::sized_blur (3c837460 (2))  expect: animated-number.blur.*, blur-fade.*
