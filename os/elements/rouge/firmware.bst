@@ -24,7 +24,8 @@ build-depends:
   config:
     location: /firmware-full
 
-# The kernel in the image: the same choice as in rouge/system.bst.
+# The kernel in the image: the same choice as in rouge/system.bst
+# (and rouge/seal-tools.bst; a variant's initramfs config is in rouge/initramfs.bst).
 (?):
 - kernel == "fdsdk" and variant not in ["pages16k", "apple"]:
     build-depends:

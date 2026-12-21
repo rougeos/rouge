@@ -99,7 +99,7 @@ depends:
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst), unless the hardware variant brings its
 # own (os/docs/hardware-variant.md; the same list in rouge/firmware.bst and
-# rouge/seal-tools.bst).
+# rouge/seal-tools.bst, and a variant's config element in rouge/initramfs.bst).
 - kernel == "fdsdk" and variant not in ["pages16k", "apple"]:
     depends:
       (>):

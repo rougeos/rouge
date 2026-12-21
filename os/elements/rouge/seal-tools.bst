@@ -23,7 +23,8 @@ depends:
 - rouge/layerkeep.bst
 
 # The relink kit of the kernel in the image: ours, or the hardware variant's
-# (the same list as in rouge/system.bst), with the tools its commands use.
+# (the same list as in rouge/system.bst and rouge/firmware.bst; a variant's
+# initramfs config is in rouge/initramfs.bst), with the tools its commands use.
 (?):
 - kernel == "rouge" or variant in ["pages16k", "apple"]:
     depends:

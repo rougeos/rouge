@@ -3,17 +3,16 @@
 # and by the variant job in base.yml (os/docs/hardware-variant.md).
 #
 # Covers the root filesystems, modular NVMe/USB4/Type-C/SMC/HID drivers, and
-# QEMU/virtio drivers (nvme_apple and pcie_apple are built into the kernel
-# image directly and asserted in variants/apple/kernel.bst).
+# QEMU/virtio drivers (nvme_apple, nvme_core, and pcie_apple are built into the
+# kernel image directly and asserted in variants/apple/kernel.bst).
 
 # Root filesystems: btrfs and composefs (erofs + overlay).
 btrfs
 erofs
 overlay
 
-# Standard NVMe over PCIe/USB4.
+# Standard NVMe over PCIe/USB4 (nvme_core is built-in via CONFIG_NVME_APPLE=y).
 nvme
-nvme_core
 
 # Thunderbolt/USB4, Type-C, SMC, and internal keyboard/trackpad modules.
 thunderbolt
