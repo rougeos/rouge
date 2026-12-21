@@ -5,7 +5,7 @@
 //
 // What changes in the copy, and nothing else:
 // - package.json: the package's name and description, and the declaration's `id` and `name`;
-// - the name "Template" (the window's title, the canvas group) becomes the app's name, and the
+// - the name "Template" (the window's title, the canvas subgroup) becomes the app's name, and the
 //   identifier `Template` (the window's component and its props) the name in PascalCase;
 // - the word `template` (the window's file names, the imports of them, test ids) becomes the name
 //   in lower camel case;
@@ -110,6 +110,7 @@ export function createApp({ folder, id, name }) {
     } else {
       text = text
         .replaceAll('"Template"', JSON.stringify(name))
+        .replaceAll('"Apps/Template"', JSON.stringify(`Apps/${name}`))
         .replace(/\bTemplate/g, pascal)
         .replace(/\btemplate\b/g, camel);
       if (f === "tsconfig.json") text = text.replace('"../../tsconfig.json"', JSON.stringify(climb(dir, "tsconfig.json")));

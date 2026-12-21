@@ -1,6 +1,7 @@
-// The app on the canvas, in a group of its own: the window over a fixture database (the real
-// controller), the same with no notes, and with two hundred notes from a fake of the controller
-// (kit/docs/app-structure.md, "How fakes are supplied"). The notes are made up.
+// The app on the canvas, in its own subgroup of Apps (kit/apps/canvas/README.md): the window over
+// a fixture database (the real controller), the same with no notes, and with two hundred notes
+// from a fake of the controller (kit/docs/app-structure.md, "How fakes are supplied"). The notes
+// are made up.
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { Template } from "./template.tsx";
@@ -10,7 +11,7 @@ import { NOTES_TABLE, useNotes } from "./useNotes.ts";
 // Constants.
 //
 
-const GROUP = "Template";
+const GROUP = "Apps/Template";
 const SETTINGS = { group: GROUP, size: [528, 608], padding: 24, background: "sunken" } as const;
 
 const FIXTURE = `${NOTES_TABLE}

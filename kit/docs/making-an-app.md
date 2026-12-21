@@ -29,12 +29,12 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 | `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. |
 | `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
 | `src/strings.ts` | Every word the app shows. |
-| `src/helloNotes.canvas.tsx` | Three canvas entries in a group named after the app: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
+| `src/helloNotes.canvas.tsx` | Three canvas entries in the app's own subgroup, `Apps/Hello Notes`: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
 | `src/app.css` | The Tailwind entry, with the design tokens. |
 | `tsconfig.json` | Extends `kit/tsconfig.json`: `npx tsc -p apps/notes` type-checks the app alone. |
 | `test/check.py` | Its behaviour check: started as `npm start` starts it, it opens with its id and name, starts empty, adds by Return and by Add, removes the selected note. |
 
-The name becomes the window's title and the canvas group as written, the component's name in
+The name becomes the window's title and the canvas subgroup as written, the component's name in
 PascalCase and its files' names in lower camel case. `create` refuses a folder that exists, a
 folder outside `kit/` (below), an id that is not a Flatpak application id
 (`declaration.mjs`), and a name that is not words of letters and digits or that the template's
@@ -44,7 +44,7 @@ Ids of our apps are `io.rouge.<Name>`; the build warns about an id outside that 
 (`APP_ID_NAMESPACE` in `declaration.mjs`).
 
 The template is a real app, checked like the others: kit's type check covers it, the canvas
-shows its entries in the group **Template**, and the behaviour part `template`
+shows its entries in **Apps/Template**, and the behaviour part `template`
 (`packages/cli/test/template.sh`) runs its check, then makes an app with `create`, builds it
 with its own `npm run build` and runs that app's copy of the check. A change to the template
 that breaks what `create` makes fails the workflow's run.
@@ -95,8 +95,8 @@ inspect interface (`docs/canvas-control.md`, `tests/lib/kitapp.py`).
 **On macOS**, two ways today, both from the canvas's toolchain (`kit/apps/canvas/dev/mac-env.sh`
 keeps it under the main checkout's `build/kit-mac/`):
 
-- **The canvas** (`kit/apps/canvas/dev/open-mac`) shows every entry under `kit/`, the app's in
-  its own group, with hot reload. This is where screens are designed and reviewed.
+- **The canvas** (`kit/apps/canvas/dev/open-mac`) shows every entry under `kit/`, the app's under
+  `Apps/<name>`, with hot reload. This is where screens are designed and reviewed.
 - **The app's own window**: there is no generic opener yet. The Tasks app's
   `apps/tasks/dev/open-mac` is the pattern (build with the canvas's `build-mac`, bundle, then
   `kit-react start --app <folder>` with the Mac environment); an app copies it into its own

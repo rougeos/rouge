@@ -48,7 +48,7 @@ test("a new app is the template with its own id, name, files and canvas group", 
   assert.match(window, /export interface HelloNotesProps/);
   assert.match(window, /export const HelloNotes: FC<HelloNotesProps> = props =>/);
   assert.match(readFileSync(join(dir, "src", "strings.ts"), "utf8"), /title: "Hello Notes"/);
-  assert.match(readFileSync(join(dir, "src", "helloNotes.canvas.tsx"), "utf8"), /const GROUP = "Hello Notes";/);
+  assert.match(readFileSync(join(dir, "src", "helloNotes.canvas.tsx"), "utf8"), /const GROUP = "Apps\/Hello Notes";/);
   assert.match(readFileSync(join(dir, "src", "main.tsx"), "utf8"), /import \{ HelloNotes \} from "\.\/helloNotes\.tsx";/);
 
   // The paths that climb to kit/ reach it from the new folder's depth.

@@ -1,6 +1,6 @@
 // The app's window: a field that adds a note, the notes newest first, and Remove for the one
 // selected. What it does with the database is its controller's (useNotes.ts); what is typed and
-// selected, and every word, is here.
+// selected, and every word, is here (kit/docs/app-structure.md; kit/docs/making-an-app.md, T244).
 import { useState, type FC } from "react";
 import { Button, Column, List, Row, TextInput, WindowFrame } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -12,11 +12,14 @@ import { useNotes } from "./useNotes.ts";
 //
 
 export interface TemplateProps {
+  /** The window's id; its parts' ids are this with a suffix (`-field`, `-notes`). */
   readonly testID: string;
   /** The app's own window (main.tsx): the frame fills it, with the window's own controls.
    *  Without it, a drawn frame of `width` by `height`, as on the canvas. */
   readonly isAppWindow?: boolean;
+  /** The drawn frame's width, in points. Default: 480. */
   readonly width?: number;
+  /** The drawn frame's height, in points. Default: 560. */
   readonly height?: number;
 }
 
@@ -55,15 +58,11 @@ export const Template: FC<TemplateProps> = props => {
   const canAdd = draft.trim() !== "";
 
   const addDraft = () => {
-    if (!canAdd) return;
+    if (!canAdd) {
+      return;
+    }
     add(draft.trim());
     setDraft("");
-  };
-
-  const removeSelected = () => {
-    if (selectedId === undefined) return;
-    remove(Number(selectedId));
-    setSelectedId(undefined);
   };
 
   return (
@@ -85,7 +84,18 @@ export const Template: FC<TemplateProps> = props => {
           onSelectionChange={(ids) => setSelectedId(ids[0])}
         />
         <Footer>
-          <Button isDisabled={selectedId === undefined} testID={`${testID}-remove`} onPress={removeSelected}>{strings.remove}</Button>
+          <Button
+            isDisabled={selectedId === undefined}
+            testID={`${testID}-remove`}
+            onPress={() => {
+              if (selectedId !== undefined) {
+                remove(Number(selectedId));
+                setSelectedId(undefined);
+              }
+            }}
+          >
+            {strings.remove}
+          </Button>
         </Footer>
       </Body>
     </WindowFrame>
