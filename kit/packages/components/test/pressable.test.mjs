@@ -1,0 +1,259 @@
+// What a parent gives a pressable control through PressableContext, and how usePressable merges
+// it with the control's own props (src/usePressable.ts): the merge rule, the scope rule (the first
+// pressable below takes it, nothing inside that one does), and a trigger of an app's own making.
+// The sources are compiled with esbuild and the style compiler, as an app is built, and rendered
+// with react-test-renderer: no native host.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h } from "react";
+import { act, create } from "react-test-renderer";
+import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const pkg = fileURLToPath(new URL("..", import.meta.url));
+// Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
+mkdirSync(join(pkg, "node_modules"), { recursive: true });
+const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+await build({
+  stdin: {
+    contents: `
+      export { usePressable, PressableContext } from "./src/usePressable.ts";
+      export { useForced, Preview } from "./src/preview.tsx";
+      export { Button } from "./src/button.tsx";
+      export { IconButton } from "./src/iconButton.tsx";
+      export { Checkbox } from "./src/checkbox.tsx";
+      export { JoinedButtons } from "./src/joinedButtons.tsx";
+      export { Menu } from "./src/menu.tsx";
+      export { Pressable } from "./src/pressable.tsx";
+      export { tiwi } from "@rouge-kit/style";
+      export { MenuBar } from "./src/menuBar.tsx";
+      export { RadioGroup } from "./src/radioGroup.tsx";
+      export { SegmentedControl } from "./src/segmentedControl.tsx";
+      export { Switch } from "./src/switch.tsx";
+      export { Select } from "./src/select.tsx";
+      export { plus } from "@rouge-kit/icons";`,
+    resolveDir: pkg,
+    loader: "ts",
+  },
+  outfile: join(dir, "pressable.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  jsxImportSource: "@rouge-kit/react",
+  define: { "process.env.NODE_ENV": '"development"' },
+  external: ["react", "react/*", "react-test-renderer", "bun:sqlite", "bun:jsc", "node:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [styleCompilerEsbuild()],
+  logLevel: "error",
+});
+const m = await import(pathToFileURL(join(dir, "pressable.mjs")).href);
+
+/** What usePressable returns for `input`, under `given` (nothing when undefined). */
+function hostOf(input, given) {
+  let host;
+  const Probe = () => { host = m.usePressable(input); return null; };
+  let r;
+  act(() => { r = create(h(m.PressableContext.Provider, { value: given }, h(Probe))); });
+  act(() => r.unmount());
+  return host;
+}
+
+/** The elements of a rendered tree that carry `testID`. */
+function byTestID(r, testID) {
+  return r.root.findAll((n) => typeof n.type === "string" && n.props.testID === testID);
+}
+
+function render(el) {
+  let r;
+  act(() => { r = create(el); });
+  return r;
+}
+
+test("with nothing given, a control's element takes its own props only", () => {
+  // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
+  const press = () => {};
+  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, onTrack: undefined, forceState: undefined, testID: undefined };
+  assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
+  assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
+  assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
+  assert.deepEqual(hostOf({ label: "More", isOpen: true, popup: "menu", isCancel: true }, undefined), { ...none, role: "button", "aria-label": "More", "aria-expanded": true, "aria-haspopup": "menu", focusable: true, cancelAction: true, onPress: undefined });
+  assert.deepEqual(hostOf({ label: "Bold", isPressed: true, role: "checkbox", forceState: ["press"] }, undefined), { ...none, role: "checkbox", "aria-label": "Bold", "aria-pressed": true, focusable: true, onPress: undefined });
+});
+
+test("the control's own press runs, then the parent's; the same for a held pointer", () => {
+  const order = [];
+  const host = hostOf(
+    { label: "Edit", onPress: () => order.push("own press"), onTrack: () => order.push("own track") },
+    { onPress: () => order.push("parent press"), onTrack: () => order.push("parent track") },
+  );
+  host.onPress();
+  host.onTrack({ phase: "down" });
+  assert.deepEqual(order, ["own press", "parent press", "own track", "parent track"]);
+  // Either alone is passed as it is.
+  const parentOnly = () => {};
+  assert.equal(hostOf({ label: "Edit" }, { onPress: parentOnly }).onPress, parentOnly);
+});
+
+test("a disabled control fires neither, whichever of the two disabled it", () => {
+  for (const [own, given] of [[true, false], [false, true]]) {
+    const host = hostOf({ label: "Edit", isDisabled: own, onPress: () => {} }, { isDisabled: given, onPress: () => {}, onTrack: () => {} });
+    assert.equal(host.onPress, undefined);
+    assert.equal(host.onTrack, undefined);
+    assert.equal(host.disabled, true);
+    assert.equal(host.focusable, false);
+  }
+});
+
+test("the parent's open state, popup and key win; the control's name, role and states stay", () => {
+  const host = hostOf(
+    { label: "Edit", role: "checkbox", isPressed: true, isDefault: true, popup: "dialog", testID: "own" },
+    { isOpen: true, popup: "menu", testID: "menu-key" },
+  );
+  assert.equal(host["aria-expanded"], true);
+  assert.equal(host["aria-haspopup"], "menu");
+  assert.equal(host.testID, "menu-key");
+  assert.equal(host["aria-label"], "Edit");
+  assert.equal(host.role, "checkbox");
+  assert.equal(host["aria-pressed"], true);
+  assert.equal(host.defaultAction, true);
+  // Open by itself stays open under a parent that is closed.
+  assert.equal(hostOf({ label: "Edit", isOpen: true }, { isOpen: false, popup: "menu" })["aria-expanded"], true);
+});
+
+test("what a parent gives reaches the first pressable control below it, and nothing inside that one", () => {
+  const given = { isOpen: true, popup: "menu", testID: "given", onPress: () => {} };
+  let inner;
+  const Probe = () => { inner = m.usePressable({ label: "Inner" }); return null; };
+  for (const [control, drawsChildren] of [
+    [h(m.Button, null, "Outer", h(Probe)), true],
+    [h(m.IconButton, { icon: m.plus, label: "Outer" }, h(Probe)), false],
+    [h(m.Checkbox, { label: "Outer" }, h(Probe)), true],
+  ]) {
+    inner = undefined;
+    const r = render(h(m.PressableContext.Provider, { value: given }, control));
+    const [outer] = byTestID(r, "given");
+    assert.ok(outer, `${control.type.name ?? "control"} took what was given`);
+    assert.equal(outer.props["aria-haspopup"], "menu");
+    assert.equal(inner !== undefined, drawsChildren);
+    if (inner) {
+      assert.equal(inner.testID, undefined);
+      assert.equal(inner["aria-haspopup"], undefined);
+      assert.equal(inner.onPress, undefined);
+    }
+    act(() => r.unmount());
+  }
+  // A joined member takes it through its button.
+  const r = render(h(m.PressableContext.Provider, { value: given }, h(m.JoinedButtons, { label: "Group" }, h(m.Button, null, "Joined"))));
+  assert.equal(byTestID(r, "given").length, 1);
+  act(() => r.unmount());
+});
+
+test("a menu's trigger is an ordinary button, which opens the menu; a menu in a trigger gives its own", () => {
+  const r = render(h(m.Menu, { label: "Edit", testID: "edit", entries: [{ label: "Undo", value: "undo" }], onAction: () => {}, trigger: h(m.Button, null, "Edit") }));
+  const [button] = byTestID(r, "edit");
+  assert.equal(button.props["aria-haspopup"], "menu");
+  assert.equal(button.props["aria-expanded"], false);
+  assert.equal(byTestID(r, "edit-menu").length, 0);
+  act(() => button.props.onPress());
+  assert.equal(byTestID(r, "edit").at(0).props["aria-expanded"], true);
+  assert.equal(byTestID(r, "edit-menu").length, 1);
+  act(() => r.unmount());
+
+  // A menu whose trigger is a menu: the inner menu's trigger takes the inner menu's, not the outer's.
+  const nested = render(h(m.Menu, { label: "Outer", testID: "outer", entries: [], onAction: () => {}, trigger:
+    h(m.Menu, { label: "Inner", testID: "inner", entries: [], onAction: () => {}, trigger: h(m.Button, null, "Inner") }) }));
+  assert.equal(byTestID(nested, "inner").length, 1);
+  assert.equal(byTestID(nested, "outer").length, 0);
+  act(() => nested.unmount());
+});
+
+test("a trigger of an app's own making opens the menu the same way: a Pressable, or usePressable by name", () => {
+  // A Pressable in the app's own look.
+  const r1 = render(h(m.Menu, { label: "Filters", testID: "filters", entries: [{ label: "Open", value: "open" }], onAction: () => {}, trigger: h(m.Pressable, { label: "Filters" }, "Filters") }));
+  const [element] = byTestID(r1, "filters");
+  assert.equal(element.props["aria-label"], "Filters");
+  assert.equal(element.props["aria-haspopup"], "menu");
+  assert.equal(element.props.focusable, true);
+  act(() => element.props.onPress());
+  assert.equal(byTestID(r1, "filters-menu").length, 1);
+  assert.equal(byTestID(r1, "filters").at(0).props["aria-expanded"], true);
+  act(() => r1.unmount());
+  // An element that cannot be a Pressable (not a view): the hook's result passed by name.
+  const Chip = (props) => {
+    const host = m.usePressable({ label: props.label });
+    return h("view", { role: host.role, "aria-label": host["aria-label"], "aria-expanded": host["aria-expanded"], "aria-haspopup": host["aria-haspopup"], focusable: host.focusable, onPress: host.onPress, onTrack: host.onTrack, testID: host.testID });
+  };
+  const r = render(h(m.Menu, { label: "Filters", testID: "filters", entries: [{ label: "Open", value: "open" }], onAction: () => {}, trigger: h(Chip, { label: "Filters" }) }));
+  const [chip] = byTestID(r, "filters");
+  assert.equal(chip.props["aria-label"], "Filters");
+  assert.equal(chip.props["aria-haspopup"], "menu");
+  act(() => chip.props.onPress());
+  assert.equal(byTestID(r, "filters-menu").length, 1);
+  assert.equal(byTestID(r, "filters").at(0).props["aria-expanded"], true);
+  act(() => r.unmount());
+});
+
+test("a menu bar's titles are ordinary pressable controls, each opening its own menu", () => {
+  const menus = [{ title: "File", entries: [{ label: "Close", value: "close" }] }, { title: "Edit", entries: [{ label: "Undo", value: "undo" }] }];
+  const r = render(h(m.MenuBar, { menus, testID: "bar", onAction: () => {}, title: (menu) => h(m.Button, null, menu.title) }));
+  const [file] = byTestID(r, "bar-file");
+  const [edit] = byTestID(r, "bar-edit");
+  assert.equal(file.props["aria-haspopup"], "menu");
+  assert.equal(edit.props["aria-label"], "Edit");
+  act(() => edit.props.onPress());
+  assert.equal(byTestID(r, "bar-edit-menu").length, 1);
+  assert.equal(byTestID(r, "bar-edit").at(0).props["aria-expanded"], true);
+  assert.equal(byTestID(r, "bar-file").at(0).props["aria-expanded"], false);
+  act(() => r.unmount());
+});
+
+test("a group of options is not one control: none of its options takes what a parent gives", () => {
+  const given = { isOpen: true, popup: "menu", testID: "given", onPress: () => { throw new Error("the parent's press ran"); } };
+  const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }];
+  for (const group of [
+    h(m.RadioGroup, { label: "Group", options, value: "a", testID: "group", onChange: () => {} }),
+    h(m.SegmentedControl, { label: "Group", options, value: "a", testID: "group", onChange: () => {} }),
+  ]) {
+    const r = render(h(m.PressableContext.Provider, { value: given }, group));
+    assert.equal(byTestID(r, "given").length, 0);
+    const [b] = byTestID(r, "group-b");
+    assert.equal(b.props["aria-haspopup"], undefined);
+    act(() => b.props.onPress());
+    act(() => r.unmount());
+  }
+});
+
+test("the other pressable controls take what a parent gives: a switch and a select's trigger", () => {
+  const given = { isOpen: true, popup: "menu", testID: "given", onPress: () => {} };
+  for (const control of [
+    h(m.Switch, { label: "Wi-Fi", isChecked: false, onChange: () => {} }, "Wi-Fi"),
+    h(m.Select, { label: "Size", options: [{ value: "s", label: "Small" }], value: "s", onChange: () => {} }),
+  ]) {
+    const r = render(h(m.PressableContext.Provider, { value: given }, control));
+    const found = r.root.findAll((n) => typeof n.type === "string" && n.props["aria-haspopup"] === "menu");
+    assert.equal(found.length, 1);
+    act(() => r.unmount());
+  }
+});
+
+test("a Pressable's element is what usePressable makes, with its own few props after", () => {
+  let expected;
+  const Probe = () => { expected = m.usePressable({ label: "Tile", testID: "tile", onPress: press }); return null; };
+  const press = () => {};
+  const r0 = render(h(Probe));
+  act(() => r0.unmount());
+  const r = render(h(m.Pressable, { label: "Tile", testID: "tile", isSelected: true, isFocusable: false, keys: ["Delete"], onPress: press }));
+  const [element] = byTestID(r, "tile");
+  for (const [k, v] of Object.entries(expected)) if (k !== "focusable") assert.deepEqual(element.props[k], v, k);
+  assert.equal(element.props.focusable, false);
+  assert.equal(element.props["aria-selected"], true);
+  assert.deepEqual(element.props.keys, ["Delete"]);
+  act(() => r.unmount());
+});

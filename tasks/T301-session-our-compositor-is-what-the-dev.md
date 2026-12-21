@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:33Z
+updated: 2026-12-21T05:57Z
 ---
 
 ## Goal
@@ -30,3 +30,13 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
 - 2026-12-21T05:29Z Coordinator: the compositor's pin moves with this task, as its own commit on the same branch: to main at 54089050, where the desktop's coordinator landed maximize, fullscreen and its way out (its run 50733560061 read green). One run for both
 - 2026-12-21T05:30Z Coordinator's change: the compositor's pin moves to 54089050 (fullscreen work) on the same branch, own commit. Smithay unchanged in its Cargo.lock (82b88fd); bst source fetch with the old cargo-vendor digest passed, so the digest does not move.
 - 2026-12-21T05:33Z Committed locally on base/session-ours (not pushed): a51b09b8 the default switch with tests, 18c99d82 the branch in base.yml, 81905b78 the pin to 54089050. Compositor element built at the new pin in rouge-base (bst, through the lock): OK.
+- 2026-12-21T05:44Z Disk for the local trial made from main's run 50723499459 (image-aarch64) in build/mac-vm-session, 954 s. About 9 GB available on the Mac. Trial 1: the new G3 and G6 against main's image as it is (the tree before the change), expected to fail.
+- 2026-12-21T05:47Z Local VM (main's aarch64 TEST image, this branch's rouge-session, leader, wrapper and the compositor built at 54089050 bound over /usr): rouge-session start dev with no option runs ours through the leader's drop-in; ours logs 'the EGL device is a software one: drawing with pixman' on the virtio card, ready in 454 ms. Screenshot kept under build/.
+- 2026-12-21T05:51Z Trial 1 (new G3/G6 on main's image as it is): G3, G5, G6 FAIL as expected.
+  - G3: ours by default, ours chose software, ours as the user, ours on the seat: false.
+  - G5: (a) (b) (c) (d) (f) (g) false; (e) passed with no kill (vacuous).
+  - G6: --software refused without the option, the choice says anvil, ours again without the option: false.
+- 2026-12-21T05:55Z Trial 2 (same image, this branch's scripts and the 54089050 compositor bound over /usr): G3 PASS, G6 PASS, G5 FAIL on (c) only.
+  - After the third death a dead wayland-1.control (ours' control socket, --control) stayed in the runtime folder: compositor-stopped removed the socket and its lock only.
+  - Fix: compositor-stopped also removes NAME.control when the lock is not held. Trial 3: G3 again.
+- 2026-12-21T05:57Z Trial 3 (with the fix): G3 PASS, G5 PASS (all 8 checks). Pushed base/session-ours at 7a3fcad8 (4 commits: a51b09b8 default switch and tests, 18c99d82 branch in base.yml, 81905b78 pin to 54089050, 7a3fcad8 control socket). Base run 50739119369 queued; waiting with ci-wait (75 min max).

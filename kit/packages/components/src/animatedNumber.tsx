@@ -148,7 +148,8 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   }));
 
   useLayoutEffect(() => {
-    drawn.current = { value, text, roll, changedAt: isChange || !last ? performance.now() : last.changedAt, swaps, enters };
+    // The first render is no change: a change right after it rolls, as nothing is rolling then.
+    drawn.current = { value, text, roll, changedAt: isChange ? performance.now() : (last?.changedAt ?? -Infinity), swaps, enters };
   });
 
   return (

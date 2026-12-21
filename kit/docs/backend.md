@@ -252,9 +252,15 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
-- `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)`; a
-  `child_exit` style is `El::child_exit` with the same mapping, set on every build of the
-  element (the renderer uses it for the children removed in that commit).
+- `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)` with our
+  own fade windows (`paint.rs`: the removal's `opacity_window` (0.0, 0.7), the insertion's
+  (0.3, 1.0), in place of the renderer's (0.30, 1.0) and (0.45, 1.0), which had the leaving digit
+  gone about 80 ms into the roll). A `child_exit` presence (the core's `Plan::child_exit`) is
+  `El::child_exit` with the same mapping and `El::child_exit_motion` on the element's own curve,
+  set on every build of the element (the renderer uses them for the children removed in that
+  commit). Without `child_exit_motion` the renderer keeps a removed child's own exit curve,
+  which is instant for a child that has an entrance and no exit: every digit a change had
+  brought in left at once (found 2026-12-21).
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
   `press_offset` only when the style asks), with `press_motion(Anim::INSTANT, Anim::INSTANT)`: a
   press lands and lifts in the frame it happens in. Rune's own press curves (a 0.1 s spring down,

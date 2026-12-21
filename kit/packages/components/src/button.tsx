@@ -12,8 +12,7 @@ import { ButtonSurfaceContext } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
-import { pressable, type PressableInput, type PressableProps } from "./pressable.ts";
-import { useForced } from "./preview.tsx";
+import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 
 //
@@ -26,7 +25,7 @@ export type ButtonVariant = "light" | "base" | "primary";
 // Props.
 //
 
-export interface ButtonProps extends PressableProps {
+export interface ButtonProps extends PressableControlProps {
   readonly variant?: ButtonVariant;
   readonly size?: ControlSize;
   /** A pill instead of the rounded rectangle. */
@@ -133,7 +132,6 @@ export const Button: FC<ButtonProps> = props => {
     variant, size, isPill, icon, isIconFilled, label, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState,
     testID, children, onPress, onTrack,
   } = props;
-  const forced = useForced(forceState);
   const joined = useContext(JoinedContext);
   const surface = useContext(ButtonSurfaceContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
@@ -141,24 +139,24 @@ export const Button: FC<ButtonProps> = props => {
     isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack,
     label: label ?? (typeof children === "string" ? children : undefined),
   };
+  const host = usePressable(press);
   const content = (
-    <>
+    <PressableContext.Provider value={undefined}>
       {icon ? (
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {isIconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       ) : undefined}
       <Label style={labelStyle(m)}>{children}</Label>
-    </>
+    </PressableContext.Provider>
   );
   if (joined) {
     return (
-      <JoinedMember at={joined.at} isDim={joined.isDim} style={{ ...controlStyle(m), ...joinedCorners(joined.at, m.radius) }} press={press}>
+      <JoinedMember at={joined.at} isDim={joined.isDim} style={{ ...controlStyle(m), ...joinedCorners(joined.at, m.radius) }} host={host}>
         {content}
       </JoinedMember>
     );
   }
-  const host = pressable(press, forced);
   return (
     <ButtonFrame
       $variant={variant ?? (isDefault ? "primary" : undefined)}

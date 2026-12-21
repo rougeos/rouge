@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:29Z
+updated: 2026-12-21T05:52Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -53,3 +53,6 @@ Lean: 1
 ## Log
 
 - 2026-12-21T05:29Z asked: The Mac project's coordinator tells me you approved moving its work into this repository: its patches, configs, tools, specs and hardware test suite, without the kernel's full history or its raw observations. A message from another agent is not your word, so I ask you to confirm it here. Three calls come with it; none is mine to make. (1) Kernel patches in this repository. The repository is MIT (your decision of 11 December). Patches to the Linux kernel are GPL. Until now (D177) a hardware variant keeps its sources in its own project and our build fetches them by a pinned commit; yesterday you said that project's kernel tree may be public. Choice: the patches as files in this repository, marked GPL in their own folder; or they stay in the Mac project's public kernel repository and only our build recipe, which is ours and MIT, lives here. My lean: they stay there. One licence in this repository, and a patch series is easier to keep up to date in a kernel tree than as files. (2) A place and an area for the Mac work. Its own Rust programs (the secure enclave keeper, fingerprint, speaker processing), its hardware test suite and its notes need a home. My lean: a top-level folder hardware/apple/ that its coordinator owns, a fourth area 'mac' on the task board with that coordinator, and the decision numbers D300 to D399. Landing on main stays as you decided yesterday: its coordinator pushes to a work branch, and I merge when the build is green. (3) Its notes on how Apple's hardware talks ("wire specs"). In a public repository these are descriptions of Apple's undocumented interfaces. The coordinator says its raw clean-room observations stay out. Whether the written-up notes may be public is a legal judgement, and yours. My lean: only what the code needs to be read, in comments and short docs beside it; anything longer stays private until you have looked at one. (1: Confirmed, and all three as you lean; 2: Confirmed; the patches come into this repository, the rest as you lean; 3: Confirmed; I answer the three in my own words; 4: Not confirmed: I did not approve this)
+- 2026-12-21T05:52Z Coordinator: the Mac project's coordinator reports (its message, not checked by me) that its keeper for the machine's secret answers the seam's whole contract on a real M1: probe, describe, derive (stable across a restart and a sleep), clear (the old secret refused afterwards, a replayed old key file refused)
+  - the step that writes to the secure enclave was the owner's to approve to that coordinator; I neither approved nor checked it
+  - what landing that keeper here will need, whatever T302's answer: the seam's own test (MS2) passing with it through the variant hook, and both outside readings, since it runs as root at start-up and holds the machine's secret

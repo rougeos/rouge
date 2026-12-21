@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:30Z
+updated: 2026-12-21T06:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -94,3 +94,17 @@ Lean: 1
   - The motion check's replay of a jumped motion is removed.
   - Running them on the build machine before the fix.
 - 2026-12-21T05:30Z asked: Standard motion: which set do we adopt? To feel them: in the canvas, Foundations / Motion, the entry 'Motion: the standard set (compare)' plays an appearing panel, a moving row, a resize, a toggle, a release and a dismiss with each set, with a tempo switch (quicker, as proposed, calmer). 'Motion: the curves, plotted (compare)' draws them. The research behind them (what Apple, Material, Fluent and Carbon publish, and the 26 values we use today, 15 of them one-offs) is in kit/design/motion.md. Two more things you can say in the same answer: (a) the tempo: quicker (x0.8), as proposed, or calmer (x1.25); (b) bounce: nothing bounces except the switch's thumb (the agent's lean), nothing at all, or a small bounce on what follows a gesture. The strength of the blur fade is asked separately, once the canvas can show it (it is being built now, T283). Nothing changes in any component until you choose. (1: A: springs for everything, no bounce. Apple's model. One model, never jumps when interrupted, the soft end you asked for; an exit cannot speed away, it is short and fades. Least to build.; 2: B: curves on a duration scale. Material's model. Exits really accelerate away and durations are exact; an interrupted motion turns back with a jump, and gestures still need springs, so two models.; 3: C: springs to move, curves to fade. Material's newer split. Fades end cleanly at a known time while movement keeps its soft end; two curves on one element, the most to build.)
+- 2026-12-21T05:35Z Before the fix, on the build machine (68db71fc):
+  - The unit test fails at its last assertion: the move after an empty instantly() commit is sent with animate false.
+  - The behaviour check fails: the panel's first motion after the control API set the stage to what it was had 0 of 437 samples between its ends.
+  - Hot reload, probed: after another entry file was saved, the open entry's first motion jumped (0 samples between; 125 with no reload).
+  - The fix is pushed as 6ab977a2: flush clears pendingAnimate when it has nothing to send.
+- 2026-12-21T05:39Z After the fix (6ab977a2), on the build machine:
+  - react unit tests 8 of 8 pass, the new one included.
+  - Behaviour part motion-set passes, with no replay: the first motion after the empty instant commit had 120 of 535 samples between its ends.
+  - Hot reload probe: the first motion after another entry file was saved now travels (124 samples between).
+  - Workflow run 50736213974 in progress.
+  - T283's names for blur fade agreed (blur-fade, blur-fade-<n>, blur-fade-none).
+- 2026-12-21T06:01Z Stage 2 ready to land: kit/t291-instantly at 6ab977a2, workflow run 50736213974 passed (arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2).
+- 2026-12-21T06:03Z Stage 2 landed on main (signed, d40af1bc) from 6ab977a2; run 50736213974 read through the agent's report and its head checked. An instantly() commit that changes nothing no longer makes the next commit instant.
+  - It had been hitting the owner's canvas: after a hot reload that did not change the open entry, that entry's next motion jumped (0 samples between its ends before the fix, 124 after).

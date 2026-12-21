@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T05:37Z
+updated: 2026-12-21T06:14Z
 ---
 
 ## Goal
@@ -266,3 +266,4 @@ With a skeleton service that builds and passes.
   - SV10 quick-stops on x86_64: 30 pairs in 24 s, 1 took over 2 s (3.6 s, the bound holding), longest 3.6 s;
   - SV11 stops: 1, 0.5 s;
   - PE passed, with the four by-hand controls true.
+- 2026-12-21T06:14Z Coordinator: pushed to main with the desktop's build tools and the package-source fix, after main's run 50736099305 ended green (40.3 min; the lab tag moved to c6c498aa, the image with the install command)

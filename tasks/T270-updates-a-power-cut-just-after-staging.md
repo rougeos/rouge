@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:35Z
+updated: 2026-12-21T06:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -182,3 +182,30 @@ Lean: 1
   - not done: a retry timer, a fallback UKI, cuts inside the sync calls, centralised removal in bootc
   - the first reader declined to look for link or mount redirections in the cleaner; the second did that reading. Not worked around
   - if the cleaner is not solid after this round, the patch merges without it
+- 2026-12-21T05:38Z Round two, patch part:
+  - A1 confirmed by reading Linux v7.3.8 (our pin): syncfs ends in sync_blockdev with no cache flush (fs/sync.c:30-71, block/bdev.c:271-276; vfat has no sync_fs, fs/fat/inode.c:971-980), while fsync of a FAT file or folder ends in blkdev_issue_flush (fs/fat/file.c:187-202, dir.c:905).
+  - Patch v3: one helper sync_esp (syncfs then fsync on one descriptor) at the four earlier places, the removal (replacing a bare fsync), the add-ons removal, after the garbage collection and after delete; header gives the kernel lines, A4's accepted points and A5's measured/not measured. 42 insertions, 8 deletions in four files.
+  - A2: the UKI is written to a temporary name, fsynced, renamed, folder fsynced (cap-std-ext 5.1.2 dirext.rs:783-818) and always replaced, never skipped by name (boot.rs:2156-2158, write_pe_to_esp 1456-1510); on FAT the rename leaves it 0 bytes until writeback (measured earlier), and the next switch rewrites it.
+  - Building bootc v3 for aarch64 locally (through the heavy lock) for the compile and a block-trace trial.
+- 2026-12-21T05:45Z Round two, cleaner part (local, not pushed):
+  - B1 seen failing: on a real FAT image with loader/entries and loader/entries.staged edited to one cluster, today's cleaner removed the live set (both orders of the two names, no fsck: entries empty afterwards). With fsck.fat -a first, one name is truncated and opening it gives EIO.
+  - New cleaner: decides everything before removing; removes nothing unless the live entries each name an existing non-empty UKI and entries.staged is shown not to be the same folder (same names and bytes, or a file starting on the same block by FIBMAP: proven on the image, 2838 = 2838); any read error leaves. On the four shared-folder images it left everything; on a normal leftover it removed it.
+  - B2/B3: uses /boot as systemd mounted it (Requires and After boot.mount, so not after a failed check), no own mount, no EFI variable, no namespace; off the way to the login (DefaultDependencies=no, wanted by multi-user.target), before bootc-fetch-apply-updates only, JobTimeoutSec, TimeoutStopSec, RefuseManualStart.
+  - Lock: bootc takes no lock around its partition writes; every bootc command holds the composefs repository's flock shared (composefs 0.10.0 repository.rs:1598), so the cleaner takes it exclusive without waiting and keeps it to the end.
+  - B4/B5: syncfs then fsync, no machine-wide sync, no tool called; 23 unit tests pass on macOS and Linux (user and root).
+  - Trace trial, bootc as built: after renameat2 and the removal, bootc's fsync wrote the FAT and was flushed, while the exchange's folder writes came later by writeback.
+  - bootc v3 still compiling for aarch64.
+- 2026-12-21T05:56Z Waiting: run 50734787378 (the branch's first run) still in progress at 05:59Z, my wait ends 07:12Z; bootc v3 compiling locally for aarch64 since 05:39Z (the last build took 22 min). Round-two commits are local (5b466c2b patch v3, 75306b4d cleaner, ddb8d2a2 docs); I push only after the run ends, so as not to cancel it. Cleaner trial in the VM (as-built image, the new program and unit from /run): a planted torn folder removed and bootc works; a copy of the live set left (priority 3, 'same files'); with an update staged, nothing done; with the repository lock held by another process, nothing done; multi-user.target does not wait for the unit; no ordering cycle.
+- 2026-12-21T06:03Z A1 observed in the block layer (aarch64 VM, block_rq_issue and bootc's syscalls in one trace around bootc rollback; W-esp a write to the partition, W-fat a write to its FAT, FLUSH a cache flush):
+  - as built: renameat2, unlinkat x3, fsync -> W-esp x3, W-fat x2, FLUSH; the exchange's folder writes come later by writeback, after that flush;
+  - syncfs alone (v1): renameat2, syncfs -> W-esp x2, unlinkat x3, fsync -> W-esp x2, W-fat x2, FLUSH: no flush between the exchange's writes and the frees, as the kernel source says;
+  - v3: renameat2, syncfs -> W-esp x2, fsync -> FLUSH, unlinkat x3, syncfs -> W-fat x3, W-esp x3, fsync -> FLUSH.
+  - bootc v3 compiled for aarch64 (all hunks, add-ons included; the error contexts of all seven sync calls found in the binary).
+- 2026-12-21T06:03Z Waiting: run 50734787378 at 06:20Z is still building the two images (bootc changed, so everything above it rebuilds); integrity and updates follow. Wait ends 07:12Z. Nothing else of mine is running.
+- 2026-12-21T06:06Z Round two pushed to base/bootc-sync at 06:04Z, head ddb8d2a2 (5b466c2b patch v3, 75306b4d cleaner reworked, ddb8d2a2 docs); this cancelled run 50734787378 as asked. New run 50740025544; waiting until 08:20Z at the latest (the image rebuilds above bootc, then integrity and updates).
+- 2026-12-21T06:07Z Coordinator: round two read (the agent's report, the cleaner's code and its unit line by line). The reviewer's point on the patch is confirmed by measurement, and it mattered
+  - in the kernel at our pin, syncfs on this filesystem ends in a write of the buffers with no cache flush; fsync on a FAT file or folder does send one. The block trace shows it: with the first patch (syncfs alone) no flush went out between the exchange's writes and the frees, so a real drive could still have written them in the wrong order. With the new patch a flush follows each
+  - no power cut in a VM could have shown this: a killed VM keeps the guest's writes in the host's cache. The 60 clean cuts proved the order of writes, not their arrival on a drive
+  - the cleaner now decides everything before its first removal, on a real image with both names on one folder it leaves everything, and it uses the system's checked mount and bootc's own repository lock
+  - the UKI question is answered by reading: always written under a temporary name and renamed, never skipped
+  - both outside readers are doing a second pass on the new patch, cleaner and unit while run 50740025544 runs; only a finding that breaks a start or loses data reopens the round
