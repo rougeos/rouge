@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T15:31Z
+updated: 2026-12-21T16:42Z
 ---
 
 ## Goal
@@ -75,3 +75,9 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - Local bst2 build provenance: compiled from 900f007a9e1b's exact git tree exported on case-sensitive Linux inside rouge-base (not from the APFS working directory of build/linux-apple).
   - Mechanical v7.3.9 merge audit (git ls-tree -r across all 99,696 kernel paths): 94,851 paths untouched by aurora-silicon/linux (647e0475e2eb == v7.3 c03c1a14507d); 0 of 94,851 mismatch upstream v7.3.9 (d88db0afbbce) at merge commit a1e89e95e241, and 0 of 94,851 (excluding our 40 Rouge commits) mismatch upstream v7.3.9 at HEAD 900f007a9e1b.
   - Pushed base/variant-apple e05dc53442f1f1c36a36447e19e3d8819853ea32 (2 files, +13/-3 over 317ab0cd) and triggered manual variant=apple run 50834666387.
+- 2026-12-21T16:41Z Re-measured BuildStream generic cache-key drift after adding variant == apple conditional build-depend on variants/apple/config.bst in os/elements/rouge/initramfs.bst (vs branch base c8c89a75, kernel=rouge):
+  - aarch64: 0 of 802 generic elements moved
+  - x86_64: 0 of 808 generic elements moved
+  - Also recorded own-aarch64-vkernel-apple-f78c21f756063298ff69 Actions cache size from run 50834666387: 135.31 MiB.
+- 2026-12-21T16:42Z OS coordinator: base/variant-apple at 38fc49c6 read against e05dc534 (6 files, +22/-10): the initramfs element's conditional on the variant's config element, the guide's rows, the built-in nvme_core out of the required list. Accepted.
+  - Asked before the merge run: origin/main merged into the branch (43 commits behind, 6 files under os/; no conflict in a trial merge), then variant=apple with every other input at its default
