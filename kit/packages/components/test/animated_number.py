@@ -302,9 +302,7 @@ def main():
         pace = {}
         for gap in (0.2, 0.3, 0.45, 0.7):
             set_to(a, "b-thousand")
-            labels = [label_of(a, "an")]
-            frames = record(a, lambda: (press(a, "b-inc"), labels.append(label_of(a, "an")), time.sleep(gap), press(a, "b-inc"), labels.append(label_of(a, "an"))), 1.0)
-            print("DEBUG pace", gap, labels, flush=True)
+            frames = record(a, lambda: (press(a, "b-inc"), time.sleep(gap), press(a, "b-inc")), 1.0)
             # Each leaving digit: the most it travelled (share of the line) and its opacity then.
             rolled = {}
             for f in frames:
@@ -314,8 +312,8 @@ def main():
                         share = round(abs(v["rect"][1] - r[1]) / r[3], 2)
                         if share >= rolled.get(k, [0])[0]:
                             rolled[k] = [share, round(v["opacity"], 2)]
-            pace[f"{int(gap * 1000)} ms"] = {"frames": len(frames), "leaving": rolled, "label": label_of(a, "an")}
-        print("MEASURE animated-number.pace: leaving digits that travelled, two presses apart by " + json.dumps(pace), flush=True)
+            pace[f"{int(gap * 1000)} ms"] = rolled
+        print("MEASURE animated-number.pace: two presses apart by each gap, each leaving digit's most travel (share of the line) and its opacity then: " + json.dumps(pace), flush=True)
 
         # Bursts: the latest value wins, nothing is left behind.
         for name, button in (("burst", "b-burst"), ("every-frame", "b-frames")):

@@ -148,11 +148,12 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   }));
 
   useLayoutEffect(() => {
-    drawn.current = { value, text, roll, changedAt: isChange || !last ? performance.now() : last.changedAt, swaps, enters };
+    // The first render is no change: a change right after it rolls, as nothing is rolling then.
+    drawn.current = { value, text, roll, changedAt: isChange ? performance.now() : (last?.changedAt ?? -Infinity), swaps, enters };
   });
 
   return (
-    <Layout $roll={isQuick ? undefined : roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={`${text}|q${isQuick}|s${swaps}|r${isQuick ? "-" : roll}|dt${last ? Math.round(performance.now() - last.changedAt) : -1}`} testID={testID}>
+    <Layout $roll={isQuick ? undefined : roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => (c.isDigit
         ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
         : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
