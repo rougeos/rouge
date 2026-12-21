@@ -49,8 +49,10 @@ pub enum TitleBar {
     /// No title bar: the app's content fills the window and the app draws its own bar at the
     /// top, which it marks as moving the window (`moves_window`). The window's own controls stay
     /// where the platform keeps them over the content (macOS's three buttons), placed where the
-    /// app asks (`window_controls`). On a platform that has no such window yet (Linux, until our
-    /// compositor draws the frame of a window that asks for this, D93), nothing changes.
+    /// app asks (`window_controls`), and the window's corners are as round as it says
+    /// (`window_radius`) where the platform rounds them. On Linux, only our compositor has such
+    /// a window (it draws the controls and moves the window itself); elsewhere on Linux nothing
+    /// changes.
     Hidden,
 }
 

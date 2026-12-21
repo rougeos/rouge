@@ -1,0 +1,534 @@
+//! A window opened without its title bar, on our compositor (Linux): the window's shape, told to
+//! the compositor through its `rouge_window_shape_v1` (desktop/compositor/protocols/
+//! rouge-window-shape-v1.xml; the compositor's side is desktop/compositor/src/shape.rs). The only
+//! file that names the protocol. docs/protocol.md, "The window's title bar".
+//!
+//! Before the window opens, [`probe`] asks the compositor, in a connection of its own that it
+//! closes before returning, whether it offers the protocol; it waits at most [`PROBE_BOUND`], and
+//! a compositor that has not answered by then is taken as one without it (one line on stderr).
+//! With it, the window opens with no frame (window.rs), and after each drawn frame [`frame_drawn`]
+//! works out the shape from the tree as drawn and tells the compositor what changed:
+//!
+//! - the radius: the `window_radius` of the tree (the components' frame gives the
+//!   `rounded-window` token);
+//! - the controls: the `window_controls` node's start edge, as drawn, and its center line;
+//! - the drag region: the `moves_window` nodes as drawn, less the nodes inside them that take
+//!   presses, the `window_controls` node and the overlays (a menu drawn over the bar). A press
+//!   there is the compositor's: it moves the window with no round trip, also when we do not answer.
+//!
+//! The requests take effect with the window's next commit, so after sending them we ask the
+//! renderer for one more frame. A maximized or fullscreen window keeps its declaration: the
+//! compositor decides what applies in each state (its README, "A window's shape"). The objects are
+//! made on the window's own Wayland connection (`rune::wayland_toplevel`), as the renderer does
+//! for its own extensions.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use kit_core::NodeId;
+use kit_core::protocol::listen;
+use kit_core::protocol::Kind;
+use kit_core::tree::Node;
+use rune::{El, Live};
+
+use crate::view::Host;
+
+/// How long the probe waits for the compositor's answer.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const PROBE_BOUND: Duration = Duration::from_millis(300);
+/// The protocol's bounds: a radius up to 32 points, a region of up to 64 rectangles.
+const RADIUS_MAX: f32 = 32.0;
+const RECTS_MAX: usize = 64;
+
+/// The window was opened for our compositor's shape (the probe found the protocol).
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// What a drawn node is to the shape.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Part {
+    /// It moves the window (`moves_window`).
+    Mover,
+    /// It keeps its presses: a node inside a mover that takes them, an overlay.
+    Hole,
+    /// It holds the window's controls, their center line this far from the window's top.
+    Controls(f32),
+}
+
+thread_local! {
+    /// The window's view runs on this thread (window.rs, before each build): the nodes built here
+    /// are the window's, not an off-screen picture's.
+    static WINDOW_THREAD: Cell<bool> = const { Cell::new(false) };
+    /// The nodes that make the shape, with their rectangles as drawn (window points).
+    static PARTS: RefCell<HashMap<NodeId, (Part, Live<[f32; 4]>)>> = RefCell::new(HashMap::new());
+    /// The tree's `window_radius` and the node that gives it, as last built.
+    static RADIUS: Cell<Option<(NodeId, f32)>> = const { Cell::new(None) };
+}
+
+/// Whether the window was opened for our compositor's shape.
+pub(crate) fn active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
+
+/// Before the window opens: whether the compositor offers the shape protocol, for a window opened
+/// without its title bar. Never for a shell app (it opens no window) or a process the shell
+/// started with its end of a socket (`WAYLAND_SOCKET`: the painter), and not off Wayland.
+pub(crate) fn probe(shell: bool) -> bool {
+    if shell || std::env::var_os("WAYLAND_SOCKET").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let t0 = std::time::Instant::now();
+        let found = match wl::probe(PROBE_BOUND) {
+            Ok(found) => found,
+            Err(wl::ProbeError::TimedOut) => {
+                eprintln!(
+                    "kit: the compositor did not answer the window shape probe within {} ms (waited {} ms); the window keeps its frame",
+                    PROBE_BOUND.as_millis(),
+                    t0.elapsed().as_millis()
+                );
+                false
+            }
+            Err(wl::ProbeError::Failed) => false,
+        };
+        ACTIVE.store(found, Ordering::Relaxed);
+        found
+    }
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// The window's view is being built on this thread (window.rs).
+pub(crate) fn window_view() {
+    WINDOW_THREAD.with(|w| w.set(true));
+}
+
+/// A node as it is built: what it is to the shape, with its drawn rectangle published.
+pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
+    if !active() || !WINDOW_THREAD.with(Cell::get) {
+        return e;
+    }
+    let p = &n.props;
+    if let Some(r) = p.window_radius {
+        RADIUS.with(|c| c.set(Some((id, r))));
+    }
+    let part = if p.moves_window {
+        Some(Part::Mover)
+    } else if let Some(c) = p.window_controls {
+        Some(Part::Controls(c.center))
+    } else if p.overlay.is_some() || (takes_presses(n) && inside_mover(h, n)) {
+        Some(Part::Hole)
+    } else {
+        None
+    };
+    let Some(part) = part else {
+        PARTS.with(|m| m.borrow_mut().remove(&id));
+        return e;
+    };
+    let live = PARTS.with(|m| {
+        let mut m = m.borrow_mut();
+        let entry = m.entry(id).or_insert_with(|| (part, Live::new([0.0; 4])));
+        entry.0 = part;
+        entry.1.clone()
+    });
+    e.drawn_rect_into(&live)
+}
+
+/// Whether a press on the node is its own: it listens for one (a press, a double press, a
+/// track, an adjustment, typing), is a field, follows a drag, or takes the focus.
+fn takes_presses(n: &Node) -> bool {
+    let p = &n.props;
+    let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
+    p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.follow.is_some() || p.focusable == Some(true)
+}
+
+/// Whether a node is inside a `moves_window` node.
+fn inside_mover(h: &Host, n: &Node) -> bool {
+    let mut at = n.parent;
+    for _ in 0..256 {
+        let Some(up) = h.tree.nodes.get(&at) else { return false };
+        if up.props.moves_window {
+            return true;
+        }
+        if up.parent == at {
+            return false;
+        }
+        at = up.parent;
+    }
+    false
+}
+
+/// After the window's tree is built: forget the nodes that left it.
+pub(crate) fn after_build(h: &Host) {
+    if !active() {
+        return;
+    }
+    PARTS.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.contains_key(id)));
+    RADIUS.with(|c| {
+        if c.get().is_some_and(|(id, _)| h.tree.nodes.get(&id).is_none_or(|n| n.props.window_radius.is_none())) {
+            c.set(None)
+        }
+    });
+}
+
+/// The shape as the compositor is told it, in whole points from the window's top-left.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(crate) struct Declared {
+    pub radius: u32,
+    /// The controls' start edge and center line; none when the tree has no node for them.
+    pub controls: Option<(i32, i32)>,
+    /// The drag region, rectangles added then subtracted; none when nothing moves the window.
+    pub region: Option<Vec<(bool, i32, i32, i32, i32)>>,
+}
+
+/// The shape of the tree as last drawn. `last` is what was told before: a controls node hidden
+/// (full screen) keeps the controls told.
+fn current(last: Option<&Declared>) -> Declared {
+    let radius = RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32);
+    let parts: Vec<(Part, [f32; 4])> = PARTS.with(|m| m.borrow().values().map(|(p, l)| (*p, l.get())).collect());
+    let shown = |r: &[f32; 4]| r[2] > 0.0 && r[3] > 0.0;
+    let mut controls = None;
+    let mut has_controls_node = false;
+    let mut movers = Vec::new();
+    let mut holes = Vec::new();
+    for (part, r) in &parts {
+        match part {
+            Part::Controls(center) => {
+                has_controls_node = true;
+                if shown(r) {
+                    controls = Some((r[0].round() as i32, center.round() as i32));
+                }
+                holes.push(*r);
+            }
+            Part::Mover if shown(r) => movers.push(*r),
+            Part::Hole => holes.push(*r),
+            _ => {}
+        }
+    }
+    if controls.is_none() && has_controls_node {
+        controls = last.and_then(|l| l.controls);
+    }
+    let region = if movers.is_empty() {
+        None
+    } else {
+        let meets = |h: &[f32; 4]| movers.iter().any(|m| h[0] < m[0] + m[2] && m[0] < h[0] + h[2] && h[1] < m[1] + m[3] && m[1] < h[1] + h[3]);
+        let mut rects: Vec<(bool, i32, i32, i32, i32)> = movers
+            .iter()
+            .map(|m| {
+                let (x0, y0, x1, y1) = (m[0].round(), m[1].round(), (m[0] + m[2]).round(), (m[1] + m[3]).round());
+                (true, x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32)
+            })
+            .collect();
+        // A hole is taken out whole: its edges outward, so that a press on it is always its own.
+        rects.extend(holes.iter().filter(|h| shown(h) && meets(h)).map(|h| {
+            let (x0, y0, x1, y1) = (h[0].floor(), h[1].floor(), (h[0] + h[2]).ceil(), (h[1] + h[3]).ceil());
+            (false, x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32)
+        }));
+        rects.sort();
+        rects.sort_by_key(|r| !r.0);
+        if rects.len() > RECTS_MAX {
+            TOO_COMPLEX.with(|said| {
+                if !said.replace(true) {
+                    eprintln!("kit: the window's drag region has {} rectangles, over the {RECTS_MAX} the compositor takes; the compositor does not move the window from it", rects.len());
+                }
+            });
+            None
+        } else {
+            Some(rects)
+        }
+    };
+    Declared { radius, controls, region }
+}
+
+thread_local! {
+    static TOO_COMPLEX: Cell<bool> = const { Cell::new(false) };
+}
+
+/// After each drawn frame of the window: what changed in the shape, told to the compositor, and
+/// one more frame asked for, whose commit carries it.
+pub(crate) fn frame_drawn() {
+    if !active() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if wl::declare(current) {
+        if let Some(h) = crate::HANDLE.get() {
+            h.update_if(|_h: &mut Host, tx: &mut rune::Tx| {
+                // Drawn even with nothing changed (present.rs).
+                tx.after_presented(|_h: &mut Host, _o, _tx: &mut rune::Tx| {});
+                true
+            });
+        }
+    }
+}
+
+/// The inspect interface's `window` request: what was last told.
+pub(crate) fn report() -> serde_json::Value {
+    #[cfg(target_os = "linux")]
+    if let Some(d) = wl::told() {
+        return serde_json::json!({
+            "radius": d.radius,
+            "controls": d.controls.map(|(x, y)| [x, y]),
+            "region": d.region.map(|r| r.iter().map(|(add, x, y, w, h)| serde_json::json!([if *add { "add" } else { "sub" }, x, y, w, h])).collect::<Vec<_>>()),
+        });
+    }
+    serde_json::Value::Null
+}
+
+#[cfg(target_os = "linux")]
+mod wl {
+    use std::cell::RefCell;
+    use std::io::ErrorKind;
+    use std::os::fd::AsRawFd;
+    use std::ptr::NonNull;
+    use std::time::{Duration, Instant};
+
+    use wayland_client::backend::{Backend, ObjectId, WaylandError};
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::{wl_callback, wl_compositor::WlCompositor, wl_region::WlRegion, wl_registry};
+    use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
+    use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
+
+    use super::Declared;
+
+    #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+    mod proto {
+        use wayland_client;
+        use wayland_client::protocol::*;
+        use wayland_protocols::xdg::shell::client::*;
+        pub mod __interfaces {
+            use wayland_client::backend as wayland_backend;
+            use wayland_client::protocol::__interfaces::*;
+            use wayland_protocols::xdg::shell::client::__interfaces::*;
+            wayland_scanner::generate_interfaces!("../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
+        }
+        use self::__interfaces::*;
+        wayland_scanner::generate_client_code!("../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
+    }
+    use proto::rouge_window_shape_manager_v1::RougeWindowShapeManagerV1;
+    use proto::rouge_window_shape_v1::RougeWindowShapeV1;
+
+    /// The XML as an input of this file, so a change to it rebuilds the crate.
+    const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
+    const MANAGER: &str = "rouge_window_shape_manager_v1";
+
+    pub(super) enum ProbeError {
+        TimedOut,
+        Failed,
+    }
+
+    #[derive(Default)]
+    struct Probe {
+        found: bool,
+        done: bool,
+    }
+
+    impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
+        fn event(s: &mut Self, _: &wl_registry::WlRegistry, e: wl_registry::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            if let wl_registry::Event::Global { interface, .. } = e
+                && interface == MANAGER
+            {
+                s.found = true;
+            }
+        }
+    }
+
+    impl Dispatch<wl_callback::WlCallback, ()> for Probe {
+        fn event(s: &mut Self, _: &wl_callback::WlCallback, e: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            if let wl_callback::Event::Done { .. } = e {
+                s.done = true;
+            }
+        }
+    }
+
+    /// The globals, then a sync: whether the manager is among them, within `bound`. The
+    /// connection is ours and is closed when this returns.
+    pub(super) fn probe(bound: Duration) -> Result<bool, ProbeError> {
+        let conn = Connection::connect_to_env().map_err(|_| ProbeError::Failed)?;
+        let mut queue: EventQueue<Probe> = conn.new_event_queue();
+        let qh = queue.handle();
+        let display = conn.display();
+        let _registry = display.get_registry(&qh, ());
+        let _sync = display.sync(&qh, ());
+        let deadline = Instant::now() + bound;
+        let mut state = Probe::default();
+        loop {
+            queue.dispatch_pending(&mut state).map_err(|_| ProbeError::Failed)?;
+            if state.done {
+                return Ok(state.found);
+            }
+            let want_write = match conn.flush() {
+                Ok(()) => false,
+                Err(WaylandError::Io(e)) if e.kind() == ErrorKind::WouldBlock => true,
+                Err(_) => return Err(ProbeError::Failed),
+            };
+            let Some(guard) = queue.prepare_read() else { continue };
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else { return Err(ProbeError::TimedOut) };
+            let events = libc::POLLIN | if want_write { libc::POLLOUT } else { 0 };
+            let mut pfd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events, revents: 0 };
+            // SAFETY: one pollfd, for the connection's socket, which `guard` borrows.
+            let n = unsafe { libc::poll(&mut pfd, 1, left.as_millis().clamp(1, i32::MAX as u128) as i32) };
+            if n < 0 {
+                if std::io::Error::last_os_error().kind() == ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(ProbeError::Failed);
+            }
+            if n == 0 {
+                return Err(ProbeError::TimedOut);
+            }
+            if pfd.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+                match guard.read() {
+                    Ok(_) => {}
+                    Err(WaylandError::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+                    Err(_) => return Err(ProbeError::Failed),
+                }
+            }
+        }
+    }
+
+    /// Our objects on the window's own connection.
+    struct Shaped {
+        conn: Connection,
+        _queue: EventQueue<Objects>,
+        qh: QueueHandle<Objects>,
+        compositor: WlCompositor,
+        manager: RougeWindowShapeManagerV1,
+        toplevel_ptr: NonNull<std::ffi::c_void>,
+        toplevel: XdgToplevel,
+        shape: RougeWindowShapeV1,
+        told: Option<Declared>,
+    }
+
+    struct Objects;
+    delegate_noop!(Objects: ignore WlCompositor);
+    delegate_noop!(Objects: ignore WlRegion);
+    delegate_noop!(Objects: ignore RougeWindowShapeManagerV1);
+    delegate_noop!(Objects: ignore RougeWindowShapeV1);
+
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Objects {
+        fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+
+    thread_local! {
+        static SHAPED: RefCell<Option<Shaped>> = const { RefCell::new(None) };
+        /// Made once: none when the window's connection could not give us the objects.
+        static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    impl Shaped {
+        fn open(display: NonNull<std::ffi::c_void>, toplevel_ptr: NonNull<std::ffi::c_void>) -> Option<Shaped> {
+            // SAFETY: the renderer's `wl_display` for its event loop, which outlives the window;
+            // we never close it (a connection made from a foreign display does not).
+            let backend = unsafe { Backend::from_foreign_display(display.as_ptr().cast()) };
+            let conn = Connection::from_backend(backend);
+            let (globals, queue) = registry_queue_init::<Objects>(&conn).ok()?;
+            let qh = queue.handle();
+            let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
+            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=1, ()).ok()?;
+            // SAFETY: the window's live `xdg_toplevel` (rune::wayland_toplevel), used on the
+            // thread that draws the window, while it is open.
+            let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), toplevel_ptr.as_ptr().cast()) }.ok()?;
+            let toplevel = XdgToplevel::from_id(&conn, id).ok()?;
+            let shape = manager.get_window_shape(&toplevel, &qh, ());
+            Some(Shaped { conn, _queue: queue, qh, compositor, manager, toplevel_ptr, toplevel, shape, told: None })
+        }
+
+        /// Tells what differs from what was told; whether anything was.
+        fn tell(&mut self, d: Declared) -> bool {
+            let last = self.told.as_ref();
+            if last == Some(&d) {
+                return false;
+            }
+            if last.map(|l| l.radius) != Some(d.radius) {
+                self.shape.set_corner_radius(d.radius);
+            }
+            if last.map(|l| l.controls) != Some(d.controls) {
+                match d.controls {
+                    Some((x, y)) => self.shape.set_controls(x, y),
+                    // The controls' node left the tree: a new shape object, with no controls.
+                    None if last.is_some_and(|l| l.controls.is_some()) => {
+                        self.shape.destroy();
+                        self.shape = self.manager.get_window_shape(&self.toplevel, &self.qh, ());
+                        self.shape.set_corner_radius(d.radius);
+                        self.set_region(&d.region);
+                        self.told = Some(d);
+                        let _ = self.conn.flush();
+                        return true;
+                    }
+                    None => {}
+                }
+            }
+            if last.map(|l| &l.region) != Some(&d.region) {
+                self.set_region(&d.region);
+            }
+            self.told = Some(d);
+            let _ = self.conn.flush();
+            true
+        }
+
+        fn set_region(&self, region: &Option<Vec<(bool, i32, i32, i32, i32)>>) {
+            match region {
+                Some(rects) => {
+                    let r = self.compositor.create_region(&self.qh, ());
+                    for &(add, x, y, w, h) in rects {
+                        if add {
+                            r.add(x, y, w, h)
+                        } else {
+                            r.subtract(x, y, w, h)
+                        }
+                    }
+                    self.shape.set_drag_region(Some(&r));
+                    r.destroy();
+                }
+                None => self.shape.set_drag_region(None),
+            }
+        }
+    }
+
+    impl Drop for Shaped {
+        fn drop(&mut self) {
+            self.shape.destroy();
+            self.manager.destroy();
+            let _ = self.conn.flush();
+        }
+    }
+
+    /// The shape worked out by `current` (given what was told), told if it changed; whether it
+    /// was. The objects are made for the window's toplevel, and made again for a new one.
+    pub(super) fn declare(current: fn(Option<&Declared>) -> Declared) -> bool {
+        if GAVE_UP.with(std::cell::Cell::get) {
+            return false;
+        }
+        let Some((display, toplevel)) = rune::wayland_toplevel() else {
+            // The window is closed: its toplevel, and our shape with it, are gone.
+            SHAPED.with(|s| s.borrow_mut().take());
+            return false;
+        };
+        SHAPED.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
+                // Another toplevel: the old one's shape went with it (only destroy is allowed).
+                *s = None;
+            }
+            if s.is_none() {
+                *s = Shaped::open(display, toplevel);
+                if s.is_none() {
+                    GAVE_UP.with(|g| g.set(true));
+                    eprintln!("kit: the window's shape could not be told to the compositor; it keeps no frame of the compositor's");
+                    return false;
+                }
+            }
+            let shaped = s.as_mut().unwrap();
+            let d = current(shaped.told.as_ref());
+            shaped.tell(d)
+        })
+    }
+
+    /// What was last told.
+    pub(super) fn told() -> Option<Declared> {
+        SHAPED.with(|s| s.borrow().as_ref().and_then(|s| s.told.clone()))
+    }
+}

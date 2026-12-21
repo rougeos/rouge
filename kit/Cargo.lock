@@ -1641,7 +1641,9 @@ dependencies = [
  "rune-render",
  "rune-transfer",
  "serde_json",
+ "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "wayland-scanner",
 ]
 

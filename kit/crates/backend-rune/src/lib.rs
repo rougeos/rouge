@@ -42,6 +42,7 @@ mod scroll_record;
 pub mod surface;
 mod rows;
 mod scene;
+mod shape;
 mod shell;
 mod template;
 mod view;
@@ -258,7 +259,9 @@ fn run_loop(w: WindowSpec) {
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
-    let app = window::apply(platform::apply(app, w.platform), w.title_bar).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+    // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
+    // platform's frame hooks then need to know.
+    let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
