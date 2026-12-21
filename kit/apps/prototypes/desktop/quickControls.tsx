@@ -188,6 +188,12 @@ const SoundRow = tiwi(Row)`
   gap-2
 `;
 
+// The volume's bar, taking what the output button leaves of the row.
+const VolumeBox = tiwi.view`
+  w-0
+  grow
+`;
+
 const OutputButton = tiwi.view`
   flex
   items-center
@@ -527,7 +533,9 @@ export const QuickControls: FC<QuickControlsProps> = props => {
           <Bars role="none">
             <LevelBar label={S.brightness} icon={sunDim} value={brightness} testID={`${testID}-brightness`} onChange={setBrightness} />
             <SoundRow role="none">
-              <LevelBar label={S.volume} icon={volume2} value={volume} testID={`${testID}-volume`} onChange={setVolume} />
+              <VolumeBox role="none">
+                <LevelBar label={S.volume} icon={volume2} value={volume} testID={`${testID}-volume`} onChange={setVolume} />
+              </VolumeBox>
               <OutputButton ref={openers.output} {...pressable({ label: S.outputOf(out.label), popup: "dialog", testID: `${testID}-output`, onPress: () => open("output") }, forced)}>
                 <Icon icon={out.icon} size={16} stroke={1.75} />
               </OutputButton>

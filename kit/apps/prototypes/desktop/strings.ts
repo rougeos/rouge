@@ -142,7 +142,7 @@ export const strings = {
     accessibility: "Accessibility",
     accessibilitySettings: "Accessibility Settings…",
     lowPower: "Low Power",
-    battery: "82%, 4 h 10 min left",
+    battery: "82%, 4:10 left",
     batteryTitle: "Battery",
     batterySettings: "Battery Settings…",
   },

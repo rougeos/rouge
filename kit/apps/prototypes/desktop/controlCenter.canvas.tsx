@@ -202,6 +202,6 @@ const OPTIONS = { group: GROUP, padding: 24, background: "sunken" as const };
 
 export const ControlCenterCompare = entry("Desktop: Control Center (compare)", () => <Layouts />, { ...OPTIONS, size: [1600, 760] });
 
-export const ControlCenterStates = entry("Desktop: Control Center, a tile's states (compare)", () => <States />, { ...OPTIONS, size: [520, 340] });
+export const ControlCenterStates = entry("Desktop: Control Center, a tile's states (compare)", () => <States />, { ...OPTIONS, size: [520, 400] });
 
 export const ControlCenterDetails = entry("Desktop: Control Center, a detail open (compare)", () => <Details />, { ...OPTIONS, size: [1200, 640] });

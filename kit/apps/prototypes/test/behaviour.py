@@ -2349,7 +2349,7 @@ def focus_within_checks(a):
     """The focus entering and leaving a part of a window (the `onFocusWithin` prop, T203): one
     "+" when the keyboard enters the group, nothing while it moves between the group's buttons,
     one "-" when it leaves; nothing when the window loses the keyboard (the focus stays the
-    window's, on the same button); and "-" when the focused button is removed."""
+    window's, on the same button); and "-" to a group whose only focused button is removed."""
     def log():
         return node(a, "fw-log").get("label")
 
@@ -2375,13 +2375,16 @@ def focus_within_checks(a):
         during = log()
     time.sleep(0.6)
     check("focuswithin.window-blur-sends-nothing", during == "+-+" and log() == "+-+" and "fw-one" in focused(a), {"during": during, "after": log(), "focused": focused(a)})
+    # The focused button removed: its group, which no longer holds the focus wherever the window
+    # puts it next, hears that it left.
+    lone = lambda: node(a, "fw-lone-log").get("label")
     a.inspect.act("fw-gone", "focus")
-    time.sleep(0.2)
-    before = log()
+    wait_for(lambda: lone() == "+")
+    before = lone()
     key("space")
     gone = wait_for(lambda: not node(a, "fw-gone"))
     time.sleep(0.4)
-    check("focuswithin.focused-child-removed", bool(gone) and before == "+-+" and log() == "+-+-", {"before": before, "after": log(), "focused": focused(a)})
+    check("focuswithin.focused-child-removed", bool(gone) and before == "+" and lone() == "+-", {"before": before, "after": lone(), "focused": focused(a)})
 
 
 def focus_within():

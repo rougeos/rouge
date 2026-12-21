@@ -97,8 +97,8 @@ const Toggle = tiwi(Row)`
   shrink
   min-w-0
   items-center
-  gap-2.5
-  ps-2.5
+  gap-2
+  ps-2
   pe-1
 
   ${{
@@ -114,7 +114,7 @@ const Disc = tiwi.view`
   items-center
   justify-center
   shrink-0
-  size-9
+  size-8
   rounded-full
 
   ${{
@@ -149,7 +149,7 @@ const Chevron = tiwi.view`
   items-center
   justify-center
   shrink-0
-  w-8
+  w-7
   border-l-hairline
 
   ${{
@@ -291,7 +291,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
     <Wide role="group" aria-label={label} $look={state}>
       <Toggle ref={toggleRef} {...press} $look={isOn ? "on" : "off"}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
-          <Icon icon={icon} size={18} stroke={1.75} />
+          <Icon icon={icon} size={16} stroke={1.75} />
         </Disc>
         <Texts role="none">
           <Name>{label}</Name>
