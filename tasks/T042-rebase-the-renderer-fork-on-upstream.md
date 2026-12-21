@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T12:15Z
+updated: 2026-12-21T12:45Z
 ---
 
 ## Goal
@@ -135,3 +135,25 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T12:15Z port: patched gained fa381538 (blur trail, T283) and b928a1ff (shell appearance, T330): both ported onto patched-2026-12-21, now db06518f (the trail into upstream's finite_or clamps, with the shared transition cache comparing it; the appearance into rune-host). d4eb1a3f and 7a0aeb0b stay unported, as ruled.
   - Features: web-browser, web-video, pdf-preview and jspi off (coordinator's ruling); devtools, terminal-grid and memory-inspect stay on with tooling and desktop-shell, which imply them. The cost is being measured on the remote: run 20261221-121501-f446, two cold builds of the native module (all on, then four off), T042's only remote job.
   - Metal libraries (5c1ddd2d): from the source, a changed shader source never matches a stale library, so macOS compiles it from WGSL at run time (same picture, slower start); the gate does not wait for them (the coordinator's #662).
+- 2026-12-21T12:29Z The port's first full arm64 run (50794459437, kit/t042-rebase 6d618798 on the fork's 7b25bdb0) failed, as a first run of a port may: the builds, the compositor, behaviour-1 and all 714 pictures pass; six groups fail:
+  - (1) the sidebar's rows off their place during a glide (9 checks) and (2) the end fade above an inset after a scroll (2 checks), likely one cause in our ported fade patch;
+  - (3) a window not zoomed by a double press on its bar, (4) a shell overlay not covering its button, (5) capture rectangles empty at scale 1 for some controls: a Wayland group, where upstream now has its own stack;
+  - (6) one canvas entry of 193 changing between its first two frames.
+  - Ruled: sort each into our port's fault, a changed assumption, or upstream's own regression before fixing, in that order; an upstream regression goes into the reading's tripwires as evidence. The pin on main does not move.
+- 2026-12-21T12:35Z Measured on the remote machine (cold release build of the native module, arm64, 6 jobs, no compile cache), the port against today's pin:
+  - build time 1:32 against 1:54 (19% less); peak memory of one compile 3.25 GB against 5.93 GB (45% less: upstream split its main crate); module 37.9 MB against 41.0 MB (7.7% smaller).
+  - The four unused features off save about 6% of build time and nothing in size (the link already drops what kit never calls); they stay off. The three that ride along with features we use cost nothing measurable once linked.
+  - First two failing groups sorted: the fade above an inset (and probably the sidebar's glide) is our port missing upstream's new scroll-only path of 2026-12-20, which recomputes the edge fade without our insets: our port's fault, fix on the port's fork branch, being proven.
+- 2026-12-21T12:37Z Part 1 run 50794172791 (all jobs, on main's pin d4eb1a3f): everything passed but two checks that were new.
+  - a11y.tree-unchanged had no stored tree yet. Its 43 lines were the same on arm64 and x86_64 and are now stored as kit/tests/data/a11y/basics.txt.
+  - patches.layer-only got the right outcome (exit 69, kit's line) but the renderer printed its own reason first; the check now accepts that line.
+  - Pushed ed0e5c41 with x86_64 and painter for the green run.
+- 2026-12-21T12:42Z port handoff (12:45 UTC):
+  - fork clone build/t042/port, branch patched-2026-12-21, clean tree, nothing in progress; tip b95b23e1 pushed. The T330 conflict is resolved and committed (db06518f, overlay appearance); fa381538 (blur trail) is 54ca36df. Not ported, as ruled: d4eb1a3f, 7a0aeb0b.
+  - kit/t042-rebase tip f7d8618b pushed: pin b95b23e1, objc2-metal MTLAllocation (the macOS fix), web-browser, web-video, pdf-preview and jspi off, t042-port/features.sh (remove before landing). Workflow run 50801882037 is in progress on it, with [macos].
+  - previous run 50794459437 (6d618798): Linux built; 714 pictures pass; it failed with lists.side.*, fade.inset.y900 and y1800, shape.scale-*.zoomed, shell.overlay, cap-centring @1 (select, radio, switch, large checkbox) and first-frame.entries (Desktop: menus and a taskbar); x86_64 the same.
+  - sorted: fade.inset (and probably lists.side). Upstream's new pure-scroll path in its spatial tree (382ac6e9, 2026-12-20) recomputes the edge fade without our insets. Fix: fork b95b23e1. NOT yet proven: remote check 20261221-123539 was rerun as a run started by hand (fade and lists parts after npm ci), result pending; run 50801882037 will also tell.
+  - not sorted: shape zoomed (double press does not resize to the output), shell.overlay (the app window sits 20 pt higher under sway), cap-centring @1 (capture rect outside the frame), first-frame. Suspects: upstream replaced winit with its own rune-window since our base (3ed4d2b4 decorations fallback, 5829e585 shared wl_seat).
+  - measured: cold native module build on the remote, port 1:32, 3.25 GB peak, 37,881,080 B; main's pin 1:54, 5.93 GB, 41,031,112 B; the four features off change neither size nor peak, and save about 6% time.
+  - next: read run 50801882037's fade and lists results; then the Wayland group on the remote (window geometry under sway at scale 1, shape part with the compositor); then first-frame.
+- 2026-12-21T12:45Z port: fade.inset proven fixed by fork b95b23e1 (remote 20261221-123854-3f3e: y0, y900, y1800 pass; they failed at 7b25bdb0). Cause, sorted: our port missed upstream's new pure-scroll path (spatial tree, 382ac6e9). lists.side.* still fail there: a separate cause, next.

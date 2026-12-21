@@ -119,6 +119,7 @@ export const AppListLauncher: FC<AppListLauncherProps> = props => {
           label={strings.searchApps}
           placeholder={strings.search}
           value={query}
+          spelling="off"
           leading={search}
           isClearable
           shouldAutoFocus

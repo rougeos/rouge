@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T09:36Z
+updated: 2026-12-21T12:50Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -74,6 +74,12 @@ Lean: 1
   - Still a known limit of the preview: on a banner over the desktop, the fade behind the buttons shows as a darker patch. Notifications from one app with several notices still have a line with the app's name above them; tell me if it should go.
   - The menus alone: "Desktop: Control Center, a menu open (compare)".
   - Your turn: yes, or what to change (including precise notes on the notification layout).
+- 2026-12-21T12:50Z agent, iteration 3: Third iteration: the fade under a notification's controls is now the system's own edge fade.
+  - What changed under the hood: the text itself fades, where before a color ramp was laid over it. The look in the column should be the same as before.
+  - On a banner over the desktop the lighter patch behind the buttons is gone, because nothing is drawn over the see-through material any more.
+  - A body cut at two lines now fades the end of its last line instead of ending with an ellipsis.
+  - To compare, the new Fade switch shows the edge fade (proposed) or the color ramp from before. The switch stays for this iteration only.
+  - Your turn: yes, or what to change (the earlier question on the notification layout still stands).
 
 ## Done when
 
@@ -246,3 +252,8 @@ Lean: 1
   - the overlaid controls 12 pt from the end, centered on the lines they cover;
   - the motion at 0.25 s.
   - Preview entries now: the on-black compare, and "Desktop: Control Center, a menu open (compare)" (renamed from "a detail open").
+- 2026-12-21T12:50Z Round 3, iteration 3 posted (local commit on kit/t203-round3, not pushed).
+  - main merged at 72ac54e4, with main's native module reused, so nothing was built on the Mac.
+  - The controls' ramp is replaced by the edge fade: the header with an inset of 24 pt, the body's last line with a band of 16 pt and the measured width of the actions.
+  - The body has truncate-fade.
+  - The old ramp is kept on a Fade switch for one iteration.

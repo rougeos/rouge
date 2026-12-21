@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T12:22Z
+updated: 2026-12-21T12:30Z
 ---
 
 ## Goal
@@ -107,3 +107,9 @@ D155 already says a system update that needs more than the reserve gets it when 
   - My points for the fix round, with the outside readings': (1) a folder that is busy for a moment counts as giving nothing, and the person is then told to delete files: that must be 'busy, try again', retried by rouge-update; (2) bootc's check is the compressed sum, but a full image change writes about twice that: what a person sees when the partition runs out during the fetch is bootc's raw error, which goes to T265 with the other failures of the updater; (3) --to IMAGE reaches bootc without a '--'.
   - Both outside readings started (the service's diff, space.rs whole, serve_one, rouge-update), from an empty folder outside the repository, the project's name replaced; their first lines read: no instructions file loaded, the scratch folder as working folder.
   - The reserve's floor (item 2): my ruling is no floor. The take-back took 3 s and moved 330 MiB, a floor would cost a file that the update command writes and one more rule in the reserve, and it helps only disks under 24 GiB. Item 2 is closed as not needed in that form; spec 31 says so
+- 2026-12-21T12:30Z Coordinator: both outside readings are in (round 1), and my rulings are written for the agent.
+  - Both confirm that a shrink cannot take a folder below its data, that a killed caller releases its hold at once, that the caller check is right, and that machines that never update see no change.
+  - The faults that matter: rouge-update asks for room before it knows there is an update (on an up-to-date machine every check shrinks and regrows the folder, and a full folder is told 'not enough space for the update' with no update); a full folder is refused sign-in while a hold lasts; the loop restores the held floor as bootc writes and moves a person's data again and again; with two people the take-back equalises and shrinks one far more than needed; busy is reported as 'delete files'.
+  - The design is made smaller to answer several at once: a hold makes the room once and then only stops folders growing; account operations come before an update.
+  - Fifteen fixes, each with its check first; five points left out with the reason. The second reader's harness cut most of rouge-update out of its prompt, so that file was read in full by the first reader and by me only.
+  - One loss, mine to prevent: another agent of mine emptied the session's shared scratch folder at the end of its work, which removed the second reader's output; its findings were already read and are carried in the rulings

@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:21Z
+updated: 2026-12-21T12:29Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -201,6 +202,12 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T12:19Z agent, state: working on it: gold without the bar's move, the corners over the gold, then the wallpaper case (windows zoom like the gold, the bar crops without moving them); checking main for the animated number now
 - 2026-12-21T12:19Z agent: The animated number is not on main yet: its verification found a real fault (a digit blank for a few frames in a fast burst), now fixed, and a third run is going. I'm taking it from its own branch so you can see the time unclipped now; it comes with this round's rebuild, about 10 to 15 minutes, together with the corners drawn by the gold itself.
 - 2026-12-21T12:21Z agent, state: needs a rebuild, about 6 minutes (the gold's rounded corners, and the animated number's branch, which moves the renderer)
+- 2026-12-21T12:29Z agent, iteration 21: Iteration 21: close the preview and open it again (the module was rebuilt).
+  - Over the gold: the bar no longer has a move of its own; the whole desktop, bar included, zooms in with the rest, as before.
+  - The corners over the gold: now the gold rounds itself (a corner radius given to the scene). The black corners drawn over it last time could not cover a scene drawn on the GPU; I checked all four corners on a render this time.
+  - Over a wallpaper: the wallpaper and the bar stay put; the bar comes down as a crop over the wallpaper, which does not move. The windows zoom in as they do over the gold, from where they end up, so they no longer slide down with the bar.
+  - The time: the new animated number is in, taken from its branch (not on main yet). The roll is no longer clipped to the line: digits roll and blur past it. Wait for the next minute to see it.
+  - your turn: the corners, the wallpaper crop, and the time's roll
 
 ## Done when
 
@@ -275,3 +282,4 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T12:21Z Owner, 2026-12-21 12:19Z, in the thread: 'When it's the gold animation, no need for the menu bar to be animated differently. just the zoom with the rest. The rounded corners are not working with teh gold animation, they still show it underneath. When it's a wallpaper, the menu bar animation works, but the windows should have the same zoom animation as in the gold case (and without moving down with the bar appearing. Also, we could maybe not move the wallpaper down, just crop it. Not sure on this one yet, but let's try it. Can we check if the new animated text control is in main?'
   - Commit 80650885: over the gold the whole desktop zooms, bar included; over a wallpaper the windows zoom and stay in place while the bar crops down; the gold rounds its own corners (scene parameter cornerRadius; the black corners drawn over it in iteration 20 did not cover a GPU scene).
   - The animated number (T283) is not on main yet; on the coordinator's word, its branch kit/t283-round3 is merged into this round's branch (renderer pin moved), and the time is unclipped by the component's default. One rebuild for both.
+- 2026-12-21T12:29Z Iteration 21 posted: commit 80650885 plus the merge 8adc30e3 of kit/t283-round3 (the coordinator's word: for the round only). Rebuild 419 s (renderer pin moved). Checked on a render: all four corners black over the gold; the wallpaper entry's desktops have their windows at the same place at the start and the end of the bar's move.
