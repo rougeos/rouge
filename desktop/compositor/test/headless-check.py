@@ -3789,10 +3789,35 @@ def scales(renderer, target, work):
         except Exception as e:
             return {"ok": False, "error": f"({e})"}
 
-    def comp_at(args, painter=True):
+    probe_bin = os.path.join(target, "examples", "probe-client")
+
+    def comp_at(args, painter=True, shell=False):
+        """A compositor; with `shell`, a probe among its shell processes
+        (layer-shell is offered there only), returned as the fifth."""
         seq[0] += 1
         extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled --line") if painter else ()) + tuple(args)
-        return start(renderer, target, rt, f"{renderer}-s{seq[0]}", env, extra)
+        listener = None
+        if shell:
+            sock = os.path.join(rt, f"probe{seq[0]}.sock")
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            extra += ("--shell", f"{probe_bin} --connect {sock}")
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-s{seq[0]}", env, extra)
+        if not shell:
+            return comp, ctl, cenv, log
+        try:
+            sh = ShellProbe(listener)
+        except OSError:
+            sh = lambda line, timeout=10: "(no shell probe)"
+            sh.close = lambda: None
+        finally:
+            listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def corner(ctl, scale):
+        """The pointer out of the way: the output's bottom-right corner."""
+        q(ctl, {"cmd": "test_motion", "x": (SIZE[0] - 20) / scale, "y": (SIZE[1] - 20) / scale})
 
     def out(ctl):
         a = q(ctl, {"cmd": "scale"})
@@ -3854,9 +3879,10 @@ def scales(renderer, target, work):
             stop(comp, log)
 
     # 2. At 2 from the start.
-    comp, ctl, cenv, log = comp_at(("--scale", "2"))
-    probes = []
+    comp, ctl, cenv, log, sh = comp_at(("--scale", "2"), shell=True)
+    probes = [sh]
     try:
+        corner(ctl, 2)
         o = out(ctl)
         check(o.get("scale") == 2 and o.get("logical") == [SIZE[0] // 2, SIZE[1] // 2] and o.get("size") == list(SIZE),
               f"{name}: at 2, the output is {SIZE[0]}x{SIZE[1]} pixels and half that in points: {o} (scale 2, output)")
@@ -3911,17 +3937,13 @@ def scales(renderer, target, work):
         pr.close()
         probes.remove(pr)
         # A layer surface (the shell's background) is laid out in points.
-        pr = Probe(target, cenv)
-        probes.append(pr)
-        got = pr("layer bg background 0 0 202020 anchor=tblr")
+        got = sh("layer bg background 0 0 202020 anchor=tblr")
         check(got == f"configured {SIZE[0] // 2} {SIZE[1] // 2}", f"{name}: at 2, a background layer is configured to the output in points: {got} (scale 2, layer)")
     finally:
         finish(comp, log, probes)
 
     # 3. A change at run time, against fresh starts.
-    def scene(ctl, cenv, probes):
-        bg = Probe(target, cenv)
-        probes.append(bg)
+    def scene(ctl, cenv, probes, bg):
         bg("layer bg background 0 0 202020 anchor=tblr")
         a, wa = open_probe(ctl, cenv, probes, "toplevel 200 120 3355aa whole")
         a("decoration server")
@@ -3952,23 +3974,23 @@ def scales(renderer, target, work):
 
     fresh = {}
     for scale in (1, 2):
-        comp, ctl, cenv, log = comp_at(("--scale", str(scale)))
-        probes = []
+        comp, ctl, cenv, log, sh = comp_at(("--scale", str(scale)), shell=True)
+        probes = [sh]
         try:
-            scene(ctl, cenv, probes)
-            q(ctl, {"cmd": "test_motion", "x": 780 / scale, "y": 580 / scale})
+            scene(ctl, cenv, probes, sh)
+            corner(ctl, scale)
             fresh[scale] = settled(ctl, scale)
             check(fresh[scale] is not None, f"{name}: a fresh start at {scale} shows its scene with the frame's pieces at {scale} (live change, fresh {scale})")
         finally:
             finish(comp, log, probes)
 
-    comp, ctl, cenv, log = comp_at(())
-    probes = []
+    comp, ctl, cenv, log, sh = comp_at((), shell=True)
+    probes = [sh]
     try:
-        bg, a, b = scene(ctl, cenv, probes)
+        bg, a, b = scene(ctl, cenv, probes, sh)
         mx = Probe(target, cenv)
         probes.append(mx)
-        q(ctl, {"cmd": "test_motion", "x": 780, "y": 580})
+        corner(ctl, 1)
         settled(ctl, 1)
         before = frames(ctl) if q(ctl, {"cmd": "frames"}).get("ok") else 0
         for scale, back in ((2, False), (1, True)):
