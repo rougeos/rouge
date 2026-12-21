@@ -86,5 +86,37 @@ class KeeperRule(unittest.TestCase):
         self.assertTrue(any("second" in x for x in b), b)
 
 
+class KeeperName(unittest.TestCase):
+    def bad(self, name, generic=GENERIC):
+        exe = f"usr/libexec/rouge/variants/{name}/machine-secret"
+        conf = f"usr/lib/rouge/variants/{name}/machine-secret.conf"
+        v = dict(generic)
+        v.update({exe: (f"rouge:variants/{name}/keeper.bst", f("#!/bin/sh")),
+                  conf: (f"rouge:variants/{name}/keeper.bst", f(f"/{exe}\n"))})
+        own = [f"usr/libexec/rouge/variants/{name}/**", f"usr/lib/rouge/variants/{name}/**"]
+        return [x for x in vc.check(name, generic, v, own)[0] if x.startswith("keeper")]
+
+    def test_a_good_name_passes(self):
+        self.assertEqual(self.bad("apple-m1"), [])
+
+    def test_a_name_longer_than_32_refused(self):
+        self.assertTrue(any("at most 32" in x for x in self.bad("a" * 33)))
+
+    def test_none_refused(self):
+        self.assertTrue(any("image's own keepers" in x for x in self.bad("none")))
+
+    def test_tpm2_refused(self):
+        self.assertTrue(any("image's own keepers" in x for x in self.bad("tpm2")))
+
+    def test_a_name_in_machine_secret_d_refused(self):
+        g = dict(GENERIC)
+        g["usr/libexec/rouge/machine-secret.d/apple-m1"] = ("rouge:rouge/machine-area.bst", f("x"))
+        self.assertTrue(any("image's own keepers" in x for x in self.bad("apple-m1", g)))
+
+    def test_a_conf_with_a_comment_refused(self):
+        b = vc.check(NAME, GENERIC, variant({EXE: f("#!/bin/sh"), CONF: f(f"# keeper\n/{EXE}\n")}), OWN)[0]
+        self.assertTrue(any("exactly one line" in x for x in b), b)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

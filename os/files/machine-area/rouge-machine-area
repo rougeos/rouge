@@ -82,6 +82,13 @@ exec 3>&2
 # whatever cryptsetup would make of a short or empty key. Sets kfd to the
 # pipe's read end, given to cryptsetup as /dev/fd/N; key_out closes it.
 # The key is in no file, argument or environment variable.
+#
+# No key is not a key that does not fit. The keeper answered its probe at
+# this start; if it then gives no key, it is broken, and the start stops
+# here with that reason, before anything else is tried or changed: only a
+# key that cryptsetup was given and refused leads on to the old key and to
+# migrate, which may replace slot 1 (a slot that was never tried must not
+# be replaced).
 key_in() {
     local verb=(key machine-area)
     [ "$1" = old ] && verb=(legacy-key machine-area-v1)
@@ -90,8 +97,8 @@ key_in() {
         return 0
     fi
     exec {kfd}<&-
-    log "machine-secret gave no ${1} key (${keeper})"
-    return 1
+    log "machine-secret gave no ${1} key (keeper ${keeper}, which answered its probe at this start): the keeper is broken; the start stops and the area is left as it is"
+    exit 1
 }
 key_out() { exec {kfd}<&-; }
 
@@ -185,10 +192,23 @@ migrate() {
     fi
 }
 
-# Write the maker's name, whole (a new file, then renamed).
+# Write the maker's name, whole: a new file made here (any name left at
+# .new is removed first, and the new one is made exclusively, so a link
+# planted there by someone with the disk is never written through), synced,
+# then renamed over the name. A folder or a link at the name: said, and
+# nothing written.
 record_maker() {
-    (umask 077; printf '%s\n' "${keeper}" > "${maker}.new") && mv -f "${maker}.new" "${maker}" ||
+    if [ -L "${maker}" ] || { [ -e "${maker}" ] && [ ! -f "${maker}" ]; }; then
+        log "${maker} is a link or not a regular file; the maker's name is not written"
+        return 0
+    fi
+    if ! rm -f -- "${maker}.new" ||
+        ! (set -o noclobber; umask 077; printf '%s\n' "${keeper}" > "${maker}.new") ||
+        ! sync -- "${maker}.new" ||
+        ! mv -T -f -- "${maker}.new" "${maker}"; then
         log "the maker's name could not be written (${maker}); only a later message would miss it"
+    fi
+    return 0
 }
 # The maker's name as written, if it reads as one; else nothing.
 maker_name() {
@@ -272,7 +292,13 @@ start() {
         echo "<2>rouge-machine-area: WARNING: the machine area is NOT protected against anyone holding this disk: its key is in a file on the disk (keeper none, TEST/dev image only)"
     fi
     # What its binding means here (no secret), once at each opening.
-    "${ms}" --keeper "${keeper}" describe 2>&3 | while IFS= read -r line; do log "keeper: ${line}"; done
+    # A keeper whose describe fails is broken: the start stops.
+    local desc
+    if ! desc=$("${ms}" --keeper "${keeper}" describe 2>&3); then
+        log "keeper ${keeper} did not describe itself (machine-secret's reason is just above): it is broken; the machine area is not opened"
+        exit 1
+    fi
+    while IFS= read -r line; do log "keeper: ${line}"; done <<<"${desc}"
     [ -e "${image}" ] || create
     if open_new "${image}"; then
         # State B or C.
@@ -290,7 +316,11 @@ start() {
         fi
         exit 1
     fi
-    [ -e "${maker}" ] || record_maker
+    # Recorded once: an area from before stage 3, or a start cut off
+    # between publishing a new area and recording its maker.
+    if [ -L "${maker}" ] || [ ! -f "${maker}" ] || [ ! -s "${maker}" ]; then
+        record_maker
+    fi
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
     mkdir -p "${area}/shared"

@@ -2659,8 +2659,11 @@ NO_TPM_CHECK = (
     "echo \"keep $(systemctl show -P ActiveState rouge-machine-id-keep.service) $(systemctl show -P Result rouge-machine-id-keep.service)\"; "
     "echo \"journals $(ls /var/log/journal 2>/dev/null | grep -c -E '^[0-9a-f]{32}$')\"; "
     "echo \"area $(systemctl show -P ActiveState rouge-machine-area.service) $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+    # The dev user's unit waits for the area; when the area has failed it
+    # never leaves inactive, so it is not waited for then.
     "for i in $(seq 60); do s=$(systemctl show -P ActiveState rouge-dev-user.service); "
-    "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; sleep 1; done; "
+    "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; "
+    "[ \"$(systemctl show -P ActiveState rouge-machine-area.service)\" = failed ] && break; sleep 1; done; "
     "echo \"devuser $(systemctl show -P ActiveState rouge-dev-user.service) $(systemctl show -P Result rouge-dev-user.service)\"; "
     "echo \"account $(journalctl -b -o cat --no-pager -u rouge-dev-user.service | grep -oE 'test account dev (made|signed in)' | tr '\\n' ',')\"; "
     "echo \"keeper $(journalctl -b -o cat --no-pager -u rouge-machine-area.service | sed -n 's/^rouge-machine-area: keeper: \\([a-z0-9-]*\\)$/\\1/p' | head -1)\"; "
@@ -2709,9 +2712,10 @@ def t_no_tpm():
             "do not grow from start 1 to start 2. Disk Y (another copy of the same image), start 1 with no TPM: "
             "another machine ID. Disk Y, start 2, after its kept ID was overwritten with text that is not an ID: "
             "the machine still starts (SSH answers), rouge-machine-id-keep.service has failed, the file is left "
-            "as it was, and the ID of that start is not kept. Disk X, both starts (stand-in keeper, T260 stage 3): "
+            "as it was, and the ID of that start is not kept; disk Y's SSH host key at start 1 is not disk X's. The "
+            "check run over SSH exits 0 at every start. Disk X, both starts (stand-in keeper, T260 stage 3): "
             "the machine area is open with keeper none, the critical line 'NOT protected against anyone holding "
-            "this disk' is in the journal, rouge-dev-user.service succeeded, the test account dev was made at start "
+            "this disk' is in the journal (counted: at least 1), rouge-dev-user.service succeeded, the test account dev was made at start "
             "1 and only signed in at start 2, the area's maker file says none, and the SSH host key read with "
             "ssh-keyscan is the same at both starts. Disk X, start 3, with a TPM: the keeper is tpm2, the machine "
             "area stays closed, and its message is 'made by none; tpm2 answers now'")
@@ -2726,7 +2730,10 @@ def t_no_tpm():
                 ok = False
                 ev.append(f"-- {label}: SSH did not answer in 300 s: {out}\n{tail(v)}")
                 return {}
-            _, st = ssh_try(ka, NO_TPM_CHECK, timeout=150)
+            rc, st = ssh_try(ka, NO_TPM_CHECK, timeout=150)
+            if rc != 0:
+                ok = False
+                ev.append(f"-- {label}: the check over SSH exited {rc}")
             hk = host_key()
             ssh_try(ka, "systemctl poweroff", timeout=15)
             for _ in range(120):
@@ -2769,7 +2776,8 @@ def t_no_tpm():
                   f"succeeded {keep_ok}; no wait {waits}; journal folders {x1.get('journals')} then {x2.get('journals')}")
         ok &= same and kept and keep_ok and waits and journals
         # The stand-in keeper (stage 3): the area, the account, the host key.
-        area_ok = all(r.get("area") == "active open" and r.get("keeper") == "none" and r.get("warning", "0") != "0"
+        area_ok = all(r.get("area") == "active open" and r.get("keeper") == "none"
+                      and r.get("warning", "").isdigit() and int(r["warning"]) >= 1
                       and r.get("devuser") == "active success" and r.get("maker") == "none" for r in (x1, x2))
         account = (x1.get("account", "").startswith("test account dev made")
                    and x2.get("account") == "test account dev signed in,")
@@ -2781,8 +2789,10 @@ def t_no_tpm():
         vy.tpm_dir = None
         y1 = start(vy, "disk Y, start 1")
         other = bool(good_id.match(y1.get("id", ""))) and y1.get("id") != x1.get("id") and y1.get("kept") == y1.get("id")
-        ev.append(f"disk Y: another ID, kept {other}")
-        ok &= other
+        # Each disk's host key is its own (made in its own area).
+        other_key = bool(y1.get("hostkey")) and y1.get("hostkey") != x1.get("hostkey")
+        ev.append(f"disk Y: another ID, kept {other}; another SSH host key {other_key}")
+        ok &= other and other_key
         bad = "not a machine ID\n"
         with os_root(disks[1]) as (top, _osroot, _esp):
             kf = os.path.join(top, "@machine", "machine-id")
@@ -2855,14 +2865,19 @@ def t_keeper_hook():
     run time where a variant's element would install it, in /usr (bind
     mounts from /run, gone at the next start): no image carries it, and
     nothing on the disk turns it on (os/tests/keeper-hook-guest.sh)."""
-    crit = ("On a TEST disk with a TPM whose area tpm2 made: with a keeper at "
+    crit = ("On a TEST disk with a TPM whose area tpm2 made (a marker written inside it): with a keeper at "
             "/usr/libexec/rouge/variants/hooktest/machine-secret and its one-line conf, machine-secret probe names "
             "hooktest (the variant's keeper first, before tpm2); the area made by tpm2 stays closed and the unit says "
             "'made by tpm2; hooktest answers now'; with that area moved aside, a new one is made with hooktest (its "
             "maker file says hooktest, describe is logged, its key file is in keeper/hooktest/), and the account "
-            "service started at the same moment goes active only after the area's unit finished, though the keeper "
-            "takes 2 s to answer; with the variant's keeper here but broken (probe exit 2) and a TPM present, the "
-            "start stops, says why, and tpm2 is not asked; with the hook removed and the old area back, tpm2 is the keeper and it opens")
+            "service's main process, started at the same moment, starts only after the area's start finished, though "
+            "the keeper takes 2 s to answer; a second start opens that area with a marker written in it; a keeper "
+            "that answers its probe and then gives no key stops the start with that reason, the key slots the same "
+            "before and after and no 'does not open'; a keeper whose describe fails stops the start; with the "
+            "variant's keeper here but broken (probe exit 2) and a TPM present, the start stops, says why, and tpm2 "
+            "is not asked; with the hook removed and the old area back, tpm2 is the keeper, it opens with its marker, "
+            "and its missing maker's name is recorded as tpm2 without writing through a link planted at the "
+            "temporary name (the link's target unchanged)")
     d = overlay("MS2")
     with vm(d, "MS2") as v:
         v.login(300)
@@ -2871,7 +2886,8 @@ def t_keeper_hook():
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["variant-keeper-first", "other-makers-area-named", "made-with-variant-keeper", "order-holds",
-            "broken-variant-keeper-stops", "back-to-tpm2"]
+            "variant-area-reopens", "no-key-stops-unchanged", "describe-failure-stops",
+            "broken-variant-keeper-stops", "back-to-tpm2", "maker-link-not-followed"]
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS2", "A hardware variant's keeper through the hook: first, its own area, the order of the units",
            crit, ok, f"results: {got}\n{out}")

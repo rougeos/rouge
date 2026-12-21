@@ -54,6 +54,16 @@ class Hkdf(unittest.TestCase):
                                     "9d201395faa4b61a96c8")
 
 
+REAL_LSTAT = os.lstat
+
+
+def inode(path):
+    try:
+        return REAL_LSTAT(path)[1:3]
+    except FileNotFoundError:
+        return None
+
+
 class Backends(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -69,17 +79,24 @@ class Backends(unittest.TestCase):
         os.makedirs(self.vexec)
         # Root's, as the real backends are; here, whoever runs the tests.
         self.uid = 0
-        self.owner = mock.patch.object(ms.os, "stat", side_effect=self.stat_as_root)
-        self.owner.start()
-        self.addCleanup(self.owner.stop)
+        # Files left with their real owner (the tester, not root): a real
+        # "not root's", not a relabelled one.
+        self.really_mine = set()
+        for fn, real in (("stat", os.stat), ("lstat", os.lstat), ("fstat", os.fstat)):
+            p = mock.patch.object(ms.os, fn, side_effect=self.as_root(real))
+            p.start()
+            self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
 
-    real_stat = staticmethod(os.stat)
-
-    def stat_as_root(self, path, *a, **kw):
-        st = self.real_stat(path, *a, **kw)
-        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, self.uid, 0, st.st_size,
-                               st.st_atime, st.st_mtime, st.st_ctime))
+    def as_root(self, real):
+        def f(path, *a, **kw):
+            st = real(path, *a, **kw)
+            # By inode, so that fstat of an open file is seen too.
+            mine = any(inode(m) == (st.st_ino, st.st_dev) for m in self.really_mine)
+            uid = self.uid if st.st_uid == os.geteuid() and not mine else st.st_uid
+            return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, uid, 0, st.st_size,
+                                   st.st_atime, st.st_mtime, st.st_ctime))
+        return f
 
     def backend(self, name, derive_sh, probe_rc=0, probe_says=None):
         p = os.path.join(self.dir, name)
@@ -98,8 +115,12 @@ class Backends(unittest.TestCase):
 
     def where(self):
         return dict(order_file=self.order, backends_dir=self.dir, wait=1, state_root=self.state,
-                    test_file=os.path.join(self.tmp.name, "no-test-list"), variants_conf=self.vconf,
+                    test_file=os.path.join(self.tmp.name, "backends-test"), variants_conf=self.vconf,
                     variants_exec=self.vexec)
+
+    def test_list(self, *names):
+        with open(os.path.join(self.tmp.name, "backends-test"), "w") as f:
+            f.write("".join(n + "\n" for n in names))
 
     def key(self, use="machine-area", keeper=None):
         return ms.key(use, keeper=keeper, **self.where())
@@ -123,7 +144,7 @@ class Backends(unittest.TestCase):
         if conf is not False:
             os.makedirs(os.path.join(self.vconf, name), exist_ok=True)
             with open(os.path.join(self.vconf, name, "machine-secret.conf"), "w") as f:
-                f.write("# the variant's keeper\n" + (path if conf is None else conf) + "\n")
+                f.write((path if conf is None else conf) + "\n")
         return path
 
     # The hook through which a hardware variant brings its keeper (stage 4).
@@ -160,7 +181,7 @@ class Backends(unittest.TestCase):
         self.backend("tpm2", "printf '%032d' 1")
         self.variant("apple-m1", "printf '%032d' 2", conf=os.path.join(self.dir, "tpm2"))
         self.use("tpm2")
-        with self.assertRaisesRegex(ms.Refused, "names .* not"):
+        with self.assertRaisesRegex(ms.Refused, "exactly one line"):
             self.key()
 
     def test_variant_conf_without_executable_refused(self):
@@ -183,21 +204,21 @@ class Backends(unittest.TestCase):
         with open(os.path.join(self.vconf, "apple-m1", "machine-secret.conf"), "a") as f:
             f.write(p + "\n")
         self.use("tpm2")
-        with self.assertRaisesRegex(ms.Refused, "one line"):
+        with self.assertRaisesRegex(ms.Refused, "exactly one line"):
             self.key()
 
     def test_variant_with_a_bad_name_refused(self):
         self.backend("tpm2", "printf '%032d' 1")
         self.variant("Apple_M1", "printf '%032d' 2")
         self.use("tpm2")
-        with self.assertRaisesRegex(ms.Refused, "not valid"):
+        with self.assertRaisesRegex(ms.Refused, "not a keeper's name"):
             self.key()
 
     def test_variant_named_like_an_image_keeper_refused(self):
         self.backend("tpm2", "printf '%032d' 1")
         self.variant("tpm2", "printf '%032d' 2")
         self.use("tpm2")
-        with self.assertRaisesRegex(ms.Refused, "twice"):
+        with self.assertRaisesRegex(ms.Refused, "image's own keepers"):
             self.key()
 
     def test_variant_keeper_not_roots_refused(self):
@@ -207,6 +228,137 @@ class Backends(unittest.TestCase):
         self.use("tpm2")
         with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
             self.key()
+
+    def test_variant_name_too_long_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("a" * 33, "printf '%032d' 2")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "at most 32"):
+            self.key()
+
+    def test_variant_named_none_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("none", "printf '%032d' 2")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "image's own keepers"):
+            self.key()
+
+    def test_variant_named_like_a_shipped_backend_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.backend("spare", "printf '%032d' 3")
+        self.variant("spare", "printf '%032d' 2")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "image's own keepers"):
+            self.key()
+
+    def test_variant_conf_with_a_comment_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        p = self.variant("apple-m1", "printf '%032d' 2")
+        with open(os.path.join(self.vconf, "apple-m1", "machine-secret.conf"), "w") as f:
+            f.write("# the keeper\n" + p + "\n")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "exactly one line"):
+            self.key()
+
+    def test_variant_conf_without_newline_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        p = self.variant("apple-m1", "printf '%032d' 2")
+        with open(os.path.join(self.vconf, "apple-m1", "machine-secret.conf"), "w") as f:
+            f.write(p)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "exactly one line"):
+            self.key()
+
+    def test_variant_executable_link_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        p = self.variant("apple-m1", "printf '%032d' 2")
+        os.rename(p, p + ".real")
+        os.symlink(p + ".real", p)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_variant_conf_link_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2")
+        c = os.path.join(self.vconf, "apple-m1", "machine-secret.conf")
+        os.rename(c, c + ".real")
+        os.symlink(c + ".real", c)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "apple-m1: .*machine-secret.conf"):
+            self.key()
+
+    def test_variant_conf_fifo_refused_at_once(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2")
+        c = os.path.join(self.vconf, "apple-m1", "machine-secret.conf")
+        os.unlink(c)
+        os.mkfifo(c)
+        self.use("tpm2")
+        t = time.monotonic()
+        with self.assertRaisesRegex(ms.Refused, "not a regular file"):
+            self.key()
+        self.assertLess(time.monotonic() - t, 5)
+
+    def test_variant_conf_not_roots_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2")
+        self.really_mine.add(os.path.join(self.vconf, "apple-m1", "machine-secret.conf"))
+        self.use("tpm2")
+        if os.geteuid() == 0:
+            self.skipTest("run as root: the tester's files are root's")
+        with self.assertRaisesRegex(ms.Refused, "not a regular file root's alone"):
+            self.key()
+
+    def test_variant_conf_writable_by_others_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2")
+        os.chmod(os.path.join(self.vconf, "apple-m1", "machine-secret.conf"), 0o666)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "not a regular file root's alone"):
+            self.key()
+
+    def test_variant_folder_link_refused(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%032d' 2")
+        d = os.path.join(self.vexec, "apple-m1")
+        os.rename(d, d + ".real")
+        os.symlink(d + ".real", d)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "not a folder"):
+            self.key()
+
+    def test_image_backend_link_refused(self):
+        self.backend("real", "printf '%032d' 1")
+        os.symlink(os.path.join(self.dir, "real"), os.path.join(self.dir, "tpm2"))
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_variant_messages_name_the_keeper(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.variant("apple-m1", "printf '%033d' 2")
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "^apple-m1 derive: more than 32 bytes"):
+            self.key()
+
+    # A variant's keeper with the TEST image's appended list.
+    def test_variant_broken_does_not_fall_to_none(self):
+        self.backend("tpm2", "printf '%032d' 1", probe_rc=1)
+        self.backend("none", "printf '%032d' 9")
+        self.test_list("none")
+        self.variant("apple-m1", "printf '%032d' 2", probe_rc=2)
+        self.use("tpm2")
+        with self.assertRaisesRegex(ms.Refused, "apple-m1 probe: exit 2"):
+            self.key()
+
+    def test_variant_and_tpm2_not_here_reach_none(self):
+        self.backend("tpm2", "printf '%032d' 1", probe_rc=1)
+        self.backend("none", "printf '%032d' 9")
+        self.test_list("none")
+        self.variant("apple-m1", "printf '%032d' 2", probe_rc=1)
+        self.use("tpm2")
+        self.assertEqual(ms.choose(**self.where())[0], "none")
 
     def test_other_variant_files_are_no_keeper(self):
         # A variant with files of its own but no keeper: nothing changes.
@@ -355,9 +507,12 @@ class Backends(unittest.TestCase):
 
     # The checks on a backend's file, each alone.
     def test_backend_not_roots_refused(self):
+        if os.geteuid() == 0:
+            self.skipTest("run as root: the tester's files are root's")
         self.backend("fake", "printf '%032d' 7")
         self.use("fake")
-        self.uid = 1000
+        # Really the tester's, not root's: left with its owner.
+        self.really_mine.add(os.path.join(self.dir, "fake"))
         with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
             self.key()
 
@@ -494,6 +649,18 @@ class Tpm2Probe(unittest.TestCase):
                                env=env, capture_output=True, timeout=20)
             self.assertEqual(r.returncode, 2)
 
+    def test_check_missing_with_the_device_there_stops(self):
+        # Only the checker is missing: the device answers, so without the
+        # check of the checker this would say "tpm2" (exit 0).
+        with tempfile.TemporaryDirectory() as root:
+            dev = os.path.join(root, "tpmrm0")
+            open(dev, "w").close()
+            env = {"PATH": os.environ["PATH"], "ROUGE_TPM_EXPECTED": os.path.join(root, "absent"),
+                   "ROUGE_TPM_DEVICE": dev}
+            r = subprocess.run(["sh", os.path.join(SCRIPTS, "machine-secret-tpm2"), "probe", "--wait", "1"],
+                               env=env, capture_output=True, timeout=20)
+            self.assertEqual(r.returncode, 2)
+
     def test_no_tpm_not_here(self):
         self.assertEqual(self.probe("0x00000000")[0], 1)
 
@@ -502,6 +669,11 @@ NONE = os.path.join(SCRIPTS, "machine-secret-none")
 none_loader = importlib.machinery.SourceFileLoader("machine_secret_none", NONE)
 none = importlib.util.module_from_spec(importlib.util.spec_from_loader("machine_secret_none", none_loader))
 none_loader.exec_module(none)
+
+
+# The none keeper in a process of its own, its owner the tester.
+CHILD = ("import sys, os, importlib.machinery as m, importlib.util as u; l = m.SourceFileLoader('n', sys.argv[1]); "
+         "n = u.module_from_spec(u.spec_from_loader('n', l)); l.exec_module(n); n.OWNER = os.geteuid(); ")
 
 
 class NoneKeeper(unittest.TestCase):
@@ -561,9 +733,58 @@ class NoneKeeper(unittest.TestCase):
             none.derive(self.state, "l")
 
     def test_not_roots_refused(self):
+        # The key file really is the tester's; the owner wanted is root, the
+        # program's own value.
+        if os.geteuid() == 0:
+            self.skipTest("run as root: the tester's files are root's")
         none.derive(self.state, "l")
-        with mock.patch.object(none, "OWNER", os.geteuid() + 1):
+        with mock.patch.object(none, "OWNER", 0):
             self.assertEqual(none.probe(self.state), 2)
+
+    def test_fifo_refused_at_once(self):
+        os.mkfifo(self.key, 0o600)
+        r = subprocess.run([sys.executable, "-I", "-c", CHILD + "sys.exit(n.probe(sys.argv[2]))", NONE, self.state],
+                           capture_output=True, timeout=20)
+        self.assertEqual(r.returncode, 2, r.stderr)
+
+    def test_first_derive_holds_the_state_folder(self):
+        # Two first derives at once must not both make a key: the second
+        # waits for the folder's lock, then reads the key the first made.
+        import fcntl
+        fd = os.open(self.state, os.O_RDONLY | os.O_DIRECTORY)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        p = subprocess.Popen([sys.executable, "-I", "-c", CHILD + "os.write(1, n.derive(sys.argv[2], 'l'))", NONE, self.state], stdout=subprocess.PIPE)
+        try:
+            time.sleep(1)
+            self.assertIsNone(p.poll(), "derive went on while the folder was locked")
+            self.assertFalse(os.path.exists(self.key))
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+        out, _ = p.communicate(timeout=20)
+        self.assertEqual(out, none.derive(self.state, "l"))
+
+    def test_two_first_derives_agree(self):
+        prog = CHILD + "os.write(1, n.derive(sys.argv[2], 'l'))"
+        for _ in range(5):
+            for f in os.listdir(self.state):
+                os.unlink(os.path.join(self.state, f))
+            ps = [subprocess.Popen([sys.executable, "-I", "-c", prog, NONE, self.state], stdout=subprocess.PIPE)
+                  for _ in range(4)]
+            outs = {p.communicate(timeout=20)[0] for p in ps}
+            self.assertEqual(len(outs), 1)
+            self.assertEqual(outs.pop(), none.derive(self.state, "l"))
+
+    def test_clear_syncs_the_folder(self):
+        none.derive(self.state, "l")
+        synced = []
+        real = os.fsync
+        def fsync(fd):
+            synced.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+            real(fd)
+        with mock.patch.object(none.os, "fsync", side_effect=fsync):
+            none.clear(self.state)
+        self.assertIn(True, synced)
 
     def test_a_left_temporary_file_does_not_count(self):
         with open(self.key + ".new", "wb") as f:
@@ -583,6 +804,35 @@ class NoneKeeper(unittest.TestCase):
         self.assertIn("boot-state=none", d)
         self.assertIn("cleared-by=deleting the file", d)
         self.assertRegex(d, "whoever has the disk has the key")
+
+    def main_out(self, *args):
+        """none.main in this process (so its owner is the tester), its
+        standard output read from a pipe."""
+        r, w = os.pipe()
+        saved = os.dup(1)
+        try:
+            sys.stdout.flush()
+            os.dup2(w, 1)
+            with mock.patch.dict(os.environ, {"ROUGE_KEEPER_STATE": self.state}):
+                rc = none.main(["none", *args])
+            sys.stdout.flush()
+        finally:
+            os.dup2(saved, 1)
+            os.close(saved)
+            os.close(w)
+        with os.fdopen(r, "rb") as f:
+            return rc, f.read()
+
+    def test_main_derive_describe_clear(self):
+        rc, out = self.main_out("derive", "rouge machine-area v2")
+        k = open(self.key, "rb").read()
+        self.assertEqual((rc, out), (0, hmac.new(k, b"rouge machine-area v2", hashlib.sha256).digest()))
+        rc, out = self.main_out("describe")
+        self.assertEqual(rc, 0)
+        self.assertIn(b"machine-bound=no", out)
+        self.assertEqual(self.main_out("clear"), (0, b""))
+        self.assertFalse(os.path.exists(self.key))
+        self.assertEqual(self.main_out("derive")[0], 2)
 
     def test_main_verbs(self):
         # As the program (no key yet, so the owner check is not reached).

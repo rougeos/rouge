@@ -120,10 +120,15 @@ Our machine area (shared settings and the account records) is opened at every st
 
 Where it goes, and nothing else:
 
-- one executable, `/usr/libexec/rouge/variants/<name>/machine-secret`, root's, mode 0755, a file and not a link;
-- one file, `/usr/lib/rouge/variants/<name>/machine-secret.conf`, holding exactly one line, that path, absolute.
+- one executable, `/usr/libexec/rouge/variants/<name>/machine-secret`: a regular file, not a link, root's, executable, writable by no one else (install it 0755);
+- one file, `/usr/lib/rouge/variants/<name>/machine-secret.conf`, whose whole content is that path, absolute, and one newline: `/usr/libexec/rouge/variants/<name>/machine-secret` followed by `\n`. No comment, no blank line, nothing else. A regular file, root's, writable by no one else.
 
-Both or neither, one keeper per image: `os/tools/variant-check` refuses anything else at build (rule 4), and `machine-secret` refuses it at start. Put both paths in your `allowed-paths`. The keeper's name is your variant's name; its state folder is `/var/lib/rouge/machine/keeper/<name>/`. Your keeper is asked first, before the image's own list (`tpm2`): if it says "not here", tpm2 is asked next.
+The keeper's name is your variant's name, and it must be a keeper's name: lower-case letters, digits and `-`, starting with a letter or digit, at most 32 characters; and not the name of one of the image's own keepers (`tpm2`, `none`, or anything else in `/usr/libexec/rouge/machine-secret.d/`). Its state folder is `/var/lib/rouge/machine/keeper/<name>/`. Put both paths in your `allowed-paths`. Your keeper is asked first, before the image's own list (`tpm2`): if it says "not here", tpm2 is asked next.
+
+Who checks what. One rule, in one place (functions of `machine-secret` that `os/tools/variant-check` loads), applied twice:
+
+- At build, `os/tools/variant-check` (rule 4): both files or neither; no file named `machine-secret` or `machine-secret.conf` anywhere else among your files (that would be a second keeper, or one elsewhere); the executable is a file, not a link; the conf's content is exactly the line above; the name follows the rules above. The build cannot see file modes or owners: those are checked at start only.
+- At start, `machine-secret`, before anything is asked: the same, plus each folder of yours is a folder and not a link, the executable is root's, executable and writable by no one else, and the conf is a regular file, root's, writable by no one else, read without following a link and at most 4 KiB. Anything wrong is a stop (the machine area is not opened), never a skip to the next keeper: a variant that meant to bring a keeper and got it wrong must not fall through to a weaker one.
 
 What `machine-secret` asks of it, verb by verb. It runs as root, with no environment but `PATH`, `LANG` and `ROUGE_KEEPER_STATE` (its state folder), no standard input and no terminal: it never prompts.
 
@@ -138,11 +143,12 @@ Rules that hold whatever the hardware:
 
 - **Derive, not seal.** An answer is computed from the label and the machine; nothing secret is stored. If your keeper keeps something in its state folder (a wrapped blob), it keeps only what it made itself, and a blob it did not make is refused (exit 2), never used.
 - **The state folder is on the disk.** Someone with the disk can read it, replace it, or put back an older copy. That must at worst stop the area from opening, never open it for them or open it with a weaker key.
+- **probe is called often.** Every verb begins with a probe of every keeper before yours, and of yours (that is how `machine-secret` learns which keeper answers): about three probes at an ordinary start of the machine area, five or six at its first. So probe must be quick, must give the same answer each time, and its time adds up.
 - **Limits.** `probe` has its wait plus 5 seconds, every other verb 30 seconds; `derive` may print 32 bytes (a 33rd is a refusal), `describe` 64 KiB. Past a limit the keeper's whole process group is killed.
 - **Root only.** `machine-secret` refuses to run for anyone else; your keeper need not check again, but must not hand its answer to anyone but its standard output.
 - **An area made by another keeper does not open with yours.** The machine chooses the keeper, never the disk: an area made by `tpm2` (or by the TEST image's stand-in, `none`) on a machine where your keeper now answers stays closed, and the start says `made by tpm2; <name> answers now`. Moving an area from one keeper to another is not built.
 
-The TEST/dev image proves the hook with integrity test MS2: a test keeper put at run time where yours would go, chosen first, an area made with it, the account service waiting for its late answer.
+The TEST/dev image proves the hook with integrity test MS2: a test keeper put at run time where yours would go, chosen first, an area made with it and opened again, the account service waiting for its late answer; a keeper that is here but broken, that gives no key after answering its probe, or whose describe fails, each stopping the start.
 
 ## The check: `os/tools/variant-check`
 

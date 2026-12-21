@@ -162,7 +162,9 @@ So a second backend is one more executable beside `tpm2` (section 5), and nothin
 
 - Removing slot 0 (the key from before T260). A later release may, once no image before T260 can be gone back to, and only after proving that slot 0 is the old key (it opens with it), never by its number alone.
 - An area made with one keeper does not open when a later image lists another first and that one answers: the machine chooses, never the disk. For stages 3 and 4: the maker's name recorded beside the area, for the message only ("made by none; sep answers now"), and going from `none` to a real keeper is a deliberate re-key or a new area.
-- A keeper that answers wrongly but the same way for a whole start cannot be told from a right one; with slot 0 kept nothing is lost today, and the next start replaces slot 1. The text below is the proposal it came from, kept for its reasons.
+- A keeper that answers wrongly but the same way for a whole start cannot be told from a right one; with slot 0 kept nothing is lost today, and the next start replaces slot 1.
+- An area made before stage 3 has no maker's name until it has been opened once by its own keeper (the name is recorded then). If another keeper answers first, the message cannot name the maker; it should say "made before the maker was recorded", and says only that the key does not open the area.
+- A power cut between publishing a new area and recording its maker's name leaves the same gap; the name is recorded at the next start that opens the area. The text below is the proposal it came from, kept for its reasons.
 
 **Status: proposed by the agent that wrote this page. Not decided.** Spec 21 section 6.10 already asks for one interface ("release a machine secret only to our signed system; record a version") so that a Mac backend can be added without changing folders, backups or recovery keys. This section says what that interface would be, given the code as it is.
 

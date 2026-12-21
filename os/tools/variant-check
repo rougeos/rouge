@@ -37,15 +37,23 @@ a variant element must not carry integration commands of its own other than
 4. A keeper of the machine's secret (task T260, stage 4): at most one, at
    exactly usr/libexec/rouge/variants/NAME/machine-secret (a file, not a
    link), with usr/lib/rouge/variants/NAME/machine-secret.conf holding
-   exactly one line, that path, absolute; both or neither. A file named
-   machine-secret or machine-secret.conf anywhere else, or a conf for
-   another name, is a second keeper or a keeper elsewhere: refused.
+   exactly one line, that path, absolute, and nothing else; both or
+   neither. A file named machine-secret or machine-secret.conf anywhere
+   else, or a conf for another name, is a second keeper or a keeper
+   elsewhere: refused. NAME must be a keeper's name and not one of the
+   image's own keepers (tpm2, none, anything in machine-secret.d): the
+   rule and the conf's form are machine-secret's own functions, loaded from
+   os/files/machine-area/machine-secret, so the build and the start apply
+   the same one. The owners map has no file modes: that the executable is
+   root's and writable by no one else is checked at start only.
 
 Patterns: `*` is any run of characters but `/`, `**` any run at all, `{name}`
 the variant's name. Exit status 0 when every file passes, 1 otherwise, 2 on
 a usage error.
 """
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -53,6 +61,14 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+
+# machine-secret's rule for a variant's keeper (rule 4), the one the start
+# applies.
+_ms_path = os.path.join(REPO, "os", "files", "machine-area", "machine-secret")
+_ms_loader = importlib.machinery.SourceFileLoader("machine_secret", _ms_path)
+ms = importlib.util.module_from_spec(importlib.util.spec_from_loader("machine_secret", _ms_loader))
+_ms_loader.exec_module(ms)
+BACKENDS = "usr/libexec/rouge/machine-secret.d/"
 
 # Elements a variant may replace: the kernel, in its two forms.
 KERNELS = {"rouge:kernel/linux.bst", "freedesktop-sdk:components/linux.bst"}
@@ -153,7 +169,7 @@ def keeper_rule(name, g, v):
     """Rule 4: the variant's keeper of the machine's secret, if any."""
     exe = f"usr/libexec/rouge/variants/{name}/machine-secret"
     conf = f"usr/lib/rouge/variants/{name}/machine-secret.conf"
-    want = "f:" + hashlib.sha256(f"/{exe}\n".encode()).hexdigest()
+    want = "f:" + hashlib.sha256(ms.variant_conf_bytes("/" + exe)).hexdigest()
     bad = []
     for p in sorted(v):
         base = p.rsplit("/", 1)[-1]
@@ -161,6 +177,11 @@ def keeper_rule(name, g, v):
             bad.append(f"keeper    {p}  by {v[p][0]}: a keeper of the machine's secret elsewhere than {exe} "
                        f"(with {conf}), or a second one")
     has_exe, has_conf = exe in v and exe not in g, conf in v and conf not in g
+    if has_exe or has_conf:
+        image_names = {p[len(BACKENDS):] for p in v if p.startswith(BACKENDS) and "/" not in p[len(BACKENDS):]}
+        fault = ms.variant_name_fault(name, image_names)
+        if fault:
+            bad.append(f"keeper    {exe if has_exe else conf}: {fault}")
     if has_exe != has_conf:
         bad.append(f"keeper    {exe if has_exe else conf}: a keeper needs both {exe} and {conf}")
     if has_exe and not v[exe][1].startswith("f:"):
