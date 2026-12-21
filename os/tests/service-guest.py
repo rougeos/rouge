@@ -106,16 +106,78 @@ def sh(cmd, timeout=60):
     return r.returncode, r.stdout.strip(), r.stderr.strip()
 
 
-def stop_manager(V, tid, key, uid):
-    """Stop uid's manager and note whether it stopped; when it does not,
-    the unit's status and journal go into the evidence."""
-    rc, _, err = sh(f"systemctl stop user@{uid}.service", 150)
-    why = ""
+# Every stop of a user manager, timed: (uid, seconds, stopped, evidence).
+# A manager that takes more than STOP_SLOW seconds is a unit of that
+# user's session running into its stop timeout (90 s by default): a fault
+# of the skeleton or of the session, so the phase's "stops" check fails and
+# carries which unit it was (run 50706252622: user@60000 took over 60 s).
+STOPS = []
+STOP_SLOW = 15
+
+
+def stop_user(uid):
+    """Stop uid's manager and wait for it, up to 150 s; True if it stopped.
+    When it takes longer than STOP_SLOW, what was still stopping then and
+    the manager's journal of the stop are kept as evidence."""
+    unit = f"user@{uid}.service"
+    since = time.time()
+    t0 = time.monotonic()
+    rc, _, err = sh(f"systemctl stop --no-block {unit}", 30)
+    ev, state = [], "?"
     if rc != 0:
-        why = " | " + " | ".join(sh(c, 30)[1][-1500:] for c in (
-            f"systemctl status --no-pager -n 0 user@{uid}.service",
-            f"journalctl -b --no-pager -n 30 -u user@{uid}.service -u user-runtime-dir@{uid}.service"))
-    V.note(tid, key, rc == 0, f"systemctl stop user@{uid}.service: rc={rc} {err[-200:]}{why}")
+        ev.append(f"stop --no-block: rc={rc} {err[-200:]}")
+    while rc == 0 and time.monotonic() - t0 < 150:
+        state = sh(f"systemctl show -P ActiveState {unit}", 10)[1]
+        if state in ("inactive", "failed"):
+            break
+        if not ev and time.monotonic() - t0 > STOP_SLOW:
+            # What still has processes in the manager's tree (the user bus
+            # may already be gone, so not through systemctl --user).
+            ev.append(f"at {time.monotonic() - t0:.0f} s, still running: {live_units(uid)}")
+        time.sleep(0.5)
+    took = time.monotonic() - t0
+    stopped = state in ("inactive", "failed")
+    if took > STOP_SLOW or not stopped:
+        # The manager's own lines and its units' (a unit's "State
+        # 'stop-sigterm' timed out" is logged by the manager).
+        r = sh(f"journalctl -b --no-pager -o short-monotonic --since=@{int(since)} _SYSTEMD_UNIT={unit} + _UID={uid} + UNIT={unit}", 30)
+        lines = r[1].splitlines()
+        hits = [x for x in lines if re.search(r"timed out|Killing|Failed with result|Stopping", x)]
+        ev.append(f"journal ({len(lines)} lines), the stop's lines: " + "\n".join(hits)[-2500:])
+        ev.append("journal, last lines: " + "\n".join(lines[-15:])[-1500:])
+    STOPS.append((uid, round(took, 1), stopped, ev))
+    return stopped
+
+
+def live_units(uid):
+    """The units under uid's manager that still have processes."""
+    top = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
+    live = []
+    for d, _, _ in os.walk(top):
+        try:
+            with open(f"{d}/cgroup.procs") as f:
+                if f.read().strip():
+                    live.append(os.path.relpath(d, top))
+        except OSError:
+            pass
+    return live
+
+
+def note_stops(V, tid):
+    """The phase's "stops" check: every user manager stopped within
+    STOP_SLOW seconds; the times are in the verdict."""
+    done = STOPS[:]
+    del STOPS[:]
+    bad = [x for x in done if x[1] > STOP_SLOW or not x[2]]
+    V.note(tid, "stops", not bad, f"user manager stops (uid, seconds, stopped): {[x[:3] for x in done]}"
+           + "".join(f" | SLOW user@{u}: {' | '.join(ev)}" for u, _, _, ev in bad))
+
+
+def stop_manager(V, tid, key, uid):
+    """Stop uid's manager and note whether it stopped (its time goes into
+    the phase's "stops" check)."""
+    ok = stop_user(uid)
+    V.note(tid, key, ok, f"user@{uid}.service stopped: {ok}")
 
 
 def as_user(user, args, unit=None):
@@ -186,9 +248,7 @@ def prop(unit, name, user=None):
 def manager_env(uid):
     """The environment of uid's manager, started fresh; None if it could
     not be started or read."""
-    # A user manager may take its own stop timeout (90 s) when one of its
-    # units is slow to stop: 150 s, not the default 60 (run 50706252622).
-    if sh(f"systemctl stop user@{uid}.service", 150)[0] != 0 or sh(f"systemctl start user@{uid}.service")[0] != 0:
+    if not stop_user(uid) or sh(f"systemctl start user@{uid}.service")[0] != 0:
         return None
     pid = prop(f"user@{uid}.service", "MainPID")
     if not pid or not pid.isdigit() or pid == "0":
@@ -216,7 +276,7 @@ def before(user, other, out_user, never_user):
         "SV7": ["stop", "inactive", "socket", "cgroup", "credentials", "folder", "processes", "again"],
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
         "SV12": ["churn", "root", "threads", "limit"],
-        "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")]
+        "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
     uid = pwd.getpwnam(user).pw_uid
@@ -619,7 +679,9 @@ def sv10(V, user, out_user, never_user):
                "runtime": f"/run/user/{uid}/systemd/user/{UUNIT}.d"}
 
     def env_after_restart():
-        rc, _, _ = sh(f"systemctl restart user@{uid}.service && timeout 60 systemctl -M {user}@ --user is-system-running --wait", 90)
+        stopped = stop_user(uid)
+        rc, _, _ = sh(f"systemctl start user@{uid}.service && timeout 60 systemctl -M {user}@ --user is-system-running --wait", 90)
+        rc = rc if stopped else 1
         e = prop(UUNIT, "Environment", user)
         return rc == 0 and e is not None, e or ""
 
@@ -636,13 +698,15 @@ def sv10(V, user, out_user, never_user):
     V.note("SV10", "runtime-dropin", ok and good and "SV10_MARK=runtime" in e.split(), f"planted={ok} restart and read: {good} Environment={e!r}")
     for d in planted.values():
         sh(f"rm -rf '{d}'")
-    sh(f"systemctl restart user@{uid}.service")
+    stop_user(uid)
+    sh(f"systemctl start user@{uid}.service")
+    note_stops(V, "SV10")
 
 
 def after(user, want_secret, want_next):
     V = Verdicts({
         "SV8": ["count", "secret", "modes", "socket"],
-        "SV11": ["control", "stopped"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
+        "SV11": ["control", "stopped", "stops"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
                 + ["a-unmounted", "b-failed", "c-masked"],
     })
     r = call("Count")
@@ -667,6 +731,13 @@ def sv11(V, control):
     Last: it takes the area away."""
     V.note("SV11", "control", "parameters" in control, control)
     mounted = os.path.ismount(AREA)
+    # The user managers one by one, timed (the "stops" check), then the rest.
+    _, running, _ = sh("systemctl list-units --no-legend --plain --state=active,activating,deactivating 'user@*.service'", 30)
+    for line in running.splitlines():
+        m = re.fullmatch(r"user@(\d+)\.service", line.split()[0]) if line.split() else None
+        if m:
+            stop_user(int(m.group(1)))
+    note_stops(V, "SV11")
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
     um = []
     for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
