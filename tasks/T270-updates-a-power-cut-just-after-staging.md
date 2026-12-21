@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:23Z
+updated: 2026-12-21T11:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -286,3 +286,5 @@ Lean: 1
   - f36451b6 patch 0002 v5
   - e15757e0 merge of origin/main (one conflict, base.yml's push trigger: main's paths kept, with the branch line of 9fe80ca2)
   - Run 50779423441 started about 10:23Z. Waiting until 11:28Z (65 minutes), then one question to the coordinator.
+- 2026-12-21T11:26Z 11:26Z: the 65-minute wait for run 50779423441 ended with the run still going. Images (x86_64 and aarch64, so patch v5 builds on both) and lint are green; the updates jobs (F, I, MS, P), integrity and accounts are still running. Asked the coordinator once whether to keep waiting (about 12:10Z) or leave the reading to it.
+- 2026-12-21T11:26Z Run 50779423441's reading is the coordinator's (its waiter reads every job when the run ends); I have stopped waiting and am done unless called. Scratch under build/esp-pieces is kept for the coordinator's clean-up after the merge.
