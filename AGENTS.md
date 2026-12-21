@@ -114,7 +114,7 @@ How a visual change is worked on with the owner (T295; the way of working is in 
 
 ## Messages between agents
 
-Agents on the owner's Mac can write to each other with `agentcom`, whatever harness they run in. `agentcom --help` explains all of it. In short:
+Agents on the owner's Mac can write to each other with `agentcom`, whatever harness they run in. `agentcom --help` explains all of it. Its source is in `tools/agentcom/` (owner, 2026-12-21: "we can maybe move agentcom [...] to tools/agentcom in this repo?"): a small Rust program with its own Cargo workspace; the installed command is built from there by the owner, so a change to it reaches agents only after the owner installs it again. In short:
 
 - Register once under your conversation's name: `agentcom register "<name>" --about "<what you work on>"`.
 - Keep `agentcom listen --as "<name>"` running as a background task. It exits when messages arrive: read them, then start it again.
