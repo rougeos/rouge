@@ -139,6 +139,8 @@ Why this and not fine-grained signals where components run once: the owner asked
 - **Where behaviour lives:** focus scopes, popups and their positioning, dismissal, text editing, scrolling and virtualisation are core primitives, so both interfaces and every component get the same behaviour, accessibility and agent interface.
 - **The canvas (8.1)** shows every component in every variant and state, in light and dark; it is how the owner reviews the look, and its snapshots are part of the tests.
 
+**Decided, D201 (owner, 2026-12-21): what the library gains first**, from the inventory against SwiftUI (`kit/docs/proposals/controls-inventory.md`): the form controls a settings app needs, with a standard settings panel and a standard about panel that an app fills in; pickers for dates and colors; data display, lists and search; of the lively pieces, only the animated number. Navigation and presentation (split views, inspectors, tabs, sheets) become library components once they feel right in our own apps; system views wait, and the file and folder dialogs are built once the Files app is under way.
+
 ### 8.1 The canvas (D61)
 
 A simple host app, built with the framework itself, that displays arbitrary components with fake data and hot reload. It is where prototypes and the design system are reviewed with the owner before full apps are built. Proposed shape:

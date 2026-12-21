@@ -32,9 +32,11 @@ Bricks 1 and 2 run together. Brick 4's command system does not depend on them an
 
 Text inputs with caret, selection and line at one height (T207); macOS's line heights for all text, as a switch to judge (T212); figures (T206); the faults at the edges of a view that pans both ways (T220); an animated lock screen background drawn by real GPU code (T223; it also gives the framework a view that an app's own GPU code draws, which wallpapers and the agent mode will want); a second scene after the owner saw the first, gold with the clock inside it, moving rays and a zoom through the grains at sign-in (T232); the volume overlay as a black pill that leaves the black bar like a liquid (T226); notifications and controls on black beside a cropped desktop (T225); the component structure's three open points (T161). Small, asked for by the owner on 2026-12-18, and landed between the bricks.
 
+Controls, in the order the owner's answer to the inventory implies (D201, 2026-12-21): the animated number (T283), then the form controls a settings app needs with the standard settings and about panels (T279), then data display, lists and search (T282), then the pickers for dates and colors (T280); beside them, suggestions for the core navigation components our first apps need (T281, a proposal for the owner). One at a time, started as agents free up, so that the bricks keep their reviews.
+
 ## Waiting
 
-On the owner: T193 and T194 (which design), T177 (which controls to add), T165 (localization's choices), T161 (three open points), T041, T061, T135, and the verdicts on looks already shown (T146, T155, T185). On the base system: T209's VM, spec 34 landing, T210's quick loop.
+On the owner: T193 and T194 (which design), T165 (localization's choices), T161 (three open points), T041, T061, T135, and the verdicts on looks already shown (T146, T155, T185). On the base system: T209's VM, spec 34 landing, T210's quick loop.
 
 Placed by the owner after window frames and the desktop's first pieces are on the image (D200, 2026-12-21): trackpad feel and scrolling owned by the compositor, one feel for every app (T271); it begins with a design, and the owner leans to a library of our own.
 
