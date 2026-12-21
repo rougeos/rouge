@@ -9,6 +9,7 @@
 import type { TrackEvent } from "@rouge-kit/react";
 import { createContext, useContext } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -43,7 +44,7 @@ export interface PressableControlProps {
 /** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
  *  toggle that is on, and its role. */
 export interface PressableInput extends PressableControlProps {
-  readonly label?: string;
+  readonly label?: Text;
   readonly isPressed?: boolean;
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
 }
@@ -69,7 +70,7 @@ export interface PressableInjection {
 /** The props of a pressable control's own element. */
 export interface PressableHost {
   readonly role: NonNullable<PressableInput["role"]>;
-  readonly "aria-label": string | undefined;
+  readonly "aria-label": Text | undefined;
   readonly "aria-pressed": boolean | undefined;
   readonly "aria-expanded": boolean | undefined;
   readonly "aria-haspopup": PressableControlProps["popup"];

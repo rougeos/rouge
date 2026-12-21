@@ -64,6 +64,7 @@ import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, 
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -89,7 +90,7 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
 
 export interface MenuListProps {
   /** The popup's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;

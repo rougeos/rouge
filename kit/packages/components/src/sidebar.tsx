@@ -157,7 +157,7 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
     }
   };
   for (const s of sections) {
-    if (s.title) out.push({ key: `section:${s.id}`, title: s.title, depth: 0, parent: null });
+    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null });
     walk(s.items, 0, null);
   }
   return out;
@@ -456,12 +456,12 @@ export const Sidebar: FC<SidebarProps> = props => {
     const isSel = !!it && it.id === sel;
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
     return {
-      key: f.key, isHeader: !it, isItem: !!it, label: it?.label ?? f.title ?? "", glyph: it?.icon ?? null,
+      key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
       badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
-      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", it?.label ?? ""), isSelected: isSel,
+      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", String(it?.label ?? "")), isSelected: isSel,
       tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
       ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
       hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
