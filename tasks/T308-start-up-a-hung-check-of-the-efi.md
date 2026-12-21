@@ -1,11 +1,11 @@
 ---
 id: T308
 title: Start-up: a hung check of the EFI partition stops the start
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T14:56Z
+updated: 2026-12-21T16:09Z
 ---
 
 ## Goal
@@ -61,3 +61,6 @@ What is wanted: a bound, so that a machine whose EFI partition cannot be checked
   - Merged to main with main's trigger line. 30 s stands as the limit: a check of this partition takes 17 to 65 ms, and the limit only decides how long a broken disk delays the login.
   - The first Done-when item says both architectures as an integrity test: CI runs the integrity tests on x86_64 only; aarch64 was run by the agent in a VM with the same test. Accepted as that.
   - The finding on the updater (it mounts the partition itself and writes to it after a failed check) goes to T265: our update command refuses when the partition's check did not succeed in this start
+- 2026-12-21T16:09Z Coordinator: main's run 50827821040 on the merge (2ec00428) is green, 59.6 min; S2, S3 and S4 pass in its boot group beside S1, B0 and U1.
+  - On the lab PC, updated to that image and restarted: the drop-in is in place, the partition's check ran under the 30 s limit and took 25 ms, its result success; no critical line; 0 failed units; start in 16.2 s (16.1 s on the image before)
+- 2026-12-21T16:09Z done
