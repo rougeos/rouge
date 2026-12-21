@@ -24,8 +24,10 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
-compositor=/usr/libexec/rouge-compositor
-piece="/usr/bin/node /usr/lib/rouge/kit/kit-react.mjs start --app /usr/lib/rouge/apps/background --bundle /usr/lib/rouge/apps/background/dist/app.mjs"
+# The image's paths; T323_COMPOSITOR and T323_PIECE replace them (the script's own check, in kit's
+# container).
+compositor=${T323_COMPOSITOR:-/usr/libexec/rouge-compositor}
+piece=${T323_PIECE:-/usr/bin/node /usr/lib/rouge/kit/kit-react.mjs start --app /usr/lib/rouge/apps/background --bundle /usr/lib/rouge/apps/background/dist/app.mjs}
 
 for n in $counts; do
   rt=$(mktemp -d /tmp/t323-XXXXXX)
