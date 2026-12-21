@@ -92,6 +92,13 @@ learns every window's title, which it needs and which a shell process may know.
 | **Commands from the dock and the window overview** (close, minimize, move to front) | A shell protocol: the list of windows and commands on them, offered to shell processes only | The protocol yes; there is no dock or overview yet | Yes, when they exist |
 | **A key for close that goes to the compositor first** | A key the compositor keeps | Yes | **No** as a separate close key: on the Mac, Command-W is the app's (it may ask to save). The compositor keeps one key instead, beside D84's reserved action: Command-Option-Escape, *Force Quit*, as on the Mac, which needs no answer from the app |
 
+**Since D202 (2026-12-21)** the first two rows are replaced: there is no key chord for moving a
+window (the Control-Command drag stays only as the developers' interim way out of fullscreen, in the
+README's developer notes), and a window whose app is not answering is darkened with a spinner and
+moves from anywhere in it ("A window whose app is not answering", below) rather than getting a
+strip. Minimize is drawn disabled and takes no press until the dock exists; the window shade below
+was not built.
+
 **Minimize until there is a dock:** *window shade*, as Mac OS 8 and 9 did: the window collapses to
 its bar (ours, or for a client-drawn window, the strip of its bar's height) and stays where it was;
 the minimize button or a double press on the bar opens it again. Nothing can be lost, and nothing
