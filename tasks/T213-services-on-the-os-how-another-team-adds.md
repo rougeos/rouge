@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T03:42Z
+updated: 2026-12-21T04:36Z
 ---
 
 ## Goal
@@ -219,3 +219,10 @@ With a skeleton service that builds and passes.
   - Push after this run ends.
 - 2026-12-21T03:42Z Run 50712369166: red already (U3); its last job, updates MS, sat 72 min in its Prepare runner step (started 02:31 UTC, not ours to read until it ends), so I pushed 3f5d9fb8 rather than wait on it;
   - that cancels it.
+- 2026-12-21T04:34Z Run 50723018054 (3f5d9fb8): the new stops check found the slow unit. user@60001 (the PAM edge user, outside the range) took 90.4 s to stop: mpris-proxy.service (bluez, in every user session) hit stop-sigterm timed out after 90 s and was killed; the manager had been started less than a second before. The 13 other stops on x86_64 took 0.0-0.5 s. The earlier 60 s timeout on user@60000 fits the same cause. This is the session (the image user units), not the skeleton; reported to the coordinator. The run also failed PE (T218 test, integrity memory: its by-hand control for one extension wrote no marker); not ours, it passed on the two earlier runs of this branch.
+- 2026-12-21T04:35Z Coordinator: the round's run (50723018054) is red on the new stops check, which is the check working: stopping user@60001 took 90.4 s, because mpris-proxy.service (BlueZ's proxy, in every user session) ignored the stop signal for 90 s when the manager was stopped less than a second after it started; the other 13 stops took 0.0 to 0.5 s. It is a fault of the session on main, not of the skeleton. Decided: a drop-in that bounds that unit's stop at 3 s (it holds no state), not disabling it; proof asked first, 30 start-and-stop pairs as-is and 30 with the drop-in, in the agent's VM. The agent then merges main (which brings U3's fix) and pushes once. PE failed in the same run: T269 is given to this agent
+- 2026-12-21T04:35Z Coordinator decisions after run 50723018054:
+  - fix the slow stop with a drop-in bounding the user unit mpris-proxy.service (TimeoutStopSec=3s), proved in the VM by 30 quick stops before and after;
+  - merge main once it has the U3 fix, then one push;
+  - show the user.rs decode test failing on the old code.
+- 2026-12-21T04:36Z user.rs decode test, seen failing first: with the old decode (types only), only_a_whole_reply_is_taken FAILS at the first out-of-format reply (user.rs:75; a mac of "ab"); with the new decode it passes.

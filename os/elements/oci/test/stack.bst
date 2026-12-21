@@ -9,6 +9,8 @@ depends:
 # account signed in (task T216).
 - test/dev.bst
 - test/machine-secret-none.bst
+# The install command (task T214): this image from a USB stick onto a disk.
+- test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).

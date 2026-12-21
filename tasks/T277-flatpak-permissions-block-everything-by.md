@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:06Z
+updated: 2026-12-21T04:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -177,3 +177,5 @@ Lean: 1
   - Reader checks: 13 bad ceiling files (missing, not root's, group/other-writable, symlink, unknown kind or name, two spaces, no final newline, wrong header, bad bus name, over 1 MiB) and 4 bad grant files each grant nothing and say why at start;
   - a good grant file adds its line. Two faults found and fixed on the way (an unterminated read buffer; a bus name capped to nothing still got a proxy).
   - Next: the TEST image's ceiling against today's behaviour, then the CI part beside F8.
+- 2026-12-21T04:19Z The TEST image's ceiling (most kinds OPEN-ANY) against today's behaviour, all 28 one-permission audit apps on the patched Flatpak: every row as before except features=multiarch on aarch64, which the aarch64 list does not grant; other differences were the test machine's own (unique bus names, instance ids, a stand-in socket).
+- 2026-12-21T04:20Z Committed 2e429636 on base/flatpak-ceiling (signed) and pushed: patch 0003 (4 Flatpak files, 506 lines added), the TEST ceiling element and lists, os/tools/flatpak-ceiling-lint with its self-test in the lint job, F9 beside F8 in the accounts tests, os/docs/flatpak-ceiling.md. F9 tried alone in the VM: all 9 escapes and the 2 reader checks fail on the unpatched Flatpak, all pass with the patch. Waiting on the base run.
