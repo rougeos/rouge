@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:04Z
+updated: 2026-12-21T14:06Z
 ---
 
 ## Goal
@@ -25,3 +25,12 @@ The coordinator's design: the compositor reports the session ready only when eve
 ## Log
 
 - 2026-12-21T14:04Z started
+- 2026-12-21T14:06Z Image agent, on the first image of base/kit-play (run 50795208818, compositor at f2016807), in the Mac VM: the placement at start is the same on every start, 3 of 3 session starts.
+  - Starts 1 and 2: Demo frame at (140, 6) 1000x788, Tasks at (122, 72) 1100x720; both bottoms at 794 and 792, behind the strip, whose top is near 767.
+  - Start 3 (the other order: Tasks mapped first): Tasks at (90, 40), bottom 760 above the strip, because centred on the whole screen it fits; Demo frame at (172, 12) 1000x788, bottom 800, behind the strip.
+  - So the windows of the session's start are always placed against the whole screen there; only which one is first varies.
+- 2026-12-21T14:06Z Started on kit/t351-session-ready from origin/main (3611e546, with T292).
+  - One refinement to the design, sent to the coordinator: on the image the strip is a piece from the shell's folder (dev-strip.shell), not a --shell command, and the painter is a piece with no surface of its own. So every shell process is waited for (pieces and --shell), and a process is in when it commits its first layer surface's first state or binds the painter's global; one left stopped is not waited for. Without the painter rule every session would wait the full bound.
+- 2026-12-21T14:06Z Refined by the compositor agent before building, agreed by the coordinator: on the image the strip and the painter are pieces from the shell's folder, not shell commands, and the painter makes no surface. So every shell process is waited for, pieces included; one is counted when it commits its first surface or, for the painter, when it binds the painter's interface; one left stopped is no longer waited for; the wait exists only when the session asks to be told (a notify socket).
+- 2026-12-21T14:06Z The coordinator agreed the refinement (14:06): pieces and --shell alike; in at the first layer surface's first commit or at binding the painter's global; one left stopped is no longer waited for; the wait only under NOTIFY_SOCKET.
+  - Two additions from the coordinator: the bound's log line is a warning naming each process still waited for, and the README says a piece that makes neither would need a key in its file (none now); the check has a case for the painter's rule.

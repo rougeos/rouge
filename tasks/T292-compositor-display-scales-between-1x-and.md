@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:05Z
+updated: 2026-12-21T14:07Z
 ---
 
 ## Goal
@@ -168,3 +168,8 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T14:05Z Landed on main as 23d8fd09 (branch head a939ea4d; desktop run 50814006237 green, as was 50806966383 on the push before it). The nine items of the outside review: seven fixed with a check seen to fail first on both renderers, A1 fixed though no client can reach it, B3 not a fault at our Smithay pin (its check stays as a guard). The merge of the cursors (T312) is in it: the cursor is asked at the scale it is drawn at.
   - What the default gives today, in whole steps (1, 2, 3): the Mac laptops' built-in panels 2 (if the connector reports a physical size; 1 without, not yet seen on the Mac variant), a 27-inch 4K screen 2, 1080p screens 1, a 15.6-inch 1080p laptop 1.
   - Left: C1, C2 and one sibling as a follow-up task; the owner's comparison of the two ways on a real screen.
+- 2026-12-21T14:06Z Landed on main by the coordinator (23d8fd09, from a939ea4d). Sent the coordinator the follow-up items (C1, C2 and the new fractional object's scale) and how to compare the two ways on the TEST image:
+  - rouge-session start dev --scale 1.5;
+  - then set_scale with way shrink or exact through dev's control socket.
+  - Not confirmed: that python3 is on the TEST image at run time, which the request's one-liner uses.
+- 2026-12-21T14:07Z The follow-up is T352: the exact way's seams, the filter chosen for each surface, the bar piece's span, the scale told to a window opened after a switch to the shrink way, and a plain way for the owner to switch scale and way on the play image. The owner's comparison waits for it, so that neither way is judged on a fault.
