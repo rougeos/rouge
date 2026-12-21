@@ -538,7 +538,7 @@ fn ground_at(uv: vec2f) -> vec3f {
 }
 
 // How strong the shafts are drawn, for one unit of scattered light.
-const SHAFT: f32 = 0.0021;
+const SHAFT: f32 = 0.0018;
 
 fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
@@ -559,7 +559,7 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     // The flakes and their bloom, held back a little down the middle where the text sits.
     let calm = exp(-pow((uv.x - 0.5) / 0.19, 2.0)) * smoothstep(0.98, 0.7, uv.y);
     let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
-    c += (textureLoad(src, texel, 0).rgb + quarter(glow, local).rgb * 1.1) * (1.0 - 0.4 * calm);
+    c += (textureLoad(src, texel, 0).rgb + quarter(glow, local).rgb * 1.1) * (1.0 - 0.5 * calm);
     let v = (uv - 0.5) * vec2f(1.0, 1.15);
     c *= 1.0 - 0.38 * smoothstep(0.32, 0.95, length(v));
     c = tone(c);
