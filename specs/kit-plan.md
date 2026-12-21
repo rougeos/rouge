@@ -48,6 +48,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **Asked for directly by the owner, later the same day (small):** Command-Return sends an answer in the Tasks app (T336); one "Dropdowns" page in the canvas with live controls for the icon spacing, as a design round (T337).
 - **Tools of the design loop (T295), fixed as found:** a preview started from the Tasks app replaced the main checkout's native module (fixed); a round's fresh worktree has no JavaScript packages until its first preview.
 - **Queued, a framework fault:** an element that leaves with a fade slides when its parent lays out again during the fade (T338; worked around in the lock screen).
+- **Autocorrect, decided (D216):** spell checking lands first with the one `spelling` prop (T317); then the rule and the field's correction with Undo and Backspace, as commits on the fork (the task that builds the rule); the mark and the bubble after a design round; learned words and the switches with the Settings app; macOS last. A permissive source for the frequency data is found and measured before anything ships.
 - **Queued behind the session's bar, dock and settings:** input methods through the compositor's text-input protocol (T332; the base system keeps the IBus portal off its Flatpak ceiling on that ground).
 
 ## Waiting

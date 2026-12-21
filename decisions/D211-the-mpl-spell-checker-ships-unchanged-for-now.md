@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner, choosing the desktop coordinator's recommended option
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D216]
 specs:
   - kit/docs/proposals/framework-on-the-image.md
 ---
