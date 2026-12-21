@@ -11,8 +11,8 @@ export function setAutocorrectVariant(variant: AutocorrectVariant) {
   loadHost().devAutocorrectVariant?.(variant);
 }
 
-/** Where the platform's checker cannot be asked which words it accepts (macOS), the word lists
- *  stand in for the dictionary while on, so that the rule can be tried by typing. Never on our
+/** Where the platform's checker cannot be asked which words it accepts (macOS), the English word
+ *  list stands in for the dictionary while on, so that the rule can be tried by typing. Never on our
  *  OS, whose dictionary is real. */
 export function setAutocorrectStandIn(isOn: boolean) {
   loadHost().devAutocorrectStandIn?.(isOn);

@@ -65,7 +65,7 @@ pub fn set_variant(variant: Variant) {
 static DEV_STAND_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Dev setting (T343): where the platform's checker cannot be asked which words it accepts
-/// (macOS), let the word lists stand in for the dictionary ([`Words::dev_stand_in_accepts`]), so
+/// (macOS), let the English word list stand in for the dictionary ([`Words::dev_stand_in_accepts`]), so
 /// that the owner can type into the canvas there. Never on our OS, whose dictionary is real.
 pub fn set_dev_stand_in(on: bool) {
     DEV_STAND_IN.store(on, Ordering::Relaxed);

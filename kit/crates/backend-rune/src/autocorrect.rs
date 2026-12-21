@@ -12,7 +12,7 @@
 //! word) and, on Linux, the library its lists: a window whose fields are never used pays nothing.
 //! Where the checker cannot answer that way (macOS, which asks the system's checker), nothing is
 //! corrected, unless the canvas's dev stand-in is on (`kit_autocorrect::set_dev_stand_in`, T343):
-//! then the word lists stand in for the dictionary there.
+//! then the English word list stands in for the dictionary there.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, Once, OnceLock};
@@ -51,8 +51,8 @@ pub fn focused() {
             // The checker loads the active languages' dictionaries on its first check.
             let _ = rune::spell::misspelled_at("the", 0);
             // The lists only where the checker can be asked which words it accepts (Linux; on
-            // macOS `accepted_in` answers nothing, so the rule reads them only for the stand-in).
-            if cfg!(target_os = "linux") || kit_autocorrect::dev_stand_in() {
+            // macOS `accepted_in` answers nothing, and the stand-in loads its own).
+            if cfg!(target_os = "linux") {
                 let library = kit_autocorrect::Library::global();
                 for l in &languages {
                     let _ = library.words(l);
@@ -68,14 +68,15 @@ fn correct(model: u64, word: &str) -> Option<String> {
     if !is_correcting {
         return None;
     }
-    let languages: Vec<&str> = LANGUAGES.get()?.iter().map(String::as_str).collect();
     let library = kit_autocorrect::Library::global();
     let variant = kit_autocorrect::variant();
-    // Dev (T343): on a platform whose checker cannot be asked, the canvas may stand the lists in
-    // for the dictionary; on our OS the dictionary is always the real one.
+    // Dev (T343): on a platform whose checker cannot be asked, the canvas may stand the English
+    // list in for the dictionary (such a checker names no languages either: macOS finds each
+    // text's own); on our OS the dictionary is always the real one.
     if !cfg!(target_os = "linux") && kit_autocorrect::dev_stand_in() {
         let stand_in = |l: &str, asked: &[&str]| library.words(l).map(|w| asked.iter().map(|a| w.dev_stand_in_accepts(a)).collect());
-        return kit_autocorrect::correction_in(&languages, word, variant, |l| library.words(l), stand_in);
+        return kit_autocorrect::correction_in(&["en-US"], word, variant, |l| library.words(l), stand_in);
     }
+    let languages: Vec<&str> = LANGUAGES.get()?.iter().map(String::as_str).collect();
     kit_autocorrect::correction_in(&languages, word, variant, |l| library.words(l), rune::spell::accepted_in)
 }

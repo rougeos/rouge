@@ -268,16 +268,14 @@ pub fn dev_autocorrect_variant(name: String) -> Result<()> {
 }
 
 /// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
-/// (macOS), the autocorrect word lists stand in for the dictionary while `on`, so that the owner
-/// can try the rule by typing in the canvas; their loading starts here. Never on our OS. Removed
-/// with `dev_autocorrect_variant`.
+/// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
+/// the owner can try the rule by typing in the canvas; it is loaded here. Never on our OS.
+/// Removed with `dev_autocorrect_variant`.
 #[napi]
 pub fn dev_autocorrect_stand_in(on: bool) {
     kit_autocorrect::set_dev_stand_in(on);
     if on && !cfg!(target_os = "linux") {
-        for language in ["en", "de"] {
-            let _ = kit_autocorrect::Library::global().words(language);
-        }
+        let _ = kit_autocorrect::Library::global().words("en-US");
     }
 }
 
