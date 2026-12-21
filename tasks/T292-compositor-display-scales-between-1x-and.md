@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:44Z
+updated: 2026-12-21T14:05Z
 ---
 
 ## Goal
@@ -161,3 +161,10 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
   - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
 - 2026-12-21T13:44Z a939ea4d on the remote machine: the scale, cursor, way and review steps green on both renderers (239 checks), the pointer at 2 included. Pushed kit/t292-scale at a939ea4d (merges main c8c89a75 with T312's cursors); desktop run 50814006237.
+- 2026-12-21T14:04Z desktop run 50814006237 on a939ea4d: green, 19 minutes. This round is ready for the coordinator: A1, A2, A3, A4, B1, B2, B4 and B5 fixed, each with its check seen failing first; B3 not a fault at our pin.
+- 2026-12-21T14:04Z Reported the round to the coordinator. Head a939ea4d, desktop run 50814006237 green.
+  - Not fixed, per the round's scope: new_fractional_scale tells a new fractional-scale object the output's scale and not the scale composed at. In the shrink way, an object made after the switch hears 1.5 instead of 2 until the next change. Proposed for the follow-up.
+  - The default on common screens: 2 on the Mac variant's panels (if the connector reports a size), 2 on a 27-inch 4K, 1 on 1080p screens. None is fractional while the default keeps to whole steps.
+- 2026-12-21T14:05Z Landed on main as 23d8fd09 (branch head a939ea4d; desktop run 50814006237 green, as was 50806966383 on the push before it). The nine items of the outside review: seven fixed with a check seen to fail first on both renderers, A1 fixed though no client can reach it, B3 not a fault at our Smithay pin (its check stays as a guard). The merge of the cursors (T312) is in it: the cursor is asked at the scale it is drawn at.
+  - What the default gives today, in whole steps (1, 2, 3): the Mac laptops' built-in panels 2 (if the connector reports a physical size; 1 without, not yet seen on the Mac variant), a 27-inch 4K screen 2, 1080p screens 1, a 15.6-inch 1080p laptop 1.
+  - Left: C1, C2 and one sibling as a follow-up task; the owner's comparison of the two ways on a real screen.

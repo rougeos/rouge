@@ -2,10 +2,10 @@
 id: T351
 title: Session start: the first windows are placed before the strip has its zone, and sit behind it
 status: in-progress
-owner: compositor agent
+owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:03Z
+updated: 2026-12-21T14:04Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ The coordinator's design: the compositor reports the session ready only when eve
 - [ ] A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
 - [ ] On the image: at session start the play set's windows lie wholly above the strip (a line in the image's graphics check)
 - [ ] The compositor's README says when the session is ready; nothing else changes for a window opened later
+
+## Log
+
+- 2026-12-21T14:04Z started
