@@ -63,6 +63,9 @@ import { NOTES_FIXTURE, NotesApp } from "./tsx/notesApp.tsx";
 import notesAppTsx from "./tsx/notesApp.tsx?raw";
 import notesAppRs from "./rust-proposed/notes_app.rs.txt?raw";
 import { SettingRowPreview } from "./tsx/settingRow.tsx";
+import { CountdownPreview } from "./tsx/countdown.tsx";
+import countdownTsx from "./tsx/countdown.tsx?raw";
+import countdownRs from "./rust-proposed/countdown.rs.txt?raw";
 import settingRowTsx from "./tsx/settingRow.tsx?raw";
 import settingRowRs from "./rust-proposed/setting_row.rs.txt?raw";
 
@@ -85,6 +88,7 @@ const SOURCES: Record<string, ExampleSources> = {
   "window": { live: () => <FilesWindow />, tsx: filesWindowTsx, rust: filesWindowRs },
   "dialog": { live: () => <DeleteConfirmation />, tsx: deleteConfirmationTsx, rust: deleteConfirmationRs },
   "tooltip": { live: () => <Tooltips />, tsx: tooltipsTsx, rust: tooltipsRs },
+  "animated-number": { live: () => <CountdownPreview />, tsx: countdownTsx, rust: countdownRs },
   "styling": { live: () => <Cards />, tsx: cardsTsx, rust: cardsRs },
   "icon": { live: () => <Icons />, tsx: iconsTsx, rust: iconsRs },
   "app": { live: () => <NotesApp />, tsx: notesAppTsx, rust: notesAppRs },

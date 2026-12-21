@@ -203,18 +203,25 @@ def main():
             ids_after = sorted(last)
             leaving = [k for k, v in last.items() if v["exiting"]]
             # The most glyphs with ink in one place in one frame, and the largest step of a digit.
-            most, step = 0, 0.0
+            # And the frames in which a place shows no digit at more than half its ink: a place
+            # whose digit changes again before its roll has shown it.
+            most, step, blank = 0, 0.0, 0
             prev = {}
             for f in frames:
-                places = {}
+                places, shown = {}, set()
                 for k, v in digits(f, "an").items():
+                    place = k.split("-")[1]
+                    places.setdefault(place, 0)
                     if v["opacity"] > 0.05:
-                        places[k.split("-")[1]] = places.get(k.split("-")[1], 0) + 1
+                        places[place] += 1
+                    if v["opacity"] > 0.5:
+                        shown.add(place)
                     if k in prev and not v["exiting"]:
                         step = max(step, abs(v["rect"][1] - prev[k]["rect"][1]))
                 most = max([most] + list(places.values()))
+                blank += any(p not in shown for p in places)
                 prev = digits(f, "an")
-            print(f"MEASURE animated-number.{name}: frames {len(frames)}, most glyphs with ink in one place {most}, largest vertical step {step:.2f} pt", flush=True)
+            print(f"MEASURE animated-number.{name}: frames {len(frames)}, most glyphs with ink in one place {most}, frames with a place at under half its ink {blank}, largest vertical step {step:.2f} pt", flush=True)
             check(f"animated-number.{name}", label_of(a, "an") == "1,234" and ids_after == ids_before and not leaving and most <= 2,
                   {"label": label_of(a, "an"), "before": ids_before, "after": ids_after, "leaving": leaving, "most": most})
             settled_equals_fresh(a, name)

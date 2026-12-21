@@ -1,0 +1,56 @@
+use std::time::{Duration, Instant};
+
+use kit::components::{AnimatedNumber, NumberFormat, RollDirection, Row, Text, TextSize, TextTone};
+use kit::prelude::*;
+
+//
+// Props.
+//
+
+pub struct CountdownProps {
+    pub seconds: u64,
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Row "
+        items-center
+        gap-1.5
+        text-lg
+        text-primary
+    "
+}
+
+//
+// Component.
+//
+
+pub fn countdown(props: CountdownProps) -> Element {
+    let CountdownProps { seconds } = props;
+    let deadline = use_state(|| Instant::now() + Duration::from_secs(seconds));
+    let now = use_state(Instant::now);
+    let remaining = deadline.get().saturating_duration_since(now.get());
+    let left = remaining.as_millis().div_ceil(1000) as f64;
+
+    // Wakes when the shown second changes, timed from the deadline: a late timer never drifts.
+    use_effect((deadline.get(), now.get()), move || {
+        if remaining.is_zero() {
+            return None;
+        }
+        let wait = Duration::from_millis((remaining.as_millis() % 1000) as u64 + 5);
+        Some(set_timeout(wait, move || now.set(Instant::now())))
+    });
+
+    Layout::new()
+        .child(Text::new("Time left").size(TextSize::Lg).tone(TextTone::Inherit))
+        .child(
+            AnimatedNumber::new(left)
+                .format(NumberFormat::Clock("m:ss"))
+                .direction(RollDirection::Down)
+                .has_steady_width(true),
+        )
+        .into()
+}

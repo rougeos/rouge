@@ -7,8 +7,8 @@
 // Their digits are an-<place>-<digit> (as-…, am-…), their signs and units an-prefix and
 // an-suffix. Buttons:
 //   b-inc +1, b-dec -1, b-jump +1000, b-nine sets 9, b-thousand sets 1234;
-//   b-burst 200 changes in one second (one every 5 ms), ending on 1234;
-//   b-frames a change every 16 ms for one second, ending on 1234;
+//   b-burst 200 changes in one second (one every 5 ms), to scattered values, ending on 1234;
+//   b-frames a count by one every 16 ms for one second (1175 to 1234);
 //   b-fresh draws both again from nothing at their value (a fresh render, at once);
 //   am-show mounts the third number.
 import { useState, type FC } from "react";
@@ -36,6 +36,11 @@ const Page = tiwi(Column)`
   bg-white
   w-full
   h-full
+`;
+
+// Apart by more than the check's margin above and below a line (animated_number.py).
+const Numbers = tiwi(Column)`
+  gap-6
 `;
 
 const Line = tiwi(Row)`
@@ -75,16 +80,17 @@ const App: FC = () => {
   const [value, setValue] = useState(9);
   const [generation, setGeneration] = useState(0);
   const [isThirdShown, setIsThirdShown] = useState(false);
-  const run = (count: number, every: number) => {
-    Array.from({ length: count }, (_, i) => setTimeout(() => setValue(i === count - 1 ? 1234 : 1000 + ((i * 7919) % 9000)), every * (i + 1)));
+  // `count` changes, one every `every` ms, each to `at(i)`, the last to 1234.
+  const run = (count: number, every: number, at: (i: number) => number) => {
+    Array.from({ length: count }, (_, i) => setTimeout(() => setValue(i === count - 1 ? 1234 : at(i)), every * (i + 1)));
   };
 
   return (
     <Page>
-      <Column key={generation}>
+      <Numbers key={generation}>
         <NumberLine value={value} testID="an" />
         <NumberLine value={value} hasSteadyWidth testID="as" />
-      </Column>
+      </Numbers>
       {isThirdShown ? <NumberLine value={value} testID="am" /> : undefined}
       <Buttons>
         <Button testID="b-inc" onPress={() => setValue((v) => v + 1)}>+1</Button>
@@ -92,8 +98,8 @@ const App: FC = () => {
         <Button testID="b-jump" onPress={() => setValue((v) => v + 1000)}>+1000</Button>
         <Button testID="b-nine" onPress={() => setValue(9)}>9</Button>
         <Button testID="b-thousand" onPress={() => setValue(1234)}>1234</Button>
-        <Button testID="b-burst" onPress={() => run(200, 5)}>Burst</Button>
-        <Button testID="b-frames" onPress={() => run(60, 16)}>Every frame</Button>
+        <Button testID="b-burst" onPress={() => run(200, 5, (i) => 1000 + ((i * 7919) % 9000))}>Burst</Button>
+        <Button testID="b-frames" onPress={() => run(60, 16, (i) => 1175 + i)}>Every frame</Button>
         <Button testID="b-fresh" onPress={() => instantly(() => setGeneration((g) => g + 1))}>Fresh</Button>
         <Button testID="am-show" onPress={() => setIsThirdShown(true)}>Show</Button>
       </Buttons>
