@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:15Z
+updated: 2026-12-21T08:06Z
 ---
 
 ## Goal
@@ -55,7 +55,7 @@ Lean: 1
 
 - [x] A proposal (kit/docs/proposals/framework-on-the-image.md) read by the coordinator and by the base system's coordinator before the build: sources and pins, how TSX is built, the layout under /usr, the build's cost measured or bounded, stages.
 - [x] The native module as an element of the TEST and dev images; its build time, peak memory and cache behaviour on the image's runners stated.
-- [ ] The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
+- [x] The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
 - [ ] The desktop's background installed as a piece with its generated declaration;
   - on the dev image in a VM, rouge-session start with our compositor shows the background with nothing copied or written by hand; picture read by the coordinator;
   - size added to the image stated.
@@ -407,3 +407,29 @@ Lean: 1
   - languages opened: one per language named by LANGUAGE, then LC_ALL, LC_MESSAGES, LANG (C and POSIX skipped), best match exact, then bare language, then any regional one; en_US is added when none is English. The image's locale is en_US.UTF-8, so today it opens en_US only. At most 8 dictionaries, 64 MB, at once.
   - So removing /usr/share/hunspell, its links, the locale folders they point into, or en_US takes spell checking away.
 - 2026-12-21T05:15Z Base run 50729951239 on the merged branch: the aarch64 image job passed 33 minutes after the push, the module rebuilt cold with its spell checker; x86_64 exporting at 05:15Z; lint and the tests running. The fallback restore-key on main removed the 110 minutes of freedesktop-sdk compiles.
+- 2026-12-21T05:43Z Run 50729951239 (f2a74d86), so far (05:50Z):
+  - the freedesktop-sdk fallback restored everything: no freedesktop-sdk element built; the build tools restored from their entry.
+  - kit/node-host.bst cold with the spell checker: 9m07s aarch64, 15m38s x86_64. kit/launcher.bst: 3 s each. Image jobs: 29.5 and 34.4 minutes.
+  - TEST image against main's run at 00511e19 (the merged base): aarch64 +757,806 bytes uncompressed (+625,778 compressed); x86_64 +819,246 (+195,781 compressed). Product images byte for byte the same size.
+  - Both lints, G1 to G6, boot, machine, product, updates I, F and MS, accounts short-1 to 3: passed.
+  - integrity tamper-1 (x86_64) failed in its set-up, 15 s, before any test: apt-get update got 403 Forbidden from the runner image's Microsoft package mirror (packages.microsoft.com noble InRelease), exit 100. Not ours: no test ran; the same job passed on main's run at 00511e19 at 05:05Z; other jobs of this run that set up at 05:17 to 05:24 passed. A re-run of that one job, after the run ends, is the coordinator's call.
+  - Still running: accounts O, tamper-2, memory (memory failed on main's run at 00511e19). A second waiter is on it, bounded at 45 minutes.
+- 2026-12-21T05:46Z Run 50729951239 ended 05:45Z: failure in integrity tamper-1 only (its set-up, apt 403 from the runner's Microsoft mirror, before any test; not ours); every other job passed, memory included. N1 passed with the launcher's cases: seven refusals exit 2 with their one line; no display exits 69 with one line; NODE_OPTIONS and LD_PRELOAD do not reach node. Module 45.4 MB on x86_64. Verdict and figures sent to the base system's coordinator and the desktop coordinator; re-run of tamper-1 left to them. Boot check: VM disk being made from this run's aarch64 image (own VM folder and port, no window).
+- 2026-12-21T05:46Z Run 50729951239 on f2a74d86 read by the coordinator: both images, both lints and every test green but integrity tamper-1 (x86_64), which failed in its set-up on a 403 from the runner image's package mirror before any test ran (it passed on main's run at the same base). D211 on the branch read: the owner's choice in the owner's words, the recommendation's reasons marked as the coordinator's. Told to the base system's coordinator as checked; merging is its call, with stage 4 as a second push.
+  - Figures: the module cold with the spell checker 9 min 07 s on aarch64, 15 min 38 s on x86_64; image jobs 29.5 and 34.4 minutes; the TEST image grows by 758 KB and 819 KB uncompressed; product images are exactly the same size.
+- 2026-12-21T05:47Z Stage 4 committed locally (3585caf7), not pushed: per the base system's coordinator it goes as a second small branch from main after its T301 (our compositor by default, pin 54089050) lands, since both touch G6 and G3; f2a74d86 merges as it stands once tamper-1's re-run is green.
+- 2026-12-21T06:03Z Boot check, run 50729951239's aarch64 image in the VM tool (own folder and port, no window, stopped after): boots to running; module at cfbc1682; /usr/bin/kit-react and the background installed; spellbook-0.4.2's LICENSE and SOURCE under /usr/share/licenses/rouge-kit/crates (INDEX 291 lines). Stage 4 rehearsed on it: the new wrapper bind-mounted, background.shell put in a shell.d folder, rouge-session start dev --compositor rouge: our compositor starts the background from the piece, as the user, and the screen's corners are exactly #3d4a5c and #8a6a52 (what G6 now checks, within 14).
+- 2026-12-21T06:14Z OS coordinator: base/kit-build-tools read under os/ (the launcher's path checks, the build tools from source or as text with the no-binary check, the workflow's new cache entry) and its run read: every job green, the one failure (a runner package source answering 403) passed on re-run. Merged with the services brick and the package-source fix in one push
+- 2026-12-21T06:16Z Stages 2 and 3 are on main (merged by the base system's coordinator at f2654580, with the services brick; base/kit-build-tools deleted). Stage 4 now sits alone on a local branch from main, base/kit-background-piece (5ee8a8c7: the background's piece, the wrapper's full bundle path, G6's check and picture), not pushed: it waits for T301 on main, then main merged, then the base system's coordinator's word.
+- 2026-12-21T06:16Z Correction to the last entry: stage 4's local commit on base/kit-background-piece is 5a10fd88, not 5ee8a8c7.
+- 2026-12-21T06:16Z checked: The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
+- 2026-12-21T06:16Z On main: the base system's coordinator merged the branch as f2654580 (the module with the spell checker, the build tools from source, the launcher at /usr/bin/kit-react, D211), with its services brick; the branch and its cache entries are deleted. It reads main's run 50741342183. Stage 4 (the background piece) is ready on a local branch and waits for the session to start our compositor by default (its T301).
+- 2026-12-21T07:20Z Main's run 50741342183 at f2654580 (the module, the build tools and the launcher on main) is green on every job, 63.0 min, as read by the OS coordinator; the lab tag moved to it. Stage 4 (base/kit-background-piece, 5a10fd88) still waits on T301.
+- 2026-12-21T07:20Z From the base system's coordinator, 2026-12-21: main's run 50741342183 at f2654580 (the launcher and the build tools) is green on every job, 63 minutes; the lab tag moved to it.
+- 2026-12-21T08:04Z Stage 4: main (bd70f9ac, T301) merged into base/kit-background-piece as 3032313d. The framework's pin does not move.
+  - With T301, G6 became anvil's test, so the background's check moved into G3 (ours, the default).
+  - The files under os/ were sent to the OS coordinator; the push follows in a few minutes unless they object.
+- 2026-12-21T08:06Z Stage 4 pushed: base/kit-background-piece at 4a05dc52, base run 50756805729, with a waiter bounded at 150 minutes.
+  - For the OS coordinator's reading: kit-react decides a --bundle on its resolved path (links followed, inside the app's resolved folder).
+  - G5 follows the background across a kill: new check (h), one process before and one new one after, the new compositor's child. After the third death and after a stop it finds no background process and nothing in the compositor's cgroup.
+  - base.yml carries the branch line until the merge.

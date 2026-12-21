@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:20Z
+updated: 2026-12-21T06:55Z
 parent: T223
 ---
 
@@ -192,3 +192,24 @@ Tell me what to change in a note, or pick.
   - Layout D at scale 2: the U.S. pill and the +n pill read 0.35 to 0.38 pt high, the known offset already held for the keyboard layout pill; that rule now names D's entry and its +n pill (narrow pattern, only -0.3x).
   - Checked first on the remote machine: the lock screen entries' snapshots at scale 1 and 2 and checks.mjs, 0 failures (run 20261221-051533-0e42); typecheck and the component structure test pass.
   - Head f71d49ca, workflow run 50734356400.
+- 2026-12-21T05:43Z Run 50734356400 on f71d49ca read by the coordinator: green, 8 of 8, the pictures check included. Not landed: the liquid pill landed on main meanwhile (53cdbb18) and both change how a scene marks the element whose shape it takes (scene.rs); the conflict is one of meaning, so it went back to the agent to merge main, keep both, check the pill's pictures identical and the lock screen's again on the remote machine, and push once.
+  - Cost: a fifth run. Cause: two branches changing the same renderer file for half a day; the second to land pays. Noted for the performance review: tell agents sharing a Rust file about each other when the second starts.
+- 2026-12-21T05:49Z Merged main (the liquid pill, 53cdbb18) into kit/t232-scene: head 8f8c136e.
+  - One conflict, scene.rs's shape_mark: the gold keeps a mark per shape id (from 0x6b5c_1000 up); an id that is a liquid's pill gets liquid::SHAPE_MARK (0x6b5c_0003) as on main. A gold mark can never equal the liquid's or a slot's mark; a new unit test registers two gold shapes and a pill and finds each.
+  - The glyphs left out for the gold's front layer are only those of gold marks, so the pill is drawn as on main.
+  - Checked on the remote machine (20261221-054522-27ab): scene tests 8 pass; the lock screen's and the liquid's pictures and checks at scale 1 and 2 pass; the behaviour parts liquid, lock and lock_bar pass; the liquid's 8 stills are byte-identical to main's (42da294d).
+  - Workflow run 50738167295 dispatched on 8f8c136e.
+- 2026-12-21T06:14Z Run 50738167295 on 8f8c136e (the merge with main) is green, 8 of 8 arm64 jobs and macOS.
+  - The scenes agent's work is finished; the task is left for the coordinator to land and mark.
+- 2026-12-21T06:15Z Run 50738167295 on 8f8c136e read by the coordinator: green, 8 of 8. Not landed again: the pressable context (D212, cd92f5df) landed on main while it ran and changed the lock screen's files (a menu's trigger is a plain element; the tiles start from Pressable), one textual conflict in lockControls.tsx and more that would not type-check. Back to the agent for one more merge; every other landing that touches the lock screen or the scene code is held until this one is in.
+  - The coordinator opened the still of the live entry from the agent's run (build/t232/shots/final2 in the main checkout): layout D over the scene in the chosen person's color, the bar at the top right with two small avatars, the time lit by the scene with flakes in front of it, a large near mote.
+  - For the performance review: this branch has now paid three merges with main in one evening. A long branch in files that other landings touch should merge main at each landing it is told about, not at the end.
+- 2026-12-21T06:21Z Merged main again (the pressable context, cd92f5df, D212; the animated number; the reconciler fix): head a62d346c.
+  - lockControls.tsx: main's menu triggers as plain elements, kept inside D's shared controls value.
+  - Layout D's small avatars now start from tiwi(Pressable) (label, isFocusable false, testID, onPress); the +n menu's trigger is a plain element. No old form (spread trigger props, pressable()) is left in the branch's files.
+  - Remote 20261221-061554-c20d: typecheck and the structure test pass; scene tests 8 pass; the lock screen entries' pictures and checks at scale 1 and 2 pass; behaviour lock and lock_bar 0 failures.
+  - Workflow run 50742178927 dispatched on a62d346c.
+- 2026-12-21T06:45Z Run 50742178927 on a62d346c (merged with main after the pressable context) is green: all arm64 jobs and macOS.
+  - Ready to land; the scenes agent's work is finished.
+- 2026-12-21T06:46Z On main as d3b4e083, on run 50742178927 read by the coordinator (8 of 8 on a62d346c). The canvas's module is being rebuilt on the Mac from main; the coordinator looks at the live entry from main before the owner is told.
+- 2026-12-21T06:55Z Looked at from main by the coordinator: the live entry rendered off screen from the main checkout at d3b4e083 (build/kit-mac/look-lock): layout D over the scene in the chosen person's color, the bar at the top right, the time lit by the scene. The owner's canvas was reopened on the new module at 06:47Z; the Mac's display has been off since 06:07Z, so its window fills in when the display turns on (the renderer applies what it is sent on the next frame).

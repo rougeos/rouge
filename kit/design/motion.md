@@ -198,7 +198,7 @@ What it cannot run today, and where it would go:
 | --- | --- |
 | radius = an eighth of the element's smaller side, at least 2 pt and at most 12 pt | a 13 pt line of digits: 2 pt; a 34 pt row: 4 pt; a 100 pt popover: 12 pt (capped) |
 
-No reference publishes a radius: SwiftUI has a blur-replace transition, but its radius is not stated *(not stated)*. Under reduced motion the blur goes and the fade stays, as Apple's guidance says ("Avoiding animating into and out of blurs"). The framework today has a blur only on an entrance or an exit (`enter-blur`, `exit-blur`), at a fixed 8 pt; blur fade as a standard transition with a radius by size is being added on another branch (T283), and the canvas will show it once that branch lands.
+No reference publishes a radius: SwiftUI has a blur-replace transition, but its radius is not stated *(not stated)*. Under reduced motion the blur goes and the fade stays, as Apple's guidance says ("Avoiding animating into and out of blurs"). The framework has it as `blur-fade` (T283): with it, every entrance and exit of an element that fades (`enter-*`, `exit-*`, `exit-children-*`, a roll included) blurs by this radius by size, or by a radius in points (`blur-fade-1` to `blur-fade-12`), and `blur-fade-none` fades alone; `enter-blur` and `exit-blur` are a fade with the blur by size (before T283 they were a fixed blur that the renderer capped at 4 pt and dropped on anything that travels). The canvas shows it in Foundations/Motion, "Blur fade".
 
 What has **no motion**, in every set: the ordinary controls' state where macOS has none (buttons, menu rows: D62), hover, an app's first frame, rows a list brings in while scrolling, the appearance switch. Loops (spinner, shimmer) stay as they are, outside the set.
 
@@ -331,7 +331,7 @@ The references' sets are ours where the source gives rules but not pairings: Mat
 
 1. **Which set?** A (springs for everything, no bounce), B (curves on a duration scale), C (springs to move, curves to fade). *Recommended: A.*
 2. **The durations' feel?** Quicker (×0.8), as proposed, calmer (×1.25). *Recommended: as proposed.*
-3. **The blur fade's radius?** An eighth of the element's smaller side, 2 to 12 pt (as proposed); a fixed 8 pt (today's `enter-blur`); a sixth of the smaller side, 3 to 16 pt (stronger). *Recommended: as proposed, tuned once it can be felt in the canvas.*
+3. **The blur fade's radius?** An eighth of the element's smaller side, 2 to 12 pt (as proposed); a fixed 8 pt; a sixth of the smaller side, 3 to 16 pt (stronger). *Recommended: as proposed, tuned once it can be felt in the canvas.*
 4. **Does anything bounce by default?** Nothing (the switch's overshoot kept as the one exception); nothing at all (the switch too); a small bounce (0.15) on what follows a gesture. *Recommended: nothing, the switch kept.*
 
 ## Sources

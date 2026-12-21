@@ -6,7 +6,7 @@ What it gives: a machine or VM that an agent or a person reaches over SSH from i
 
 ## The TEST image is the development image
 
-There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-test`, the lab's `ghcr.io/rougeos/rouge-lab:lab`) carries the door, through one element, `test/dev.bst`. Why:
+There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-test`, published as `ghcr.io/rougeos/rouge-dev` for both architectures and as the lab's `ghcr.io/rougeos/rouge-lab:lab`) carries the door, through one element, `test/dev.bst`. Why:
 
 - A variant would be one more image to compose, export, seal and test in every run, for a difference of five small files.
 - The TEST image already logs root in on every console; whoever can reach a dev machine's console is root already. The door adds no power that the TEST image does not already hand to anyone at the machine.
@@ -48,7 +48,7 @@ How a client learns it: the console shows `rouge-dev: SSH host key SHA256:... (E
 `dev`, password `rouge-dev` (it is written here on purpose), an administrator, display name "Developer (TEST/dev image)". On a machine given a developer key, `rouge-dev-user.service` makes it at the first start if it is missing, signs it in at every start (its folder is opened at `/home/dev`), and starts its user manager (`loginctl enable-linger dev`). So, as root over SSH:
 
 - `systemd-run -M dev@ --user --wait -P CMD` runs a command in dev's user manager;
-- T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open).
+- T208's `rouge-session start dev` starts the graphical session (it needs only `/home/dev` open), with our compositor (`/usr/libexec/rouge-compositor`, since T301); `rouge-session start dev --compositor anvil` runs the TEST compositor instead, for that session; `rouge-session stop dev` ends it.
 
 Plainly: the folder's encryption protects nothing on a dev machine. The password is published here, and the folder is opened at every start without anyone typing it. That is the point of the image, and it is why the image is TEST-signed and never offered to a product machine.
 
@@ -60,7 +60,9 @@ Plainly: the folder's encryption protects nothing on a dev machine. The password
 
 ## Using it
 
-**On a Mac: a raw aarch64 disk with one's key, for QEMU or Apple's Virtualization framework (VZ).** `os/tools/mac-vm` downloads, seals, installs and writes the key to the ESP ([mac-vm.md](mac-vm.md)):
+**Anywhere: the published installer disk.** `rouge-dev-x86_64.raw.zst` and `rouge-dev-aarch64.raw.zst` in the Release `rouge-dev`, following `ghcr.io/rougeos/rouge-dev:latest` ([install.md](install.md)): start it, put your key on its ESP, and install with `rouge-install`.
+
+**On a Mac, from a CI run: a raw aarch64 disk with one's key, for QEMU or Apple's Virtualization framework (VZ).** `os/tools/mac-vm` downloads, seals, installs and writes the key to the ESP ([mac-vm.md](mac-vm.md)):
 
 1. Pick a green base run of `main` (`os/tools/ci-wait latest main base.yml`); its artifact `image-aarch64` is the TEST/dev image.
 2. `os/tools/mac-vm make RUN_ID [--size 32G] [--key ~/.ssh/id_ed25519.pub]`. It writes `build/mac-vm/disk.qcow2` with `build/mac-vm/ssh/id_ed25519.pub` (made if missing) and the keys of `--key` on the ESP. Sealed with throwaway TEST keys, deleted after: nothing checks them in a VM without Secure Boot.

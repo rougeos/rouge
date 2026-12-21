@@ -1,9 +1,10 @@
 //! Our style properties as Rune builder calls.
 
 use kit_core::style::{
-    AlignItems, AlignSelf, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
     Transition,
 };
+use kit_core::motion::Presence;
 use kit_core::theme;
 use rune::{Anim, El, LoopSpec, Spring};
 
@@ -126,7 +127,44 @@ fn place(e: El, a: &Insets) -> El {
     e
 }
 
-pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
+/// Where a roll's leaving element fades, as a presence window (1 whole, 0 gone): whole until it
+/// has travelled 30% of its height, then fading out over the rest of its way. The renderer's own
+/// roll starts fading it at once and has it gone by 70% of its way, and hides the entering one
+/// until 45% of its way in; on a spring that covers most of the way early, the leaving digit was
+/// gone about 80 ms into a 250 ms roll and read as not moving at all (the owner,
+/// 2026-12-21: "it should also animate the exiting number"). The two never overlap whatever the
+/// windows: each is offset by its own height, so they are a line apart.
+const ROLL_OUT_WINDOW: (f32, f32) = (0.0, 0.7);
+/// Where the entering element shows: from 30% of its way in, whole at its place.
+const ROLL_IN_WINDOW: (f32, f32) = (0.3, 1.0);
+
+fn roll(edge: rune::Edge) -> rune::Transition {
+    let mut t = rune::Transition::roll(edge);
+    t.removal.opacity_window = ROLL_OUT_WINDOW;
+    t.insertion.opacity_window = ROLL_IN_WINDOW;
+    t
+}
+
+/// An entrance or an exit as the renderer draws it, with the blur that goes with its fade
+/// (`blur_fade`): full when it is invisible, none when it is whole, on the opacity's curve and
+/// window. By size, the renderer reads the element's size each frame (`Effect::sized_blur`).
+pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
+    let mut t = effect(p.effect)?;
+    if let Some(b) = p.blur {
+        for e in [&mut t.insertion, &mut t.removal] {
+            match b {
+                BlurFade::BySize => {
+                    e.blur = 0.0;
+                    e.sized_blur = 1.0;
+                }
+                BlurFade::Points(_) => e.blur = b.radius(0.0, 0.0),
+            }
+        }
+    }
+    Some(t)
+}
+
+fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
         Transition::Scale => rune::Transition::scale(0.85),
@@ -135,10 +173,11 @@ pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
         Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),
         Transition::SlideRight => rune::Transition::offset(-24.0, 0.0),
         Transition::Push => rune::Transition::push(rune::Edge::Trailing),
-        Transition::Blur => rune::Transition::blur(8.0),
+        // A fade; its blur is the presence's (`transition`), by size unless the style says.
+        Transition::Blur => rune::Transition::opacity(),
         // In from the bottom edge, out through the top; and the reverse.
-        Transition::RollUp => rune::Transition::roll(rune::Edge::Bottom),
-        Transition::RollDown => rune::Transition::roll(rune::Edge::Top),
+        Transition::RollUp => roll(rune::Edge::Bottom),
+        Transition::RollDown => roll(rune::Edge::Top),
         Transition::Unknown => return None,
     })
 }

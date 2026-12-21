@@ -26,6 +26,7 @@ Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 import argparse
 import select
 import json
+import math
 import os
 import re
 import shutil
@@ -1722,8 +1723,9 @@ def server_frames(renderer, target, work):
         rows = pic(ctl)
         q = points(w1)
         got = {k: at(rows, scale, *v) for k, v in q.items()}
-        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": BUTTON, "zoom": BUTTON, "title": TITLE, "above": BACK}
-        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces: {got} (bar)")
+        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": DIMMED, "zoom": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces, "
+              f"minimize drawn disabled (its inactive piece) on the active window: {got} (bar; D202 3)")
         x2, y2 = w2["x"], w2["y"]
         check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
 
@@ -1827,9 +1829,14 @@ def server_frames(renderer, target, work):
         ask(ctl, {"cmd": "test_drag", "x": d["x"] + 150, "y": d["y"] + 100, "to_x": z2["x"] + 150, "to_y": z2["y"] + 100})
         ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
         ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
-        ask(ctl, {"cmd": "test_click", "x": points(z2)["minimize"][0], "y": points(z2)["minimize"][1]})
+        mx_, my_ = points(z2)["minimize"]
+        ask(ctl, {"cmd": "test_button", "x": mx_, "y": my_, "state": "press"})
+        time.sleep(0.2)
+        held_mn = at(pic(ctl), scale, mx_ - 4, my_ - 4)
+        ask(ctl, {"cmd": "test_button", "x": mx_, "y": my_, "state": "release"})
         mn = byid(ctl, id1)
-        check((mn["x"], mn["y"], mn.get("maximized")) == (z2["x"], z2["y"], False), f"{name}: the minimize button does nothing yet (minimize)")
+        check((mn["x"], mn["y"], mn.get("maximized")) == (z2["x"], z2["y"], False) and close(held_mn, DIMMED),
+              f"{name}: the minimize button is disabled: a press on it shows no pressed piece ({held_mn}) and does nothing (minimize; D202 3)")
         cx, cy = points(z2)["close"]
         ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
         # Read up and left of the pointer, whose arrow is drawn at it.
@@ -1953,7 +1960,7 @@ def shapes(renderer, target, work):
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
-    BACK, C1, BUTTON, ACTIVE = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x33, 0x66, 0xcc)
+    BACK, C1, BUTTON, ACTIVE, DIMMED = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x33, 0x66, 0xcc), (0x99, 0x99, 0x99)
     extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-shape", env, extra)
     logname = os.path.join(rt, renderer + "-shape.log")
@@ -2003,7 +2010,8 @@ def shapes(renderer, target, work):
         rows = pic()
         corners = [pixel(rows, x, y), pixel(rows, x + 299, y + 199)]
         btn = [pixel(rows, x + 10 + 3 + 20 * i, y + 20) for i in range(3)]
-        check(ok and all(close(c, BUTTON) for c in btn), f"{name}: the three buttons at the place asked: {btn} (controls)")
+        check(ok and close(btn[0], BUTTON) and close(btn[1], DIMMED) and close(btn[2], BUTTON),
+              f"{name}: the three buttons at the place asked, minimize drawn disabled: {btn} (controls; D202 3)")
         check(not any(close(c, C1) for c in corners) and close(pixel(rows, x - 20, y + 100), (0, 0, 0)),
               f"{name}: the corners cut and the painter's shadow around: {corners} (radius)")
 
@@ -2048,6 +2056,12 @@ def shapes(renderer, target, work):
         p1("freeze")
         click(x + 150, y + 100)
         wait_for(lambda: byid(id1).get("answering") is False, 3)
+        # Its declared drag region still moves it.
+        drag(x + 150, y + 30, 20, 10)
+        hd = byid(id1)
+        check((hd["x"] - x, hd["y"] - y) == (20, 10),
+              f"{name}: a client that has stopped reading: a press in its declared drag region still moves its window by {(hd['x'] - x, hd['y'] - y)} (drag; D202 3)")
+        x, y = hd["x"], hd["y"]
         click(x + 10 + 3 + 40, y + 20)
         z = byid(id1)
         click(z["x"] + 10 + 3, z["y"] + 20)
@@ -4854,13 +4868,739 @@ def round_half_up(v):
     return int(v + 0.5)
 
 
+def stuck(renderer, target, work):
+    """D202 point 2: a window whose app is not answering is darkened, with a
+    spinner, and moves from anywhere in it (not fullscreen); with the styled
+    test painter, without a painter, and with reduced motion. Each check
+    names its point."""
+    rt = os.path.join(work, renderer + "-stuck")
+    os.mkdir(rt, 0o700)
+    comp_pid = [0]
+    run_cenv = [None]
+    run_log = [None]
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    BAR, BACK, C1, ACTIVE = 28, (40, 46, 58), (0x33, 0x55, 0xaa), (0x33, 0x66, 0xcc)
+    DARK = tuple(round(c * 0.65) for c in C1)
+
+    def run_one(name, body, painter=True, extra_env=None):
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600", **(extra_env or {})}
+        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
+        comp_pid[0] = comp.pid
+        run_cenv[0] = cenv
+        run_log[0] = os.path.join(rt, name + ".log")
+        probes = []
+
+        def new(mode=None, rgb="3355aa"):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            pr(f"toplevel 300 200 {rgb}")
+            i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+            if mode == "server":
+                pr("decoration server")
+            pr("frame 500")
+            return pr, i
+
+        try:
+            body(ctl, new)
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    def pic(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def byid(ctl, i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def near(a, b, tol=4):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    def ring(rows, cx, cy, r=10):
+        """The pixels on a circle round the spinner's centre, for comparing phases."""
+        return [pixel(rows, int(cx + r * math.cos(k * math.tau / 24)), int(cy + r * math.sin(k * math.tau / 24))) for k in range(24)]
+
+    def park(ctl):
+        """The pointer out of the pictures' way (it is drawn)."""
+        ask(ctl, {"cmd": "test_motion", "x": 795, "y": 5})
+
+    def stop_answering(ctl, pr, i):
+        """The probe stops reading; a press pings it; marked within the delay."""
+        pr("freeze")
+        w = byid(ctl, i)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+        park(ctl)
+        return wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
+
+    def main(ctl, new):
+        name = renderer
+        # A window that draws itself: darkened whole, with a turning spinner.
+        p1, i1 = new()
+        b0 = int(p1("pointer").split()[3])
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        cx, cy = x + 150, y + 100
+        marked = stop_answering(ctl, p1, i1)
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        rows = pic(ctl)
+        spin = [p for p in ring(rows, cx, cy) if not near(p, DARK)]
+        check(marked and ok and len(spin) >= 6,
+              f"{name}: a window whose app stops answering is darkened ({pixel(rows, x + 20, y + 20)}, {DARK} wanted) and has a spinner at its centre "
+              f"({len(spin)} of 24 points round it not the layer) (D202 2, look)")
+        # The painter's sheet, once it has come (the still ring until then).
+        wait_for(lambda: any(p[0] > 0xf0 for p in ring(pic(ctl), cx, cy)), 3)
+        r1 = ring(pic(ctl), cx, cy)
+        time.sleep(0.2)
+        r2 = ring(pic(ctl), cx, cy)
+        check(r1 != r2, f"{name}: the spinner turns: two pictures 200 ms apart differ round it (D202 2, spinner)")
+        # Keys still go to the app and queue; a press and a drag anywhere in
+        # it move it, and the app sees no button.
+        for c in (30, 31, 32):
+            ask(ctl, {"cmd": "test_key", "code": c})
+        ask(ctl, {"cmd": "test_drag", "x": x + 40, "y": y + 150, "to_x": x + 140, "to_y": y + 200})
+        park(ctl)
+        moved = byid(ctl, i1)
+        check((moved["x"], moved["y"]) == (x + 100, y + 50),
+              f"{name}: a drag from anywhere in it moves it: {(x, y)} -> {(moved['x'], moved['y'])} (D202 2, move)")
+        p1("thaw")
+        back = wait_for(lambda: byid(ctl, i1).get("answering") is True, 2)
+        mx, my = moved["x"], moved["y"]
+        clear = wait_for(lambda: near(pixel(pic(ctl), mx + 20, my + 20), C1) and near(pixel(pic(ctl), mx + 150, my + 100), C1), 1.5)
+        b1 = int(p1("pointer").split()[3])
+        keys = p1("keys")
+        check(back and clear, f"{name}: when it reads again the layer and the spinner are gone within a second (D202 2, back)")
+        check(b1 - b0 == 2 and keys.startswith("keys 3 "),
+              f"{name}: the app got only the press that pinged it (buttons {b1 - b0}, 2 wanted), and the three keys typed meanwhile ({keys}) (D202 2, input)")
+        p1.close()
+        time.sleep(0.2)
+        # A server-framed window: the content darkened, the bar not.
+        p2, i2 = new("server")
+        marked = stop_answering(ctl, p2, i2)
+        w = byid(ctl, i2)
+        x, y = w["x"], w["y"]
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        rows = pic(ctl)
+        bar = pixel(rows, x + w["width"] - 4, y - BAR // 2)
+        check(marked and ok and near(bar, ACTIVE), f"{name}: a server-framed window: its content darkened, its bar live ({bar}) (D202 2, look)")
+        # The bar still moves it, as before.
+        ask(ctl, {"cmd": "test_drag", "x": x + 100, "y": y - 14, "to_x": x + 60, "to_y": y + 16})
+        park(ctl)
+        check((byid(ctl, i2)["x"], byid(ctl, i2)["y"]) == (x - 40, y + 30), f"{name}: and its bar moves it (D202 2, move)")
+        p2("thaw")
+        wait_for(lambda: byid(ctl, i2).get("answering") is True, 2)
+        p2.close()
+        time.sleep(0.2)
+        # A rounded window: its corners darkened as the rest.
+        p3, i3 = new()
+        ask(ctl, {"cmd": "test_radius", "id": i3, "radius": 12})
+        p3("frame 500")
+        marked = stop_answering(ctl, p3, i3)
+        w = byid(ctl, i3)
+        x, y = w["x"], w["y"]
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        corner = pixel(pic(ctl), x + 6, y + 6)
+        check(marked and ok and near(corner, DARK), f"{name}: a rounded window's corners are darkened as the rest: {corner} (D202 2, look)")
+        p3("thaw")
+        wait_for(lambda: byid(ctl, i3).get("answering") is True, 2)
+        p3.close()
+        time.sleep(0.2)
+        # Maximized: the drag takes it out at its first motion; fullscreen:
+        # nothing moves.
+        p4, i4 = new()
+        p4("maximize")
+        p4("frame 500")
+        marked = stop_answering(ctl, p4, i4)
+        ask(ctl, {"cmd": "test_drag", "x": 400, "y": 300, "to_x": 450, "to_y": 330})
+        m = (byid(ctl, i4).get("mode") or {}).get("mode")
+        check(marked and m == "normal", f"{name}: a maximized window whose app is not answering is taken out by a drag in it: {m} (D202 2, maximized)")
+        p4("thaw")
+        wait_for(lambda: byid(ctl, i4).get("answering") is True, 2)
+        p4.close()
+        time.sleep(0.2)
+        p5, i5 = new()
+        p5("fullscreen on")
+        p5("frame 500")
+        marked = stop_answering(ctl, p5, i5)
+        w0 = byid(ctl, i5)
+        ask(ctl, {"cmd": "test_drag", "x": 400, "y": 300, "to_x": 450, "to_y": 330})
+        w1 = byid(ctl, i5)
+        check(marked and (w1.get("mode") or {}).get("mode") == "fullscreen" and (w0["x"], w0["y"]) == (w1["x"], w1["y"]),
+              f"{name}: a fullscreen one: nothing moves: {(w1.get('mode') or {}).get('mode')} (D202 2, fullscreen)")
+        p5("thaw")
+        wait_for(lambda: byid(ctl, i5).get("answering") is True, 2)
+
+    run_one(renderer + "-stuck", main)
+
+    def fallback(ctl, new):
+        name = renderer
+        p1, i1 = new()
+        marked = stop_answering(ctl, p1, i1)
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        cx, cy = x + 150, y + 100
+        ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        rows = pic(ctl)
+        r1 = ring(rows, cx, cy, 9)
+        time.sleep(0.2)
+        r2 = ring(pic(ctl), cx, cy, 9)
+        light = [p for p in r1 if p[0] > 0x90]
+        check(marked and ok and len(light) >= 20 and r1 == r2,
+              f"{name}: with no painter, the darkening, and a still ring drawn in code ({len(light)} of 24 light) (D202 2, fallback)")
+        p1("thaw")
+
+    run_one(renderer + "-stuck-np", fallback, painter=False)
+
+    def reduced(ctl, new):
+        name = renderer
+        p1, i1 = new()
+        marked = stop_answering(ctl, p1, i1)
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        cx, cy = x + 150, y + 100
+        wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
+        # The painter's sheet, once it has come.
+        wait_for(lambda: any(p[0] > 0xf0 for p in ring(pic(ctl), cx, cy)), 3)
+        r1 = ring(pic(ctl), cx, cy)
+        time.sleep(0.2)
+        r2 = ring(pic(ctl), cx, cy)
+        check(marked and r1 == r2 and any(p[0] > 0xf0 for p in r1), f"{name}: with reduced motion the spinner holds one phase (D202 2, reduced motion)")
+        p1("thaw")
+
+    run_one(renderer + "-stuck-rm", reduced, extra_env={"ROUGE_REDUCED_MOTION": "1"})
+
+    def many(ctl, new):
+        # One client with two hundred windows that stops answering (S4):
+        # all marked; one copy of the spinner a frame, whatever their
+        # number; the frame time within the usual bound; all unmarked at
+        # its pong.
+        name = renderer
+        p1, i1 = new()
+        r = p1("extra 199 120 90 5533aa", timeout=90)
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        marked = stop_answering(ctl, p1, i1)
+        ok = wait_for(lambda: all(w.get("answering") is False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+        check(r == "extras 199" and len(ws) == 200 and marked and ok,
+              f"{name}: one client's two hundred windows are all marked when it stops answering: {r}, {len(ws)} windows (D202 2, S4)")
+        time.sleep(0.3)
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]
+        time.sleep(0.5)
+        f1 = ask(ctl, {"cmd": "frames"})["frames"]
+        # Frames prepared: drawn, or found with nothing to draw.
+        drawn = (f1["drawn"] + f1["empty"]) - (f0["drawn"] + f0["empty"])
+        copies = f1.get("spinner_copies", 0) - f0.get("spinner_copies", 0)
+        check(drawn > 0 and copies <= drawn,
+              f"{name}: one copy of the spinner a frame at most, whatever the number of windows: {copies} copies in {drawn} frames (D202 2, S4)")
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        a = cpu_sample(comp_pid[0])
+        ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+        b = cpu_sample(comp_pid[0])
+        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
+        span = b[0] - a[0]
+        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
+        waited = (b[3] - a[3]) / span
+        bound = FRAME_P95_BOUND_MS[renderer]
+        seen = f"two hundred stuck windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
+        print(f"MEASURE {name}: {seen} (D202 2, S4)", flush=True)
+        if free < 1.0 or waited > 0.1:
+            print(f"UNJUDGED {name}: frame time not judged, the machine is loaded: {seen} (D202 2, S4)", flush=True)
+        else:
+            check(p95 <= bound, f"{name}: frame time, {seen} (D202 2, S4)")
+        p1("thaw")
+        back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+        check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")
+
+    run_one(renderer + "-stuck-many", many)
+
+    def review(ctl, new):
+        # The outside reading's points on the stuck state (S1 to S8).
+        name = renderer
+        # Frames prepared (drawn, or with nothing to draw): what the
+        # spinner's timer costs.
+        frames_now = lambda: (lambda f: f["drawn"] + f["empty"])(ask(ctl, {"cmd": "frames"})["frames"])  # noqa: E731
+
+        # S1, a grab held when it becomes stuck: a popup grabbed after a
+        # click; the client stops answering (a key pings it): its popup is
+        # dismissed, the grab ends, and a drag moves the window.
+        p1, i1 = new()
+        w = byid(ctl, i1)
+        x, y = w["x"], w["y"]
+        ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+        r = p1("popup 100 60 22aa22 grab last")
+        d0 = p1("popup-done").split()[1]
+        p1("nopong on")
+        time.sleep(1.1)
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        marked = wait_for(lambda: byid(ctl, i1).get("answering") is False, 3)
+        d1 = p1("popup-done").split()[1]
+        kf = p1("kfocus")
+        check(marked and kf == "kfocus main", f"{name}: the popup grab ended, the keyboard is back on the popup's toplevel: {kf} (pass 2, fault 8)")
+        # The very first press after the timeout, with no motion between,
+        # is the frame's: it moves the window.
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press", "still": True})
+        ask(ctl, {"cmd": "test_motion", "x": x + 210, "y": y + 130})
+        ask(ctl, {"cmd": "test_button", "x": x + 210, "y": y + 130, "state": "release", "still": True})
+        m = byid(ctl, i1)
+        check(r == "ok done 0" and marked and d1 == str(int(d0) + 1) and (m["x"] - x, m["y"] - y) == (60, 30),
+              f"{name}: a client holding a popup grab that stops answering: its popup dismissed ({r}, done {d0} -> {d1}) and the first press, with no motion before it, moves its window by {(m['x'] - x, m['y'] - y)} (S1, pass 2 fault 1)")
+        # S1, a grab asked while stuck, with the serial of a key it was sent.
+        p1("popup-destroy")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        refused = lambda: sum(1 for l in open(run_log[0], errors="replace") if "popup grab refused: its client is not answering" in l)  # noqa: E731
+        n0 = refused()
+        r2 = p1("popup 100 60 22aa22 grab last")
+        n1 = refused()
+        check(r2.startswith("ok done ") and int(r2.split()[2]) >= 1 and n1 == n0 + 1, f"{name}: a stuck client is refused a popup grab: {r2}, refusals logged {n1 - n0} (S1)")
+        # A popup made while stuck, with no grab: dismissed at once.
+        p1("popup-destroy")
+        d0 = int(p1("popup-done").split()[1])
+        r3 = p1("popup 100 60 22aa22")
+        wait_for(lambda: int(p1("popup-done").split()[1]) > d0, 1)
+        d1 = int(p1("popup-done").split()[1])
+        check(r3 == "ok" and d1 == d0 + 1, f"{name}: a popup a stuck client makes is dismissed at once: {r3}, done {d0} -> {d1} (pass 2, fault 6)")
+        p1.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S1 and pass 2 fault 1, a drag and drop: a client that started
+        # one, the button held, stops answering: the drag is cancelled, and
+        # the first press after the release, with no motion, moves its window.
+        pd, i_d = new()
+        w = byid(ctl, i_d)
+        x, y = w["x"], w["y"]
+        pd("nopong on")
+        b0 = int(pd("pointer").split()[3])
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press"})
+        # The press's serial read by the probe before it starts the drag.
+        wait_for(lambda: int(pd("pointer").split()[3]) > b0, 2)
+        r = pd("drag")
+        marked = wait_for(lambda: byid(ctl, i_d).get("answering") is False, 4)
+        c = pd("drag-cancelled")
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "release", "still": True})
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press", "still": True})
+        ask(ctl, {"cmd": "test_motion", "x": x + 190, "y": y + 120})
+        ask(ctl, {"cmd": "test_button", "x": x + 190, "y": y + 120, "state": "release", "still": True})
+        m = byid(ctl, i_d)
+        check(r == "ok" and marked and c == "cancelled 1" and (m["x"] - x, m["y"] - y) == (40, 20),
+              f"{name}: a client that started a drag and drop stops answering: the drag cancelled ({c}) and the first press moves its window by {(m['x'] - x, m['y'] - y)} (S1, pass 2 fault 1)")
+        pd.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 6: a move asked while stuck, with a press held since
+        # before, is refused.
+        pm, im = new()
+        w = byid(ctl, im)
+        x, y = w["x"], w["y"]
+        pm("nopong on")
+        b0 = int(pm("pointer").split()[3])
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press"})
+        seen = wait_for(lambda: int(pm("pointer").split()[3]) > b0, 2)
+        marked = wait_for(lambda: byid(ctl, im).get("answering") is False, 4)
+        r = pm("move")
+        ask(ctl, {"cmd": "test_motion", "x": x + 190, "y": y + 130})
+        ask(ctl, {"cmd": "test_button", "x": x + 190, "y": y + 130, "state": "release", "still": True})
+        m = byid(ctl, im)
+        check(seen and marked and (m["x"], m["y"]) == (x, y), f"{name}: a move a stuck client asks with a press held since before is refused: moved by {(m['x'] - x, m['y'] - y)} (pass 2, fault 6)")
+        pm.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 3: a client's move ended at the stuck moment leaves
+        # nothing behind: when its window unmaps later, another client's
+        # grab (a press held on it) is kept.
+        pa, ia = new()
+        w = byid(ctl, ia)
+        x, y = w["x"], w["y"]
+        pa("nopong on")
+        b0 = int(pa("pointer").split()[3])
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "press"})
+        wait_for(lambda: int(pa("pointer").split()[3]) > b0, 2)
+        r = pa("move")
+        marked = wait_for(lambda: byid(ctl, ia).get("answering") is False, 4)
+        ask(ctl, {"cmd": "test_button", "x": x + 150, "y": y + 100, "state": "release", "still": True})
+        pz = Probe(target, run_cenv[0])
+        probes_extra.append(pz)
+        pz("toplevel 700 500 777777")
+        pz("frame 300")
+        wz = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        ask(ctl, {"cmd": "test_button", "x": wz["x"] + 20, "y": wz["y"] + 20, "state": "press"})
+        pa("unmap")
+        time.sleep(0.2)
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
+        at = [int(v) for v in pz("pointer").split()[5:7]]
+        ask(ctl, {"cmd": "test_button", "x": SIZE[0] - 5, "y": SIZE[1] - 5, "state": "release", "still": True})
+        check(r == "ok" and marked and at[0] > wz["width"] and at[1] > wz["height"],
+              f"{name}: a stuck client's move ended, its window unmapped later: another client's held press keeps its grab (motion outside reaches it at {at}) (pass 2, fault 3)")
+        pz.close()
+        pa.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 2: the bind a ping went through destroyed: the next
+        # act on the connection's other window pings it through its own,
+        # and it answers.
+        pb, ib = new()
+        r = pb("extra 1 200 120 aa5533 newbind")
+        wb = byid(ctl, ib)
+        other = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != ib)
+        pb("nopong on")
+        # Its top left corner: the other window, newer, is over its middle.
+        ask(ctl, {"cmd": "test_click", "x": wb["x"] + 10, "y": wb["y"] + 10})
+        n0 = int(pb("pings").split()[1])
+        d = pb("drop-main")
+        pb("nopong off")
+        time.sleep(1.1)
+        other = byid(ctl, other["id"])
+        ask(ctl, {"cmd": "test_click", "x": other["x"] + 100, "y": other["y"] + 60})
+        time.sleep(0.3)
+        n1 = int(pb("pings").split()[1])
+        time.sleep(3.2)
+        ans = byid(ctl, other["id"]).get("answering")
+        check(r == "extras 1" and d == "ok" and n1 == n0 + 1 and ans is not False,
+              f"{name}: the bind of a ping destroyed: the other window is pinged through its own ({n0} -> {n1}) and answers ({ans}) (pass 2, fault 2)")
+        pb.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # Pass 2, fault 7: a client gone before its ping's timeout: nothing
+        # is said.
+        said = lambda: sum(1 for l in open(run_log[0], errors="replace") if "did not answer a ping" in l)  # noqa: E731
+        pg, ig = new()
+        wg = byid(ctl, ig)
+        pg("nopong on")
+        n0 = said()
+        ask(ctl, {"cmd": "test_click", "x": wg["x"] + 150, "y": wg["y"] + 100})
+        pg.close()
+        time.sleep(3.6)
+        n1 = said()
+        check(n1 == n0, f"{name}: a client gone before its ping's timeout: nothing said ({n1 - n0} lines) (pass 2, fault 7)")
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S2: a move request with a serial of nothing sends no ping.
+        p9, i9 = new()
+        n0 = int(p9("pings").split()[1])
+        p9("move-serial 0")
+        time.sleep(0.2)
+        n1 = int(p9("pings").split()[1])
+        check(n1 == n0, f"{name}: a move request with a serial of no press sends no ping: pings {n0} -> {n1} (S2)")
+        p9.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S3: two binds of xdg_wm_base on one connection are one client:
+        # stuck together.
+        p2, i2 = new()
+        r = p2("extra 1 200 120 aa5533 newbind")
+        other = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != i2]
+        marked = stop_answering(ctl, p2, i2)
+        both = wait_for(lambda: all(byid(ctl, k).get("answering") is False for k in other), 2)
+        check(r == "extras 1" and marked and len(other) == 1 and both,
+              f"{name}: a window on a second xdg_wm_base of the same connection is marked with the first: {r}, {[(k, byid(ctl, k).get('answering')) for k in other]} (S3)")
+        p2("thaw")
+        p2("frame 300")
+        p2.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S5: a stuck window under another window still turns its spinner:
+        # frames keep being drawn.
+        p3, i3 = new()
+        marked = stop_answering(ctl, p3, i3)
+        p4 = Probe(target, run_cenv[0])
+        probes_extra.append(p4)
+        p4("toplevel 700 500 777777")
+        p4("frame 300")
+        park(ctl)
+        time.sleep(0.3)
+        n0 = frames_now()
+        time.sleep(0.5)
+        n1 = frames_now()
+        check(marked and n1 - n0 >= 10, f"{name}: a stuck window covered by another keeps its spinner turning: {n1 - n0} frames in 0.5 s (S5)")
+        p4.close()
+        p3("thaw")
+        p3("frame 300")
+        p3.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S6: a popup the stuck client put over its bar does not take the
+        # press meant for the close button.
+        p5, i5 = new("server")
+        w = byid(ctl, i5)
+        x, y = w["x"], w["y"]
+        marked = stop_answering(ctl, p5, i5)
+        p5("nopong on")
+        p5("thaw")
+        r = p5(f"popup-at 5 -24 120 {BAR} 22aa22")
+        cx, cy = x + 15, y - BAR // 2
+        ask(ctl, {"cmd": "test_click", "x": cx, "y": cy})
+        m = byid(ctl, i5)
+        logged = wait_for(lambda: any("not answering" in l and "close" in l for l in open(run_log[0], errors="replace")), 2)
+        check(marked and r == "ok" and logged and (m["x"], m["y"]) == (x, y),
+              f"{name}: a press on the close button of a stuck window with its popup over the bar is the button's (close only logged: {logged}; moved by {(m['x'] - x, m['y'] - y)}) (S6)")
+        p5.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+        # The same for a shaped window's own controls (pass 2, fault 4).
+        ps, i_s = new()
+        ps("shape controls 10 20")
+        ps("shape commit")
+        w = byid(ctl, i_s)
+        x, y = w["x"], w["y"]
+        marked = stop_answering(ctl, ps, i_s)
+        ps("nopong on")
+        ps("thaw")
+        r = ps("popup-at 0 0 120 40 22aa22")
+        n0 = sum(1 for l in open(run_log[0], errors="replace") if "not answering" in l and "close" in l)
+        ask(ctl, {"cmd": "test_click", "x": x + 16, "y": y + 26})
+        m = byid(ctl, i_s)
+        logged = wait_for(lambda: sum(1 for l in open(run_log[0], errors="replace") if "not answering" in l and "close" in l) > n0, 2)
+        check(marked and r == "ok" and logged and (m["x"], m["y"]) == (x, y),
+              f"{name}: a press on a stuck shaped window's close with its popup over the controls is the button's (close logged: {logged}; moved by {(m['x'] - x, m['y'] - y)}) (pass 2, fault 4)")
+        ps.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S7: the spinner clipped to a small window, none on a tiny one and
+        # no frames for it.
+        p6 = Probe(target, run_cenv[0])
+        probes_extra.append(p6)
+        p6("toplevel 24 24 3355aa")
+        p6("frame 300")
+        w6 = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        p6("freeze")
+        ask(ctl, {"cmd": "test_click", "x": w6["x"] + 12, "y": w6["y"] + 12})
+        park(ctl)
+        marked = wait_for(lambda: byid(ctl, w6["id"]).get("answering") is False, 3)
+        time.sleep(0.3)
+        rows = pic(ctl)
+        outside = [pixel(rows, w6["x"] - 3, w6["y"] + 12), pixel(rows, w6["x"] + 27, w6["y"] + 12), pixel(rows, w6["x"] + 12, w6["y"] - 3)]
+        check(marked and all(near(p, BACK) for p in outside),
+              f"{name}: the spinner of a 24-point window stays inside it: around it {outside} (S7)")
+        p6.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+        p7 = Probe(target, run_cenv[0])
+        probes_extra.append(p7)
+        p7("toplevel 12 12 3355aa")
+        p7("frame 300")
+        w7 = ask(ctl, {"cmd": "windows"})["windows"][-1]
+        p7("freeze")
+        ask(ctl, {"cmd": "test_click", "x": w7["x"] + 6, "y": w7["y"] + 6})
+        park(ctl)
+        marked = wait_for(lambda: byid(ctl, w7["id"]).get("answering") is False, 3)
+        time.sleep(0.3)
+        rows = pic(ctl)
+        n0 = frames_now()
+        time.sleep(0.5)
+        n1 = frames_now()
+        around = [pixel(rows, w7["x"] - 3, w7["y"] + 6), pixel(rows, w7["x"] + 15, w7["y"] + 6)]
+        check(marked and all(near(p, BACK) for p in around) and n1 - n0 <= 2,
+              f"{name}: a 12-point window gets no spinner and asks no frames: around it {around}, {n1 - n0} frames in 0.5 s (S7)")
+        p7.close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        # S8: with another button held (on a frame part that takes no
+        # grab: a minimize button), a press on a stuck window's content
+        # moves neither a self-framed nor a server-framed window.
+        p0, i0 = new("server")
+        w0 = byid(ctl, i0)
+        for mode in (None, "server"):
+            p8, i8 = new(mode)
+            w = byid(ctl, i8)
+            x, y = w["x"], w["y"]
+            marked = stop_answering(ctl, p8, i8)
+            ask(ctl, {"cmd": "test_button", "x": w0["x"] + 35, "y": w0["y"] - 14, "state": "press", "button": 0x111})
+            px, py = x + w["width"] - 10, y + w["height"] - 10
+            ask(ctl, {"cmd": "test_button", "x": px, "y": py, "state": "press"})
+            ask(ctl, {"cmd": "test_motion", "x": px + 40, "y": py + 30})
+            ask(ctl, {"cmd": "test_button", "x": px + 40, "y": py + 30, "state": "release"})
+            ask(ctl, {"cmd": "test_button", "x": px + 40, "y": py + 30, "state": "release", "button": 0x111})
+            m = byid(ctl, i8)
+            check(marked and (m["x"], m["y"]) == (x, y),
+                  f"{name}: with another button held, a press on a stuck {'server-framed' if mode else 'self-framed'} window moves it by {(m['x'] - x, m['y'] - y)} (S8: neither)")
+            p8("thaw")
+            p8("frame 300")
+            p8.close()
+            wait_for(lambda: len(ask(ctl, {"cmd": "windows"})["windows"]) == 1, 3)
+
+    probes_extra = []
+    try:
+        run_one(renderer + "-stuck-review", review)
+    finally:
+        for p in probes_extra:
+            p.close()
+
+
+def first_place(renderer, target, work):
+    """A new window's first place (T299, found on the first image), never
+    held back: a window that fits is placed with its whole frame, bar
+    included, inside the usable area and never resized; one that does not
+    is shown at once at the area's top left (8 points in where there is
+    room) and sent one configure for the fitted size, each side on its
+    own. Bounds are told at the first configure, the bar counted."""
+    rt = os.path.join(work, renderer + "-place")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(2)
+    probe = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-place", env, ("--no-shell-folders", "--shell", f"{probe} --connect {sock}"))
+    probes = []
+    BAR, STRIP, M = 28, 60, 8
+    UH = SIZE[1] - STRIP
+
+    def wins():
+        # Shown windows only.
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
+
+    def top(w):
+        return w["y"] - (BAR if w.get("decorated") else 0)
+
+    def inside(w, h=UH):
+        return w["x"] >= 0 and top(w) >= 0 and w["x"] + w["width"] <= SIZE[0] and w["y"] + w["height"] <= h
+
+    def new(w, h, flags=""):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {x["id"] for x in wins()}
+        pr(f"toplevel {w} {h} 3355aa {flags}".strip())
+        return pr, before
+
+    def newest(before):
+        return next((x for x in wins() if x["id"] not in before), None)
+
+    def rect(w):
+        return w and (w["x"], top(w), w["width"], w["height"])
+
+    def close_all():
+        for p in probes:
+            p.close()
+        probes.clear()
+        wait_for(lambda: not wins(), 3)
+
+    try:
+        sh = ShellProbe(listener)
+        r = sh(f"layer dock bottom 0 {STRIP} 00aa00 anchor=blr exclusive={STRIP}")
+        check(r == f"configured {SIZE[0]} {STRIP}", f"{name}: a bottom strip with an exclusive zone: {r} (place)")
+
+        # Windows that fit: never resized, their frames inside the area,
+        # however far the cascade has gone.
+        fit = []
+        for k in range(4):
+            pr, before = new(300, 480)
+            fit.append(newest(before))
+        pr, before = new(300, 440, "server")
+        pr("frame 500")
+        fit.append(newest(before))
+        check(all(w and (w["width"], w["height"]) == (300, 480) for w in fit[:4]) and fit[4] and (fit[4]["width"], fit[4]["height"]) == (300, 440),
+              f"{name}: a window that fits is not resized: {[(w['width'], w['height']) if w else None for w in fit]} (place)")
+        check(all(w and inside(w) for w in fit),
+              f"{name}: each new window's whole frame, bar included, is inside the usable area (0,0 {SIZE[0]}x{UH}) as the cascade goes on: "
+              f"{[rect(w) for w in fit]} (place)")
+        close_all()
+
+        # Too tall: shown at once at the area's top left, 8 points in, and
+        # asked once for the fitted height; it shrinks when it obeys.
+        pr, before = new(300, 700)
+        first = newest(before)
+        st = pr("states")
+        check(first is not None and rect(first) == (M, M, 300, 700) and st.endswith(f"size 300 {UH - 2 * M}"),
+              f"{name}: a window taller than the usable area is shown at once at its top left, {M} points in: {rect(first)}; and asked for the fitted size: {st} (place)")
+        pr("frame 500")
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, 300, UH - 2 * M) and inside(w),
+              f"{name}: when it obeys it is inside the area: {rect(w)} (place)")
+        # The size asked does not stick: a later configure (another window
+        # takes the focus) asks none.
+        pr2, before2 = new(200, 100)
+        time.sleep(0.2)
+        st = pr("states")
+        check(st.endswith("size 0 0"), f"{name}: the fitted size does not stick to later configures: {st} (place, N9)")
+        close_all()
+        # The fitted size stays pending until a configure carrying it is
+        # acknowledged: one sent meanwhile for another reason carries it;
+        # once acknowledged, later ones do not.
+        pr, before = new(300, 700, "nobuffer")
+        pr("noack on")
+        pr("buffer 300 700")
+        time.sleep(0.2)
+        pr2, _ = new(200, 100)
+        time.sleep(0.2)
+        st = pr("states")
+        check(st.endswith(f"size 300 {UH - 2 * M}"), f"{name}: a configure sent before the fitted one is acknowledged carries it: {st} (place, pass 2 fault 5)")
+        pr("noack off")
+        pr("ack-last")
+        pr2.close()
+        time.sleep(0.3)
+        st = pr("states")
+        check(st.endswith("size 0 0"), f"{name}: once acknowledged, later configures do not carry it: {st} (place, pass 2 fault 5)")
+        close_all()
+        # Configures held back: the one that goes out carries the fitted size.
+        pr, before = new(300, 700, "nobuffer")
+        pr("noack on")
+        held = pr("decoration-toggle 70")
+        pr("buffer 300 700")
+        time.sleep(0.2)
+        out = pr("ack-last")
+        st = pr("states")
+        check(st.endswith(f"size 300 {UH - 2 * M}"), f"{name}: with configures held back, the one that goes out carries the fitted size: {held}, {out}, {st} (place, pass 2 fault 5)")
+        pr("noack off")
+        close_all()
+        # With a server frame the bar counts; a side that fits is not changed.
+        pr, before = new(300, 700, "server")
+        st = pr("states")
+        pr("frame 500")
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, 300, UH - 2 * M - BAR) and inside(w),
+              f"{name}: with a server frame the bar counts: {rect(w)}, asked {st} (place)")
+        close_all()
+        pr, before = new(900, 300)
+        st = pr("states")
+        pr("frame 500")
+        w = newest(before)
+        check(w is not None and (w["width"], w["height"]) == (SIZE[0] - 2 * M, 300) and (w["x"], w["y"]) == (M, M) and inside(w),
+              f"{name}: too wide only: its width fitted, its height kept: {rect(w)}, asked {st} (place)")
+        close_all()
+        # An app that does not draw the size asked stays as placed.
+        pr, before = new(300, 700, "server")
+        time.sleep(1.2)
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, 300, 700),
+              f"{name}: an app that does not draw the size asked stays as placed: {rect(w)} (place)")
+        close_all()
+
+        # Bounds: told at the first configure, the usable area less the
+        # bar; an app that keeps within them opens fitted at its first frame.
+        pr, before = new(300, 700, "server bounds")
+        w = newest(before)
+        check(w is not None and w["height"] == UH - BAR and inside(w),
+              f"{name}: a client that keeps within its bounds opens fitted at its first frame: {rect(w)} (place, bounds)")
+        close_all()
+
+        # A geometry of a huge height with a server bar: no overflow.
+        pr, before = new(100, 100, "server nobuffer")
+        g = pr("geometry 0 0 100 2147483647")
+        b = pr("buffer 100 100")
+        alive = ask(ctl, {"cmd": "windows"}).get("ok")
+        check(alive and g == "ok", f"{name}: a window geometry near i32::MAX with a server bar is placed without overflow: {g}, {b}, alive {alive} (place, N3)")
+        close_all()
+
+        # A usable area shorter than the bar: placed on the output.
+        sh(f"layer tall top 0 {UH - 10} aa0000 anchor=tlr exclusive={UH - 10}")
+        pr, before = new(300, 200, "server")
+        w = newest(before)
+        check(w is not None and inside(w, SIZE[1]) and w["height"] == 200,
+              f"{name}: with a usable area shorter than the bar, a new window is placed on the output: {rect(w)} (place, N8 C)")
+        sh("layer-destroy tall")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+        listener.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

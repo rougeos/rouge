@@ -9,7 +9,7 @@
 // A gap for the component library: Dialog cannot disable its Cancel button (or Escape) while a
 // request runs; here Cancel does nothing until the task is in or the request failed.
 import { tiwi } from "@rouge-kit/style";
-import { Dialog, Icon, Select, TextArea, TextInput } from "@rouge-kit/components";
+import { Column, Dialog, Icon, Row, Select, TextArea, TextInput } from "@rouge-kit/components";
 import { triangleExclamationPoint } from "@rouge-kit/icons";
 import { useEffect, useState, type FC } from "react";
 import type { Creator } from "./folder.ts";
@@ -39,16 +39,12 @@ interface NewTaskDialogProps {
 // Style.
 //
 
-const Form = tiwi.view`
-  flex
-  flex-col
+const Form = tiwi(Column)`
   w-full
   gap-3
 `;
 
-const Field = tiwi.view`
-  flex
-  flex-col
+const Field = tiwi(Column)`
   w-full
   gap-1
 `;
@@ -58,9 +54,7 @@ const Label = tiwi.text`
   text-secondary
 `;
 
-const Problem = tiwi.view`
-  flex
-  flex-row
+const Problem = tiwi(Row)`
   items-start
   w-full
   gap-2

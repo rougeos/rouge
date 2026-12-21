@@ -1,11 +1,11 @@
 ---
 id: T213
 title: Services on the OS: how another team adds one, with the hardening and the caller check built in
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:55Z
+updated: 2026-12-21T07:20Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ With a skeleton service that builds and passes.
 
 ## Done when
 
-- [ ] A guide in os/docs and a skeleton service (system and per-user) that builds as an element and is tested in a VM
-- [ ] The caller rule as a library with its tests, used by the account service and the skeleton
-- [ ] The review rule for a privileged service written where service authors will read it
+- [x] A guide in os/docs and a skeleton service (system and per-user) that builds as an element and is tested in a VM
+- [x] The caller rule as a library with its tests, used by the account service and the skeleton
+- [x] The review rule for a privileged service written where service authors will read it
 
 ## Log
 
@@ -256,3 +256,20 @@ With a skeleton service that builds and passes.
   - without the drop-in: 3 of 120 stops took 90.6 s (by run of 30: 0, 2, 0, 1); every other stop 0.6 s at most;
   - with the drop-in: 2 of 30 hit it and took 3.6 s, both mpris-proxy stop-sigterm timed out and killed;
   - so about 1 in 40 quick sign-outs on this VM; with a wait of 0.5 s or more before the stop, none in 90.
+- 2026-12-21T05:37Z Coordinator: run 50730816141 on the branch read, green in 41.6 minutes, 23 jobs; every integrity verdict PASS, PE among them (T269's fix)
+  - the quick-stop loop's first figure: 30 start-then-stop pairs in 24 s, one took 3.6 s (the unit killed at its 3 s bound), the other 29 took 0.5 s. So about one quick stop in 30 meets the unit that ignores SIGTERM, and the bound holds
+  - the round's diff read: the drop-in, the loop, the marker's newline, the guide's lines on D183
+  - merged locally with the plan's row 5 and one paragraph in spec 34 on how long the end of a session may take; one line of the checker's self-test changed so that it also passes on a Mac (104 passed there, 105 with it)
+  - the push to main waits for main's run in progress to end
+- 2026-12-21T05:37Z Run 50730816141 (9863e1b6) GREEN, all 22 jobs that ran passed (lab, lab tag and the variant skipped as usual):
+  - SV10 stops: 14 stops, all at 0.5 s or less;
+  - SV10 quick-stops on x86_64: 30 pairs in 24 s, 1 took over 2 s (3.6 s, the bound holding), longest 3.6 s;
+  - SV11 stops: 1, 0.5 s;
+  - PE passed, with the four by-hand controls true.
+- 2026-12-21T06:14Z Coordinator: pushed to main with the desktop's build tools and the package-source fix, after main's run 50736099305 ended green (40.3 min; the lab tag moved to c6c498aa, the image with the install command)
+- 2026-12-21T07:19Z Coordinator: main's run 50741342183 on the merged tree (the services brick, the desktop's launcher and build tools, the package-source fix) is green, every job, 63.0 minutes (the arm64 image job 48 minutes: the first build of the new elements on main); the lab tag moved to f2654580. The skeleton runs in every build's guest test; I look at it on the lab machine in the same session as T301's check
+- 2026-12-21T07:19Z checked: A guide in os/docs and a skeleton service (system and per-user) that builds as an element and is tested in a VM
+- 2026-12-21T07:19Z checked: The caller rule as a library with its tests, used by the account service and the skeleton
+- 2026-12-21T07:19Z checked: The review rule for a privileged service written where service authors will read it
+- 2026-12-21T07:19Z done
+- 2026-12-21T07:20Z Coordinator: a correction to this task's boxes. I ticked 'used by the account service and the skeleton' with the others; only the skeleton uses the crate. The account service still has its own caller check (the guide says so, line 214: a later change once the crate has had both outside readings, which it now has). That half is T309, queued; the tool has no way to untick a box

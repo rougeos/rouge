@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T05:15Z
+updated: 2026-12-21T08:29Z
 ---
 
 ## Goal
@@ -82,3 +82,10 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
   - today it opens en_US only.
   - So whatever is cut keeps /usr/share/hunspell, its links and en_US at least
 - 2026-12-21T05:15Z Coordinator: the fallback restore-key (00511e19) is seen working: on the desktop's branch, run 50729951239, the aarch64 image job passed 33 minutes after the push with the branch's own module rebuilt cold, against 112 minutes of freedesktop-sdk compiles in the run before it. Left for this review: bound the entry's growth, narrow the other names, and a way to read a running Build step
+- 2026-12-21T05:49Z Coordinator: a fourth cause of red runs that is not our code, found on the desktop's branch run 50729951239: a test job died in 15 s, before any test, because apt-get update exits 100 when packages.microsoft.com (a source the runner image lists, and from which we install nothing) answers 403
+  - fixed: os/tools/ci-apt-update sets aside every package source that is not Ubuntu's and tries three times; used by the OS workflows and ci-prepare; tried in an Ubuntu 24.04 container with a broken extra source
+  - the desktop's and the framework's workflows have the same line (desktop.yml, kit.yml): told their coordinator
+  - main is serial: one merge, one run of about 40 minutes, and six branches are heading for it. Branches each green on their own are landed together in one push from now on, and split only if that run fails
+- 2026-12-21T06:43Z Coordinator: a wait of my own making, found by reading the workflow when another coordinator announced a push: on main, runs have not cancelled or waited for one another since 2026-12-17 (each commit has its own run), but I was still holding merges until main's run in progress ended. Today the services merge, ready at 05:38Z, was pushed at 06:15Z: 37 minutes for nothing. AGENTS.md's note on concurrency now says main is the exception; a ready merge goes to main at once. main is therefore not serial, and what I told the owner about a queue of three hours was wrong: the limit is each branch's own run, not main's
+- 2026-12-21T08:15Z Coordinator: a stall of 110 minutes on T277 (2026-12-21, 06:26Z to 08:16Z): the agent sat on one command that never returned. My message at 80 minutes could not wake it, because a message is delivered at the agent's next tool round. Since then: at the limit I read the agent's transcript's last entry and whether its command still runs, and stop and resume it if not; the watch's limit goes back to 70 minutes
+- 2026-12-21T08:29Z Coordinator: the package-list tool was called by a relative path from the desktop workflow's job, whose default working folder is the compositor's: exit 127 in 0 s, and the desktop workflow red on main from 06:16Z to 08:30Z (two runs), found and fixed by the desktop's coordinator. No other workflow calls it from a job with a default working folder (checked, all eight). The tool's header now says how it is called. Nobody was reading the desktop workflow's result on main in those two hours: a red run of a quick workflow on main should wake its coordinator

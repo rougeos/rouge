@@ -6,7 +6,9 @@ import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { openSqliteSync } from "@rouge-kit/react/platform";
 import { useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { answerWith, createWith, defaultFolder, FolderWatch } from "./folder.ts";
+import { dirname } from "node:path";
+import { answerWith, createWith, defaultFolder, FolderWatch, replyWith } from "./folder.ts";
+import { previewerFor } from "./preview.ts";
 import { localOffset } from "./format.ts";
 import { TasksView } from "./tasksView.tsx";
 
@@ -21,6 +23,10 @@ log(`[tasks] showing ${folder}`);
 // The owner's answers to choices are written by tools/task (one writer, one set of rules).
 const onAnswer = answerWith(folder);
 const onCreate = createWith(folder);
+// A design round: the owner's messages through tools/task thread owner; the previews of the
+// checkout that holds the folder (its build/preview/ and its kit/apps/canvas/dev/preview-mac).
+const onReply = replyWith(folder);
+const onPreview = previewerFor(dirname(folder));
 
 /** The clock the times in the window are read against, moved on every 20 seconds. */
 function useClock(): Date {
@@ -52,7 +58,7 @@ const App: FC = () => {
   const now = useClock();
   return (
     <Shell>
-      <TasksView folder={folder} now={now} offset={localOffset(now)} onAnswer={onAnswer} onCreate={onCreate} />
+      <TasksView folder={folder} now={now} offset={localOffset(now)} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
     </Shell>
   );
 };

@@ -17,7 +17,8 @@
 //! Pieces are plain `--color`, but for two kinds: a shadow is a band all
 //! round, opaque, reaching 24 points outside its window when active and 12
 //! when inactive (black, and gray 0x606060), clear inside; a corner mask is
-//! a hard-edged quarter disc.
+//! a hard-edged quarter disc; a spinner's sheet, each of its 116 cells a
+//! dark disc with a white arc a third of a turn long, turned by its phase.
 //!
 //! Modes: `normal`; `silent` (answers nothing); `fail` (answers `failed`);
 //! `back` (names its set, then within 300 ms the set `--back`, then answers
@@ -60,6 +61,7 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-painter-v1.xml");
 
 const SHADOW: u32 = mgr::Kind::Shadow as u32;
 const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
+const SPINNER: u32 = mgr::Kind::Spinner as u32;
 
 struct Paint {
     serial: u32,
@@ -242,6 +244,22 @@ fn main() {
                         if x < e || y < e || x >= n - e || y >= n - e { [c, c, c, 255] } else { [0, 0, 0, 0] }
                     });
                     (buf, file, e + radius, e)
+                }
+                SPINNER => {
+                    let n = (w / 11).max(1);
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        let (cell, cx, cy) = ((y / n) * 11 + x / n, (x % n) as f64 + 0.5 - n as f64 / 2.0, (y % n) as f64 + 0.5 - n as f64 / 2.0);
+                        let d = (cx * cx + cy * cy).sqrt();
+                        if d > n as f64 / 2.0 {
+                            return [0, 0, 0, 0];
+                        }
+                        // Clockwise from twelve o'clock, in turns.
+                        let at = (cx.atan2(-cy) / std::f64::consts::TAU).rem_euclid(1.0);
+                        let from = cell as f64 / 116.0;
+                        let on = (at - from).rem_euclid(1.0) < 1.0 / 3.0 && d > n as f64 * 0.2;
+                        if on { [255, 255, 255, 255] } else { [0x20, 0x20, 0x20, 255] }
+                    });
+                    (buf, file, 0, 0)
                 }
                 CORNER_MASK => {
                     let n = w as f64;

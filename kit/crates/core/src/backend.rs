@@ -18,6 +18,9 @@ pub struct WindowSpec {
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
+    /// The smallest size the window may be made, in points ([`min_size_from_env`]). None: the
+    /// backend's own default.
+    pub min_size: Option<(f32, f32)>,
     /// Serve the inspect interface ([`crate::inspect`]) on this Unix socket path.
     pub inspect: Option<String>,
     /// The fonts to draw with, when the app or the platform chooses them.
@@ -49,8 +52,10 @@ pub enum TitleBar {
     /// No title bar: the app's content fills the window and the app draws its own bar at the
     /// top, which it marks as moving the window (`moves_window`). The window's own controls stay
     /// where the platform keeps them over the content (macOS's three buttons), placed where the
-    /// app asks (`window_controls`). On a platform that has no such window yet (Linux, until our
-    /// compositor draws the frame of a window that asks for this, D93), nothing changes.
+    /// app asks (`window_controls`), and the window's corners are as round as it says
+    /// (`window_radius`) where the platform rounds them. On Linux, only our compositor has such
+    /// a window (it draws the controls and moves the window itself); elsewhere on Linux nothing
+    /// changes.
     Hidden,
 }
 
@@ -76,6 +81,25 @@ impl TitleBar {
             }),
         }
     }
+}
+
+/// A size in points written `WIDTHxHEIGHT` (`720x420`), both finite and above zero.
+pub fn parse_size(v: &str) -> Option<(f32, f32)> {
+    let (w, h) = v.trim().split_once('x')?;
+    let (w, h) = (w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?);
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
+}
+
+/// The window's smallest size from `KIT_MIN_SIZE` (`WIDTHxHEIGHT` in points), which the launcher
+/// sets from the app's declaration (`kit.minSize` in its package.json). Unset or empty: none. A
+/// value that is not a size is named on standard error and ignored.
+pub fn min_size_from_env() -> Option<(f32, f32)> {
+    let v = std::env::var("KIT_MIN_SIZE").ok().filter(|v| !v.trim().is_empty())?;
+    let size = parse_size(&v);
+    if size.is_none() {
+        eprintln!("kit: KIT_MIN_SIZE={v}: expected WIDTHxHEIGHT in points; ignored");
+    }
+    size
 }
 
 /// Whose behaviour a window follows for one aspect: ours (what the framework does on our OS,
@@ -282,5 +306,19 @@ pub trait Backend: Sync {
     /// Runs tasks on the drawing thread, for producers tied to it.
     fn post_ui(&self) -> Option<PostUi> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_size;
+
+    #[test]
+    fn sizes() {
+        assert_eq!(parse_size("720x420"), Some((720.0, 420.0)));
+        assert_eq!(parse_size(" 640.5x400 "), Some((640.5, 400.0)));
+        for bad in ["", "720", "720x", "x420", "0x420", "720x-1", "widexhigh", "infx400"] {
+            assert_eq!(parse_size(bad), None, "{bad}");
+        }
     }
 }

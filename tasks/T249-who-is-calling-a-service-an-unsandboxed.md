@@ -1,11 +1,11 @@
 ---
 id: T249
 title: Who is calling a service: an unsandboxed program is the person; an app's name only restricts
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T02:35Z
+updated: 2026-12-21T07:19Z
 ---
 
 ## Goal
@@ -48,7 +48,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner's answer recorded as a decision, in the spec for services and in the desktop's guarantees if it changes them
+- [x] The owner's answer recorded as a decision, in the spec for services and in the desktop's guarantees if it changes them
 
 ## Log
 
@@ -66,3 +66,6 @@ Lean: 1
   - Maybe only allow signed programs outside of the flatpak/podman sandboxes or something?
 - 2026-12-21T02:35Z Coordinator: the owner's answer recorded as D183 (restrict only), with the owner's condition as an open question (Q170) and a task of its own (T276: measure what can run outside a sandbox today, then propose).
   - The guarantees spec says so in its section 1; the services guide gets its line when T213 merges, and this task is closed then
+- 2026-12-21T07:19Z checked: The owner's answer recorded as a decision, in the spec for services and in the desktop's guarantees if it changes them
+- 2026-12-21T07:19Z Coordinator: the owner's answer is D183 (an app's name only restricts), in the services guide where a caller is first met and in spec 32; whether a program outside a sandbox must be signed stays open as Q170
+- 2026-12-21T07:19Z done

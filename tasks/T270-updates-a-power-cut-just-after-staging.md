@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:24Z
+updated: 2026-12-21T07:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -171,3 +171,72 @@ Lean: 1
   - 9fe80ca2 base.yml builds this branch (drop at merge).
   - Base run 50734787378, waited on with an end at 110 minutes.
 - 2026-12-21T05:24Z Window after rollback on aarch64, second watch: the same (writes reach the partition at 27, 63 and 158 s after bootc rollback; at 63 and 158 s after bootc switch); n=2 each.
+- 2026-12-21T05:26Z Coordinator: base/bootc-sync is pushed by the agent (9fe80ca2; 11 files, +779/-13; run 50734787378): the patch with its four places, the cleaner with its unit and tests, part P of the updates tests (3 cuts after a rollback, 3 resets inside the finalize, 2 cuts after a switch, and the cleaner's VM check), and the ordering-cycle check on every test start. Both outside readers are started on the patch and the cleaner, from an empty folder outside the repository holding only the prompt, with the project's name replaced in it
+- 2026-12-21T05:35Z Second round started on the outside reviews' rulings (A1-A5 patch, B1-B5 cleaner). Run 50734787378 (first run of the branch) still going; I will not push under os/ until it ends, so its P and integrity results are read first.
+- 2026-12-21T05:35Z Coordinator: both outside reviews of the patch and the cleaner read (started from an empty folder outside the repository, the project's name replaced; neither opened a file). Both: keep the patch with changes, do not ship the cleaner as it is
+  - the cleaner can destroy the live boot entries: after a cut inside the exchange, both folder names can point at the same directory, and the cleaner then deletes the live set through the staged name. Must fix, with that state built for real and the cleaner seen to destroy it first
+  - the cleaner can write to a partition whose check failed (it mounts it by itself), and it sits on the start-up path where a slow partition holds every start. Must fix: use the system's own mount after its check, and run before the update units only
+  - the patch: the second reader says syncfs on this filesystem sends no cache flush to the drive, so on a real disk the frees could still land first; our cuts were all in VMs. To be read in the kernel source at our pin and seen with block tracing, then an fsync after every syncfs
+  - to check by reading: whether a cut while a new UKI is written can leave a torn file that a retry skips
+  - accepted and documented, not fixed: a sync that fails after the exchange; the old-layout migration; the wording of what the cuts prove is toned down to what was measured
+  - not done: a retry timer, a fallback UKI, cuts inside the sync calls, centralised removal in bootc
+  - the first reader declined to look for link or mount redirections in the cleaner; the second did that reading. Not worked around
+  - if the cleaner is not solid after this round, the patch merges without it
+- 2026-12-21T05:38Z Round two, patch part:
+  - A1 confirmed by reading Linux v7.3.8 (our pin): syncfs ends in sync_blockdev with no cache flush (fs/sync.c:30-71, block/bdev.c:271-276; vfat has no sync_fs, fs/fat/inode.c:971-980), while fsync of a FAT file or folder ends in blkdev_issue_flush (fs/fat/file.c:187-202, dir.c:905).
+  - Patch v3: one helper sync_esp (syncfs then fsync on one descriptor) at the four earlier places, the removal (replacing a bare fsync), the add-ons removal, after the garbage collection and after delete; header gives the kernel lines, A4's accepted points and A5's measured/not measured. 42 insertions, 8 deletions in four files.
+  - A2: the UKI is written to a temporary name, fsynced, renamed, folder fsynced (cap-std-ext 5.1.2 dirext.rs:783-818) and always replaced, never skipped by name (boot.rs:2156-2158, write_pe_to_esp 1456-1510); on FAT the rename leaves it 0 bytes until writeback (measured earlier), and the next switch rewrites it.
+  - Building bootc v3 for aarch64 locally (through the heavy lock) for the compile and a block-trace trial.
+- 2026-12-21T05:45Z Round two, cleaner part (local, not pushed):
+  - B1 seen failing: on a real FAT image with loader/entries and loader/entries.staged edited to one cluster, today's cleaner removed the live set (both orders of the two names, no fsck: entries empty afterwards). With fsck.fat -a first, one name is truncated and opening it gives EIO.
+  - New cleaner: decides everything before removing; removes nothing unless the live entries each name an existing non-empty UKI and entries.staged is shown not to be the same folder (same names and bytes, or a file starting on the same block by FIBMAP: proven on the image, 2838 = 2838); any read error leaves. On the four shared-folder images it left everything; on a normal leftover it removed it.
+  - B2/B3: uses /boot as systemd mounted it (Requires and After boot.mount, so not after a failed check), no own mount, no EFI variable, no namespace; off the way to the login (DefaultDependencies=no, wanted by multi-user.target), before bootc-fetch-apply-updates only, JobTimeoutSec, TimeoutStopSec, RefuseManualStart.
+  - Lock: bootc takes no lock around its partition writes; every bootc command holds the composefs repository's flock shared (composefs 0.10.0 repository.rs:1598), so the cleaner takes it exclusive without waiting and keeps it to the end.
+  - B4/B5: syncfs then fsync, no machine-wide sync, no tool called; 23 unit tests pass on macOS and Linux (user and root).
+  - Trace trial, bootc as built: after renameat2 and the removal, bootc's fsync wrote the FAT and was flushed, while the exchange's folder writes came later by writeback.
+  - bootc v3 still compiling for aarch64.
+- 2026-12-21T05:56Z Waiting: run 50734787378 (the branch's first run) still in progress at 05:59Z, my wait ends 07:12Z; bootc v3 compiling locally for aarch64 since 05:39Z (the last build took 22 min). Round-two commits are local (5b466c2b patch v3, 75306b4d cleaner, ddb8d2a2 docs); I push only after the run ends, so as not to cancel it. Cleaner trial in the VM (as-built image, the new program and unit from /run): a planted torn folder removed and bootc works; a copy of the live set left (priority 3, 'same files'); with an update staged, nothing done; with the repository lock held by another process, nothing done; multi-user.target does not wait for the unit; no ordering cycle.
+- 2026-12-21T06:03Z A1 observed in the block layer (aarch64 VM, block_rq_issue and bootc's syscalls in one trace around bootc rollback; W-esp a write to the partition, W-fat a write to its FAT, FLUSH a cache flush):
+  - as built: renameat2, unlinkat x3, fsync -> W-esp x3, W-fat x2, FLUSH; the exchange's folder writes come later by writeback, after that flush;
+  - syncfs alone (v1): renameat2, syncfs -> W-esp x2, unlinkat x3, fsync -> W-esp x2, W-fat x2, FLUSH: no flush between the exchange's writes and the frees, as the kernel source says;
+  - v3: renameat2, syncfs -> W-esp x2, fsync -> FLUSH, unlinkat x3, syncfs -> W-fat x3, W-esp x3, fsync -> FLUSH.
+  - bootc v3 compiled for aarch64 (all hunks, add-ons included; the error contexts of all seven sync calls found in the binary).
+- 2026-12-21T06:03Z Waiting: run 50734787378 at 06:20Z is still building the two images (bootc changed, so everything above it rebuilds); integrity and updates follow. Wait ends 07:12Z. Nothing else of mine is running.
+- 2026-12-21T06:06Z Round two pushed to base/bootc-sync at 06:04Z, head ddb8d2a2 (5b466c2b patch v3, 75306b4d cleaner reworked, ddb8d2a2 docs); this cancelled run 50734787378 as asked. New run 50740025544; waiting until 08:20Z at the latest (the image rebuilds above bootc, then integrity and updates).
+- 2026-12-21T06:07Z Coordinator: round two read (the agent's report, the cleaner's code and its unit line by line). The reviewer's point on the patch is confirmed by measurement, and it mattered
+  - in the kernel at our pin, syncfs on this filesystem ends in a write of the buffers with no cache flush; fsync on a FAT file or folder does send one. The block trace shows it: with the first patch (syncfs alone) no flush went out between the exchange's writes and the frees, so a real drive could still have written them in the wrong order. With the new patch a flush follows each
+  - no power cut in a VM could have shown this: a killed VM keeps the guest's writes in the host's cache. The 60 clean cuts proved the order of writes, not their arrival on a drive
+  - the cleaner now decides everything before its first removal, on a real image with both names on one folder it leaves everything, and it uses the system's checked mount and bootc's own repository lock
+  - the UKI question is answered by reading: always written under a temporary name and renamed, never skipped
+  - both outside readers are doing a second pass on the new patch, cleaner and unit while run 50740025544 runs; only a finding that breaks a start or loses data reopens the round
+- 2026-12-21T06:23Z Coordinator: second pass of both outside readers on round two, read and ruled on. The patch's order of writes and flushes holds for one writer on the success path, both say. The cleaner does not pass yet
+  - it can still free the live set: a rollback killed after its exchange and before its sync leaves the exchange in memory only; the cleaner in the same start then removes what is, on the disk, the live set. Fix: a flush before its first removal
+  - its unit pulls the partition's mount and check into the start-up transaction, so every start would wait for them before login and a check that hangs would stop the start. To be measured on our image first, then the mount is triggered by the program itself, off the start-up path
+  - the staged marker is checked before the lock; one disk query's error is taken as a pass
+  - documented, not fixed: two bootc commands at once; the exchange itself when the two names' entries lie in different sectors (to be measured on our disks: which sectors, how often)
+  - this is the last round for the cleaner. If it leaves anything of weight open, the patch merges alone and the cleaning becomes a step of the update command (T265) instead of a unit at start
+- 2026-12-21T06:25Z Round three (C1-C5, P1-P3) started on top of ddb8d2a2. C4's measurement first, then the checks seen to fail for C1-C4, then the fixes.
+- 2026-12-21T06:29Z Round three, unit tests first: 9 new checks (C1 sync before the first removal and leave if it fails; C2 marker read under the lock, an error on it leaves; C3 FIBMAP error or 0 on a non-empty file leaves; C4 /boot opened after the lock and checked by the descriptor's mount id, rw in both option sets; C5 .conf in capitals). Against the pushed cleaner: 6 failures, 4 errors. After the fix: 32 tests OK on macOS, and on Linux as a user and as root. Unit no longer Requires boot.mount. Next: images in a VM for C4's measurement (pushed unit vs fixed, with and without a hung check of the partition) and the C1 block trace.
+- 2026-12-21T06:32Z C1 seen to fail in a VM (block trace, cleaner as pushed): after an exchange of loader/entries and loader/entries.staged made in memory and not synced (renameat2 from a test program), the cleaner gives: x:renameat2 cleaner:unlinkat x2 cleaner:syncfs cleaner:W-fat x5 cleaner:W-esp x4 cleaner:fsync FLUSH. The FAT's frees are issued before the folder writes of the exchange, with no flush between. Fixed cleaner's trace running.
+- 2026-12-21T06:33Z C1 fixed and seen in the same VM trial (fixed cleaner): x:renameat2 cleaner:syncfs cleaner:W-esp x4 cleaner:fsync FLUSH, then cleaner:unlinkat x2 cleaner:syncfs cleaner:W-fat x5 cleaner:W-esp x3 cleaner:fsync FLUSH. The exchange's folder writes are on the disk and flushed before the first removal.
+- 2026-12-21T06:43Z C4 trial images built locally from main's TEST image (sealed with test keys): pm (installed), pu (cleaner and unit as pushed), puh (pu, and the partition's check hangs: systemd-fsck@ replaced by sleep infinity), pf (as fixed), pfh (pf with the hang). Measuring 3 starts of each in a VM now. Also running P3 (loader/'s directory slots after three updates and a rollback) and a local build of bootc with patch v4 (P1: a sync before removing a staged folder found, after add-ons put in place, one descriptor per exchange).
+- 2026-12-21T06:53Z C4 measured in a VM (aarch64), 3 starts each:
+  - main's image (no cleaner): local-fs.target reached at 1.6-2.0 s, boot.mount begins 20-50 ms after it (something reads /boot); userspace 2.05-2.78 s.
+  - cleaner and unit as pushed: boot.mount and the partition's check begin before local-fs.target, which becomes active in the same ms as boot.mount (1869/1869, 1617/1617, 1600/1600 ms); userspace 2.01-2.44 s.
+  - as pushed, with the partition's check made to hang: no login in 300 s; console: 'A start job is running for File System Check on /dev/disk/by-diskseq/9-part1 (4min 47s / no limit)'. Seen to fail.
+  - fixed: boot.mount begins after local-fs.target (1608 > 1582, 1574 > 1541 ms); userspace 2.03, 1.98 s. Hung-check case running.
+  - P3 measured: on a disk installed by make-disk-subvol, after 3 updates (staged) and a rollback, the short entries of entries and entries.staged were slots 5 and 8 of loader/, both in its first 512-byte sector, every time.
+  - Local build of bootc with patch v4 (P1): SUCCESS (aarch64, 12 min).
+- 2026-12-21T07:02Z C4, the hung-check proof does not hold, and not because of the cleaner:
+  - fixed cleaner and unit, check made to hang: no login in 300 s. Console: three start jobs waiting, 'Automatic Boot Loader Update', 'Update Boot Loader Random Seed' and the check.
+  - systemd-boot-update.service and systemd-boot-random-seed.service (systemd's own) are After=local-fs.target, Before=sysinit.target and run bootctl on the partition, so they wait for its check; systemd-fsck@ has no time limit (TimeoutStartUSec=infinity). Our unit is After=sysinit.target and never starts.
+  - So a hung check of the partition stops the start on main too; checking that with main's image plus the hang now.
+  - What the fix does prove: local-fs.target is reached before boot.mount begins, start time unchanged.
+- 2026-12-21T07:10Z Round three pushed to base/bootc-sync: ef85009c (patch 0002 v4: P1, header P2 and P3) and 8cd45177 (cleaner C1-C5, unit, tests, P-clean check, docs). Run 50748802913 started 07:09Z; it cancels 50740025544, as agreed. Waiting for it until 09:20Z (the usual length plus ten minutes). Meanwhile the report goes to the coordinator.
+- 2026-12-21T07:10Z Round three report sent to the coordinator. Open: run 50748802913 (wait ends 09:20Z). Not covered by T270: a hung check of the partition at start stops the start on main too (systemd-boot-update and systemd-boot-random-seed before sysinit.target, check with no time limit); measured in a VM with main's image.
+- 2026-12-21T07:11Z Coordinator: round three's report read. Every item of the second pass is answered with a check seen to fail first; run 50748802913 on head 8cd45177
+  - the flush before the cleaner's first removal is shown in the block trace: before, the frees went out ahead of the swap's writes; after, the swap is flushed first
+  - the unit as pushed did put the partition's mount and check before local-fs.target (measured); fixed, the mount begins after it and the start's time is unchanged
+  - one result against my request: a check of the partition that hangs stops the start on main today, cleaner or not, because two of systemd's own units read the partition before sysinit.target. Not this task's: a task of its own, queued
+  - the two folder names' directory entries were in the same sector of loader/ at all four moments looked at (after an install, three updates and a rollback), so the exchange was one sector write each time; not ruled out for a fuller loader/, not measured on a disk made by the install command
+  - I read the round's diff when the run is green, then merge

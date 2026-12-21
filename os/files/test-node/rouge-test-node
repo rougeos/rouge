@@ -21,6 +21,36 @@ echo "kit_module_bytes=$(stat -c %s "$kit" 2>/dev/null)"
 echo "kit_module_exports=$(node -e "console.log(Object.keys(require(process.argv[1])).length)" "$kit" 2>&1 | tail -1)"
 echo "kit_module_links=$(ldd "$kit" 2>&1 | awk '{ print $1 }' | tr '\n' ' ')"
 cd /
+# The framework's launcher (task T257): what it refuses, and the one start
+# that can work here (no display: the app exits 69 with its one line).
+# Each case runs as the session's user (dev, or nobody where there is no
+# dev) in an environment of its own; launcher_<case>=<exit>|<stderr, its
+# lines joined by ' | '>. The last case sets NODE_OPTIONS and LD_PRELOAD
+# to files that do not exist: node given the first would fail to start, and
+# each process given the second prints one ld.so line, so only the
+# launcher's own shell may print it.
+echo "launcher=$([ -x /usr/bin/kit-react ] && echo present || echo absent)"
+if [ -x /usr/bin/kit-react ]; then
+  user=nobody; id dev >/dev/null 2>&1 && user=dev
+  echo "launcher_user=$user"
+  apps=/usr/lib/rouge/apps
+  run() {
+    name=$1; shift
+    err=$(setpriv --reuid="$user" --regid="$(id -g "$user")" --init-groups env -i HOME=/tmp PATH=/usr/bin "$@" 2>&1 >/dev/null)
+    code=$?
+    echo "launcher_${name}=${code}|$(printf '%s\n' "$err" | awk 'NR > 1 { printf " | " } { printf "%s", $0 }')"
+  }
+  run not_start /usr/bin/kit-react build --app "$apps/background"
+  run no_app /usr/bin/kit-react start
+  run app_outside /usr/bin/kit-react start --app /usr/lib/rouge
+  run app_below /usr/bin/kit-react start --app "$apps/background/dist"
+  run app_dotdot /usr/bin/kit-react start --app "$apps/../kit"
+  run bundle_absolute /usr/bin/kit-react start --app "$apps/background" --bundle /tmp/app.mjs
+  run bundle_dotdot /usr/bin/kit-react start --app "$apps/background" --bundle ../background/dist/app.mjs
+  run no_display /usr/bin/kit-react start --app "$apps/background"
+  run env_cleared NODE_OPTIONS=--require=/nonexistent/kit-test.js LD_PRELOAD=/nonexistent/kit-test.so \
+    /usr/bin/kit-react start --app "$apps/background"
+fi
 if command -v setpriv >/dev/null; then
   echo "check_user=nobody"
   setpriv --reuid=nobody --regid=nobody --clear-groups env HOME=/tmp TMPDIR=/tmp \

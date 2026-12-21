@@ -184,6 +184,8 @@ pub mod listen {
     pub const LOAD: u32 = 32768;
     /// An image element's picture cannot be drawn ([`super::Event::LoadFailed`]).
     pub const LOAD_FAILED: u32 = 65536;
+    /// The focus entering or leaving the node's subtree ([`super::Event::FocusWithin`]).
+    pub const FOCUS_WITHIN: u32 = 131072;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -363,6 +365,12 @@ pub enum Event {
     Submit { id: NodeId, v: String, seq: u64 },
     #[serde(rename = "focus")]
     Focus { id: NodeId, on: bool },
+    /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
+    /// elsewhere in the window, or the focused descendant was removed. A move between two
+    /// descendants sends nothing, nor does the window losing the keyboard (the focus stays where
+    /// it is in the window) ([`listen::FOCUS_WITHIN`]).
+    #[serde(rename = "focuswithin")]
+    FocusWithin { id: NodeId, on: bool },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]

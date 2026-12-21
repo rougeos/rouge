@@ -62,7 +62,7 @@ export const EditMenus: FC = () => {
   return (
     <Layout>
       <Triggers>
-        <Menu label="Edit" entries={EDIT} onAction={setChosen} trigger={(props) => <Button {...props}>Edit</Button>} />
+        <Menu label="Edit" entries={EDIT} onAction={setChosen} trigger={<Button>Edit</Button>} />
         <ContextMenu label="Edit" entries={EDIT} onAction={setChosen}>
           <Area>
             <Caption>Secondary-click here</Caption>

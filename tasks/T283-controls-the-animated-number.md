@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:12Z
+updated: 2026-12-21T08:10Z
 ---
 
 ## Goal
@@ -56,3 +56,34 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Two things: a blur that fades with the opacity, as something the framework offers to every animation and not only to this component; and the digit that leaves must be seen to roll out (the owner saw only the entering one move).
   - Given back to the agent that built the component, on a new branch kit/t283-blur.
 - 2026-12-21T05:12Z Owner feedback (2026-12-21): blur fade, and the exiting number should animate. Started branch kit/t283-blur from main; part 1 first: find why the leaving digit was not seen to animate on macOS.
+- 2026-12-21T05:36Z Part 1, the leaving digit (owner, 2026-12-21: "it should also animate the exiting number"). Measured, Linux (frame recorder) and macOS (a canvas window in the macOS test VM, same recorder):
+  - two faults, on every platform. First: a digit that a change had brought in (it has an entrance, no exit of its own) left at once: the renderer keeps a removed child's own exit curve, which is instant there, over the parent's child exit. Only the first change after a mount rolled its old digit out. On macOS, 3 presses 2 s apart: no leaving digit at all after the first; 4 presses 0.5 s apart on Linux: none.
+  - Second: where it did roll, the renderer's fade points had it gone about 70 ms into a 240 ms roll, after a quarter of the line.
+  - Not the 350 ms swap window: presses 450 ms and 700 ms apart both roll; only presses closer than 350 ms swap, by design.
+  - Fixed: removed children leave on the parent's own curve (the core's plan carries the child exit with its curve; the backend sets the renderer's child exit motion); the roll's fade points are now ours: the leaving digit whole for the first 30% of its way, the entering one from 30% of its way in. A change right after the first render now rolls too.
+  - Measured after: Linux, the leaving digit drawn 162 to 170 ms of a 233 to 240 ms roll, whole until 55 to 60% of the line; macOS, drawn about 170 ms, and 4 presses 0.5 s apart all roll out.
+  - New check animated-number.exit-visible (first-render and made-by-a-change): on main's core and backend both fail (remote 20261221-053147-9383), on the branch both pass (20261221-053146-6123).
+- 2026-12-21T05:57Z Part 2 (blur fade), written, not yet run:
+  - the renderer drops a presence blur on anything that travels (a roll) and caps it at 4 points; a blur by the element's size needs the renderer too. A patch is proposed under kit/patches/rune/proposed/presence-blur.patch (rune-motion only, not pushed to the fork).
+  - framework: blur_fade style (blur-fade, blur-fade-N, blur-fade-none) on every fading entrance and exit, roll included; enter-blur/exit-blur become a fade with a blur by size; the frame recorder reports the blur drawn.
+  - the animated number blurs by default (blurFade prop for the canvas knobs); a Foundations/Motion entry 'Blur fade'.
+  - next: build and check on the remote machine with the patch applied in the run only.
+- 2026-12-21T06:03Z Part 1 landed on main (signed, c963641b) from d95d3b5c; run 50736459525 read by the coordinator: 8 of 8.
+  - Why the leaving digit was not seen, measured by the agent on Linux and in the macOS test VM, and not what the coordinator had guessed: a digit brought in by a change left at once (the renderer kept the removed child's own instant exit over the parent's), so only the first change after a mount rolled out; and where it did roll, the leaving digit had faded out about 70 to 85 ms into a 240 ms roll.
+  - Now: the leaving digit stays whole for the first 30% of its way and is drawn for about 165 ms of the roll; checks animated-number.exit-visible.* fail on the old code and pass.
+  - Part 2 (blur fade): the renderer zeroed a blur on anything that travels and capped it at 4 pt. The agent's patch (a blur by the node's size, kept on travel, up to 12 pt) was read by the coordinator and is on the fork: patched at 3c837460, tag pin-2026-12-21e. The agent moves the pin on its branch and pushes for a run.
+- 2026-12-21T06:29Z Part 2 checked on the remote machine (run 20261221-062009-548a, at the new pin):
+  - every animated-number check passes, and the new animated-number.blur.leaving, .entering, .rest, .reduced and blur-fade.in, .out, .rest, .reduced pass.
+  - the blur follows the fade: a digit's blur reads 2 x (1 - opacity), sharp while whole; the 300 pt panel 12 x (1 - opacity) within a quarter point.
+  - a failure on the way was the check's own: its new faders row shared a React key with the numbers, which kept the old numbers drawn; fixed by a distinct key.
+  - cost per frame while it plays: GPU (macOS VM) frames stay 16.3 ms apart, +0.3-0.4 ms CPU work; software painter: digits +0.1 ms (Linux) / +1 ms (macOS), a 300x200 panel at 12 pt +7-13 ms (Linux), +7 ms on macOS with frames 25 -> 33 ms apart.
+  - the coordinator put the renderer patch on the fork (pin-2026-12-21e, 3c837460); the branch is moved to it.
+- 2026-12-21T06:50Z Merged main with the lock screen (d3b4e083): head ddf0cd11, run 50745680266 (with x86_64 and macOS).
+  - lock screen at the new pin, on the remote machine (20261221-064649-5a87): its 8 scene tests pass; its 14 entries render at scale 1 and 2, none failed.
+  - the GPU cost was measured on the macOS VM with the element's own animated blur on the part-1 build (drawn by the same path as a presence blur), not with the new build: rebuilding the renderer there is not a light job.
+- 2026-12-21T07:15Z Run 50745680266 (ddf0cd11) failed on my side: the blur fade entry's sections were out of order (component-structure test). Fixed in 8cf4132b; full run 50749447131 started 07:14 UTC with x86_64 and macOS.
+- 2026-12-21T07:41Z Run 50749447131 on 8cf4132b: every arm64 job passed but conformance, on one line (canvas.switch: the Panning entry took 6.22 frames to show on its first round, on an unloaded runner; the same job passed on the commit before, which differs only in the order of two sections of one entry file). Read as the timing check's variance; the agent reruns the failed job once. For the weekly performance review: a switch-timing check that fails on an idle runner.
+- 2026-12-21T07:48Z Run 50749447131 (8cf4132b): everything passed but arm64 conformance, on canvas.switch (the scrolling 'Panning' entry took 6.22 frames on its first visit; the same job passed on ddf0cd11 and nothing it reads changed since). Re-running the failed job.
+- 2026-12-21T08:06Z Run 50749447131 on 8cf4132b passed, every job (arm64 conformance after one re-run of its timing line canvas.switch). Ready to land; the task's folder on the macOS VM is removed.
+- 2026-12-21T08:06Z Part 2 (blur fade, the leaving number animated) is on main as 3242d26a (run 50749447131 read by the coordinator, 13 of 13 after one rerun of a timing line; renderer pin 3c837460). Next: the Mac module rebuilt on the new pin, the entries looked at from main, then the owner.
+- 2026-12-21T08:10Z Looked at from main by the coordinator (off-screen renders at 3242d26a: the Blur fade entry under Foundations / Motion and the Animated number entry, both with a Blur fade / Plain fade switch and a radius slider). The motion itself is the owner's to judge. The owner's canvas is restarted on the new pin.

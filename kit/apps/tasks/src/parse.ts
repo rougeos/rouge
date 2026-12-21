@@ -25,10 +25,17 @@ export interface Task {
   /** `the owner` while the task waits for the owner's answer (D78); null otherwise. */
   waiting: string | null;
   parent: string | null;
+  /** What the details' button opens for a design round (`canvas <branch>: <titles>` or `page <name>`;
+   *  preview.ts reads it), or null. */
+  preview: string | null;
+  /** The number of the thread's last iteration while nothing came after it but the agent's states:
+   *  something new is on screen for the owner to look at (specs/14-task-board.md, "Previews and
+   *  the thread"); null otherwise. */
+  look: number | null;
   /** When the task was marked done: its last `done` log line, else `updated` (seconds). */
   doneAt: number | null;
   /** When it was put in the owner's inbox: its last `asked:` (or, before `ask`, `blocked:`) log
-   *  line, else `updated` (seconds). */
+   *  line or its thread's last iteration, whichever is later, else `updated` (seconds). */
   askedAt: number;
   /** Everything after the block of fields. */
   body: string;
@@ -112,10 +119,36 @@ export function parseTask(name: string, text: string): Parsed {
     task: {
       id, num: Number(id.slice(1)), title: fields.get("title")!, status: s, owner: fields.get("owner")!,
       area: fields.get("area")!, created, updated, updatedAt, blocked: fields.get("blocked") || null, waiting: fields.get("waiting") || null, parent,
+      preview: fields.get("preview") || null, look: lookAt(threadOf(body)),
       doneAt: s === "done" ? (lastDoneLine(body) ?? updatedAt) : null,
-      askedAt: lastLine(body, /^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) (?:asked|blocked):/gm) ?? updatedAt, body,
+      askedAt: latest(lastLine(body, /^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) (?:asked|blocked):/gm),
+        lastLine(threadOf(body), /^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) agent, iteration \d+: /gm)) ?? updatedAt, body,
     },
   };
+}
+
+function latest(a: number | null, b: number | null): number | null {
+  return a == null ? b : b == null ? a : Math.max(a, b);
+}
+
+/** The text of the body's `## Thread` section, or "" (thread.ts reads it whole, fences included). */
+function threadOf(body: string): string {
+  const m = /^## Thread\s*$/m.exec(body);
+  if (!m) return "";
+  const rest = body.slice(m.index + m[0].length);
+  const next = /^## /m.exec(rest);
+  return next ? rest.slice(0, next.index) : rest;
+}
+
+/** The thread's last iteration, while only the agent's states came after it (thread.ts reads the
+ *  whole thread; this is what the list needs). */
+function lookAt(body: string): number | null {
+  let look: number | null = null;
+  for (const m of body.matchAll(/^- \S+ (owner|agent)(?:, (state|iteration (\d+)))?: /gm)) {
+    if (m[3] != null) look = Number(m[3]);
+    else if (m[2] !== "state") look = null;
+  }
+  return look;
 }
 
 function lastLine(body: string, re: RegExp): number | null {

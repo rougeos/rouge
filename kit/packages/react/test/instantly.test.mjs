@@ -1,0 +1,74 @@
+// `instantly` lands one commit at once; the next ordinary commit moves again (src/reconciler.ts,
+// "motion"; T291). The fault this guards: an `instantly` commit that changed nothing sent no
+// batch, and its "land at once" stayed pending for the next batch, so the next motion jumped.
+// The reconciler is compiled with esbuild and runs against a fake native host
+// (`globalThis.__kitHost`) that keeps each batch it is given: no window, no native module.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h, useState } from "react";
+
+// Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
+mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
+const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
+await build({
+  entryPoints: [fileURLToPath(new URL("../src/reconciler.ts", import.meta.url))],
+  outfile: join(dir, "reconciler.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+  logLevel: "error",
+});
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+
+// The fake host: every batch it is given, parsed.
+const batches = [];
+globalThis.__kitHost = {
+  connect() {},
+  apply(json) { batches.push(JSON.parse(json)); },
+  request() { return "null"; },
+  dropBytes() {},
+};
+const { render, instantly } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+const last = () => batches.at(-1);
+
+// A box whose place is state, and a counter that changes nothing drawn (as a page that steps a
+// value no element shows).
+let setX, setTick;
+function Page() {
+  const [x, sx] = useState(0);
+  const [, st] = useState(0);
+  setX = sx;
+  setTick = st;
+  return h("view", { style: { abs: [x, 0], w: 10, h: 10 } });
+}
+
+test("an ordinary commit after an instantly() commit that changed nothing is animated", async () => {
+  render(h(Page));
+  await settle();
+  assert.equal(last()?.animate, false, "the first batch lands at once");
+
+  setX(10);
+  await settle();
+  assert.equal(last().animate, true, "an ordinary change is animated");
+
+  instantly(() => setX(20));
+  await settle();
+  assert.equal(last().animate, false, "an instantly() change lands at once");
+
+  const count = batches.length;
+  instantly(() => setTick((n) => n + 1));
+  await settle();
+  assert.equal(batches.length, count, "a commit that changes nothing sends no batch");
+
+  setX(30);
+  await settle();
+  assert.ok(batches.length > count, "the move is sent");
+  assert.equal(last().animate, true, "the move after the empty instantly() commit is animated");
+});

@@ -24,13 +24,13 @@ export interface TasksWindowProps extends TasksProps {
 
 /** The app in the drawn window frame, at a size: the canvas's entries. */
 export const TasksWindow: FC<TasksWindowProps> = props => {
-  const { folder, now, offset = 0, panels = "two", width = 1100, height = 640, isActive = true, testID = "tasks", onAnswer, onCreate } = props;
+  const { folder, now, offset = 0, panels = "two", width = 1100, height = 640, isActive = true, testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
   const s = useTasks(props);
   return (
     <WindowFrame title={strings.appName} isActive={isActive} width={width} height={height} testID={testID} layout="unified"
       toolbar={<TasksToolbar state={s} testID={testID} />}>
       <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
-        card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} />
+        card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
     </WindowFrame>
   );
 };

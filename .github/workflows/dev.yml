@@ -1,0 +1,355 @@
+# The TEST/dev image for anyone (D189, task T214): ghcr.io/rougeos/rouge-dev
+# for x86_64 and aarch64, and its installer disks. Called by base.yml once an
+# architecture after a build (jobs dev-x86_64 and dev-aarch64); base.yml's last job, dev-tag, makes the index of the two images,
+# moves the tag `latest` (os/tools/lab-tag --profile dev) and replaces the
+# rolling Release rouge-dev (os/tools/dev-publish).
+#
+# Which key seals what. x86_64: the lab job's image, sealed with the lab's
+# TEST key (D133), copied registry to registry under the second name; this
+# workflow never sees a key for it. aarch64: no long-lived key exists for it;
+# the image is sealed here with THROWAWAY TEST keys made in the job
+# (os/tools/test-keys) and deleted before anything is pushed. Its kernel
+# trusts only the module certificate it carries, so each image is whole on
+# its own and updates work with Secure Boot off; with Secure Boot on, each
+# update would need a new certificate enrolled. This workflow names no
+# environment and reads no secret.
+#
+# On main it pushes rouge-dev:SHA-ARCH. Anywhere else (a work branch, by
+# `[dev]` in the head commit's message or by hand) it is the rehearsal: the
+# same steps, the same script, against a registry on the runner; the sealed
+# images go to base.yml's dev-tag job as artifacts kept one day. Nothing is
+# published from a branch: os/tools/dev-publish refuses to write to ghcr.io
+# outside a run of main.
+name: dev
+
+on:
+  workflow_call:
+    inputs:
+      run-id: {type: string, required: true}
+      # One architecture a call: base.yml calls it twice, so that the arm64
+      # half need not wait for the lab job, which only x86_64 needs.
+      arch: {type: string, required: true}
+      # The manifest digest the lab job pushed as rouge-lab:SHA (main only).
+      lab-digest: {type: string, required: false, default: ''}
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+  # What every installed disk follows from its first start.
+  FOLLOW: ghcr.io/rougeos/rouge-dev:latest
+  # The rehearsal's registry: distribution's registry 2.8.3, by digest.
+  REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+
+jobs:
+  disk:
+    name: dev disk (${{ inputs.arch }})
+    # zstd's level, measured (T214). On the lab's x86_64 disk, 4 threads:
+    # level 3 gave 2,143 MB, 9 1,835 MB in 1 min, 12 1,806 MB in 2 min,
+    # 19 1,692 MB in 16 min. Every disk is compressed at 12 here (1 min
+    # on a runner), and the x86_64 one at 12 is the Release's file
+    # (1,802 MB, run 50737808176). The aarch64 disk at 12 is 1,999 MB, 40
+    # MB under the Release's 1.9 GiB below; at 19 it is 1,875 MB but took
+    # 8 min, which put the arm64 start on the run's critical path (3.5
+    # min after the last test, run 50737808176). So the Release's
+    # aarch64 file is made at 19 by the job release-aarch64, beside the
+    # start, which takes the level-12 file.
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      ARCH: ${{ inputs.arch }}
+      SHA: ${{ github.sha }}
+      ZSTD_LEVEL: 12
+      RELEASE_FILE: ${{ inputs.arch == 'x86_64' }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
+        os/tools/ci-apt-update
+        sudo apt-get install -y -q btrfs-progs dosfstools fsverity skopeo zstd
+        mkdir -p out disk
+        echo "publish=$PUBLISH arch=$ARCH commit=$SHA" | tee out/mode.txt
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: env.ARCH == 'aarch64' || env.PUBLISH != 'true'
+      with:
+        name: image-${{ inputs.arch }}
+        path: in
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: The registry (on main ghcr.io; anywhere else one on this runner)
+      run: |
+        if [ "$PUBLISH" = true ]; then
+          echo "REG=ghcr.io/rougeos" >> "$GITHUB_ENV"
+        else
+          docker run -d --name registry -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE" > /dev/null
+          for i in $(seq 30); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+          echo "REG=localhost:5000" >> "$GITHUB_ENV"
+          echo "a rehearsal: the registry is distribution's, on this runner (localhost:5000); nothing goes to ghcr.io" | tee out/registry.txt
+        fi
+    - name: Seal with throwaway TEST keys
+      if: env.ARCH == 'aarch64' || env.PUBLISH != 'true'
+      run: |
+        sudo mkdir -p /var/tmp/seal-tools
+        zstd -d -c in/seal-tools-$ARCH.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
+        sudo os/tools/load-image in/rouge-test-$ARCH.oci.tar.zst localhost/rouge-test:unsigned
+        rm -rf in
+        os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+        t0=$(date +%s)
+        sudo SEAL_OUT=out/seal os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
+          || { tail -40 out/seal.log; exit 1; }
+        echo "seal_minutes=$(( ($(date +%s) - t0 + 30) / 60 ))" | tee -a out/timing.txt
+        if [ "$ARCH" = x86_64 ]; then
+          echo "sealed: THROWAWAY TEST keys, standing in for the lab job's image (a rehearsal: the lab job runs on main only)" | tee out/sealed-by.txt
+        else
+          echo "sealed: THROWAWAY TEST keys made in this job" | tee out/sealed-by.txt
+        fi
+    # The cost of throwaway keys (T214): the same image sealed with a second
+    # key set; the layers that differ are what every arm64 update downloads
+    # even when nothing changed. A rehearsal only.
+    - name: The cost of a new key set (rehearsal, aarch64)
+      if: env.ARCH == 'aarch64' && env.PUBLISH != 'true'
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys2" > /dev/null
+        sudo SEAL_OUT=out/seal2 os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed2 "$RUNNER_TEMP/keys2" > out/seal2.log 2>&1 \
+          || { tail -40 out/seal2.log; exit 1; }
+        sudo rm -rf "$RUNNER_TEMP/keys2"
+        for t in sealed sealed2; do
+          sudo skopeo copy -q --dest-tls-verify=false containers-storage:localhost/rouge-dev:$t docker://localhost:5000/cost:$t
+          skopeo inspect --raw --tls-verify=false docker://localhost:5000/cost:$t > out/cost-$t.json
+        done
+        python3 - out/cost-sealed.json out/cost-sealed2.json <<'EOF' | tee out/key-cost.txt
+        import json, sys
+        a, b = (json.load(open(p))["layers"] for p in sys.argv[1:])
+        da = {l["digest"] for l in a}
+        new = [l for l in b if l["digest"] not in da]
+        mib = lambda n: f"{n / 2**20:.1f} MiB"
+        print(f"layers: {len(b)}, of which {len(new)} differ between two key sets")
+        print(f"bytes in layers that differ (compressed, what an update downloads): {sum(l['size'] for l in new)} ({mib(sum(l['size'] for l in new))})")
+        print(f"bytes of the whole image (compressed): {sum(l['size'] for l in b)} ({mib(sum(l['size'] for l in b))})")
+        EOF
+        sudo podman rmi localhost/rouge-dev:sealed2 > /dev/null
+        cat out/key-cost.txt >> "$GITHUB_STEP_SUMMARY"
+    - name: The sealed image holds no private key
+      if: env.ARCH == 'aarch64' || env.PUBLISH != 'true'
+      run: |
+        m=$(sudo podman image mount localhost/rouge-dev:sealed)
+        hits=$(sudo grep -rlF -e "$(sed -n 2p "$RUNNER_TEMP/keys/db.key")" -e "$(sed -n 2p "$RUNNER_TEMP/keys/module.key")" "$m" 2>/dev/null || true)
+        sudo grep -rl -E -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' "$m" 2>/dev/null | sed "s|^$m||" > out/image-private-key-files.txt || true
+        sudo podman image unmount localhost/rouge-dev:sealed > /dev/null
+        echo "files holding any private key (expected: none of ours): $(wc -l < out/image-private-key-files.txt)"
+        cat out/image-private-key-files.txt
+        if [ -n "$hits" ]; then echo "a signing key of this job is inside the image"; exit 1; fi
+        echo "no signing key of this job in the image"
+    - name: Delete the private keys
+      if: always()
+      run: |
+        sudo rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys2"
+        left=$(find "$RUNNER_TEMP" -name '*.key' 2>/dev/null | wc -l)
+        echo "private keys left: $left"
+        [ "$left" -eq 0 ]
+    # Push, then install from what was pushed, read back by digest: so the
+    # disk starts on exactly the image of the registry (a push from local
+    # storage compresses, and gives a digest the local copy does not have).
+    # x86_64 on main is the lab job's image, copied registry to registry; the
+    # rehearsal does the same copy on the runner's registry, from a stand-in
+    # pushed first as rouge-lab:SHA.
+    - name: Push rouge-dev:${{ github.sha }}-${{ inputs.arch }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        LAB: ${{ inputs.lab-digest }}
+      run: |
+        set -o pipefail
+        dest=$REG/rouge-dev:$SHA-$ARCH
+        if [ "$ARCH" = x86_64 ]; then
+          if [ "$PUBLISH" != true ]; then
+            sudo -E os/tools/dev-publish push containers-storage:localhost/rouge-dev:sealed "$REG/rouge-lab:$SHA" | tee out/push-lab-stand-in.txt
+            LAB=$(sed -n 's/.* @ //p' out/push-lab-stand-in.txt | tail -1)
+          fi
+          case $LAB in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no lab digest: $LAB"; exit 1 ;; esac
+          src="docker://$REG/rouge-lab@$LAB"
+        else
+          src=containers-storage:localhost/rouge-dev:sealed
+        fi
+        sudo -E os/tools/dev-publish push "$src" "$dest" | tee out/push.txt
+        d=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
+        echo "$d" > disk/rouge-dev-$ARCH.digest
+        echo "pushed: $dest @ $d (from $src)" | tee -a out/sealed-by.txt >> "$GITHUB_STEP_SUMMARY"
+        sudo -E os/tools/dev-publish pull "$REG/rouge-dev@$d" containers-storage:localhost/rouge-dev:published
+    - name: The sealed image for the rehearsal
+      if: env.PUBLISH != 'true'
+      run: |
+        mkdir -p image
+        skopeo copy -q --src-tls-verify=false --preserve-digests "docker://$REG/rouge-dev@$(cat disk/rouge-dev-$ARCH.digest)" oci-archive:image/rouge-dev-$ARCH.oci.tar
+        ls -la image
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: env.PUBLISH != 'true'
+      with:
+        name: dev-rehearsal-image-${{ inputs.arch }}
+        path: image/
+        retention-days: 1
+        compression-level: 0
+    - name: Install the installer disk
+      run: |
+        set -o pipefail
+        t0=$(date +%s)
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-dev:published out/rouge-dev-$ARCH.raw 12G 1G \
+          --target-imgref "$FOLLOW" > out/install.log 2>&1 || { tail -40 out/install.log; exit 1; }
+        sudo os/tools/inspect-disk out/rouge-dev-$ARCH.raw | tee out/layout.txt
+        sudo chown "$(id -u)" out/rouge-dev-$ARCH.raw
+        echo "install_minutes=$(( ($(date +%s) - t0 + 30) / 60 ))" | tee -a out/timing.txt
+        echo "the disk follows $FOLLOW" | tee -a out/layout.txt
+    - name: Compress
+      run: |
+        t0=$(date +%s)
+        stat -c '%s' out/rouge-dev-$ARCH.raw > disk/rouge-dev-$ARCH.raw.size
+        zstd -q -T0 -$ZSTD_LEVEL --long=27 --rm out/rouge-dev-$ARCH.raw -o disk/rouge-dev-$ARCH.raw.zst
+        s=$(( $(date +%s) - t0 ))
+        size=$(stat -c %s disk/rouge-dev-$ARCH.raw.zst)
+        ( cd disk && sha256sum rouge-dev-$ARCH.raw.zst > rouge-dev-$ARCH.raw.zst.sha256 )
+        echo "compress_seconds=$s level=$ZSTD_LEVEL long=27 threads=$(nproc) bytes=$size ($(( size / 1048576 )) MiB)" | tee -a out/timing.txt
+        echo "dev disk $ARCH: $size bytes compressed in $(( (s + 30) / 60 )) min (level $ZSTD_LEVEL, $(nproc) threads)" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$RELEASE_FILE" = true ]; then os/tools/dev-publish check-size disk/rouge-dev-$ARCH.raw.zst; fi
+        zstd -q -t disk/rouge-dev-$ARCH.raw.zst
+        cp out/layout.txt disk/layout-$ARCH.txt; cp out/sealed-by.txt disk/sealed-by-$ARCH.txt
+        ls -la disk
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dev-disk-${{ inputs.arch }}
+        path: disk/
+        retention-days: ${{ env.PUBLISH == 'true' && 7 || 1 }}
+        compression-level: 0
+    - name: Record time
+      if: always()
+      run: |
+        echo "job_minutes=$(( ($(date +%s) - JOB_START + 30) / 60 ))" | tee -a out/timing.txt
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-dev-disk-${{ inputs.arch }}
+        path: |
+          out/*.txt
+          out/*.log
+          out/*.json
+          out/seal/*.txt
+        retention-days: 14
+
+  # The Release's aarch64 file: the same disk compressed at level 19, beside
+  # the start (see the levels above), checked to decompress to the very
+  # same bytes.
+  release-aarch64:
+    name: dev release file (aarch64)
+    needs: disk
+    if: inputs.arch == 'aarch64'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        command -v zstd > /dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q zstd; }
+        mkdir -p out release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-disk-aarch64
+        path: disk
+    - name: Compress at level 19
+      run: |
+        set -o pipefail
+        ( cd disk && sha256sum -c rouge-dev-aarch64.raw.zst.sha256 )
+        t0=$(date +%s)
+        zstd -q -d -c disk/rouge-dev-aarch64.raw.zst | tee >(sha256sum | cut -d' ' -f1 > out/raw-a.sha256) \
+          | zstd -q -T0 -19 --long=27 -o release/rouge-dev-aarch64.raw.zst
+        s=$(( $(date +%s) - t0 ))
+        sleep 1
+        b=$(zstd -q -d -c release/rouge-dev-aarch64.raw.zst | sha256sum | cut -d' ' -f1)
+        a=$(cat out/raw-a.sha256)
+        echo "raw disk: $a (level 12 file), $b (level 19 file)" | tee out/same.txt
+        [ -n "$a" ] && [ "$a" = "$b" ]
+        size=$(stat -c %s release/rouge-dev-aarch64.raw.zst)
+        echo "compress_seconds=$s level=19 long=27 threads=$(nproc) bytes=$size ($(( size / 1048576 )) MiB)" | tee -a out/timing.txt
+        echo "dev release file aarch64: $size bytes compressed in $(( (s + 30) / 60 )) min (level 19, $(nproc) threads)" >> "$GITHUB_STEP_SUMMARY"
+        os/tools/dev-publish check-size release/rouge-dev-aarch64.raw.zst
+        ( cd release && sha256sum rouge-dev-aarch64.raw.zst > rouge-dev-aarch64.raw.zst.sha256 )
+        cp disk/rouge-dev-aarch64.digest disk/rouge-dev-aarch64.raw.size disk/layout-aarch64.txt disk/sealed-by-aarch64.txt release/
+        ls -la release
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dev-release-aarch64
+        path: release/
+        retention-days: ${{ github.ref == 'refs/heads/main' && 7 || 1 }}
+        compression-level: 0
+    - name: Record time
+      if: always()
+      run: echo "job_minutes=$(( ($(date +%s) - JOB_START + 30) / 60 ))" | tee -a out/timing.txt
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-dev-release-aarch64
+        path: out/*.txt
+        retention-days: 14
+
+  # The arm64 installer disk, as downloaded, started to a login and a clean
+  # `bootc status` (T214): CI's other boot tests are all x86_64.
+  start-aarch64:
+    name: dev start (aarch64)
+    needs: disk
+    if: inputs.arch == 'aarch64'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        os/tools/ci-apt-update
+        sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64 zstd
+        mkdir -p out
+        if [ -e /dev/kvm ]; then
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "ACCEL=kvm" >> "$GITHUB_ENV"; echo "/dev/kvm: present" | tee out/accel.txt
+        else
+          echo "ACCEL=tcg" >> "$GITHUB_ENV"; echo "/dev/kvm: absent, QEMU emulates (TCG)" | tee out/accel.txt
+        fi
+        nproc | sed 's/^/processors: /' | tee -a out/accel.txt
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-disk-aarch64
+        path: disk
+    - name: The downloaded file is the one described
+      run: |
+        cd disk && sha256sum -c rouge-dev-aarch64.raw.zst.sha256
+        t0=$(date +%s)
+        zstd -q -d rouge-dev-aarch64.raw.zst -o ../out/disk.raw && rm rouge-dev-aarch64.raw.zst
+        echo "decompress_seconds=$(( $(date +%s) - t0 ))" | tee -a ../out/timing.txt
+    - name: Start to a login and a clean bootc status
+      run: |
+        python3 -I os/tests/dev-start.py out/disk.raw out \
+          --accel "$ACCEL" --follow ghcr.io/rougeos/rouge-dev:latest \
+          --digest-file disk/rouge-dev-aarch64.digest | tee out/dev-start.txt
+    - name: Record time
+      if: always()
+      run: |
+        echo "job_minutes=$(( ($(date +%s) - JOB_START + 30) / 60 ))" | tee -a out/timing.txt
+        grep -h '' out/accel.txt out/timing.txt >> "$GITHUB_STEP_SUMMARY" || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-dev-start-aarch64
+        path: |
+          out/*.txt
+          out/*.log
+        retention-days: 14

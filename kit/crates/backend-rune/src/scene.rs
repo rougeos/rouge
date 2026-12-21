@@ -20,15 +20,16 @@
 //!
 //! Scenes: `dust` (scene/dust.wgsl), `liquid` (scene/liquid.rs and liquid.wgsl: drawn in one
 //! pass with transparency, no target of its own) and `gold` (scene/gold.rs, scene/gold.wgsl). A scene may take
-//! the shape of another element (`shape`, its id): that element's instances are marked
-//! ([`SHAPE_MARK`], or `liquid::SHAPE_MARK` for a liquid's pill) so the compositor finds them in
-//! the frame; the gold repaints it alone into a mask of its own (gold.rs), and the liquid moves it
-//! and draws its neck to it (liquid.rs).
+//! the shape of another element (`shape`, its id): that element's instances carry a mark so the
+//! compositor finds them in the frame: for the gold, a mark of the id's own ([`shape_mark`], from
+//! [`SHAPE_MARK`] up); for a liquid's pill, `liquid::SHAPE_MARK`. The gold repaints it alone into a
+//! mask and, in its front layer, draws it lit by the scene in place of the interface's drawing of
+//! it (gold.rs); the liquid moves it and draws its neck to it (liquid.rs).
 
 mod gold;
 mod liquid;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -40,8 +41,9 @@ use rune::{El, el, wgpu};
 /// The effect mark of scene slots; `data[0]` carries the element's handle.
 const MARK: u32 = 0x6b5c_0001;
 
-/// The mark of an element whose shape a scene takes: its instances carry it in the frame.
-pub const SHAPE_MARK: u32 = 0x6b5c_0002;
+/// The marks of elements whose shape a scene takes, one per id: their instances carry it in the
+/// frame. The first is this; the next ids count up from it.
+const SHAPE_MARK: u32 = 0x6b5c_1000;
 
 /// Grains at density 0 and 1.
 const GRAINS: [f32; 2] = [3000.0, 26000.0];
@@ -69,9 +71,13 @@ struct Params {
     /// Drawn still at this time, in seconds; `None`: moving.
     still: Option<f32>,
     seed: f32,
-    /// Gold only: the rays' strength and the flakes' shine.
+    /// Gold only: the light's strength, the flakes' shine, and the occluder the light passes
+    /// through (0 broad shafts, 1 leaves, 2 one wide beam).
     rays: f32,
     shine: f32,
+    light: u8,
+    /// Gold only: one band of depth alone (0 all, 1 near, 2 mid, 3 far), for showing them apart.
+    only: u8,
     /// Gold only: 0 the whole scene, 1 what lies behind the shape's depth, 2 what lies in front.
     layer: u8,
     /// Gold only: the depth of the shape (the clock) in the scene.
@@ -109,6 +115,8 @@ impl Params {
             seed: get("seed", 0.0).abs().min(1.0e6),
             rays: get("rays", 1.0).clamp(0.0, 3.0),
             shine: get("shine", 1.0).clamp(0.0, 3.0),
+            light: get("light", 0.0).round().clamp(0.0, 2.0) as u8,
+            only: get("only", 0.0).round().clamp(0.0, 3.0) as u8,
             layer: get("layer", 0.0).round().clamp(0.0, 2.0) as u8,
             depth: get("depth", 2.6).clamp(1.0, 9.0),
             enter: p.and_then(|m| m.get("enter")).copied().filter(|v| v.is_finite() && *v >= 0.5),
@@ -124,8 +132,13 @@ impl Params {
             // The front layer is only light added over the interface: without a GPU, nothing.
             return rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
         }
-        let [r, g, b] = self.color;
         let lift = if self.dark { 1.0 } else { 1.9 };
+        if self.kind == Kind::Gold {
+            // The gold's ground, as its compose draws it in the middle of the picture.
+            let [r, g, b] = gold::Palette::of(self.color).ground.map(|c| (c * lift).clamp(0.0, 1.0));
+            return rune::Color { r, g, b, a: 1.0 };
+        }
+        let [r, g, b] = self.color;
         let px = |c: f32, k: f32| ((c * 0.035 + k) * lift).clamp(0.0, 1.0);
         // `rune::Color` holds linear components.
         rune::Color { r: px(r, 0.006), g: px(g, 0.006), b: px(b, 0.008), a: 1.0 }
@@ -138,8 +151,8 @@ struct Registry {
     params: HashMap<u32, Params>,
     /// The id of the element whose shape each scene takes.
     shapes: HashMap<u32, String>,
-    /// Every id a scene has named, so that element is marked when it is built.
-    shape_keys: HashSet<String>,
+    /// Every id a scene has named, with its mark, so that element is marked when it is built.
+    shape_keys: HashMap<String, u32>,
     next: u32,
 }
 
@@ -217,7 +230,8 @@ pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections
     match shape {
         Some(key) if !key.is_empty() => {
             r.shapes.insert(handle, key.to_string());
-            r.shape_keys.insert(key.to_string());
+            let next = SHAPE_MARK + r.shape_keys.len() as u32;
+            r.shape_keys.entry(key.to_string()).or_insert(next);
             ANY_SHAPE.store(true, Ordering::Relaxed);
         }
         _ => {
@@ -228,14 +242,15 @@ pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections
     e.effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
 }
 
-/// The mark of the element with this id if it is a shape some scene takes: the gold's
-/// [`SHAPE_MARK`], or a liquid's pill's (`liquid::SHAPE_MARK`); `None` for any other element.
+/// The mark of the element with this id if it is a shape some scene takes: the gold's own mark
+/// for that id (from [`SHAPE_MARK`] up), or a liquid's pill's (`liquid::SHAPE_MARK`, below
+/// [`SHAPE_MARK`], so never one of the gold's); `None` for any other element.
 pub fn shape_mark(key: &str) -> Option<u32> {
     if !ANY_SHAPE.load(Ordering::Relaxed) {
         return None;
     }
-    if REGISTRY.lock().unwrap().as_ref().is_some_and(|r| r.shape_keys.contains(key)) {
-        Some(SHAPE_MARK)
+    if let Some(mark) = REGISTRY.lock().unwrap().as_ref().and_then(|r| r.shape_keys.get(key).copied()) {
+        Some(mark)
     } else if liquid::is_shape(key) {
         Some(liquid::SHAPE_MARK)
     } else {
@@ -243,8 +258,10 @@ pub fn shape_mark(key: &str) -> Option<u32> {
     }
 }
 
-fn params_of(handle: u32) -> Option<(Params, Option<String>)> {
-    REGISTRY.lock().unwrap().as_ref().and_then(|r| r.params.get(&handle).map(|p| (*p, r.shapes.get(&handle).cloned())))
+fn params_of(handle: u32) -> Option<(Params, Option<(String, u32)>)> {
+    REGISTRY.lock().unwrap().as_ref().and_then(|r| {
+        r.params.get(&handle).map(|p| (*p, r.shapes.get(&handle).and_then(|k| r.shape_keys.get(k).map(|m| (k.clone(), *m)))))
+    })
 }
 
 /// Whether an adapter draws in software (the GL of a VM or a build machine without a GPU).
@@ -479,6 +496,9 @@ impl EffectCompositor for Scenes {
         let mut moving = false;
         self.frame = self.frame.wrapping_add(1);
         let mut kept = Vec::with_capacity(slots.len());
+        // The shapes a front layer draws itself this frame: the interface's drawing of them is
+        // left out of the frame (their element stays in the interface).
+        let mut drawn_shapes: Vec<u32> = Vec::new();
         for (handle, rect, scale) in slots {
             let Some((p, shape)) = params_of(handle) else { continue };
             let size = [rect[2].round().clamp(1.0, 8192.0) as u32, rect[3].round().clamp(1.0, 8192.0) as u32];
@@ -499,10 +519,16 @@ impl EffectCompositor for Scenes {
                     ((clock - start) * p.speed as f64) as f32 + 40.0
                 }
             };
-            // The gold's shape (the clock) is looked up every frame and repainted when it moved
-            // or once a second; the sign-in move runs on the window's clock.
+            // The gold's shape (the clock) is looked up every frame and repainted when its glyphs
+            // or its place change; the sign-in move runs on the window's clock.
             let generation = match &mut slot.own {
-                Own::Gold(g) => g.refresh_shape(f, pipes, shape.as_deref(), rect, clock, &slot.view, &slot.grains_uniform, &slot.compose_uniform),
+                Own::Gold(g) => {
+                    let generation = g.refresh_shape(f, pipes, shape.as_ref().map(|(k, m)| (k.as_str(), *m)), rect, &slot.view, &slot.grains_uniform, &slot.compose_uniform);
+                    if p.layer == 2 && g.has_shape() && let Some((_, m)) = &shape {
+                        drawn_shapes.push(*m);
+                    }
+                    generation
+                }
                 Own::Dust { .. } => 0,
             };
             let progress = match &mut slot.own {
@@ -538,7 +564,19 @@ impl EffectCompositor for Scenes {
         self.animating = moving;
 
         let clear = f.clear_color();
-        f.prepare_ui();
+        if drawn_shapes.is_empty() {
+            f.prepare_ui();
+        } else {
+            // The frame's instances, those of a shape a front layer draws left without paint.
+            let mut list = f.instances().to_vec();
+            for (i, m) in list.iter_mut().zip(f.marks()) {
+                if drawn_shapes.contains(m) {
+                    i.fill = [0.0; 4];
+                    i.border = [0.0; 4];
+                }
+            }
+            f.prepare_ui_lists(&[&list]);
+        }
         let (slots, pipes, liquid) = (&self.slots, self.pipes.as_mut().unwrap(), &mut self.liquid);
         f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
             if site.mark == liquid::MARK {
@@ -635,6 +673,31 @@ mod tests {
         let front = Params::read(Kind::Gold, Some(&map(&[("layer", 2.0)])));
         assert_eq!(back.fallback().a, 1.0);
         assert_eq!(front.fallback().a, 0.0);
+    }
+
+    #[test]
+    fn the_gold_and_the_liquid_shapes_have_marks_apart() {
+        // Two gold shapes registered as `element` registers them, and a liquid's pill: each finds
+        // its own mark, the gold's from SHAPE_MARK up, never the liquid's nor a slot's mark.
+        {
+            let mut r = REGISTRY.lock().unwrap();
+            let r = r.get_or_insert_with(Registry::default);
+            for key in ["marks-test-time-a", "marks-test-time-b"] {
+                let next = SHAPE_MARK + r.shape_keys.len() as u32;
+                r.shape_keys.entry(key.to_string()).or_insert(next);
+            }
+        }
+        ANY_SHAPE.store(true, Ordering::Relaxed);
+        let _ = liquid::element(9_000_001, None, Some("marks-test-pill"));
+        let a = shape_mark("marks-test-time-a").unwrap();
+        let b = shape_mark("marks-test-time-b").unwrap();
+        assert_ne!(a, b);
+        assert!(a >= SHAPE_MARK && b >= SHAPE_MARK);
+        for m in [a, b] {
+            assert!(![MARK, liquid::MARK, liquid::SHAPE_MARK].contains(&m));
+        }
+        assert_eq!(shape_mark("marks-test-pill"), Some(liquid::SHAPE_MARK));
+        assert_eq!(shape_mark("marks-test-nothing"), None);
     }
 
     #[test]

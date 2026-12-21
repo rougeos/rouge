@@ -8,16 +8,20 @@
 //! moving the window, and AppKit's own three buttons kept, at AppKit's size and pitch, with the
 //! close button's top-left where `Titlebar::traffic_lights` puts it (kept there by the renderer
 //! across resizes and AppKit's own relayouts; in full screen the system moves them, and the
-//! renderer reports none over the content). Elsewhere the request changes nothing for now: the
-//! window keeps its frame, nothing moves it from the content, and the controls' element takes no
-//! room.
+//! renderer reports none over the content). On Linux, on our compositor (one that offers its
+//! window shape protocol, shape.rs), the window opens bare (the renderer's borderless window: no
+//! frame of the compositor's, none of the renderer's), the compositor draws the controls where
+//! the element asks and moves the window from the bar (shape.rs tells it), the element is as wide
+//! as the design's lights, and the bar also moves the window itself while the app answers.
+//! Elsewhere the request changes nothing for now: the window keeps its frame, nothing moves it
+//! from the content, and the controls' element takes no room.
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::NodeId;
 use kit_core::backend::TitleBar;
-use rune::{App, Chrome, Cx, El, Titlebar};
+use rune::{App, Chrome, Cx, El, Titlebar, WindowOptions};
 
 use crate::view::Host;
 
@@ -39,12 +43,23 @@ thread_local! {
 /// placement (16 in, centered in the band) already matches.
 const OPENING_BAR: f32 = 44.0;
 
-/// The window's frame for `title_bar`.
-pub(crate) fn apply(app: App<Host>, title_bar: TitleBar) -> App<Host> {
+/// The room of the window's controls on our compositor: the design's three 12-point lights, 8
+/// apart (windowFrame.tsx). The compositor draws its own buttons centered in it.
+const SHAPED_CONTROLS: f32 = 52.0;
+
+/// The window's frame for `title_bar`; `shell`: the app opens no window.
+pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Host> {
     ASKED_HIDDEN.store(title_bar == TitleBar::Hidden, Ordering::Relaxed);
     if cfg!(target_os = "macos") && title_bar == TitleBar::Hidden {
         FRAMELESS.store(true, Ordering::Relaxed);
         return app.chrome(Chrome { full_size_content: true, drag_regions: true, traffic_lights: None }).titlebar(Titlebar::new(OPENING_BAR));
+    }
+    if cfg!(target_os = "linux") && title_bar == TitleBar::Hidden && crate::shape::probe(shell) {
+        // Bare: no decorations (the compositor is asked for none of its own), no frame of the
+        // renderer's, and `.window_drag()` moving the window while we answer.
+        return app
+            .window_options(WindowOptions::default().borderless(true))
+            .chrome(Chrome { full_size_content: false, drag_regions: true, traffic_lights: None });
     }
     // An ordinary titled window: macOS's title bar above our content.
     app.chrome(Chrome { full_size_content: false, ..Chrome::DEFAULT })
@@ -57,7 +72,16 @@ pub(crate) fn frameless() -> bool {
 
 /// Before the tree is built: what the window's controls take, for the elements that hold them.
 pub(crate) fn before_build(cx: &Cx<Host>) {
-    INSET.with(|i| i.set(if frameless() { cx.titlebar_inset() } else { 0.0 }));
+    crate::shape::window_view();
+    // On our compositor, the controls are over the content except in full screen (none there).
+    let inset = if frameless() {
+        cx.titlebar_inset()
+    } else if crate::shape::active() && !cx.is_full_screen() {
+        SHAPED_CONTROLS
+    } else {
+        0.0
+    };
+    INSET.with(|i| i.set(inset));
 }
 
 /// A value that changes when what the controls take does, for the built subtrees' versions:
@@ -72,18 +96,23 @@ pub(crate) fn version() -> u64 {
 pub(crate) fn holder(e: El, id: NodeId, start: f32) -> El {
     ASKED.with(|a| a.set(Some(id)));
     let inset = INSET.with(Cell::get);
+    if crate::shape::active() {
+        // The controls' own width, wherever the element is (the compositor puts them on it).
+        return if inset > 0.0 { e.w(inset).min_w(inset) } else { e.hidden(true) };
+    }
     if inset > start { e.w(inset - start).min_w(inset - start) } else { e.hidden(true) }
 }
 
 /// An element that moves the window: only in a window opened without its title bar.
 pub(crate) fn mover(e: El) -> El {
-    if frameless() { e.window_drag() } else { e }
+    if frameless() || crate::shape::active() { e.window_drag() } else { e }
 }
 
 /// After the tree is built: the controls go where the element that holds them asks, their center
 /// on its center line. The renderer moves them from the next frame on, and what they take with
 /// them.
 pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
+    crate::shape::after_build(h);
     if !frameless() {
         return;
     }
@@ -112,6 +141,8 @@ pub(crate) fn report() -> serde_json::Value {
     serde_json::json!({
         "titleBar": if ASKED_HIDDEN.load(Ordering::Relaxed) { "hidden" } else { "shown" },
         "frameless": frameless(),
+        "shaped": crate::shape::active(),
+        "shape": crate::shape::report(),
         "controls": controls,
         "fullScreen": full_screen,
     })

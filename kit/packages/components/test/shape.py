@@ -1,0 +1,434 @@
+"""An app's window on our compositor declares its shape (T258, the framework's half of the
+window shape protocol; docs/protocol.md, "The window's title bar"; the compositor's half is
+desktop/compositor/src/shape.rs). The compositor, headless with its test input, at scale 1 and 2;
+in it the components' app window (test/app/appWindow.tsx) opened with `--title-bar hidden`, read
+back through the compositor's control socket (`windows`, each window's `shape`) and the app's
+inspect tree:
+
+- the window has no frame of the compositor's and a shape, its corners the window radius (18);
+- the controls where the design puts them: start 16 and center 22 with the toolbar's large
+  controls, 14 and 20 with regular ones, and the element that holds them 52 wide (three 12-point
+  lights, 8 apart);
+- the drag region is the frame's bar less the controls' element and the toolbar's controls (its
+  button and its search field), to within a point along their edges;
+- it is declared again when the bar changes: the toolbar's size switched, and the window zoomed by
+  a double press in the region (as wide as the output);
+- the app stopped (SIGSTOP: it reads nothing), a drag in the region still moves the window, at
+  once (before the compositor's 3 s for a window that does not answer) and after them; a drag that
+  starts on the toolbar's button does not, before the 3 s;
+- the compositor reached through a proxy: when the first connection (the app's probe) gets no
+  answer, the window opens anyway, with the compositor's frame and no shape, and the app says so
+  in one line that names the wait, within the bound (300 ms, and less than a second); when it is
+  answered, the probe's connection is closed before the window's is opened.
+
+Then the same app in the session's compositor, which has no such protocol: nothing changes
+(the inspect interface's `window`: not shaped, not frameless).
+
+The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on main, where a missing
+one is a FAIL.
+
+Linux:
+
+    python3 packages/components/test/shape.py     # after building test/app/appWindow.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import array, json, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from behaviour import check, failures  # noqa: E402
+from kitapp import App, find  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
+OUTPUT = (1000, 700)  # points
+APP_SIZE = "640x400"
+RADIUS = 18
+# The design's controls (windowFrame.tsx, barMetrics): their start and center line by toolbar size.
+CONTROLS = {"large": (16, 22), "regular": (14, 20)}
+CONTROLS_WIDTH = 52
+# The bar's height by toolbar size: the controls' height and the toolbar inset (8) above and below.
+BARS = {"large": 44, "regular": 40}
+PROBE_BOUND_MS = 300
+# The toolbar's controls, which keep their presses.
+HOLES = ("win-controls", "win-new", "win-search")
+# The search field's width in appWindow.tsx's toolbar (SearchBox), as an app gives it.
+SEARCH_WIDTH = 180
+
+
+def start(scale, work, name):
+    rt = os.path.join(work, name)
+    os.mkdir(rt, 0o700)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path = os.path.join(rt, "compositor.log")
+    log = open(log_path, "w")
+    comp = subprocess.Popen(
+        [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
+         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders"],
+        cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, name + ".control")
+    if not wait_for(lambda: os.path.exists(ctl), 15):
+        raise RuntimeError("the compositor did not start: " + open(log_path, errors="replace").read()[-2000:])
+    return comp, log, log_path, rt, ctl
+
+
+def stop(comp, log, log_path, saved_as):
+    comp.send_signal(signal.SIGTERM)
+    try:
+        comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+    log.close()
+    saved = os.path.join(KIT, "tests", "results", "shape")
+    os.makedirs(saved, exist_ok=True)
+    shutil.copy(log_path, os.path.join(saved, saved_as))
+
+
+def open_app(n, rt, display, extra_env=None):
+    env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, **(extra_env or {}))
+    a = App(bundle=BUNDLE, size=APP_SIZE, n=n, painter="cpu", env=env, cwd=KIT, args=("--title-bar", "hidden"))
+    a.wait_first_frame(30)
+    a.wait_sockets()
+    return a
+
+
+def the_window(ctl):
+    ws = [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+    return ws[0] if len(ws) == 1 else None
+
+
+def cells(rects):
+    """The 1-point cells whose centers a list of ("add"|"sub", x, y, w, h) covers, in order."""
+    s = set()
+    for op, x, y, w, h in rects:
+        c = {(i, j) for i in range(int(x), int(x + w) + 1) for j in range(int(y), int(y + h) + 1)
+             if x <= i + 0.5 < x + w and y <= j + 0.5 < y + h}
+        s = s | c if op == "add" else s - c
+    return s
+
+
+def expected(a, tree):
+    """The bar (the frame's first child in the app's tree) and the holes as drawn (the inspect
+    interface's `drawn`: the controls' element has no role, so it is not in the tree), in window
+    points."""
+    win = find(tree, "win")
+    bar = win["children"][0]["bounds"] if win and win.get("children") else None
+    d = a.inspect.call("drawn", ids=list(HOLES)) or {}
+    holes = [(d.get(h) or {}).get("bounds") for h in HOLES]
+    return bar, holes
+
+
+def compare(reported, bar, holes):
+    """Cells that differ, less those within a point of an edge of the bar or a hole."""
+    want = cells([("add", *bar)] + [("sub", *h) for h in holes if h])
+    got = cells([tuple(r) for r in reported or []])
+    edges = [bar] + [h for h in holes if h]
+
+    def near_edge(c):
+        x, y = c[0] + 0.5, c[1] + 0.5
+        for ex, ey, ew, eh in edges:
+            inside = ex - 1 <= x <= ex + ew + 1 and ey - 1 <= y <= ey + eh + 1
+            deep = ex + 1 <= x <= ex + ew - 1 and ey + 1 <= y <= ey + eh - 1
+            if inside and not deep:
+                return True
+        return False
+
+    return [c for c in want ^ got if not near_edge(c)]
+
+
+def grab_point(bar, holes):
+    """A point of the region on the bar's middle line, 6 points from any hole and the bar's ends."""
+    x0, y0, w, h = bar
+    y = y0 + h / 2
+    for x in range(int(x0) + 6, int(x0 + w) - 6):
+        if all(not (hx - 6 <= x <= hx + hw + 6) for hx, hy, hw, hh in (hh for hh in holes if hh)):
+            return (x + 0.5, y)
+    return None
+
+
+def declared(a, ctl, tree, tag, size):
+    """The checks of one declaration: frame, radius, controls, region."""
+    w = the_window(ctl)
+    shape = (w or {}).get("shape") or {}
+    # `decorated`: the compositor's server frame (bar and buttons above the window); `framed`
+    # counts the shadow and corners a shaped window gets too, so it is not looked at.
+    check(f"{tag}.{size}.no-frame", w is not None and not w.get("decorated"),
+          {k: (w or {}).get(k) for k in ("decorated", "width", "height")})
+    check(f"{tag}.{size}.radius", shape.get("radius") == RADIUS, {"radius": shape.get("radius"), "drawn": shape.get("radius_drawn")})
+    start_, center = CONTROLS[size]
+    bar, holes = expected(a, tree)
+    room = holes[HOLES.index("win-controls")]
+    check(f"{tag}.{size}.controls", shape.get("controls") == [start_, center] and room is not None
+          and abs(room[0] - start_) <= 0.5 and abs(room[2] - CONTROLS_WIDTH) <= 0.5,
+          {"declared": shape.get("controls"), "want": [start_, center], "element": room, "width": CONTROLS_WIDTH})
+    off = compare(shape.get("drag"), bar, holes) if bar else ["no bar"]
+    check(f"{tag}.{size}.region", bar is not None and not off,
+          {"declared": shape.get("drag"), "bar": bar, "holes": dict(zip(HOLES, holes)), "differing": off[:8], "n": len(off)})
+    # The search field's hole is the field as drawn, no wider than the width its app gives it,
+    # and the bar between the title and the field is in the region: the room an app's bar has
+    # to be moved by.
+    title = (find(tree, "win-title") or {}).get("bounds")
+    search = holes[HOLES.index("win-search")]
+    if title and search and bar:
+        room_x = title[0] + title[2]
+        room = (room_x, bar[1] + 8, search[0] - room_x, bar[3] - 16)
+        inside = cells([("add", *room)])
+        missing = inside - cells([tuple(r) for r in shape.get("drag") or []])
+    else:
+        room, missing = None, {"no title or search field"}
+    check(f"{tag}.{size}.search-room", search is not None and search[2] <= SEARCH_WIDTH + 0.5
+          and room is not None and room[2] >= 100 and not missing,
+          {"search": search, "width": SEARCH_WIDTH, "room": room, "missing": sorted(missing)[:8]})
+    return w, bar, holes
+
+
+def settled(a, ctl, size, want_width=None, timeout=10):
+    """The app's tree, once its bar is the toolbar size's (BARS) and the declared region's added
+    rectangle is the bar, within a point (or None)."""
+    def ready():
+        a.inspect.idle(3)
+        tree = a.tree()
+        win = find(tree, "win")
+        bar = win["children"][0]["bounds"] if win and win.get("children") else None
+        w = the_window(ctl)
+        drag = ((w or {}).get("shape") or {}).get("drag") or []
+        adds = [r[1:] for r in drag if r[0] == "add"]
+        if not bar or abs(bar[3] - BARS[size]) > 0.5 or len(adds) != 1 or (want_width and abs(w["width"] - want_width) > 1):
+            return None
+        return tree if all(abs(p - q) <= 1 for p, q in zip(adds[0], bar)) else None
+    return wait_for(ready, timeout, 0.2)
+
+
+def run(scale, work):
+    name = f"kit-shape-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"shape.scale-{scale}"
+    a = None
+    try:
+        a = open_app(10 + scale, rt, name)
+        tree = settled(a, ctl, "large") or a.tree()
+        w, bar, holes = declared(a, ctl, tree, tag, "large")
+        if not w or not bar:
+            return
+        a.action("win-size-regular")
+        tree = settled(a, ctl, "regular") or a.tree()
+        w, bar, holes = declared(a, ctl, tree, tag, "regular")
+
+        # Stopped: a drag in the region moves the window, at once and after 3 s; one on the
+        # toolbar's button does not, before them.
+        at = grab_point(bar, holes)
+        button = (find(tree, "win-new") or {}).get("bounds")
+        check(f"{tag}.grab-point", at is not None and button is not None, {"at": at, "button": button})
+        if at and button:
+            os.kill(a.p.pid, signal.SIGSTOP)
+            try:
+                for when in ("at-once", "after-3s"):
+                    if when == "after-3s":
+                        time.sleep(3.5)
+                    before = the_window(ctl)
+                    x, y = before["x"] + at[0], before["y"] + at[1]
+                    ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + 40, "to_y": y + 30})
+                    after = wait_for(lambda: (lambda v: v if v and (v["x"], v["y"]) != (before["x"], before["y"]) else None)(the_window(ctl)), 3)
+                    moved = after and (after["x"] - before["x"], after["y"] - before["y"])
+                    check(f"{tag}.stopped.region-moves.{when}", moved == (40, 30),
+                          {"before": [before["x"], before["y"]], "after": after and [after["x"], after["y"]], "answering": (after or before).get("answering")})
+                    if when == "at-once":
+                        before = the_window(ctl)
+                        bx, by = before["x"] + button[0] + button[2] / 2, before["y"] + button[1] + button[3] / 2
+                        ask(ctl, {"cmd": "test_drag", "x": bx, "y": by, "to_x": bx + 40, "to_y": by + 30})
+                        time.sleep(0.5)
+                        still = the_window(ctl)
+                        check(f"{tag}.stopped.button-does-not-move", still and (still["x"], still["y"]) == (before["x"], before["y"]) and still.get("answering", True),
+                              {"before": [before["x"], before["y"]], "after": still and [still["x"], still["y"]], "answering": still and still.get("answering")})
+            finally:
+                os.kill(a.p.pid, signal.SIGCONT)
+
+        # Zoomed by a double press in the region: as wide as the output, the region declared again.
+        if at:
+            w = the_window(ctl)
+            x, y = w["x"] + at[0], w["y"] + at[1]
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+            tree = settled(a, ctl, "regular", want_width=OUTPUT[0], timeout=15)
+            w = the_window(ctl)
+            check(f"{tag}.zoomed", tree is not None and w and abs(w["width"] - OUTPUT[0]) <= 1, {"width": w and w["width"], "output": OUTPUT[0]})
+            if tree:
+                declared(a, ctl, tree, f"{tag}.zoomed", "regular")
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-{scale}.log")
+
+
+class Proxy:
+    """A socket in front of the compositor's: with `hold_first`, the first connection is accepted
+    and never answered; every other is forwarded both ways, file descriptors included. Notes when
+    each connection opens and closes."""
+
+    def __init__(self, path, target, hold_first):
+        self.path, self.target, self.hold_first = path, target, hold_first
+        self.events = []  # (time, n, "open" | "closed")
+        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv.bind(path)
+        self.srv.listen(8)
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def note(self, n, what):
+        self.events.append((time.monotonic(), n, what))
+
+    def accept(self):
+        n = 0
+        while True:
+            try:
+                c, _ = self.srv.accept()
+            except OSError:
+                return
+            n += 1
+            self.note(n, "open")
+            if n == 1 and self.hold_first:
+                threading.Thread(target=self.hold, args=(c, n), daemon=True).start()
+                continue
+            up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            up.connect(self.target)
+            threading.Thread(target=self.pump, args=(c, up, n, True), daemon=True).start()
+            threading.Thread(target=self.pump, args=(up, c, n, False), daemon=True).start()
+
+    def hold(self, c, n):
+        # Reads what the client sends and answers nothing, until it closes.
+        while True:
+            try:
+                if not c.recv(4096):
+                    break
+            except OSError:
+                break
+        self.note(n, "closed")
+
+    def pump(self, src, dst, n, from_client):
+        size = socket.CMSG_SPACE(28 * array.array("i").itemsize)
+        while True:
+            try:
+                data, anc, _, _ = src.recvmsg(65536, size)
+            except OSError:
+                break
+            if not data:
+                break
+            fds = array.array("i")
+            for level, kind, d in anc:
+                if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+                    fds.frombytes(d[:len(d) - len(d) % fds.itemsize])
+            try:
+                if fds:
+                    dst.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
+                else:
+                    dst.sendall(data)
+            except OSError:
+                break
+            finally:
+                for f in fds:
+                    os.close(f)
+        if from_client:
+            self.note(n, "closed")
+        for s in (src, dst):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def close(self):
+        self.srv.close()
+
+
+def run_probe(work):
+    name = "kit-shape-probe"
+    comp, log, log_path, rt, ctl = start(1, work, name)
+    tag = "shape.probe"
+    a = None
+    try:
+        for hold in (True, False):
+            mode = "silent" if hold else "answered"
+            proxy_name = f"{name}-{mode}"
+            proxy = Proxy(os.path.join(rt, proxy_name), os.path.join(rt, name), hold)
+            try:
+                t0 = time.monotonic()
+                a = open_app(20 + hold, rt, proxy_name)
+                opened = time.monotonic() - t0
+                a.inspect.idle(3)
+                w = wait_for(lambda: the_window(ctl), 5)
+                lines = [l.strip() for l in open(a.err_path, errors="replace") if "shape probe" in l]
+                closes = [t for t, n, what in proxy.events if n == 1 and what == "closed"]
+                second = [t for t, n, what in proxy.events if n == 2 and what == "open"]
+                order = bool(closes and second and closes[0] <= second[0])
+                if hold:
+                    waited = None
+                    if len(lines) == 1:
+                        digits = [int(p) for p in lines[0].replace("ms", " ").split() if p.isdigit()]
+                        waited = digits[-1] if digits else None
+                    check(f"{tag}.silent.opens", w is not None and opened < 20, {"opened_s": round(opened, 2)})
+                    check(f"{tag}.silent.one-line", len(lines) == 1 and waited is not None and PROBE_BOUND_MS <= waited < 1000,
+                          {"lines": lines, "waited_ms": waited})
+                    check(f"{tag}.silent.unshaped", w is not None and w.get("decorated") and not ((w.get("shape") or {}).get("radius")),
+                          {"decorated": w and w.get("decorated"), "shape": w and w.get("shape")})
+                else:
+                    check(f"{tag}.answered.shaped", w is not None and not w.get("decorated") and ((w.get("shape") or {}).get("radius")) == RADIUS,
+                          {"decorated": w and w.get("decorated"), "shape": w and w.get("shape"), "lines": lines})
+                check(f"{tag}.{mode}.closed-before-window", order, {"events": [(round(t - t0, 3), n, what) for t, n, what in proxy.events]})
+            finally:
+                if a:
+                    a.stop()
+                    a = None
+                proxy.close()
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        stop(comp, log, log_path, "compositor-probe.log")
+
+
+def run_elsewhere():
+    """The session's compositor, which has no shape protocol: the window as before."""
+    a = None
+    try:
+        a = App(bundle=BUNDLE, size=APP_SIZE, n=30, painter="cpu", cwd=KIT, args=("--title-bar", "hidden"))
+        a.wait_first_frame(30)
+        a.wait_sockets()
+        r = a.inspect.call("window")
+        lines = [l.strip() for l in open(a.err_path, errors="replace") if "shape probe" in l]
+        check("shape.elsewhere.unchanged", r.get("shaped") is False and r.get("frameless") is False and not lines,
+              {"window": r, "lines": lines})
+    except Exception as e:  # noqa: BLE001
+        check("shape.elsewhere.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        where = os.path.relpath(COMPOSITOR, KIT)
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("shape.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            return len(failures)
+        print(f"UNJUDGED shape: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter or the shape, or with `ci painter`)")
+        return 0
+    if not os.path.exists(BUNDLE):
+        check("shape.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
+        return len(failures)
+    work = tempfile.mkdtemp(prefix="kit-shape-", dir="/tmp")
+    try:
+        for scale in (1, 2):
+            run(scale, work)
+        run_probe(work)
+        run_elsewhere()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

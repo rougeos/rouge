@@ -582,7 +582,7 @@ where
             continue;
         }
         let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
-        match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty() || f.clip.is_some() || f.backdrop.is_some()) {
+        match frame.filter(|f| f.draws()) {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
             Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale),
         }
@@ -598,8 +598,9 @@ where
     out
 }
 
-/// A framed window, front to back: its popups, its bar, its corners, its surfaces
-/// cut to its body (or whole), its shadow.
+/// A framed window, front to back: its popups, its bar, a stuck window's
+/// spinner, its corners, a stuck window's dark layer, its surfaces cut to
+/// its body (or whole), its shadow.
 fn window_framed<R>(
     r: &mut R,
     out: &mut Vec<OutElem<R>>,
@@ -635,7 +636,14 @@ fn window_framed<R>(
         }
     };
     memory(r, out, &f.bar);
+    if let Some(s) = &f.spinner {
+        memory(r, out, std::slice::from_ref(s));
+    }
     memory(r, out, &f.corners);
+    for (at, buf) in &f.dim {
+        let loc = (at.loc - origin).to_physical_precise_round(scale);
+        out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, loc, scale, 1.0, Kind::Unspecified)));
+    }
     let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
     };
@@ -680,6 +688,9 @@ pub struct FrameLog {
     pub first_window_frame_ms: Option<f64>,
     /// The last frames: [ms since start, µs to draw].
     pub recent: VecDeque<[f64; 2]>,
+    /// Copies into the stuck windows' shared spinner cell (frames.rs): at
+    /// most one a frame.
+    pub spinner_copies: u64,
 }
 
 impl FrameLog {
