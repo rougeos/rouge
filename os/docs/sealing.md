@@ -7,7 +7,7 @@ Task T229. Written for whoever adds a second backend beside the TPM, first the A
 ## 1. The short version
 
 - **Nothing of ours is sealed.** No secret of ours is a blob encrypted by the TPM and stored on disk. Our code uses the TPM for one thing: it asks the TPM to compute an HMAC of a fixed label with a key the TPM derives from its own seed. The same answer comes back at every boot, and nothing secret is stored.
-- **That is done in two places, both shell scripts:** the machine ID in the initramfs, and the machine area's key after the root is up. Both call `tpm2_createprimary` and `tpm2_hmac` directly.
+- **That is done in two places:** the machine ID in the initramfs (a shell script that calls `tpm2_createprimary` and `tpm2_hmac`), and the machine area's key after the root is up, which asks `machine-secret` (section 5), whose `tpm2` backend calls them (T260).
 - **Neither is bound to the boot state.** No PCR, no signed policy, no password. Any system booted on the same machine gets the same values. The specs' design binds them to our signed boot policy; that part is not built.
 - **The UKI carries no signed PCR policy.** The sealing step signs for Secure Boot only.
 - **Without a TPM** the image starts, but the machine area does not open, so the account service does not start and no account can exist. This is the gap a second backend fills.
@@ -21,15 +21,15 @@ The machine area is a 128 MiB LUKS2 image with btrfs inside, `/var/lib/rouge/mac
 
 | | Today | From |
 | --- | --- | --- |
-| What it is | 32 bytes: the HMAC-SHA256 of the label `rouge machine-area v1`, as 64 hex characters, used as the LUKS2 key file for slot 0 | `os/files/machine-area/rouge-machine-area`, `derive_key` |
+| What it is | 32 bytes from `machine-secret key machine-area`: HKDF-SHA256 of the backend's answer for the label `rouge machine-area v2`, with the info `rouge/machine-area/tpm2`; the answer is the TPM's HMAC-SHA256 of that label. The key of LUKS2 slot 1. Areas made before T260 had slot 0, keyed with the HMAC of `rouge machine-area v1` as 64 hex characters; they are migrated (below) | `os/files/machine-area/rouge-machine-area`, `machine-secret`, `machine-secret-tpm2` |
 | The TPM key | A primary keyed-hash key in the owner hierarchy, made at every boot with `tpm2_createprimary -C o -G hmac -g sha256 -a 'fixedtpm\|fixedparent\|sensitivedataorigin\|userwithauth\|sign\|noda'`, empty authorization value. A primary key is derived from the hierarchy's seed and the template, so it is the same at every boot until the TPM is cleared. It is flushed after use | same |
 | Bound to | This TPM's owner seed, nothing else. No PCR, no policy, no password. `noda`: no dictionary-attack lockout (it guarded nothing with an empty authorization, and power cuts were counted as failures until the TPM refused the key; spec 23 section 6.9) | same; spec 23 section 2.1 |
 | Session | Plain, not encrypted: the result can be read off the bus of a discrete TPM | script header; spec 23 section 2.1 |
-| Who creates the area | `rouge-machine-area start`, on the first boot where `machine.area` is missing: made as `machine.area.new`, formatted (`luksFormat`, slot 0, PBKDF2 at 1,000 iterations, label `rouge-machine`), btrfs made, then renamed. A half-made area is never used | script, `create` |
-| Who opens it | `rouge-machine-area.service` (`Type=oneshot`, `RemainAfterExit=yes`, wanted by `multi-user.target`). It runs `cryptsetup open --key-file /run/rouge/machine-area.key --key-slot 0 --disable-external-tokens`, then deletes the key file. Only slot 0 and no token: a token planted in a replaced header is never tried | `os/files/machine-area/rouge-machine-area.service`, script `open_area` |
+| Who creates the area | `rouge-machine-area start`, on the first boot where `machine.area` is missing: made as `machine.area.new`, formatted (`luksFormat`, slot 1, PBKDF2 at 1,000 iterations, label `rouge-machine`), btrfs made, then renamed. A half-made area is never used | script, `create` |
+| Who opens it | `rouge-machine-area.service` (`Type=oneshot`, `RemainAfterExit=yes`, wanted by `multi-user.target`). It runs `cryptsetup open --key-file <(machine-secret key machine-area) --keyfile-size 32 --key-slot 1 --disable-external-tokens`: the key comes through a pipe, and a short or empty answer is an error. Only that slot and no token: a token planted in a replaced header is never tried. An area made before T260 (slot 0 only) is opened with its old key and migrated: the new key added to slot 1 and proven with `--test-passphrase`. Slot 0 is kept: the previous image, which bootc keeps and a failed update goes back to, knows only slot 0, and the rule is that what a new image writes, the previous image must still open. Removing slot 0 is a later step, for a release from which no image before T260 can be gone back to. Any failure keeps slot 0 and the area open. An area made new by this image (slot 1 only) does not open under an image from before T260; that is a fresh install followed by a switch to an older image, which is not supported (integrity tests MS1 and U3, U3 with a rollback) | `os/files/machine-area/rouge-machine-area.service`, script `open_new`, `open_old`, `migrate` |
 | When | After the root and `/var` are up: after `systemd-tmpfiles-setup.service`, with `RequiresMountsFor=/var/lib/rouge/machine` (the `@machine` mount made by `os/files/bootc/rouge-data-mounts`), ordinary default dependencies, so after `sysinit.target`. Before `rouge-accounts.service` and `systemd-homed.service`. It waits up to 10 s for `/dev/tpmrm0` | unit; script |
 | Before opening | Makes the `@machine` folder root's alone (0700) and refuses a link or a non-regular file in place of the image | script, `secure_dir` |
-| Stored on disk | Nothing secret. The key exists only in `/run/rouge/machine-area.key` (0600, memory) between the HMAC and `cryptsetup open` | script |
+| Stored on disk | Nothing secret. The key goes from `tpm2_hmac` through pipes to `cryptsetup`, never through a file, an argument or the environment (machine-secret is waited for before cryptsetup reads the pipe, so a refusal never reaches cryptsetup. Seen in MS1: a sample of the processes' command lines and environments, taken from `/proc` in a loop while the unit migrates an area, about 1,700 passes in a minute, and the journal hold neither key; a sample, not proof that no process ever did). The TPM key's context file, the TPM's handle for this start, is in a root-only folder under `/run` while the backend runs | `machine-secret`, script |
 
 What it holds (read in our tree):
 
@@ -43,7 +43,7 @@ When it cannot be opened (read in the script and the units; the no-TPM case also
 
 | Case | What happens | Recoverable? |
 | --- | --- | --- |
-| No TPM device | `derive_key` logs "no TPM; the machine area cannot be opened (no TPM-less mode yet)" after 10 s and the unit fails. The system starts, `degraded` | Nothing to recover: no area was ever made. No account can be made either |
+| No TPM device | If the firmware says there is none (`/usr/libexec/rouge/tpm-expected`, T260), the script logs "no TPM on this machine (...); the machine area cannot be opened (no TPM-less mode yet)" at once; if a TPM is expected and does not appear, it waits 10 s as before. Then the unit fails. The system starts, `degraded` | Nothing to recover: no area was ever made. No account can be made either |
 | TPM present, image missing (first boot) | The area is made | — |
 | TPM refuses the key | The unit fails (`set -eu`). Nothing is recreated | Next boot, if the refusal was passing |
 | PCR change (update, firmware change, Secure Boot switched off) | No effect: nothing is bound to PCRs. The area opens | — |
@@ -70,7 +70,9 @@ Not a secret ("an identifier, not a secret", says the script), but it is the oth
 
 - `os/files/bootc/dracut/90rouge-machine-id/`: a dracut module. `rouge-machine-id.service` runs in the initramfs, after `bootc-root-setup.service` has mounted the OS at `/sysroot`, before `initrd.target`. It makes the same kind of primary key (same template), takes the HMAC of `rouge machine-id v1`, formats the first 128 bits as a version 4 UUID, and writes it to `/sysroot/etc/machine-id` (the in-memory `/etc`), before PID 1 of the real system reads it.
 - Bound to: the TPM's owner seed only. Another system on the machine derives the same ID.
-- No TPM (waits 5 s): nothing is written, and systemd makes a new ID at every boot. The script exits 0, so the boot goes on.
+- Whether to wait for a TPM: `tpm-expected` (from `rouge/machine-area.bst`, copied into the initramfs) reads what systemd's `ConditionSecurity=tpm2` reads (our loader's `LoaderTpm2ActivePcrBanks`, ACPI's TPM2 table, the event log), plus a device already there and a TPM in the device tree. It says "none" only when every one of them says no: unlike systemd, a loader's 0 with an ACPI TPM2 table or an event log is a TPM expected. Only its own "no" (exit 1) skips the wait: a TPM the firmware reports but whose device is not there yet is waited for (5 s), and so is anything it cannot judge (T260; unit tests `os/tests/test_machine_id.py`).
+- A TPM expected and not answering in 5 s: nothing is written, and systemd makes a new ID for that start, as before.
+- No TPM (the firmware says so): the ID kept in `machine-id` at the top of `@machine` (the root's own btrfs, mounted read-only in the initramfs for the read). `rouge-machine-id-keep.service` writes it at the first start, from the ID systemd made at random, so the first start's ID is every later start's. A file that is not exactly one ID (33 bytes, lowercase hex and a newline, root's with mode 600, not a link) is refused and left as it is; the keep service then fails and says why, and that start's ID is not kept. A person removes the file to have a new one kept. With a TPM nothing is kept there. Integrity tests D3 and E1.
 - TPM cleared or replaced: a new ID. Nothing of ours keys anything to the ID, as far as this tree shows.
 
 So the backend is needed in two places: in the initramfs, with only what dracut put there (today: `tpm2_createprimary`, `tpm2_hmac`, the TCTI device library and the TPM drivers), and in the running system.
@@ -144,7 +146,7 @@ A machine without any backend therefore starts and runs, but has no accounts, no
 | Caller | What it does with the TPM | Ours? |
 | --- | --- | --- |
 | `90rouge-machine-id/rouge-machine-id.sh` (initramfs) | `tpm2_createprimary`, `tpm2_hmac` | Ours |
-| `rouge-machine-area` (`derive_key`) | `tpm2_createprimary`, `tpm2_hmac`, `tpm2_flushcontext` | Ours |
+| `machine-secret`'s `tpm2` backend (`/usr/libexec/rouge/machine-secret.d/tpm2`), for `rouge-machine-area` | `tpm2_createprimary`, `tpm2_hmac`, `tpm2_flushcontext` | Ours |
 | `os/accounts` | Nothing | Ours |
 | systemd-stub, systemd-pcrphase, PID 1 | PCR 11, 12, 15 measurements | systemd |
 | `systemd-tpm2-setup-early` (initramfs) | SRK, NvPCRs | systemd |
@@ -152,9 +154,15 @@ A machine without any backend therefore starts and runs, but has no accounts, no
 | `systemd-tpm2-clear` | Clears the TPM on a factory reset request | systemd |
 | `systemd-cryptenroll`, `systemd-cryptsetup`, pcrlock | Not used | — |
 
-So a second backend changes two shell scripts of ours. systemd's own TPM users simply find no TPM on such a machine; that is systemd's behaviour without a TPM, not ours to change, except the factory reset (section 5.3).
+So a second backend is one more executable beside `tpm2` (section 5), and nothing in the machine area's script changes. The machine ID does not use the seam: on a machine without a TPM it is kept on `@machine` (section 2.3). systemd's own TPM users simply find no TPM on such a machine; that is systemd's behaviour without a TPM, not ours to change, except the factory reset (section 5.3).
 
-## 5. The seam: a proposal, open
+## 5. The seam
+
+**Status (T260):** the form below was chosen by the OS coordinator on 2026-12-19, and its first part is built: `machine-secret` (`os/files/machine-area/machine-secret`, installed at `/usr/libexec/rouge/machine-secret`) with the verbs `probe`, `describe`, `key USE`, `legacy-key machine-area-v1` and `clear`; one executable per backend in `/usr/libexec/rouge/machine-secret.d/` (`tpm2` today); the image's ordered list in `/usr/lib/rouge/machine-secret/backends`. The first backend whose `probe` answers is used, chosen by the machine, never by the disk; only a probe's own "not on this machine" (exit 1) moves on to the next, and a listed backend that is missing, not root's or failing stops the start, so a failing keeper never hands over to a weaker one. Every verb gets `ROUGE_KEEPER_STATE`, the backend's own folder `/var/lib/rouge/machine/keeper/<backend>/`, made by the seam, root's alone, refused if a link. Our labels are fixed and versioned, and a backend's answer always goes through HKDF-SHA256 with the use and the backend's name (Python's `hmac` and `hashlib`, in the image already; RFC 5869's test vectors in `os/tests/test_machine_secret.py`, run in the image job's lint step, with the refusals of a backend that gives 31, 33 or 0 bytes or fails). Not built yet: the `none` backend for the TEST/dev image, and the way a hardware variant adds its own (stages 3 and 4). Also not built, known and accepted for now:
+
+- Removing slot 0 (the key from before T260). A later release may, once no image before T260 can be gone back to, and only after proving that slot 0 is the old key (it opens with it), never by its number alone.
+- An area made with one keeper does not open when a later image lists another first and that one answers: the machine chooses, never the disk. For stages 3 and 4: the maker's name recorded beside the area, for the message only ("made by none; sep answers now"), and going from `none` to a real keeper is a deliberate re-key or a new area.
+- A keeper that answers wrongly but the same way for a whole start cannot be told from a right one; with slot 0 kept nothing is lost today, and the next start replaces slot 1. The text below is the proposal it came from, kept for its reasons.
 
 **Status: proposed by the agent that wrote this page. Not decided.** Spec 21 section 6.10 already asks for one interface ("release a machine secret only to our signed system; record a version") so that a Mac backend can be added without changing folders, backups or recovery keys. This section says what that interface would be, given the code as it is.
 
