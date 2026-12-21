@@ -16,9 +16,9 @@
 // without dropdown like the macos notifications (too much clicks)"), so every action is one press
 // once shown, never behind a menu; (2) the card tells its owner when the pointer is over it
 // (`onPointerOver`), so that a banner stays while it is being read or reached for.
-import { useState, type FC, type RefObject } from "react";
+import { useEffect, useRef, useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
-import type { HostNode, KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { x } from "@rouge-kit/icons";
 import { Button, Column, Icon, IconButton, Pressable, Row, TextInput } from "@rouge-kit/components";
 import { CRITICAL_ICON, SOURCES, type Notice } from "./notifications.ts";
@@ -43,6 +43,11 @@ export type NotificationCardPlace = "banner" | "center" | "column";
  *  or laid over as under the pointer, for a still picture (`shown`). */
 export type NotificationCardControls = "always" | "hover" | "shown";
 
+/** How the text gives way under the controls laid over it: the system's edge fade, an alpha fade
+ *  of the text itself, right over a see-through banner (`edge`, T315); or the first stand-in, a
+ *  ramp in the card's color laid over the text (`ramp`), kept one iteration to compare. */
+export type NotificationCardFade = "edge" | "ramp";
+
 //
 // Constants.
 //
@@ -50,6 +55,15 @@ export type NotificationCardControls = "always" | "hover" | "shown";
 const S = strings.notifications;
 
 const PICTURE = 48;
+
+/** The edge fade under the actions (pt): its length, and the band of the body it applies to (its
+ *  last line). The header's, under the close control, is in its style: 24 pt long, clear for the
+ *  last 24 pt (the control's 20 and a 4 pt gap). */
+const FADE = 24;
+const LAST_LINE = 16;
+
+/** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
+const guessWidth = (labels: readonly string[]) => labels.reduce((w, l) => w + l.length * 7 + 18, 0) + (labels.length - 1) * 6;
 
 //
 // Props.
@@ -59,6 +73,8 @@ interface NotificationCardProps {
   readonly notice: Notice;
   readonly place: NotificationCardPlace;
   readonly controls: NotificationCardControls;
+  /** How the text gives way under the controls laid over it. Default: the edge fade. */
+  readonly fade?: NotificationCardFade;
   /** The column's notices under their app's name (T225): no tile and no app name of their own,
    *  the time beside the title. */
   readonly isSourceHidden?: boolean;
@@ -167,6 +183,13 @@ const Texts = tiwi(Column)`
 const Header = tiwi(Row)`
   items-center
   gap-1.5
+
+  ${{
+    faded: `
+      edge-fade-e-6
+      edge-fade-inset-e-6
+    `,
+  }}
 `;
 
 const AppName = tiwi.text`
@@ -210,6 +233,7 @@ const Body = tiwi.text`
   text-xs
   text-primary
   whitespace-normal
+  truncate-fade
 
   ${{
     place: {
@@ -343,12 +367,18 @@ const Cover = tiwi(Row)`
   }}
 `;
 
+// With the edge fade, the controls sit on nothing of their own: the text under them is faded out.
+const Bare = tiwi(Row)`
+  items-center
+  gap-1.5
+`;
+
 //
 // Component.
 //
 
 export const NotificationCard: FC<NotificationCardProps> = props => {
-  const { notice, place, controls, isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
+  const { notice, place, controls, fade = "edge", isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
@@ -359,6 +389,18 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const role = !isAnnounced ? "listitem" : notice.isCritical ? "alert" : "status";
   const isOverlaid = controls !== "always";
   const isShown = controls !== "hover" || isOver || hasKeyboard || isReplying;
+  const hasActions = isShown && isOverlaid && !isReplying && notice.actions.length > 0;
+  const isEdge = isOverlaid && fade === "edge";
+  // The actions' width, for the body's last line to fade clear of them: guessed, then measured.
+  const actionsRef = useRef<HostNode | null>(null);
+  const [actionsWidth, setActionsWidth] = useState(() => guessWidth(notice.actions.map(a => a.label)));
+  useEffect(() => {
+    const r = hasActions && actionsRef.current ? native.rect(actionsRef.current) : null;
+    if (r && Math.abs(r[2] - actionsWidth) > 0.5) setActionsWidth(r[2]);
+  }, [hasActions]);
+  const bodyFade = isEdge && hasActions
+    ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINE, edge_fade_band_from_e: "b" }
+    : undefined;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };
   // From the keyboard: Delete clears a row or closes a banner; Escape also closes a banner (in
@@ -392,7 +434,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
         )}
         <Texts role="none">
           {isSourceHidden ? null : (
-            <Header role="none">
+            <Header role="none" $faded={isEdge && isShown}>
               <AppName>{source.name}</AppName>
               {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} /> : null}
               <Time>{notice.time}</Time>
@@ -402,7 +444,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
             <Title $critical={!!notice.isCritical}>{notice.title}</Title>
             {isSourceHidden ? <Time>{notice.time}</Time> : null}
           </TitleLine>
-          <Body $place={place}>{notice.body}</Body>
+          <Body style={bodyFade} $place={place}>{notice.body}</Body>
         </Texts>
         {notice.pictureSeed === undefined ? null : (
           <Picture role="none" style={{ w: PICTURE, h: PICTURE }}>
@@ -429,22 +471,36 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
           <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </CloseSpot>
       ) : null}
-      {isShown && isOverlaid && !isReplying && notice.actions.length > 0 ? (
+      {hasActions ? (
         <OverBottom role="none" testID={`${testID}-actions`}>
-          <Ramp role="none" $place={place} />
-          <Cover role="none" $place={place}>
-            {notice.actions.map(a => (
-              <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
-            ))}
-          </Cover>
+          {isEdge ? (
+            <Bare ref={actionsRef} role="none" measure>
+              {notice.actions.map(a => (
+                <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
+              ))}
+            </Bare>
+          ) : (
+            <>
+              <Ramp role="none" $place={place} />
+              <Cover role="none" $place={place}>
+                {notice.actions.map(a => (
+                  <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
+                ))}
+              </Cover>
+            </>
+          )}
         </OverBottom>
       ) : null}
       {isShown && isOverlaid ? (
         <OverTop role="none">
-          <Ramp role="none" $place={place} />
-          <Cover role="none" $place={place}>
+          {isEdge ? null : <Ramp role="none" $place={place} />}
+          {isEdge ? (
             <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
-          </Cover>
+          ) : (
+            <Cover role="none" $place={place}>
+              <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
+            </Cover>
+          )}
         </OverTop>
       ) : null}
     </Card>

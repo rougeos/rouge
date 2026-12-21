@@ -14,7 +14,7 @@ import { Button, Column, Row, SegmentedControl, Slider } from "@rouge-kit/compon
 import { CROP_MOTION, Desktop, type DesktopCropMotion } from "./desktop.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
 import type { LevelBarLook } from "./levelBar.tsx";
-import type { NotificationCardControls } from "./notificationCard.tsx";
+import type { NotificationCardControls, NotificationCardFade } from "./notificationCard.tsx";
 import { NotificationCenter, type NotificationNoticeLook } from "./notificationCenter.tsx";
 import { QuickControls, type QuickControlsLayout } from "./quickControls.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
@@ -71,6 +71,11 @@ const QUICK: { value: QuickControlsLayout; label: string }[] = [
   { value: "pairs", label: "A. Wide tiles (proposed)" },
   { value: "round", label: "B. Round toggles" },
   { value: "sizes", label: "C. Two sizes" },
+];
+
+const FADES: { value: NotificationCardFade; label: string }[] = [
+  { value: "edge", label: "Edge fade (proposed)" },
+  { value: "ramp", label: "Color ramp (before)" },
 ];
 
 const SLIDERS: { value: LevelBarLook; label: string }[] = [
@@ -136,6 +141,7 @@ interface SceneProps {
   readonly bannerPlace: BannerPlace;
   readonly noticeLook: NotificationNoticeLook;
   readonly controls: NotificationCardControls;
+  readonly fade: NotificationCardFade;
   readonly quickLayout: QuickControlsLayout;
   readonly sliderLook: LevelBarLook;
   readonly banners: ReactNode;
@@ -171,6 +177,7 @@ interface CaseProps {
   readonly noticeLook?: NotificationNoticeLook;
   /** "shown": the controls drawn as under the pointer, for a still picture. */
   readonly controls?: NotificationCardControls;
+  readonly fade?: NotificationCardFade;
   readonly quickLayout?: QuickControlsLayout;
   readonly sliderLook?: LevelBarLook;
   readonly banners?: readonly Notice[];
@@ -280,7 +287,7 @@ const Caption = tiwi.text`
 /** The screen: the desktop cropped (or not) with the column on its black, and the banners. */
 const Scene: FC<SceneProps> = props => {
   const {
-    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, quickLayout, sliderLook, banners,
+    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, fade, quickLayout, sliderLook, banners,
     notices, openSources, isDoNotDisturb, clockRef, panelRef, tilesRef, testID,
     onToggle, onClose, onReveal, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
@@ -295,6 +302,7 @@ const Scene: FC<SceneProps> = props => {
       openSources={openSources}
       isDoNotDisturb={isDoNotDisturb}
       noticeControls={controls}
+      noticeFade={fade}
       noticeLook={noticeLook}
       quickControls={<QuickControls layout={quickLayout} sliderLook={sliderLook} isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID={`${testID}-cc`} onDoNotDisturb={onDoNotDisturb} />}
       height={screenH - frame.h}
@@ -350,6 +358,7 @@ const Scene: FC<SceneProps> = props => {
 const Compare: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [motion, setMotion] = useState<Motion>("slide");
+  const [fade, setFade] = useState<NotificationCardFade>("edge");
   const [duration, setDuration] = useState(CROP_MOTION.edge[0]);
   const [zoomFrom, setZoomFrom] = useState(CROP_MOTION.zoomFrom);
   const [revealDelay, setRevealDelay] = useState(CROP_MOTION.revealDelay);
@@ -448,6 +457,8 @@ const Compare: FC = () => {
           <SegmentedControl label="Control Center layout" options={QUICK} value={quickLayout} size="small" testID="nb-quick" onChange={setQuickLayout} />
           <ControlLabel>Sliders</ControlLabel>
           <SegmentedControl label="Sliders" options={SLIDERS} value={sliderLook} size="small" testID="nb-sliders" onChange={setSliderLook} />
+          <ControlLabel>Fade</ControlLabel>
+          <SegmentedControl label="Text under the controls" options={FADES} value={fade} size="small" testID="nb-fade" onChange={setFade} />
         </Control>
         <Control>
           <ControlLabel>Order</ControlLabel>
@@ -479,6 +490,7 @@ const Compare: FC = () => {
           bannerPlace={bannerPlace}
           noticeLook="tiles"
           controls="hover"
+          fade={fade}
           quickLayout={quickLayout}
           sliderLook={sliderLook}
           banners={banners.length ? banners.map(b => (
@@ -487,6 +499,7 @@ const Compare: FC = () => {
               bannerKey={b.key}
               notice={b.notice}
               controls="hover"
+              fade={fade}
               time={BANNER_TIME}
               focusRef={refFor(b.key)}
               onExpire={() => setBanners(bs => bs.filter(x => x.key !== b.key))}
@@ -527,7 +540,7 @@ const noop = () => undefined;
 const Case: FC<CaseProps> = props => {
   const {
     caption, screenW = 1440, screenH = 900, hasCorners = true, width = WIDTH, isOpen, isControlsFirst = true, bannerPlace = "area",
-    noticeLook = "tiles", controls = "hover", quickLayout = "pairs", sliderLook = "overlay", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
+    noticeLook = "tiles", controls = "hover", fade = "edge", quickLayout = "pairs", sliderLook = "overlay", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
   } = props;
   return (
     <CaseBox>
@@ -546,10 +559,11 @@ const Case: FC<CaseProps> = props => {
         bannerPlace={bannerPlace}
         noticeLook={noticeLook}
         controls={controls}
+        fade={fade}
         quickLayout={quickLayout}
         sliderLook={sliderLook}
         banners={banners.length ? banners.map(n => (
-          <NotificationBanner key={n.id} bannerKey={`case-${n.id}`} notice={n} controls={controls} time={600000} focusRef={{ current: null }} onExpire={noop} onOpen={noop} onClose={noop} onAction={noop} />
+          <NotificationBanner key={n.id} bannerKey={`case-${n.id}`} notice={n} controls={controls} fade={fade} time={600000} focusRef={{ current: null }} onExpire={noop} onOpen={noop} onClose={noop} onAction={noop} />
         )) : undefined}
         notices={notices}
         openSources={openSources}

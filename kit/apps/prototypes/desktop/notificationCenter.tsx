@@ -23,7 +23,7 @@ import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
 import { Button, Column, Icon, IconButton, Row, Slider, Switch } from "@rouge-kit/components";
-import { NotificationCard, type NotificationCardControls } from "./notificationCard.tsx";
+import { NotificationCard, type NotificationCardControls, type NotificationCardFade } from "./notificationCard.tsx";
 import { SOURCES, bySource, type Notice, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
 
@@ -66,6 +66,8 @@ interface NotificationCenterProps {
   readonly isDoNotDisturb: boolean;
   /** When a notice's controls (its close control and its actions) show. */
   readonly noticeControls: NotificationCardControls;
+  /** How a notice's text gives way under its controls. Default: the edge fade. */
+  readonly noticeFade?: NotificationCardFade;
   /** The column only (T225); the other designs have tiles. */
   readonly noticeLook?: NotificationNoticeLook;
   /** The column only: the Control Center (quickControls.tsx, T203) in place of the rows of
@@ -453,7 +455,7 @@ const EventTitle = tiwi.text`
 //
 
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeFade, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
   const isBlack = design === "column";
   const isUnderApp = isBlack && noticeLook === "under-app";
@@ -464,6 +466,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       notice={n}
       place={isBlack ? "column" : "center"}
       controls={noticeControls}
+      fade={noticeFade}
       isSourceHidden={isUnderApp}
       isAnnounced={false}
       testID={`${testID}-${n.id}`}
