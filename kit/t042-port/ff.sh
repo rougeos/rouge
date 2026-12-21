@@ -21,6 +21,14 @@ round() {
   mkdir -p target/compositor && cp ../desktop/compositor/target/checked/rouge-compositor target/compositor/ 2>/dev/null
 }
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; tail -20 /tmp/addon.log; }
+echo "== assistive at the port"
+(cd packages/components/test/app && for e in main:app tables:tables; do timeout 120 node ../../../cli/node/cli.mjs build --entry ${e%%:*}.tsx --css app.css --out dist/${e##*:}.mjs >/dev/null 2>&1 || echo "build $e failed"; done)
+eval "$(tests/lib/session.sh start 1)"
+timeout 300 python3 packages/components/test/assistive.py 2>&1 | grep -E '^(PASS|FAIL)' | cut -c1-400
+for n in controls tables; do echo "== diff $n"; diff -u tests/data/a11y/$n.txt tests/results/a11y-$n.txt; done
+tests/lib/session.sh stop >/dev/null 2>&1
+echo "== basics at the port"
+KIT_SCROLL_TRACE=/bin/true timeout 900 tests/conformance/run.sh --only assistive 2>&1 | grep -E '^(PASS|FAIL) a11y' | cut -c1-200
 echo "== idle overscan gate off (idle_overscan_covered always false)"
 bash t042-port/use-fork.sh patched-2026-12-21 | tail -2
 f=/src/build/t042-rune/crates/rune-el/src/el/virtual_list/window.rs
