@@ -23,7 +23,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, Serial, Size},
     wayland::{
         compositor::with_states,
-        shell::xdg::{SurfaceCachedState, XdgToplevelSurfaceData},
+        shell::xdg::SurfaceCachedState,
     },
 };
 
@@ -92,9 +92,21 @@ pub struct MoveGrab {
     pub start_data: GrabStartData<Comp>,
     pub window: Window,
     pub initial: Point<i32, Logical>,
-    /// Started on a maximized window: it leaves that state on the first
-    /// motion of more than a few points.
-    pub zoomed: bool,
+    /// Started on a window that is not `Normal` (a bar drag of a maximized
+    /// window; a client's own move request is refused on one): taken out at
+    /// the first motion of more than a few points (so that a double press
+    /// on a bar is not a drag), flagging nothing (mode.rs). The person's way
+    /// out is taken at the press instead (`take_out`) and starts this grab
+    /// on a window already `Normal`.
+    pub take_out_first: bool,
+    pub before_first: bool,
+}
+
+impl MoveGrab {
+    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>) -> Self {
+        let take_out_first = crate::mode::mode_of(&window) != crate::mode::Mode::Normal;
+        MoveGrab { start_data, window, initial, take_out_first, before_first: true }
+    }
 }
 
 impl PointerGrab<Comp> for MoveGrab {
@@ -112,14 +124,22 @@ impl PointerGrab<Comp> for MoveGrab {
             return;
         }
         let delta = event.location - self.start_data.location;
-        if self.zoomed {
+        if self.before_first {
             if delta.x.abs() + delta.y.abs() < 4.0 {
                 return;
             }
-            self.zoomed = false;
-            self.initial = data.leave_zoom_for_move(&self.window, self.start_data.location);
+            self.before_first = false;
+            if self.take_out_first {
+                self.initial = data.mode_take_out(&self.window, self.start_data.location);
+            }
         }
-        let loc = (self.initial.to_f64() + delta).to_i32_round();
+        // A move exists only while the window is `Normal`: a mode it
+        // entered during the move ends it, and nothing is moved.
+        if crate::mode::mode_of(&self.window) != crate::mode::Mode::Normal {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
+        let loc = data.mode_reach(&self.window, (self.initial.to_f64() + delta).to_i32_round());
         data.space.relocate_element(&self.window, loc);
         data.schedule_redraw();
     }
@@ -138,7 +158,11 @@ impl PointerGrab<Comp> for MoveGrab {
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut Comp) {}
+    fn unset(&mut self, data: &mut Comp) {
+        if data.grab_window.as_ref() == Some(&self.window) {
+            data.grab_window = None;
+        }
+    }
 }
 
 const TOP: u32 = 1;
@@ -154,8 +178,15 @@ enum ResizeState {
     Idle,
     Resizing { edges: u32, initial: Rectangle<i32, Logical> },
     /// Released: until the client commits the state of the last configure
-    /// (its serial), commits still keep the opposite edge in place.
-    LastCommit { edges: u32, initial: Rectangle<i32, Logical>, serial: Option<Serial> },
+    /// (sent, or held back by the bound of 64: `mode::Awaited`), commits
+    /// still keep the opposite edge in place.
+    LastCommit { edges: u32, initial: Rectangle<i32, Logical>, until: crate::mode::Awaited },
+}
+
+/// A resize of this toplevel is over for good (its window changed mode,
+/// unmapped or went): no commit is placed by it any more.
+pub fn resize_forget(surface: &WlSurface) {
+    with_resize_state(surface, |s| *s = ResizeState::Idle);
 }
 
 fn with_resize_state<T>(surface: &WlSurface, f: impl FnOnce(&mut ResizeState) -> T) -> T {
@@ -182,9 +213,11 @@ impl ResizeGrab {
     ) -> Self {
         let edges = edges as u32;
         let tl = window.toplevel().unwrap();
+        // The person chooses a size: a crop from a restore no longer stands.
+        crate::mode::crop_clear(&window);
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Resizing { edges, initial });
         tl.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
-        tl.send_pending_configure();
+        crate::mode::configure(tl, true);
         ResizeGrab { start_data, window, edges, initial, last_size: initial.size }
     }
 }
@@ -198,7 +231,12 @@ impl PointerGrab<Comp> for ResizeGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
-        if !self.window.alive() {
+        // Only a mapped window in `Normal` is resized (a mode change or an
+        // unmap ends the grab before this; kept true here too).
+        if !self.window.alive()
+            || data.space.element_location(&self.window).is_none()
+            || crate::mode::mode_of(&self.window) != crate::mode::Mode::Normal
+        {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }
@@ -228,7 +266,7 @@ impl PointerGrab<Comp> for ResizeGrab {
             s.states.set(xdg_toplevel::State::Resizing);
             s.size = Some(self.last_size);
         });
-        tl.send_pending_configure();
+        crate::mode::configure(tl, true);
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
@@ -245,20 +283,30 @@ impl PointerGrab<Comp> for ResizeGrab {
         &self.start_data
     }
 
-    /// However the grab ends (released, or replaced by another grab), the
-    /// window leaves the resizing state.
-    fn unset(&mut self, _data: &mut Comp) {
+    /// However the grab ends (released, replaced by another grab, or ended
+    /// by a mode change or an unmap), the window leaves the resizing state.
+    /// Only a mapped window in `Normal` gets the resize's last size and
+    /// configure; otherwise the mode or the next map says what it gets.
+    fn unset(&mut self, data: &mut Comp) {
+        if data.grab_window.as_ref() == Some(&self.window) {
+            data.grab_window = None;
+        }
         let Some(tl) = self.window.toplevel() else { return };
         if !tl.alive() {
+            return;
+        }
+        if data.space.element_location(&self.window).is_none() || crate::mode::mode_of(&self.window) != crate::mode::Mode::Normal {
+            tl.with_pending_state(|s| s.states.unset(xdg_toplevel::State::Resizing));
+            with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Idle);
             return;
         }
         tl.with_pending_state(|s| {
             s.states.unset(xdg_toplevel::State::Resizing);
             s.size = Some(self.last_size);
         });
-        let serial = tl.send_pending_configure();
+        let until = crate::mode::Awaited::from_sent(tl, crate::mode::configure(tl, true));
         let (edges, initial) = (self.edges, self.initial);
-        with_resize_state(tl.wl_surface(), |s| *s = ResizeState::LastCommit { edges, initial, serial });
+        with_resize_state(tl.wl_surface(), |s| *s = ResizeState::LastCommit { edges, initial, until });
     }
 }
 
@@ -270,25 +318,25 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
         return;
     };
     let Some(mut loc) = state.space.element_location(&window) else { return };
-    let size = window.geometry().size;
-    let acked = with_states(surface, |states| {
-        states
-            .data_map
-            .get::<XdgToplevelSurfaceData>()
-            .and_then(|d| d.lock().ok().and_then(|d| d.last_acked.as_ref().map(|c| c.serial)))
-    });
-    let moved = with_resize_state(surface, |s| {
-        let (edges, initial) = match *s {
-            ResizeState::Idle => return false,
-            ResizeState::Resizing { edges, initial } => (edges, initial),
-            ResizeState::LastCommit { edges, initial, serial } => {
-                // Done once the last configure's state is committed.
-                if serial.is_none_or(|want| acked.is_some_and(|a| a >= want)) {
-                    *s = ResizeState::Idle;
-                }
-                (edges, initial)
-            }
-        };
+    let Some(tl) = window.toplevel().cloned() else { return };
+    // Only a window still in `Normal` is placed by its resize.
+    if crate::mode::mode_of(&window) != crate::mode::Mode::Normal {
+        resize_forget(surface);
+        return;
+    }
+    let size = crate::shape::geometry(&window).size;
+    let current = with_resize_state(surface, |s| *s);
+    let (edges, initial) = match current {
+        ResizeState::Idle => return,
+        ResizeState::Resizing { edges, initial } => (edges, initial),
+        ResizeState::LastCommit { edges, initial, mut until } => {
+            // Done once the last configure's state is committed.
+            let done = until.reached(&tl);
+            with_resize_state(surface, |s| *s = if done { ResizeState::Idle } else { ResizeState::LastCommit { edges, initial, until } });
+            (edges, initial)
+        }
+    };
+    let moved = {
         if edges & LEFT != 0 {
             loc.x = initial.loc.x.saturating_add(initial.size.w.saturating_sub(size.w));
         }
@@ -296,7 +344,7 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
             loc.y = initial.loc.y.saturating_add(initial.size.h.saturating_sub(size.h));
         }
         edges & (LEFT | TOP) != 0
-    });
+    };
     if moved {
         state.space.relocate_element(&window, loc);
     }

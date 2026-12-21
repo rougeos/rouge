@@ -81,6 +81,15 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+- **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
+  `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
+  from one side by its own height and leaves through the other by its own height, the leaving
+  one fading out before the entering one shows, so that the two never read on top of each other.
+  An element leaves with the `exit` it had when it was last drawn, before anyone knew why it
+  would go; a parent with `child_exit` (`exit-children-roll-up`, `exit-children-roll-down`) says
+  instead how the children a batch removes from it leave, on their own curves, so a counter's
+  old digit leaves the way the change that removes it goes. Children still present and children
+  already leaving keep their own. A backend that cannot draw a roll fades instead.
 - **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
   ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
   (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
@@ -281,7 +290,15 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
   maps a value through a linear interpolation onto a property, every frame. `rotate` is in
   degrees; `x`, `y` and `blur` in points. `w` and `h` are the node's width and height in
   points, laid out again in the frame and not smoothed (a slider's fill beside its followed
-  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`.
+  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`. A binding made
+  after its value was set starts at that value: the node is drawn there from its first frame,
+  not at its place and moved on the next change.
+- A `scene` with a `shape` (the id of another node) may move that node: the `liquid` scene
+  publishes, as the value named by its `shape`, the offset of its pill (that node) from where it
+  is laid out, in points, from the frame the scene node is first built and every frame while it
+  moves; the node follows it with a `y` binding to that name ([scenes.md](scenes.md), `liquid`).
+  Where scenes are not drawn nothing is published, and the node stays where it is laid out.
+- `["sv", name, value]` sets a value from the client (above, "Operations").
 
 No event reaches the client and no rebuild runs while these move.
 

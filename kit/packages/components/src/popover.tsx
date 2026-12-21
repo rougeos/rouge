@@ -1,9 +1,12 @@
 // A popover, in the window's overlay layer (components.md, sections 4 and 13; docs/overlays.md).
 // It does not move in or out: it is complete in the frame it appears and gone in the frame after
-// it closes (D70).
+// it closes (D70). Its controls are the regular size, also in a popover opened from a dialog
+// (scale.ts, ControlSizeContext; the owner, 2026-12-21, T286: "in dialogs (not small popovers),
+// let's use the large controls").
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import { useInPreview } from "./preview.tsx";
+import { ControlSizeContext, DEFAULT_SIZE } from "./scale.ts";
 
 //
 // Props.
@@ -53,7 +56,7 @@ export const Popover: FC<PopoverProps> = props => {
   const isPreview = useInPreview();
   return (
     <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={onClose} role="dialog" aria-label={label} testID={testID}>
-      {children}
+      <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
     </Surface>
   );
 };

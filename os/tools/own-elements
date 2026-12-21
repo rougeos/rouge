@@ -46,7 +46,7 @@ cache_elements() {
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
-    test/autologin.bst test/dev.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
+    test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.

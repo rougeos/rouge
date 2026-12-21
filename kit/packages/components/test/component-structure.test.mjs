@@ -3,7 +3,7 @@
 // file of kit/ but the ones out of scope below.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, componentFiles } from "./component-structure.mjs";
+import { analyze, analyzeControllers, componentFiles } from "./component-structure.mjs";
 
 // Not judged, because they exercise class strings, spreads and odd shapes on purpose: Tiwi's own
 // tests (packages/style/test/), the fixture the two style resolvers are compared on
@@ -139,4 +139,25 @@ test("each rule catches what it names", () => {
   // The pressable helper's host props may be spread (open for the owner).
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);
+});
+
+// Controllers (kit/docs/app-structure.md): one a file, declared one way, in the file named after it.
+test("every controller is declared as the rule says", () => {
+  const files = componentFiles(undefined, [], [".ts", ".tsx"]).filter((f) => !OUT_OF_SCOPE.some((r) => r.test(f)));
+  const bad = files.map((f) => [f, analyzeControllers(f)]).filter(([, p]) => p.length).map(([f, p]) => `${f}\n  ${p.join("\n  ")}`);
+  assert.deepEqual(bad, [], `controllers that break the rule (kit/docs/app-structure.md):\n${bad.join("\n")}`);
+  // The check reads the controllers it is meant to: the Tasks app's, at least.
+  assert.ok(files.includes("apps/tasks/src/useTaskDetails.ts") && files.includes("apps/tasks/src/useNewTask.ts"));
+});
+
+test("the controller rule catches what it names", () => {
+  const ok = `import { controller } from "@rouge-kit/react";\n\nexport const useNoteList = controller(function useNoteList(folder: string) {\n  return { folder };\n});\n`;
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok), []);
+  assert.deepEqual(analyzeControllers("x/notes.ts", ok), ["controllers: useNoteList is not in useNoteList.ts"]);
+  const shape = ["controllers: not `export const useName = controller(function useName(…) { … })`"];
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(folder: string) {", "(folder: string) => {")), shape, "an arrow, unnamed");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(", "function useNotes(")), shape, "a function named otherwise");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("export const", "const")), shape, "not exported");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok + ok.split("\n\n")[1].replaceAll("useNoteList", "useNoteCount")), ["controllers: 2 in one file, one expected", "controllers: useNoteCount is not in useNoteCount.ts"]);
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace('from "@rouge-kit/react"', 'from "./mine.ts"')), [], "another function named controller");
 });

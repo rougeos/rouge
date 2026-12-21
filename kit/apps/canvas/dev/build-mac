@@ -25,6 +25,20 @@ if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
   echo "$want" > "$stamp"
 fi
 
+# The worktrees share the target folder, and Cargo judges one of the workspace's own crates fresh
+# by file times alone, under a name that is the same in every checkout. So a checkout whose
+# sources are older than what another checkout built last would link that other checkout's crates
+# without compiling its own (seen 2026-12-21: a worktree's build linked the main checkout's core).
+# When the checkout that built last is not this one, the workspace's own crates are built again;
+# the renderer and the other dependencies are not.
+last=$CARGO_TARGET_DIR/.last-checkout
+here=$(git rev-parse --show-toplevel)
+if [[ -f $last && $(cat "$last") != "$here" ]]; then
+  mlog "another checkout built last: building the workspace's own crates again"
+  cargo clean --release -p kit-core -p kit-backend-rune -p kit-node-host -p kit-style-resolve -p kit-macros >/dev/null 2>&1 || true
+fi
+echo "$here" > "$last"
+
 t0=$(date +%s)
 mlog "building the native module (cargo skips it when nothing changed)"
 if [[ -n ${KIT_RUNE_PATCH:-} ]]; then

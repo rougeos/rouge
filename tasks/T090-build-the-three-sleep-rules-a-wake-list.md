@@ -10,7 +10,15 @@ updated: 2026-12-17T22:06Z
 
 ## Goal
 
-The owner adopted three sleep rules on 2026-12-17 (D166; spec 22 section 12.3): (1) only a short list of devices may wake the machine (keyboard, power button, lid, and the network card only where the user asked for it), every other device loses the right; (2) a wake that nobody follows up goes back to sleep after a short time, except while an agent that may keep the machine awake is running; (3) the OS writes a mark to disk before each sleep and clears it after waking, so that a start-up that finds the mark counts a sleep that never came back. Build them. Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about input and about agents, so its first form may cover only the case with no session.
+The owner adopted three sleep rules on 2026-12-17 (D166; spec 22 section 12.3):
+
+(1) only a short list of devices may wake the machine (keyboard, power button, lid, and the network card only where the user asked for it), every other device loses the right;
+
+(2) a wake that nobody follows up goes back to sleep after a short time, except while an agent that may keep the machine awake is running;
+
+(3) the OS writes a mark to disk before each sleep and clears it after waking, so that a start-up that finds the mark counts a sleep that never came back. Build them.
+
+Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about input and about agents, so its first form may cover only the case with no session.
 
 ## Done when
 

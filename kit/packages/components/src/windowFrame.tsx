@@ -36,16 +36,16 @@
 // as they are (`windowControls`); where the window has none over the content (its title bar is
 // the platform's, full screen, Linux until our compositor draws such a window's frame), the room
 // goes and the bar starts 12 in, as a bar with no controls at its start does.
-import { x, minus, plus } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useState, type FC, type ReactNode } from "react";
-import { Icon } from "./icon.tsx";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import {
   barMetrics, TOOLBAR_INSET, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
+import { WindowControl } from "./windowControl.tsx";
+import { WindowTitle } from "./windowTitle.tsx";
 
 //
 // Constants.
@@ -212,50 +212,6 @@ const Lights = tiwi.view`
   -mx-1
 `;
 
-// The hit area: a 20 px square, transparent, around the light.
-const Hit = tiwi.view`
-  flex
-  items-center
-  justify-center
-  size-5
-`;
-
-// The light has a hairline edge, so that it stands off the title bar whatever the accent and the
-// display (owner, 2026-12-18, T124, chosen from a canvas entry since removed).
-const Light = tiwi.view`
-  flex
-  items-center
-  justify-center
-  size-3
-  rounded-full
-  bg-accent
-  text-black/55
-  active:bg-accent-active
-  border-hairline
-  border-line-2
-
-  ${{
-    inactive: `
-      bg-fill-4
-      active:bg-fill-4
-    `,
-  }}
-`;
-
-// A step lower in brightness: the accent under black.
-const Dim = tiwi.view`
-  absolute
-  inset-0
-  rounded-full
-
-  ${{
-    step: {
-      one: "bg-black/18",
-      two: "bg-black/34",
-    },
-  }}
-`;
-
 const ToolbarArea = tiwi.view`
   flex
   flex-row
@@ -277,19 +233,6 @@ const ControlsBalance = tiwi.view`
   w-[52px]
   shrink-100
   min-w-0
-`;
-
-const Title = tiwi.text`
-  text-xs
-  font-semibold
-  text-primary
-  truncate
-  min-w-0
-  shrink
-
-  ${{
-    inactive: "text-tertiary",
-  }}
 `;
 
 const Body = tiwi.view`
@@ -323,19 +266,12 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
     : undefined;
-  const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
-    const isOff = !isActive && !hasGlyphs;
-    return (
-      <Hit key={kind} role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID && `${testID}-${kind}`}>
-        <Light $inactive={isOff}>
-          {!isOff && kind !== "close" ? <Dim $step={kind === "minimize" ? "one" : "two"} /> : undefined}
-          {hasGlyphs ? <Icon icon={icon} size={8} stroke={3.5} /> : undefined}
-        </Light>
-      </Hit>
-    );
-  };
+  const light = (kind: "close" | "minimize" | "zoom", label: string, onPress?: () => void) => (
+    <WindowControl key={kind} kind={kind} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
+      testID={testID && `${testID}-${kind}`} onPress={onPress} />
+  );
   // Close outermost: first at the start, last at the end.
-  const order = [light("close", closeLabel, x, onClose), light("minimize", minimizeLabel, minus, onMinimize), light("zoom", zoomLabel, plus, onZoom)];
+  const order = [light("close", closeLabel, onClose), light("minimize", minimizeLabel, onMinimize), light("zoom", zoomLabel, onZoom)];
   const lights = isAppWindow ? (
     // The window's own controls, where the drawn lights would be: their start edge and center
     // line, from the window's top-start corner, which the bar's is.
@@ -370,7 +306,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
           <>
             <Spacer />
             {at === "end" ? <ControlsBalance /> : undefined}
-            <Title $inactive={!isAppWindow && !isActive}>{title}</Title>
+            <WindowTitle title={title} isInactive={!isAppWindow && !isActive} />
             {at === "start" ? <ControlsBalance /> : undefined}
             <Spacer />
           </>

@@ -49,6 +49,11 @@
 //
 // Counted for the audit only, not judged by the check: `null` written for an absent value, and
 // optional props (booleans and `children` aside) that every call site in kit/ passes.
+//
+// Controllers (kit/docs/app-structure.md, "Naming and files"), judged by `analyzeControllers` on
+// every `.ts` and `.tsx` file that imports `controller` from `@rouge-kit/react`: the file declares
+// exactly one, written `export const useName = controller(function useName(…) { … })`, and the
+// file is `useName.ts`.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, basename } from "node:path";
 import { parseSync } from "oxc-parser";
@@ -59,13 +64,14 @@ const SECTIONS = ["Types", "Constants", "Props", "Style", "Component"];
 const PREDICATE = /^(is|are|was|were|has|have|had|does|do|did|can|could|should|would|will|must|may|might|owns|needs|wants|allows|shows|keeps|uses|accepts|contains|includes)[A-Z0-9]/;
 const PASCAL = /^[A-Z](?=.*[a-z])/;
 
-/** Every `.tsx` file of kit/ outside dependencies and build output, as paths relative to kit/. */
-export function componentFiles(dir = kit, out = []) {
+/** Every `.tsx` file of kit/ outside dependencies and build output, as paths relative to kit/
+ *  (with `exts`, the files with those endings instead). */
+export function componentFiles(dir = kit, out = [], exts = [".tsx"]) {
   for (const n of readdirSync(dir).sort()) {
     if (n === "node_modules" || n === "dist" || n === "target" || n === "build" || n.startsWith(".")) continue;
     const p = join(dir, n);
-    if (statSync(p).isDirectory()) componentFiles(p, out);
-    else if (n.endsWith(".tsx")) out.push(relative(kit, p));
+    if (statSync(p).isDirectory()) componentFiles(p, out, exts);
+    else if (exts.some((e) => n.endsWith(e)) && !n.endsWith(".d.ts")) out.push(relative(kit, p));
   }
   return out;
 }
@@ -310,6 +316,37 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   });
 
   return { problems, counts, propsTypes, components: components.map((c) => c.name) };
+}
+
+/**
+ * The controllers a file declares (kit/docs/app-structure.md): problems as `controllers: detail`
+ * strings. A file that does not import `controller` from `@rouge-kit/react` has none.
+ */
+export function analyzeControllers(path, src = readFileSync(join(kit, path), "utf8")) {
+  const { program, errors } = parseSync(path, src, { lang: path.endsWith("x") ? "tsx" : "ts", sourceType: "module" });
+  if (errors?.length) return [`parse: ${errors[0].message}`];
+  const local = program.body.filter((s) => s.type === "ImportDeclaration" && s.source.value === "@rouge-kit/react")
+    .flatMap((s) => s.specifiers).find((sp) => sp.type === "ImportSpecifier" && (sp.imported.name ?? sp.imported.value) === "controller")?.local.name;
+  if (!local) return [];
+  const calls = [];
+  walk(program, (n, parent) => {
+    if (n.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === local) calls.push({ n, parent });
+  });
+  const problems = [];
+  if (calls.length > 1) problems.push(`controllers: ${calls.length} in one file, one expected`);
+  const declared = program.body.filter((s) => s.type === "ExportNamedDeclaration" && s.declaration?.type === "VariableDeclaration")
+    .flatMap((s) => s.declaration.declarations);
+  for (const { n, parent } of calls) {
+    const d = parent?.type === "VariableDeclarator" && declared.includes(parent) ? parent : undefined;
+    const name = d?.id.type === "Identifier" ? d.id.name : undefined;
+    const fn = n.arguments[0];
+    if (!name || !/^use[A-Z]/.test(name) || n.arguments.length !== 1 || fn.type !== "FunctionExpression" || fn.id?.name !== name) {
+      problems.push(`controllers: not \`export const useName = controller(function useName(…) { … })\``);
+    } else if (basename(path) !== `${name}.ts`) {
+      problems.push(`controllers: ${name} is not in ${name}.ts`);
+    }
+  }
+  return problems;
 }
 
 /** Every JSX element in a file, by name: the attributes it passes, or undefined when it spreads. */

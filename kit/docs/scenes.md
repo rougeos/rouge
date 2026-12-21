@@ -143,15 +143,33 @@ system change overlay on the desktop with the black menu bar (T226, `apps/protot
 color, only what lies below the bar's lower edge: the pill, and the bar's edge where the pill pulls
 it. The bar itself, and anything in it, is the interface's.
 
-The outline is a distance field: the bar's edge (a line, dipped where it is pulled) and the pill (a
-stadium, its top lifted where it is pulled) joined by a polynomial smooth minimum whose radius is
-wide only near the middle, so they are one surface with a neck there and nowhere else
-(`crates/backend-rune/src/scene/liquid.wgsl`), antialiased from the distance. The motion is worked
-out each frame from the time alone (`liquid.rs`, with tests): the neck's width goes as the time
-left to its break to the power 2/3, as a liquid's under surface tension; after the break the pill
-and the pulled ends settle on damped springs, and the last sixth of the duration eases what is left
-of them into the rest exactly. Time counts from when the element first draws, and again from when
-`shown` changes.
+The outline is a distance field: the bar's edge (a line, dipped where the pill goes back in) and
+the pill (a rectangle whose ends are the superellipse `corner-continuous` draws on a pill, exponent
+2^1.1, so its curvature is continuous) joined by a polynomial smooth minimum whose radius is wide
+only near the middle, so they are one surface with a neck there and nowhere else
+(`crates/backend-rune/src/scene/liquid.wgsl`), antialiased from the distance. Once the neck is gone
+the outline is the pill's own. The motion is worked out each frame from the time alone
+(`crates/core/src/liquid.rs`, with tests): the way out is a quartic ease-out whose speed and
+acceleration fade to nothing at the end, so the pill comes to rest with no settle or step (a test
+reads its place frame by frame at 60 and 120 Hz and requires each step to be no larger than the
+one before, down to nothing); the neck's width goes as the time left to its break to the power
+2/3, as a liquid's under surface tension, and what is left of it is drawn back before the end; the
+way back is an ease-in-out, and the bar's edge swells once where the pill went in and eases flat.
+Time counts from when the element first draws, and again from when `shown` changes.
+
+**The pill is an element of the interface.** Name it with `shapeOf` (its `testID`), as the gold
+names its clock: an ordinary box, usually `rounded-full corner-continuous` and holding content,
+laid out at the pill's place at rest. The scene moves it: from the frame the scene element is
+built, and every frame while it moves, it publishes the pill's offset from that place (points,
+down; negative while it is inside the bar) as the shared value of the same name, which the pill
+follows with an ordinary binding, `bind={[{ p: "y", src: id, i: [0, 1], o: [0, 1], extend: true }]}`
+(docs/protocol.md, "Bindings on the drawing thread"). So content inside the pill travels with it
+and is clipped by its shape, and the interface does nothing per frame. The scene finds where the
+frame draws the pill (its instances are marked, as the gold's clock's) and draws only what lies
+around it: the neck, the fillets and the bar's edge, joined to the pill at that place, so the two
+are never a frame apart. To keep the content out of the bar, put the pill in a box that clips at
+the bar's edge (`apps/prototypes/desktop/liquidOverlay.tsx`). Without a shape the scene draws the
+pill itself.
 
 | Number | Default | What it does |
 | --- | --- | --- |
@@ -159,16 +177,17 @@ of them into the rest exactly. Time counts from when the element first draws, an
 | `width`, `height` | 232, 44 | The pill's size, points. |
 | `gap` | 8 | The pill's top below the bar's edge at rest, points. |
 | `neck` | 10 | The smoothing radius at the middle beyond the edges' own 6 pt fillet: how wide the neck is. |
-| `stretch` | 14 | How far the neck carries the pill past its place before it breaks, points. |
-| `duration` | 0.72 | Coming out, seconds. |
-| `separate` | 0.45 | When the neck breaks, as a share of `duration`. |
-| `backDuration` | 0.5 | Going back, seconds (its first 0.1 s holds still while content fades). |
+| `stretch` | 0 | How far the neck carries the pill past its place before it breaks, points; it eases back after. |
+| `duration` | 0.4 | Coming out, seconds. |
+| `separate` | 0.6 | When the neck breaks, as a share of `duration`. |
+| `backDuration` | 0.32 | Going back, seconds. |
 | `shown` | 1 | 1: coming out, or at rest; 0: going back, then nothing. |
 | `at` | absent | Present: held still at this share of the current motion (0 to 1). |
 | `red`, `green`, `blue`, `opacity` | 0, 0, 0, 1 | The color, sRGB components; the bar's black by default. |
 
-Its plain form (below, "Without a GPU"): the pill at rest while `shown`, an ordinary rounded box in
-its color; nothing while going back or gone.
+Its plain form (below, "Without a GPU"): with a shape, nothing, and nothing is published, so the
+interface's pill stays at its place at rest; without one, the pill at rest while `shown`, an
+ordinary box with continuous corners in its color; nothing while going back or gone.
 
 ## How a scene is drawn
 
@@ -206,7 +225,7 @@ Each scene declares its plain form in one place, `plain` in `crates/backend-rune
 | Scene | Plain form |
 | --- | --- |
 | `dust` | A flat color near the scene's own. |
-| `liquid` | The pill at rest while `shown`, in its color; nothing otherwise. |
+| `liquid` | With a shape, nothing (the interface's pill stays at rest); without one, the pill at rest while `shown`, in its color; nothing otherwise. |
 | `gold` | Its ground's color; the front layer over a shape (`layer: 2`), nothing, so the shape (the clock) is as it always is; the sign-in move, nothing (the screen around it fades as it does anyway). |
 
 Whether scenes are drawn is learnt once for the process, from the adapter of the first frame the

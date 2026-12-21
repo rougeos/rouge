@@ -16,7 +16,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { pressable } from "./pressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 
 //
@@ -110,10 +110,10 @@ const Label = tiwi.text`
 //
 
 export const Switch: FC<SwitchProps> = props => {
-  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, size = "regular", forceState, testID, onChange } = props;
+  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, size: sizeGiven, forceState, testID, onChange } = props;
   const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
   const forced = useForced(forceState);
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(sizeGiven));
   const host = pressable({ isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) }, forced);
 
   if (!children) {

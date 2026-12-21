@@ -20,10 +20,11 @@
 //!
 //! Scenes: `dust` (scene/dust.wgsl), `liquid` (scene/liquid.rs and liquid.wgsl: drawn in one
 //! pass with transparency, no target of its own) and `gold` (scene/gold.rs, scene/gold.wgsl). A scene may take
-//! the shape of another element (`shape`, its id): that element's instances carry a mark of their
-//! own ([`shape_mark`]) so the compositor finds them in the frame; the gold repaints it alone into a
+//! the shape of another element (`shape`, its id): that element's instances carry a mark so the
+//! compositor finds them in the frame: for the gold, a mark of the id's own ([`shape_mark`], from
+//! [`SHAPE_MARK`] up); for a liquid's pill, `liquid::SHAPE_MARK`. The gold repaints it alone into a
 //! mask and, in its front layer, draws it lit by the scene in place of the interface's drawing of
-//! it (gold.rs).
+//! it (gold.rs); the liquid moves it and draws its neck to it (liquid.rs).
 
 mod gold;
 mod liquid;
@@ -183,12 +184,13 @@ fn learn(f: &PaintFrame<'_>) {
 }
 
 /// A scene's plain form, where scenes are not drawn: `dust`, a flat color near its own; `liquid`,
-/// its pill at rest while shown (scene/liquid.rs); `gold`, its ground's color, and its front layer
-/// (over a shape) nothing, so the shape (the clock) is as it always is; another, the flat color.
-/// A sign-in move has no plain form: what moves is the fade of the screen around it.
-fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
+/// nothing when the interface draws its pill (its shape), else its pill at rest while shown
+/// (scene/liquid.rs); `gold`, its ground's color, and its front layer (over a shape) nothing, so
+/// the shape (the clock) is as it always is; another, the flat color. A sign-in move has no plain
+/// form: what moves is the fade of the screen around it.
+fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     match scene {
-        Some("liquid") => liquid::plain(params),
+        Some("liquid") => liquid::plain(params, shape.is_some_and(|k| !k.is_empty())),
         Some("gold") => el().fill(Params::read(Kind::Gold, params).fallback()),
         _ => el().fill(Params::read(Kind::Dust, params).fallback()),
     }
@@ -198,10 +200,13 @@ fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String,
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     if DRAWN.load(std::sync::atomic::Ordering::Relaxed) != 1 {
-        return plain(scene, params);
+        return plain(scene, params, shape);
     }
     if scene == Some("liquid") {
-        return liquid::element(id, params);
+        if shape.is_some_and(|k| !k.is_empty()) {
+            ANY_SHAPE.store(true, Ordering::Relaxed);
+        }
+        return liquid::element(id, params, shape);
     }
     let kind = match scene {
         Some("dust") => Some(Kind::Dust),
@@ -237,12 +242,20 @@ pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections
     e.effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
 }
 
-/// The mark of the element with this id when it is a shape some scene takes.
+/// The mark of the element with this id if it is a shape some scene takes: the gold's own mark
+/// for that id (from [`SHAPE_MARK`] up), or a liquid's pill's (`liquid::SHAPE_MARK`, below
+/// [`SHAPE_MARK`], so never one of the gold's); `None` for any other element.
 pub fn shape_mark(key: &str) -> Option<u32> {
     if !ANY_SHAPE.load(Ordering::Relaxed) {
         return None;
     }
-    REGISTRY.lock().unwrap().as_ref().and_then(|r| r.shape_keys.get(key).copied())
+    if let Some(mark) = REGISTRY.lock().unwrap().as_ref().and_then(|r| r.shape_keys.get(key).copied()) {
+        Some(mark)
+    } else if liquid::is_shape(key) {
+        Some(liquid::SHAPE_MARK)
+    } else {
+        None
+    }
 }
 
 fn params_of(handle: u32) -> Option<(Params, Option<(String, u32)>)> {
@@ -660,6 +673,31 @@ mod tests {
         let front = Params::read(Kind::Gold, Some(&map(&[("layer", 2.0)])));
         assert_eq!(back.fallback().a, 1.0);
         assert_eq!(front.fallback().a, 0.0);
+    }
+
+    #[test]
+    fn the_gold_and_the_liquid_shapes_have_marks_apart() {
+        // Two gold shapes registered as `element` registers them, and a liquid's pill: each finds
+        // its own mark, the gold's from SHAPE_MARK up, never the liquid's nor a slot's mark.
+        {
+            let mut r = REGISTRY.lock().unwrap();
+            let r = r.get_or_insert_with(Registry::default);
+            for key in ["marks-test-time-a", "marks-test-time-b"] {
+                let next = SHAPE_MARK + r.shape_keys.len() as u32;
+                r.shape_keys.entry(key.to_string()).or_insert(next);
+            }
+        }
+        ANY_SHAPE.store(true, Ordering::Relaxed);
+        let _ = liquid::element(9_000_001, None, Some("marks-test-pill"));
+        let a = shape_mark("marks-test-time-a").unwrap();
+        let b = shape_mark("marks-test-time-b").unwrap();
+        assert_ne!(a, b);
+        assert!(a >= SHAPE_MARK && b >= SHAPE_MARK);
+        for m in [a, b] {
+            assert!(![MARK, liquid::MARK, liquid::SHAPE_MARK].contains(&m));
+        }
+        assert_eq!(shape_mark("marks-test-pill"), Some(liquid::SHAPE_MARK));
+        assert_eq!(shape_mark("marks-test-nothing"), None);
     }
 
     #[test]

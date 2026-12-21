@@ -26,7 +26,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. |
 
 ### `os/tools/`
 
@@ -127,6 +127,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 27 unit tests of the harness's rules |
 | `updates.py` | `updates.yml` | `F` | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |
 | `updates.py` | `updates.yml` | `MS` | [29](../specs/29-image-layers.md) 13.4, [08](../specs/08-base-build.md) 10.1 | `M-ours`, `M-kernel`, `S-ABCA`, `S-ABCA-same-manifest`, `S-ABA` |
+| `updates.py` | `updates.yml` | `I` | [docs/install.md](docs/install.md) | `I1` to `I3` (`rouge-install` onto blank disks typed at the console, and the installed machines, task T214) |
 | `layer-series.py` | `layers-series.yml` | by hand | [29](../specs/29-image-layers.md) 13.5 | a measurement, no pass or fail |
 | (shell in the workflow) | `base.yml` | image job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links |
 | `repro-compare` | `repro.yml` | `compare` | [08](../specs/08-base-build.md) 11, [21](../specs/21-boot-integrity.md) 6.4 | none: a comparison report |

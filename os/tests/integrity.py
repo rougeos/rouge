@@ -735,8 +735,7 @@ def t_transient():
                    "no login after reboot\n" + tail(v))
             return
         time.sleep(2)
-        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-        time.sleep(1)
+        quiet(v)
         survived, kept = [], []
         for w in writes:
             rc, _ = v.run(f"test -e {w}")
@@ -1143,8 +1142,7 @@ def t_update():
             ev.append("no login after reboot into B\n" + tail(v))
         else:
             time.sleep(2)
-            v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-            time.sleep(1)
+            quiet(v)
             _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
                           f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
@@ -1159,8 +1157,7 @@ def t_update():
                 ev.append("no login after rollback reboot\n" + tail(v))
             else:
                 time.sleep(2)
-                v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-                time.sleep(1)
+                quiet(v)
                 _, s3 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -30; "
                               f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
                 ev.append(f"after rollback reboot:\n{s3}")
@@ -1256,13 +1253,10 @@ def banner(v):
                 + (f"; upstream name seen: {upstream[:2]}" if upstream else ""))
 
 
-def relogin(v, since, timeout=300):
-    """After a restart in the same QEMU: wait for the automatic login that
-    follows `since`, then make the shell quiet as VM.login does."""
-    p, _ = v.wait([LOGIN], timeout, since=since)
-    if p is None:
-        return False
-    time.sleep(2)
+def quiet(v):
+    """Make the logged-in console shell quiet as VM.login does: no echo, no
+    kernel messages, and no prompt hook (systemd's would print an OSC
+    sequence onto the line a command's result is read from)."""
     for _ in range(20):
         m = v.mark()
         v.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
@@ -1270,6 +1264,16 @@ def relogin(v, since, timeout=300):
         if p:
             return True
     return False
+
+
+def relogin(v, since, timeout=300):
+    """After a restart in the same QEMU: wait for the automatic login that
+    follows `since`, then make the shell quiet."""
+    p, _ = v.wait([LOGIN], timeout, since=since)
+    if p is None:
+        return False
+    time.sleep(2)
+    return quiet(v)
 
 
 def screendump(qsock, name):
@@ -2690,6 +2694,18 @@ def unit_wait(out, unit):
     return None
 
 
+def no_tpm_waits_ok(r, creates):
+    """D3: nothing waited for a TPM at this start. Before T260 the machine
+    ID's step waited 5 s for one and the area's 10 s. The area's unit also
+    makes the area at a disk's first start (LUKS2, then btrfs), which took
+    1.4 and 2.6 s on a hosted runner (base run 50729738121, where a limit of
+    2 s for every start failed a start that had waited for nothing): so the
+    start that makes the area gets 8 s, still well under a wait plus the
+    making, and every other start 2 s."""
+    wid, war = r.get("wait-id"), r.get("wait-area")
+    return wid is not None and war is not None and wid < 2 and war < (8 if creates else 2)
+
+
 def t_no_tpm():
     """D3: the dev image on a machine with no TPM at all (as under Apple's
     Virtualization framework, or a PC without one; task T260). The machine
@@ -2708,7 +2724,8 @@ def t_no_tpm():
     crit = ("Disk X, two starts with no TPM device: SSH with key A (ESP) answers within 300 s; /etc/machine-id is "
             "the same at both starts and equals /var/lib/rouge/machine/machine-id (mode 600, owner root, a regular "
             "file of 33 bytes); rouge-machine-id-keep.service succeeded; rouge-machine-id (initrd) and "
-            "rouge-machine-area each take under 2 s from start to end; the journal's machine folders on @machine "
+            "rouge-machine-area each take under 2 s from start to end (the area's unit under 8 s at start 1, "
+            "where it also makes the area); the journal's machine folders on @machine "
             "do not grow from start 1 to start 2. Disk Y (another copy of the same image), start 1 with no TPM: "
             "another machine ID. Disk Y, start 2, after its kept ID was overwritten with text that is not an ID: "
             "the machine still starts (SSH answers), rouge-machine-id-keep.service has failed, the file is left "
@@ -2748,9 +2765,6 @@ def t_no_tpm():
                   f"waits: machine ID {kv_['wait-id']} s, area {kv_['wait-area']} s")
         return kv_
 
-    def no_wait(r):
-        return all(r.get(k) is not None and r[k] < 2 for k in ("wait-id", "wait-area"))
-
     try:
         ka, pa = ssh_keypair(tmp, "a")
         disks = []
@@ -2770,7 +2784,7 @@ def t_no_tpm():
         same = bool(good_id.match(x1.get("id", ""))) and x1.get("id") == x2.get("id")
         kept = x2.get("kept") == x2.get("id") and x2.get("kept-stat", "").startswith("600 0 regular file 33")
         keep_ok = x1.get("keep") == "active success" and x2.get("keep") == "active success"
-        waits = no_wait(x1) and no_wait(x2)
+        waits = no_tpm_waits_ok(x1, creates=True) and no_tpm_waits_ok(x2, creates=False)
         journals = x1.get("journals") is not None and x1.get("journals") == x2.get("journals")
         ev.append(f"disk X: same ID at both starts {same}; kept on @machine as root-only file {kept}; keep unit "
                   f"succeeded {keep_ok}; no wait {waits}; journal folders {x1.get('journals')} then {x2.get('journals')}")
@@ -2939,8 +2953,7 @@ def t_update_from_old():
             ev.append(f"no login after {what}\n" + tail(v))
             return False
         time.sleep(2)
-        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-        time.sleep(1)
+        quiet(v)
         return True
 
     ev, ok = [], True
