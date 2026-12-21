@@ -3,12 +3,23 @@
 // fades out at its end instead of ending in an ellipsis (the owner, 2026-12-21: "we need to
 // fade-truncate the end of the title/band name if too long"). When the track changes the new
 // text comes in with a blur fade where the old one leaves with one ("We need to blurfade when the
-// text changes"), with the library's CrossFade. A picture can hold a moment of that change
-// (`change`), drawn here since a cross-fade cannot be held.
-import type { FC } from "react";
+// text changes"): by default as it was first written here, the old text's layer leaving and the
+// new one's entering at once, each with a blur fade, which the owner found better (2026-12-21: "The
+// next/previous crossblurfade is more glitchy than it was before [...] It was way better
+// before."); or with the library's CrossFade, to compare (NowPlayingTextChangeContext). A picture
+// can hold a moment of that change (`change`), drawn here since a cross-fade cannot be held.
+import { createContext, useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";
 import type { NowPlayingTrack } from "./nowPlaying.ts";
+
+//
+// Context.
+//
+
+/** How the text changes on a new track, for the entries' switch: as first written here
+ *  (`before`), or with the library's CrossFade (`library`). */
+export const NowPlayingTextChangeContext = createContext<"before" | "library">("before");
 
 //
 // Constants.
@@ -50,6 +61,18 @@ const Lines = tiwi.view`
 const Layer = tiwi.view`
   flex
   flex-col
+`;
+
+// The text of one track, as first written here: a new track's comes in with a blur fade while the
+// old one's leaves with one, where it stood.
+const Block = tiwi.view`
+  flex
+  flex-col
+  enter-fade
+  exit-fade
+  blur-fade
+  duration-300
+  ease-out
 `;
 
 const Line = tiwi.view`
@@ -117,6 +140,7 @@ const Artist = tiwi.text`
 
 export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   const { track, lines, maxWidth, isDim, change } = props;
+  const textChange = useContext(NowPlayingTextChangeContext);
   const h = lines === "one" ? 16 : 30;
   const dim = isDim ? "yes" : "no";
   const text = (t: NowPlayingTrack) =>
@@ -144,7 +168,11 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
 
   return (
     <Frame role="none" style={{ h }}>
-      <CrossFade contentKey={track.id} duration={300} resize="instant">{text(track)}</CrossFade>
+      {textChange === "library" ? (
+        <CrossFade contentKey={track.id} duration={300} resize="instant">{text(track)}</CrossFade>
+      ) : (
+        <Block key={track.id} role="none">{text(track)}</Block>
+      )}
     </Frame>
   );
 };

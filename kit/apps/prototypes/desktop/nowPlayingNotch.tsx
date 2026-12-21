@@ -177,7 +177,7 @@ const Place = tiwi.view`
 
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, grow, still, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow);
+  const { isHovered, isGrown, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow);
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const hold = still?.hold;
@@ -206,7 +206,8 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   // notch's middle, toward the panel's middle; they fade out with a blur at the start of the way
   // out and back in only from halfway back. While the pill shows a new title, they move down a
   // little into it and fade instead.
-  const p = hold ? nowPlayingGrown(hold, grow) : isExpanded ? 1 : 0;
+  // Live, it starts when the shape does.
+  const p = hold ? nowPlayingGrown(hold, grow) : isGrown && isShown ? 1 : 0;
   const s = 1 + (to.w / from.w - 1) * p;
   const dx = (to.x + to.w / 2 - mid) * p;
   const dy = (to.y + to.h / 2 - BAR / 2) * p;
@@ -269,15 +270,15 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
       {isShown ? (
         <>
           <Place role="none" style={{ abs: [art.x, art.y], w: ART, h: ART }}>
-            <NowPlayingMover grow={grow} style={moveStyle(art.x, art.y, ART, ART)}>
-              <NowPlayingFade shown={shown} time={fadeTime} blur={fadeBlur}>
+            <NowPlayingMover grow={grow} isMoving style={moveStyle(art.x, art.y, ART, ART)}>
+              <NowPlayingFade isMoving shown={shown} time={fadeTime} blur={fadeBlur}>
                 <NowPlayingArtwork track={track} size={ART} />
               </NowPlayingFade>
             </NowPlayingMover>
           </Place>
           <Place role="none" style={{ abs: [level.x, level.y], w: LEVEL_W, h: LEVEL_H }}>
-            <NowPlayingMover grow={grow} style={moveStyle(level.x, level.y, LEVEL_W, LEVEL_H)}>
-              <NowPlayingFade shown={shown} time={fadeTime} blur={fadeBlur}>
+            <NowPlayingMover grow={grow} isMoving style={moveStyle(level.x, level.y, LEVEL_W, LEVEL_H)}>
+              <NowPlayingFade isMoving shown={shown} time={fadeTime} blur={fadeBlur}>
                 <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
               </NowPlayingFade>
             </NowPlayingMover>

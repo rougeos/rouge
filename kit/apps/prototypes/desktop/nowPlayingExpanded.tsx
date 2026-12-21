@@ -48,6 +48,15 @@ const GAP = 8;
 /** How much the content blurs while it is faded out, in points. */
 const BLUR = 6;
 
+/** How long the shape is drawn at its start before it grows, in milliseconds, so that it grows
+ *  from there; what grows with it waits as long (useNowPlayingHover). */
+export const NOW_PLAYING_START_MS = 30;
+
+/** How much wider the shape starts than the item, on each side: a pill around the item, the
+ *  bar's height (the owner: "The pill initial size should be as if it was around our menu bar
+ *  content"). */
+export const NOW_PLAYING_START_PAD = 6;
+
 //
 // Props.
 //
@@ -149,7 +158,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
       }
       // Drawn once at the item's box, then grown, so that it grows from there.
       setStage("start");
-      const t = setTimeout(() => setStage("out"), 30);
+      const t = setTimeout(() => setStage("out"), NOW_PLAYING_START_MS);
       return () => {
         clearTimeout(t);
         clearTimeout(content);
@@ -172,10 +181,10 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
   const scale = mix(from.w / to.w, 1);
 
   return (
-    <NowPlayingMover grow={grow} style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
+    <NowPlayingMover grow={grow} isMoving style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
       <Shape role="none" testID={`${testID}-shape`} onHoverChange={onHoverChange}>
-        <NowPlayingMover grow={grow} style={{ w: to.w, h: to.h, scale }}>
-          <NowPlayingFade shown={shown} time={isContentShown ? grow.opening.in : grow.closing.out} blur={grow.hasBlur ? BLUR : 0}>
+        <NowPlayingMover grow={grow} isMoving style={{ w: to.w, h: to.h, scale }}>
+          <NowPlayingFade isMoving shown={shown} time={isContentShown ? grow.opening.in : grow.closing.out} blur={grow.hasBlur ? BLUR : 0}>
             <NowPlayingPanel track={track} isPlaying={isPlaying} elapsed={elapsed} testID={`${testID}-panel`} onPrevious={onPrevious} onPlayPause={onPlayPause} onNext={onNext} />
           </NowPlayingFade>
         </NowPlayingMover>

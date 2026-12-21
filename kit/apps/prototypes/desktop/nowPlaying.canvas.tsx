@@ -15,6 +15,7 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingIndicator } from "./nowPlayingIndicator.tsx";
+import { NowPlayingTextChangeContext } from "./nowPlayingTitle.tsx";
 import {
   NOW_PLAYING_GROW,
   NOW_PLAYING_MOTIONS,
@@ -72,6 +73,11 @@ const MOTIONS: { value: NowPlayingMotion; label: string }[] = [
   { value: "current", label: "Current" },
   { value: "reference", label: "Reference app's" },
 ];
+type TextChange = "before" | "library";
+const TEXT_CHANGES: { value: TextChange; label: string }[] = [
+  { value: "before", label: "As before" },
+  { value: "library", label: "Library's CrossFade" },
+];
 const BLURS = [
   { value: "off", label: "Plain" },
   { value: "on", label: "With blur" },
@@ -115,10 +121,10 @@ const NOTES = [
   "For the owner (T313): what is playing, in the middle of the black bar, as you chose (A): an item like a menu title in the bar's own height, with the artwork small, the title, the artist in the quieter ink, and a tiny live level. The bar keeps its own things: the app's menus at the start, the status, the Control Center and the clock at the end; the item is never wider than what is free in the middle, also at 1280 pt (the third entry). B and C are gone.",
   "Current, after your ninth note: a spring, as the island's motion is (Apple publishes no values for it; its springs are given by a time and a bounce, as ours are): 0.4 s with a bounce of 0.15, a guess that overshoots by about 2 pt. It keeps its speed when the pointer turns it around. The item and the panel's content each fade over 0.2 s, half over each other. Its switches try other times, bounces and overlaps.",
   "Reference app's, as you asked: that app's timings for its pill. The shape moves in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), drawn as its spring equivalent, 0.3 s with no bounce. Out, the item fades out over 100 ms and the content in over 180 ms from 100 ms; back, 120 ms out and 140 ms in from 100 ms. Plain fades; With blur adds ours. Current stays the default, and the pictures show it.",
-  "From your seventh and eighth notes, as the island: the item in the bar grows into the panel, a black shape from the item's box to the panel's place 8 pt under the bar, the panel's content growing from the item's size; let go, it shrinks back into the item.",
+  "From your seventh and eighth notes, as the island: the item in the bar grows into the panel, a black shape from a pill around the item (the bar's height, 6 pt each side, after your tenth note) to the panel's place 8 pt under the bar, the item staying inside it; let go, it shrinks back into the item.",
   "Kept from your fifth note: while the panel is out, the bar above it and the 8 pt between the bar and it keep it out too, besides the item and the panel; it goes back 90 ms after the pointer has left them. In the panel, what is in its corners sits on the corners' 22 pt circles: the artwork 14 pt in, next and the two times centered on their corners' circles; 320 by 90 pt.",
   "From your third note: the pointer over the item brings the panel out, and a press does the same, for a keyboard or a touch. The panel is tighter: one row with the artwork, the title over the artist and previous, play or pause, next, then the position with the times on either side; the app's name is gone. Its icons are filled (a filled previous was added to the icon set for it).",
-  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with a blur fade in place (0.3 s), now with the library's CrossFade, the standard control you asked for. A title or an artist too long for its place fades out over its last 16 pt.",
+  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with a blur fade in place (0.3 s), as first written here again (the Title change switch tries the library's CrossFade). A title or an artist too long for its place fades out over its last 16 pt.",
   "The level reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each of its three bars shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo. It is read 20 times a second (a proposal; the switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce.",
   "The notch case is its own entry: Desktop: now playing around a notch (compare). The sizes, the inks and the times are proposals.",
 ];
@@ -262,6 +268,7 @@ const Compare: FC = () => {
     bounce: knob<string>(String(NOW_PLAYING_GROW.bounce), NOW_PLAYING_SPRING_BOUNCES.map(String)),
     overlap: knob<string>("0.5", NOW_PLAYING_OVERLAPS.map(String)),
     motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
+    textChange: knob<TextChange>("before", ["before", "library"]),
     blur: knob<string>("off", ["off", "on"]),
   });
   // Ours: the one coming in starts to fade in this far into the other's fade.
@@ -305,6 +312,7 @@ const Compare: FC = () => {
           <ControlLabel>Panel</ControlLabel>
           <SegmentedControl label="Motion" options={MOTIONS} value={k.motion} size="small" testID="np-motion" onChange={v => setKnobs({ motion: v })} />
           <SegmentedControl label="Reference's fades" options={BLURS} value={k.blur} size="small" testID="np-motion-blur" onChange={v => setKnobs({ blur: v })} />
+          <SegmentedControl label="Title change" options={TEXT_CHANGES} value={k.textChange} size="small" testID="np-text-change" onChange={v => setKnobs({ textChange: v })} />
         </Controls>
         <Controls>
           <ControlLabel>Current</ControlLabel>
@@ -316,19 +324,21 @@ const Compare: FC = () => {
           <ScreenMask corner="r16" w={screenW} h={SCREEN_H}>
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: screenW })} testID="np-desktop" />
           </ScreenMask>
-          <NowPlayingIndicator
-            state={k.state}
-            track={track}
-            elapsed={Math.min(elapsed, track.length)}
-            screenWidth={screenW}
-            isAnimated={isLive}
-            rate={Number(k.rate)}
-            grow={grow}
-            testID="np-live"
-            onPrevious={() => step(-1)}
-            onPlayPause={playPause}
-            onNext={() => step(1)}
-          />
+          <NowPlayingTextChangeContext.Provider value={k.textChange}>
+            <NowPlayingIndicator
+              state={k.state}
+              track={track}
+              elapsed={Math.min(elapsed, track.length)}
+              screenWidth={screenW}
+              isAnimated={isLive}
+              rate={Number(k.rate)}
+              grow={grow}
+              testID="np-live"
+              onPrevious={() => step(-1)}
+              onPlayPause={playPause}
+              onNext={() => step(1)}
+            />
+          </NowPlayingTextChangeContext.Provider>
         </Screen>
       </Main>
       <Notes>

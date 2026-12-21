@@ -19,6 +19,9 @@ const DURATIONS: Record<number, "short" | "middle" | "long"> = { 200: "short", 3
 
 interface NowPlayingMoverProps {
   readonly grow: NowPlayingGrow;
+  /** Its changes move on the grow's curve; otherwise they land at once (a change of its content's
+   *  size at rest). */
+  readonly isMoving: boolean;
   /** Its place, size and scale, as an element's style. */
   readonly style: Record<string, unknown>;
   readonly children: ReactNode;
@@ -51,8 +54,8 @@ const Mover = tiwi.view`
   }}
 `;
 
-// Its spring is its `spring` prop, of the grow's time and bounce. A spring keeps its speed when it
-// is turned around half-way.
+// Its spring is its `spring` prop, of the grow's time and bounce (none: nothing moves). A spring
+// keeps its speed when it is turned around half-way.
 const SpringMover = tiwi.view``;
 
 //
@@ -60,11 +63,11 @@ const SpringMover = tiwi.view``;
 //
 
 export const NowPlayingMover: FC<NowPlayingMoverProps> = props => {
-  const { grow, style, children } = props;
+  const { grow, isMoving, style, children } = props;
 
-  if (grow.curve === "spring") {
+  if (!isMoving || grow.curve === "spring") {
     return (
-      <SpringMover role="none" spring={[grow.duration / 1000, grow.bounce]} style={style}>
+      <SpringMover role="none" spring={isMoving ? [grow.duration / 1000, grow.bounce] : undefined} style={style}>
         {children}
       </SpringMover>
     );

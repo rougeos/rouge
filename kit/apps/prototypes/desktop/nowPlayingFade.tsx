@@ -28,6 +28,9 @@ interface NowPlayingFadeProps {
   readonly time: number;
   /** How much it blurs when faded out, in points; 0 for a plain fade. */
   readonly blur: number;
+  /** Its changes move over its time; otherwise they land at once (a change of its content's size
+   *  at rest). */
+  readonly isMoving: boolean;
   readonly children: ReactNode;
 }
 
@@ -39,15 +42,14 @@ const Fade = tiwi.view`
   flex
   items-center
   justify-center
-  transition
-  ease-out
   ${{
     time: {
-      t100: `duration-100`,
-      t120: `duration-[120ms]`,
-      t140: `duration-[140ms]`,
-      t180: `duration-[180ms]`,
-      t200: `duration-200`,
+      none: ``,
+      t100: `transition ease-out duration-100`,
+      t120: `transition ease-out duration-[120ms]`,
+      t140: `transition ease-out duration-[140ms]`,
+      t180: `transition ease-out duration-[180ms]`,
+      t200: `transition ease-out duration-200`,
     },
   }}
 `;
@@ -57,11 +59,11 @@ const Fade = tiwi.view`
 //
 
 export const NowPlayingFade: FC<NowPlayingFadeProps> = props => {
-  const { shown, time, blur, children } = props;
+  const { shown, time, blur, isMoving, children } = props;
   const [, variant] = TIMES.reduce((best, t) => (Math.abs(t[0] - time) < Math.abs(best[0] - time) ? t : best));
 
   return (
-    <Fade role="none" $time={variant} style={{ opacity: shown, blur: blur * (1 - shown) }}>
+    <Fade role="none" $time={isMoving ? variant : "none"} style={{ opacity: shown, blur: blur * (1 - shown) }}>
       {children}
     </Fade>
   );
