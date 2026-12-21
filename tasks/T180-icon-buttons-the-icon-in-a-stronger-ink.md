@@ -26,7 +26,8 @@ Wanted: the icon in a stronger ink, so that an icon button reads as strongly as 
 ## Log
 
 - 2026-12-18T09:09Z started
-- 2026-12-18T09:32Z Built: IconButtonInkContext in Button.tsx (default 'secondary', today's look unchanged; 'primary' sets the base icon button and joined members to the primary ink at every state, the fill alone marking pressed, open and on) and the entry 'Icon buttons: the icon's ink (compare)' (packages/components/src/iconButtonInk.canvas.tsx, written to component-style.md; the structure test passes, typecheck clean).
+- 2026-12-18T09:32Z Built: IconButtonInkContext in Button.tsx (default 'secondary', today's look unchanged; 'primary' sets the base icon button and joined members to the primary ink at every state, the fill alone marking pressed, open and on) and the entry 'Icon buttons:
+  - the icon's ink (compare)' (packages/components/src/iconButtonInk.canvas.tsx, written to component-style.md; the structure test passes, typecheck clean).
   - Pictures and gray counts made on the remote machine (the laptop's slots were contended).
   - First count, toolbar strip of each window at scale 2, every ink and fill grouped within 6 levels: Files light 9 grays before, 7 with primary icons;
   - Files dark 8 and 8; Tasks 7 and 7 light, 6 and 6 dark. Why so little: the segmented control's unselected labels (Tasks' status filter) stay in the secondary ink, so that gray stays;

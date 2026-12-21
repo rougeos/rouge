@@ -11,7 +11,8 @@ updated: 2026-12-18T05:24Z
 ## Goal
 
 The owner, 2026-12-18:
-- "On desktop with the top bar, we still have drop downs that don't have the right item size. All the drop downs now should have the smaller item size that we decided on that is aligned with the regular control size. And also for the items in the menu bar, when moving from one menu item to the other, if the menu is open, it should stay open and as if we had clicked on the other item, like on macOS."
+- "On desktop with the top bar, we still have drop downs that don't have the right item size. All the drop downs now should have the smaller item size that we decided on that is aligned with the regular control size. And also for the items in the menu bar,
+  - when moving from one menu item to the other, if the menu is open, it should stay open and as if we had clicked on the other item, like on macOS."
 - "Same feedback for the select. The select should be over the trigger, like on macOS, with the items having the small drop down style so that they match the select size."
 - "And same feedback for context menus, they should use the small size."
 - "for context menus and drop downs in general that have shortcuts, I think the shortcuts should be a little bit lighter, the font, using one of our standard tokens."

@@ -53,12 +53,18 @@ Nothing of the renderer or of the protocol in what the app writes.
   - Waiting on the coordinator to push it and give the pin; building the kit side meanwhile against the local clone.
 - 2026-12-19T14:13Z The fork's change is pushed by the coordinator after reading it: one public method, Runtime::paint_on_cpu (37 lines in the renderer's CPU painter file: the step from a windowless runtime's frame to pixels, refusing a frame that needs the GPU), fork commit e997ebc3f on ec0203aa, tag pin-2026-12-19b.
 - 2026-12-19T14:14Z Pin moved on kit/t258 (committed, not yet pushed; goes with stage 1's first push): twelve lines of kit/Cargo.toml to e997ebc3 (pin-2026-12-19b), cargo update -p rune (34 lines of the lock, revs only), README entry, patch file out of proposed/.
-- 2026-12-19T14:19Z Stage 1 pushed on kit/t258 (025b6480, with the pin at 3bb95a36): core picture module (spec, failures, queue of 64, record of 16, PNG), backend picture.rs (one thread, fresh state and windowless runtime on the CPU painter, paint_on_cpu, no GPU fallback), napi renderPicture with a deferred promise (no Node pool thread waits), React renderPicture/PictureError, inspect pictures, behaviour part pictures (shard 2) with the bench.
+- 2026-12-19T14:19Z Stage 1 pushed on kit/t258 (025b6480, with the pin at 3bb95a36):
+  - core picture module (spec, failures, queue of 64, record of 16, PNG), backend picture.rs (one thread, fresh state and windowless runtime on the CPU painter, paint_on_cpu, no GPU fallback),
+  - napi renderPicture with a deferred promise (no Node pool thread waits), React renderPicture/PictureError, inspect pictures, behaviour part pictures (shard 2) with the bench.
   - Type-checked in OrbStack; core tests 3/3. Workflow run and a remote run next.
-- 2026-12-19T14:22Z Remote run 20261219-141922-4db8 (kit/t258 025b6480, arm64): pictures part passed 15 of 15. CPU painter draws all four frame pieces, none needsGpu: shadow-window around a 12-radius box (400x280 px, 1.9 ms; the shadow is drawn, seen in the PNG), 13 pt semibold title at scale 2 (600x56, 1.1 ms), rounded bar with 1 px border (0.6 ms), button disc (0.4 ms).
+- 2026-12-19T14:22Z Remote run 20261219-141922-4db8 (kit/t258 025b6480, arm64):
+  - pictures part passed 15 of 15. CPU painter draws all four frame pieces, none needsGpu:
+  - shadow-window around a 12-radius box (400x280 px, 1.9 ms; the shadow is drawn, seen in the PNG), 13 pt semibold title at scale 2 (600x56, 1.1 ms), rounded bar with 1 px border (0.6 ms), button disc (0.4 ms).
   - Bench, a node process with no window: title 2048x128 first 9.7 ms, median 1.03, worst 1.38; shadow 512x512 first 1.9, median 1.84, worst 2.2;
   - resident 65 MB before the first picture, 129 MB after (over the 60-80 MB estimate). busy: 4 of 70 refused. Workflow run being read by one waiter (build/t258/run.log).
-- 2026-12-19T14:25Z A second fork change pushed by the coordinator after reading it: credentials::scoped_headless (10 lines: a closure run under the renderer's own per-thread headless guard, so that an app with windows that renders a picture is not marked headless for good, which would silence its dialogs, notifications and audio and swap its credentials store), fork commit 51400f37a, tag pin-2026-12-19c.
+- 2026-12-19T14:25Z A second fork change pushed by the coordinator after reading it:
+  - credentials::scoped_headless (10 lines: a closure run under the renderer's own per-thread headless guard, so that an app with windows that renders a picture is not marked headless for good, which would silence its dialogs, notifications and audio and swap its credentials store),
+  - fork commit 51400f37a, tag pin-2026-12-19c.
   - Stage 1's findings so far, from the agent: the CPU path draws our shadow, a 13 pt title at scale 2, the bordered bar and the disc with no need of the GPU;
   - a 2048x128 title in 1.0 ms warm and 9.7 ms first, a 512x512 shadow in 1.8 ms;
   - resident memory 65 MB before the first picture and 101 MB after, then growing about 76 KB a picture: a leak being looked for.
@@ -81,7 +87,8 @@ Nothing of the renderer or of the protocol in what the app writes.
   - Bench, memory after a full GC: arm64 66.1 MB before, 95.8 after the first picture, then 118, 116, 121, 121, 148.1, 148.3, 148.4, 148.4, 148.4, 148.5 MB every 100 of 1,000;
   - x86_64 55.0, 85.6, then 102 to 142.8 and 142.8 to 143.4 over the last 600. JS heap 6 MB and external 3 MB on both.
   - What is left after the allocator's step is under 1 KB a picture (arm64 0.7, x86_64 1.1 over the last 600), native, not located. Stage 1 ready for the coordinator's reading; stage 2 not started.
-- 2026-12-21T01:20Z Stage 1 is on main as 7451847a (kit/t258 at 0a26647d, run 50703052045 green on arm64, x86_64 and macOS, read by the coordinator with the backend's picture code). renderPicture on the CPU painter: the four frame pieces drawn without the GPU (shadow 400x280 in 8.3 ms on a hosted arm64 runner, a 13 pt title at scale 2 in 1.7 ms);
+- 2026-12-21T01:20Z Stage 1 is on main as 7451847a (kit/t258 at 0a26647d, run 50703052045 green on arm64, x86_64 and macOS, read by the coordinator with the backend's picture code). renderPicture on the CPU painter:
+  - the four frame pieces drawn without the GPU (shadow 400x280 in 8.3 ms on a hosted arm64 runner, a 13 pt title at scale 2 in 1.7 ms);
   - 66 MB before the first picture and 96 MB after it; the 76 KB a picture was a painter per picture whose threads were never given back, fixed by keeping one runtime and one painter;
   - the rise to about 148 MB over 1,000 one-megabyte pictures is the allocator keeping freed buffers (101 to 109 MB with a lower mmap threshold);
   - about 1 KB a picture still grows on the native side, not found.

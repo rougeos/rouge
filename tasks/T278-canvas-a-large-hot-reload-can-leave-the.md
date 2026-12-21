@@ -37,7 +37,8 @@ Reopening the canvas cured it. Whether an app in dev mode can lose its tree the 
   - Check fails today: 4 failures (program-reload, renderer, many-files, answers-after).
 - 2026-12-21T03:00Z checked: The sequence that empties the tree reproduced in a check (a large reload while batches are in flight), on Linux
 - 2026-12-21T03:03Z Cause: packages/react/src/reconciler.ts kept its node ids (nextId), batch numbers, shared style ids and the window's root per module load, while the root lived on globalThis (__kitReactRoot) and the host for the thread.
-  - A program reload (Vite's module runner, packages/cli/node/dev-worker.mjs: an update with no accepting module up to the entry clears every evaluated module and runs main.tsx again) loads the renderer a second time: its render() found the old root and rendered into it with a fresh reconciler whose ids start at 1. Its creates replaced nodes the host already held, the old tree's removal then deleted them, and every later insert named a node the host no longer had ('insert: unknown child 50').
+  - A program reload (Vite's module runner, packages/cli/node/dev-worker.mjs: an update with no accepting module up to the entry clears every evaluated module and runs main.tsx again) loads the renderer a second time:
+  - its render() found the old root and rendered into it with a fresh reconciler whose ids start at 1. Its creates replaced nodes the host already held, the old tree's removal then deleted them, and every later insert named a node the host no longer had ('insert: unknown child 50').
   - Fixed: ids, batch numbers, waiters and counters are the thread's (globalThis.__kitWindow);
   - a later load's render() has the earlier load unmount its tree, then mounts the app afresh ({"event":"remount"}).
   - Remote run 20261221-030147-7d39: the check passes (program reload: 1 remount, 262 nodes, 80 entries, 0 errors; many files: 15 reloads, 15 remounts, 0 errors).

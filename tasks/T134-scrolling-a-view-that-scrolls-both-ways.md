@@ -36,13 +36,18 @@ The canvas's stage uses free.
 ## Log
 
 - 2026-12-18T02:30Z started
-- 2026-12-18T02:32Z Proposed names (object early): kit's <scroll> has no two-way form today (only vertical, or horizontal with 'horizontal'), so first a scroll that scrolls both ways: <scroll horizontal vertical> (both flags; 'horizontal' alone stays horizontal-only, none stays vertical), core Props.vertical beside Props.horizontal.
+- 2026-12-18T02:32Z Proposed names (object early):
+  - kit's <scroll> has no two-way form today (only vertical, or horizontal with 'horizontal'), so first a scroll that scrolls both ways:
+  - <scroll horizontal vertical> (both flags; 'horizontal' alone stays horizontal-only, none stays vertical), core Props.vertical beside Props.horizontal.
   - The lock: panning="locked" | "free" on <scroll> (core Props.panning: Panning::Locked default | Free); it only matters for a trackpad or touch gesture over a scroll that scrolls both ways;
   - wheel and keyboard unchanged.
-  - Where it locks today: the renderer's own gesture routing (runtime/scroll/x.rs and x/lock.rs, upstream behaviour, not a patch of ours, not the AppKit preset): the axis is picked from the opening motion once it reaches 1 pt (|dx| > |dy| horizontal if a horizontal viewport is under the pointer, else vertical) and kept for the whole gesture and its glide;
+  - Where it locks today: the renderer's own gesture routing (runtime/scroll/x.rs and x/lock.rs, upstream behaviour, not a patch of ours, not the AppKit preset):
+  - the axis is picked from the opening motion once it reaches 1 pt (|dx| > |dy| horizontal if a horizontal viewport is under the pointer, else vertical) and kept for the whole gesture and its glide;
   - the trackpad pan, rubber band and glide machinery is single-axis per gesture. Free needs a renderer patch (two-axis pan, stretch and glide).
   - Branch kit/t134.
-- 2026-12-18T02:36Z AppKit measured in the macOS test VM (akref --both, a 40x40 grid of 100 pt cells, scripted 120 Hz gestures with synthetic momentum; tests/bench/appkit gestures xy-*): LOCKED (AppKit's default) is decided per event, not per gesture: each event moves only its own dominant axis (a tie goes vertical), so a drag that starts vertical and turns horizontal moves y, then x (curve: x 55, y 182 of the finger's 82, 202);
+- 2026-12-18T02:36Z AppKit measured in the macOS test VM (akref --both, a 40x40 grid of 100 pt cells, scripted 120 Hz gestures with synthetic momentum; tests/bench/appkit gestures xy-*):
+  - LOCKED (AppKit's default) is decided per event, not per gesture:
+  - each event moves only its own dominant axis (a tie goes vertical), so a drag that starts vertical and turns horizontal moves y, then x (curve: x 55, y 182 of the finger's 82, 202);
   - a diagonal (-6,-3) moves x only (240, 0). FREE (usesPredominantAxisScrolling off): both axes follow the finger exactly (curve: 82, 202; diagonal: 240, 120).
   - Its glide is two independent per-axis glides, not one vector: a 2:1 diagonal flick's glide covered 448 by 177 pt, ratio 2.53 = 2^(4/3), what two cubic glides from 2:1 speeds give (one vector would keep 2.0);
   - the slower axis stops first. At an edge in free mode AppKit's x overshot about 200 pt and jumped back in one frame (scripted momentum; not something to copy): we stretch and return per axis.
@@ -60,7 +65,8 @@ The canvas's stage uses free.
   - scroll.replay 8 PASS + 1 KNOWN and mac-list headless 25 PASS unchanged; pan.live.locked/free PASS in a session;
   - canvas-control 0 failures (stage now one free two-way scroll); typecheck clean; entries snapshot at scale 1 and 2, 0 failed.
   - Known difference kept: AppKit locked picks the axis per event, ours per gesture.
-- 2026-12-18T02:59Z Coordinator: the agent found that the direction lock is the renderer's own (it picks an axis after the first point of movement and holds it for the gesture and its glide; the same on macOS and Linux), and measured AppKit in the macOS test VM: with free panning its glide is two separate glides, one per axis.
+- 2026-12-18T02:59Z Coordinator: the agent found that the direction lock is the renderer's own (it picks an axis after the first point of movement and holds it for the gesture and its glide; the same on macOS and Linux), and measured AppKit in the macOS test VM:
+  - with free panning its glide is two separate glides, one per axis.
   - The renderer patch (a free-pan option on a two-way viewport, off by default) read by the coordinator and pushed to the fork's patched branch as 5132c7e.
   - The property is panning="locked" | "free" on a scroll that scrolls both ways, default locked. Next: the pin moves, the branch is pushed and its run read.
 - 2026-12-18T02:59Z Fork commit 5132c7e pushed by the coordinator (identical to the local patch, checked by diff). Merged origin/main, pin moved (32d928b), proposed patch removed, kit/t134 pushed; waiting for the run.

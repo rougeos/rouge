@@ -36,7 +36,8 @@ After T167 the bar's track ran between the panel's two lines but the thumb kept 
 - 2026-12-18T09:03Z started
 - 2026-12-18T09:11Z Found the gap: the token --scroll-bar-inset (3) was the track's own gap at every end (track_inset), plus insets() for written insets, corner clearance and content inset, plus the Sidebar's written 1.5 (clearance for its wrapper's 10 pt corner).
   - New rule (backend scroll_bar::insets): no gap of its own;
-  - an end's room from the edge is what is written (exact, at least the corner's clearance), else with a rounded corner of the element's own max(3, r - 5.5, content inset), else the content inset, else 0. Written corner clearances for corners not the element's own are raised by 3 to keep their places (Sidebar, Table in card, Tasks details 4.5; canvas stage bottom 10.5);
+  - an end's room from the edge is what is written (exact, at least the corner's clearance), else with a rounded corner of the element's own max(3, r - 5.5, content inset), else the content inset,
+  - else 0. Written corner clearances for corners not the element's own are raised by 3 to keep their places (Sidebar, Table in card, Tasks details 4.5; canvas stage bottom 10.5);
   - 'Under a bar' (t-11) now starts on the bar's edge (44, was 47). Faded Sidebar: bar_top 0; unified: pb 8 and bar_bottom 8 replace T167's mb 8.
 - 2026-12-18T09:21Z Build slots: local build machine contended (five agents on three slots); this run's local build and survey were already queued and are finishing;
   - later targeted runs go to the remote machine on [skip ci] pushes of kit/t176.

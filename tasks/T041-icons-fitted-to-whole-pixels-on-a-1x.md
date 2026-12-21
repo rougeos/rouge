@@ -61,7 +61,8 @@ Lean: 1
 - 2026-12-17T21:49Z Resumed by a new agent. Branch kit/t041 from today's main with the saved work cherry-picked.
   - Rendering the 'Icons at 1x' entries at scale 1 and 2 and running the check of the model against the renderer's own pixels (never run before), and the measurement over the whole set.
 - 2026-12-17T21:56Z Note and compare entry done on local branch kit/t041 (not pushed).
-  - Rendered the 'Icons at 1x' entries at scale 1 and 2 and read the renderer's own pixels for the first time (test/icons-at-1x-drawn.mjs): model and renderer agree pixel by pixel (mean difference 0.014), but the renderer draws stroke ends and round corners lighter, so the model's crisp shares for fitted outlines are 0.1 to 0.2 high;
+  - Rendered the 'Icons at 1x' entries at scale 1 and 2 and read the renderer's own pixels for the first time (test/icons-at-1x-drawn.mjs):
+  - model and renderer agree pixel by pixel (mean difference 0.014), but the renderer draws stroke ends and round corners lighter, so the model's crisp shares for fitted outlines are 0.1 to 0.2 high;
   - the check's tolerances (written before it ever ran) fail on that, recorded in the note, not changed.
   - Drawn, median crisp today -> fitted: 16 px outline 0.25 -> 0.35, filled 0.73 -> 0.91; 14 px 0.06 -> 0.39, 0.67 -> 0.92; 12 px 0.00 -> 0.36, 0.69 -> 0.93.
   - Stems gain (plus 0.00 -> 0.83, calendar 0.05 -> 0.71 at 16 px), round outlines lose (circle 0.27 -> 0.00, star 0.27 -> 0.00), so a fourth candidate was added: mixed (fitted where an outline has a straight stem, 1872 of 2197, and every filled twin; curves as today).
@@ -73,7 +74,13 @@ Lean: 1
   - once read it lands and the choice between the four candidates goes to the owner's inbox.
 - 2026-12-17T23:47Z asked: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured).
   - Do we fit our icons to whole pixels at scale 1, and how?
-  - (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
+  - (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones;
+  - 2: Today's drawing: soft at 1x, as macOS draws its own symbols;
+  - 3: Whole-pixel stroke width only: a little crisper, edges still between pixels;
+  - 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
 - 2026-12-21T02:07Z reworded: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured).
   - Do we fit our icons to whole pixels at scale 1, and how?
-  - (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
+  - (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones;
+  - 2: Today's drawing: soft at 1x, as macOS draws its own symbols;
+  - 3: Whole-pixel stroke width only: a little crisper, edges still between pixels;
+  - 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)

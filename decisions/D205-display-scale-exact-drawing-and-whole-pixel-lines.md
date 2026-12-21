@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D208]
 specs:
   - specs/02-desktop-environment.md
   - specs/kit-plan.md
@@ -22,6 +22,10 @@ of 1 pt is drawn as the nearest whole number of device pixels: one at 1.25 and a
 
 **Status:** decided on 2026-12-21 by the owner, both points as trials: they hold until they have
 been felt on a real screen, and may be changed then. Nothing of it is built.
+
+Refined by [D208](D208-display-scales-offered-default-and-x11-switch.md) (2026-12-21): the first
+trial (exact drawing) stands as a trial, now explicitly beside the other way, drawing at 2 and
+shrinking, which the compositor offers too so that the two can be compared.
 
 ## Context
 
@@ -105,6 +109,11 @@ For question 4 the proposal made no recommendation; (b) is the owner's pick, to 
   whole scale), not a redesign.
 
 ## What stays open
+
+Questions 2 and 3 below were answered on 2026-12-21, and the choice between exact drawing and
+drawing at 2 and shrinking was left open beside them: see
+[D208](D208-display-scales-offered-default-and-x11-switch.md). The list as it stood when this was
+decided:
 
 - **Which scales are offered, and how the default is picked** (the proposal's question 2). Asked
   back on T268 with a proposal: steps of 25 percent nudged to divide the screen into whole points,

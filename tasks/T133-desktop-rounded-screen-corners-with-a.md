@@ -31,7 +31,8 @@ What it would mean in the real compositor (drawn above everything, left out of s
   - The renderer's rounded clip already follows the continuous curve (a superellipse of 1.25 r, the windows' curve), so no Rust change.
   - Plan: the switch below the Materials desktop (its picture unchanged at the default), the mask as a wrapper, two small props on the desktop (the bar's frame, the windows' places for the cases).
   - Pictures from a headless canvas on a build machine, with the native module of main's workflow run (no local compile).
-- 2026-12-18T02:40Z Pushed kit/t133 (56c64b1): the switch under the Materials desktop (Screen corners: Square default, 10, 16, 22; Top bar: items clear the curve / on the corner's centre / floating strip; Case: windows, in the corners, filling with own or screen's corners), mask = clip with the continuous curve over black, no Rust change.
+- 2026-12-18T02:40Z Pushed kit/t133 (56c64b1): the switch under the Materials desktop (Screen corners: Square default, 10, 16, 22; Top bar: items clear the curve / on the corner's centre / floating strip; Case: windows, in the corners, filling with own or screen's corners),
+  - mask = clip with the continuous curve over black, no Rust change.
   - Check corners.* in apps/prototypes/test/behaviour.py (part prototypes, shard 3): 11 PASS on a build machine.
   - Pictures in build/t133 (light and dark, scale 1 and 2, every radius and bar fit, close-ups of both top corners, the cases). Notes for the compositor: kit/docs/screen-corners.md.
   - Waiting on the workflow run.
@@ -41,7 +42,8 @@ What it would mean in the real compositor (drawn above everything, left out of s
 - 2026-12-18T03:00Z Workflow run 50211297599 on 22cfac0 passed: all 16 jobs green (arm64 and x86_64). Shard behaviour-3 (arm64) ran the 11 corners.* checks, all PASS.
   - Ready for the coordinator to look at; nothing marked done.
 - 2026-12-18T03:02Z Landed on main (c8b9028) on run 50211297599, read by the coordinator (16 of 16). No Rust change. The owner's canvas reloaded it (136 entries, healthy);
-  - the entry rendered from main on the Mac's renderer at its default and looked at: the desktop is as before with the three switches under it (Screen corners: Square, 10, 16, 22; Top bar: items clear the curve, on the corner's centre, floating strip; Case: windows, in the corners, filling with own corners, filling with the screen's).
+  - the entry rendered from main on the Mac's renderer at its default and looked at:
+  - the desktop is as before with the three switches under it (Screen corners: Square, 10, 16, 22; Top bar: items clear the curve, on the corner's centre, floating strip; Case: windows, in the corners, filling with own corners, filling with the screen's).
   - The rounded states looked at in the agent's pictures from the Linux renderer (16 pt with the bar's items clearing the curve; the 22 pt corner magnified: a continuous curve, the first item clear of it).
   - Open questions for the compositor are in kit/docs/screen-corners.md. The global-menu-bar entry does not have the switch yet (T125 is in that bar).
   - Main's run is read before this is marked done.
@@ -52,7 +54,8 @@ What it would mean in the real compositor (drawn above everything, left out of s
 - 2026-12-18T04:38Z Follow-up from the owner: two more top-bar options (a fully rounded floating strip; a black bar with the desktop rounded under it) and the switch on the Desktop prototype's entry.
   - Branch kit/t133b from origin/kit/land39.
 - 2026-12-18T04:52Z Waited about 8 minutes for land39's workflow build to have the native module for pictures (no local compile).
-- 2026-12-18T04:57Z Pushed kit/t133b (2291cf44, on kit/land39): Top bar gains Capsule (radius half the height, the pill controls' continuous curve; gap 6, or concentric at 22 with gap 8) and Black bar (band in the dark appearance's inks, the wallpaper, windows and dock in an area with the screen's radius at all four corners);
+- 2026-12-18T04:57Z Pushed kit/t133b (2291cf44, on kit/land39):
+  - Top bar gains Capsule (radius half the height, the pill controls' continuous curve; gap 6, or concentric at 22 with gap 8) and Black bar (band in the dark appearance's inks, the wallpaper, windows and dock in an area with the screen's radius at all four corners);
   - both strips' hairline line-2. The corners, mask and fits moved to desktop/screen-corners.tsx, shared by the Desktop prototype's entry (its switch under the note; default unchanged).
   - Case row gains 'Up at the bar'. corners.* checks: 17 PASS on a build machine. Pictures in build/t133b.
   - Docs: the owner's direction, the new options, a panel's own corners as an open question.

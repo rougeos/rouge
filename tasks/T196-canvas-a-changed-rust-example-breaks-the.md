@@ -16,7 +16,11 @@ Seen 2026-12-18 when stage 5 of T161 changed kit/crates/kit-macros/examples/card
 
 health went to ok:
 
-false with 'a saved file does not compile: crates/kit-macros/examples/cards.rs:27:19: Failed to parse source for import analysis because the content contains invalid JS syntax', and stayed so until the canvas was restarted (the file is read as text by the code examples' catalog; at start it loads fine).
+false with 'a saved file does not compile:
+
+crates/kit-macros/examples/cards.rs:27:19:
+
+Failed to parse source for import analysis because the content contains invalid JS syntax', and stayed so until the canvas was restarted (the file is read as text by the code examples' catalog; at start it loads fine).
 
 The hot update of a file read as text must not go through the script parser.
 

@@ -28,7 +28,8 @@ Seen by the coordinator in the Mac GPU renderer's pictures, magnified:
 
 - 2026-12-18T07:16Z started
 - 2026-12-18T07:23Z Cause found (renderer).
-  - Rune draws a box's outer shadows on circular corners even when the box has continuous ones (runtime/paint/shadow.rs, 'shadows keep circular corners'): the dark mode outline (spread 1, no blur) is a ring between a circle of radius 18 and one of 19 around the grown box, while the window's fill, clip and 0.5 pt hairline follow the continuous curve (superellipse, reach 22.5).
+  - Rune draws a box's outer shadows on circular corners even when the box has continuous ones (runtime/paint/shadow.rs, 'shadows keep circular corners'):
+  - the dark mode outline (spread 1, no blur) is a ring between a circle of radius 18 and one of 19 around the grown box, while the window's fill, clip and 0.5 pt hairline follow the continuous curve (superellipse, reach 22.5).
   - Along the corner's normal the visible outline is, at curve parameter 0/22.5/45/67.5/90 deg: 1.00/0.86/0.46/0.86/1.00 pt analytically;
   - measured on the software painter at scale 3 and on the Mac GPU picture at scale 8 the same (about 3 of 8 device px at 45 deg).
   - Near the ends of the arc (where the circle is still straight) the ring stands off the fill by up to 0.13 pt.
@@ -51,7 +52,8 @@ Seen by the coordinator in the Mac GPU renderer's pictures, magnified:
 - 2026-12-18T09:07Z Targeted runs at the new pin (module built from this branch at 950b7f0a, build machine): picture suite clean, window-edge 18/18, gradients 96/96 (48 swatches at scale 1 and 2, the 8 former KNOWN included);
   - behaviour parts desktop, prototypes, prototypes-settled 231 PASS, 0 FAIL (blur-keep same pixels 10 of 10, cheaper).
   - One picture check (a taskbar button's label centring, measured on ink over the wallpaper gradient) flipped by a one-level change of the gradient toward a corner: put in NOT_HELD with the reason.
-  - Survey: dark menus, context menu, submenu, menu bar, popover, select, dialog, tooltip, segmented control, switch thumb, focus ring, toolbar, joined buttons, window frames, Files and Messages windows change by tens to hundreds of pixels at their corners' outline (dark only; in light the slider knob's 0.5 px ring);
+  - Survey: dark menus, context menu, submenu, menu bar, popover, select, dialog, tooltip, segmented control, switch thumb, focus ring, toolbar, joined buttons,
+  - window frames, Files and Messages windows change by tens to hundreds of pixels at their corners' outline (dark only; in light the slider knob's 0.5 px ring);
   - magnified before/after in build/t168/survey. Waiting for T173 on main before the push.
 - 2026-12-18T09:32Z Merged origin/main with T173 (45e0bad4); T173's patch note moved to the README's list (proposed/ holds only the Vulkan fix).
   - Targeted at 950b7f0a with the module rebuilt from this tree: pictures clean (window-edge 18/18, gradients 96/96);

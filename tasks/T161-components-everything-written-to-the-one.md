@@ -58,7 +58,8 @@ Lean: 1
 ## Done when
 
 - [x] An audit: every component file against every rule, as a table of counts, and a plan in small stages ordered so that files other branches have in flight come last
-- [x] A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
+- [x] A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file),
+  - with a list of files not converted yet that only shrinks
 - [x] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props;
   - every caller updated in the same stage
 - [ ] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
@@ -139,7 +140,8 @@ Lean: 1
 - 2026-12-18T12:29Z Main's run 50290849290 on stage 5 (d5215d71) failed in one check only, arm64 conformance's canvas.switch: late first visits to the code examples (SmallApp 6.2 frames, worst 6.66), the fault of T190, whose fix is the next commit on main (61820d9a, run 50292653961 in progress).
   - Everything else in the run passed. Stage 5 is judged on that next run.
 - 2026-12-18T12:32Z Stage 6 pushed on kit/t161-6 (1bdeff31, merged with main at 34f6f4ce).
-  - Locally: tsc clean, unit 31/31, examples 8/8, behaviour main, desktop, prototypes, tables, table-columns and lists 529 pass 0 fail, conformance scroll-bar and lists 33 pass (scroll-bar.corner.table-long-list: clearance 4.5), style conformance 700/700 and 67 cases, pictures 636/636 identical at scales 1 and 2. Trees differ only in the Table code example (it shows its own source) and the motion loops.
+  - Locally: tsc clean, unit 31/31, examples 8/8, behaviour main, desktop, prototypes, tables, table-columns and lists 529 pass 0 fail, conformance scroll-bar and lists 33 pass (scroll-bar.corner.table-long-list: clearance 4.5),
+  - style conformance 700/700 and 67 cases, pictures 636/636 identical at scales 1 and 2. Trees differ only in the Table code example (it shows its own source) and the motion loops.
 - 2026-12-18T12:45Z Stage 5 is proven on main's run 50292653961 (on 61820d9a, which holds it): all 12 jobs green.
 - 2026-12-18T12:50Z Stage 6 run 50295951707 on kit/t161-6 (34f6f4ce) passed: build, unit and pictures, conformance, behaviour in both shards. Ready for the coordinator. No .rs example changed.
 - 2026-12-18T12:51Z Stage 6 (Table and List) landed on main as 6817479f (run 50295951707 read: arm64 green; merged tree type-checked, structure test 4 of 4).
@@ -183,7 +185,9 @@ Lean: 1
 - 2026-12-18T15:05Z For stage 12 (Button): MenuTriggerProps (menu.tsx) keeps Button's PressableProps names (onPress, onTrack, open, popup, testID) because every caller spreads it onto a Button or IconButton (trigger={(t) => <Button {...t}>…});
   - its bare 'open' is renamed with PressableProps in stage 12, and menu.tsx stays on the not-converted list until then (in place of menus.tsx).
   - Stage 12's report also proposes, without changing it, how a menu could hand its trigger over without a spread (for example a trigger element the menu renders and adds its handlers to).
-- 2026-12-18T15:08Z Stage 10 (menus) on kit/t161-10: menus.tsx split into menu.tsx (Menu, MenuTriggerProps), menuBar.tsx, contextMenu.tsx, select.tsx, the shared list menuList.tsx (MenuList, the highlight, keys, submenus and safe triangle, unchanged but for names), menu-hold.ts (useHold, useAnchorKey, the held press's handle) and menu-entry.ts (MenuEntry, MENU_SIZE, the submenu timings).
+- 2026-12-18T15:08Z Stage 10 (menus) on kit/t161-10:
+  - menus.tsx split into menu.tsx (Menu, MenuTriggerProps), menuBar.tsx, contextMenu.tsx, select.tsx, the shared list menuList.tsx (MenuList, the highlight, keys, submenus and safe triangle, unchanged but for names),
+  - menu-hold.ts (useHold, useAnchorKey, the held press's handle) and menu-entry.ts (MenuEntry, MENU_SIZE, the submenu timings).
   - MenuEntry's disabled, checked, destructive and SelectOption's disabled are isDisabled, isChecked, isDestructive;
   - Menu's and Select's boolean defaultOpen is isInitiallyOpen (MenuBar's defaultOpen is a title and keeps its name);
   - Select names its own props (isDisabled, forceState, testID) instead of extending PressableProps.
@@ -247,8 +251,10 @@ Lean: 1
 - 2026-12-18T17:43Z Stage 12 (the buttons and everything pressable) landed on main as c654da40 (run 50348777595 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas and the Tasks app stayed up.
   - On the Mac's renderer, 19 entries in light and dark (the Button entries, the Files windows, the menus, Messages: 38 pictures) rendered from main just before and just after the landing are byte-identical.
 - 2026-12-18T17:47Z Open points for the owner, added: (3) an exception to a rule exists only where a measurement requires it, named in the structure test (MEASURED) with its task and an exact count and listed in kit/docs/component-style.md.
-  - The first, a departure from 'no class strings in JSX': codeView.tsx's ten plain <text> elements with class strings (its token runs and lines), measured in T148 (a code page's first visit 131 ms with a styled component per run, 40 ms without) and T190 (304 elements instead of 1258 for the smallest example, its switch 29 ms instead of 38).
-  - Remaining stages, reordered by size, smallest risk first, as the coordinator asked: apps/web-demo (1 file), the remaining prototypes one folder at a time, apps/canvas/src and entries, apps/canvas/examples, apps/tasks, apps/demo, the library's canvas entries, the test apps and benches, then the last stage.
+  - The first, a departure from 'no class strings in JSX':
+  - codeView.tsx's ten plain <text> elements with class strings (its token runs and lines), measured in T148 (a code page's first visit 131 ms with a styled component per run, 40 ms without) and T190 (304 elements instead of 1258 for the smallest example, its switch 29 ms instead of 38).
+  - Remaining stages, reordered by size, smallest risk first, as the coordinator asked:
+  - apps/web-demo (1 file), the remaining prototypes one folder at a time, apps/canvas/src and entries, apps/canvas/examples, apps/tasks, apps/demo, the library's canvas entries, the test apps and benches, then the last stage.
 - 2026-12-18T18:09Z Stage 13 checks on the build machine (before main's T123 merge): tsc clean, unit 31, examples 8;
   - behaviour parts apart all passing: main 135 (143 s), menus 43 (116 s), desktop+tables 116 (120 s), prototypes+lists+fade 305 (448 s).
   - Pictures 644/648: the 4 others are the icon button entry (light and dark at scales 1 and 2), the expected change from the 'Base, selected' fix (commit c0db6f67): that row now draws one rung up in every column, looked at;
@@ -266,11 +272,14 @@ Lean: 1
   - every caller updated in the same stage
 - 2026-12-18T18:30Z checked: An audit: every component file against every rule, as a table of counts, and a plan in small stages ordered so that files other branches have in flight come last
 - 2026-12-18T18:30Z checked:
-  - A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
+  - A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file),
+  - with a list of files not converted yet that only shrinks
 - 2026-12-18T18:35Z Stage 14 widened as asked: web demo (App.tsx into app.tsx and tool.tsx; Tool's disabled into isDisabled), the sidebar-fade, Files (Files.tsx into files.tsx, active into isActive at its five callers) and window animations prototypes, one commit a folder.
   - The structure check now accepts a menu's trigger props spread where they are given (the parameter of a trigger or title function), as it does pressable()'s, while that question is open for the owner;
   - with that, editMenus.tsx passes and leaves the not-converted list. Checks running: type check and unit 31/31 pass; pictures, trees and the prototypes and fade parts under way.
-- 2026-12-18T18:43Z Stage 14 pushed on kit/t161-14 (run 50363355158): web demo, sidebar-fade, files, windows, one commit a folder, plus the check's trigger-spread exception tightened as agreed (the trigger or title function's parameter, spread once onto one element; a second spread of it, or a spread of anything else there, refused; self-tests for both) with its line in component-style.md's open points naming the useMenuTrigger() proposal. editMenus.tsx leaves the not-converted list with no code change.
+- 2026-12-18T18:43Z Stage 14 pushed on kit/t161-14 (run 50363355158):
+  - web demo, sidebar-fade, files, windows, one commit a folder,
+  - plus the check's trigger-spread exception tightened as agreed (the trigger or title function's parameter, spread once onto one element; a second spread of it, or a spread of anything else there, refused; self-tests for both) with its line in component-style.md's open points naming the useMenuTrigger() proposal. editMenus.tsx leaves the not-converted list with no code change.
   - Local proof: tsc clean; unit 31/31; examples 8/8;
   - prototypes part 156 pass; fade part 38 pass; pictures 647 of 648 identical (the one that differs is the motion-loops entry at scale 2, never deterministic);
   - trees 324, the same entry alone differs.
@@ -280,7 +289,10 @@ Lean: 1
   - On the Mac's renderer, 25 entries in light and dark (Files, the window animations, the sidebar fade, the materials lab, the desktop: 50 pictures) rendered from main just before and just after are byte-identical.
   - Not run anywhere: the web demo (type check and class lists only).
 - 2026-12-18T19:02Z Main's run 50361012610 on stage 13 failed with no check failing: a 300 s guard on the first behaviour run, which takes 295 s (T201; fixed on main). Stage 13 is judged on the next run on main.
-- 2026-12-18T19:10Z Stage 15 on kit/t161-15 (from main 4985e0fd), one commit a folder: messages (Messages.tsx into messages.tsx, active into isActive), materials (material.tsx into material.ts and poster.tsx; looks.tsx into look-choices.ts, looks.tsx and lookSwitches.tsx; desktop.tsx into desktop.ts and materialsDesktop.tsx; corners.tsx into corners.ts and cornersDesktop.tsx; blur-test and materials canvas files; Looks' focus into hasFocus; MaterialsDesktop's plainChrome, follow, followLimits into hasPlainChrome, shouldFollow, hasFollowLimits), desktop (Desktop.tsx into desktop.tsx, focusedOnly into showsFocusedOnly; screen-corners.tsx into screen-corners.ts and screenMask.tsx), and the five test apps.
+- 2026-12-18T19:10Z Stage 15 on kit/t161-15 (from main 4985e0fd), one commit a folder:
+  - messages (Messages.tsx into messages.tsx, active into isActive),
+  - materials (material.tsx into material.ts and poster.tsx; looks.tsx into look-choices.ts, looks.tsx and lookSwitches.tsx; desktop.tsx into desktop.ts and materialsDesktop.tsx; corners.tsx into corners.ts and cornersDesktop.tsx; blur-test and materials canvas files; Looks' focus into hasFocus; MaterialsDesktop's plainChrome, follow, followLimits into hasPlainChrome, shouldFollow, hasFollowLimits),
+  - desktop (Desktop.tsx into desktop.tsx, focusedOnly into showsFocusedOnly; screen-corners.tsx into screen-corners.ts and screenMask.tsx), and the five test apps.
   - No prototype is left on the not-converted list. Type check clean, unit 31/31; pictures, trees and the prototypes and fade parts running.
 - 2026-12-18T19:18Z Stages 13 and 14 are proven on main's run 50366621741 (on 480080f8, which holds both): passed, both architectures and the macOS compile.
   - (It ran before the guard's fix and passed all the same: the first behaviour run fits its limit on most runners.)
@@ -319,7 +331,8 @@ Lean: 1
   - the bench needs its path (src/basics.tsx) and that edit string updated by whoever owns tests/bench.
 - 2026-12-18T20:46Z Stage 17: the library's 17 canvas entry files converted (718d1bef): file names, entry titles, groups, order and note texts unchanged (compared with a script against the originals: same entries, groups and order in all 17, every note and comment kept);
   - tsc clean, analyzer 0 problems in every src/*.canvas.tsx, structure and style tests 11/11;
-  - 17 lines off NOT_CONVERTED. tests/bench/hmr.py follows the demo's renames (src/basics.tsx, src/button.tsx; the class, shared-component and variant edits now match the one-utility-a-line text): run once on the build machine, all six kinds found their line once and hot-reloaded, save to frame (ms) class 58/47/49, handler 62/44/55 (handler took effect: +2), new-state 59/61/43 (state reset, as a new hook does), shared-component 47/53/49, variant 42/58/44, theme-token 95/110/108;
+  - 17 lines off NOT_CONVERTED. tests/bench/hmr.py follows the demo's renames (src/basics.tsx, src/button.tsx; the class, shared-component and variant edits now match the one-utility-a-line text):
+  - run once on the build machine, all six kinds found their line once and hot-reloaded, save to frame (ms) class 58/47/49, handler 62/44/55 (handler took effect: +2), new-state 59/61/43 (state reset, as a new hook does), shared-component 47/53/49, variant 42/58/44, theme-token 95/110/108;
   - the sources were restored byte for byte. docs/records/component-structure-audit.md still names the old files: a dated record, left as written.
 - 2026-12-18T20:58Z Stage 17 checks, on the build machine, after merging main (reorganization stage 8, merged cleanly; no old demo path in the split conformance files): tsc clean; unit 31/31; canvas examples 8/8;
   - behaviour canvas-pan 13, worker 11, restart 8, switches 8, no failures;
@@ -349,7 +362,8 @@ Lean: 1
   - Final tally (the analyzer, in scope, tests/conformance and Tiwi's own tests left out): 165 files, every one passing (codeView.tsx under its measured exception);
   - 1215 named Tiwi styles and 10 class strings in JSX (the code view's measured ten), against 476 and 863 in the audit (117 files, 114 of them listed then).
   - Ready for the coordinator; T161's conversion is complete.
-- 2026-12-18T22:10Z Stage 18, the last (the seven test apps, the mount bench, the two bench apps, variants.tsx, the demo's unused Label removed, the not-converted list and its section gone), landed on main as 94bff507 (run 50394813279 read: 7 arm64 jobs green, 871 behaviour passes and 212 conformance passes with 1 known, as on main; merged tree type-checked, structure test 3 of 3 now that the list's own test is gone).
+- 2026-12-18T22:10Z Stage 18, the last (the seven test apps, the mount bench, the two bench apps, variants.tsx, the demo's unused Label removed, the not-converted list and its section gone),
+  - landed on main as 94bff507 (run 50394813279 read: 7 arm64 jobs green, 871 behaviour passes and 212 conformance passes with 1 known, as on main; merged tree type-checked, structure test 3 of 3 now that the list's own test is gone).
   - The canvas stayed healthy; on the Mac's renderer all 162 entries in light and dark are byte-identical before and after, bar the motion loops.
   - End state, from the agent's count: 165 files in scope, all passing with no list of exceptions by file; 1,215 named styles (476 at the audit);
   - 10 class strings in JSX (863), the code view's measured ten.

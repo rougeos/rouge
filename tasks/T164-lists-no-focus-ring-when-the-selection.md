@@ -34,7 +34,9 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
   - So the outline the owner saw is likely that default ring, and a focused list with nothing selected has it today.
   - Added outline-none (core style ring_off, both style resolvers, the backend's no_focus_ring), used by List, Table and Sidebar only while a row is selected in the accent look;
   - a rules test keeps it to those three. Run 2 under way.
-- 2026-12-18T07:24Z Local run 2 (build machine through the lock; the remote unreachable): 14 ring.selection-look checks pass, light and dark (gray list, table, sidebar: ring; accent list, table, sidebar: no ring, 0 pixels differ; accent with nothing selected: the ring around the list kept), with the tables part's existing ring checks, typecheck, style-rules (new: outline-none only in the lists), the style package and kit-core and style-resolve tests.
+- 2026-12-18T07:24Z Local run 2 (build machine through the lock; the remote unreachable):
+  - 14 ring.selection-look checks pass, light and dark (gray list, table, sidebar: ring; accent list, table, sidebar: no ring, 0 pixels differ; accent with nothing selected: the ring around the list kept),
+  - with the tables part's existing ring checks, typecheck, style-rules (new: outline-none only in the lists), the style package and kit-core and style-resolve tests.
   - Pictures in build/t164 (fl-none-*-keys-around.png: the nothing-selected case, the renderer's default 3 pt blue ring). Merged origin/main; pushed 107f0858.
 - 2026-12-18T07:43Z Run 50247906502 (107f0858): every behaviour shard passed on arm64 and x86_64, the new ring.selection-look checks included;
   - pictures failed only on the canvas entry 'Lists: the focus ring and the selection' reaching outside its 700 pt stage (the bottom row ends at 724). Stage raised to 760; pushed again.

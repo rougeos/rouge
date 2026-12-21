@@ -81,7 +81,8 @@ Two differences from macOS remain and are not built: a selection over several li
   - Small and regular inputs: caret = line box on whole pixels at both scales. Pushing for a workflow run.
 - 2026-12-18T22:56Z Workflow run 50405908488 on kit/t207 at d18e9290 (started by hand: the earlier pushes were marked [skip ci]); arm64 and the macOS job.
 - 2026-12-18T23:15Z Run 50405908488 (d18e9290): build, macOS, conformance, behaviour-2 green;
-  - failed: messages.field-grows/-again/caret-in-view (the checks assumed an 18 pt line: now read fieldLine), and cap-centring @1 size-small-field +0.63 pt (the canvas's laid-out baseline was 90.5, between pixels, and read +0.13; with the 15 pt line it is 91, the pixel the text was always drawn on: the pictures are identical; held as KNOWN with that reason).
+  - failed: messages.field-grows/-again/caret-in-view (the checks assumed an 18 pt line: now read fieldLine),
+  - and cap-centring @1 size-small-field +0.63 pt (the canvas's laid-out baseline was 90.5, between pixels, and read +0.13; with the 15 pt line it is 91, the pixel the text was always drawn on: the pictures are identical; held as KNOWN with that reason).
   - Pictures against main's run 50404873890 (same kit tree): 32 of 586 differ, all holding a text area (text area entries, the text caret entry, the focus ring entry, Tasks' new-task dialog, choice and question panels);
   - every single-line field picture is byte-identical; Messages unchanged at rest.
   - Selections over several lines looked at magnified: equal bands that touch. Fixes pushed as 565381aa.
@@ -95,7 +96,10 @@ Two differences from macOS remain and are not built: a selection over several li
   - under T212's macOS lines a field's metrics give the same padding as T212's own (its MACOS_LOWER never puts a field line on a half point, so fieldInset's nudge does not apply).
   - Merged as b0918c0f and pushed; its run is the one to land on.
 - 2026-12-19T00:17Z Final run 50414166278 on b0918c0f (the branch merged with main at fa4e2897, T212 and the lock screen's a4d5aa6b included): all arm64 jobs and macOS green.
-  - Pictures against main's run 50411385555 (a4d5aa6b): every picture of a single-line field at rest is identical (text inputs, search fields, toolbars, sidebar filters, Messages, the notification's reply field, app grid, lock screen), except three explained: the quick launcher compare (its focused field's caret, now the line box: a 2 px column, 8 px at scale 1, 28 at 2) and the lock screen compare at scale 1 (the 'Password' placeholder in its nine miniatures, drawn at about 0.4 of size, moves by under a pixel: 5 rows of each, at most 83 levels; the full-size lock screen entry is identical).
+  - Pictures against main's run 50411385555 (a4d5aa6b):
+  - every picture of a single-line field at rest is identical (text inputs, search fields, toolbars, sidebar filters, Messages, the notification's reply field, app grid, lock screen), except three explained:
+  - the quick launcher compare (its focused field's caret, now the line box: a 2 px column, 8 px at scale 1, 28 at 2)
+  - and the lock screen compare at scale 1 (the 'Password' placeholder in its nine miniatures, drawn at about 0.4 of size, moves by under a pixel: 5 rows of each, at most 83 levels; the full-size lock screen entry is identical).
   - The rest that changed hold a text area (text area entries, text caret, focus ring, Tasks' dialog and panels). Done on the branch; ready for the coordinator.
 - 2026-12-19T00:23Z Landed on main as ad772754 (branch run 50414166278 read: 7 arm64 jobs and the macOS compile green; merged tree type-checked, structure and style tests 10/10).
   - Mac module rebuilt (96 s) and the owner's canvas and Tasks app reopened (healthy, 215 entries; recording rec-58). All 214 entries rendered on the Mac before and after: 404 of 428 pictures identical;
@@ -125,11 +129,14 @@ Two differences from macOS remain and are not built: a selection over several li
   - the code view is not selectable at all (codeView.tsx).
   - So: the change goes in push_field_selection behind an opt-in CaretStyle setting (beside T181's selection_follows; off by default, the backend turns it on for every field);
   - selectable read-only text is left as it is and reported. Patch worked on in a clone of the fork under the worktree's gitignored build/t207/.
-- 2026-12-21T02:53Z Checks first: packages/components/test/selection_shape.py (new, in the caret part; its app test/app/selection.tsx): text areas of three lines with a selection from mid-line to mid-line over three lines, over a blank line, within one line, in right-to-left paragraphs, over a paragraph that wraps onto three rows, and Select All over text ending in a line break.
+- 2026-12-21T02:53Z Checks first: packages/components/test/selection_shape.py (new, in the caret part; its app test/app/selection.tsx):
+  - text areas of three lines with a selection from mid-line to mid-line over three lines, over a blank line, within one line, in right-to-left paragraphs, over a paragraph that wraps onto three rows, and Select All over text ending in a line break.
   - Read from inspect-interface pictures: each line's highlight ends on glyph-free rows, the outer corners' and the joins' pixels, and every pixel across each join.
   - Seen failing on the current build on the remote machine (run 20261221-024606-c2fd), scale 1 and 2, light and dark: 10 of 12 fail at each scale (every multi-line case: first line not to the edge, middle line stops at its text, joins rounded);
   - the one-line case passes, as it must.
-- 2026-12-21T03:14Z Renderer patch written: CaretStyle::selection_one_shape (opt-in, off by default), in push_field_selection: lines the selection runs past the end of go to the text's edge on the side they end (left for right-to-left paragraphs), lines after the first from the edge they start on, only the outer corners rounded (a box's top corners when nothing on the line above meets it, bottom ones likewise), joins square. kit/patches/rune/proposed/selection-one-shape.patch (format-patch against the pin 51400f37), note in kit/patches/rune/README.md;
+- 2026-12-21T03:14Z Renderer patch written: CaretStyle::selection_one_shape (opt-in, off by default), in push_field_selection:
+  - lines the selection runs past the end of go to the text's edge on the side they end (left for right-to-left paragraphs), lines after the first from the edge they start on,
+  - only the outer corners rounded (a box's top corners when nothing on the line above meets it, bottom ones likewise), joins square. kit/patches/rune/proposed/selection-one-shape.patch (format-patch against the pin 51400f37), note in kit/patches/rune/README.md;
   - backend asks for it in paint::caret_style.
   - Proved on the remote machine with an uncommitted override (the fork's pin plus the patch, as a local git source in the run's container): run 20261221-030633-9004, selection_shape.py 0 failures at scale 1 and 2, light and dark (12 cases each);
   - caret_height.py 0 failures at both scales (run 20261221-025537-0093);

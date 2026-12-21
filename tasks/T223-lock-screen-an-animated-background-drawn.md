@@ -43,7 +43,8 @@ Is this the quality you meant?
 
 ## Done when
 
-- [ ] How a scene drawn by our own GPU code enters the interface: read in the renderer at the pin (its GPU device, its external texture path, its effect crates), the options compared (our own pipelines on the renderer's GPU device; a Rust 3D engine; a JavaScript 3D engine with its own GPU stack), with what each costs in dependencies, memory, start-up and power;
+- [ ] How a scene drawn by our own GPU code enters the interface:
+  - read in the renderer at the pin (its GPU device, its external texture path, its effect crates), the options compared (our own pipelines on the renderer's GPU device; a Rust 3D engine; a JavaScript 3D engine with its own GPU stack), with what each costs in dependencies, memory, start-up and power;
   - a recommendation logged before the large part
 - [ ] A first animated background at the quality asked for, in the canvas's lock screen entry as a new background beside the existing ones: particles in depth placed between pixels, depth of field, soft light, no banding in the dark gradients, smooth at the display's rate;
   - with a still picture where there is no GPU
@@ -54,7 +55,8 @@ Is this the quality you meant?
 
 - 2026-12-18T23:41Z started
 - 2026-12-18T23:49Z Stage 1, read at the pin (752c5e70), nothing built.
-  - (1) The renderer owns one wgpu 30 device and queue (rune::render::Gpu) and hands them, with the frame's command encoder, to an app's compositor every frame: App::effect_compositor with an EffectRegistry of EffectPainter { prepare(PaintFrame), draw(RenderPass, EffectSite), animating(), release_gpu() }.
+  - (1) The renderer owns one wgpu 30 device and queue (rune::render::Gpu) and hands them, with the frame's command encoder, to an app's compositor every frame:
+  - App::effect_compositor with an EffectRegistry of EffectPainter { prepare(PaintFrame), draw(RenderPass, EffectSite), animating(), release_gpu() }.
   - An element marked El::effect(mark) keeps its place in paint order (rect, clip, corners, opacity) and the painter draws there;
   - in prepare the same frame's slots and their pixel rects are readable (PaintFrame::effect_slots), so a scene can be rendered offscreen at exactly the slot's size, then composited in the slot. animating() true keeps frames at the display's rate with no view run;
   - the time is PaintFrame::t(). Our own Rgba16Float targets work; the window is 8-bit sRGB unless wide color is on, so the scene tone-maps and dithers itself when it composites.
@@ -68,11 +70,15 @@ Is this the quality you meant?
   - rend3 is archived. (c) three.js (MIT, about 0.8 MB min) under Node needs Dawn for Node (webgpu npm, MIT/BSD-3, about 20 MB native per platform, cannot present) or headless-gl (BSD-2, WebGL1, needs X on Linux): a second GPU device and an 8 MB (1080p) GPU-to-CPU-to-GPU copy each frame.
   - No copyleft licence among any of them. Recommendation, confirming the coordinator's reading: (a).
   - Nothing to add to Cargo.
-  - Plan: a kit element kind 'scene' (name plus numeric params) drawn by kit-backend-rune through an effect painter, the first scene 'dust': 20k to 40k particles whose positions are a function of seed and time in the vertex shader (no state, any frame computable for stills and frozen entries), curl-noise displacement, a perspective camera, a disc per particle sized by its circle of confusion with energy kept, additive into Rgba16Float, then a compose pass with a soft light volume, a tone curve and triangular dither.
+  - Plan: a kit element kind 'scene' (name plus numeric params) drawn by kit-backend-rune through an effect painter, the first scene 'dust':
+  - 20k to 40k particles whose positions are a function of seed and time in the vertex shader (no state, any frame computable for stills and frozen entries), curl-noise displacement,
+  - a perspective camera, a disc per particle sized by its circle of confusion with energy kept, additive into Rgba16Float, then a compose pass with a soft light volume, a tone curve and triangular dither.
   - Still picture on software adapters and with the frozen flag.
 - 2026-12-19T00:05Z Built on kit/t223, no renderer patch: a 'scene' element kind in the core and the React renderer (SceneView in @rouge-kit/react: a scene by name with numbers by name), drawn in kit-backend-rune (scene.rs, scene/dust.wgsl) by an effect compositor on the renderer's device;
   - a frame without a scene is the renderer's own pass.
-  - The dust: 4k to 36k grains whose places are a function of seed and time in the vertex shader (no state), a wind plus the curl of a three-octave wave potential (divergence-free swirl), a perspective camera drifting, a thin-lens circle of confusion per grain with its light kept (capped at 18 pt), additive into Rgba16Float at the element's size, then a compose pass: a deep gradient of the color, a soft shaft of light the grains are lit by, a vignette, a soft-shoulder tone curve, the target's encoding, a triangular dither of one step.
+  - The dust: 4k to 36k grains whose places are a function of seed and time in the vertex shader (no state), a wind plus the curl of a three-octave wave potential (divergence-free swirl),
+  - a perspective camera drifting, a thin-lens circle of confusion per grain with its light kept (capped at 18 pt), additive into Rgba16Float at the element's size, then a compose pass:
+  - a deep gradient of the color, a soft shaft of light the grains are lit by, a vignette, a soft-shoulder tone curve, the target's encoding, a triangular dither of one step.
   - On a software adapter (the build machine's llvmpipe) one still picture and no more frames; the CPU painter fills the slot with a flat color near the scene's.
   - In the canvas: Dust first in the live entry's background switch (knobs: depth of field, brightness), a fifth column in the backgrounds grid (now at 24%), the Lab frame-cost entry, and two entries of stills (four moments; depth of field and density).
   - Remote checks: type check, structure, unit tests and picture checks pass; pictures read (drawn by llvmpipe). Building on the macOS VM to measure on its GPU.

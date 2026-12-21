@@ -37,7 +37,9 @@ The jobs should start from an image that already holds everything, and a stalled
   - In run 50210445770 the arm64 build's dnf took 582 s, all of it silent between the transaction list (02:35:52) and the install (02:45:04), so the packages' download from a Fedora mirror;
   - the image pull took 6 s, dnf's metadata 12 s, Node a second or two, Rust 6 s.
   - The same in run 50208169236 (dnf 505 s in the build, 443 s in a behaviour shard) and in 50211000255 (dnf 397 s in conformance). The 18-minute x86_64 build is not in the completed runs I read.
-- 2026-12-18T03:10Z Pushed the first version to kit/t136: setup-fedora.sh split in --install (what goes in the image) and --user (per job), box.sh start uses ghcr.io/rougeos/rouge-kit-box:<inputs hash>-<arch>[-rust] when it exists and installs as before when not, a box image job per architecture (the only one with packages: write) runs only when the build job had to install, the base pinned by digest in kit/tests/ci/box-base, dnf and the Node download bounded.
+- 2026-12-18T03:10Z Pushed the first version to kit/t136:
+  - setup-fedora.sh split in --install (what goes in the image) and --user (per job), box.sh start uses ghcr.io/rougeos/rouge-kit-box:<inputs hash>-<arch>[-rust] when it exists and installs as before when not,
+  - a box image job per architecture (the only one with packages: write) runs only when the build job had to install, the base pinned by digest in kit/tests/ci/box-base, dnf and the Node download bounded.
   - Run 1 should fall back everywhere and push the image.
 - 2026-12-18T03:26Z Run 50215055466 (first push): every Linux job found no image and installed as before, all green (fall-back proven on both architectures; the rust toolchain now under /opt/rustup works for the build and unit jobs).
   - The box image jobs failed at docker commit (a flag it does not have); fixed and pushed with the docs.
@@ -61,7 +63,9 @@ The jobs should start from an image that already holds everything, and a stalled
 - 2026-12-18T04:18Z checked: A stalled download in the set-up fails or retries within a bounded time, stated
 - 2026-12-18T04:18Z checked: kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct
 - 2026-12-18T04:19Z Landed on main (7264f61) as one commit; the workflow and the CI scripts are exactly as on the tested branch.
-  - Read by the coordinator: run 50221625545 (every job from the image, 16 of 16, the last arm64 result 12m53s after the start against a 14m47s median; PASS counts equal to main's), the workflow's diff (one job per architecture with packages: write, only when a build had to install, never for a pull request or a fork; time limits on the downloads and the container step), and the agent's measurements: the set-up step goes from 40 to 68 s at the median and 141 to 600 s at worst (2301 s in one job) to 18 to 30 s.
+  - Read by the coordinator: run 50221625545 (every job from the image, 16 of 16, the last arm64 result 12m53s after the start against a 14m47s median; PASS counts equal to main's),
+  - the workflow's diff (one job per architecture with packages: write, only when a build had to install, never for a pull request or a fork; time limits on the downloads and the container step), and the agent's measurements:
+  - the set-up step goes from 40 to 68 s at the median and 141 to 600 s at worst (2301 s in one job) to 18 to 30 s.
   - AGENTS.md's CI pointer says so. Main's own run is read before this is marked done.
 - 2026-12-18T04:56Z checked: A green run read by the coordinator, with the new step times beside the old ones and the run's total against the 15-minute median
 - 2026-12-18T04:56Z done

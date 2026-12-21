@@ -30,13 +30,16 @@ Each branch's own run passed it on arm64, so it is at the edge, and main goes re
   - Repeat visits cost the same as first ones (SmallApp r1 2.84 frames, render 25 ms): it is the cost of every visit, not a first-visit cost.
   - Tokenizing is cached at module level already; the render is the elements: one text element per token, a row view per line, each token its own paragraph.
   - Trying: one paragraph per line (inline runs, T169) with colored tokens as runs and plain text bare. Before/after measured pinned to 4 cores (a runner's count).
-- 2026-12-18T10:29Z Runners' own numbers (main run 50269128083, first visits): React's render is about the same on runners as on the remote machine (SmallApp 28 to 35 ms, LongLists 24, Table 27 to 37), but the switches take 70 to 100 ms there (LongLists 100 ms arm64, 102 ms x86_64; SmallApp 96 ms arm64): 60 to 75 ms of a heavy switch on a runner is after the JavaScript (applying the batch, our view build, layout, text, painting on the CPU, presenting), against about 20 ms on the remote machine.
+- 2026-12-18T10:29Z Runners' own numbers (main run 50269128083, first visits):
+  - React's render is about the same on runners as on the remote machine (SmallApp 28 to 35 ms, LongLists 24, Table 27 to 37), but the switches take 70 to 100 ms there (LongLists 100 ms arm64, 102 ms x86_64; SmallApp 96 ms arm64):
+  - 60 to 75 ms of a heavy switch on a runner is after the JavaScript (applying the batch, our view build, layout, text, painting on the CPU, presenting), against about 20 ms on the remote machine.
   - A CPU profile of the canvas's JavaScript over 68 switches of the code pages: our reconciler's toWire (124 ms) and flush (120 ms, mostly the batch's JSON) lead, then React's development build (jsxDEV, createTask, logComponentRender) and 228 ms of garbage collection;
   - all scale with the number of elements.
   - The code listings are nearly all of a code page's elements: SmallApp's two listings are 237 lines and 970 runs (about 1200 nodes of its 2497 ops at two ops a node); Table 153 lines, 881 runs;
   - LongLists 220 lines, 714 runs. A first try (one paragraph per line, plain text as bare runs) left the node count and the times as they were, and the pictures identical: not kept.
   - Now measuring the native stages with a frame-profile build.
-- 2026-12-18T10:43Z Measured where a code page's switch goes, remote machine pinned to 4 cores, 3 runs x 3 visits, medians, with the backend's own counters read at the presented frame: SmallApp 38 ms = JavaScript 18 (render 15) + our batch apply 2.6 + our view build 2.6 (1258 elements) + the renderer's layout, text, paint and presenting 16;
+- 2026-12-18T10:43Z Measured where a code page's switch goes, remote machine pinned to 4 cores, 3 runs x 3 visits, medians, with the backend's own counters read at the presented frame:
+  - SmallApp 38 ms = JavaScript 18 (render 15) + our batch apply 2.6 + our view build 2.6 (1258 elements) + the renderer's layout, text, paint and presenting 16;
   - Table 36 = 21 + 2.0 + 2.5 + 9;
   - LongLists 34 = 18 + 2.0 + 2.1 + 11. With a code line as one paragraph (tokens as its runs): SmallApp 29 ms (304 elements, view 1.4, renderer 7.8), Table 30 (217, 1.1, 5.5), LongLists 35 (273, 1.2, 6.8; JS noisier);
   - pictures identical. On the runners the renderer's share is the larger part (60 to 75 ms of a heavy switch), so this cuts most there.

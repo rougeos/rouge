@@ -71,7 +71,8 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 
 - 2026-12-19T10:27Z started
 - 2026-12-19T10:29Z Started (design only, branch kit/t120).
-  - Read: D93, D86, spec 15, spec 13's frames and macOS title bar (D96), kit/docs/protocol.md (moves_window, window_controls), the compositor's decoration answer (client side today) and its MoveGrab/ResizeGrab, Smithay's ping API and custom GLES shaders at our pin, the xdg-decoration protocol text, public reports of GTK's decoration negotiation and mutter's 5 s check-alive.
+  - Read: D93, D86, spec 15, spec 13's frames and macOS title bar (D96), kit/docs/protocol.md (moves_window, window_controls), the compositor's decoration answer (client side today)
+  - and its MoveGrab/ResizeGrab, Smithay's ping API and custom GLES shaders at our pin, the xdg-decoration protocol text, public reports of GTK's decoration negotiation and mutter's 5 s check-alive.
 - 2026-12-19T10:30Z Design written: desktop/compositor/docs/window-frames.md on kit/t120 (8650036c, [skip ci]).
   - Recommends: a painter shell process renders the frame's pieces offscreen and the compositor lays them out, hit-tests, moves and closes itself; Control-Command-drag;
   - ping with 3 s; window shade for minimize until the dock; a private rouge_window_shape_v1 for kit's drag region, button place and corner radius.
@@ -82,7 +83,9 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Stage 1 (the guarantees, with no look: an app that stops answering is known within seconds; a modifier held while dragging moves or resizes any window) starts now, its keys and its delay as constants that the owner's answer may change.
 - 2026-12-19T10:31Z checked: A design put to the owner (Q211), with the cases: an app that accepts our frame, one that draws its own, one that has stopped answering, an X11 app.
 - 2026-12-19T10:31Z asked: Three choices for windows, from the design (desktop/compositor/docs/window-frames.md, section 7). Each has a recommendation.
-  - 1. Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held, as macOS does. (b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection. (c) None: only the dock and the window overview can move a stuck window.
+  - 1. Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held, as macOS does. (b) Command alone:
+  - simpler, but it takes Command-click away from apps, which use it to add to a selection. (c) None:
+  - only the dock and the window overview can move a stuck window.
   - Recommended: (a). 2. What does minimize do until there is a dock? (a) The window rolls up to its title bar and opens again from it, as Mac OS 8 and 9 did. (b) The window hides and comes back from a menu. (c) No minimize until the dock.
   - The agent recommends (a); I recommend (c): (a) and (b) would be built only to be removed, and nothing waits on minimize.
   - 3. When an app stops answering: how soon does the desktop say so, and what does closing its window do? (a) After 3 seconds: the busy pointer over it and our own bar on its window;
@@ -108,7 +111,8 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 - 2026-12-19T11:20Z Sub-stage (i), the painter's protocol with a test painter, is pushed (kit/t120, desktop run 50480079274 green) and not landed: both outside reviews came back first.
   - The first reviewer read for behaviour only (it said it would not do the hostile-client reading; not worked around) and found a failed piece counted as arrived, a painter that exits mid-set losing what it delivered, and 'in use' being a recency list.
   - The second gave the security reading: the bounds arithmetic, serials and panics all sound;
-  - but a copy from a pool whose file was truncated leaks 2 MiB a call and jumps over a destructor (Smithay leaves the closure by a jump), a timer started at every pump with no limit, binding again bypassing every per-link cap, a set of failed pieces able to replace a working one, two sets asked of one link with nothing on the wire saying which, unchecked numbers stored from the client, uncapped log lines.
+  - but a copy from a pool whose file was truncated leaks 2 MiB a call and jumps over a destructor (Smithay leaves the closure by a jump), a timer started at every pump with no limit, binding again bypassing every per-link cap,
+  - a set of failed pieces able to replace a working one, two sets asked of one link with nothing on the wire saying which, unchecked numbers stored from the client, uncapped log lines.
   - The coordinator's direction: a smaller model first (one painter, a violation is a protocol error that ends the client, only pictures complete a set, wanted means on screen), then the fixes, each with its check written first.
 - 2026-12-19T11:24Z Sub-stage (ii) pushed (13872db8): src/frames.rs, shadows and corners from the painter's pieces; picture checks seen failing with frames off, then passing on both renderers;
   - frame time six windows p95 pixman 1.0 ms (bound 5), GLES/llvmpipe 5.7 ms (bound 16.7). desktop run 50481406907. Next: the review round on (i), a smaller painter model.
@@ -118,7 +122,8 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 - 2026-12-19T11:53Z Sub-stage (ii) (shadows and corners from geometry, run 50481406907) and the review round on (i) (run 50482818504) are pushed and green;
   - the coordinator read the copy path, the bind and the hello handling.
   - The security reviewer's second reading of the reworked file: no panic reachable, the timer, the completion of a set, the two-sets fault and the numbers all fixed;
-  - still open: 'bound once' holds only against the live link (a client can destroy and bind again, resetting its hello window and the failed memory, and a replaced client can bind again and take the link back), no pump after a failure or timeout when more than 32 pieces are wanted, keys with no fallback picture kept without bound, serials not scoped to a link, the store's total recomputed inside its eviction loop and no count cap.
+  - still open: 'bound once' holds only against the live link (a client can destroy and bind again, resetting its hello window and the failed memory, and a replaced client can bind again and take the link back),
+  - no pump after a failure or timeout when more than 32 pieces are wanted, keys with no fallback picture kept without bound, serials not scoped to a link, the store's total recomputed inside its eviction loop and no count cap.
   - One short round, checks first; no third outside reading: the coordinator reads the bind path itself.
   - Its other point (a read racing the painter's writes to shared memory) is how every compositor reads wl_shm; noted in a comment, not changed.
 - 2026-12-19T12:18Z Last small round on (i) pushed (a68795a6): bound once a client's life, pump on every freed question, serials by link, store totals and count cap, no empty fallbacks, the XML tracked as a build input.
@@ -144,7 +149,8 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 - 2026-12-19T12:59Z Next round started: pictures for the coordinator first, then shadows and corners on server frames, the KDE decoration protocol, then the shape protocol's XML.
 - 2026-12-19T13:01Z Pictures for reading written under build/t120/shots/ (styled and fallback at scale 1 and 2, a held close button).
   - Reading them showed a dark seam at each end of the stretched bar middle (filtering at the piece's edge); fixed by reading the stretched piece one pixel inside its ends.
-- 2026-12-19T13:01Z The coordinator read five pictures of server-framed windows from a headless run on the software renderer (under the untracked build folder): with the test painter's plainly colored pieces the bar's start, stretched middle and end sit above the content with three buttons on the left, the inactive window's bar is the inactive set, and a held close button shows its pressed piece;
+- 2026-12-19T13:01Z The coordinator read five pictures of server-framed windows from a headless run on the software renderer (under the untracked build folder):
+  - with the test painter's plainly colored pieces the bar's start, stretched middle and end sit above the content with three buttons on the left, the inactive window's bar is the inactive set, and a held close button shows its pressed piece;
   - with no painter, at scale 2, the fallback is a light bar 56 pixels high with three gray discs.
   - One fault the agent found reading them and fixed on its branch: a dark seam at each end of the stretched middle.
   - One point from the coordinator: the fallback looks the same on an active and an inactive window.
@@ -155,7 +161,9 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Shape protocol XML drafted for the coordinator before any code.
 - 2026-12-19T13:17Z Pushed on kit/t120, not yet landed: shadows and round corners on server-framed windows (radius 10 pt, the fallback paler on an inactive window; 6aafb349, run 50491269165 green) and KDE's older decoration protocol (about 60 lines, nothing new in the lock but the probe's client side; e3731cf5).
   - With it GTK 3 gets our frame: seen by the coordinator in a picture of zenity from the compositor's own output in a VM of our image.
-  - The coordinator's ruling on the shape protocol for our own apps: as the design has it (the client gives a drag region and the place of the controls, the buttons are the compositor's), with four additions: the resize band for shaped windows, the maximized and fullscreen rules, the server frame wins when both are present, and the controls' size not told to the client in this version.
+  - The coordinator's ruling on the shape protocol for our own apps:
+  - as the design has it (the client gives a drag region and the place of the controls, the buttons are the compositor's), with four additions:
+  - the resize band for shaped windows, the maximized and fullscreen rules, the server frame wins when both are present, and the controls' size not told to the client in this version.
   - It goes to both outside reviewers before landing.
 - 2026-12-19T13:22Z e3731cf5 green (run 50491963425). rouge_window_shape_v1 built in src/shape.rs with the coordinator's four additions (resize band, states, server frame wins, block size not told);
   - shapes step passes on both renderers locally (six shaped windows p95 pixman 1.10 ms, GLES 6.72 ms).
@@ -179,7 +187,9 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Full suites next.
 - 2026-12-19T14:01Z Review round pushed on kit/t120 as 418e90b8: 35 checks in shape_review (20 of the first 33 failed on a9ef75c0), full suite 260/260 on pixman and GLES, clippy and unit tests clean. desktop run 50496279685.
 - 2026-12-19T14:10Z Run 50496279685 (desktop, 418e90b8) green. Review round ready for the coordinator's reading.
-- 2026-12-19T14:19Z The security reviewer's second reading of the shape protocol's fix round (418e90b8, run 50496279685 green): the shape proper is fixed (origin, input rules, radius, the toplevel's lifetime, per-frame clones) but for one loophole: a window geometry declared larger than the client's surface lets the compositor's buttons be drawn and hit outside it.
+- 2026-12-19T14:19Z The security reviewer's second reading of the shape protocol's fix round (418e90b8, run 50496279685 green):
+  - the shape proper is fixed (origin, input rules, radius, the toplevel's lifetime, per-frame clones) but for one loophole:
+  - a window geometry declared larger than the client's surface lets the compositor's buttons be drawn and hit outside it.
   - The fullscreen added beside it came back worse than the first time (pending state still read in two places, restore rectangles lost in three sequences, a window dragged out of fullscreen snapping back or staying fullscreen when the client does not acknowledge).
   - The coordinator's decision, by the rule for a piece that returns from review twice: fullscreen comes out of this change and becomes its own task (T263) on one rule, the compositor's mode is the truth;
   - the shape protocol gets five fixes and lands on its run without a third outside reading, the coordinator reading the two that matter.
@@ -192,12 +202,16 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - The reviewer's loophole of a geometry declared larger than the surface does not exist at our Smithay pin, which already bounds the geometry by the surface tree's box: the check with a 1x1 surface and a 4000x4000 geometry shows a 1x1 window, no buttons, and the press reaching the window beneath.
   - Stage 4's framework half (the Linux backend sending radius, drag region and controls' place) is still to do.
 - 2026-12-21T00:42Z Cleanup: one compositor left by the stopped GLES suite of 12-19 (a headless one, no lock held) was found in the build machine and stopped; nothing else of mine was running.
-- 2026-12-21T01:38Z Side question (layer surfaces' first frame): the compositor sends a layer surface's first buffer its frame callback and wp_presentation presented in the same frame (0-1 ms after the commit, pixman and GLES, headless; the DRM path takes the same feedback at the same point and presents it at the flip, or discards it if the flip is lost; the same code at the image's pin).
+- 2026-12-21T01:38Z Side question (layer surfaces' first frame):
+  - the compositor sends a layer surface's first buffer its frame callback
+  - and wp_presentation presented in the same frame (0-1 ms after the commit, pixman and GLES, headless; the DRM path takes the same feedback at the same point and presents it at the flip, or discards it if the flip is lost; the same code at the image's pin).
   - No check asserted this for a layer surface before (T253's waited on connections only); new step layer_first.
   - Found a fault: a covered surface's frame callback waited until something redrew (an idle screen: for ever); fixed with a wake at the 1 s throttle, check seen failing first.
 - 2026-12-21T01:49Z Side question: committed as 2f70ec93 on kit/t120 (check layer_first, covered-surface frame callbacks); run 50709922850.
 - 2026-12-21T02:07Z reworded: Three choices for windows, from the design (desktop/compositor/docs/window-frames.md, section 7). Each has a recommendation.
-  - (1) Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held, as macOS does. (b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection. (c) None: only the dock and the window overview can move a stuck window.
+  - (1) Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held, as macOS does. (b) Command alone:
+  - simpler, but it takes Command-click away from apps, which use it to add to a selection. (c) None:
+  - only the dock and the window overview can move a stuck window.
   - Recommended: (a).
   - (2) What does minimize do until there is a dock? (a) The window rolls up to its title bar and opens again from it, as Mac OS 8 and 9 did. (b) The window hides and comes back from a menu. (c) No minimize until the dock.
   - The agent recommends (a); I recommend (c): (a) and (b) would be built only to be removed, and nothing waits on minimize.

@@ -26,7 +26,8 @@ The owner: "On the sidebar, let's have the icons all the way to the left, aligne
   - names Expand/Collapse with the row's label. Checks on pictures for hover, leave, keyboard row, toggle without selecting, alignment.
   - Also committed c149d55: the two checks the orchestrator saw fail under load made robust to a late frame.
 - 2026-12-17T01:22Z Committed 7fc84f1 (on 582e32a and c149d55).
-  - Checks run: typecheck, components npm test 15 pass, npm style 25+34, style conformance 586 lines equal and 17 cases, cargo test kit-core, kit-style-resolve, kit-backend-rune ok, behaviour desktop and prototypes 81 pass 0 fail (10 new sidebar chevron checks), snapshots of all component and prototype entries at scales 1 and 2, 0 failed, checks pass.
+  - Checks run: typecheck, components npm test 15 pass, npm style 25+34, style conformance 586 lines equal and 17 cases, cargo test kit-core, kit-style-resolve, kit-backend-rune ok,
+  - behaviour desktop and prototypes 81 pass 0 fail (10 new sidebar chevron checks), snapshots of all component and prototype entries at scales 1 and 2, 0 failed, checks pass.
   - Pictures looked at: the compare entry light and dark, sidebar states, Files.
 - 2026-12-17T01:22Z checked: Icons aligned with the section titles; no reserved disclosure column.
 - 2026-12-17T01:22Z checked: The chevron button shows on hover and on keyboard focus; a compare entry for its placement.

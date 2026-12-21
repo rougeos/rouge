@@ -62,9 +62,11 @@ Lean: 1
 
 ## Done when
 
-- [x] A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version: what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained;
+- [x] A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version:
+  - what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained;
   - a table, and what each does better than the owner's sketch
-- [x] A proposed interface on the owner's sketch, written as real code for the cases an app meets: plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator;
+- [x] A proposed interface on the owner's sketch, written as real code for the cases an app meets:
+  - plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator;
   - in TSX and in Rust, with names proposed for the component and its siblings and the reasons
 - [x] The tooling proposed:
   - how messages are found in the source and written to files,
@@ -85,17 +87,23 @@ Lean: 1
   - The new proposal builds on it; the earlier study is kept beside it for its RTL, formatting and cost sections. Starting the survey of libraries from their own docs and registries.
 - 2026-12-18T07:09Z Branch kit/t165 from origin/main. The 2026-12-15 study moves to kit/docs/proposals/localization-study.md (kept for its RTL, formatting, canvas and cost sections); the new proposal takes its path.
   - Survey running in four parallel parts (Lingui/FormatJS/fbt; i18next/Fluent/next-intl; build-time and machine-translation libraries; file formats and Rust).
-- 2026-12-18T07:11Z Survey, three of four parts back: Lingui 6.13.0 (2026-12-11; sha256 of message+context, 6 chars; PO default; precompiled token arrays), react-intl 12.2.3 (sha512 of message+description, 6 chars), fbt archived, i18next 27.2.13 / i18next-cli 1.98.0, Fluent (fluent.js no release since 2025-07), next-intl 4.17.4 (experimental useExtracted, sha512 6 chars), Paraglide 3.5.1 (compiled functions, hand keys, MF2-like variants and markup), General Translation gt-react 12.0.0 (<T> with English inline, hash ids, AI cloud), wuchale 0.26.7, Lingo.dev compiler 0.4.16, Intlayer, Tolgee.
+- 2026-12-18T07:11Z Survey, three of four parts back:
+  - Lingui 6.13.0 (2026-12-11; sha256 of message+context, 6 chars; PO default; precompiled token arrays), react-intl 12.2.3 (sha512 of message+description, 6 chars), fbt archived, i18next 27.2.13 / i18next-cli 1.98.0, Fluent (fluent.js no release since 2025-07),
+  - next-intl 4.17.4 (experimental useExtracted, sha512 6 chars), Paraglide 3.5.1 (compiled functions, hand keys, MF2-like variants and markup), General Translation gt-react 12.0.0 (<T> with English inline, hash ids, AI cloud), wuchale 0.26.7, Lingo.dev compiler 0.4.16, Intlayer, Tolgee.
   - A spike of the MF2 reference implementation against the messages the proposal would extract runs in a build machine under build/t165.
 - 2026-12-18T07:14Z Survey complete (formats and Rust part back: MF2 stable syntax in CLDR 49 with :datetime and :unit still Draft; ICU4X 2.4 has no message formatter, an unreleased private MF2 parser on main; no mature Rust MF2 crate; Weblate and Crowdin do not support MF2).
   - Spike in a build machine: messageformat 4.1.0 (MF2 reference, Node 24) parses and formats every message the proposal would extract (plain, value, markup, standalone tag, lifted plural, two selectors, Arabic plural categories);
   - values come back bidi-isolated; an unclosed tag is accepted silently (so our check must catch it);
   - :datetime is not among its default functions. Writing the proposal.
-- 2026-12-18T07:19Z Pushed kit/t165 (6df2896e, signed; Markdown only, no CI run). kit/docs/proposals/localization.md: survey of ten React libraries and the Rust crates with versions and dates, the interface in TSX (<Tr>, tr, Plural/Select/Ordinal, fmt) and Rust (tr!) for every case in the brief, names weighed, extraction riding on the style plugin's pass, ids (sha256 of message and context, 8 chars; changed English carried as stale), the file format compared on one message in seven formats (proposed: JSON per language, MF2 patterns in pre-made CLDR slots), kit intl extract/check/add/todo, run time, what changes, 16 questions for the owner.
+- 2026-12-18T07:19Z Pushed kit/t165 (6df2896e, signed; Markdown only, no CI run). kit/docs/proposals/localization.md:
+  - survey of ten React libraries and the Rust crates with versions and dates, the interface in TSX (<Tr>, tr, Plural/Select/Ordinal, fmt) and Rust (tr!) for every case in the brief, names weighed, extraction riding on the style plugin's pass,
+  - ids (sha256 of message and context, 8 chars; changed English carried as stale), the file format compared on one message in seven formats (proposed: JSON per language, MF2 patterns in pre-made CLDR slots), kit intl extract/check/add/todo, run time, what changes, 16 questions for the owner.
   - The 2026-12-15 study is kept as localization-study.md with a pointer. Ready for the coordinator's reading; Q86's pointer in open-questions.md is the coordinator's to update.
-- 2026-12-18T07:19Z checked: A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version: what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained;
+- 2026-12-18T07:19Z checked: A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version:
+  - what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained;
   - a table, and what each does better than the owner's sketch
-- 2026-12-18T07:19Z checked: A proposed interface on the owner's sketch, written as real code for the cases an app meets: plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator;
+- 2026-12-18T07:19Z checked: A proposed interface on the owner's sketch, written as real code for the cases an app meets:
+  - plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator;
   - in TSX and in Rust, with names proposed for the component and its siblings and the reasons
 - 2026-12-18T07:19Z checked:
   - The tooling proposed: how messages are found in the source and written to files,
@@ -107,9 +115,11 @@ Lean: 1
 - 2026-12-18T07:19Z checked: How it fits what exists: D75's rules, the component library's own strings, start and end in layouts, the style compilers' build step; what would have to change
 - 2026-12-18T07:21Z Proposal read by the coordinator (sections 1 to 8) and landed on main as 9e4a43b1 with the tracker's row for Q86 updated; the first study is now localization-study.md.
   - Nothing built. Next: the owner's review of kit/docs/proposals/localization.md and its sixteen choices (section 8).
-- 2026-12-18T07:21Z checked: A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version: what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained;
+- 2026-12-18T07:21Z checked: A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version:
+  - what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained;
   - a table, and what each does better than the owner's sketch
-- 2026-12-18T07:21Z checked: A proposed interface on the owner's sketch, written as real code for the cases an app meets: plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator;
+- 2026-12-18T07:21Z checked: A proposed interface on the owner's sketch, written as real code for the cases an app meets:
+  - plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator;
   - in TSX and in Rust, with names proposed for the component and its siblings and the reasons
 - 2026-12-18T07:21Z checked:
   - The tooling proposed: how messages are found in the source and written to files,
@@ -139,7 +149,8 @@ Lean: 1
   - section 7, Lingui as run: 6.13.0 macro needed (bundle fails without it), Babel and SWC run in our esbuild build in one combined onLoad, Tasks sources 117-170 ms style alone, 264-438 with Babel, 231-297 with SWC;
   - ids reproduced exactly; 126 deps, none copyleft;
   - what we reuse (id scheme, JSX text rules, its test cases, MIT).
-  - Section 9, the build plan in eight stages, four choices that block stage 1, the OS coordinator's five needs (a Msg names its domain and crosses processes as JSON; the compiled file carries CLDR plural rules for a small reader; ICU4X data measured 1.31 MB for plurals, decimals, dates, lists and relative time, every compiled locale).
+  - Section 9, the build plan in eight stages, four choices that block stage 1,
+  - the OS coordinator's five needs (a Msg names its domain and crosses processes as JSON; the compiled file carries CLDR plural rules for a small reader; ICU4X data measured 1.31 MB for plurals, decimals, dates, lists and relative time, every compiled locale).
   - Lingui run time in our renderer stopped at D95.
 - 2026-12-18T07:35Z The reworked proposal landed on main as a782c892: the owner's decisions marked (D95), why a macro in Rust, what was run of the existing library, the base system's five needs (section 9.3, sent to the OS coordinator), and a build plan in eight stages (section 9).
   - Four choices of the owner's block stage 1 (section 9.1): the message syntax (MessageFormat 2), ids generated from the message and its context, a value that is not a plain name is a build error, and t returns a message value and not a string.

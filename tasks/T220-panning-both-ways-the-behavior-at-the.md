@@ -73,9 +73,13 @@ Two things are yours to choose:
   - and a content or window size change while stretched: AppKit holds the stale offset and jumps to the new edge on the lift, ours springs there.
   - Next: fix F1 as a proposed renderer patch, hold it with conformance checks.
 - 2026-12-19T00:07Z Fixes, on kit/t220 (pushed; the run is next).
-  - Renderer: kit/patches/rune/proposed/free-pan-edges.patch, against the pin 752c5e7, for the coordinator to review and push to the fork: (1) free_pan_hold, asked first by step_touch_scroll, keeps both axes where the fingers put them while a free pan holds the view (F1), and moves the pan's origin when the content or view changes size while held;
+  - Renderer: kit/patches/rune/proposed/free-pan-edges.patch, against the pin 752c5e7, for the coordinator to review and push to the fork:
+  - (1) free_pan_hold, asked first by step_touch_scroll, keeps both axes where the fingers put them while a free pan holds the view (F1), and moves the pan's origin when the content or view changes size while held;
   - (2) a lift that leaves an axis past its edge while the fingers move back towards the content starts the return at the speed that crosses the edge as a glide from the fingers would (found while checking F1: once a pull stretched, a flick back out of it returned to the edge and stopped 71 pt in, where AppKit glides on; F3; one-way lists do the same: 71 against AppKit's 1931 for the same flick, left unchanged and reported).
-  - Proven on the remote build machine with a path override (not committed): the new conformance checks pan.edge.pull, pan.corner.pull, pan.edge.reverse, pan.edge.catch, pan.edge.flick-in, pan.corner.flick-in (tests/lib/pan_edges.py, AppKit fixtures in tests/data/scroll-edges) all pass with the patch (stretch 17.48 vs AppKit's 17; reverse within 1 pt of AppKit's stretch; caught at -4.65 and held; flick back glides 282 and 263 pt in) and print KNOWN with the pinned renderer (0.0 stretch; corner flick-in stops 55 pt in);
+  - Proven on the remote build machine with a path override (not committed):
+  - the new conformance checks pan.edge.pull, pan.corner.pull, pan.edge.reverse, pan.edge.catch, pan.edge.flick-in,
+  - pan.corner.flick-in (tests/lib/pan_edges.py, AppKit fixtures in tests/data/scroll-edges) all pass with the patch (stretch 17.48 vs AppKit's 17; reverse within 1 pt of AppKit's stretch; caught at -4.65 and held; flick back glides 282 and 263 pt in)
+  - and print KNOWN with the pinned renderer (0.0 stretch; corner flick-in stops 55 pt in);
   - scroll.replay (all 9 fixtures, same numbers as before) and pan-both's 12 earlier checks pass unchanged with the patch.
   - The owner's 21 s stage session replayed: frames off the fingers 68 (up to 74 pt) before, 9 (all on a lift) after. Framework: scroll_trace takes the grid's sizes and a size change during a gesture;
   - akref takes a document size, elasticity automatic, a resize, and records the horizontal knob; docs/scrolling.md 'Both ways: at the edges'.
@@ -133,7 +137,9 @@ Two things are yours to choose:
   - Same stretch, return, glide curve and release, but two separate code paths with at least two real differences so far: the flick back out of a stretch (free_pan.rs through_entry, absent from touch.rs's Fling) and where a glide stops (fling.rs:168 stops at 10 pt/s, touch.rs:621 at 1 pt/s).
 - 2026-12-21T03:14Z Checks first: tests/lib/pan_same.py (conformance group pan-both). scroll.same.<gesture> runs each gesture over a one-way list, a free two-way view and a locked two-way view of the same length and requires the same vertical offsets within 0.01 pt at every frame;
   - pan.fits.small/small-flick/wide hold the macOS rule for content that fits. With the pinned renderer (remote run): the locked two-way view equals the one-way list on every gesture;
-  - the free two-way view differs on 9 of 16: the flick back out of a stretch (one-way ends 71 pt in, two-way 282), a caught return let go (1.71 pt apart), every glide's end (0.27 to 0.31 pt: the two-way glide stops at 10 pt/s, the one-way at 1), and pan.fits.small/small-flick fail (an entry smaller than the stage moves sideways by 11 and 17 pt).
+  - the free two-way view differs on 9 of 16:
+  - the flick back out of a stretch (one-way ends 71 pt in, two-way 282), a caught return let go (1.71 pt apart),
+  - every glide's end (0.27 to 0.31 pt: the two-way glide stops at 10 pt/s, the one-way at 1), and pan.fits.small/small-flick fail (an entry smaller than the stage moves sideways by 11 and 17 pt).
   - Proposed renderer patch written: kit/patches/rune/proposed/one-scroll-path.patch (for the coordinator to review and push to the fork once proven; proving it on the remote build machine now with a path override).
 - 2026-12-21T03:18Z Feel review: the owner's newest recording (rec-65, sidebar gestures; its offsets are not recorded, only the events) shows the main difference.
   - 29 of its 77 lifts are push-and-stop strokes: the hand slows to 1 pt per event before lifting and macOS sends no momentum, so a native list (which starts its glide only on the system's momentum events) stays where the fingers left it;
@@ -141,7 +147,9 @@ Two things are yours to choose:
   - Over all of the owner's recordings: 435 of 2,853 lifts (15%), median 22 pt, p90 63 pt. Second: a touch during a glide. macOS marks the touch with the momentum's end event;
   - a native list stops there (its offset does not change until the new drag, in every case seen);
   - ours stops only at the next began or may-begin event, 40 to 110 ms later (median about 60 ms), and measured on our own drawn offsets it slid a median 3 pt and up to 40 pt more.
-  - Matching AppKit within measurement: tracking 1:1 under the fingers, event-to-screen delay (ours about 43 ms in the sidebar, AppKit about 44 ms to its target frame), the launch of a clean flick, the glide curve and its natural end, the stretch while pulled (96% of frames within 1 pt), the return after a lift while stretched ((s0 + 0.31 u t) e^(-12.5 t), u the finger average capped at 20,000 pt/s: 38 returns, a within 4%), a glide into an end (deepest 0.009 u at 76 ms; ours 0.00912 u at 80 ms), and a second flick during a glide (AppKit does not add the glide's speed; nor do we).
+  - Matching AppKit within measurement:
+  - tracking 1:1 under the fingers, event-to-screen delay (ours about 43 ms in the sidebar, AppKit about 44 ms to its target frame), the launch of a clean flick, the glide curve and its natural end, the stretch while pulled (96% of frames within 1 pt),
+  - the return after a lift while stretched ((s0 + 0.31 u t) e^(-12.5 t), u the finger average capped at 20,000 pt/s: 38 returns, a within 4%), a glide into an end (deepest 0.009 u at 76 ms; ours 0.00912 u at 80 ms), and a second flick during a glide (AppKit does not add the glide's speed; nor do we).
 - 2026-12-21T03:23Z Feel review, first finding acted on: a stroke that slows to a stop under the fingers drifts on in ours where a native list stays put. macOS starts its momentum (and so a native list its glide) only when the fingers still move at the lift;
   - ours glides whenever the 0.2-weighted average is over 40 pt/s, and that average still carries the fast part of the stroke.
   - On 868 of the owner's real lifts, ours glided after 190 where macOS sent no momentum (median drift 27 pt, up to 204);
@@ -150,7 +158,8 @@ Two things are yours to choose:
   - Check: scroll.lift.stays / scroll.lift.glides (tests/lib/scroll_lift.py, fixture tests/data/scroll/lifts.json: 80 of the owner's lifts, numbers only, made by tests/bench/scroll_lift_fixture.py).
   - Running the checks with the pin and with the patch on the remote build machine.
 - 2026-12-21T03:30Z For the coordinator, ready to review and push to the fork: kit/patches/rune/proposed/one-scroll-path.patch (branch kit/t220-scroll, against the pin 51400f37; note in kit/patches/rune/README.md, 'Scrolling: one path for every view, and when a lift glides').
-  - It (1) gives one-way views the flick-back glide out of a stretch through one shared function (lift_speed), (2) routes the one-way coast through the free pan's step_elastic_coast with one trackpad stop (1 pt/s on both), (3) starts a caught-and-released return as every still hold does, (4) makes a free pan stretch horizontally only when the content is wider (vertically always: AppKit's default), (5) adds ScrollPhysics::min_lift_speed (100 pt/s in APPKIT_NATIVE).
+  - It (1) gives one-way views the flick-back glide out of a stretch through one shared function (lift_speed), (2) routes the one-way coast through the free pan's step_elastic_coast with one trackpad stop (1 pt/s on both),
+  - (3) starts a caught-and-released return as every still hold does, (4) makes a free pan stretch horizontally only when the content is wider (vertically always: AppKit's default), (5) adds ScrollPhysics::min_lift_speed (100 pt/s in APPKIT_NATIVE).
   - Proven on the remote build machine with a path override: all 16 scroll.same.* checks, pan.fits.*, scroll.lift.* pass (FIXED), and scroll-replay, mac-list's headless checks, pan-both's earlier checks pass unchanged;
   - with the pin they print KNOWN. Once it is on the fork I move the pin on kit/t220-scroll and remove the KNOWN marks.
   - Docs: kit/docs/scrolling.md ('When a lift glides', 'A plain list against AppKit, under the owner's fingers', 'One behavior, one way or both' with the table of content that fits).

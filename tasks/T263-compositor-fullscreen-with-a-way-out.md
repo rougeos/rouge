@@ -42,7 +42,8 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - Sent to the coordinator; waiting for its answer before any code.
 - 2026-12-21T00:43Z checked: A half-page design of the window's mode and its transitions (request, configure, acknowledge, commit, unmap, the modifier drag, a client that never answers), read by the coordinator before the build.
 - 2026-12-21T00:44Z checked: A half-page design of the window's mode and its transitions (request, configure, acknowledge, commit, unmap, the modifier drag, a client that never answers), read by the coordinator before the build.
-- 2026-12-21T00:44Z The design (desktop/compositor/docs/window-frames.md, 'Fullscreen and maximize: the window's mode', kit/t120 at 71b9e1a8) is read and agreed by the coordinator: one mode per window (normal, maximized, fullscreen with where it goes back to) and one saved rectangle, changed only by the compositor and deciding placement, drawing and hits;
+- 2026-12-21T00:44Z The design (desktop/compositor/docs/window-frames.md, 'Fullscreen and maximize: the window's mode', kit/t120 at 71b9e1a8) is read and agreed by the coordinator:
+  - one mode per window (normal, maximized, fullscreen with where it goes back to) and one saved rectangle, changed only by the compositor and deciding placement, drawing and hits;
   - the client's acknowledgement decides only when its buffer follows; until then a black backdrop (into fullscreen) or a crop (out of it);
   - a window taken out by the person is out at once.
   - Rulings: the taken-out mark is the client's, so that a client cannot answer with a new fullscreen window, and holds until the person next presses or types in one of its windows;
@@ -67,7 +68,8 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - run again quiet, GLES server-framed p95 6.35 and 6.54 ms on the branch against 7.01 and 9.25 ms on 2614d68b, shaped 6.99 and 6.59 against 12.74 and 10.10: no regression.
   - Six windows with one fullscreen: pixman p95 0.36 ms, GLES p95 1.38 ms.
 - 2026-12-21T01:50Z Built on kit/t120 (2f70ec93): all of the mode in src/mode.rs; the modes step 40 of 40 on both renderers after 34 failing before the wiring; each row of the table mapped to its check.
-  - Found on the way and fixed: a deadlock (a lock on the layer map held while a maximized window's clip asked for the usable area), a covered surface that never got its frame callback on an idle screen, and a painter check that failed by how the build was compiled (the library's SIGBUS mark read before our copy; a compiler fence after the copy).
+  - Found on the way and fixed: a deadlock (a lock on the layer map held while a maximized window's clip asked for the usable area), a covered surface that never got its frame callback on an idle screen,
+  - and a painter check that failed by how the build was compiled (the library's SIGBUS mark read before our copy; a compiler fence after the copy).
   - Sent by the coordinator to both outside reviewers (the mode's file, its callers' diff and the design, in a neutral copy); the agent adds the two rows without a check of their own meanwhile.
 - 2026-12-21T01:56Z Added the two rows' own checks while the reviews run (src/mode.rs and its callers untouched): R13, acknowledge and commit in each mode change nothing (mode, saved, place by the rules);
   - R15, toplevel destroyed and client gone in each mode, nothing left in the windows report, the mark outliving the toplevel and going with the client.
@@ -100,7 +102,8 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - GLES 2 failed in the full run (a check of the input step still expecting the old take-out place, since updated and passing; one frame time at 35 ms under load, 6.6 ms mean on a quiet re-run).
   - Clippy clean, 9 unit tests pass, the F and D commits type-check alone. Run 50714848065 started.
 - 2026-12-21T02:33Z Round two pushed (kit/t120 at 7831b6c2, run 50714848065): 24 new checks written first and failing on the old build;
-  - of the readings' findings, all fixed with a check except three shown not to be faults at our pin (the default pointer is already reset by the library when focus leaves a client; requests before the initial configure fold into it, now the design's stated exception; a popup past the crop was already hit first and drawn uncut) and one fixed by reading without a reproduction (the clamp on an empty usable area).
+  - of the readings' findings, all fixed with a check except three shown not to be faults at our pin (the default pointer is already reset by the library when focus leaves a client; requests before the initial configure fold into it, now the design's stated exception; a popup past the crop was already hit first and drawn uncut)
+  - and one fixed by reading without a reproduction (the clamp on an empty usable area).
   - Three behavior changes agreed: a client's own move of a maximized or fullscreen window takes it out unmarked; the take-out keeps the pointer's proportion in both axes;
   - the mark lifts only when no grab holds the pointer. Configure storms: the library keeps unacknowledged configures without a bound;
   - the coordinator's ruling is one rule, no further configure while 64 are outstanding and the latest state sent at the next ack, with nobody ended.
@@ -156,7 +159,8 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - the rule is now in AGENTS.md.
 - 2026-12-21T03:42Z Second reading received (coordinator's rulings 1 to 5).
   - Starting rulings 1 and 2: the escape at the press, and the per-client mark replaced by a per-toplevel flag plus a ten-second quiet time after any take-out.
-- 2026-12-21T03:53Z Rulings 1 and 2, checks first: nine new or changed checks in the modes step (the escape at the press with an unmap and map before the release, and with a stopped client; a popup grab on the fullscreen window, answering and stopped; keys lift nothing; a popup press lifts nothing and a content press does; the quiet time across another app and a new connection, then after ten seconds; a layer mapped under a still pointer).
+- 2026-12-21T03:53Z Rulings 1 and 2, checks first:
+  - nine new or changed checks in the modes step (the escape at the press with an unmap and map before the release, and with a stopped client; a popup grab on the fullscreen window, answering and stopped; keys lift nothing; a popup press lifts nothing and a content press does; the quiet time across another app and a new connection, then after ten seconds; a layer mapped under a still pointer).
   - Seen failing on pixman before the fix: 9 failed.
 - 2026-12-21T04:05Z Rulings 1 and 2 committed on kit/t120 (7b50b43d checks, 20171926 the change and the design text). Pixman: the full suite passes (353).
   - Unit tests pass. GLES full suite running; pushing once it is read.

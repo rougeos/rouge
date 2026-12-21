@@ -69,7 +69,8 @@ Lean: 1
   - Two gaps, both in the renderer's CPU painter only: an element's own blur draws unblurred, and so does a backdrop blur under an ancestor drawn as one layer (opacity, rotation, a cache).
   - The agent goes on with the canvas entries; the renderer patch is written only if it is small, otherwise it comes back as a proposal.
 - 2026-12-17T22:53Z Part 2 on kit/t061: group Materials (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock over windows and a wallpaper, frost today and candidates) with knobs for radius, fill opacity and saturation;
-  - backdrop saturation added through compiler, core and backend (backdrop-saturate-*; style conformance 602/602 match). macOS's in-window materials measured in the macOS test VM: menu shows 19% (light) / 31% (dark) of the backdrop over #e3e3e3 / #3d3d3d, saturation about 1.7 / 1.85, sigma about 23 / 25 pt.
+  - backdrop saturation added through compiler, core and backend (backdrop-saturate-*; style conformance 602/602 match). macOS's in-window materials measured in the macOS test VM:
+  - menu shows 19% (light) / 31% (dark) of the backdrop over #e3e3e3 / #3d3d3d, saturation about 1.7 / 1.85, sigma about 23 / 25 pt.
   - Checks: test/blur.mjs in snapshots.sh at both scales and appearances;
   - test/blur-scroll.mjs (bar over a scroller moved to six places: frame of the scroll equals a frame drawn whole, 0/255; remote run 20261217-225254-3ff2).
 - 2026-12-17T23:06Z Renderer gap assessed: the CPU painter already paints a quarter-turned layer through a buffer of its own (raster/turn.rs);

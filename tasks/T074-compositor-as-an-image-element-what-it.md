@@ -36,7 +36,8 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
   - Where the OS side stands: Smithay's anvil runs accelerated on the lab desktop's real screen from our TEST image on the open-source driver (shared memory, OpenGL ES, Vulkan and wgpu clients, by dmabuf, at scale 1.5 too);
   - the same run on Nvidia's driver is next, the image is building.
   - The image side is ready to take the compositor as an element: os/elements/test/anvil.bst on branch base/graphics shows the pattern (a Rust workspace built as an element of the TEST image, started over SSH by a helper, software path in the VM test G1).
-  - What the OS side needs from the kit side to put the compositor on the lab screen: the smallest variant that drives one output, as source that builds with freedesktop-sdk's libraries only (note: its libdisplay-info is 0.4.0, which Smithay's bindings refuse; anvil is built without it), and how to start it.
+  - What the OS side needs from the kit side to put the compositor on the lab screen:
+  - the smallest variant that drives one output, as source that builds with freedesktop-sdk's libraries only (note: its libdisplay-info is 0.4.0, which Smithay's bindings refuse; anvil is built without it), and how to start it.
   - The lab machine stays the OS coordinator's to run; I run the test and send back the logs and pictures
 - 2026-12-18T05:45Z From the OS coordinator, for the session's units (memory layout on main since 03caf727, spec 32 section 2.2.1 and spec 24): the compositor, the shell and the portals belong in session.slice (CPUWeight 1000, never ended by oomd);
   - every app in its own scope named app-<something>.scope under app.slice (oomd ends the heaviest scope on swap or sustained pressure; each scope is limited to 4096 tasks);
@@ -44,12 +45,17 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
   - Checked on the lab machine on 2026-12-18
 - 2026-12-18T08:20Z From the OS coordinator, for starting the compositor on the lab machine: seatd is gone from the product image and logind is the only owner of seats and devices (T140, on main since 6707b4e4).
   - A compositor gets the screen and the input devices by running in a logind session on a virtual terminal.
-  - The shape proven today on the lab machine with Nvidia's driver, with Smithay's example compositor (its libseat using the logind backend; picture at 60 frames a second, 11 input devices opened, pointer and keys delivered): systemd-run --unit=NAME --collect -p PAMName=login -p TTYPath=/dev/tty7 -p StandardInput=tty-force -p TTYReset=yes -p TTYVHangup=yes -p TTYVTDisallocate=yes --setenv=XDG_SESSION_TYPE=wayland --setenv=XDG_SESSION_CLASS=user --setenv=LIBSEAT_BACKEND=logind PROGRAM, after switching to that terminal (chvt 7);
+  - The shape proven today on the lab machine with Nvidia's driver, with Smithay's example compositor (its libseat using the logind backend; picture at 60 frames a second, 11 input devices opened, pointer and keys delivered):
+  - systemd-run --unit=NAME --collect -p PAMName=login -p TTYPath=/dev/tty7 -p StandardInput=tty-force -p TTYReset=yes -p TTYVHangup=yes -p TTYVTDisallocate=yes --setenv=XDG_SESSION_TYPE=wayland --setenv=XDG_SESSION_CLASS=user --setenv=LIBSEAT_BACKEND=logind PROGRAM,
+  - after switching to that terminal (chvt 7);
   - logind then shows the session active, type wayland, class user, on seat0.
   - For the real session the same with User= set to the account and a PAM service of our own; the detail is in spec 24 section 12.10 and the test tool os/files/test-graphics/rouge-test-graphics.
   - A compositor that opens devices itself, without libseat or logind's TakeDevice, will be refused
-- 2026-12-18T22:43Z From the OS coordinator, 2026-12-18: the owner re-ordered the OS work (specs/os-plan.md on main): 'the priority is to get to a point where the fundamental bricks are in place so that other parts can start to be built on top of it (running the DE on top our own OS, doing some mac hardware support integration on top of our images, and so on).'
-  - This task is now on the critical path, with the OS side's T208 (a signed-in user's graphical session, one named user unit that is the compositor; contract to come as specs/34-session.md), T209 (our OS in a VM with a screen on an Apple Silicon Mac) and T210 (a quick way to put a desktop build on a running machine, then the desktop as an image element).
+- 2026-12-18T22:43Z From the OS coordinator, 2026-12-18:
+  - the owner re-ordered the OS work (specs/os-plan.md on main):
+  - 'the priority is to get to a point where the fundamental bricks are in place so that other parts can start to be built on top of it (running the DE on top our own OS, doing some mac hardware support integration on top of our images, and so on).'
+  - This task is now on the critical path, with the OS side's T208 (a signed-in user's graphical session, one named user unit that is the compositor; contract to come as specs/34-session.md),
+  - T209 (our OS in a VM with a screen on an Apple Silicon Mac) and T210 (a quick way to put a desktop build on a running machine, then the desktop as an image element).
   - Asked to be measured early: the renderer's 14 GB compile inside a BuildStream build on a 16 GB runner. Started by the kit coordinator the same hour, given to an agent.
 - 2026-12-18T22:43Z started
 - 2026-12-18T22:44Z assigned: image agent
@@ -87,7 +93,8 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
 - 2026-12-18T23:12Z The VM (the OS side's T209) is on main: os/tools/mac-vm.
   - This task's agent gets a VM of its own, not the OS side's: MAC_VM_DIR=build/mac-vm-kit of the main checkout and MAC_VM_SSH_PORT=2291 (its own disk, variable store, TPM state and key, about 5 GB under the project's build folder; agreed with the OS coordinator).
 - 2026-12-18T23:26Z Part 2 checked as far as it can be without a runner: the draft element's sources fetch and stage on a build machine, and cargo resolves kit's workspace offline from them (the renderer's wgpu from the fork, all 473 packages).
-  - On the way, freedesktop-sdk's pinned cargo2 source (plugins 2.5.0, unchanged in 2.6.0) failed twice on our fork: it looks for git crates only among workspace members (the fork keeps its patched crates in vendor/, excluded), and it does not resolve workspace inheritance in a target's dev- and build-dependencies.
+  - On the way, freedesktop-sdk's pinned cargo2 source (plugins 2.5.0, unchanged in 2.6.0) failed twice on our fork:
+  - it looks for git crates only among workspace members (the fork keeps its patched crates in vendor/, excluded), and it does not resolve workspace inheritance in a target's dev- and build-dependencies.
   - A local copy with both fixed (os/plugins/cargo2-tree, kind cargo2_tree) works;
   - unpushed, for the OS coordinator, with the element, its sources, the memory sampler and a one-job aarch64 measurement workflow.
   - Doc updated on kit/t074 (88915f57), with part 4's plan (the compositor's smallest variant and what each of spec 35's five hand-over asks needs in Smithay's DRM backend).
@@ -108,7 +115,8 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
   - Warnings: Mesa's amdgpu-virtio probe errors (8 per start, harmless), a React missing-key warning from a prototype's WindowFrame (ours). Pictures under build/t074/shots.
   - Write-up: kit/docs/on-our-image.md section 5 on kit/t074 (9546a4e1), which also replaces the plugin copy with the cargo vendor staging step (copy deleted from the worktree).
   - VM stopped; anvil's socket change undone. Next: part 2's measurement branch as the OS coordinator agreed.
-- 2026-12-19T00:03Z Part 2 reworked as the OS coordinator asked: os/tools/stage-kit-sources runs 'cargo vendor --locked --versioned-dirs' on kit at the checked-out commit into gitignored os/build/kit-src (473 crates, 816 MB, 30 s on the build machine; the fork's vendor/ folder did not break it) with kit/ beside it and a cargo config pointing at ../vendor;
+- 2026-12-19T00:03Z Part 2 reworked as the OS coordinator asked:
+  - os/tools/stage-kit-sources runs 'cargo vendor --locked --versioned-dirs' on kit at the checked-out commit into gitignored os/build/kit-src (473 crates, 816 MB, 30 s on the build machine; the fork's vendor/ folder did not break it) with kit/ beside it and a cargo config pointing at ../vendor;
   - cargo metadata and cargo tree resolve offline from it alone (wgpu from the fork). The element takes that folder as a plain local source; bst show resolves it.
   - It now also records rustc and cargo versions, processors, max-jobs, the CARGO/RUST/flags environment, kit's release profile and any cargo config (build-settings.txt).
   - Pushed branch base/kit-element at e4b39292 (four new files only: the workflow, the element, the memory sampler, the script; os/project.conf untouched, no plugin copy, nothing saved to the cache).
@@ -126,7 +134,8 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
   - the staging script is deleted.
   - Locally: track 40 s, fetch 24 s; the staged tree has .cargo-home/config.toml and 473 crates (805 MB), and cargo metadata and cargo tree resolve offline from it (wgpu from the fork).
   - Pushed be75cce4, run 50417611676.
-- 2026-12-19T00:44Z Second run 50417611676 (base/kit-element at be75cce4, element on the cargo-vendor source) passed in 20.1 min: fetch of the element 59 s on the runner (cargo vendor of kit/Cargo.toml), compile 14.5 min (891 s for bst build, against 573 s in the first run; same flags, cause not known), runner's lowest MemAvailable 6.4 GiB of 15.6 again.
+- 2026-12-19T00:44Z Second run 50417611676 (base/kit-element at be75cce4, element on the cargo-vendor source) passed in 20.1 min:
+  - fetch of the element 59 s on the runner (cargo vendor of kit/Cargo.toml), compile 14.5 min (891 s for bst build, against 573 s in the first run; same flags, cause not known), runner's lowest MemAvailable 6.4 GiB of 15.6 again.
   - No misbehaviour of the plugin. The sandbox's own measurement files were again not read back: the checkout wrote to /src-relative 'out' inside the container instead of the runner's folder.
   - Fixed locally on base/kit-element (fb64ba06, checkout into /src/kit-out = os/kit-out), not pushed: a third run waits for the coordinator's word.
   - Doc updated on kit/t074 (727fc3f7 and after): 3.1 now says the vendoring step, then the cargo-vendor source; 3.4 has both runs.
@@ -152,7 +161,9 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
 - 2026-12-19T02:26Z The OS coordinator: the session and the dev image are in main's base run 50425448809 (green, checked on a real machine).
   - The agent repeats the first run under 'rouge-session start dev' in its own VM, with the same payload as the first run so the numbers compare, and rewrites the by-hand list.
 - 2026-12-19T02:26Z Repeat of the first run under the real session started: remaking my VM from main's base run 50425448809.
-- 2026-12-19T02:45Z Second run, under the real session (main's base run 50425448809, my VM build/mac-vm-kit remade: 14 min, SSH in 22 s; same payload): rouge-session start dev --software, then the canvas as dev with systemd-run -M dev@ --user, nothing set by hand: the unit got WAYLAND_DISPLAY=wayland-1, XDG_RUNTIME_DIR=/run/user/1000, XDG_SESSION_TYPE=wayland, XDG_CURRENT_DESKTOP=Rouge, session id, seat, VT, bus and the folder's XDG_*_HOME.
+- 2026-12-19T02:45Z Second run, under the real session (main's base run 50425448809, my VM build/mac-vm-kit remade: 14 min, SSH in 22 s; same payload):
+  - rouge-session start dev --software, then the canvas as dev with systemd-run -M dev@ --user, nothing set by hand:
+  - the unit got WAYLAND_DISPLAY=wayland-1, XDG_RUNTIME_DIR=/run/user/1000, XDG_SESSION_TYPE=wayland, XDG_CURRENT_DESKTOP=Rouge, session id, seat, VT, bus and the folder's XDG_*_HOME.
   - Health: 162 entries from 37 files, every file loaded. Still by hand: --software in a VM, copying the payload, dragging anvil's misplaced window.
   - Portal: the frontend starts in about 60 ms (no more 120 s timeout); no backend: Settings and FileChooser fail at once with 'No such interface'.
   - Numbers (software / Vulkan-lavapipe / GL-llvmpipe): first frame 0.54 / 1.9 / 4.4 s; scroll 75 / 63 / 30 fps; materials drag 9 / 14.5 / 17 fps; canvas RSS 655 / 900 / 851 MB; anvil 152-160 MB.

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:11Z
+updated: 2026-12-21T04:13Z
 ---
 
 ## Goal
@@ -145,8 +145,13 @@ Lean: 1
   - (1: As proposed: 25 percent steps nudged to fill the screen, default from the screen's density; X11 apps get real pixels with the hints set; 2: I'll answer after seeing the examples; 3: Something else (I'll write it))
 - 2026-12-21T04:10Z answered: 2. Yes. But we'll also do a test with a full 2x scale that we scale down. I haven't fully decided. Avoiding this kind of pixels is also why there are benefits to that approach. 3.
   - Yeah, I like the idea to have a per-app switch in the system menu (only for X11 apps) to scale x2 instead of letting the app do it. For the default: yeah that sounds like a good rule.
-- 2026-12-21T04:11Z Owner, 2026-12-21, on the scales, X11 and the default: '2. Yes. But we'll also do a test with a full 2x scale that we scale down. I haven't fully decided. Avoiding this kind of pixels is also why there are benefits to that approach. 3. Yeah, I like the idea to have a per-app switch in the system menu (only for X11 apps) to scale x2 instead of letting the app do it. For the default: yeah that sounds like a good rule.'
+- 2026-12-21T04:11Z Owner, 2026-12-21, on the scales, X11 and the default:
+  - '2. Yes. But we'll also do a test with a full 2x scale that we scale down. I haven't fully decided. Avoiding this kind of pixels is also why there are benefits to that approach. 3. Yeah,
+  - I like the idea to have a per-app switch in the system menu (only for X11 apps) to scale x2 instead of letting the app do it. For the default:
+  - yeah that sounds like a good rule.'
   - The coordinator's reading: the proposed scales (steps of 25 percent nudged to whole points) and the default from the screen's density are accepted.
   - The choice between exact drawing and drawing at 2 and shrinking is NOT settled: both are to be tried on a real screen, so the compositor needs a switch between the two.
   - X11 apps: a switch per app in the system's menu to have the compositor scale it by 2 instead of letting the app scale itself.
   - Recorded as D208 (draft with the display scale agent); the compositor's two modes become a task after fullscreen.
+- 2026-12-21T04:13Z D208 landed on main (signed): the scales, the default and the X11 switch decided; exact against drawn-at-2-and-shrunk left open, with T292 for the compositor's switch.
+  - The coordinator corrected two sentences of the draft before landing: it is not known whether the owner had seen the examples before answering, and which pixels 'this kind of pixels' means was not said (two readings given).

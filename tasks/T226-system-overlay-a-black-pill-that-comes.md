@@ -13,7 +13,11 @@ parent: T194
 
 The owner, 2026-12-18, after seeing the desktop with the black menu bar (T133) and the overlay candidates (T194):
 
-"Continuing with these theme of having the menu bar be black and 'outside' the main area: could we try the sound overlay be a rounded pill that is centered on screen and 'comes out' of the black area with a sort of fluid animation (a little like what Apple does with liquid glass, but black instead) where it looks like the two shapes start merged, but then separate in a way that reminds of a liquid."
+"Continuing with these theme of having the menu bar be black and 'outside' the main area:
+
+could we try the sound overlay be a rounded pill that is centered on screen
+
+and 'comes out' of the black area with a sort of fluid animation (a little like what Apple does with liquid glass, but black instead) where it looks like the two shapes start merged, but then separate in a way that reminds of a liquid."
 
 A motion asked for by the owner, so it is a named exception to "no entrance animation by default";
 
@@ -57,27 +61,35 @@ What to tell me, in a note or by picking:
 - 2026-12-19T00:22Z Stage 1, read at the renderer's pin and on kit/t223 at fff3d0e9, nothing built yet. Chosen: (a), a signed-distance shader drawn as a second built-in scene, 'liquid', beside the dust.
   - Evidence: (b) the renderer has no element for an arbitrary filled outline that changes each frame (icons are fixed glyph paths), so an outline per frame would need the interface to rebuild every frame, which is the per-frame work we rule out;
   - (c) the renderer blurs only what is behind an element (backdrop blur);
-  - there is no blur of a layer's own shapes nor an alpha threshold, so the gooey trick would need a renderer patch and two extra full passes, and its edge is only as good as the blur's precision. (a) needs no renderer change: the scene element kind of T223 already hands our code the device and a place in paint order.
+  - there is no blur of a layer's own shapes nor an alpha threshold, so the gooey trick would need a renderer patch and two extra full passes, and its edge is only as good as the blur's precision. (a) needs no renderer change:
+  - the scene element kind of T223 already hands our code the device and a place in paint order.
   - The shape: the bar's lower edge (a half plane at the bar's height) united with a rounded rectangle (the pill) and a small bulge of the bar, by a polynomial smooth minimum whose radius makes the neck;
   - the pill's place, its stretch and the smoothing radius are closed-form functions of the time since the change (springs written as damped cosines, no state), so any moment can be drawn alone (stills, a 'hold at' slider) and the interface does no work per frame.
   - Antialiased from the distance in device pixels.
   - Only the part below the bar is drawn (the bar's own pixels, its items included, are never covered), in the bar's black (#000), so the two read as one material.
-  - What the scene interface lacks, added in the smallest way inside backend-rune: a per-element start (the clock when the element first draws, and again when its 'shown' number flips, so the way back has its own start), drawing with transparency in one pass (the dust draws an opaque float target; the liquid needs neither the target nor opacity), and a still on a software adapter that is the pill at rest.
+  - What the scene interface lacks, added in the smallest way inside backend-rune:
+  - a per-element start (the clock when the element first draws, and again when its 'shown' number flips, so the way back has its own start),
+  - drawing with transparency in one pass (the dust draws an opaque float target; the liquid needs neither the target nor opacity), and a still on a software adapter that is the pill at rest.
   - The content (icon and level, our ordinary elements in white) is not inside the shape: it appears at the pill's resting place when the neck breaks, with a short fade, and fades out before the pill goes back up, so it never swims in a stretching blob.
   - Reduced motion and no GPU: an ordinary black pill element in place, no scene.
-- 2026-12-19T00:35Z Built the first version on kit/t226, from kit/t223 at fff3d0e9: the liquid scene (crates/core/src/liquid.rs: its motion as closed forms of the time, with unit tests, in the core so that CI runs them; crates/backend-rune/src/scene/liquid.rs and liquid.wgsl: drawn in one pass with transparency, registered in scene.rs beside the dust without changing it), the prototype (desktop/liquidOverlay.tsx, liquid-motion.ts, liquidOverlay.canvas.tsx: a live entry with knobs and a hold slider, and an entry of stills), a behaviour check (test/app/liquidOverlay.tsx, liquid_checks) and the scene's section in docs/scenes.md.
+- 2026-12-19T00:35Z Built the first version on kit/t226, from kit/t223 at fff3d0e9:
+  - the liquid scene (crates/core/src/liquid.rs: its motion as closed forms of the time, with unit tests, in the core so that CI runs them; crates/backend-rune/src/scene/liquid.rs and liquid.wgsl: drawn in one pass with transparency, registered in scene.rs beside the dust without changing it),
+  - the prototype (desktop/liquidOverlay.tsx, liquid-motion.ts, liquidOverlay.canvas.tsx: a live entry with knobs and a hold slider, and an entry of stills), a behaviour check (test/app/liquidOverlay.tsx, liquid_checks) and the scene's section in docs/scenes.md.
   - First remote build and pictures running.
 - 2026-12-19T00:48Z The look reworked on pictures (stills at 2x drawn through the GPU path by the build machine's software Vulkan): a first version joined bar and pill by a smoothing wide at the middle, which made a wide flat bridge with long sharp slits beside it;
-  - now the neck is its own shape, a vertical stroke from inside the bar to the pill's top whose thickness is a half sine between its ends and its middle, flared into each side by a smooth minimum (16 pt) while the bar and the pill meet each other only through a 6 pt fillet, so that once it lets go they cannot join again.
+  - now the neck is its own shape, a vertical stroke from inside the bar to the pill's top whose thickness is a half sine between its ends and its middle,
+  - flared into each side by a smooth minimum (16 pt) while the bar and the pill meet each other only through a 6 pt fillet, so that once it lets go they cannot join again.
   - Its middle thins as (time left)^(2/3) while its ends keep a third of the pill's height, so at the break it is an hourglass pinched at the middle; the two cones left are drawn back within 0.1 s;
   - the pill, carried 14 pt past its place, springs back 3 pt beyond and settles; the bar's edge rings once.
   - Stills read: no kink at the neck or the fillets at any of the 14 moments, the bar's pixels never covered, content only after the break.
-  - Remote: build, type check, the 6 motion tests in kit-core, both entries snapshot, and the new behaviour check (8 checks: status named 'Volume, 63%' polite, focus stays on the button, nothing focusable, rests at 384,36 232x44 in a 1000 pt window, updates in place, Tab skips it, gone after its time) pass.
+  - Remote: build, type check, the 6 motion tests in kit-core, both entries snapshot,
+  - and the new behaviour check (8 checks: status named 'Volume, 63%' polite, focus stays on the button, nothing focusable, rests at 384,36 232x44 in a 1000 pt window, updates in place, Tab skips it, gone after its time) pass.
 - 2026-12-19T00:50Z Pushed for a workflow run on kit/t226 (run 50420887287, started by hand since the last push held docs only; arm64 and the macOS compile).
   - The design note: notifications.md section 11 (what it is, how it is drawn, the content, what stays from T194, five questions for the owner with options);
   - the motion rule in design/README.md names this as an exception the owner asked for.
   - Not done: frame times on a real GPU; the macOS test VM's session is not named in kit/docs and the rex sessions on this machine are not known to be it, so none was touched.
-- 2026-12-19T01:31Z Merged origin/main (T223 scenes e7b0d3e8, pin ecae9f02, T225) into kit/t226 at 659e9bc0: conflicts in behaviour.py (both kept), scene.rs (main's, with the liquid changes reapplied), dust.wgsl and scenes.md's dust lines (main's), notifications.md (T225's section 11 kept; the liquid overlay is now section 12, the README's line updated).
+- 2026-12-19T01:31Z Merged origin/main (T223 scenes e7b0d3e8, pin ecae9f02, T225) into kit/t226 at 659e9bc0:
+  - conflicts in behaviour.py (both kept), scene.rs (main's, with the liquid changes reapplied), dust.wgsl and scenes.md's dust lines (main's), notifications.md (T225's section 11 kept; the liquid overlay is now section 12, the README's line updated).
   - Cause of the failed first-frame check in run 50420887287: on a software adapter the window paints on the CPU and moves to the GPU only on the first frame that holds a scene;
   - that frame is painted by the CPU without the scene (the renderer's degraded paint for an effect slot), so the stills entry showed its first frame with no liquid.
   - Change: the overlay keeps its scene mounted (hidden, drawing nothing) while gone, so the move to the GPU happens before the first change, not on it.
@@ -94,13 +106,15 @@ What to tell me, in a note or by picking:
   - the window stays on its painter and the scene shows a plain form drawn by ordinary means (the liquid: nothing, the pill appears in place).
   - The agent makes that change in the backend on kit/t226, checks whether keeping the scene mounted is still needed on a real GPU, takes stills on the macOS test VM's GPU for the coordinator to read, and compares the entries already shown one by one.
   - The gold scene's agent (T232) is told.
-- 2026-12-19T02:10Z Coordinator's rule (no real GPU: a scene never changes how the window is drawn) implemented at 34be122f's parent: scene.rs learns once, from the adapter of the first frame drawn on a GPU, whether scenes are drawn (until then, and on a software adapter, the element is its plain form: dust a flat fill, liquid its pill at rest while shown), and re-runs the view when a real GPU is found;
+- 2026-12-19T02:10Z Coordinator's rule (no real GPU: a scene never changes how the window is drawn) implemented at 34be122f's parent:
+  - scene.rs learns once, from the adapter of the first frame drawn on a GPU, whether scenes are drawn (until then, and on a software adapter, the element is its plain form: dust a flat fill, liquid its pill at rest while shown), and re-runs the view when a real GPU is found;
   - view.rs mixes that into the memo keys; docs/scenes.md has 'Without a GPU';
   - the open note is in patches/rune/README.md. The liquid scene is no longer kept mounted while gone.
   - Merged main again (34be122f).
   - Remote: first-frame, behaviour and a picture comparison of the desktop prototypes against main started; macOS VM build for GPU stills started in its own session under rouge-test/t226.
 - 2026-12-19T02:26Z Run 50429481993 on 34be122f (the no-GPU rule, scene no longer kept mounted): every job green, macOS included; first-frame passed in conformance.
-  - Remote picture comparison, desktop prototypes, this branch against main (CPU painter, light and dark): all 19 entries both had, 38 pictures, identical, among them the T194 system change overlay entries, T133's menu bar and dock, T203's notifications and centers, and every T225 notifications-on-black entry;
+  - Remote picture comparison, desktop prototypes, this branch against main (CPU painter, light and dark):
+  - all 19 entries both had, 38 pictures, identical, among them the T194 system change overlay entries, T133's menu bar and dock, T203's notifications and centers, and every T225 notifications-on-black entry;
   - the two liquid entries exist only here. macOS VM (Metal), stills at scale 2 drawn on the GPU: the neck forms, pinches and breaks at 45%, the return joins and is drawn in.
   - Merged origin/main again (30d42aaf, T094 and T212, no conflicts, no markers) and pushed for the run on the merged head.
 - 2026-12-19T02:35Z Main is red on one check since the dust landed (T223, e7b0d3e8): run 50427733261 on ea882f13 fails first-frame.entries on 'Lock screen: A, B and C over each background (compare)' in conformance on arm64 and x86_64, 173 of 174 passing, nothing else failing.
@@ -148,5 +162,6 @@ What to tell me, in a note or by picking:
   - Gap found: the framework has no way to move an ordinary element on a curve of ours in step with a scene without the interface doing work per frame (a transition with a curve that settles inside 0..1 becomes the renderer's spring, enter/exit effects are fixed kinds, a bind follows values that only drags and scrolls publish).
   - Proposed to the coordinator before building it: the liquid scene publishes its pill's offset as a shared value each frame and the pill (an ordinary black element, continuous corners, clipping its content) follows it with an ordinary bind;
   - the scene takes the pill's drawn place from the frame (its shape, as the gold's clock) and draws only the neck and the bar's edge around it.
-- 2026-12-21T04:06Z Coordinator approved the three framework points (shapeOf on the liquid, a shared value the scene publishes and an ordinary bind, the bound-offset fix in view.rs), with conditions: a check for the view.rs fix alone, the gold's pictures and checks unchanged, the plain form checked to be the pill at rest with nothing else drawn, and the shared value and shapeOf written in docs/protocol.md.
+- 2026-12-21T04:06Z Coordinator approved the three framework points (shapeOf on the liquid, a shared value the scene publishes and an ordinary bind, the bound-offset fix in view.rs), with conditions:
+  - a check for the view.rs fix alone, the gold's pictures and checks unchanged, the plain form checked to be the pill at rest with nothing else drawn, and the shared value and shapeOf written in docs/protocol.md.
   - Building it.

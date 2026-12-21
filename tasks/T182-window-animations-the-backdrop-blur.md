@@ -56,7 +56,9 @@ Wanted: the material stays blurred through the whole animation, on the GPU paint
   - Software painter, Linux headless: fade 4 fail before, pass after (7% and 23%); top is a GAP there (T156).
   - Until the pin carries the patch the 8 are listed as GAP naming the patch, so the run stays green and the pin move must drop them.
   - The VM's live canvas also fails held-0.5, held-1 and tilt-drawn before and after alike: silhouette() compares to the PLAIN constant, which a screen's colour profile shifts (not this task's).
-- 2026-12-18T10:59Z Pushed eed0532b to kit/t182 (run 50281156547): the check (8 blurred-* checks, listed as gaps until the pin carries the patch; --live option), the proposal doc's note, and the renderer patch as kit/patches/rune/proposed/see-through-backdrop-blur.patch against the fork's 950b7f0a (applies cleanly; type-checked on Linux; built into the native module on macOS and Linux).
+- 2026-12-18T10:59Z Pushed eed0532b to kit/t182 (run 50281156547):
+  - the check (8 blurred-* checks, listed as gaps until the pin carries the patch; --live option), the proposal doc's note,
+  - and the renderer patch as kit/patches/rune/proposed/see-through-backdrop-blur.patch against the fork's 950b7f0a (applies cleanly; type-checked on Linux; built into the native module on macOS and Linux).
   - Software painter cost after limiting its repaint behind the window to the tiles the blurs sample: within noise (fade scale 1: 44.3/47.1/49.1 ms before, 46.7/47.8 after; scale 2: 212/185/194 before, 178/184 after);
   - painting the whole window behind cost 9 ms at scale 1 and 80 ms at scale 2. GPU (VM): encode +0.1-0.3 ms, interval 16.5 ms kept.
 - 2026-12-18T10:59Z checked: The cause found and written down: which of the animation's properties drops the blur (a turn in depth, a scale, an opacity below one, the presence transition, the perspective), on which painter, and where in the renderer or the backend it is decided;
@@ -112,7 +114,9 @@ Wanted: the material stays blurred through the whole animation, on the GPU paint
   - Instead the feature is off at compile time on native Metal without the compiler, and the layers draw as before.
 - 2026-12-18T12:12Z Rework: waiting on two builds of the native module in the macOS VM (before at 30d8d9a9, after with the reworked patch), each 15 to 25 minutes at three jobs;
   - the VM's kit copy was moved to the branch's merge with main. Meanwhile the kit side: the fade checks become gaps on the software painter, and the docs say the change is the GPU painter's.
-- 2026-12-18T12:20Z Rework, check in the macOS VM (GPU, live canvas, kit at the branch's merge with main, renderer at 30d8d9a9 before and with the reworked patch after): the eight blurred checks fail before and pass after, with the same numbers as the first round (share of the sharp wallpaper's detail through the sidebar, light/dark): top opening 11/8% before, 1/0% after (limit 3%);
+- 2026-12-18T12:20Z Rework, check in the macOS VM (GPU, live canvas, kit at the branch's merge with main, renderer at 30d8d9a9 before and with the reworked patch after):
+  - the eight blurred checks fail before and pass after, with the same numbers as the first round (share of the sharp wallpaper's detail through the sidebar, light/dark):
+  - top opening 11/8% before, 1/0% after (limit 3%);
   - top closing 36/34% before, 29/29% after (31%); fade opening 16/14% before, 7/7% after (9%);
   - fade closing 31/29% before, 23/23% after (26%).
   - The rest of the part gives the same results before and after (held-0.5, held-1, tilt-drawn and T183's opacity-untouched fail both ways on the VM's live canvas, as before).
@@ -126,8 +130,10 @@ Wanted: the material stays blurred through the whole animation, on the GPU paint
   - Patch regenerated against 30d8d9a9 (checked that it applies), pushed in fe890968.
 - 2026-12-18T12:45Z Rework done on kit/t182 (fe890968): run 50295207456 passed (arm64: build, conformance, unit-pictures, both behaviour shards).
   - The renderer is unpatched at the pin, so its blurred-* checks are gaps there, the fade's now for the software painter's own reason as well. Waiting on the coordinator's review; nothing marked done.
-- 2026-12-18T12:48Z Second round read by the coordinator against the fork's source: GPU only now (the software painter's part is out: with 11 overlapping fading blurred windows the patched painter stopped answering), the decision taken per call from the split's own planning, atlas and cache subtrees not deferred, the copy in 8-bit sRGB, released and counted with the backdrops.
-  - Not yet committed to the fork: four small changes asked (the 'draws before' test must not refuse for inline ancestors above the outermost rendered layer, which would lose the blur on a desktop that groups its windows; the copy and the underlay check the backdrop they are handed against the origins the uniforms were written for; the per-call flag restores its previous value; a failed split turns the feature off until the next release instead of leaving a layer undrawn).
+- 2026-12-18T12:48Z Second round read by the coordinator against the fork's source:
+  - GPU only now (the software painter's part is out: with 11 overlapping fading blurred windows the patched painter stopped answering), the decision taken per call from the split's own planning, atlas and cache subtrees not deferred, the copy in 8-bit sRGB, released and counted with the backdrops.
+  - Not yet committed to the fork:
+  - four small changes asked (the 'draws before' test must not refuse for inline ancestors above the outermost rendered layer, which would lose the blur on a desktop that groups its windows; the copy and the underlay check the backdrop they are handed against the origins the uniforms were written for; the per-call flag restores its previous value; a failed split turns the feature off until the next release instead of leaving a layer undrawn).
   - Known costs to state: whole-frame redraw while such a blur is on screen; no blur while animating in the software painter's pictures.
 - 2026-12-18T13:01Z Coordinator's four points, done in fcb80282 ([skip ci]; patch regenerated against 30d8d9a9, checked to apply).
   - 1: what is drawn before the next layer down refuses only inside a rendered layer; an inline ancestor above the outermost one is read.
@@ -138,7 +144,8 @@ Wanted: the material stays blurred through the whole animation, on the GPU paint
   - Point 1's probe: two windows in a clipped screen frame that draws the wallpaper first, one held faded or scaled: blurred after (scale: 0.0 of detail against 8.8 before).
   - But the first rework gives the same result there: in kit's canvas neither a rounded nor a square clipped frame becomes a layer in the plan, so I could not build the inline-ancestor case from a page;
   - the fix rests on reading.
-- 2026-12-18T13:02Z Third round read by the coordinator (the delta: the inline rule, the backdrops the uniforms were written for checked at the copy and the underlay, the per-call flag restored, a failed split turns the feature off until the next release) and committed to the fork: patched is 752c5e70, one commit on 30d8d9a9.
+- 2026-12-18T13:02Z Third round read by the coordinator (the delta: the inline rule, the backdrops the uniforms were written for checked at the copy and the underlay, the per-call flag restored, a failed split turns the feature off until the next release) and committed to the fork:
+  - patched is 752c5e70, one commit on 30d8d9a9.
   - Not tagged yet: the tag follows kit's pin. The agent now moves the pin on kit/t182 and makes the run that puts kit's full suites on the patched renderer for the first time.
 - 2026-12-18T13:04Z Pin move on kit/t182 (05738a79, after merging origin/main): kit/Cargo.toml and the lock to the fork's 752c5e70 (the lock changes only the revision lines);
   - the patch's note moved from proposed/ into kit/patches/rune/README.md; the GPU blurred-* gaps deleted, the software painter's kept.
@@ -152,7 +159,8 @@ Wanted: the material stays blurred through the whole animation, on the GPU paint
   - The fork is tagged pin-2026-12-18d at 752c5e70.
   - The Mac module rebuilt on the new pin (126 s with the workspace install), the owner's canvas, Tasks app and reference window reopened: canvas healthy, 162 entries.
   - Not yet seen by the coordinator: held frames on the macOS GPU (no way to hold a frame off-screen on the owner's Mac; pictures asked from the VM).
-- 2026-12-18T13:41Z Held shots for the coordinator, in the main checkout's gitignored build/t182/held/: the window page held part way on the live canvas in the macOS VM (GPU), picture wallpaper, material chrome, top opening at 0.3 and fade opening at 0.5, light and dark, from the unpatched module (30d8d9a9) and the patched one (752c5e70's patch), named <kind>-open-<hold>-<appearance>-before|after.png.
+- 2026-12-18T13:41Z Held shots for the coordinator, in the main checkout's gitignored build/t182/held/:
+  - the window page held part way on the live canvas in the macOS VM (GPU), picture wallpaper, material chrome, top opening at 0.3 and fade opening at 0.5, light and dark, from the unpatched module (30d8d9a9) and the patched one (752c5e70's patch), named <kind>-open-<hold>-<appearance>-before|after.png.
   - They are at scale 1, not 2: a canvas on a screen shoots at the screen's scale, which is 1 in the VM, and the headless canvas, which allows other scales, needs sway and does not run on macOS.
   - Left behind, all to be removed when no longer wanted. macOS VM: ~/rouge-test/t182, 6.5 GB in all: src (the kit checkout and its build, 5.9 GB), rune (the renderer clone, 518 MB), three native modules (33 MB each), the shots and logs (about 12 MB);
   - no canvas left running.

@@ -54,7 +54,8 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
   - Inter (the variable file, sha 4989b125) gives size/line: 10/12, 11/14, 12/15, 13/16, 14/17, 15/19, 16/20, 18/21, 20/24, 24/29, 28/34, 36/44.
   - That is round(ascender) + round(descender) in every case (for example 18: 17.44 -> 17, 4.34 -> 4, 21). Fira Code 6.2 (sha 04149681) gives 11/13, 12/15, 13/16, 14/17.
   - The system monospace gives 11/13, 12/15, 13/16, 14/17.
-  - So ours against macOS: 12/16 vs 15, 13/18 vs 16, 14/20 vs 17, 16/24 vs 20, 18/28 vs 21, 20/28 vs 24, code 12/18 vs 15 and 13/20 vs 16. Sizes in use, from a search of the library and the apps: tokens xs/sm/base/lg/xl (13/14/16/18/20) and code-xs/sm (12/13), the control scale's 12/16, 13/18 and 14/20, and arbitrary sizes text-[11px], [12px] with leading-4, [13px], [15px] and text-4xl (36), plus 11/14 in the Messages prototype.
+  - So ours against macOS: 12/16 vs 15, 13/18 vs 16, 14/20 vs 17, 16/24 vs 20, 18/28 vs 21, 20/28 vs 24, code 12/18 vs 15 and 13/20 vs 16. Sizes in use, from a search of the library and the apps:
+  - tokens xs/sm/base/lg/xl (13/14/16/18/20) and code-xs/sm (12/13), the control scale's 12/16, 13/18 and 14/20, and arbitrary sizes text-[11px], [12px] with leading-4, [13px], [15px] and text-4xl (36), plus 11/14 in the Messages prototype.
 - 2026-12-18T22:47Z DESIGN (for the coordinator, before the large part).
   - Where a line height is resolved today: Tiwi classes compile to numbers when the app is built (packages/style, nothing parses a class at run time; tiwi! does the same at Rust compile time through style-resolve).
   - The control scale's 12/16, 13/18 and 14/20 are numbers that scale.ts gives to the components at render time, and some components compute paddings from them in JS: TextInput's pads, TextArea's min_h/max_h, Tooltip's py, the menu's group pad.
@@ -92,11 +93,21 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
   - Ours is not touched (the nudge is computed only for the macOS sizes). line-scale.mjs now compares each fixed control's pixels between the two settings (shots of the control, diffed), so that 'did not move and did not go soft' is read from the pixels, not from layout numbers.
   - Full run on the remote machine: 20261218-231103-55b6. The full scan takes about 15 minutes, so it is behind --measure; the workflow's pictures job runs only the switch check and the pictures.
   - Workflow run started with the macOS job ('ci macos'), for the default-unchanged proof.
-  - Heights from the first scan (lowest text, pt higher under macOS): Code examples / Overview 185, Icons: folder and share 95, the Tasks prototype 70, Icon twins 47, Materials 41, Type / Text 34, Menu: submenu 32, Desktop: system change overlay 31, Text: inline runs 30, Type specimen 26, Colors 23, Table 23, Sidebar: scroll fade 22, the code examples 17 to 22, Control sizes 17, Text area: growing 17, Messages 17, Select: open 16, Files 11, Tooltip 8, Popover 5, Dialog: destructive 5, Code view 4. The full list is in the run's log.
+  - Heights from the first scan (lowest text, pt higher under macOS):
+  - Code examples / Overview 185, Icons:
+  - folder and share 95, the Tasks prototype 70, Icon twins 47, Materials 41, Type / Text 34, Menu:
+  - submenu 32, Desktop: system change overlay 31, Text:
+  - inline runs 30, Type specimen 26, Colors 23, Table 23, Sidebar:
+  - scroll fade 22, the code examples 17 to 22, Control sizes 17, Text area:
+  - growing 17, Messages 17, Select:
+  - open 16, Files 11, Tooltip 8, Popover 5, Dialog:
+  - destructive 5, Code view 4. The full list is in the run's log.
 - 2026-12-18T23:28Z Pixel comparison of the fixed controls (remote run 20261218-231103-55b6, 719 s, Foundations/Layout, Components, Patterns and Prototypes entries, up to 4 controls of each role, both settings, scales 1 and 2).
-  - Real text moves under macOS's scale: the table header at scale 1 (it lowered its 12 pt title with its own pt-px, so the half point it now sits on rounded a pixel down), and the code view's small copy button at scale 1 (the button sits on a half point there, so small's 0.5 lower rounded the other way).
+  - Real text moves under macOS's scale:
+  - the table header at scale 1 (it lowered its 12 pt title with its own pt-px, so the half point it now sits on rounded a pixel down), and the code view's small copy button at scale 1 (the button sits on a half point there, so small's 0.5 lower rounded the other way).
   - Other differences were not the text: menus, the select's list and the toolbar's segments differ by at most 3 levels (the translucent backdrop behind them moved), and the dialog's buttons moved because the centered dialog changed height by a fraction.
-  - Fix: under macOS the label's lower per size is the middle of the range that keeps the text on its old device pixel at scales 1 and 2, with the control on a whole or a half point (computed from the renderer's two roundings: small 0.375, regular 0.125, large -0.125; T207's fieldInset takes -0.125 for the 17 pt field line, the same number).
+  - Fix: under macOS the label's lower per size is the middle of the range that keeps the text on its old device pixel at scales 1 and 2,
+  - with the control on a whole or a half point (computed from the renderer's two roundings: small 0.375, regular 0.125, large -0.125; T207's fieldInset takes -0.125 for the 17 pt field line, the same number).
   - The table header uses the small size's labelStyle. The script now sorts each difference: text, off-grid (moved with its container) or backdrop.
   - Rerun: 20261218-232507-fedd. Workflow run 50408105912 on b580b3e7 (switch at its default) passed, arm64 and the macOS compile.
   - Its 586 pictures are byte-identical to main's latest green run (50407233740).
@@ -136,7 +147,10 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
   - Control scale: 12/15, 13/16, 14/17, with lower 0.375, 0.125, -0.125 as its own numbers. Every absolute line in kit/ goes to macOS's for its size, as the switch drew it.
   - List and table 12 pt rows: 16 -> 15. Badges at 11 pt: 16 -> 14. Toolbar subtitles: 12/16 -> 15, 11/16 -> 14. Files' small text: 16 -> 15. Tasks' list: 13/18 -> 16, 12/16 -> 15. Launcher field: 22/28 -> 26. Launcher's section label: 13/24 -> the token's 16 (that line was a layout device; flagged).
   - Lock screen: name 22/28 -> 26, clock 128/136 -> 155 and 96/104 -> 116, day 24/32 -> 29 and 20/28 -> 24, avatar initials size*1.2 -> macOS's (59/44/33/25/16).
-  - Removed: the core's LineScale and its mapping, the lines request, LineScaleContext and macosLineHeight, the canvas control and stage --lines, line-scale.mjs and its stage, and their docs. line-heights.test.mjs holds the theme's tokens and the control scale to the measured AppKit table. cap-centring.mjs keeps holding the labels on the controls' center at scales 1 and 2. 6ac97ae2 (Part B): ToolbarTitle gains a trial 'spacing' prop and a compare entry 'Toolbar title: under macOS's lines (compare)': today's pair;
+  - Removed: the core's LineScale and its mapping, the lines request, LineScaleContext and macosLineHeight, the canvas control and stage --lines, line-scale.mjs and its stage,
+  - and their docs. line-heights.test.mjs holds the theme's tokens and the control scale to the measured AppKit table. cap-centring.mjs keeps holding the labels on the controls' center at scales 1 and 2. 6ac97ae2 (Part B):
+  - ToolbarTitle gains a trial 'spacing' prop and a compare entry 'Toolbar title:
+  - under macOS's lines (compare)': today's pair;
   - A, the gap restored (13 over 13, subtitle margin -2); B, macOS's pair (13 over 11, margin -1.5);
   - C, the pair on its earlier 18 pt lines. The default is untouched.
   - Remote run 20261219-001115-9c44: typecheck, unit tests, the candidates' measure, the desktop behaviour part, then the entry hashes.
@@ -158,7 +172,8 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
 - 2026-12-19T00:40Z Identity proof against main at ad772754 with the switch on macOS (baseline remote 20261219-002601-85b8; branch at 79e5645d, 20261219-002605-8087).
   - 211 entries at scales 1 and 2, light and dark in each picture: 422 pictures, 409 identical.
   - The 13 that differ, each with its reason: (a) the motion entries Layout, Loops, Popup in and out and Springs at one scale or both.
-  - Taken twice in one run (20261219-003611-f1a7), Loops and Springs differ from themselves, and Layout and Popup differ only between runs: timing. (b) Lock screen (compare) is a live entry and differs from itself between two pictures in one run. (c) Control sizes prints the scale's numbers ('13/18' -> '13/16': it reads SCALE).
+  - Taken twice in one run (20261219-003611-f1a7), Loops and Springs differ from themselves, and Layout and Popup differ only between runs:
+  - timing. (b) Lock screen (compare) is a live entry and differs from itself between two pictures in one run. (c) Control sizes prints the scale's numbers ('13/18' -> '13/16': it reads SCALE).
   - The type specimen's sentence says '16 px lines'. (d) 'Text area: line height, before and now' (T207's compare): its Before side read SCALE.line, which is now the new line, so it now carries the earlier lines (16/18/20) explicitly;
   - a difference on purpose.
   - The lock screen's miniature field is large: main's default (T207's nudge) and the one rule give it the same numbers (line 17, top 4.375, bottom 4.625), so it does not move again.
@@ -189,7 +204,8 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
   - Looks for the owner, pictures in that run's kit-pictures-ARM64: the small controls' cap height at scale 1 (scale-1/foundations-layout--control-sizes.*.png; 0.63 pt low, as before D98);
   - the touching focus rings on a wrapped link (scale-1 and scale-2/components-text--text-inline-runs.*.png);
   - the toolbar title candidates (scale-1/patterns-toolbar--toolbar-title-under-macos-s-lines-compare.*.png).
-- 2026-12-19T02:17Z The second stage landed on main as bf935292: macOS's lines are the scale and the switch is gone (branch run 50428158881 read: everything green but one conformance check, first-frame on the lock screen's backgrounds grid, which fails the same way on main since the dust landed and is being fixed under T226's rule for scenes without a real GPU; not this branch's).
+- 2026-12-19T02:17Z The second stage landed on main as bf935292:
+  - macOS's lines are the scale and the switch is gone (branch run 50428158881 read: everything green but one conformance check, first-frame on the lock screen's backgrounds grid, which fails the same way on main since the dust landed and is being fixed under T226's rule for scenes without a real GPU; not this branch's).
   - The agent's identity proof against main with the switch on macOS: 433 of 444 pictures identical, the 11 explained. Merged tree type-checked, structure and style tests 10/10.
   - Mac module rebuilt (67 s), the owner's canvas and Tasks app reopened (healthy, 227 entries; the toolbar no longer holds the line heights control; recording rec-62).
   - On the Mac 48 of 452 pictures equal the ones from before, as expected when every line changes.

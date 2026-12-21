@@ -27,7 +27,8 @@ The owner: "don't have a focus ring on the whole sidebar, only on a row. Also: f
   - sidebar, list and table ring the keyboard's row, list and table keep the old placement as an option for a compare entry. New drawn-frame checks (rings.py) on every control and the prototypes.
   - Checks running.
 - 2026-12-17T00:40Z Committed locally as 2a96d00 on ee882ab.
-  - Ran: type check, components unit tests (15), style package tests, style conformance (578 lines equal), cargo test for kit-core, kit-style-resolve and kit-backend-rune, behaviour with KIT_ONLY=main,desktop,tables,prototypes (233 pass, 0 fail), snapshots of every component and prototype entry at scales 1 and 2 (0 failed, checks pass).
+  - Ran: type check, components unit tests (15), style package tests, style conformance (578 lines equal), cargo test for kit-core, kit-style-resolve and kit-backend-rune,
+  - behaviour with KIT_ONLY=main,desktop,tables,prototypes (233 pass, 0 fail), snapshots of every component and prototype entry at scales 1 and 2 (0 failed, checks pass).
   - The new ring checks fail 9 times on the old code (sidebar, list, table, Files sidebar and Messages list rang on a click; no ring on the keyboard's row).
   - Not covered: window deactivate and reactivate (no way to drive it headless);
   - a dialog opened by a click and closed with Escape hands focus back without a ring (the renderer counts Tab and arrows as the keyboard, not Escape).

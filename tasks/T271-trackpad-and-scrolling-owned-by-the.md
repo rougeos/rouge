@@ -16,7 +16,11 @@ Today on Linux the input library stops at finger lift and each toolkit (GTK, Qt,
 
 Proposed split:
 
-the compositor owns the touchpad and gesture pipeline (pointer acceleration, scroll distance from physical millimeters, the glide after the fingers lift with an instant stop at the next touch, multi-finger gestures, palm and thumb rejection from contact shape and pressure, the click-strength setting), so that our apps and every other toolkit scroll the same.
+the compositor owns the touchpad
+
+and gesture pipeline (pointer acceleration, scroll distance from physical millimeters, the glide after the fingers lift with an instant stop at the next touch, multi-finger gestures, palm and thumb rejection from contact shape and pressure, the click-strength setting),
+
+so that our apps and every other toolkit scroll the same.
 
 The Apple Silicon kernel already gives full-rate multi-touch contacts with physical resolution for built-in and wireless trackpads.
 
@@ -57,10 +61,12 @@ a design with options first (stock library plus our glide, the ChromeOS gesture 
 
 ## Log
 
-- 2026-12-21T02:00Z asked: The coordinator of Apple Silicon support relayed this as your direction: trackpad feel and scrolling at macOS level or better, owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection), with no app or toolkit deciding any of it.
+- 2026-12-21T02:00Z asked: The coordinator of Apple Silicon support relayed this as your direction:
+  - trackpad feel and scrolling at macOS level or better, owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection), with no app or toolkit deciding any of it.
   - I have written it down as this task and not started it. Is that your direction, and when should it start?
   - Today the compositor has keyboard and pointer only, through the stock input library; window frames, fullscreen and the painter are in work.
-  - Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor: a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
+  - Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor:
+  - a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
   - (1: Yes, and start the design now, beside the current work; 2: Yes, but after window frames and the desktop's first pieces are on the image; 3: Not as described: I will say what I want)
 - 2026-12-21T02:03Z answered: option 2 (Yes, but after window frames and the desktop's first pieces are on the image); And we'll probably go for our own lib for max control.
   - But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion.
