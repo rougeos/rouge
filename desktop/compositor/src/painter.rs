@@ -90,15 +90,19 @@ const HELLOS_MAX: usize = 4;
 const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once (more are drawn by the fallback).
 pub const WANTED_MAX: usize = 48;
-/// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
-/// or a title of 2048x128.
-const PIECE_MAX: usize = 1024 * 1024;
+/// The largest shadow piece, in pixels a side: the largest radius with the
+/// design's reach at scale 2 (545; a radius or a scale beyond it has the
+/// shadow made in code, frames.rs).
+pub const SHADOW_SIDE_MAX: u32 = 2 * 2 * (crate::frames::SHADOW_REACH_MAX + RADIUS_MAX) + 1;
+/// The largest piece but the spinner's sheet, in bytes: a shadow at its
+/// bound (about 1.13 MiB), more than a title of 2048x128 (1 MiB).
+const PIECE_MAX: usize = (SHADOW_SIDE_MAX * SHADOW_SIDE_MAX * 4) as usize;
 /// The spinner's sheet at its bound (1012x1012, under 4 MiB): one is shown
 /// at a time, at most two sizes kept while the scale changes.
 const SPINNER_MAX: usize = 1012 * 1012 * 4;
 /// The store, both sets together. Its worst case: a shown set and a coming
 /// one, each of `WANTED_MAX` pieces of `PIECE_MAX` bytes and a spinner's
-/// sheet (about 104 MiB); what a desktop uses is a few MiB (a shadow and a
+/// sheet (about 117 MiB); what a desktop uses is a few MiB (a shadow and a
 /// mask a radius, a title a window, a sheet while a window is stuck).
 const STORE_MAX: usize = 2 * (WANTED_MAX * PIECE_MAX + SPINNER_MAX);
 /// Pieces stored, both sets together.
@@ -133,7 +137,7 @@ fn bound(kind: u32) -> Option<(u32, u32)> {
         BAR_MIDDLE => (1024, 128),
         BUTTON | CORNER_MASK => (128, 128),
         CURSOR => (256, 256),
-        SHADOW => (512, 512),
+        SHADOW => (SHADOW_SIDE_MAX, SHADOW_SIDE_MAX),
         TITLE => (2048, 128),
         SPINNER => (SPINNER_COLUMNS * SPINNER_CELL_MAX, SPINNER_COLUMNS * SPINNER_CELL_MAX),
         _ => return None,
@@ -177,6 +181,11 @@ pub struct Key {
 }
 
 impl Key {
+    /// Its width, in pixels.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
     /// A key within its kind's bound and states, with a positive scale, its
     /// text cut to `TEXT_MAX` (and empty but for a title or a cursor); None
     /// if it cannot be asked.
@@ -1008,7 +1017,7 @@ mod tests {
         assert!(Key::new(TITLE, 0, 2048, 128, 120, l, "t").is_some());
         assert!(Key::new(TITLE, 0, 2049, 128, 120, l, "t").is_none());
         assert!(Key::new(TITLE, 2, 10, 10, 120, l, "t").is_none());
-        assert!(Key::new(SHADOW, 3, 512, 513, 120, l, "").is_none());
+        assert!(Key::new(SHADOW, 3, SHADOW_SIDE_MAX, SHADOW_SIDE_MAX + 1, 120, l, "").is_none());
         assert!(Key::new(SHADOW, 1, 100, 100, 120, l, "").is_none(), "radius 0");
         assert!(Key::new(SHADOW, 3, 100, 100, 120, l, "x").is_none(), "text on a shadow");
         assert!(Key::new(99, 0, 1, 1, 120, l, "").is_none());
