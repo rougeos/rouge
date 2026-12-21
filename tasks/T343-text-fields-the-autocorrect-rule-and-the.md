@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:15Z
+updated: 2026-12-21T15:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -145,3 +145,12 @@ Lean: 1
   - Classics: the shipped rule fixes only definately. A-1000 and B-1000 add teh, thier, beleive, goverment, untill, adress and begining. seperate and occured need A-5000 or B-100. No variant fixes recieve (relieve is too close) or wich (with or which).
   - The costs are words the dictionary does not know: wifi->wife, perf->per, musl->must, and in our docs renderer->rendered (264 times at A-5000). A-20000 also turns British spellings into American ones. The B lists also hold names and fragments (amd->and, couldn->could). They would need filtering before anyone could review them line by line.
   - The scratch tool and the lists are in build/t343, untracked.
+- 2026-12-21T15:35Z Stage 3, the common misspellings (coordinator's #818, #828):
+  - Measured on the bench: lifting the protection of known words outside the top, into the first 1,000 words (A-1000), fixes teh, thier, beleive, goverment, untill, adress, begining, but changes wifi to wife and util to until. The same restricted to a swap or a doubled letter (A-1000-T2) keeps six of them (not goverment), with wrong changes at the shipped level (EN news 0.42 against 0.41 per 10,000; our docs unchanged at 4.25).
+  - A-5000 and above are ruled out by our own docs (renderer to rendered 264 times).
+  - Table, classics and costs written into docs/proposals/autocorrect.md, section 2.7.
+  - The crate has both as variants (CommonSlips, CommonTypos), off by default, with floors of their own; the canvas entry 'Text fields: autocorrect' switches the process between them (a dev setting, to go once the owner chooses).
+  - Committed 767532c4, not pushed yet: the first run is still in its behaviour jobs.
+- 2026-12-21T15:39Z Stage 3: the follow-up patch revised at the coordinator's reading (67330ec6): the corrections lock is held across no call into a model, since the new drop takes it.
+  - The stand-in program (outside both repositories) drives the patched edit model through 29 cases, all passing; a model dropped inside the restore's own substitution could not be constructed from outside, and the note says so.
+  - First run (50829632940, 53a5d41a): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed exactly on the autocorrect corrections written first (the field did not correct yet), the unchanged checks passed.

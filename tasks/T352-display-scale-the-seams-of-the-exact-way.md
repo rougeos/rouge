@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:23Z
+updated: 2026-12-21T15:44Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ What the outside review of the display scale work (T292) left, and what the owne
 
 ## Done when
 
-- [ ] Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
+- [x] Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
 - [ ] On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
 - [ ] The owner has what is needed to compare the two ways on a real screen (T292's last item)
 
@@ -52,3 +52,9 @@ What the outside review of the display scale work (T292) left, and what the owne
   - The whole check then found the shrink switch's picture differing from a fresh start (2055 pixels, pixman): parts kept by damage had the other filter. Fixed: a change of filter draws the whole picture again, in that frame only. scale_ways passed three times running after it.
   - Whole check on that commit: 1162 passed; one gles frame time over its bound while the machine was loaded (12 free cores against 18). Timed against main, alternating, three runs each: p95 8.05 to 8.38 ms on main, 8.13 to 8.66 on the branch, which then drew the repaint every frame (now only on a change). With that: 8.28, 6.62 and 8.00 ms for the three gles timings.
   - After main's merge: build, 23 unit tests, clippy, session_ready and scale_follow pass on both renderers.
+- 2026-12-21T15:42Z desktop run 50833197224 on ecb5dca1: green (build, unit tests, clippy, the whole headless check on both renderers).
+  - Item 1 checked. Three of the four faults were seen failing on both renderers before their fixes. The fourth, the new window's scale, never showed (see the correction above); its check stays as a guard, as the coordinator agreed.
+  - Item 2 waits for the image: the rouge-session patch is with the image agent for the third push of base/kit-play.
+- 2026-12-21T15:42Z checked: Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
+- 2026-12-21T15:44Z Read by the coordinator: head ecb5dca1, desktop run 50833197224 green (both renderers). The filter chosen per frame and not per surface is accepted: at our Smithay pin a frame takes one filter. Left open by the agent: two windows side by side can overlap by one pixel at 1.5, which needs windows placed on whole pixels.
+  - Not landed yet: the compositor is reachable by any local program, so the change is with both outside readers first (started 15:47Z from an empty folder outside the repository, the diff alone with the project's names and task ids stripped; the first lines of both read: no instructions file loaded).

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:15Z
+updated: 2026-12-21T15:34Z
 ---
 
 ## Goal
@@ -36,3 +36,7 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T11:42Z Read at 11:43Z: the remote queue was not stuck. Both slots were held by one agent's two long runs (the fork's patch probes, since 11:16Z), with four agents queued behind. Rule given: one agent holds at most one remote slot while others are queued. The tool could enforce it (a per-branch-family limit) at the weekly review.
 - 2026-12-21T12:30Z Measured at 12:31Z on a branch run (50795620831, created 11:59Z): its second behaviour shard started at 12:14Z, eight minutes after the other test jobs' start, and the run is past 30 minutes where 15 is usual. Cause: runners, not the suite; a dozen kit branches pushed within the hour (design rounds going to verification, three landings on main, the port) plus two base runs. Nothing to fix today; if it repeats daily, the cut is fewer full runs per branch (a targeted remote run for the first proof, one workflow run to land), which the queue on the two remote slots works against: a third remote slot is the lever, and it is the owner's machine to give.
 - 2026-12-21T13:15Z A hung step found by reading a slow run (2026-12-21): the play image's base run sat 38 minutes in one job's artifact download (integrity graphics, 13 minutes in the previous run), every other job green. The coordinator cancelled the run and ran only that job again; without that it would have failed at the job's 60-minute limit. Said to the OS coordinator: a time limit and a retry on the download steps.
+- 2026-12-21T15:34Z Bottleneck seen 2026-12-21, by reading run times: the compositor's workflow now takes about 20 minutes a run (18, 19, 20 and 20 minutes on four green runs this afternoon), where the working rules still say 'a few minutes'. It grew with the display scale's checks and the session checks, which run on both renderers.
+  - It also runs on kit branches that only merged main (kit/t313-now-playing, kit/t343-autocorrect-rule, kit/t344-overlays-motion today), because the merge commit brings the compositor's files into the push: 20 runner-minutes each for a tree main already checked.
+  - It now sits on the critical path of the play image: the third push waits for main's run on the session-start fix.
+  - To do at the next performance review, or sooner if it blocks again: split the checks into two jobs by renderer; skip the workflow when the compositor's tree equals one a green run already covered.

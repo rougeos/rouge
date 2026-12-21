@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:20Z
+updated: 2026-12-21T15:39Z
 ---
 
 ## Goal
@@ -59,3 +59,4 @@ The coordinator's design: the compositor reports the session ready only when eve
 - 2026-12-21T15:20Z Landed on main as 16fe7d76 (branch head c2217e27, desktop run 50823478012 green on its second attempt; the first failed one check the change does not reach, a GLES check that reads the close count right after asking for the close).
   - Read by the coordinator: shell.rs's wait, the painter's and the layer surface's hooks, main.rs's end of run. Measured by the agent: READY=1 is 36 to 40 ms later with the strip and the painter, 0 ms with no shell process; no run reached the 2 s bound.
   - Still to see: the image's third push with its pins here, and its G7 line.
+- 2026-12-21T15:39Z Main's desktop run on 16fe7d76 is green (50832497587). The image agent has the word for the third push with its pins there.
