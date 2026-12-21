@@ -179,3 +179,57 @@ fn k7_non_utf8_cli_arg_exits_2_without_panic() {
     );
     assert!(out.stdout.is_empty());
 }
+
+#[test]
+fn l2_real_binary_non_apple_host_probe_exits_1_before_arg_and_env_validation() {
+    let Ok(compat) = fs::read("/sys/firmware/devicetree/base/compatible") else {
+        return;
+    };
+    let entries: Vec<&[u8]> = compat.split(|&b| b == 0).filter(|e| !e.is_empty()).collect();
+    if entries.is_empty() || entries.iter().any(|e| e.starts_with(b"apple,")) {
+        return;
+    }
+
+    let bin = env!("CARGO_BIN_EXE_rouge-machine-secret-apple");
+
+    // 1. probe --wait 3601 on NonApple host -> exit 1 (no --mock)
+    let out = Command::new(bin)
+        .args(["probe", "--wait", "3601"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "L2 e2e: expected exit 1 on NonApple host for `probe --wait 3601`, stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stdout.is_empty());
+
+    // 2. ROUGE_KEEPER_STATE="" probe --wait 3601 -> exit 1
+    let out = Command::new(bin)
+        .env("ROUGE_KEEPER_STATE", "")
+        .args(["probe", "--wait", "3601"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "L2 e2e: expected exit 1 on NonApple host with empty ROUGE_KEEPER_STATE, stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stdout.is_empty());
+
+    // 3. Invalid ROUGE_KEEPER_STATE + invalid --wait + unknown arg -> exit 1
+    let out = Command::new(bin)
+        .env("ROUGE_KEEPER_STATE", " /padded ")
+        .args(["probe", "--wait", "bogus", "--unknown"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "L2 e2e: expected exit 1 on NonApple host with invalid env and args, stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stdout.is_empty());
+}

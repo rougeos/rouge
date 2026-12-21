@@ -16,13 +16,11 @@ use std::io;
 use std::process::ExitCode;
 
 use rouge_sep::machine_secret::{
-    clear, derive_label, describe, probe, resolve_keeper_state_dir, LinuxHostEnv, ProbeOutcome,
-    DEFAULT_PROBE_WAIT_SECS, ENV_KEEPER_STATE,
+    clear, derive_label, describe, probe, resolve_keeper_state_dir_from, HardwareFamily, HostEnv,
+    LinuxHostEnv, ProbeOutcome, DEFAULT_PROBE_WAIT_SECS, ENV_KEEPER_STATE,
 };
 #[cfg(feature = "mock")]
-use rouge_sep::machine_secret::{
-    current_euid, validate_state_dir_owned_by, HardwareFamily, HostEnv,
-};
+use rouge_sep::machine_secret::{current_euid, validate_state_dir_owned_by};
 #[cfg(feature = "mock")]
 use rouge_sep::transport::MockSepTransport;
 use rouge_sep::transport::{LinuxSepTransport, SepError, SepTransport};
@@ -148,12 +146,16 @@ fn build_transport(mock: bool, state_dir: &std::path::Path) -> Box<dyn SepTransp
     }
 }
 
-fn main() -> ExitCode {
-    let parsed_args = match parse_utf8_args(env::args_os().skip(1)) {
+fn run_cli(
+    raw_os_args: impl IntoIterator<Item = OsString>,
+    state_env: Option<OsString>,
+    linux_host: &dyn HostEnv,
+) -> u8 {
+    let parsed_args = match parse_utf8_args(raw_os_args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("machine-secret: {e}");
-            return ExitCode::from(2);
+            return 2;
         }
     };
 
@@ -176,35 +178,39 @@ fn main() -> ExitCode {
 
     let Some(cmd) = raw_args.first().map(String::as_str) else {
         usage();
-        return ExitCode::from(2);
+        return 2;
     };
     if matches!(cmd, "-h" | "--help" | "help") {
         usage();
-        return ExitCode::SUCCESS;
+        return 0;
     }
 
     let rest = &raw_args[1..];
-    let state_dir = match resolve_keeper_state_dir() {
-        Ok(dir) => dir,
-        Err(e) => {
-            eprintln!("machine-secret: invalid {ENV_KEEPER_STATE}: {e}");
-            let code = if cmd == "clear" { 1 } else { 2 };
-            return ExitCode::from(code);
-        }
-    };
-
-    #[cfg(feature = "mock")]
-    let transport_owner = build_transport(mock, &state_dir);
-    #[cfg(feature = "mock")]
-    let transport: &dyn SepTransport = transport_owner.as_ref();
-
-    #[cfg(not(feature = "mock"))]
-    let transport_owner = LinuxSepTransport::new();
-    #[cfg(not(feature = "mock"))]
-    let transport: &dyn SepTransport = &transport_owner;
 
     match cmd {
         "probe" => {
+            #[cfg(feature = "mock")]
+            let mock_host = MockCliHostEnv {
+                expected_uid: current_euid(),
+            };
+            #[cfg(feature = "mock")]
+            let active_host: &dyn HostEnv = if mock { &mock_host } else { linux_host };
+            #[cfg(not(feature = "mock"))]
+            let active_host: &dyn HostEnv = linux_host;
+
+            // L2: Decide hardware family FIRST, before validating --wait, extra args, or ROUGE_KEEPER_STATE.
+            match active_host.detect_hardware_family() {
+                Ok(HardwareFamily::NonApple) => {
+                    eprintln!("machine-secret probe: no Apple Silicon hardware detected");
+                    return 1;
+                }
+                Err(e) => {
+                    eprintln!("machine-secret probe: {e}");
+                    return 2;
+                }
+                Ok(HardwareFamily::Apple) => {}
+            }
+
             let mut wait_secs = DEFAULT_PROBE_WAIT_SECS;
             let mut i = 0;
             while i < rest.len() {
@@ -212,49 +218,73 @@ fn main() -> ExitCode {
                     "--wait" => {
                         let Some(val) = rest.get(i + 1) else {
                             eprintln!("machine-secret probe: --wait requires a number of seconds");
-                            return ExitCode::from(2);
+                            return 2;
                         };
                         match val.parse::<u64>() {
                             Ok(s) => wait_secs = s,
                             Err(_) => {
                                 eprintln!("machine-secret probe: invalid --wait value: {val}");
-                                return ExitCode::from(2);
+                                return 2;
                             }
                         }
                         i += 2;
                     }
                     other => {
                         eprintln!("machine-secret probe: unknown argument: {other}");
-                        return ExitCode::from(2);
+                        return 2;
                     }
                 }
             }
+
+            let state_dir = match resolve_keeper_state_dir_from(state_env) {
+                Ok(dir) => dir,
+                Err(e) => {
+                    eprintln!("machine-secret: invalid {ENV_KEEPER_STATE}: {e}");
+                    return 2;
+                }
+            };
+
             #[cfg(feature = "mock")]
-            let (outcome, msg) = if mock {
-                let host = MockCliHostEnv {
-                    expected_uid: current_euid(),
-                };
-                probe(transport, &host, &state_dir, wait_secs)
-            } else {
-                let host = LinuxHostEnv::new();
-                probe(transport, &host, &state_dir, wait_secs)
-            };
+            let transport_owner = build_transport(mock, &state_dir);
+            #[cfg(feature = "mock")]
+            let transport: &dyn SepTransport = transport_owner.as_ref();
+
             #[cfg(not(feature = "mock"))]
-            let (outcome, msg) = {
-                let host = LinuxHostEnv::new();
-                probe(transport, &host, &state_dir, wait_secs)
-            };
+            let transport_owner = LinuxSepTransport::new();
+            #[cfg(not(feature = "mock"))]
+            let transport: &dyn SepTransport = &transport_owner;
+
+            let (outcome, msg) = probe(transport, active_host, &state_dir, wait_secs);
             if outcome == ProbeOutcome::Ready {
                 println!("apple");
             } else {
                 eprintln!("machine-secret probe: {msg}");
             }
-            ExitCode::from(outcome.exit_code())
+            outcome.exit_code()
         }
         "derive" => {
+            let state_dir = match resolve_keeper_state_dir_from(state_env) {
+                Ok(dir) => dir,
+                Err(e) => {
+                    eprintln!("machine-secret: invalid {ENV_KEEPER_STATE}: {e}");
+                    return 2;
+                }
+            };
+            #[cfg(feature = "mock")]
+            let transport_owner = build_transport(mock, &state_dir);
+            #[cfg(feature = "mock")]
+            let transport: &dyn SepTransport = transport_owner.as_ref();
+            #[cfg(not(feature = "mock"))]
+            let transport_owner = {
+                let _ = state_dir;
+                LinuxSepTransport::new()
+            };
+            #[cfg(not(feature = "mock"))]
+            let transport: &dyn SepTransport = &transport_owner;
+
             if rest.len() != 1 || rest[0].is_empty() {
                 eprintln!("machine-secret derive: requires exactly one non-empty LABEL argument");
-                return ExitCode::from(2);
+                return 2;
             }
             let label = rest[0].as_bytes();
             match derive_label(transport, label) {
@@ -264,52 +294,99 @@ fn main() -> ExitCode {
                     drop(secret);
                     if let Err(e) = write_res {
                         eprintln!("machine-secret derive: failed writing output: {e}");
-                        return ExitCode::from(2);
+                        return 2;
                     }
-                    ExitCode::SUCCESS
+                    0
                 }
                 Err(e) => {
                     // Never log secret bytes; only emit the error class.
                     eprintln!("machine-secret derive: {e}");
-                    ExitCode::from(2)
+                    2
                 }
             }
         }
         "describe" => {
+            let state_dir = match resolve_keeper_state_dir_from(state_env) {
+                Ok(dir) => dir,
+                Err(e) => {
+                    eprintln!("machine-secret: invalid {ENV_KEEPER_STATE}: {e}");
+                    return 2;
+                }
+            };
+            #[cfg(feature = "mock")]
+            let transport_owner = build_transport(mock, &state_dir);
+            #[cfg(feature = "mock")]
+            let transport: &dyn SepTransport = transport_owner.as_ref();
+            #[cfg(not(feature = "mock"))]
+            let transport_owner = {
+                let _ = state_dir;
+                LinuxSepTransport::new()
+            };
+            #[cfg(not(feature = "mock"))]
+            let transport: &dyn SepTransport = &transport_owner;
+
             if !rest.is_empty() {
                 eprintln!("machine-secret describe: unexpected arguments");
-                return ExitCode::from(2);
+                return 2;
             }
             match describe(transport).and_then(|d| d.format_kv().map_err(SepError::Protocol)) {
                 Ok(kv) => {
                     print!("{kv}");
-                    ExitCode::SUCCESS
+                    0
                 }
                 Err(e) => {
                     eprintln!("machine-secret describe: {e}");
-                    ExitCode::from(2)
+                    2
                 }
             }
         }
         "clear" => {
+            let state_dir = match resolve_keeper_state_dir_from(state_env) {
+                Ok(dir) => dir,
+                Err(e) => {
+                    eprintln!("machine-secret: invalid {ENV_KEEPER_STATE}: {e}");
+                    return 1;
+                }
+            };
+            #[cfg(feature = "mock")]
+            let transport_owner = build_transport(mock, &state_dir);
+            #[cfg(feature = "mock")]
+            let transport: &dyn SepTransport = transport_owner.as_ref();
+            #[cfg(not(feature = "mock"))]
+            let transport_owner = {
+                let _ = state_dir;
+                LinuxSepTransport::new()
+            };
+            #[cfg(not(feature = "mock"))]
+            let transport: &dyn SepTransport = &transport_owner;
+
             if !rest.is_empty() {
                 eprintln!("machine-secret clear: unexpected arguments");
-                return ExitCode::from(1);
+                return 1;
             }
             match clear(transport) {
-                Ok(_gen) => ExitCode::SUCCESS,
+                Ok(_gen) => 0,
                 Err(e) => {
                     eprintln!("machine-secret clear: {e}");
-                    ExitCode::from(e.exit_code())
+                    e.exit_code()
                 }
             }
         }
         other => {
             eprintln!("machine-secret: unknown command: {other}");
             usage();
-            ExitCode::from(2)
+            2
         }
     }
+}
+
+fn main() -> ExitCode {
+    let host = LinuxHostEnv::new();
+    ExitCode::from(run_cli(
+        env::args_os().skip(1),
+        env::var_os(ENV_KEEPER_STATE),
+        &host,
+    ))
 }
 
 #[cfg(test)]
@@ -358,5 +435,125 @@ mod tests {
 
         // Invalid fd must return Err (EBADF)
         assert!(write_all_fd(-1, &payload).is_err());
+    }
+
+    #[test]
+    fn l2_cli_probe_decides_family_before_wait_and_state_dir() {
+        let base = std::env::temp_dir().join(format!("rouge-sep-l2-cli-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+
+        // Synthetic NonApple sysfs (linux,dummy-virt)
+        let non_apple_sys = base.join("non-apple");
+        std::fs::create_dir_all(non_apple_sys.join("firmware/devicetree/base")).unwrap();
+        std::fs::write(
+            non_apple_sys.join("firmware/devicetree/base/compatible"),
+            b"linux,dummy-virt\0",
+        )
+        .unwrap();
+        let non_apple_host = LinuxHostEnv::with_roots(&non_apple_sys, "/bin/false");
+
+        // NonApple + --wait 3601 -> exit 1
+        assert_eq!(
+            run_cli(
+                [OsString::from("probe"), OsString::from("--wait"), OsString::from("3601")],
+                None,
+                &non_apple_host,
+            ),
+            1
+        );
+
+        // NonApple + invalid ROUGE_KEEPER_STATE ("", padded) + --wait 3601 -> exit 1
+        for bad_env in ["", " /padded ", "/trailing/", "relative"] {
+            assert_eq!(
+                run_cli(
+                    [OsString::from("probe"), OsString::from("--wait"), OsString::from("3601")],
+                    Some(OsString::from(bad_env)),
+                    &non_apple_host,
+                ),
+                1,
+                "L2 CLI: NonApple probe must exit 1 even with bad ROUGE_KEEPER_STATE={bad_env:?}"
+            );
+        }
+
+        // NonApple + invalid --wait / unknown args + invalid ROUGE_KEEPER_STATE -> exit 1
+        assert_eq!(
+            run_cli(
+                [
+                    OsString::from("probe"),
+                    OsString::from("--wait"),
+                    OsString::from("notanumber"),
+                    OsString::from("--unknown"),
+                ],
+                Some(OsString::from("")),
+                &non_apple_host,
+            ),
+            1
+        );
+
+        // NonApple + non-UTF-8 ROUGE_KEEPER_STATE -> exit 1
+        #[cfg(unix)]
+        {
+            use std::ffi::OsStr;
+            use std::os::unix::ffi::OsStrExt;
+            let bad_utf8_env = OsStr::from_bytes(b"/var/lib/\xff/apple").to_os_string();
+            assert_eq!(
+                run_cli(
+                    [OsString::from("probe"), OsString::from("--wait"), OsString::from("3601")],
+                    Some(bad_utf8_env),
+                    &non_apple_host,
+                ),
+                1
+            );
+        }
+
+        // Synthetic Apple sysfs -> bad --wait / bad ROUGE_KEEPER_STATE / unknown arg stay exit 2
+        let apple_sys = base.join("apple");
+        std::fs::create_dir_all(apple_sys.join("firmware/devicetree/base")).unwrap();
+        std::fs::write(
+            apple_sys.join("firmware/devicetree/base/compatible"),
+            b"apple,j313\0",
+        )
+        .unwrap();
+        let apple_host = LinuxHostEnv::with_roots(&apple_sys, "/bin/false");
+        assert_eq!(
+            run_cli(
+                [OsString::from("probe"), OsString::from("--wait"), OsString::from("3601")],
+                None,
+                &apple_host,
+            ),
+            2
+        );
+        assert_eq!(
+            run_cli(
+                [OsString::from("probe"), OsString::from("--wait"), OsString::from("1")],
+                Some(OsString::from("")),
+                &apple_host,
+            ),
+            2
+        );
+        assert_eq!(
+            run_cli(
+                [OsString::from("probe"), OsString::from("--unknown")],
+                None,
+                &apple_host,
+            ),
+            2
+        );
+
+        // Synthetic broken DT (empty compatible) -> exit 2
+        let broken_sys = base.join("broken");
+        std::fs::create_dir_all(broken_sys.join("firmware/devicetree/base")).unwrap();
+        std::fs::write(broken_sys.join("firmware/devicetree/base/compatible"), b"").unwrap();
+        let broken_host = LinuxHostEnv::with_roots(&broken_sys, "/bin/false");
+        assert_eq!(
+            run_cli(
+                [OsString::from("probe"), OsString::from("--wait"), OsString::from("3601")],
+                Some(OsString::from("")),
+                &broken_host,
+            ),
+            2
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

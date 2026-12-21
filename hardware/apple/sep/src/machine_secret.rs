@@ -73,7 +73,8 @@ impl ProbeOutcome {
 pub enum HardwareFamily {
     /// Root Device Tree `compatible` contains an `apple,*` entry.
     Apple,
-    /// No Device Tree (`NotFound`) or root `compatible` contains no `apple,*` entry.
+    /// Root Device Tree `compatible` is readable, within the 64 KiB cap, has at least one
+    /// non-empty entry, and contains no `apple,*` entry.
     NonApple,
 }
 
@@ -122,7 +123,9 @@ pub fn validate_state_dir_owned_by(path: &Path, expected_uid: u32) -> Result<(),
 /// Host environment hooks for hardware family detection, state-dir verification, and `modprobe`.
 pub trait HostEnv: Send + Sync {
     /// Decides the hardware family from the Device Tree root `compatible` property.
-    /// Any I/O error other than `NotFound` MUST return `Err(...)` (fail closed -> `Broken`).
+    /// Requires positive evidence of another machine to return `Ok(HardwareFamily::NonApple)`;
+    /// any open/read error (including `NotFound`), oversized file, or empty entry list MUST
+    /// return `Err(...)` (fail closed -> `Broken`).
     fn detect_hardware_family(&self) -> Result<HardwareFamily, String>;
     /// Validates `state_dir` on disk via `lstat` without creating or chmodding it.
     fn validate_state_dir(&self, state_dir: &Path) -> Result<(), String>;
@@ -224,39 +227,38 @@ impl Default for LinuxHostEnv {
 
 impl HostEnv for LinuxHostEnv {
     fn detect_hardware_family(&self) -> Result<HardwareFamily, String> {
-        let fw_dir = self.sys_root.join("firmware");
-        match fs::metadata(&fw_dir) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => {
-                return Err(format!(
-                    "sysfs firmware path is not a directory: {}",
-                    fw_dir.display()
-                ));
-            }
-            Err(e) => {
-                return Err(format!(
-                    "sysfs firmware directory unavailable {}: {e}",
-                    fw_dir.display()
-                ));
-            }
-        }
-        let compat_path = fw_dir.join("devicetree/base/compatible");
-        match fs::read(&compat_path) {
-            Ok(bytes) => {
-                if bytes
-                    .split(|&b| b == 0)
-                    .any(|entry| entry.starts_with(b"apple,"))
-                {
-                    Ok(HardwareFamily::Apple)
-                } else {
-                    Ok(HardwareFamily::NonApple)
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HardwareFamily::NonApple),
-            Err(e) => Err(format!(
-                "failed to read device tree compatible {}: {e}",
+        const MAX_DT_COMPATIBLE_BYTES: usize = 65_536;
+
+        let compat_path = self.sys_root.join("firmware/devicetree/base/compatible");
+        let file = fs::File::open(&compat_path).map_err(|e| {
+            format!(
+                "failed to open device tree compatible {}: {e}",
                 compat_path.display()
-            )),
+            )
+        })?;
+        let mut bytes = Vec::new();
+        file.take((MAX_DT_COMPATIBLE_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|e| {
+                format!(
+                    "failed to read device tree compatible {}: {e}",
+                    compat_path.display()
+                )
+            })?;
+        if bytes.len() > MAX_DT_COMPATIBLE_BYTES {
+            return Err("device tree compatible exceeds 64 KiB".to_string());
+        }
+        let mut saw_non_empty = false;
+        for entry in bytes.split(|&b| b == 0).filter(|entry| !entry.is_empty()) {
+            if entry.starts_with(b"apple,") {
+                return Ok(HardwareFamily::Apple);
+            }
+            saw_non_empty = true;
+        }
+        if saw_non_empty {
+            Ok(HardwareFamily::NonApple)
+        } else {
+            Err("device tree compatible has no non-empty entries".to_string())
         }
     }
 
@@ -373,76 +375,86 @@ pub fn kdf_from_shared(shared_x: &[u8; SEP_KEY_DERIVE_SHARED_LEN], label: &[u8])
     Ok(SecretBytes::new(okm))
 }
 
+/// Result of a single readiness check in `probe()`.
+enum ReadyCheck {
+    Ready,
+    Retry { sysfs_present: bool, reason: String },
+    Fatal(String),
+}
+
 /// Checks whether a live `apple_sep` instance is ready and configured with `expected_state_dir`.
 ///
-/// Fails closed as broken (`Err((true, ...))` -> exit `2`) if `diag/state_dir` is missing,
-/// unreadable, malformed, or does not match `expected_state_dir`.
-fn check_ready(
-    transport: &dyn SepTransport,
-    expected_state_dir: &str,
-) -> Result<(), (bool, String)> {
+/// - `diag/state_dir` missing (`None`) while the driver is binding is retryable until the probe
+///   deadline expires (`ReadyCheck::Retry`, which becomes `Broken` exit `2` on timeout).
+/// - `diag/state_dir` present (`Some`) but invalid or mismatched fails closed immediately with
+///   zero retries (`ReadyCheck::Fatal` -> exit `2`).
+fn check_ready(transport: &dyn SepTransport, expected_state_dir: &str) -> ReadyCheck {
     let diag = transport.read_diag();
     if diag.sysfs_path.is_none() {
-        return Err((false, "apple_sep sysfs diag group not present yet".into()));
+        return ReadyCheck::Retry {
+            sysfs_present: false,
+            reason: "apple_sep sysfs diag group not present yet".into(),
+        };
     }
     let Some(actual) = diag.state_dir.as_deref() else {
-        return Err((
-            true,
-            format!(
-                "apple_sep diag/state_dir missing or unreadable (expected {expected_state_dir:?}; refusing unverified state_dir)"
+        return ReadyCheck::Retry {
+            sysfs_present: true,
+            reason: format!(
+                "apple_sep diag/state_dir missing or unreadable yet (expected {expected_state_dir:?}; refusing unverified state_dir)"
             ),
-        ));
+        };
     };
-    let norm_actual = normalize_state_dir(actual).map_err(|e| {
-        (
-            true,
-            format!(
+    let norm_actual = match normalize_state_dir(actual) {
+        Ok(v) => v,
+        Err(e) => {
+            return ReadyCheck::Fatal(format!(
                 "apple_sep diag/state_dir={actual:?} invalid ({e}); expected {expected_state_dir:?}"
-            ),
-        )
-    })?;
+            ));
+        }
+    };
     if norm_actual != expected_state_dir {
-        return Err((
-            true,
-            format!(
-                "apple_sep loaded with state_dir={actual:?}, expected {expected_state_dir:?} (refusing ephemeral or mismatched state)"
-            ),
+        return ReadyCheck::Fatal(format!(
+            "apple_sep loaded with state_dir={actual:?}, expected {expected_state_dir:?} (refusing ephemeral or mismatched state)"
         ));
     }
     match diag.keystore.as_deref() {
         Some("open") => {}
         Some("closed") => {
-            return Err((true, "apple_sep keystore bring-up ended closed".into()));
+            return ReadyCheck::Fatal("apple_sep keystore bring-up ended closed".into());
         }
         other => {
-            return Err((
-                false,
-                format!("apple_sep keystore still pending ({other:?})"),
-            ));
+            return ReadyCheck::Retry {
+                sysfs_present: true,
+                reason: format!("apple_sep keystore still pending ({other:?})"),
+            };
         }
     }
-    let info = transport
-        .key_get_info()
-        .map_err(|e| (false, format!("/dev/sep-key unavailable: {e}")))?;
+    let info = match transport.key_get_info() {
+        Ok(info) => info,
+        Err(e) => {
+            return ReadyCheck::Retry {
+                sysfs_present: true,
+                reason: format!("/dev/sep-key unavailable: {e}"),
+            };
+        }
+    };
     if (info.features & SEP_KEY_FEATURE_DERIVE) == 0 {
-        return Err((
-            true,
-            format!(
-                "/dev/sep-key lacks SEP_KEY_FEATURE_DERIVE (features=0x{:x}); upgrade kernel",
-                info.features
-            ),
+        return ReadyCheck::Fatal(format!(
+            "/dev/sep-key lacks SEP_KEY_FEATURE_DERIVE (features=0x{:x}); upgrade kernel",
+            info.features
         ));
     }
-    Ok(())
+    ReadyCheck::Ready
 }
 
 /// Implements `machine-secret probe [--wait SECONDS]`.
 ///
-/// Returns `(ProbeOutcome, diagnostic_message)`:
+/// Decides the hardware family FIRST from the Device Tree root `compatible` property before
+/// validating `--wait` or `state_dir`:
+/// - `ProbeOutcome::Absent` (exit `1`): Non-Apple machine (positive non-Apple DT `compatible`).
 /// - `ProbeOutcome::Ready` (exit `0`): Apple Silicon SEP ready for `derive`.
-/// - `ProbeOutcome::Absent` (exit `1`): Non-Apple machine (no `apple,*` DT compatible).
-/// - `ProbeOutcome::Broken` (exit `2`): Apple Silicon hardware (or unreadable DT), invalid
-///   timeout/state_dir, load failure, timeout, or misconfiguration.
+/// - `ProbeOutcome::Broken` (exit `2`): Missing/unreadable/empty/oversized DT, or Apple Silicon
+///   hardware with invalid timeout/state_dir, load failure, timeout, or misconfiguration.
 pub fn probe(
     transport: &dyn SepTransport,
     host: &dyn HostEnv,
@@ -450,6 +462,22 @@ pub fn probe(
     wait_secs: u64,
 ) -> (ProbeOutcome, String) {
     const POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+    // First decide the hardware family structurally from DT root compatible.
+    // On NonApple machines, return Absent (1) immediately before validating wait_secs or state_dir.
+    // On Apple hardware, probe may ONLY return Ready (0) or Broken (2), NEVER Absent (1).
+    match host.detect_hardware_family() {
+        Ok(HardwareFamily::Apple) => {}
+        Ok(HardwareFamily::NonApple) => {
+            return (
+                ProbeOutcome::Absent,
+                "no Apple Silicon hardware detected".into(),
+            );
+        }
+        Err(e) => {
+            return (ProbeOutcome::Broken, e);
+        }
+    }
 
     if wait_secs > MAX_PROBE_WAIT_SECS {
         return (
@@ -478,46 +506,45 @@ pub fn probe(
         }
     };
 
-    // First decide the hardware family structurally from DT root compatible.
-    // On Apple hardware, probe may ONLY return Ready (0) or Broken (2), NEVER Absent (1).
-    match host.detect_hardware_family() {
-        Ok(HardwareFamily::Apple) => {}
-        Ok(HardwareFamily::NonApple) => {
-            return (
-                ProbeOutcome::Absent,
-                "no Apple Silicon hardware detected".into(),
-            );
-        }
-        Err(e) => {
-            return (ProbeOutcome::Broken, e);
-        }
-    }
-
     // Validate the existing state_dir via lstat without creating or chmodding it.
     if let Err(e) = host.validate_state_dir(Path::new(&expected_dir)) {
         return (ProbeOutcome::Broken, e);
     }
 
-    // Fast path: driver already loaded and ready.
+    // Fast path: check if driver is already loaded and ready.
     match check_ready(transport, &expected_dir) {
-        Ok(()) => return (ProbeOutcome::Ready, "apple-sep ready".into()),
-        Err((true, fatal)) => return (ProbeOutcome::Broken, fatal),
-        Err((false, _)) => {}
-    }
-
-    // Load apple-sep with explicit state_dir if not yet bound, bounded by whole-probe deadline.
-    let diag = transport.read_diag();
-    if diag.sysfs_path.is_none() {
-        if let Err(e) = host.load_sep_module(Path::new(&expected_dir), deadline) {
-            return (ProbeOutcome::Broken, e);
+        ReadyCheck::Ready => return (ProbeOutcome::Ready, "apple-sep ready".into()),
+        ReadyCheck::Fatal(fatal) => return (ProbeOutcome::Broken, fatal),
+        ReadyCheck::Retry {
+            sysfs_present: false,
+            ..
+        } => {
+            // Load apple-sep with explicit state_dir if not yet bound, bounded by whole-probe deadline.
+            if let Err(e) = host.load_sep_module(Path::new(&expected_dir), deadline) {
+                return (ProbeOutcome::Broken, e);
+            }
+        }
+        ReadyCheck::Retry {
+            sysfs_present: true,
+            reason,
+        } => {
+            let now = Instant::now();
+            if now >= deadline {
+                return (
+                    ProbeOutcome::Broken,
+                    format!("apple-sep not ready after {wait_secs}s: {reason}"),
+                );
+            }
+            let remaining = deadline.saturating_duration_since(now);
+            host.sleep_poll(POLL_INTERVAL.min(remaining));
         }
     }
 
     loop {
         match check_ready(transport, &expected_dir) {
-            Ok(()) => return (ProbeOutcome::Ready, "apple-sep ready".into()),
-            Err((true, fatal)) => return (ProbeOutcome::Broken, fatal),
-            Err((false, reason)) => {
+            ReadyCheck::Ready => return (ProbeOutcome::Ready, "apple-sep ready".into()),
+            ReadyCheck::Fatal(fatal) => return (ProbeOutcome::Broken, fatal),
+            ReadyCheck::Retry { reason, .. } => {
                 let now = Instant::now();
                 if now >= deadline {
                     return (
@@ -977,9 +1004,9 @@ mod tests {
         assert_eq!(outcome, ProbeOutcome::Ready);
         assert_eq!(outcome.exit_code(), 0);
 
-        // Missing/unreadable state_dir MUST fail closed as broken (exit 2)
+        // Missing/unreadable state_dir past deadline MUST fail closed as broken (exit 2)
         sep.clear_state_dir();
-        let (outcome, msg) = probe(&sep, &host, state, 1);
+        let (outcome, msg) = probe(&sep, &host, state, 0);
         assert_eq!(outcome, ProbeOutcome::Broken);
         assert_eq!(outcome.exit_code(), 2);
         assert!(msg.contains("state_dir"));
@@ -1120,6 +1147,7 @@ mod tests {
         let h_apple = LinuxHostEnv::with_roots(&apple_sys, "/bin/false");
         #[cfg(unix)]
         let h_apple = h_apple.with_expected_state_uid(uid);
+        assert_eq!(h_apple.detect_hardware_family(), Ok(HardwareFamily::Apple));
         let (outcome, _) = probe(&t_apple, &h_apple, &state, 0);
         assert_eq!(outcome, ProbeOutcome::Broken);
         assert_eq!(outcome.exit_code(), 2);
@@ -1140,16 +1168,16 @@ mod tests {
         assert_eq!(outcome, ProbeOutcome::Absent);
         assert_eq!(outcome.exit_code(), 1);
 
-        // 3a. Mounted sysfs (firmware/ exists) without devicetree -> Absent (1)
+        // 3a. Mounted sysfs (firmware/ exists) without devicetree -> Err / Broken (2) (L1)
         let nodt_sys = base.join("nodt-sys");
         fs::create_dir_all(nodt_sys.join("firmware")).unwrap();
         let t_nodt =
             crate::transport::LinuxSepTransport::with_roots(nodt_sys.join("dev"), &nodt_sys);
         let h_nodt = LinuxHostEnv::with_roots(&nodt_sys, "/bin/false");
-        assert_eq!(h_nodt.detect_hardware_family().unwrap(), HardwareFamily::NonApple);
+        assert!(h_nodt.detect_hardware_family().is_err());
         let (outcome, _) = probe(&t_nodt, &h_nodt, &state, 0);
-        assert_eq!(outcome, ProbeOutcome::Absent);
-        assert_eq!(outcome.exit_code(), 1);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
 
         // 3b. Empty sysfs root (no firmware/ dir -> sysfs not mounted / wrong root) -> Broken (2)
         let empty_sys = base.join("empty-sys");
@@ -1518,5 +1546,251 @@ mod tests {
         let mut with_cr = base_desc.clone();
         with_cr.state_dir = "/var/lib/rouge\r/apple".into();
         assert!(with_cr.format_kv().is_err());
+    }
+
+    #[test]
+    fn l1_devicetree_compatible_positive_evidence_and_edge_cases() {
+        let base = std::env::temp_dir().join(format!("rouge-sep-l1-dt-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let state = base.join("state");
+        fs::create_dir_all(&state).unwrap();
+        #[cfg(unix)]
+        let uid = current_euid();
+
+        let make_env = |name: &str, content: Option<&[u8]>, create_base: bool, create_fw: bool| {
+            let sys = base.join(name);
+            if create_base {
+                fs::create_dir_all(sys.join("firmware/devicetree/base")).unwrap();
+            } else if create_fw {
+                fs::create_dir_all(sys.join("firmware")).unwrap();
+            } else {
+                fs::create_dir_all(&sys).unwrap();
+            }
+            if let Some(bytes) = content {
+                fs::write(sys.join("firmware/devicetree/base/compatible"), bytes).unwrap();
+            }
+            let t = crate::transport::LinuxSepTransport::with_roots(sys.join("dev"), &sys);
+            let h = LinuxHostEnv::with_roots(&sys, "/bin/false");
+            #[cfg(unix)]
+            let h = h.with_expected_state_uid(uid);
+            (t, h)
+        };
+
+        // Apple entry second in compatible list -> Apple / Broken (2), never Absent (1)
+        let (t, h) = make_env("apple-second", Some(b"other,board\0apple,j313\0"), true, true);
+        assert_eq!(h.detect_hardware_family(), Ok(HardwareFamily::Apple));
+        let (outcome, _) = probe(&t, &h, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+
+        // No trailing NUL: Apple
+        let (t, h) = make_env("apple-no-nul", Some(b"apple,j313"), true, true);
+        assert_eq!(h.detect_hardware_family(), Ok(HardwareFamily::Apple));
+        let (outcome, _) = probe(&t, &h, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+
+        // No trailing NUL: NonApple
+        let (t, h) = make_env("virt-no-nul", Some(b"linux,dummy-virt"), true, true);
+        assert_eq!(h.detect_hardware_family(), Ok(HardwareFamily::NonApple));
+        let (outcome, _) = probe(&t, &h, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+
+        // "other,apple,x" alone (with and without NUL) -> NonApple / Absent (1)
+        for (name, bytes) in [
+            ("other-apple-nul", b"other,apple,x\0".as_slice()),
+            ("other-apple-no-nul", b"other,apple,x".as_slice()),
+        ] {
+            let (t, h) = make_env(name, Some(bytes), true, true);
+            assert_eq!(
+                h.detect_hardware_family(),
+                Ok(HardwareFamily::NonApple),
+                "case {name}"
+            );
+            let (outcome, _) = probe(&t, &h, &state, 0);
+            assert_eq!(outcome, ProbeOutcome::Absent, "case {name}");
+        }
+
+        // Exact 64 KiB cap with valid non-Apple entry -> NonApple
+        let mut exact_64k = vec![0u8; 65_536];
+        exact_64k[..16].copy_from_slice(b"linux,dummy-virt");
+        let (t, h) = make_env("exact-64k", Some(&exact_64k), true, true);
+        assert_eq!(h.detect_hardware_family(), Ok(HardwareFamily::NonApple));
+        let (outcome, _) = probe(&t, &h, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+
+        // Fail-closed (Err / Broken (2)) cases:
+        // empty file, lone NUL, only NULs, base/ without compatible,
+        // firmware/ without devicetree, empty root (no firmware/), and >64 KiB (65_537 bytes)
+        let mut over_64k = vec![b'a'; 65_537];
+        over_64k[..17].copy_from_slice(b"linux,dummy-virt\0");
+
+        let broken_cases: [(&str, Option<&[u8]>, bool, bool); 7] = [
+            ("empty-file", Some(b""), true, true),
+            ("lone-nul", Some(b"\0"), true, true),
+            ("only-nuls", Some(b"\0\0\0"), true, true),
+            ("base-no-compatible", None, true, true),
+            ("fw-no-devicetree", None, false, true),
+            ("empty-root", None, false, false),
+            ("over-64k", Some(&over_64k), true, true),
+        ];
+        for (name, content, create_base, create_fw) in broken_cases {
+            let (t, h) = make_env(name, content, create_base, create_fw);
+            assert!(
+                h.detect_hardware_family().is_err(),
+                "L1: expected Err for {name}, got {:?}",
+                h.detect_hardware_family()
+            );
+            let (outcome, _) = probe(&t, &h, &state, 0);
+            assert_eq!(
+                outcome,
+                ProbeOutcome::Broken,
+                "L1: expected ProbeOutcome::Broken (2) for {name}"
+            );
+            assert_eq!(outcome.exit_code(), 2);
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn l2_probe_decides_hardware_family_before_wait_and_state_dir() {
+        let sep = MockSepTransport::new();
+        let non_apple = MockHostEnv::absent();
+
+        // NonApple with wait_secs = 3601 and u64::MAX -> Absent (1)
+        let (outcome, _) = probe(&sep, &non_apple, Path::new("/var/lib/rouge/machine/keeper/apple"), 3601);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+        assert_eq!(outcome.exit_code(), 1);
+
+        let (outcome, _) = probe(&sep, &non_apple, Path::new("/var/lib/rouge/machine/keeper/apple"), u64::MAX);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+        assert_eq!(outcome.exit_code(), 1);
+
+        // NonApple with invalid/bad state_dir AND excessive wait -> Absent (1)
+        for bad_state in ["", "relative/path", " /padded ", "/trailing/"] {
+            let (outcome, _) = probe(&sep, &non_apple, Path::new(bad_state), 3601);
+            assert_eq!(
+                outcome,
+                ProbeOutcome::Absent,
+                "L2: NonApple must return Absent (1) even with bad state_dir={bad_state:?} and wait=3601"
+            );
+        }
+
+        // Apple with wait_secs = 3601 or bad state_dir -> still Broken (2)
+        let apple = MockHostEnv::present();
+        let (outcome, _) = probe(&sep, &apple, Path::new("/var/lib/rouge/machine/keeper/apple"), 3601);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        let (outcome, _) = probe(&sep, &apple, Path::new(""), 1);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+    }
+
+    #[test]
+    fn l3_probe_retries_missing_diag_state_dir_and_fails_immediately_on_mismatch() {
+        struct SequencedDiagTransport {
+            diag_calls: AtomicUsize,
+            poll1_state_dir: Option<String>,
+            poll2_state_dir: Option<String>,
+        }
+
+        impl SepTransport for SequencedDiagTransport {
+            fn key_get_info(&self) -> SepResult<SepKeyInfo> {
+                Ok(SepKeyInfo {
+                    version: SEP_KEY_IFACE_VERSION,
+                    flags_supported: 0,
+                    handle_max: SEP_KEY_HANDLE_MAX as u32,
+                    features: SEP_KEY_FEATURE_DERIVE | SEP_KEY_FEATURE_CLEAR,
+                })
+            }
+
+            fn key_derive(
+                &self,
+                _: u32,
+                _: &[u8],
+                _: &[u8; SEP_KEY_PUB_LEN],
+            ) -> SepResult<[u8; SEP_KEY_DERIVE_SHARED_LEN]> {
+                Err(SepError::EopNotSupp)
+            }
+
+            fn key_clear(&self, _: u32) -> SepResult<u32> {
+                Err(SepError::EopNotSupp)
+            }
+
+            fn read_diag(&self) -> SepDiagSnapshot {
+                let n = self.diag_calls.fetch_add(1, Ordering::SeqCst);
+                let state_dir = if n == 0 {
+                    self.poll1_state_dir.clone()
+                } else {
+                    self.poll2_state_dir.clone()
+                };
+                SepDiagSnapshot {
+                    sysfs_path: Some("/sys/bus/platform/drivers/apple_sep/242400000.sep/diag".into()),
+                    profile: Some("M1".into()),
+                    protocol: Some("sepos13".into()),
+                    state_dir,
+                    xart_guard: Some("1".into()),
+                    keystore: Some("open".into()),
+                }
+            }
+
+            fn read_boot_security(&self) -> BootSecuritySnapshot {
+                BootSecuritySnapshot::default()
+            }
+        }
+
+        let expected = "/var/lib/rouge/machine/keeper/apple";
+        let state = Path::new(expected);
+        let host = MockHostEnv::present();
+
+        // 1. diag.state_dir = None on poll 1, then Some(expected) on poll 2 -> Ready (0)
+        let t_transient = SequencedDiagTransport {
+            diag_calls: AtomicUsize::new(0),
+            poll1_state_dir: None,
+            poll2_state_dir: Some(expected.into()),
+        };
+        let (outcome, msg) = probe(&t_transient, &host, state, 1);
+        assert_eq!(outcome, ProbeOutcome::Ready, "L3: transient missing state_dir should retry to Ready, got: {msg}");
+        assert_eq!(outcome.exit_code(), 0);
+        assert!(t_transient.diag_calls.load(Ordering::SeqCst) >= 2);
+        assert_eq!(host.load_calls.load(Ordering::SeqCst), 0);
+
+        // 2. diag.state_dir = None past deadline -> Broken (2)
+        let t_always_none = SequencedDiagTransport {
+            diag_calls: AtomicUsize::new(0),
+            poll1_state_dir: None,
+            poll2_state_dir: None,
+        };
+        let (outcome, msg) = probe(&t_always_none, &host, state, 0);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+        assert!(msg.contains("state_dir"), "unexpected msg: {msg}");
+
+        // 3. diag.state_dir = Some(wrong) on poll 1 -> immediate Broken (2) with read_diag called ONLY ONCE
+        let t_mismatch = SequencedDiagTransport {
+            diag_calls: AtomicUsize::new(0),
+            poll1_state_dir: Some("/var/lib".into()),
+            poll2_state_dir: Some(expected.into()),
+        };
+        let (outcome, msg) = probe(&t_mismatch, &host, state, 1);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+        assert!(msg.contains("state_dir"), "unexpected msg: {msg}");
+        assert_eq!(
+            t_mismatch.diag_calls.load(Ordering::SeqCst),
+            1,
+            "L3: mismatched state_dir must fail immediately with 0 retries"
+        );
+
+        // 4. diag.state_dir = Some(invalid/padded) on poll 1 -> immediate Broken (2) with read_diag called ONLY ONCE
+        let t_invalid = SequencedDiagTransport {
+            diag_calls: AtomicUsize::new(0),
+            poll1_state_dir: Some("/var/lib/rouge/machine/keeper/apple ".into()),
+            poll2_state_dir: Some(expected.into()),
+        };
+        let (outcome, _) = probe(&t_invalid, &host, state, 1);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(
+            t_invalid.diag_calls.load(Ordering::SeqCst),
+            1,
+            "L3: invalid state_dir must fail immediately with 0 retries"
+        );
     }
 }

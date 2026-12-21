@@ -22,10 +22,15 @@ with `ROUGE_KEEPER_STATE=/var/lib/rouge/machine/keeper/apple`:
 
 | Verb | Behavior | Exit codes |
 | --- | --- | --- |
-| `probe [--wait SECONDS]` | Determines hardware family from `/sys/firmware/devicetree/base/compatible` (`apple,*` -> Apple family, never `Absent`), verifies `ROUGE_KEEPER_STATE` exists as a root-owned directory (never creates or chmods it), loads `apple-sep` with `state_dir=$ROUGE_KEEPER_STATE` under the whole-probe deadline if not yet bound, verifies `/sys/bus/platform/drivers/apple_sep/*/diag/state_dir` matches verbatim (failing closed if missing, unreadable, or space-padded), waits for `diag/keystore == open` and `SEP_KEY_FEATURE_DERIVE`, and prints `apple`. | `0` ready, `1` absent, `2` present but broken/mismatched/timed out |
+| `probe [--wait SECONDS]` | Determines hardware family from `/sys/firmware/devicetree/base/compatible` (`apple,*` -> Apple family, never `Absent`), verifies `ROUGE_KEEPER_STATE` exists as a root-owned directory (never creates or chmods it), loads `apple-sep` with `state_dir=$ROUGE_KEEPER_STATE` under the whole-probe deadline if not yet bound, verifies `/sys/bus/platform/drivers/apple_sep/*/diag/state_dir` matches verbatim (retrying while missing until deadline, failing closed immediately if malformed or mismatched), waits for `diag/keystore == open` and `SEP_KEY_FEATURE_DERIVE`, and prints `apple`. | `0` ready, `1` absent, `2` present but broken/mismatched/timed out |
 | `derive LABEL` | Maps `LABEL` deterministically to a NIST P-256 point via RFC 9380 `P256_XMD:SHA-256_SSWU_RO_`, computes in-enclave ECDH via `SEP_KEY_DERIVE` (`SEP_KEY_DERIVE_MACHINE_KEY`), and writes 32 raw non-zero HKDF-SHA256 bytes directly to fd 1. | `0` on success, `2` on error |
 | `describe` | Queries `SEP_KEY_GET_INFO` (failing closed on error) and prints single-line canonical `key=value` capability fields. Always reports `boot-state=none`, because `SEP_KEY_DERIVE` does not currently gate or alter its answer based on boot chain verification. | `0` on success, `2` on error |
 | `clear` | Queries `SEP_KEY_GET_INFO` for `SEP_KEY_FEATURE_CLEAR`, then calls `SEP_KEY_CLEAR` (`SEP_KEY_CLEAR_ALL`) to rotate the enclave identity secret and machine key and advance the clear generation. The keeper stores no files of its own and performs no filesystem deletion. | `0` done, `1` failure, `2` unsupported by driver |
+
+`probe` requires a readable `/sys/firmware/devicetree/base/compatible` with at
+least one non-empty entry (and at most 64 KiB) to conclude a machine is not
+Apple Silicon (so a non-Apple VM without a device tree exits `2`; with a device
+tree such as `linux,dummy-virt`, it exits `1`).
 
 ## Threat boundaries
 
