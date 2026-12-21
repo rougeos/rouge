@@ -177,7 +177,11 @@ struct State {
     pointer: Option<WlPointer>,
     keyboard: Option<WlKeyboard>,
     /// The serial of the last button or key event this client was sent.
+    /// The serial of the last key or button press, as toolkits keep it
+    /// for a popup grab (GTK's implicit grab serial); `release_serial`, the
+    /// last release's.
     input_serial: u32,
+    release_serial: u32,
     keys: u32,
     kb_enters: u32,
     /// The last layer surface configure's size.
@@ -544,7 +548,11 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
                 if let ["grab", serial] = grab {
-                    let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
+                    let serial = match *serial {
+                        "last" => cx.state.input_serial,
+                        "release" => cx.state.release_serial,
+                        s => s.parse().unwrap(),
+                    };
                     p.grab(cx.state.seat.as_ref().unwrap(), serial);
                 }
                 surface.commit();
@@ -946,9 +954,11 @@ impl Dispatch<WlKeyboard, ()> for State {
     fn event(st: &mut Self, _: &WlKeyboard, ev: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wl_keyboard::Event::Key { serial, state, .. } => {
-                st.input_serial = serial;
                 if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
                     st.keys += 1;
+                    st.input_serial = serial;
+                } else {
+                    st.release_serial = serial;
                 }
             }
             wl_keyboard::Event::Enter { .. } => st.kb_enters += 1,
@@ -968,9 +978,13 @@ impl Dispatch<WlPointer, ()> for State {
                     p.set_cursor(serial, Some(c), 0, 0);
                 }
             }
-            wl_pointer::Event::Button { serial, .. } => {
+            wl_pointer::Event::Button { serial, state, .. } => {
                 st.buttons += 1;
-                st.input_serial = serial;
+                if state == WEnum::Value(wl_pointer::ButtonState::Pressed) {
+                    st.input_serial = serial;
+                } else {
+                    st.release_serial = serial;
+                }
             }
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
             _ => {}

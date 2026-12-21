@@ -2731,8 +2731,8 @@ def modes(renderer, target, work):
         mod_drag(400, 300, 60, 50)
         m = md(i)
         pr("thaw")
-        check(m.get("mode") == "normal" and not m.get("taken_out") and m.get("crop") == [300, 200],
-              f"{name}: Maximized + the modifier drag, the client not reading: normal, cropped to {m.get('crop')} (R7)")
+        check(m.get("mode") == "normal" and m.get("taken_out") and m.get("crop") == [300, 200],
+              f"{name}: Maximized + the modifier drag, the client not reading: normal, flagged, cropped to {m.get('crop')} (R7; the third reading)")
         close_all()
         pr, i = new()
         p0 = place(i)
@@ -3028,9 +3028,9 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 460, "to_y": 350})
         ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
         ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
-        check(during.get("mode") == "fullscreen" and not during.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out"),
-              f"{name}: the client going fullscreen during the person's move of its normal window: the move ends there, the window fullscreen and not taken out; "
-              f"the next modifier press takes it out: {during}, {md(i)} (B: C14; rulings 1, 3)")
+        check(during.get("mode") == "normal" and during.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out"),
+              f"{name}: the client asking for fullscreen during the person's move of its normal window: refused, the window was flagged at the press; "
+              f"the next modifier press leaves it out: {during}, {md(i)} (B: C14; the third reading)")
         close_all()
         # The mark lifts only on input delivered to a toplevel of the client.
         pr, i = new()
@@ -3354,11 +3354,15 @@ def modes(renderer, target, work):
         pc("fullscreen off")
         follow(pc)
         time.sleep(max(0.0, 10.5 - (time.monotonic() - t0)))
+        rc = pc("fullscreen on")
+        mc4 = md(c)
         rb = pb("fullscreen on")
         mb3 = md(b)
         ra = pa("fullscreen on")
-        check(mb3.get("mode") == "fullscreen" and full(pb) and md(a).get("mode") == "normal" and md(a).get("taken_out") and not full(pa),
-              f"{name}: after the quiet time, the other app's request is granted; the window taken out is still refused: {mb3}, {md(a)}, {ra} (ruling 2 (b))")
+        check(mc4.get("mode") == "fullscreen" and full(pc) and mb3.get("mode") == "normal" and mb3.get("taken_out") and not full(pb)
+              and md(a).get("mode") == "normal" and md(a).get("taken_out") and not full(pa),
+              f"{name}: after the quiet time, a window not flagged is granted; the window taken out and the other app's window brought out (both flagged) "
+              f"are still refused: {mc4}, {mb3}, {md(a)}, {ra} (ruling 2 (b); third reading)")
         close_all()
 
         # N5: the pointer's focus follows the scene without a motion: a layer
@@ -3386,6 +3390,98 @@ def modes(renderer, target, work):
               f"{name}: a layer surface mapped over the window under a still pointer gets the press; the window's flag stays: "
               f"layer {o0} -> {o1}, window {p0} -> {p1}, {md(i)} (ruling 2 (a); N5)")
         close_all()
+
+        # === The narrow reading of the take-out (T263, the third reading):
+        # the chord press takes out without depending on a hit test or a
+        # mode. N1: the client sees the chord's keys and leaves fullscreen
+        # before the press (plain, and back to maximized).
+        for first in ("", "maximize"):
+            pr, i = new()
+            if first:
+                pr(first)
+                follow(pr)
+            pr("fullscreen on")
+            follow(pr)
+            mod_down()
+            pr("fullscreen off")
+            follow(pr)
+            before = md(i).get("mode")
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "press"})
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "release"})
+            mod_up()
+            r = pr("fullscreen on")
+            pc, c = new(w=200, h=150, rgb="335533", flags="fullscreen")
+            check(before == ("maximized" if first else "normal") and md(i).get("taken_out") and md(i).get("mode") == "normal" and not full(pr)
+                  and md(c).get("mode") == "normal",
+                  f"{name}: the client leaving fullscreen{' (back to maximized)' if first else ''} when the chord's keys arrive, before the press: "
+                  f"flagged all the same, fullscreen refused, and a new app's window maps normal in the quiet time: {before}, {md(i)}, {r}, {md(c)} (third reading, N1)")
+            close_all()
+        # N1 with a popup grab taken on the Ctrl key's serial, and N2: a
+        # screen-sized popup grabbed on a normal window. The chord press
+        # ends the grab and dismisses the popup, whatever the window's mode;
+        # the pointer is free again, and the client cannot grab again with a
+        # serial from before (nor with the chord keys' releases).
+        for how in ("fullscreen, left at the chord's keys", "normal", "normal, stopped"):
+            pb, b = new(w=200, h=150, rgb="553322")
+            pr, i = new()
+            if how.startswith("fullscreen"):
+                pr("fullscreen on")
+                follow(pr)
+                mod_down()
+                pr("fullscreen off")
+                follow(pr)
+                g = pr("popup 800 600 aa0000 grab last")
+            else:
+                w = byid(i)
+                ctl_ask({"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+                g = pr("popup 800 600 aa0000 grab last")
+                if how.endswith("stopped"):
+                    pr("freeze")
+                mod_down()
+            d0 = pr("popup-done").split()[1] if not how.endswith("stopped") else None
+            # The chord's drag carries the window off the other one.
+            ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 700, "to_y": 560})
+            mod_up()
+            if how.endswith("stopped"):
+                pr("thaw")
+            d1 = pr("popup-done").split()[1]
+            pr("popup-destroy")
+            regrab = pr("popup 800 600 aa0000 grab last")
+            pr("popup-destroy")
+            # The release of the way out's own keys is no serial to grab with.
+            regrab_r = pr("popup 800 600 aa0000 grab release")
+            pr("popup-destroy")
+            time.sleep(0.2)
+            wb = byid(b)
+            nb = clicks(pb, wb["x"] + 100, wb["y"] + 75)
+            check(g == "ok done 0" and int(d1) >= 1 and (d0 is None or int(d1) == int(d0) + 1) and nb > 0 and md(i).get("taken_out")
+                  and regrab == "ok done 1" and regrab_r == "ok done 1",
+                  f"{name}: a screen-sized popup grabbed on the {how} window: the chord press ends the grab and dismisses it, the pointer reaches another window, "
+                  f"the window is flagged, and a grab with a serial from before the chord is refused: {g}, {d0} -> {d1}, {nb}, {md(i)}, {regrab}, {regrab_r} (third reading, N1, N2)")
+            close_all()
+        # N3: a normal window of the size of the output, above a fullscreen
+        # one, takes the chord press: the fullscreen window is brought out
+        # and flagged all the same, and the window on top is flagged too.
+        for stopped in (False, True):
+            pa, a = new()
+            pa("fullscreen on")
+            follow(pa)
+            pt, t = new(w=800, h=600, rgb="224422")
+            wt = byid(t)
+            px, py = wt["x"] + 400, wt["y"] + 300
+            if stopped:
+                pa("freeze")
+                pt("freeze")
+            mod_drag(min(px, 790), min(py, 590), -30, -30)
+            ma, mt = md(a), md(t)
+            if stopped:
+                pa("thaw")
+                pt("thaw")
+            r = pa("fullscreen on")
+            check(ma.get("mode") == "normal" and ma.get("taken_out") and mt.get("taken_out") and md(a).get("mode") == "normal" and not full(pa),
+                  f"{name}{', the clients stopped' if stopped else ''}: a normal window above a fullscreen one takes the chord press: the fullscreen one is brought out and "
+                  f"flagged, the one on top flagged too: {ma}, {mt}, {r} (third reading, N3)")
+            close_all()
 
         # === Rulings 3 to 5 (T263, the second reading). Ruling 3: a move or
         # a resize exists only while its window is Normal.
@@ -3428,12 +3524,12 @@ def modes(renderer, target, work):
         mod_down()
         ctl_ask({"cmd": "test_drag", "x": x + 2, "y": y + 100, "to_x": x - 48, "to_y": y + 100})
         mod_up()
-        pr("fullscreen on")
+        pr("maximize")
         pr("ack-last")
         pr("buffer 800 600")
         time.sleep(0.2)
-        check(place(i)[:2] == (0, 0) and md(i).get("mode") == "fullscreen",
-              f"{name}: a resize's last commit after the window went fullscreen moves nothing: {place(i)}, {md(i)} (ruling 3; Astra #1)")
+        check(place(i)[:2] == (0, 0) and md(i).get("mode") == "maximized",
+              f"{name}: a resize's last commit after the window was maximized moves nothing: {place(i)}, {md(i)} (ruling 3; Astra #1)")
         pr("noack off")
         close_all()
         # Unmapped during the person's resize: the resize ends, and nothing
@@ -3607,6 +3703,8 @@ def modes(renderer, target, work):
         pr, i = new()
         mod_drag(place(i)[0] + 150, place(i)[1] + 100, 0, 380 - place(i)[1])
         p0 = place(i)
+        # The drag flagged it: a click in it lets it go fullscreen.
+        ctl_ask({"cmd": "test_click", "x": p0[0] + 150, "y": min(p0[1] + 100, 590)})
         pr("fullscreen on")
         follow(pr)
         ov("layer low bottom 0 300 cc0000 anchor=blr exclusive=300")
