@@ -15,8 +15,8 @@
 //   tf-clamp     a longer title wrapped with line-clamp-2 and truncate-fade: two lines, the second
 //                fading out at its own end.
 //   tf-clamp-rtl the same in Hebrew: the second line fades at its left.
-//   tf-clamp-fits a title that fits in two lines, with the same classes: drawn as without them
-//                (tf-clamp-fits-plain).
+//   tf-clamp-fits a title that fits in two lines, with the same classes: drawn as the same
+//                clamp without the fade (tf-clamp-fits-plain).
 // Then two lists of 400 such titles, one with the fade (tf-list-fade) and one with the ellipsis
 // (tf-list-plain), for the cost (tests/bench/truncate_fade.py).
 import type { FC } from "react";
@@ -143,12 +143,13 @@ const Clamped = tiwi.text`
   truncate-fade
 `;
 
-const Wrapped = tiwi.text`
+const ClampedPlain = tiwi.text`
   w-[160px]
   shrink-0
   text-sm
   text-primary
   whitespace-normal
+  line-clamp-2
 `;
 
 const List = tiwi.scroll`
@@ -185,7 +186,7 @@ const Rows: FC<RowsProps> = props => {
       <Row testID={id("tf-clamp")}><Clamped testID={id("tf-clamp-text")}>{CLAMPED}</Clamped></Row>
       <Row testID={id("tf-clamp-rtl")}><Clamped>{CLAMPED_HEBREW}</Clamped></Row>
       <Row testID={id("tf-clamp-fits")}><Clamped>{LONG}</Clamped></Row>
-      <Row testID={id("tf-clamp-fits-plain")}><Wrapped>{LONG}</Wrapped></Row>
+      <Row testID={id("tf-clamp-fits-plain")}><ClampedPlain>{LONG}</ClampedPlain></Row>
     </>
   );
 };

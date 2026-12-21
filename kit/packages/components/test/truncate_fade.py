@@ -16,8 +16,8 @@ the text in place of a fade shows as ink on the translucent ground, where it is 
 - `....rtl`: a Hebrew title fades at its left and keeps its right (its start) at full ink.
 - `....clamp`: a two-line clamp with truncate-fade shows two lines; the first ends at full ink,
   the second fades out at its own end (its last inked column nearly gone); a Hebrew one's second
-  line fades at its left; a title that fits in two lines is the same picture as without the
-  classes.
+  line fades at its left; a title that fits in two lines is the same picture as the same clamp
+  without the fade.
 - `tf.a11y.*`: the whole string stays the text's accessible name, cut or not, faded or not.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/truncate-fade/.

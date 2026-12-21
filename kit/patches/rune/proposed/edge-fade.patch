@@ -505,7 +505,7 @@ index 000000000..8b355e374
 +    }
 +}
 diff --git a/crates/rune/src/runtime/paint/content/clip.rs b/crates/rune/src/runtime/paint/content/clip.rs
-index 925dfe950..51f150050 100644
+index 925dfe950..979ef3740 100644
 --- a/crates/rune/src/runtime/paint/content/clip.rs
 +++ b/crates/rune/src/runtime/paint/content/clip.rs
 @@ -130,7 +130,12 @@ impl RuntimeCore {
@@ -522,7 +522,7 @@ index 925dfe950..51f150050 100644
              text_height(spec, laid.view(), s) > 0.0
          } else if is_live && line_count > 1 {
              let content_h = text_height(spec, laid.view(), s);
-@@ -148,6 +153,44 @@ impl RuntimeCore {
+@@ -148,6 +153,56 @@ impl RuntimeCore {
          Some((intersect(clip, bounds), bounds, x_cut.is_some()))
      }
  
@@ -557,8 +557,20 @@ index 925dfe950..51f150050 100644
 +                if lines.len() <= spec.max_lines as usize { return None; }
 +                let line = lines.get(last)?;
 +                let k = s * sc;
-+                let oy = text_y(spec, y0, y1, text_height(spec, laid.view(), s) * sc);
-+                Some(([oy + line.top * k, oy + (line.top + line.height) * k], x0 + line.advance * k, false))
++                let flow = laid.view();
++                let ox = text_x_flow(spec, x0, x1, text_width(flow.full_width() * sc), flow, sc);
++                let oy = text_y(spec, y0, y1, text_height(spec, flow, s) * sc);
++                // The line's end is where its last cluster in reading order sits: its right in a
++                // left-to-right paragraph, its left in a right-to-left one.
++                let rtl = flow.flow() == crate::el::Flow::Rtl;
++                let end = if line.clusters.is_empty() {
++                    if rtl { x1 - line.advance * k } else { ox + line.advance * k }
++                } else if rtl {
++                    ox + line.clusters.iter().map(|c| c.x.start).fold(f32::INFINITY, f32::min) * k
++                } else {
++                    ox + line.clusters.iter().map(|c| c.x.end).fold(f32::NEG_INFINITY, f32::max) * k
++                };
++                Some(([oy + line.top * k, oy + (line.top + line.height) * k], end, rtl))
 +            }
 +            _ => None,
 +        }
@@ -567,7 +579,7 @@ index 925dfe950..51f150050 100644
      /// Conservative device-pixel bounds covering all ink a text leaf clipped to `tc` can paint.
      /// Used by rounded-clip isolation to test whether a text leaf whose `text_clip` inherits
      /// outer bounds on an unclipped axis still sits clear of an ancestor rounded clip's corners.
-@@ -281,12 +324,122 @@ impl RuntimeCore {
+@@ -281,12 +336,122 @@ impl RuntimeCore {
          fade_origin: [f32; 4],
      ) {
          let Some(text_start) = text_start else { return };
