@@ -372,8 +372,10 @@ const Live: FC = () => {
   );
 };
 
-const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean, density: BackgroundDensity = "medium") => (
-  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density={density} isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} />
+/** `testID` must differ between screens that show the gold side by side: it names the clock's
+ *  time, which the scene draws (goldBackground.tsx). */
+const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean, density: BackgroundDensity = "medium", testID = "lock") => (
+  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density={density} isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} testID={testID} />
 );
 
 export const LockScreenCompare = entry("Lock screen (compare)", () => <Live />,
@@ -563,19 +565,19 @@ export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top
     <GridRow>
       {[1, 3].map(n => (
         <Shrunk key={n} scale={0.5} caption={n === 1 ? "One person" : `${n} people`}>
-          {screenOf("d", "gold", usersOf(n), false)}
+          {screenOf("d", "gold", usersOf(n), false, "medium", `lock-bar-${n}`)}
         </Shrunk>
       ))}
     </GridRow>
     <GridRow>
       <Shrunk scale={0.5} caption="8 people: four pictures and a menu of the other three">
-        {screenOf("d", "gold", usersOf(8), false)}
+        {screenOf("d", "gold", usersOf(8), false, "medium", "lock-bar-8")}
       </Shrunk>
       <Cell>
         <Caption>The bar with 8 people, at full size</Caption>
         <Box style={{ w: BAR_CROP.w, h: BAR_CROP.h }}>
           <Inner role="none" style={{ abs: [-BAR_CROP.x, -BAR_CROP.y], w: W, h: H }}>
-            {screenOf("d", "gold", usersOf(8), false)}
+            {screenOf("d", "gold", usersOf(8), false, "medium", "lock-bar-crop")}
           </Inner>
         </Box>
       </Cell>
