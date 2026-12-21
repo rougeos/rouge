@@ -186,8 +186,16 @@ const Page = tiwi.view`
 
 const States = tiwi.view`
   flex
-  flex-col
+  flex-row
+  flex-wrap
   gap-6
+  w-[1144px]
+`;
+
+const State = tiwi.view`
+  flex
+  flex-col
+  gap-2
   w-[560px]
 `;
 
@@ -348,22 +356,28 @@ export const RoundStates = entry("Tasks: a design round's button and field", () 
   return (
     <States>
       {PREVIEW_STATES.map((st) => (
-        <Fakes key={st.label} fakes={st.fakes}>
+        <State key={st.label}>
           <StateLabel>{st.label}</StateLabel>
-          <DesignRound tid="T016" raw="" preview={st.preview} thread={[]} isDone={false} now={now} offset={0} testID={`round-${st.label}`}
+          <Fakes fakes={st.fakes}>
+            <DesignRound tid="T016" raw="" preview={st.preview} thread={[]} isDone={false} now={now} offset={0} testID={`round-${st.label}`}
+              onPreview={undefined} onReply={noReplying} />
+          </Fakes>
+        </State>
+      ))}
+      <State>
+        <StateLabel>The owner's message being sent</StateLabel>
+        <Fakes fakes={REPLY_SENDING}>
+          <DesignRound tid="T016" raw="" preview={undefined} thread={ROUND_THREAD.slice(0, 2)} isDone={false} now={now} offset={0} testID="round-sending"
             onPreview={undefined} onReply={noReplying} />
         </Fakes>
-      ))}
-      <Fakes fakes={REPLY_SENDING}>
-        <StateLabel>The owner's message being sent</StateLabel>
-        <DesignRound tid="T016" raw="" preview={undefined} thread={ROUND_THREAD.slice(0, 2)} isDone={false} now={now} offset={0} testID="round-sending"
-          onPreview={undefined} onReply={noReplying} />
-      </Fakes>
-      <Fakes fakes={REPLY_FAILED}>
+      </State>
+      <State>
         <StateLabel>The owner's message refused</StateLabel>
-        <DesignRound tid="T016" raw="" preview={undefined} thread={[]} isDone={false} now={now} offset={0} testID="round-failed"
-          onPreview={undefined} onReply={noReplying} />
-      </Fakes>
+        <Fakes fakes={REPLY_FAILED}>
+          <DesignRound tid="T016" raw="" preview={undefined} thread={[]} isDone={false} now={now} offset={0} testID="round-failed"
+            onPreview={undefined} onReply={noReplying} />
+        </Fakes>
+      </State>
     </States>
   );
-}, { ...SIZE, size: [608, 1500] });
+}, { ...SIZE, size: [1192, 1100] });
