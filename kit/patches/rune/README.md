@@ -66,7 +66,8 @@ the current base. Each move comes with a dated reading of upstream's direction i
    changed. If it goes in directions that conflict with the project, we might decide to fork at
    some point." It says what the range did (by commits, files and the people who wrote them),
    what it changed in what we use, its licences, its security posture, what a fork would cost,
-   and a verdict, with commit ids for each claim.
+   and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
+   range crossed each.
 7. Update "Upstream base today" below.
 
 Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
