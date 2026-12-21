@@ -9,6 +9,13 @@
 #
 # Our own elements' artifacts are kept between runs with GitHub's cache
 # (os/tools/own-cache); freedesktop-sdk's come from its public cache.
+#
+# A push to a work branch may name the jobs it wants with words in square
+# brackets in its head commit's message ([integrity], [updates], [accounts],
+# [lint], [aarch64], [image], [all]); with none, everything runs. The job
+# plan decides (os/tools/ci-plan) and says what it skipped; on main, on pull
+# requests and on runs started by hand the words do nothing (task T327,
+# os/docs/ci.md).
 name: base
 
 on:
@@ -105,6 +112,35 @@ env:
   FDSDK_ALL_RESAVE_MIN: 10
 
 jobs:
+  # Which of the jobs below this run has (os/tools/ci-plan, task T327): on
+  # a push to a work branch, those its head commit's message names in square
+  # brackets, or all of them when it names none; everywhere else all of them.
+  # Its self-test runs first, so a fault in the tool fails the run at once.
+  # The x86_64 image does not wait for it (it always runs); every job it
+  # decides needs it and reads needs.plan.outputs.NAME, and a job it skips
+  # is shown as skipped, with the reason in this job's summary.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      aarch64: ${{ steps.plan.outputs.aarch64 }}
+      lint-x86_64: ${{ steps.plan.outputs.lint-x86_64 }}
+      lint-aarch64: ${{ steps.plan.outputs.lint-aarch64 }}
+      integrity: ${{ steps.plan.outputs.integrity }}
+      integrity-only: ${{ steps.plan.outputs.integrity-only }}
+      updates: ${{ steps.plan.outputs.updates }}
+      accounts: ${{ steps.plan.outputs.accounts }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Self-test of os/tools/ci-plan
+      run: python3 -I os/tools/ci-plan self-test
+    - name: The plan
+      id: plan
+      env:
+        MESSAGE: ${{ github.event.head_commit.message }}
+      run: python3 -I os/tools/ci-plan plan
+
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
   # steps are written once (the anchor image-steps) and shared by both.
@@ -659,6 +695,8 @@ jobs:
 
   image-aarch64:
     name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    needs: plan
+    if: needs.plan.outputs.aarch64 == 'true'
     strategy:
       matrix:
         include:
@@ -912,7 +950,8 @@ jobs:
   # check is published.
   lint-x86_64:
     name: lint (${{ matrix.arch }})
-    needs: image-x86_64
+    needs: [image-x86_64, plan]
+    if: needs.plan.outputs.lint-x86_64 == 'true'
     strategy:
       matrix:
         include:
@@ -1276,7 +1315,8 @@ jobs:
 
   lint-aarch64:
     name: lint (${{ matrix.arch }})
-    needs: image-aarch64
+    needs: [image-aarch64, plan]
+    if: needs.plan.outputs.lint-aarch64 == 'true'
     strategy:
       matrix:
         include:
@@ -1290,8 +1330,8 @@ jobs:
     steps: *lint-steps
 
   integrity:
-    needs: image-x86_64
-    if: github.event_name != 'workflow_dispatch' || inputs.integrity
+    needs: [image-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.integrity) && needs.plan.outputs.integrity == 'true'
     permissions:
       contents: read
       actions: read
@@ -1301,12 +1341,15 @@ jobs:
       kernel: ${{ inputs.kernel || 'rouge' }}
       # This run builds rouge-nvidia with our kernel: its tests are required.
       nvidia-image: ${{ (inputs.kernel || 'rouge') == 'rouge' }}
+      # Empty (every test) unless the head commit of a branch push named
+      # [integrity:TEST,GROUP].
+      only: ${{ needs.plan.outputs.integrity-only }}
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).
   updates:
-    needs: image-x86_64
-    if: github.event_name != 'workflow_dispatch' || inputs.integrity
+    needs: [image-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.integrity) && needs.plan.outputs.updates == 'true'
     permissions:
       contents: read
       actions: read
@@ -1556,8 +1599,8 @@ jobs:
       run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
   accounts:
-    needs: image-x86_64
-    if: github.event_name != 'workflow_dispatch' || inputs.accounts
+    needs: [image-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.accounts) && needs.plan.outputs.accounts == 'true'
     permissions:
       contents: read
       actions: read

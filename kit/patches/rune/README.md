@@ -1009,6 +1009,39 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
   pin-2026-12-21d), where it applied cleanly.
 
+### Clipping: an edge fade's inset and bands, and a fading clamp
+
+- **What**: three additions to the soft clip (`El::clip_fade`), and a clamp that fades.
+  (1) `El::clip_inset(l, t, r, b)`: the clip and its fade end that far in from the box's sides,
+  clear between. (2) `El::clip_band([Option<ClipBand>; 4])`: a side's fade and inset apply only
+  to the pieces whose centre lies in a band of the other axis, measured from its start or its
+  end; the others clip hard at the box on that side. On a banded side the element gives its
+  subtree the clip of its box (so nothing past the inset is culled as it is drawn), and when the
+  frame's walk leaves the element it puts the inset clip and fade on the pieces in the band
+  (`runtime/paint/clip_band.rs`); nothing is drawn offscreen. (3) A soft clip set on
+  a text leaf clips its own glyphs (`content/clip.rs`). (4) `El::max_lines_fade(n)` and
+  `max_lines_fade_width(n, em)`: a clamp whose last kept line fades over its own end (its start
+  for a right-to-left line) when lines were cut, in place of the ellipsis: the clamp's elision
+  is skipped (`elision/fitting.rs`, `custom_elision.rs`), the layout keeps every line, the height
+  stays that of the lines kept, and the last line's end is where its drawn pieces stop. A clamp
+  that fits is drawn as the plain clamp. The inset and the bands mirror in a right-to-left
+  element (`el/direction.rs`).
+- **Why**: T315, an edge fade on any element (`edge-fade-*`) and a fade for cut-off text
+  (`truncate-fade` with `line-clamp-*`), with a notification's text fading under the controls on
+  its last line as the first use.
+- **Limit**: a band is judged per drawn piece, by its centre. A single piece that straddles the
+  band's edge (a filled box, a picture) fades whole or not at all; a paragraph's lines are pieces
+  each. Shown on purpose by `ef.*.straddle`.
+- **Used by**: `crates/backend-rune/src/edge_fade.rs` and `paint.rs` (`apply_text`).
+- **Tests**: none in the renderer (its test binary is not built). In the framework: `ef.*`
+  (`packages/components/test/edge_fade.py`) and `tf.*.clamp` (`truncate_fade.py`).
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: c1e61dbb (tag pin-2026-12-21f), on 3c837460 (tag
+  pin-2026-12-21e); kit uses it from fa381538 (tag pin-2026-12-21i).
+- **Later**: `clamp_fade_line` keeps an unused `r_exact` parameter (drop it or use it), and
+  `close_clip_bands` walks the ancestors once per open band at each close (fine while bands do
+  not nest deeply).
+
 ### Scrolling: a lift past an end carries its own share into the return
 
 - **What**: `ScrollPhysics::lift_carry`, beside `rebound_carry`: the fraction of the fingers'
@@ -1031,7 +1064,35 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin** since 2026-12-21: d4eb1a3f (tag pin-2026-12-21h), the outward-only revision, on
   7a0aeb0b (tag pin-2026-12-21g, the first version, which carried `lift_carry` for a lift in either
   direction), on c1e61dbb (tag pin-2026-12-21f, T315's edge fade, unused by kit until its stage
-  2 lands), on 3c837460. Written against 3c837460 and applied cleanly there.
+  2 lands), on 3c837460. Written against 3c837460 and applied cleanly there. kit's pin is
+  fa381538 (tag pin-2026-12-21i) since T315's stage 2.
+
+### Appearance: a shell surface follows the system's on Linux
+
+- **What**: an overlay on Linux takes the system's light or dark when it is answered or changed
+  while the overlay is shown, as a window does. Three places, about 30 lines.
+  (1) `platform/portal_appearance.rs`: `follow_wake(wake)`, beside `follow(window)`. The portal
+  worker keeps the overlay's event-loop wake, held weakly, and calls it where it redraws the
+  windows it follows: at the first answer, at the fallback's answer, and at each
+  `SettingChanged`. (2) `overlay/pacing.rs`: an overlay registers its wake when it connects
+  (Linux with `dbus`). (3) `overlay/any_host.rs`: each turn of a shown overlay on Linux rereads
+  `preferences::dark()` and, when it differs, calls `theme_changed`, which macOS and Windows
+  already do on a redraw.
+- **Why**: T330. On the image, the development strip drew dark beside light apps. An overlay on
+  a layer surface has no winit window: it starts dark, reads the appearance once when shown, and
+  on Linux nothing told it of a later answer. On the image, the portal has no Settings backend,
+  so the answer (the renderer's fallback, light) comes after the strip is shown. Windows got it
+  through their redraw; the strip never did, and would not have followed a switch either.
+- **Used by**: every `ShellSurface` (`kit-backend-rune`'s `shell.rs`); nothing in kit changes.
+- **Limit**: the wake is the `dbus` feature's. Without it, an overlay takes a late answer only at
+  its next turn for another reason (kit builds with `dbus`).
+- **Tests**: none in the renderer. In the framework: `shell-appearance.change` and
+  `shell-appearance.late` (`packages/components/test/shell_appearance.py`, under a stand-in
+  Settings portal, `tests/lib/fake_portal.py`) fail with the earlier pin and pass with the patch;
+  `.light`, `.dark` and `.none` hold the cases that already passed.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
+  pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
 
 ## Open
 

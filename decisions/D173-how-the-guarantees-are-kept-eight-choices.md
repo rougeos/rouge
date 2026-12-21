@@ -6,7 +6,7 @@ date: 2026-12-18
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D197]
 refines: [D084, D085, D086, D087, D088, D143]
 specs:
   - specs/32-guarantees-base-system.md

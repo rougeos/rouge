@@ -4,7 +4,7 @@
 //!
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS]
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
-//!                [--exit-on-error CODE] [--first-delay MS]
+//!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -12,10 +12,17 @@
 //! --wait: before it binds the global. --slow: each answer waits this long;
 //! --first-delay: the first answer only.
 //! Pieces are plain `--color`, but for two kinds: a shadow is a band all
-//! round, opaque, reaching 24 points outside its window when active and 12
-//! when inactive (black, and gray 0x606060), clear inside; a corner mask is
+//! round, opaque, reaching 24 points outside its window when active (or
+//! `--shadow-reach`) and 12 when inactive (black, and gray 0x606060), clear
+//! inside (a reach the picture cannot hold is answered as failed, with the
+//! reason kit's painter gives, `badNumbers`); a corner mask is
 //! a hard-edged quarter disc; a spinner's sheet, each of its 116 cells a
 //! dark disc with a white arc a third of a turn long, turned by its phase.
+//!
+//! A cursor is its box in a color of its name's own (FNV-1a of the name,
+//! each channel 64 to 191), its hot spot a quarter of the way in on each
+//! side, marked by one white pixel, and clear above and left of the hot
+//! spot (as an arrow is: nothing up and left of its tip).
 //!
 //! Modes: `normal`; `silent` (answers nothing); `fail` (answers `failed`);
 //! `back` (names its set, then within 300 ms the set `--back`, then answers
@@ -59,6 +66,7 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-painter-v1.xml");
 const SHADOW: u32 = mgr::Kind::Shadow as u32;
 const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
 const SPINNER: u32 = mgr::Kind::Spinner as u32;
+const CURSOR: u32 = mgr::Kind::Cursor as u32;
 
 struct Paint {
     serial: u32,
@@ -67,6 +75,7 @@ struct Paint {
     state: u32,
     width: i32,
     height: i32,
+    text: String,
 }
 
 #[derive(Default)]
@@ -80,12 +89,12 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 impl Dispatch<RougePainterManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougePainterManagerV1, ev: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let mgr::Event::Paint { serial, kind, state, scale, width, height, .. } = ev;
+        let mgr::Event::Paint { serial, kind, state, scale, width, height, text, .. } = ev;
         let kind = match kind {
             wayland_client::WEnum::Value(k) => k as u32,
             wayland_client::WEnum::Unknown(k) => k,
         };
-        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32 });
+        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32, text });
     }
 }
 
@@ -118,6 +127,16 @@ fn buffer(shm: &WlShm, qh: &QueueHandle<State>, w: i32, h: i32, px: impl Fn(i32,
 }
 
 /// --styled: a color for each kind and state (RGB).
+/// A cursor's stand-in color, from its name (FNV-1a), each channel from 64
+/// to 191: the check computes the same.
+fn cursor_color(name: &str) -> [u8; 3] {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in name.bytes() {
+        h = (h ^ b as u32).wrapping_mul(0x0100_0193);
+    }
+    [64 + (h & 0x7f) as u8, 64 + ((h >> 8) & 0x7f) as u8, 64 + ((h >> 16) & 0x7f) as u8]
+}
+
 fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
     const BUTTON: u32 = mgr::Kind::Button as u32;
     const TITLE: u32 = mgr::Kind::Title as u32;
@@ -149,6 +168,7 @@ fn main() {
     let color = u32::from_str_radix(&opt("--color").unwrap_or_else(|| "3366cc".into()), 16).expect("--color RRGGBB");
     let [_, r, g, b] = color.to_be_bytes();
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
+    let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let wait = Duration::from_millis(opt("--wait").map_or(0, |v| v.parse().unwrap()));
     let slow = Duration::from_millis(opt("--slow").map_or(0, |v| v.parse().unwrap()));
@@ -216,6 +236,17 @@ fn main() {
                 while queue.dispatch_pending(&mut st).unwrap_or(0) > 0 {}
             }
             answered += 1;
+            // A shadow whose reach the picture cannot hold: refused on the
+            // painter's side, as kit's painter refuses it.
+            let too_far = p.kind == SHADOW && p.state & 1 == 0 && {
+                let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
+                px(shadow_reach) + px(p.state >> 1) > (p.width - 1) / 2
+            };
+            if too_far {
+                painter.failed(p.serial, "badNumbers: the shadow reaches further than the picture's corner".into());
+                conn.flush().ok();
+                continue;
+            }
             if mode == "fail" || (mode == "fail-first" && answered <= count) {
                 painter.failed(p.serial, "test-painter: fails on purpose\nwith a second line".into());
                 conn.flush().ok();
@@ -232,7 +263,7 @@ fn main() {
             let (buf, file, a, bb) = match p.kind {
                 SHADOW => {
                     let inactive = p.state & 1 == 1;
-                    let e = px(if inactive { 12 } else { 24 });
+                    let e = px(if inactive { 12 } else { shadow_reach });
                     let radius = px(p.state >> 1);
                     let c = if inactive { 0x60 } else { 0 };
                     let n = w;
@@ -256,6 +287,24 @@ fn main() {
                         if on { [255, 255, 255, 255] } else { [0x20, 0x20, 0x20, 255] }
                     });
                     (buf, file, 0, 0)
+                }
+                // A cursor's stand-in: its box in the name's own color
+                // (`cursor_color`), its hot spot a quarter of the way in on
+                // each side and marked by one white pixel, clear above and
+                // left of it.
+                CURSOR => {
+                    let [cr, cg, cb] = cursor_color(&p.text);
+                    let (hx, hy) = (w / 4, h / 4);
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        if (x, y) == (hx, hy) {
+                            [255, 255, 255, 255]
+                        } else if x < hx || y < hy {
+                            [0, 0, 0, 0]
+                        } else {
+                            [cb, cg, cr, 255]
+                        }
+                    });
+                    (buf, file, hx, hy)
                 }
                 CORNER_MASK => {
                     let n = w as f64;
