@@ -80,4 +80,5 @@ Which set do we take as the desktop's cursors?
 - 2026-12-17T23:44Z Windows reference row added (owner's ask): Windows Default (aero) files from a public copy of Windows 10's C:\Windows\Cursors (archive.org, checksums and cross-checks in build/cursors/windows/SOURCE.txt, untracked), read by our own .cur/.ani parser (kit/design/cursors/wincur.mjs), opt-in with --windows DIR.
   - 23/36 kinds; rows show the 32/48/64 px images. Grouped with macOS as 'Reference: not ours to ship'.
   - Page rebuilt in build/t093-page (87 sprites, 4.3 MB; headless check: no console errors, all files 200). Pushed 2ba2171 to kit/t101.
-- 2026-12-17T23:48Z Coordinator: the page was refreshed for the owner with the Windows reference row (Windows Default scheme, 23 of 36 kinds; the I-beam and crosshair are not files in the scheme's folder and are not shown; the files are a public copy of Windows 10's folder, not checked against a Windows 11 install) and the redrawn hands.
+- 2026-12-17T23:48Z Coordinator:
+  - the page was refreshed for the owner with the Windows reference row (Windows Default scheme, 23 of 36 kinds; the I-beam and crosshair are not files in the scheme's folder and are not shown; the files are a public copy of Windows 10's folder, not checked against a Windows 11 install) and the redrawn hands.

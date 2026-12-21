@@ -19,10 +19,14 @@ the content itself is masked (it fades to transparent, so it works over a transl
 ## Done when
 
 - [x] A new canvas page shows a window sidebar with the scroll fade beside the same sidebar as it is today, with enough rows to scroll, on the opaque and on a translucent sidebar material, light and dark
-- [x] The fade matches the reference's behaviour, stated as numbers in the page's notes: an alpha fade of the content (not a color laid over it), at each end as tall as 12% of the scroller up to 40 pt; at rest at an end it is 4 pt; it grows to full over the first 96 pt scrolled away from that end and shrinks again over the last 96 pt before the other end; a keyboard move keeps the focused row clear of the fade
-- [x] It is something a developer can ask for on any scroll view (a prop or a class, vertical and horizontal, with the sizes adjustable), with nothing specific to the renderer in what they write; it is not made the default of the Sidebar: the owner chooses after trying it
+- [x] The fade matches the reference's behaviour, stated as numbers in the page's notes: an alpha fade of the content (not a color laid over it), at each end as tall as 12% of the scroller up to 40 pt;
+  - at rest at an end it is 4 pt; it grows to full over the first 96 pt scrolled away from that end and shrinks again over the last 96 pt before the other end;
+  - a keyboard move keeps the focused row clear of the fade
+- [x] It is something a developer can ask for on any scroll view (a prop or a class, vertical and horizontal, with the sizes adjustable), with nothing specific to the renderer in what they write;
+  - it is not made the default of the Sidebar: the owner chooses after trying it
 - [x] It costs nothing while the list is still and is measured while scrolling (frame cost with and without, scale 1 and 2); scrolling and the scroll bar behave exactly as before
-- [x] Checks: pictures at the top, the middle and the bottom of the list, and a check of the fade's height against the scroll position; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- [x] Checks: pictures at the top, the middle and the bottom of the list, and a check of the fade's height against the scroll position; the workflow run read by the coordinator;
+  - landed on main; looked at from the Mac's renderer
 
 ## Log
 

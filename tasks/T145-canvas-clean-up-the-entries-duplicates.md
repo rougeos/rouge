@@ -21,9 +21,11 @@ The canvas has about 140 entries from 30 files, grown one task at a time:
 
 ## Done when
 
-- [ ] Every entry read (its picture and its source) and classified: keep, merge into another, update to today's components, or remove; the list with a reason for each, in the task's log or a file under build/, before anything is deleted
+- [ ] Every entry read (its picture and its source) and classified: keep, merge into another, update to today's components, or remove;
+  - the list with a reason for each, in the task's log or a file under build/, before anything is deleted
 - [ ] Entries that carry a question the owner has not answered yet, or a comparison still open, are kept and marked as such; nothing the owner is waiting to look at disappears
-- [ ] Duplicates merged, answered comparisons and dead pages removed (and code only they used), outdated pages updated or removed; the sidebar's groups and names follow one stated rule; kit/docs/canvas.md says where a new entry goes
+- [ ] Duplicates merged, answered comparisons and dead pages removed (and code only they used), outdated pages updated or removed; the sidebar's groups and names follow one stated rule;
+  - kit/docs/canvas.md says where a new entry goes
 - [ ] The picture and behaviour checks that named removed entries are updated, not just deleted: a check that still guards something moves to a kept entry
 - [ ] The workflow run read by the coordinator; landed on main in small stages between other work; the owner's canvas restarted and looked at by the coordinator
 

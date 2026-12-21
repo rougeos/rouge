@@ -16,7 +16,8 @@ The owner, 2026-12-18, after asking why the 1 in the Tasks app's sidebar counts 
 
 ## Done when
 
-- [x] Tabular figures removed from row-end counts, badges, list markers and the Tasks app's list; kept in a table's number cells, the code view's line numbers and the window animation page's stacked values; the rule in kit/design and D62
+- [x] Tabular figures removed from row-end counts, badges, list markers and the Tasks app's list; kept in a table's number cells, the code view's line numbers and the window animation page's stacked values;
+  - the rule in kit/design and D62
 - [x] Proven on main's run
 
 ## Log

@@ -19,7 +19,8 @@ Wanted: the opacity's curve and timing set from the page, separately for opening
 
 ## Done when
 
-- [x] Opening and closing each have opacity controls: the start value (the end value when closing), a delay before the fade starts, the fade's own duration, and its curve (today's spring, linear, ease in, ease out, ease in and out, and a custom curve with two control points); untouched, every kind looks exactly as today
+- [x] Opening and closing each have opacity controls: the start value (the end value when closing), a delay before the fade starts, the fade's own duration, and its curve (today's spring, linear, ease in, ease out, ease in and out, and a custom curve with two control points);
+  - untouched, every kind looks exactly as today
 - [x] A small plot of opacity against time beside the movement's progress, for the current settings; slow motion, the scrubber, the turn back midway and reduced motion all honor the new settings
 - [x] A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
 - [x] Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report

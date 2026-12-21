@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:01Z
+updated: 2026-12-21T04:11Z
 ---
 
 ## Goal
@@ -32,3 +32,10 @@ To do:
 ## Log
 
 - 2026-12-21T04:01Z Started: reading the Motion tokens, the style system, the components and prototypes, and the earlier tasks' feedback; web research on the references in parallel
+- 2026-12-21T04:11Z Research gathered from the published sources (Apple HIG and developer documentation, WWDC23 'Animate with springs', Material 3 tokens in the Android, Web and Compose sources, Fluent UI tokens, Carbon, CSS Easing 2, Motion, react-spring, Reanimated, libadwaita, NN/g, WCAG 2.3.3).
+  - Framework read:
+  - springs are SwiftUI's duration and bounce exactly and retarget keeping their speed;
+  - a cubic curve that stays inside 0..1 on a change is run as a spring of its duration (not the curve), an accelerating curve on a change is a build error, enter and exit play any cubic exactly;
+  - no way to hand a gesture's speed to a spring from app code;
+  - no delay;
+  - reduced motion is the renderer's own and not visible to apps.

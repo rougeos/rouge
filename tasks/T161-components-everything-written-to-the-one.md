@@ -59,7 +59,8 @@ Lean: 1
 
 - [x] An audit: every component file against every rule, as a table of counts, and a plan in small stages ordered so that files other branches have in flight come last
 - [x] A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
-- [x] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props; every caller updated in the same stage
+- [x] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props;
+  - every caller updated in the same stage
 - [ ] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
 - [ ] Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
 
@@ -264,7 +265,8 @@ Lean: 1
 - 2026-12-18T18:30Z checked: The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props;
   - every caller updated in the same stage
 - 2026-12-18T18:30Z checked: An audit: every component file against every rule, as a table of counts, and a plan in small stages ordered so that files other branches have in flight come last
-- 2026-12-18T18:30Z checked: A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
+- 2026-12-18T18:30Z checked:
+  - A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
 - 2026-12-18T18:35Z Stage 14 widened as asked: web demo (App.tsx into app.tsx and tool.tsx; Tool's disabled into isDisabled), the sidebar-fade, Files (Files.tsx into files.tsx, active into isActive at its five callers) and window animations prototypes, one commit a folder.
   - The structure check now accepts a menu's trigger props spread where they are given (the parameter of a trigger or title function), as it does pressable()'s, while that question is open for the owner;
   - with that, editMenus.tsx passes and leaves the not-converted list. Checks running: type check and unit 31/31 pass; pictures, trees and the prototypes and fade parts under way.

@@ -19,8 +19,10 @@ The technique: while a submenu is open, the triangle between the pointer and the
 
 ## Done when
 
-- [x] With a submenu open, the pointer can travel diagonally from its parent row to any row of the submenu, across the sibling rows, without the submenu closing or the highlight moving; in menus, menu buttons, menu-bar menus and context menus; for a submenu opening on either side
-- [x] A pointer that stops or leaves the triangle behaves as before (the row under it takes the highlight and its own submenu opens) with no added delay outside the case; stated how long a pause inside the triangle is tolerated, and where that value comes from
+- [x] With a submenu open, the pointer can travel diagonally from its parent row to any row of the submenu, across the sibling rows, without the submenu closing or the highlight moving;
+  - in menus, menu buttons, menu-bar menus and context menus; for a submenu opening on either side
+- [x] A pointer that stops or leaves the triangle behaves as before (the row under it takes the highlight and its own submenu opens) with no added delay outside the case;
+  - stated how long a pause inside the triangle is tolerated, and where that value comes from
 - [x] Behaviour checks drive the diagonal path, the path that leaves the zone, and the pause; keyboard behaviour unchanged
 - [x] Nothing specific to the renderer in the component; the workflow run read by the coordinator; landed on main; tried in the canvas
 

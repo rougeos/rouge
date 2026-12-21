@@ -54,7 +54,9 @@ Lean: 1
 - [x] A proposal (kit/docs/proposals/framework-on-the-image.md) read by the coordinator and by the base system's coordinator before the build: sources and pins, how TSX is built, the layout under /usr, the build's cost measured or bounded, stages.
 - [x] The native module as an element of the TEST and dev images; its build time, peak memory and cache behaviour on the image's runners stated.
 - [ ] The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
-- [ ] The desktop's background installed as a piece with its generated declaration; on the dev image in a VM, rouge-session start with our compositor shows the background with nothing copied or written by hand; picture read by the coordinator; size added to the image stated.
+- [ ] The desktop's background installed as a piece with its generated declaration;
+  - on the dev image in a VM, rouge-session start with our compositor shows the background with nothing copied or written by hand; picture read by the coordinator;
+  - size added to the image stated.
 - [ ] Checked by the coordinator, merged by the base system's coordinator, on main.
 
 ## Log

@@ -47,4 +47,5 @@ and draft the decision record for the two trial choices.
 - 2026-12-21T04:05Z checked: A canvas entry shows exact beside shrunk at 1.25, 1.5 and 1.75, light and dark, with small text, a hairline, an icon and a rounded corner in view, and a check proves that a picture's pixels reach the window unchanged at scale 2
 - 2026-12-21T04:08Z Run 50723613801 passed, every arm64 job green (behaviour-2 14m23s).
   - Done on my side: branch kit/t289-display-scale (2b19d786, 10d5254d) ready for the coordinator to read and land; the owner's look is still to come.
-- 2026-12-21T04:09Z Landed on main (signed) from 10d5254d; run 50723613801 on 2b19d786 read by the coordinator: 7 of 7 green. D205 read: the owner's two answers quoted, the reasons labeled as the proposal's. The canvas entries reach the owner's canvas at the next pull; the coordinator looks at them there before telling the owner.
+- 2026-12-21T04:09Z Landed on main (signed) from 10d5254d; run 50723613801 on 2b19d786 read by the coordinator: 7 of 7 green.
+  - D205 read: the owner's two answers quoted, the reasons labeled as the proposal's. The canvas entries reach the owner's canvas at the next pull; the coordinator looks at them there before telling the owner.

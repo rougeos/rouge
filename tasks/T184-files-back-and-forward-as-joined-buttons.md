@@ -18,7 +18,8 @@ Wanted: joined is what the Files window uses.
 
 ## Done when
 
-- [ ] Back and Forward in the Files window are joined buttons by default, everywhere the window is shown (its own entries, the desktop example); the separate form is removed if nothing else needs it, with the compare entry and the canvas switch
+- [ ] Back and Forward in the Files window are joined buttons by default, everywhere the window is shown (its own entries, the desktop example);
+  - the separate form is removed if nothing else needs it, with the compare entry and the canvas switch
 - [ ] The toolbar's checks hold with the joined form (spacing, one row, accessibility roles and names, focus order, disabled states, no ring on press), and the pictures are updated with the difference explained
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 

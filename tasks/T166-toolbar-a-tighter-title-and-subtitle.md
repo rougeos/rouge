@@ -16,7 +16,8 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 
 - [x] Measured first: the title and subtitle of a toolbar today (sizes, line boxes, the gap between the two inks, the space above and below the pair in the bar) beside macOS's own window title with a subtitle, as numbers
 - [x] The gap between the title and the subtitle is smaller, so that the pair sits in the bar with room above and below; the default changes for the gap only
-- [x] A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe; the pair stays centered on the line of the bar's controls
+- [x] A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe;
+  - the pair stays centered on the line of the bar's controls
 - [x] Nothing else in the toolbar changes; a check holds the gap and the centering; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log

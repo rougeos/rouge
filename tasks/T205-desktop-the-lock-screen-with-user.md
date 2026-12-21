@@ -43,7 +43,9 @@ Pick a layout here and say the background in a note (light bands, dunes, both as
 ## Done when
 
 - [x] A written comparison of how the main systems do the lock and sign-in screen (macOS, Windows 11, GNOME, KDE Plasma, iPadOS, ChromeOS, the game consoles), in kit/design, with what each gets right and wrong and what the candidates take from them
-- [x] Candidates in the canvas under Prototypes / Desktop with made-up users: one user, a few, many; the password field and its states (empty, typing, wrong, checking); the clock; a user's own wallpaper and at least two animated backgrounds drawn by our renderer, one in the manner the owner named; light and dark; what each animated background costs in frame time and how it stops when it should; one inbox question for the owner
+- [x] Candidates in the canvas under Prototypes / Desktop with made-up users: one user, a few, many; the password field and its states (empty, typing, wrong, checking);
+  - the clock; a user's own wallpaper and at least two animated backgrounds drawn by our renderer, one in the manner the owner named;
+  - light and dark; what each animated background costs in frame time and how it stops when it should; one inbox question for the owner
 - [ ] The chosen design built as a shell piece; what it needs from the base system (accounts, sign-in, accessibility before sign-in) listed for the OS coordinator
 
 ## Log

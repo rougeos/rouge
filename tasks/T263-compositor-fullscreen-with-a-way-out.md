@@ -29,7 +29,9 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
 ## Done when
 
 - [x] A half-page design of the window's mode and its transitions (request, configure, acknowledge, commit, unmap, the modifier drag, a client that never answers), read by the coordinator before the build.
-- [ ] Built with checks first: every sequence of maximize, fullscreen and back keeps the saved place and size; a client that never acknowledges; a client that has stopped reading is taken out by the modifier drag and stays out; unmap and map again; client-chosen sizes near the integer limits.
+- [ ] Built with checks first: every sequence of maximize, fullscreen and back keeps the saved place and size; a client that never acknowledges;
+  - a client that has stopped reading is taken out by the modifier drag and stays out; unmap and map again;
+  - client-chosen sizes near the integer limits.
 - [ ] Read by both outside reviewers before the image's pin carries it; checked by the coordinator and on main.
 
 ## Log

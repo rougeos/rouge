@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:02Z
+updated: 2026-12-21T04:11Z
 parent: T203
 ---
 
@@ -47,8 +47,10 @@ One thing to look at: the controls and the notices are in cards that follow the 
 
 ## Done when
 
-- [x] A live entry in the canvas under Prototypes / Desktop, on the desktop with the black menu bar and the rounded area under it: the control center and the notification center sit on black to the right, shown by cropping the rounded area from its right edge; windows, wallpaper and dock do not move, they are cropped
-- [x] Opened and closed from the bar's end and by a key; the keyboard, the roles and the names held by a behaviour check; case entries (closed, open with few and many notices, light and dark, a window under the crop)
+- [x] A live entry in the canvas under Prototypes / Desktop, on the desktop with the black menu bar and the rounded area under it: the control center and the notification center sit on black to the right, shown by cropping the rounded area from its right edge;
+  - windows, wallpaper and dock do not move, they are cropped
+- [x] Opened and closed from the bar's end and by a key; the keyboard, the roles and the names held by a behaviour check;
+  - case entries (closed, open with few and many notices, light and dark, a window under the crop)
 - [x] The choices that are the owner's named with options (motion or none, the panel's width, what a banner does in this design, the dock); the candidates already shown unchanged
 - [x] Looked at by the coordinator on main and put to the owner
 
@@ -101,3 +103,4 @@ One thing to look at: the controls and the notices are in cards that follow the 
   - Better controls: feedback given in other task.' So a press anywhere on the desktop area closes the column and is not passed to the window under it; sent to the agent with T203's feedback.
 - 2026-12-21T04:02Z Owner's answer folded in (2026-12-21): Escape and a press anywhere on the desktop close the column, and that press is not passed to the window under it; the column on real black without cards;
   - a softer end to the edge's motion and a zoom and fade reveal of the column's content.
+- 2026-12-21T04:11Z Stage (a) at c64ff6e8: the column on the bar's black with no boxes, content in the dark treatment, notices separated by space and type (two looks: under the app's name, proposed; each with its tile); a press anywhere on the cropped desktop closes the column and reaches nothing under it; the edge on a 0.45 s critically damped spring (provisional, one constant CROP_MOTION), the content revealed from 96% with a fade 60 ms behind; sliders for duration, zoom and delay. Checks added for the black, the dark treatment, the press and the easing frame by frame.

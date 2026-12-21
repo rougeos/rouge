@@ -18,7 +18,8 @@ Wanted: the icon in a stronger ink, so that an icon button reads as strongly as 
 
 ## Done when
 
-- [ ] A canvas compare entry: icon buttons (filled and bare, in a toolbar and alone, joined, toggled on, disabled, every size) with today's secondary ink and with the primary ink, light and dark, the switch defaulting to today's until the owner says; and what pressed and open look like when the rest state is already primary, with a proposal
+- [ ] A canvas compare entry: icon buttons (filled and bare, in a toolbar and alone, joined, toggled on, disabled, every size) with today's secondary ink and with the primary ink, light and dark, the switch defaulting to today's until the owner says;
+  - and what pressed and open look like when the rest state is already primary, with a proposal
 - [ ] A count, before and after, of the distinct grays a toolbar shows (Files, Messages, Tasks), and which other secondary inks would look out of step if icon buttons change (sidebar icons, the search field's glass, the table's sort mark), shown, not changed
 - [ ] The owner's choice applied as the default; checks and docs updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 

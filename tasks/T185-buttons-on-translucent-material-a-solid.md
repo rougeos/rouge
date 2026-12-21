@@ -18,7 +18,8 @@ To try: a button style for translucent material with a solid white fill, and a s
 
 ## Done when
 
-- [ ] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised; light and dark (dark's fill proposed from the segmented control's selected segment in dark, and said); over a light and a dark part of the wallpaper
+- [ ] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
+  - light and dark (dark's fill proposed from the segmented control's selected segment in dark, and said); over a light and a dark part of the wallpaper
 - [ ] Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
 - [ ] Nothing outside the entry changes; the toolbar's other controls (search field, segmented control, title) shown as they are beside the new buttons, with a note of which look out of step
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper

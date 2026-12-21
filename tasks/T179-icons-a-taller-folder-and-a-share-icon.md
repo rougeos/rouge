@@ -24,8 +24,10 @@ Our folder is the stock one (20 wide, 17 tall); our share icon's box is 18 wide 
 
 ## Done when
 
-- [ ] The folder (and its filled twin) is an override one unit taller, y 3 to 21, after the reference app's taller folder; every other folder-shaped icon of the set listed with what the same change would do to it, shown, not changed
-- [ ] The share icon redrawn with a less rectangular box: taller with its bottom line kept on the folder's, or narrower; three or four candidates beside the folder and the other toolbar icons at 14, 16 and 20 pt in a canvas entry, light and dark, the recommended one the default
+- [ ] The folder (and its filled twin) is an override one unit taller, y 3 to 21, after the reference app's taller folder;
+  - every other folder-shaped icon of the set listed with what the same change would do to it, shown, not changed
+- [ ] The share icon redrawn with a less rectangular box: taller with its bottom line kept on the folder's, or narrower;
+  - three or four candidates beside the folder and the other toolbar icons at 14, 16 and 20 pt in a canvas entry, light and dark, the recommended one the default
 - [ ] Optical checks: the icons' bottom lines and heights beside each other in the toolbar, measured; the filled twins follow
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 

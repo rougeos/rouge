@@ -19,7 +19,8 @@ The code examples (T148) show the structure of D94:
 ## Done when
 
 - [x] All 15 TSX examples restructured; the live results unchanged to the pixel; the examples test still holds that the code shown is the code that runs
-- [x] Every Rust example has a tiwi! style section declaring the same elements and classes as its TSX twin; for each, a test proves the two resolve to the same styles (as for the styling example today), so the Rust style sections are compiled even where the component around them is proposed
+- [x] Every Rust example has a tiwi! style section declaring the same elements and classes as its TSX twin;
+  - for each, a test proves the two resolve to the same styles (as for the styling example today), so the Rust style sections are compiled even where the component around them is proposed
 - [x] A page 'How a component is written' shows one small library component whole, TSX and Rust, with the three sections
 - [x] The developer-experience notes updated: what the structure removed from the list of awkward things, and what it added
 - [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer

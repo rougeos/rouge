@@ -19,8 +19,10 @@ Ours moves the thumb with a spring (0.25 s, bounce 0.3) on its inset, which was 
 ## Done when
 
 - [x] Measured first: the thumb's position per frame turning on and turning off today, as numbers and a plot, showing whether and why the two directions differ (a clamped overshoot at one end, the spring's start velocity, the inset against a transform)
-- [x] The thumb follows the reference's curve exactly, 250 ms on cubic-bezier(0.34, 1.4, 0.64, 1), the same in both directions, by pointer and by keyboard, in both writing directions; the track's colour fades over the same time without overshoot, as now; an interrupted toggle reverses from where it is
-- [x] If the style layer could not express an overshooting cubic-bezier before, it can now, in general and not for the switch alone, with nothing specific to the renderer in what a developer writes; the note in kit/design/gaps.md and tokens.md corrected
+- [x] The thumb follows the reference's curve exactly, 250 ms on cubic-bezier(0.34, 1.4, 0.64, 1), the same in both directions, by pointer and by keyboard, in both writing directions;
+  - the track's colour fades over the same time without overshoot, as now; an interrupted toggle reverses from where it is
+- [x] If the style layer could not express an overshooting cubic-bezier before, it can now, in general and not for the switch alone, with nothing specific to the renderer in what a developer writes;
+  - the note in kit/design/gaps.md and tokens.md corrected
 - [x] A check holds the curve: the thumb's position at fixed times in both directions against the curve's values, and the two directions mirror each other
 - [x] The workflow run read by the coordinator; landed on main; the entry's intermediate frames from the Mac's renderer looked at by the coordinator
 

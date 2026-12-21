@@ -43,7 +43,8 @@ Tell me what to change in a note, or pick.
 - [ ] A second scene beside the dust, which stays as it is: gold, with shinier grains (glints), drawn by our own GPU code at the display's rate; shown in the lock screen's background switch with knobs
 - [ ] The clock is part of the scene: grains pass in front of it and behind it and react to it; the time stays readable and stays in the accessibility tree
 - [ ] The rays of light move; the reference the owner gave is studied and what was taken from it is written down
-- [ ] At sign-in the view moves slightly forward through the grains while the lock screen fades and the desktop zooms in; tried in the live entry; no per-frame work in the interface; reduced motion and no GPU have a plain form
+- [ ] At sign-in the view moves slightly forward through the grains while the lock screen fades and the desktop zooms in; tried in the live entry;
+  - no per-frame work in the interface; reduced motion and no GPU have a plain form
 - [ ] Stills at fixed moments, frame cost on a GPU, checks; the dust and the entries already shown unchanged; looked at by the coordinator on main and put to the owner
 
 ## Log

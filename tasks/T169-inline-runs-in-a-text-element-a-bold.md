@@ -20,8 +20,10 @@ This is the one renderer capability the localization proposal depends on (kit/do
 
 ## Done when
 
-- [x] A short design, read by the coordinator before the wide build: what a developer writes in TSX and in Rust (a text element inside a text element is an inline run), which styles a run may carry, how a run is pressed and focused (a link), how an inline icon sits on the line, how it wraps, truncates and is selected, what the accessibility tree says, and what the protocol and the core carry; nothing specific to the renderer outside the backend crate
-- [x] Built: styled runs (weight, color, size, underline, italic) inside one paragraph that wraps and truncates as one text; a pressable run with the keyboard and a focus ring; an inline icon; in light and dark, at scale 1 and 2, on the software painter and the GPU painter
+- [x] A short design, read by the coordinator before the wide build: what a developer writes in TSX and in Rust (a text element inside a text element is an inline run), which styles a run may carry, how a run is pressed and focused (a link), how an inline icon sits on the line, how it wraps, truncates and is selected, what the accessibility tree says, and what the protocol and the core carry;
+  - nothing specific to the renderer outside the backend crate
+- [x] Built: styled runs (weight, color, size, underline, italic) inside one paragraph that wraps and truncates as one text; a pressable run with the keyboard and a focus ring;
+  - an inline icon; in light and dark, at scale 1 and 2, on the software painter and the GPU painter
 - [x] Shaped so that localization can use it: the runs of a sentence can be given as slots whose words are filled in and reordered without a new render from React (the proposal's section 6.5), or it is said plainly why not and what the fallback costs
 - [x] A canvas entry that shows it, checks for layout, pictures, pressing and the accessibility tree, the docs updated; written to kit/docs/component-style.md
 - [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer

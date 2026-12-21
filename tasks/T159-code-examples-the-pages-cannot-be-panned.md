@@ -17,7 +17,8 @@ The pages are taller and wider than the stage, and in the owner's canvas they ca
 ## Done when
 
 - [x] The cause named, from the recorded gestures and a reproduction with real scroll input in the test app: where the scroll went and why the page did not move
-- [x] Every code example page can be moved in both directions with a trackpad in the canvas at the owner's window size, with the pointer anywhere on the page (over a code view included); a long line still scrolls sideways inside its code view
+- [x] Every code example page can be moved in both directions with a trackpad in the canvas at the owner's window size, with the pointer anywhere on the page (over a code view included);
+  - a long line still scrolls sideways inside its code view
 - [x] A behaviour check with real scroll input holds it: over the code, over the live result and over the margins
 - [x] The workflow run read by the coordinator; landed on main; tried by the coordinator on the Mac's renderer as far as it can be without input, and the owner told what was not tried
 

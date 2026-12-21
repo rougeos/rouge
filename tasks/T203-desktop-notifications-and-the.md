@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:02Z
+updated: 2026-12-21T04:11Z
 ---
 
 ## Goal
@@ -56,7 +56,10 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
 ## Done when
 
 - [x] A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
-- [x] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
+- [x] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications:
+  - the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app),
+  - light and dark,
+  - and one inbox question for the owner
 - [ ] The chosen design built as a shell piece in the desktop prototype; what it needs from the base system and from apps listed for the OS coordinator
 
 ## Log
@@ -76,7 +79,12 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
 - 2026-12-18T23:10Z Run 50402419012 (ea6194f9) failed only in unit-pictures: the picture checks read texts and controls that shared a parent as one row (captions beside panels, the calendar's days beside its month buttons), and read the light sliders of center C against the entry's ground.
   - Fixed by grouping each label with its controls, the cases on the desktop's wallpaper, center C on the canvas's ground; the picture checks pass on the remote at 2775a732. Starting a new run.
 - 2026-12-18T23:27Z checked: A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
-- 2026-12-18T23:27Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
+- 2026-12-18T23:27Z checked:
+  - Candidates in the canvas under Prototypes / Desktop,
+  - over the desktop prototype,
+  - with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app),
+  - light and dark,
+  - and one inbox question for the owner
 - 2026-12-18T23:27Z Run 50407991953 on 2775a732 passed (arm64: unit-pictures, conformance, both behaviour shards; notification_checks among the prototypes' checks).
   - Run pictures of the five entries looked at, light and dark. A later docs-only commit 9b138c98 says where center C is drawn.
   - Items 1 and 2 done; recommendation and two proposed questions in kit/design/notifications.md section 8, sent to the coordinator. Item 3 waits for the owner's choice.
@@ -85,7 +93,12 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - The coordinator looked at the Mac renderer's pictures: three banners at once in A, B and C (light) and center A's four cases (dark): legible, each card whole, groups and Do Not Disturb in place.
   - The stand-in picture on the Photos notice is a poster and reads as a glitch (no image element yet). The question is in the owner's inbox.
 - 2026-12-18T23:30Z checked: A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
-- 2026-12-18T23:30Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
+- 2026-12-18T23:30Z checked:
+  - Candidates in the canvas under Prototypes / Desktop,
+  - over the desktop prototype,
+  - with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app),
+  - light and dark,
+  - and one inbox question for the owner
 - 2026-12-18T23:30Z asked: Where should notifications appear, and where are they kept?
   - Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice;
   - the clock opens the center. Four more entries show every kind of banner, three at once, and the centers.
@@ -119,3 +132,4 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - An agent takes this and T225 together.
 - 2026-12-21T04:02Z Started on the owner's answer of 2026-12-21: banners at the top end, the column on black from the clock as the default;
   - work in a worktree, branch kit/t203-notifications, in three stages (hover controls, black column and motion; quick controls; the record).
+- 2026-12-21T04:11Z Stage (a) built at c64ff6e8 on kit/t203-notifications: a notice's controls (close and actions) only under the pointer or with the keyboard, as buttons in one press; the T203 entries say what is decided. Framework gap told to the coordinator: no way to draw a subtree in the dark appearance; added a host prop 'dark' (the twin of 'inactive') for the column's content. No delay in motion: the reveal's delay is a timer in the prototype. Remote check run started.

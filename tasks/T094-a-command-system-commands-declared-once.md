@@ -47,7 +47,8 @@ Three choices are yours; the options here are the recommended set and the main a
 ## Done when
 
 - [x] The reference app's command system studied (read only) and what we take from it written down, without its source or names in tracked files.
-- [ ] A design in spec 13: how a command is declared in TSX and in Rust, shortcuts per platform, enabled and ticked state, scopes (app, window, focused element), how menus and context menus are built from it, and how it reaches the shell's menu bar; put to the owner where it has choices that are theirs.
+- [ ] A design in spec 13: how a command is declared in TSX and in Rust, shortcuts per platform, enabled and ticked state, scopes (app, window, focused element), how menus and context menus are built from it, and how it reaches the shell's menu bar;
+  - put to the owner where it has choices that are theirs.
 - [ ] Built in the framework with checks, and the Files, Messages and desktop prototypes and the Tasks app moved onto it.
 - [ ] Checked by the coordinator and on main.
 

@@ -19,7 +19,8 @@ Made the library's default, written in the design notes, and applied to every di
 ## Done when
 
 - [ ] A dialog's controls (buttons, fields, selects, checks and the rest) are the large size by default without each use asking for it; a popover's are unchanged; a check holds both
-- [ ] A dialog's title is one line and never wraps; the guideline (a fixed title, the variable part in the description) is in the design notes and the dialog's docs, and every dialog in the library's entries, the canvas and our apps follows it
+- [ ] A dialog's title is one line and never wraps;
+  - the guideline (a fixed title, the variable part in the description) is in the design notes and the dialog's docs, and every dialog in the library's entries, the canvas and our apps follows it
 - [ ] Run read by the coordinator, on main; shown in the owner's canvas
 
 ## Log

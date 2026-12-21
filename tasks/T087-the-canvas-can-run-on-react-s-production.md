@@ -22,7 +22,8 @@ Off by default: the owner tries it and decides whether the canvas they review ru
 
 ## Done when
 
-- [ ] The switch exists (a setting of the open script and of the canvas), off by default; with it on, a save still updates the canvas without a restart, and the canvas's selected entry, knobs and stage are kept.
+- [ ] The switch exists (a setting of the open script and of the canvas), off by default;
+  - with it on, a save still updates the canvas without a restart, and the canvas's selected entry, knobs and stage are kept.
 - [ ] An entry that throws in that mode is reloaded once on the development build so that the error and its component stack are readable.
 - [ ] First visits measured with it on and off on Linux (hosted runners) and off screen on the Mac build, with the numbers.
 - [ ] Put to the owner as a choice in the inbox, with how to try it.

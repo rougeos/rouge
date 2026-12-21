@@ -51,7 +51,8 @@ a design with options first (stock library plus our glide, the ChromeOS gesture 
 ## Done when
 
 - [x] The owner confirms the direction and where it sits in the plan
-- [ ] A design with options: the stock input library with our own glide on top, the ChromeOS gesture library, or our own pipeline from raw contacts; and how other toolkits are kept from adding their own glide
+- [ ] A design with options: the stock input library with our own glide on top, the ChromeOS gesture library, or our own pipeline from raw contacts;
+  - and how other toolkits are kept from adding their own glide
 - [ ] Measured against macOS on the same trackpad before any claim of parity
 
 ## Log

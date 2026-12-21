@@ -95,7 +95,13 @@ Nothing of the renderer or of the protocol in what the app writes.
   - So there is no per-id state to find and no residual leak measurable: the 0.7 to 1.1 KB of stage 1 was the allocator's step (about 18 MB at roughly picture 400 to 500) spread over a slope taken from picture 100 to 1,000.
   - The experiment is removed. The panic check passed on both: the panicked picture failed as failed, one runtime dropped, two made, the next picture whole.
   - First picture's steps by VmRSS: start 75.5 MB, runtime 81.7, painter 82.2, frames 98.3, painted 99.9.
-- 2026-12-21T01:33Z Stage 2 code pushed [skip ci] at 70f1e759: core's painter types (kit_core::painter: Piece, Request, Answer, Event; two failure kinds overBound and badNumbers), the Linux backend's client of the compositor's painter protocol (painter.rs; the protocol's rules kept on our side: bounds, a and b, set names, hellos in 11 s), node-host's painterServe/painterSet/painterAnswer, React's painter.serve and painter.use, and a check part 'painter' (shard 2) that starts our compositor headless with the test painter as its shell process and reads pieces back at scale 1 and 2. First remote run: 20261221-013330-34fc (the compositor built in the run's container).
+- 2026-12-21T01:33Z Stage 2 code pushed [skip ci] at 70f1e759:
+  - core's painter types (kit_core::painter: Piece, Request, Answer, Event; two failure kinds overBound and badNumbers),
+  - the Linux backend's client of the compositor's painter protocol (painter.rs; the protocol's rules kept on our side: bounds, a and b, set names, hellos in 11 s),
+  - node-host's painterServe/painterSet/painterAnswer,
+  - React's painter.serve and painter.use,
+  - and a check part 'painter' (shard 2) that starts our compositor headless with the test painter as its shell process and reads pieces back at scale 1 and 2.
+  - First remote run: 20261221-013330-34fc (the compositor built in the run's container).
 - 2026-12-21T01:35Z Workflow change ready locally, not pushed: a compositor (arm64) job (our compositor built on the hosted image, about 2 min, artifact to behaviour-2), gated by the plan's new painter list on branches;
   - told the coordinator and waiting for its word.
   - The remote cannot build the compositor (no dev packages, no root in its container), so the first end-to-end run of the painter part is in the build machine through the heavy lock: compositor built in 34 s, the native module building.

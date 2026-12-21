@@ -100,7 +100,8 @@ Lean: 1
 ## Done when
 
 - [x] Pointer-to-frame delay of a drag recorded by any app and read through the inspect interface; the owner's canvas read after a drag, with the numbers
-- [ ] A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check; press, release, cancel and the final position as today
+- [ ] A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
+  - press, release, cancel and the final position as today
 - [ ] The material's frame cost on the Mac's GPU painter while a window moves, measured; cut if it is the larger part
 - [ ] The workflow run read by the coordinator; landed on main; the owner confirms the feel
 

@@ -19,7 +19,8 @@ Seen by the coordinator in the Mac GPU renderer's pictures, magnified:
 ## Done when
 
 - [ ] The cause named with numbers: which of the window's layers (the frame's fill and clip, its hairline ring, the shadow's outline and its blurred layers, the content card's ring) is drawn on which curve at a continuous corner, on the software painter and on the GPU painter, and where they part
-- [ ] Every layer of a window's edge follows one family of curves: at any point of the corner each line is as wide as on the straight edge and as far from the next, at scale 1, 2 and 3, in light and dark, active and inactive; the same holds for the content card and for any other component that stacks a ring or an outline on a continuous corner (found by looking, listed)
+- [ ] Every layer of a window's edge follows one family of curves: at any point of the corner each line is as wide as on the straight edge and as far from the next, at scale 1, 2 and 3, in light and dark, active and inactive;
+  - the same holds for the content card and for any other component that stacks a ring or an outline on a continuous corner (found by looking, listed)
 - [ ] A check that measures the widths of the lines along the corner's arc against the straight edge, so it cannot come back; magnified before and after pictures at scale 2 and 8
 - [ ] The workflow run read by the coordinator; landed on main; a window's corner looked at magnified from the Mac's GPU renderer
 

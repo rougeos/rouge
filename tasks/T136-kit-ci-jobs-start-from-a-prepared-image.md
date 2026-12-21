@@ -19,7 +19,8 @@ The jobs should start from an image that already holds everything, and a stalled
 ## Done when
 
 - [x] The step times of the container set-up measured over several recent runs (median and worst, per job kind), in the log
-- [x] The test image is built once per version of its set-up script and pulled by every job; a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
+- [x] The test image is built once per version of its set-up script and pulled by every job;
+  - a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
 - [x] A stalled download in the set-up fails or retries within a bounded time, stated
 - [x] A green run read by the coordinator, with the new step times beside the old ones and the run's total against the 15-minute median
 - [x] kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct

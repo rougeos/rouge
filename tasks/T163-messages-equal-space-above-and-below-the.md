@@ -18,8 +18,10 @@ We also need to find a way to align the text (name) in the header with the butto
 
 ## Done when
 
-- [x] The space between the compose button's bottom edge and the search field's top edge equals the space between the window's top edge and the button's top edge; the search field moves up, the button and the lights do not move; a check measures the two spaces
-- [x] The name in the thread's header is on the same horizontal center line as the compose button and the window's lights; a check measures it; how the header's height and the thread under it changed is stated
+- [x] The space between the compose button's bottom edge and the search field's top edge equals the space between the window's top edge and the button's top edge;
+  - the search field moves up, the button and the lights do not move; a check measures the two spaces
+- [x] The name in the thread's header is on the same horizontal center line as the compose button and the window's lights; a check measures it;
+  - how the header's height and the thread under it changed is stated
 - [x] Nothing else in the window changes; light and dark, both layouts where the button shows; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log

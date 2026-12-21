@@ -21,7 +21,8 @@ Two parts:
 ## Done when
 
 - [ ] Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
-- [ ] A fontconfig defaults file agreed with the base system's coordinator and installed by its element; fc-match gives the intended family for sans-serif, serif, monospace, system-ui, emoji and each language above.
+- [ ] A fontconfig defaults file agreed with the base system's coordinator and installed by its element;
+  - fc-match gives the intended family for sans-serif, serif, monospace, system-ui, emoji and each language above.
 - [ ] Open choices put to the owner if any (the Han variant when no language is known; the emoji set, which has its own task).
 
 ## Log

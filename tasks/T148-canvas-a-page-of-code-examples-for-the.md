@@ -16,9 +16,12 @@ A page in the canvas that shows, for the components a developer uses most, the c
 
 ## Done when
 
-- [x] A canvas page (or a small group of pages) with code examples for a representative set: a button and its variants, a text field with its state, a select, a menu with shortcuts, a switch and a checkbox, a table with rows from data, a sidebar, a window with a toolbar, a dialog, styling with our styled components and classes, and one small whole app; each in TSX and in Rust, beside the live component
-- [x] The examples cannot drift from the truth: the TSX shown is the source of the live example on the page (read from the file, not retyped), and the Rust shown is compiled and type-checked by the workflow (and run where the Rust interface can run today); where one language cannot yet say what the other can, the page says so plainly instead of hiding it
-- [x] Syntax coloring for TSX and Rust in light and dark from our own tokens, in the monospace font, selectable and copyable, with no entrance animation; how it is done (a tokenizer of ours or a dependency, its licence and size) stated; a reusable code view component if the library lacks one
+- [x] A canvas page (or a small group of pages) with code examples for a representative set: a button and its variants, a text field with its state, a select, a menu with shortcuts, a switch and a checkbox, a table with rows from data, a sidebar, a window with a toolbar, a dialog, styling with our styled components and classes, and one small whole app;
+  - each in TSX and in Rust, beside the live component
+- [x] The examples cannot drift from the truth: the TSX shown is the source of the live example on the page (read from the file, not retyped), and the Rust shown is compiled and type-checked by the workflow (and run where the Rust interface can run today);
+  - where one language cannot yet say what the other can, the page says so plainly instead of hiding it
+- [x] Syntax coloring for TSX and Rust in light and dark from our own tokens, in the monospace font, selectable and copyable, with no entrance animation;
+  - how it is done (a tokenizer of ours or a dependency, its licence and size) stated; a reusable code view component if the library lacks one
 - [x] A written note for the owner beside the page: the places where the developer experience is awkward today in each language, found while writing the examples, as a list
 - [x] The workflow run read by the coordinator; landed on main; looked at in pictures from the Mac's renderer
 

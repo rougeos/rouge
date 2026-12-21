@@ -14,7 +14,8 @@ The owner, 2026-12-18: "Let's add a compose icon to the messages app. Top right 
 
 ## Done when
 
-- [x] The Messages prototype has a compose button (the compose icon, an icon button with a tooltip and an accessible name) at the top end of the sidebar, its center on the same line as the window's lights; a check measures the alignment
+- [x] The Messages prototype has a compose button (the compose icon, an icon button with a tooltip and an accessible name) at the top end of the sidebar, its center on the same line as the window's lights;
+  - a check measures the alignment
 - [x] It does what the prototype can do today and the entry's note says what that is; keyboard reachable; nothing else in the window moves
 - [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 

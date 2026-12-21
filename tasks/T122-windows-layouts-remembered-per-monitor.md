@@ -31,7 +31,8 @@ Open points are Q167. Created by the OS coordinator from the owner's message; th
 ## Done when
 
 - [ ] The core principles of window placement written and agreed with the owner, before any of it is built
-- [ ] Layouts are remembered per monitor and per set of monitors: unplug and plug back, sleep and wake, a monitor that comes back on another port, and every window returns to where it was; shown in tests that try to break it
+- [ ] Layouts are remembered per monitor and per set of monitors: unplug and plug back, sleep and wake, a monitor that comes back on another port, and every window returns to where it was;
+  - shown in tests that try to break it
 - [ ] No sequence of events leaves a window fully off screen
 - [ ] Snapping, and a tiling mode
 

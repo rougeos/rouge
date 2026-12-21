@@ -20,7 +20,8 @@ Wanted: today's main running there again, for the owner to try, with what can an
 
 ## Done when
 
-- [x] kit/apps/canvas/dev/open brings up today's main in the Linux guest from a clean state and its health request is clean; what had to be fixed is fixed in the scripts; the guest's build goes through the shared build lock
+- [x] kit/apps/canvas/dev/open brings up today's main in the Linux guest from a clean state and its health request is clean; what had to be fixed is fixed in the scripts;
+  - the guest's build goes through the shared build lock
 - [x] Measured in the guest: frame times and input delay with each painter that works there (software, OpenGL, Vulkan if the proposed patch still applies), and the one to use by default for judging feel, with the numbers
 - [x] A short page for the owner: how to open and stop it, what is the same as on real Linux hardware and what is not (the trackpad arrives as a mouse wheel in whole steps, no pinch, the graphics path), and what would be needed to judge the rest
 - [ ] The Prototypes pages (Files, Messages, Tasks, the desktop, the window animations) looked at in the guest by the coordinator through the canvas's own pictures before the owner is told it is ready

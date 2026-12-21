@@ -42,9 +42,13 @@ What to tell me, in a note or by picking:
 
 ## Done when
 
-- [ ] How the liquid look is drawn, decided on evidence and logged before the large part: the two shapes (the black bar's edge and the pill) as one surface that separates, drawn by the GPU at the display's rate with no per-frame work in the interface; a fallback without a GPU and with reduced motion
-- [ ] A live entry in the canvas under Prototypes / Desktop, on the desktop with the black menu bar: a volume change brings a black rounded pill, centered across the screen, out of the bar; it starts merged with the bar and separates like a liquid; it goes back the same way; knobs for the timing and the amount of stretch
-- [ ] Stills of the motion at fixed moments and the motion's numbers (duration, frame cost on a GPU); the overlay's content (icon and level) legible throughout; a behaviour check for what it announces and that it never takes the focus; the candidates already shown unchanged
+- [ ] How the liquid look is drawn, decided on evidence and logged before the large part: the two shapes (the black bar's edge and the pill) as one surface that separates, drawn by the GPU at the display's rate with no per-frame work in the interface;
+  - a fallback without a GPU and with reduced motion
+- [ ] A live entry in the canvas under Prototypes / Desktop, on the desktop with the black menu bar: a volume change brings a black rounded pill, centered across the screen, out of the bar;
+  - it starts merged with the bar and separates like a liquid; it goes back the same way;
+  - knobs for the timing and the amount of stretch
+- [ ] Stills of the motion at fixed moments and the motion's numbers (duration, frame cost on a GPU); the overlay's content (icon and level) legible throughout;
+  - a behaviour check for what it announces and that it never takes the focus; the candidates already shown unchanged
 - [ ] Looked at by the coordinator on main and put to the owner
 
 ## Log

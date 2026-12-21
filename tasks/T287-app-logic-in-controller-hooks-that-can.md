@@ -20,7 +20,8 @@ The pattern written as a guideline with a worked example in our own code, a way 
 
 ## Done when
 
-- [ ] A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks; the names settled in T161 (defaultValue, isInitiallyOpen) and the code view's exception recorded as decided
+- [ ] A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks;
+  - the names settled in T161 (defaultValue, isInitiallyOpen) and the code view's exception recorded as decided
 - [ ] The canvas can show a whole app screen with a controller hook replaced by a fake one; the Tasks app (or one screen of it) converted as the worked example, its real behavior unchanged; a check holds it
 - [ ] One review checklist that gathers the rules for components and apps, each rule pointing to its section; read by the coordinator and on main
 

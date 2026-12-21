@@ -24,7 +24,8 @@ The reference app's bars that content scrolls under are the content surface's ow
 
 ## Done when
 
-- [x] Messages: the header over the thread is the thread's own surface color at 80% (frosted-1) over a backdrop blur, not the window chrome's material: with nothing under it, it is indistinguishable from the card (white in light, the dark surface in dark); with messages under it, their shapes show through blurred; a check holds both
+- [x] Messages: the header over the thread is the thread's own surface color at 80% (frosted-1) over a backdrop blur, not the window chrome's material: with nothing under it, it is indistinguishable from the card (white in light, the dark surface in dark);
+  - with messages under it, their shapes show through blurred; a check holds both
 - [x] Messages: the contact's name is at the start side of the header, vertically centered in it
 - [x] Tasks: the first row of the sidebar is level with the first row inside the panels, not with the panels' top edge; a check measures it
 - [x] Tasks: the task list and the details are two separate panels with a gap between them, each with its own rounded corners, instead of one panel with a line; in the canvas window and in the real app

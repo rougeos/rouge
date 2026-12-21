@@ -22,10 +22,13 @@ After T167 the bar's track ran between the panel's two lines but the thumb kept 
 
 ## Done when
 
-- [ ] A scroll bar in a scroll area without rounded corners has no inset at its two ends: the thumb's end reaches the area's edge exactly; the rule, where it is decided and what it changes elsewhere (every other scroll area listed, with before and after) written in the design notes
+- [ ] A scroll bar in a scroll area without rounded corners has no inset at its two ends: the thumb's end reaches the area's edge exactly;
+  - the rule, where it is decided and what it changes elsewhere (every other scroll area listed, with before and after) written in the design notes
 - [ ] In a window, the faded sidebar's thumb starts exactly on the content panel's top line when scrolled to the top
-- [ ] The faded sidebar's list runs to the window's bottom edge again, the fade touching that edge, with the bottom padding inside the list (the last row rests clear of the edge when scrolled to the end); the scroll bar has an end inset there so that the thumb ends exactly on the content panel's bottom line
-- [ ] Checks hold the thumb's two ends against the panel's lines within a quarter point and the list's bottom against the window's edge, light and dark; the sidebar without the fade is unchanged unless the zero-inset rule moves its bar, which is then shown
+- [ ] The faded sidebar's list runs to the window's bottom edge again, the fade touching that edge, with the bottom padding inside the list (the last row rests clear of the edge when scrolled to the end);
+  - the scroll bar has an end inset there so that the thumb ends exactly on the content panel's bottom line
+- [ ] Checks hold the thumb's two ends against the panel's lines within a quarter point and the list's bottom against the window's edge, light and dark;
+  - the sidebar without the fade is unchanged unless the zero-inset rule moves its bar, which is then shown
 - [ ] The workflow run read by the coordinator; landed on main; looked at magnified from the Mac's GPU renderer, both ends, with the thumb visible
 
 ## Log

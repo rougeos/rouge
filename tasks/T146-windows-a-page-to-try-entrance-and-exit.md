@@ -34,9 +34,12 @@ Can you point at the exact transition so it can be matched?
 
 ## Done when
 
-- [x] Research written up before any building: what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads), from primary descriptions and frame-by-frame study of public recordings, with sources; what is known and what is inferred
-- [ ] What our renderer can do today for this (transforms, opacity, perspective, per-frame cost on a translucent window) and what it lacks, measured; if a renderer change is needed, a patch proposed to the coordinator, not pushed
-- [ ] A canvas page: a window that opens and closes on demand, with the inspired animation and two or three alternates (none, a plain fade and scale), and controls for duration, tilt, perspective, distance and curve, slow motion, and the reduced-motion case; exit as well as entrance
+- [x] Research written up before any building: what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads), from primary descriptions and frame-by-frame study of public recordings, with sources;
+  - what is known and what is inferred
+- [ ] What our renderer can do today for this (transforms, opacity, perspective, per-frame cost on a translucent window) and what it lacks, measured;
+  - if a renderer change is needed, a patch proposed to the coordinator, not pushed
+- [ ] A canvas page: a window that opens and closes on demand, with the inspired animation and two or three alternates (none, a plain fade and scale), and controls for duration, tilt, perspective, distance and curve, slow motion, and the reduced-motion case;
+  - exit as well as entrance
 - [ ] Frame times during the animation measured on Linux at scale 1 and 2, with translucent and opaque chrome; nothing renderer-specific in what a developer writes
 - [ ] The workflow run read by the coordinator; landed on main; tried by the coordinator in pictures of intermediate frames from the Mac's renderer
 

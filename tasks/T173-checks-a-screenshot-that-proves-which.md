@@ -18,8 +18,10 @@ The fix proposed by the agent who found it: the screenshot request does the work
 
 ## Done when
 
-- [ ] The inspect interface's screenshot request (or a new present request) notes the last batch applied, asks the window for one more frame even with nothing damaged, and answers only once a frame drawn after that batch has been presented, returning the frame's sequence number and the last batch it holds; on Wayland it answers after the compositor's frame callback for that buffer (a small change in the renderer fork, handed to the coordinator as a patch)
-- [ ] The test tools pass the returned numbers through, so that a check can prove which frame it compared; the blur and materials checks use it and lose their waits; the time of the picture suites before and after is measured
+- [ ] The inspect interface's screenshot request (or a new present request) notes the last batch applied, asks the window for one more frame even with nothing damaged, and answers only once a frame drawn after that batch has been presented, returning the frame's sequence number and the last batch it holds;
+  - on Wayland it answers after the compositor's frame callback for that buffer (a small change in the renderer fork, handed to the coordinator as a patch)
+- [ ] The test tools pass the returned numbers through, so that a check can prove which frame it compared; the blur and materials checks use it and lose their waits;
+  - the time of the picture suites before and after is measured
 - [ ] Nothing specific to the renderer in the inspect interface; the workflow run read by the coordinator; landed on main
 
 ## Log

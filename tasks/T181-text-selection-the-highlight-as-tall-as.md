@@ -26,7 +26,9 @@ The coordinator's answer on several lines, to be confirmed by measurement:
 ## Done when
 
 - [ ] Measured first: the caret's and the highlight's top and bottom in a text input and a text area at each control size, ours, and what macOS draws for a selection over one line and over several (the macOS test VM), in a field and in a text view
-- [ ] The highlight on one line is exactly as tall as the caret and at the same place, at every control size, in light and dark; a highlight over several lines has no stripe between lines, its first line's top and last line's bottom the caret's; a check holds both (the caret part's neighbors), and wrapped lines, an empty selected line and a selection ending at a line's start are shown
+- [ ] The highlight on one line is exactly as tall as the caret and at the same place, at every control size, in light and dark;
+  - a highlight over several lines has no stripe between lines, its first line's top and last line's bottom the caret's;
+  - a check holds both (the caret part's neighbors), and wrapped lines, an empty selected line and a selection ending at a line's start are shown
 - [ ] If the renderer needs a change, a patch file for the coordinator against the fork's tip, small, with what was built and measured; nothing renderer-specific outside the backend
 - [ ] The workflow run read by the coordinator; landed on main; looked at magnified from the Mac's GPU renderer
 

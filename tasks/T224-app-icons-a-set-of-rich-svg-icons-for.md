@@ -47,7 +47,8 @@ Lean: 1
 
 - [ ] Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
 - [ ] The chosen style written down as rules (the base shape and its grid, light, depth, color per app, what is allowed in the SVG so that our renderer and a build-time rasterizer both draw it) in kit/design
-- [ ] The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator; each an SVG of our own drawing, legible at 16 and 32
+- [ ] The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator;
+  - each an SVG of our own drawing, legible at 16 and 32
 - [ ] The icons in the repository with a rule for where they live and how an app names its icon; the desktop prototype's dock, app grid and launcher use them; looked at by the coordinator on main
 
 ## Log

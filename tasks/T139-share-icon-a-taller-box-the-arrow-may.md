@@ -20,7 +20,8 @@ So the rule for an icon made of a box and something rising out of it:
 ## Done when
 
 - [x] The share icon's box is taller, its bottom still on the folder's line; the arrow may end above the folder's top; outline and filled twin, generated into the package
-- [x] The canvas entry shows the new one as shipped beside the previous one and one or two alternates at toolbar sizes; the test's rule follows the owner's (the box, not the arrow, is held to the neighbours' lines)
+- [x] The canvas entry shows the new one as shipped beside the previous one and one or two alternates at toolbar sizes;
+  - the test's rule follows the owner's (the box, not the arrow, is held to the neighbours' lines)
 - [x] The rule written in the icons' notes, with the list of other icons it would apply to
 - [x] The workflow run read by the coordinator; landed on main; looked at in a picture from the Mac's renderer
 

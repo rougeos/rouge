@@ -20,7 +20,8 @@ Probe pictures are under build/t142/grad/ in the main checkout.
 
 - [x] The cause found (the backend's conversion of the angle, or the renderer), with file and line
 - [ ] Every direction (to-t, to-tr, to-r, to-br, to-b, to-bl, to-l, to-tl, and an arbitrary angle) draws as CSS defines it, in both painters, in left-to-right and right-to-left where the class is logical
-- [x] Conformance cases for gradients against the reference browser, and a picture check; existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
+- [x] Conformance cases for gradients against the reference browser, and a picture check;
+  - existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
 - [x] The workflow run read by the coordinator; landed on main
 
 ## Log

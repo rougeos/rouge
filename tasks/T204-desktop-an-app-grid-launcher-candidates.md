@@ -54,7 +54,8 @@ which key opens it.
 ## Done when
 
 - [x] A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
-- [x] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface; folders or groups shown; light and dark; one inbox question for the owner
+- [x] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface;
+  - folders or groups shown; light and dark; one inbox question for the owner
 - [ ] The chosen design built as a shell piece in the desktop prototype, opened and left by the keyboard and the pointer; what it needs from the base system listed for the OS coordinator
 
 ## Log

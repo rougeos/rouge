@@ -17,7 +17,8 @@ So the fix is at the tokens, for every elevation (controls, popovers and menus, 
 
 ## Done when
 
-- [x] Every shadow token has a dark value, chosen by looking and by measurement (the edge of the raised surface against a dark ground behind it, in numbers) and with macOS's dark appearance as the reference for how a raised surface is told from what is under it; the light values unchanged
+- [x] Every shadow token has a dark value, chosen by looking and by measurement (the edge of the raised surface against a dark ground behind it, in numbers) and with macOS's dark appearance as the reference for how a raised surface is told from what is under it;
+  - the light values unchanged
 - [x] The window's shadow in dark mode comes from its token, not from a special case; whatever T127 added for the window alone is folded into the tokens
 - [x] A canvas entry shows every elevation, before and after, light and dark, on a plain dark ground, a wallpaper and over another window; pictures viewed by the coordinator
 - [x] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main
