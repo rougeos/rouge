@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:36Z
+updated: 2026-12-21T10:07Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T07:15Z A cut to add (seen 2026-12-21, T283): a run of 12 jobs and about 25 minutes was lost to the component-structure test, which takes seconds and needs no build, because it runs inside the unit-pictures job after the build. Run it in the planning job, or as a job of its own that needs nothing, so a section out of order fails the run in its first minute.
 - 2026-12-21T08:56Z canvas.switch fails on the Panning entry's first switch (about 6.3 frames against a limit near 6) for the third time on an idle runner: runs 50745680266/50749447131 (arm64, passed on rerun) and main's 50756937254 (x86_64, 2026-12-21). Three times on one entry is not variance: the entry's first switch is slow, or the limit is at its edge. To look at with the timing checks.
 - 2026-12-21T09:36Z From the notifications round (T203, 2026-12-21): the off-screen snapshot tool times out on any entry that starts with a menu open (Menu isInitiallyOpen; reproduced with a bare entry in two packages; the library's own Menu entry renders). The agent's guess: the modal menu takes the snapshot's own 'next' press. It would block the pictures job for such an entry: to fix in the tool (advance without a press) before that round's verification.
+- 2026-12-21T10:07Z An intermittent check in the compositor's suite, from the display scale agent (2026-12-21): on run 50765731606 the stuck-window step failed once on GLES (S1, pass 2, fault 1: the popup refused at creation), then passed on the re-run and 3 of 3 on the remote machine on the same tree. Seen once; to look at if it comes back (a timing dependence in the check, or a real race in the popup's refusal).
