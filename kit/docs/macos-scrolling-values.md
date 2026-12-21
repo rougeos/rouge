@@ -33,6 +33,7 @@ units before the system's scroll acceleration.
 | AppKit glide duration at 1000 / 3000 pt/s | 0.63 / 0.91 | s | high | its own calculator run in-process, and live |
 | Stretch under the fingers (trackpad) | H (1 - 1 / (1 + 0.075 x / H)), floored | pt | high | 59 held pulls at 3 view heights, 0 mismatches |
 | Return after release | (s0 + 0.31 u t) e^(-t / 0.08 s) | pt | high | AppKit's own function, and live returns within a frame |
+| ... after fingers lift past an end, u their speed | 0.88 of that term: (s0 + 0.273 u t) e^(-t / 0.08 s) | pt | medium-high | 37 real lifts on a native list, whole returns within a median 1.2 pt (T331); the cause was not found in the code |
 | Velocity limit | 20000 | pt/s | high | read |
 | Overlay scroller width | 15 (regular and small), 17 (mini) | pt | high | AppKit's own scroller, black-box |
 | Knob | 6 wide, 3 from the outer edge | pt | high | black-box, matches screen captures |
@@ -219,6 +220,13 @@ Small pulls give about x / 13.3. The stretch can never exceed H.
 - **Verified:** read from AppKit's own function and called in-process. Live returns from 17 and
   33 pt matched the formula within a frame (33 gives 28, 23, 18, 15, 12, 10, 8, 7, 6, 5, 4, 3,
   2, 1, 0 over about 0.33 s; 48 gives 40, 33, 27, 22, 18, 14, ...).
+- **After fingers lift past the end while still pulling (T331):** on a native list under real
+  fingers (the AppKit reference's recordings of 2026-12-16 and 17), the speed term is 0.88 of
+  `0.31 u` for u the 0.2-weighted average of the finger's speed that launches a glide (1.2): 37
+  lifts past the top at 1,100 to 20,000 pt/s, whole returns within a median 1.2 pt with
+  `0.273 u`, against 6.1 with `0.31 u`; the same factor at every speed and at the 20,000 pt/s
+  cap. Whether AppKit scales the speed or measures it otherwise there was not found in the code;
+  a glide that reaches an end keeps 0.31 (2.3).
 - **At rest:** the drawn offset rounds to whole points, so the return is visible until the
   stretch is under 1 pt. With u = 0 that is ln(s0) / 12.5 s (0.23 s from 17 pt, 0.28 s from
   33 pt), plus a frame. The exact internal threshold was not established.
