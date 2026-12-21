@@ -11,7 +11,7 @@ test("a choice and its answers come out of the body; the rest stays as written",
   const { body: rest, choice } = splitChoice(body);
   assert.equal(rest, "\n## Goal\n\nPick a height.\n\n**Options:** as before\n\n## Log\n\n- 2026-12-17T09:20Z answered in writing\n");
   assert.deepEqual(choice, {
-    question: "How tall is a row?",
+    question: "How tall\nis a row?", // two lines in the file: two lines here
     options: [{ n: 1, text: "24 pt" }, { n: 2, text: "28 pt: the default" }],
     lean: 2,
     answers: [
@@ -45,6 +45,15 @@ test("a choice with no answer yet; a heading inside a code block is not a sectio
   assert.equal(choice.lean, null);
   assert.deepEqual(choice.answers, []);
   assert.equal(lastAnswer(choice), null);
+});
+
+test("a question keeps its lines: a newline between lines, an empty line between paragraphs", () => {
+  const body = "## Choice\n\nHow should it scale?\nThe proposal is on main.\n\n(1) Apps: exact or shrunk.\n(2) Scales offered.\n\n\n1. All as recommended\n2. Something else\n";
+  const { choice } = splitChoice(body);
+  assert.equal(choice.question, "How should it scale?\nThe proposal is on main.\n\n(1) Apps: exact or shrunk.\n(2) Scales offered.");
+  assert.deepEqual(choice.options.map((o) => o.text), ["All as recommended", "Something else"]);
+  // One line stays one line.
+  assert.equal(splitChoice("## Choice\n\nQ?\n\n1. a\n2. b\n").choice.question, "Q?");
 });
 
 test("an open question (no options) is answered in writing; a chosen option may carry a note", () => {

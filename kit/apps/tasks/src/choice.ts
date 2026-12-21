@@ -23,6 +23,7 @@ export interface ChoiceAnswer {
 }
 
 export interface Choice {
+  /** The question as written: its lines joined by a newline, an empty line between paragraphs. */
   question: string;
   /** None for an open question, answered in writing. */
   options: ChoiceOption[];
@@ -62,7 +63,11 @@ function readChoice(lines: readonly string[], s: Section): Omit<Choice, "answers
   let lean: number | null = null;
   for (let i = s.start + 1; i < s.end; i++) {
     const line = lines[i]!;
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      // An empty line between two lines of the question is a break between paragraphs.
+      if (question.length && question.at(-1) !== "" && !options.length && lean == null) question.push("");
+      continue;
+    }
     const l = LEAN.exec(line);
     const o = OPTION.exec(line);
     if (l) {
@@ -74,10 +79,11 @@ function readChoice(lines: readonly string[], s: Section): Omit<Choice, "answers
     } else if (options.length || lean != null) return null;
     else question.push(line.trim());
   }
+  while (question.at(-1) === "") question.pop();
   // An open question has no options; a choice has two or more.
   if (!question.length || options.length === 1) return null;
   if (lean != null && !options.some((o) => o.n === lean)) return null;
-  return { question: question.join(" "), options, lean };
+  return { question: question.join("\n"), options, lean };
 }
 
 function readAnswers(lines: readonly string[], s: Section, options: readonly ChoiceOption[]): ChoiceAnswer[] | null {
