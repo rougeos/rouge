@@ -128,6 +128,13 @@ export const PAGES: PageInfo[] = [
     }],
   },
   {
+    id: "animated-number", title: "Animated number", examples: [{
+      id: "animated-number", title: "A countdown whose digits roll",
+      says: "Seconds left as a clock (m:ss), rolling down as they change, with steady width so the text does not shift; the timer wakes when the shown second changes, timed from a deadline.",
+      tsx: "countdown.tsx", rust: "proposed", rustFile: "countdown.rs.txt", needs: "AnimatedNumber and its format; use_effect with a timer",
+    }],
+  },
+  {
     id: "styling", title: "Styling", examples: [{
       id: "styling", title: "A styled component with variants, tokens and a dark-mode difference",
       says: "A card declared once as a Tiwi component: our surface, line and ink tokens, a size group, a boolean variant, and dark: classes; then used with its variants.",
