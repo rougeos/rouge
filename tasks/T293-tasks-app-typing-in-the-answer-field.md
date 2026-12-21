@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:23Z
+updated: 2026-12-21T04:33Z
 ---
 
 ## Goal
@@ -36,3 +36,9 @@ To find, with measurements and not guesses: where the delay between a key and th
   - keys through one virtual keyboard that stays, each key's time taken as it is handed over; each drawn frame recorded with the field's drawn text and the app's value
   - cases: quiet, long, busy (5 files a second and bursts of 100 every 4 s), busy-long, fast (25 keys a second), a held key
   - first run started on the remote build machine
+- 2026-12-21T04:33Z First measurements, Linux (remote machine, the Tasks app over a copy of the real tasks/ folder, real keys through the compositor):
+  - every case: the key is drawn by the interface thread before the app answers, about 3 ms after it is sent (median); the key reaches the app's thread as fast
+  - busy board (5 files a second, a burst of 100 every 4 s, 235 files read again during the run): the same; the app's worker kept up; not reproduced on Linux
+  - what grows is the interface thread's own work per key with what the details pane holds: short question 1.0 ms median (2.4 worst); 40 paragraphs and 400 log entries 6.9 ms (17 worst), busy 11.8 (20 worst)
+  - in the code: every ancestor of a text input is built again on every view (subtrees with inputs are never reused), and layout covers the whole pane
+  - next: macOS (module built in the macOS test VM; the screen asked of the coordinator), and the per-key frame broken down

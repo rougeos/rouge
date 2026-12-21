@@ -5,9 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:17Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:33Z
 ---
 
 ## Goal
@@ -54,6 +52,10 @@ My recommendation: change A (app code then spreads nothing), keep B as the one e
 4. Something else (I'll write it)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T04:33Z option 4: Something else (I'll write it); Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable. This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.
 
 ## Done when
 
@@ -403,3 +405,7 @@ Lean: 1
   - (2) 'Give me an actual example of both': asked again with the real code of each spread, today and proposed.
   - Their general point (logic in controller hooks that can be mocked; guidelines in docs that a review can use) is task T287.
 - 2026-12-21T04:17Z The owner's answer named the reference app; the name is replaced by '[the reference app]' in this file and in T022 (the repository is public; the earlier commits keep it, history is not rewritten).
+- 2026-12-21T04:33Z answered: option 4 (Something else (I'll write it)); Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable. This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.
+- 2026-12-21T04:33Z Owner, 2026-12-21, on the two spreads: 'Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable. This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.'
+  - The coordinator's reading: a context that a parent (a menu for its trigger, later a tooltip, a popover, a group) fills with press and accessibility props; the library's pressable controls read it through one hook, usePressable, which replaces the pressable() helper and merges the parent's props with the control's own; the spread of that hook's result onto the control's own element stays, inside the library only; app code spreads nothing.
+  - Given to the agent that wrote the app-structure rules, on branch kit/t161-pressable.

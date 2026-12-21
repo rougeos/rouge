@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:32Z
+updated: 2026-12-21T04:33Z
 ---
 
 ## Goal
@@ -101,3 +101,4 @@ Lean: 1
   - Notes sheets: Continue and Cancel act on the first click (1 run each, one-off sheets).
 - 2026-12-21T04:21Z Safari 27.0.1 (page served from a local server of mine), 3 of 3 each, each checked against the same click in the active window: in the page, the first click reaches nothing (no mousedown in the page's own event log) for a link, a button, a text field, a checkbox and plain text; the window comes forward. With Command held the page gets the click and the window stays behind: the button acts, the field takes focus, the checkbox toggles, a link opens in a new background tab. Toolbar Back, Reload, the sidebar button and the tab bar act on the first click and bring the window forward; with Command, Reload and the sidebar act behind, Back opens a background tab, a tab click does nothing. Finder tab bar: the same.
 - 2026-12-21T04:32Z Notes 4.13: note list row selects, toolbar sidebar toggle acts, text: caret does not move (a click on the selection collapses it), 3 of 3; Command: list extends the selection, toolbar acts, text nothing, window behind. System Settings: sidebar, content navigation row, Back, a content push button that opens a sheet, and the sheet's default button Done all act on the first click and bring the window forward, 3 of 3; with Command all act and the window stays behind. TextEdit's keep-this-document sheet: Cancel acts on the first click (3 of 3), Delete does not (3 of 3: the window comes forward, the sheet stays); with Command both act behind. No toggle in System Settings was clicked (each one changes a system setting).
+- 2026-12-21T04:33Z Terminal 2.15 with a program that turned on mouse reporting (its input logged byte by byte; checked against a click in the active window, which sends a press and a release): the first click sends nothing to the program and brings the window forward, 3 of 3; with Command the program gets the press and release and the window stays behind, 3 of 3.
