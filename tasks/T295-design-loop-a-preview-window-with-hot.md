@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:08Z
+updated: 2026-12-21T05:23Z
 ---
 
 ## Goal
@@ -34,8 +34,8 @@ What is missing:
 
 ## Done when
 
-- [ ] A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
-- [ ] One command opens a preview canvas from an agent's worktree on a named entry, and closes it
+- [x] A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
+- [x] One command opens a preview canvas from an agent's worktree on a named entry, and closes it
 - [ ] A Rust-drawn scene's values can be adjusted live in the preview, without a rebuild
 - [ ] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
 - [ ] The owner has used it
@@ -77,3 +77,14 @@ What is missing:
   - kit/docs/design-rounds.md (the two phases, proposed AGENTS.md lines) and kit/docs/proposals/live-scene-values.md (the second stage, about two days).
   - Checks: tsc clean, Tasks tests 44/44 (a new one runs tools/task thread owner through the app's writer), tools/task tests 37/37, component structure 5/5.
   - Asked the macOS test VM's other users for a screen slot; building this worktree's native module meanwhile.
+- 2026-12-21T05:23Z Tried in the macOS test VM (macOS 27; slot arranged with t293-typing, 05:14 to 05:22 UTC):
+  - preview-mac --task T295 opened the focused canvas from the branch's checkout: Text field and Button only, the switch between them, light/dark and zoom, the thread at the right, the task's id and title as the window's title. 32 to 36 s to the first frame in the VM (its GPU is slow to start; the full canvas on the laptop reaches its first frame in about 6.5 s by its own log). The native module was not rebuilt: its Rust inputs matched a stamped module (0.7 s on the laptop for the same check).
+  - An iteration posted with tools/task thread showed in the panel within the 2 s re-read. The owner's remark typed in the panel and sent with Command-Return or Send went to the task file; tools/task thread wait returned 0.5 s after Command-Return.
+  - A saved edit to the shown entry was applied 0.1 to 0.2 s after the save (the canvas log's refresh), and showed in the next picture.
+  - Typing D in the panel's field typed a d and left the appearance alone.
+  - Closing the window ended its process.
+  - Not working: bringing the open window forward. macOS 27 refuses it from another process (from a helper, and from a child of the frontmost app). Docs and the button's line no longer promise it; it needs the window itself to take the activation the Tasks app yields (native work, not done).
+  - Fixed on the way: the window ended with the terminal that started it; focus-mac now starts it in a session of its own. Socket paths shortened (they went past macOS's limit from a worktree).
+  - Native build measured on the laptop: a worktree's first build after the main checkout's took 202 s (the workspace's own crates; nice 15). A clone of the shared target's release folder (18 GB, about 15,800 files) takes 6 s and no space.
+- 2026-12-21T05:23Z checked: A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
+- 2026-12-21T05:23Z checked: One command opens a preview canvas from an agent's worktree on a named entry, and closes it

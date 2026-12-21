@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:20Z
+updated: 2026-12-21T05:22Z
 ---
 
 ## Goal
@@ -63,3 +63,7 @@ To do:
   - On main: kit/design/motion.md (what Apple, Material, Fluent and Carbon publish; the inventory: 26 values in use, 15 of them one-offs; three candidate sets), and the entries 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)' under Foundations/Motion.
   - Found by the agent, not fixed: an instantly() commit that changes nothing leaves the next commit instant too, so the next motion jumps (reconciler.ts, flush returns early without clearing the pending flag). Given back to the agent as its next stage, check first.
   - Cost noted: with the new part, the second behaviour shard takes 19 minutes against conformance's 12, so it now sets the length of a run; goes to T294 with the lists.
+- 2026-12-21T05:22Z Stage 2 on kit/t291-instantly (from main):
+  - Checks written first (9c0132ff): a unit test of the reconciler's flush against a fake host, and a behaviour check that the first motion after an empty instant commit (the canvas control setting the stage to what it is) travels.
+  - The motion check's replay of a jumped motion is removed.
+  - Running them on the build machine before the fix.

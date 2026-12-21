@@ -28,6 +28,8 @@ Drags that follow the pointer (D206, owner, 2026-12-21) are research beside the 
 
 The first click on a window that is not the active one (owner, 2026-12-21) belongs to brick 3 too: whether it acts or only brings the window forward, for our apps and for others, is researched across systems and put to the owner as a choice before the compositor's focus handling is taken further (T275). Research only, beside the bricks.
 
+A first image to play with (owner, 2026-12-21: "When do you expect that I'll be able to start playing with windows on actual hardware?") is where bricks 2 and 3 meet, and it comes before anything else that is not already in work (T299): the dev image boots into our compositor, with the background, our window frames and a few of our apps opening as windows, nothing copied by hand. It needs the rest of T257, the real painter and the apps' shape on the image (T258, T120), the fullscreen way out closed (T263), a small set of apps the session starts with one key for another window, and a display scale setting for dense screens (T292). The coordinator looks at it booted in a VM first; how it gets onto a machine is the base system's and the Apple Silicon coordinator's to say.
+
 Bricks 1 and 2 run together. Brick 4's command system does not depend on them and starts as soon as an agent is free. Brick 5's candidates are cheap and run beside the rest; building them waits for the owner's choices and for brick 3.
 
 ## Better bricks: only what the owner asked for directly

@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:18Z
+updated: 2026-12-21T05:21Z
 ---
 
 ## Goal
@@ -31,3 +31,6 @@ Nothing is changed in the look by this task: it is pictures and measurements for
 ## Log
 
 - 2026-12-21T05:18Z started
+- 2026-12-21T05:21Z Method: the agent canvas (headless sway, our software painter) in the workflow's container on the remote build machine, on main.
+  - The entry opened, the stage at scale 2 (then 1), light and dark.
+  - Each sidebar list moved away and then to offset 0 or to its maximum through the inspect interface's scroll (as fade.edges does), which shows the bar; the window pictured 0.12 s later from the renderer, again a moment later, and once more after the bar has gone (to find the thumb by difference).

@@ -5,7 +5,9 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:48Z
+updated: 2026-12-21T05:24Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -25,6 +27,33 @@ The machine still starts its current image; updates and rollbacks are blocked un
 Fix on our side:
 - at each start, before anything can stage an update, when nothing is staged (no /run/composefs/staged-deployment), remove a leftover loader/entries.staged;
 - it is always an orphan then, since what was staged at a clean shutdown has been swapped in, and bootc itself has forgotten the rest.
+
+## Choice
+
+The updater we build on (bootc) can leave a machine unable to start if power is lost at the wrong moment. We have a fix and are landing it in our image. The question is whether to report it to bootc's project.
+
+What we measured, on both architectures, 10 power cuts a row:
+
+- After "go back to the previous version": every cut in the next 45 seconds left the machine unable to start. The window is one to two and a half minutes.
+- At an ordinary update's restart: a cut within about a third of a second of the updater's last step left it unable to start, 10 of 10. That is rare for one machine, not rare across many machines over time.
+- After an update is staged: the machine starts, but the updater then fails until a leftover folder is removed.
+
+The cause: the boot partition's format (FAT) writes a renamed file to the disk late, and the updater does not ask for it to be written before its next step.
+
+The fix: 23 lines that ask for the write at four points. With it, every row above is 10 of 10 fine, in about 100 cuts. It costs a few milliseconds.
+
+A machine already stranded cannot repair itself; it needs a person with a USB stick. The fix prevents it.
+
+Reporting it would let the fix live in bootc and not in a patch we carry, and other systems that use bootc this way have the same fault. It would be a public issue on bootc's GitHub project, with our measurements and the patch, from the account our agents use. It names nothing private.
+
+May it be reported?
+
+1. Yes: you file the issue with the patch, and show me the text first
+2. Yes: you file it without showing me first
+3. I will file it myself; prepare the text
+4. Not now
+
+Lean: 1
 
 ## Done when
 
@@ -91,8 +120,54 @@ Fix on our side:
   - a (cut 0-5 s after switch returned) 9 cuts, all start, bootc status fails in 9 of 9 until entries.staged is removed by hand (one later switch failed too; fsck reclaims the 110 MB staged UKI each time);
   - c (finalizing restart, cut 0.8-3 s after the finalize unit began to stop) 5 valid cuts, all start on the new image, all fine (harness fault: the other 5 tried to switch back to the rollback image, which bootc refuses; fixed, c to run again with a 0-1.5 s window);
   - d (first start, cut 4-34 s) 10, all fine. Patched table running now
-- 2026-12-21T04:17Z Case c redone with the cut from inside the guest (the host console lags too much to time it): a drop-in replaces the finalize unit's stop command by bootc's finalize in the background and, 0-2 s after it began, sysrq b (an immediate reset, no sync, no unmount). As-is aarch64, first 3 rows: finalize already finished at the cut (0.23-1.64 s), and the machine does NOT start (firmware menu). So an ordinary update's finalizing restart strands the machine if power is lost in the seconds after bootc's finalize, before the shutdown unmounts /boot. The earlier host-timed c rows all started because the cut landed after the unmount. aarch64 patched table done (b, a, r, d): every row started, bootc worked in all; patched c running
-- 2026-12-21T04:26Z aarch64, bootc as in the image, case c from inside (reset 0.15-1.9 s after the finalize began, /boot mounted): 10 cuts; 9 came after the finalize had finished and in all 9 the machine does not start; 1 came during it and the machine started on the old image. Running next: case b with /boot unmounted before the rollback (bootc's own mount then ends with bootc), to see whether the window depends on the automount
-- 2026-12-21T04:29Z aarch64 table as it stands (10 cuts per row, /boot mounted before each operation). As in the image: a (0-5 s after switch) 9 valid cuts, all start, bootc status fails 9/9 until entries.staged removed; b (0-5 s after rollback) 10/10 do not start; c (reset 0.1-2 s after the finalize began, from inside) 9 after the finalize ended: 9/9 do not start, 1 during it: starts on the old image; r (control, plain restart after rollback) 10/10 fine; d (first start) 10/10 fine. Patched (0002, three syncfs): a 10/10 fine; b 10/10 start on the rollback target; c 10/10 start (9 on the new image, 1 during: old image); r 10/10; d 10/10. Coordinator: add the fourth site (finalize.rs, staged global UKI add-ons) as a separate hunk; land later on a clean branch base/bootc-sync from main after the install command's merge, with a permanent test
-- 2026-12-21T04:31Z Safety net tried on a copy of the stranded aarch64 disk (loader/entries unreadable, I/O error): with one UKI copied to the top of EFI/Linux (a Type 2 entry), systemd-boot found it and the machine started to a login on that image (composefs.digest of A). bootc then fails on the unreadable entries (Getting sorted Type1 boot entries: Input/output error), so a repair step would still be needed, but no person. Without that file nothing on the partition can start the machine (systemd-boot does not look in EFI/Linux/bootc/). Patch v2 (with the add-ons hunk) drafted: 20 lines in three files
-- 2026-12-21T04:48Z x86_64 round one (run 50719866113, OVMF+KVM, 10 cuts per row unless said): as-is a: all start, bootc status fails 10/10; as-is b: 8/8 do NOT start (systemd-boot finds only 'Reboot Into Firmware Interface' and goes to the firmware's UiApp; job hit its 60 min limit before rows 9-10); as-is r 10/10 fine; as-is d 10/10 fine; patched a 10/10 fine, b 10/10 start on the rollback target, r and d 10/10 fine; c rows of that run superseded (host-timed cut). aarch64 more: b with /boot unmounted before the rollback 10/10 start (bootc's own mount is then the last and its end flushes); ordinary update restarts: /boot is held mounted by bootc-finalize-staged-hold whenever an update is staged, automount idle timeout 2 min; finalize end to /boot unmount 0.065-0.170 s so far. Round two pushed (1a113836): c from inside as-is and patched, c with /boot unmounted, s timed, a and b with /boot unmounted, a and b at fixed delays 5/15/30/45 s
+- 2026-12-21T04:17Z Case c redone with the cut from inside the guest (the host console lags too much to time it): a drop-in replaces the finalize unit's stop command by bootc's finalize in the background and, 0-2 s after it began, sysrq b (an immediate reset, no sync, no unmount).
+  - As-is aarch64, first 3 rows: finalize already finished at the cut (0.23-1.64 s), and the machine does NOT start (firmware menu).
+  - So an ordinary update's finalizing restart strands the machine if power is lost in the seconds after bootc's finalize, before the shutdown unmounts /boot.
+  - The earlier host-timed c rows all started because the cut landed after the unmount. aarch64 patched table done (b, a, r, d): every row started, bootc worked in all; patched c running
+- 2026-12-21T04:26Z aarch64, bootc as in the image, case c from inside (reset 0.15-1.9 s after the finalize began, /boot mounted):
+  - 10 cuts;
+  - 9 came after the finalize had finished and in all 9 the machine does not start;
+  - 1 came during it and the machine started on the old image.
+  - Running next: case b with /boot unmounted before the rollback (bootc's own mount then ends with bootc), to see whether the window depends on the automount
+- 2026-12-21T04:29Z aarch64 table as it stands (10 cuts per row, /boot mounted before each operation).
+  - As in the image:
+  - a (0-5 s after switch) 9 valid cuts, all start, bootc status fails 9/9 until entries.staged removed;
+  - b (0-5 s after rollback) 10/10 do not start;
+  - c (reset 0.1-2 s after the finalize began, from inside) 9 after the finalize ended: 9/9 do not start, 1 during it: starts on the old image;
+  - r (control, plain restart after rollback) 10/10 fine;
+  - d (first start) 10/10 fine.
+  - Patched (0002, three syncfs): a 10/10 fine; b 10/10 start on the rollback target; c 10/10 start (9 on the new image, 1 during: old image); r 10/10; d 10/10.
+  - Coordinator: add the fourth site (finalize.rs, staged global UKI add-ons) as a separate hunk; land later on a clean branch base/bootc-sync from main after the install command's merge, with a permanent test
+- 2026-12-21T04:31Z Safety net tried on a copy of the stranded aarch64 disk (loader/entries unreadable, I/O error):
+  - with one UKI copied to the top of EFI/Linux (a Type 2 entry),
+  - systemd-boot found it and the machine started to a login on that image (composefs.digest of A). bootc then fails on the unreadable entries (Getting sorted Type1 boot entries: Input/output error),
+  - so a repair step would still be needed,
+  - but no person.
+  - Without that file nothing on the partition can start the machine (systemd-boot does not look in EFI/Linux/bootc/). Patch v2 (with the add-ons hunk) drafted: 20 lines in three files
+- 2026-12-21T04:48Z x86_64 round one (run 50719866113, OVMF+KVM, 10 cuts per row unless said): as-is a:
+  - all start, bootc status fails 10/10;
+  - as-is b: 8/8 do NOT start (systemd-boot finds only 'Reboot Into Firmware Interface' and goes to the firmware's UiApp; job hit its 60 min limit before rows 9-10);
+  - as-is r 10/10 fine;
+  - as-is d 10/10 fine;
+  - patched a 10/10 fine, b 10/10 start on the rollback target, r and d 10/10 fine;
+  - c rows of that run superseded (host-timed cut). aarch64 more: b with /boot unmounted before the rollback 10/10 start (bootc's own mount is then the last and its end flushes);
+  - ordinary update restarts: /boot is held mounted by bootc-finalize-staged-hold whenever an update is staged, automount idle timeout 2 min;
+  - finalize end to /boot unmount 0.065-0.170 s so far.
+  - Round two pushed (1a113836): c from inside as-is and patched, c with /boot unmounted, s timed, a and b with /boot unmounted, a and b at fixed delays 5/15/30/45 s
+- 2026-12-21T05:07Z Windows measured on aarch64 (bootc as built): after 'bootc rollback' with /boot mounted, cuts at 5, 15, 30 and 45 s (two each) all leave a machine that does not start (8/8); the partition's written-sector count after the rollback returns moves at 27 s (+1), 63 s (+4) and 158 s (+1): the window is about one to two and a half minutes, not seconds. With /boot unmounted before the rollback (bootc's own mount the only one), 10/10 start. Ordinary update restart (10 timed): finalize 0.19-0.24 s, finalize end to /boot unmounted 0.050-0.072 s (median 0.065), finalize end to reset 0.31-0.38 s; so at shutdown the exposed span is under about 0.6 s per update; case c shows what a cut in it does (9/9 stranded), not how likely. /boot is held mounted by bootc-finalize-staged-hold whenever an update is staged; automount idle timeout 2 min otherwise
+- 2026-12-21T05:16Z x86_64 round two (run 50730660452, all 8 jobs green): as built, c inside cut 10/10 do not start (/boot mounted) and 10/10 with /boot unmounted before (the hold unit remounts it); patched c 10/10 start (8 on the new image, 2 cut during finalize on the old one), bootc works; b at 5/15/30/45 s 8/8 do not start; b with /boot unmounted 10/10 start; a with /boot unmounted status fails 10/10; a at fixed delays status fails 6/8. Ordinary restart on x86: finalize end to /boot unmounted 0.055/0.073/0.082 s, to reset 0.210/0.257/0.270 s (min/median/max, n=10). Cost (aarch64): switch 4.4-7.2 s as built vs 4.5-6.6 s patched, rollback 0.07-0.16 vs 0.04-0.23 s; a sync of the partition right after either takes 1-22 ms. Patch v2 has the fourth hunk (staged global UKI add-ons, comment says not exercised: we stage no add-ons); not compiled yet. Proposal written (kept in the build folder, sent to the coordinator).
+- 2026-12-21T05:17Z asked: The updater we build on (bootc) can leave a machine unable to start if power is lost at the wrong moment. We have a fix and are landing it in our image. The question is whether to report it to bootc's project. What we measured, on both architectures, 10 power cuts a row: - After "go back to the previous version": every cut in the next 45 seconds left the machine unable to start. The window is one to two and a half minutes. - At an ordinary update's restart: a cut within about a third of a second of the updater's last step left it unable to start, 10 of 10. That is rare for one machine, not rare across many machines over time. - After an update is staged: the machine starts, but the updater then fails until a leftover folder is removed. The cause: the boot partition's format (FAT) writes a renamed file to the disk late, and the updater does not ask for it to be written before its next step. The fix: 23 lines that ask for the write at four points. With it, every row above is 10 of 10 fine, in about 100 cuts. It costs a few milliseconds. A machine already stranded cannot repair itself; it needs a person with a USB stick. The fix prevents it. Reporting it would let the fix live in bootc and not in a patch we carry, and other systems that use bootc this way have the same fault. It would be a public issue on bootc's GitHub project, with our measurements and the patch, from the account our agents use. It names nothing private. May it be reported? (1: Yes: you file the issue with the patch, and show me the text first; 2: Yes: you file it without showing me first; 3: I will file it myself; prepare the text; 4: Not now)
+- 2026-12-21T05:17Z Coordinator: the proposal is read and accepted. Chosen: the patch (four places where the partition is synced, 23 lines), the start-time cleaner for leftovers, and a permanent power-cut test in the updates workflow (x86_64, about 20 minutes beside the other jobs), on base/bootc-sync; a general check for ordering cycles in the start log goes with it, because the cleaner's first unit made one that silently dropped mounts
+  - not built: a fallback boot entry that could start a stranded disk. It is a design of its own (which image it holds, keeping it in step, its order against the real entries). So a disk already stranded needs a person; the patch prevents the state
+  - what is left with the patch, believed and not proven: a sector torn during the exchange, or a disk that reorders writes across a flush; none of about 100 patched cuts showed it
+  - both outside readers read the patch and the cleaner before the merge
+  - the owner is asked whether it is reported to bootc's project
+- 2026-12-21T05:24Z base/bootc-sync pushed (from main at 09de33a9, which has the install command's merge e37f8ff8), head 9fe80ca2, signed, six commits:
+  - 24afd685 bootc patch 0002, all four hunks (the add-ons hunk compiles only in this run's element build);
+  - f36fcde6 the cleaner rouge-staged-entries with its unit (ordered only before bootc-fetch-apply-updates) and unit tests in the lint jobs;
+  - 1191a9f5 updates part P: 3 cuts after rollback, 3 resets inside the finalize, 2 cuts after switch, and P-clean (planted torn folder removed, real staged update left alone, no ordering cycle); each criterion cites bootc as built failing it in trial runs 50719866113 and 50730660452;
+  - 7c5f3813 integrity suite: every start that reaches a login is checked for an ordering cycle, a failing <test>-OC result if found;
+  - e1363b62 docs in os/docs/install.md;
+  - 9fe80ca2 base.yml builds this branch (drop at merge).
+  - Base run 50734787378, waited on with an end at 110 minutes.
+- 2026-12-21T05:24Z Window after rollback on aarch64, second watch: the same (writes reach the partition at 27, 63 and 158 s after bootc rollback; at 63 and 158 s after bootc switch); n=2 each.

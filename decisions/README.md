@@ -282,3 +282,4 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D189](D189-the-dev-image-is-published-as-rouge-dev.md) | The TEST/dev image is published for anyone as rouge-dev, for both architectures, with its installer disk in a rolling release | decided | 2026-12-21 |
 | [D190](D190-app-permissions-first-rulings.md) | App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be | decided | 2026-12-21 |
 | [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) | Our core apps start in the image as Flatpaks; the newer of the image's copy and an account's own copy is the one that runs | decided | 2026-12-21 |
+| [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
