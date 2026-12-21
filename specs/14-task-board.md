@@ -100,7 +100,7 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 
 | Kind | In the task file | What the button does |
 | --- | --- | --- |
-| `canvas` | `preview: canvas kit/t232-scene: Lock screen; Liquid pill`: a branch and one or more entry titles (or `Group/Title`) | "Open Preview": the focused canvas (`kit/apps/canvas/dev/preview-mac --task ID`), a window of its own run from the branch's worktree on this machine, showing only those entries, with hot reload and the thread at its right. Pressed again, it brings that window forward. |
+| `canvas` | `preview: canvas kit/t232-scene: Lock screen; Liquid pill`: a branch and one or more entry titles (or `Group/Title`) | "Open Preview": the focused canvas (`kit/apps/canvas/dev/preview-mac --task ID`), a window of its own run from the branch's worktree on this machine, showing only those entries, with hot reload and the thread at its right. While it is open, pressing again does not yet bring it forward (macOS refuses that from another process). |
 | `page` | `preview: page App icons: the first set`: a short name | "Open Page": the page in the default browser (`open` with one https address). The address is not in the task file: it is kept in `build/preview/targets.json` of the main checkout (gitignored), by task id, since a private page's address must not be published. On a machine without it, the button is disabled and says so. |
 
 `tools/task preview ID --branch kit/<name> --entry "<title>" [--entry ...]`, `tools/task preview ID --page "<name>" --url https://…` and `tools/task preview ID --clear` set and remove it, with a log line (the page's name, never its address).

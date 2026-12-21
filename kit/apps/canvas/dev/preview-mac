@@ -7,8 +7,8 @@
 #
 # - A canvas preview (`preview: canvas <branch>: <titles>`): the focused canvas (dev/focus-mac),
 #   run from the worktree that has the branch checked out on this machine: only those entries,
-#   with hot reload, and the task's thread at the right. Pressed again while it is open, it brings
-#   that window forward; while it is being built or started, it does nothing. A window open on
+#   with hot reload, and the task's thread at the right. Pressed again while it is open, it asks
+#   macOS to bring that window forward (refused on macOS 27: see activate below); while it is being built or started, it does nothing. A window open on
 #   another branch for the same task is closed first. Closing the window ends its process.
 # - A page (`preview: page <name>`): its https address, kept in build/preview/targets.json of the
 #   main checkout, opened in the default browser.
@@ -55,8 +55,11 @@ stop() {
   for _ in $(seq 30); do alive "$pid" || return 0; sleep 0.1; done
   kill -9 "$pid" 2>/dev/null || true
 }
-# Brings the window of a process forward: AppKit's own activation of that application, by its
-# process number; no permission is needed for it.
+# Asks AppKit to bring the window's application forward, by its process number. macOS 27 refuses
+# this from another process (tried in the macOS test VM, T295: from a background helper and from a
+# child of the frontmost app); it needs the window itself to take the activation the Tasks app
+# yields to it, which is native work not done yet. Kept, as it costs nothing and an older macOS
+# honors it.
 activate() {
   osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($1); a && a.activateWithOptions(\$.NSApplicationActivateAllWindows); ''" >/dev/null 2>&1 || true
 }
@@ -95,7 +98,7 @@ pid=$(field "$status" pid)
 if alive "$pid"; then
   if [[ $(field "$status" branch) == "$branch" ]]; then
     case $state in
-      open) activate "$pid"; log "brought the preview of $tid forward"; exit 0 ;;
+      open) activate "$pid"; log "the preview of $tid is open (pid $pid)"; exit 0 ;;
       building|starting) log "the preview of $tid is $state"; exit 0 ;;
     esac
   fi

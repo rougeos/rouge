@@ -62,7 +62,10 @@ The task's details in the Tasks app then show **Open Preview**. Pressing it runs
   there are several), light or dark and the zoom, the entry's own controls, hot reload, and the
   task's thread at the right. The window's title is the task's id and title.
 
-Pressed again, the button brings that window forward. Closing the window ends its process. It is a
+While it is open, the button cannot yet bring it forward: macOS 27 refuses that to any process
+but the window's own (tried in the macOS test VM), so the window is found in the Dock or with
+Command-Tab ("node") until the native side does it (T295's report). Closing the window ends its
+process. It is a
 process of its own: it never stops or replaces the owner's canvas, the Tasks app or their native
 module, and an error in the work in progress cannot take the Tasks app down. The script can be run
 by hand the same way (`--close` closes it).

@@ -100,7 +100,7 @@ export const strings = {
   previewBuilding: (minutes: number) => `Building the branch's native module, about ${minutes} ${minutes === 1 ? "minute" : "minutes"} left`,
   previewBuildingLate: "Building the branch's native module, a little longer than expected",
   previewStarting: "Opening…",
-  previewOpen: "Open. Press to bring it forward",
+  previewOpen: "Open in a window of its own, in the Dock",
   previewFailed: (reason: string) => `Could not open: ${reason}`,
   pageOpens: (host: string, name: string) => `Opens “${name}” on ${host}`,
   pageMissing: (name: string) => `The address of “${name}” is not on this machine`,

@@ -90,7 +90,10 @@ mkdir -p "$KIT_CANVAS_RUN" "$(dirname "$KIT_CANVAS_STATE")"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer" "$KIT_CANVAS_CONTROL"
 
 cd "$KIT"
-nohup node packages/canvas/node/cli.mjs dev "$KIT" --size 1440x900 > "$log" 2>&1 < /dev/null &
+# In a session of its own, so that the terminal or the app that ran this script can end without
+# taking the window with it.
+nohup python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
+  node packages/canvas/node/cli.mjs dev "$KIT" --size 1440x900 > "$log" 2>&1 < /dev/null &
 pid=$!
 echo "$pid" > "$pidfile"
 for _ in $(seq 300); do

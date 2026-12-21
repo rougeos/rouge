@@ -288,7 +288,7 @@ on, with hot reload and the task's thread at its right: the window of a design r
 ([docs/design-rounds.md](../../docs/design-rounds.md)). The Tasks app's Open Preview opens it; by hand:
 
 ```sh
-kit/apps/canvas/dev/preview-mac --task T232            # opens it, or brings it forward
+kit/apps/canvas/dev/preview-mac --task T232            # opens it
 kit/apps/canvas/dev/preview-mac --task T232 --close
 ```
 
