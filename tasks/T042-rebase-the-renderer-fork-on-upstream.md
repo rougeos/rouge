@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:38Z
+updated: 2026-12-21T10:42Z
 ---
 
 ## Goal
@@ -53,3 +53,8 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Each builds kit against the pinned fork checkout with a batch of patches reverted (git revert) or neutralized, or with kit's call of a patch's option removed, patched in through an uncommitted .cargo/config.toml; then reads which checks fail.
   - A probe never uploads a renderer another branch can use: the build job uploads only when it found no artifact, and renderer.sh find takes artifacts of main or the run's own branch only.
   - Probe B pushed (209ea975, [skip ci]); its build is being checked on the remote machine before a workflow run. It takes away: fork 65f15ce8, ecae9f02, 4ea55727, 7d2a0b9a + 2743f23a (reverted), 3c837460's travel rule (edited back); kit's selection_one_shape, caret cycle, keep_end_in_view, LayerOnly, reveal fade, premultiplied surfaces.
+- 2026-12-21T10:42Z Probe runs started (arm64 only, by hand):
+  - Probe B, run 50782799180: its build was first checked on the remote machine (compiles, 162 s).
+  - Probe A, run 50782851073 (kit/t042-probe-a, on the new checks' commit 2debe776): fork reverts 950b7f0a, da7da3d4, e969bf63, e9b38704, 247f801a, 5ebad690, a1be6a52, 65f15ce8; kit without the corner gradient, the caret's baseline, the blur by size.
+  - Probe C on the remote machine (kit-side only, warm builds, one ablation at a time): the scroll physics and its preset's fields, cross_axis_inert, min_lift_speed, free_pan, always_bounce, the four scroll bar commits, presence opt-in.
+  - New checks on kit/t042-patch-checks: the conformance suite now runs its single group (the single-context variant, a1be6a52) by default; it was left out since the skeleton. A behaviour part patches (shard 2) checks that present is confirmed by the compositor (950b7f0a).

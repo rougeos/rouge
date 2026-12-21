@@ -5,7 +5,7 @@ status: in-progress
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:34Z
+updated: 2026-12-21T10:42Z
 ---
 
 ## Goal
@@ -68,3 +68,12 @@ It ends in a choice for the shell's shape if the numbers call for one (one proce
   - a display of 1280x800 instead of 1920x1080: no smaller
   - the painter app beside four backgrounds: 38 MB Pss, 30 MB unique (what a piece with no GPU costs once the code is shared)
   - Asked the base system's coordinator for the same with 1, 3 and 5 pieces on the real GPU (shell_memory_lab.sh: a private headless compositor, started and removed by the script).
+- 2026-12-21T10:42Z Lab PC, pieces side by side (the OS coordinator ran the agent's script; Pss, private in brackets):
+  - 1 piece: 240 MB (168 MB); headless compositor 131 MB.
+  - 3 pieces: 186 to 193 MB each (120 to 123 MB); compositor 162 MB.
+  - 5 pieces: 169 to 172 MB each (about 120 MB); compositor 184 MB; 1,032 MB in all.
+  - So a further piece costs about 165 to 180 MB, about 120 MB of it private, and the compositor grows about 13 MB a piece.
+  - Each piece had 111 threads in these runs against 19 for the session's own piece: to explain.
+  - The two knobs (interface thread, two malloc arenas): about 9 MB less on one piece.
+  - The piece maps Mesa's libraries (LLVM included) beside the Nvidia ones; every Mesa ICD is present on the Nvidia machine.
+  - The script's default piece command fails on the image (it must start through the image's own launcher): to fix.

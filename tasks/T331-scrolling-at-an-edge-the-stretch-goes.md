@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:40Z
+updated: 2026-12-21T10:41Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Then make it match, and add the case to the fixtures so it stays matched.
 - [ ] The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
 - [ ] The fix, with a fixture for each case that fails before and passes after, against the native list's recording
 - [ ] A switch in the canvas entry 'Glide and stretch' to compare before and after; the owner has tried it
+
+## Log
+
+- 2026-12-21T10:41Z started
