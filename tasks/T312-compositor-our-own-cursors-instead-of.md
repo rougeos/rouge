@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:22Z
+updated: 2026-12-21T10:34Z
 ---
 
 ## Goal
@@ -64,3 +64,4 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
   - a resize grab's edge, and a move's arrow;
   - wait turning on the pointer, and progress with its spinner.
   - Two pass on main and are kept as guards: nothing turns once the cursor is text again, and with no painter a pointer is still drawn.
+- 2026-12-21T10:34Z Paused for T329 (asked ahead of this). The compositor's side is written and its checks pass locally on pixman (23 of the step's, at 1x and 2x); two more checks added since, the edges of our frame showing their resize shape on hover, seen failing, the change for them built but not run yet. Set aside in a local commit on the branch; nothing pushed.

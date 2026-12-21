@@ -2,7 +2,7 @@
 id: T329
 title: Compositor: windows on the image have no shadow (the painter's piece is refused, and the fallback draws nothing)
 status: in-progress
-owner: compositor agent
+owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
 updated: 2026-12-21T10:34Z
@@ -22,3 +22,7 @@ Windows on the image have the design's shadow, and a refused piece still leaves 
 - [ ] The fix, with the memory a shadow piece costs at the new limit stated
 - [ ] A check that fails on today's main: the real painter's pieces for the real design tokens are accepted by the compositor's real limits (not a stand-in's), and a refused piece leaves the fallback shadow
 - [ ] Seen in a picture from the image
+
+## Log
+
+- 2026-12-21T10:34Z started

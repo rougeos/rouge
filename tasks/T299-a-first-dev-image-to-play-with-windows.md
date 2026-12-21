@@ -154,3 +154,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Messages under the strip: fixed in main's compositor since the image's pin; reaches the image when the compositor's element moves.
   - The strip dark: T330 (the appearance does not reach shell surfaces).
   - The pin: after the run in progress ends (it is not cancelled: a cancelled base run can leave an empty cache entry), the branch moves the compositor's and painter's pins to main's head, with the shadow fix if it has landed by then, in one push with the list's fix.
+- 2026-12-21T10:34Z Rulings of the kit coordinator (#539), in short:
+  - The demo stays in the set, framed by the compositor; Tasks without its bar (42516b57).
+  - Shadows are T329 (the compositor agent); the dark strip is T330 (the shell surfaces' owner).
+  - No push while run 50780190681 is in progress. When it is green, one push: 42516b57, the compositor and the painter at main's head (the kit pin with them), and G7 checks for what that pin makes checkable (a too-tall window fitted above the strip; a shadow once T329 is in).
+  - Then, by hand in the VM, the first click with a GTK window and one of ours.
+  - Found: neither Cargo input set moved since the pins, so only the git refs move; the commit to pin is asked of the kit coordinator.

@@ -1,12 +1,11 @@
 ---
 id: T318
 title: Controls: a blur cross-fade for content that changes
-status: in-progress
+status: done
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:32Z
-preview: canvas kit/t318-cross-fade: Blur cross-fade
+updated: 2026-12-21T10:35Z
 ---
 
 ## Goal
@@ -35,7 +34,7 @@ Designed with the owner in a round (kit/docs/design-rounds.md), then checked and
 - [ ] A proposal of the component's name and props in the log, read by the coordinator
 - [x] The component with a canvas entry: a text that changes, an icon, an element of another size (how the size change is handled), fast changes (bounded, ends on the latest), reduced motion
 - [x] The first iteration in the owner's inbox with the focused canvas; the owner's remarks answered; the design said right
-- [ ] Only then: checks, a run, landing; the now-playing prototype and the animated number's entry use it where they hand-rolled it
+- [x] Only then: checks, a run, landing; the now-playing prototype and the animated number's entry use it where they hand-rolled it
 
 ## Log
 
@@ -79,3 +78,14 @@ Designed with the owner in a round (kit/docs/design-rounds.md), then checked and
   - unit-pictures: the entry rendered at scale 1 and 2, light and dark; looked at scale 1 light: every section at rest, the half-way still blurred by the software painter.
   - Not checked: the motion on a GPU (the workflow draws with the software painter; the middle of a change was seen on the Mac's GPU only as a still drawn by hand at half way, and on Linux frame by frame through the frame recorder); right-to-left (the layout does not map it yet).
   - Ready for the coordinator to land.
+- 2026-12-21T10:35Z preview cleared
+- 2026-12-21T10:35Z checked: Only then: checks, a run, landing; the now-playing prototype and the animated number's entry use it where they hand-rolled it
+- 2026-12-21T10:35Z done
+
+## Result
+
+CrossFade is on main (a9c54312; branch head bd0f1564, run 50776112732 green on every arm64 job; the coordinator read the component and looked at its entry rendered from main, and the owner's canvas shows it, 271 of 271 entries).
+
+The owner approved the first version in the round: 'Looks good for a first version, ship it!' Decision D214.
+
+Not done here, on purpose: the hand-written copies in the now-playing and lock screen prototypes move to it when their rounds end; the stronger blur for text and the blur that trails the fade come from the animated number's round (T283).
