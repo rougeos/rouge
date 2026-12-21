@@ -12,6 +12,7 @@ import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -19,13 +20,13 @@ import { useControlled } from "./useControlled.ts";
 
 export interface RadioOption<V extends string> {
   readonly value: V;
-  readonly label: string;
+  readonly label: Text;
   readonly isDisabled?: boolean;
 }
 
 export interface RadioGroupProps<V extends string> {
   /** Names the group. */
-  readonly label: string;
+  readonly label: Text;
   readonly options: RadioOption<V>[];
   readonly value?: V;
   readonly defaultValue?: V;

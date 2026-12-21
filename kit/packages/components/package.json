@@ -11,6 +11,7 @@
   "dependencies": {
     "@rouge-kit/commands": "*",
     "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*"
   },

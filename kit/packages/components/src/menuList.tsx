@@ -411,7 +411,7 @@ export const MenuList: FC<MenuListProps> = props => {
     ty.at = now;
     const at = enabled.findIndex((i) => i.value === hi);
     const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
-    const found = order.find((i) => i.label.toLowerCase().startsWith(ty.text));
+    const found = order.find((i) => String(i.label).toLowerCase().startsWith(ty.text));
     if (found) highlight(found.value);
   };
 
