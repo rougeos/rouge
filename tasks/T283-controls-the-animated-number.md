@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:29Z
+updated: 2026-12-21T06:50Z
 ---
 
 ## Goal
@@ -78,3 +78,6 @@ A number whose digits move when it changes, as when counting down a time; an all
   - a failure on the way was the check's own: its new faders row shared a React key with the numbers, which kept the old numbers drawn; fixed by a distinct key.
   - cost per frame while it plays: GPU (macOS VM) frames stay 16.3 ms apart, +0.3-0.4 ms CPU work; software painter: digits +0.1 ms (Linux) / +1 ms (macOS), a 300x200 panel at 12 pt +7-13 ms (Linux), +7 ms on macOS with frames 25 -> 33 ms apart.
   - the coordinator put the renderer patch on the fork (pin-2026-12-21e, 3c837460); the branch is moved to it.
+- 2026-12-21T06:50Z Merged main with the lock screen (d3b4e083): head ddf0cd11, run 50745680266 (with x86_64 and macOS).
+  - lock screen at the new pin, on the remote machine (20261221-064649-5a87): its 8 scene tests pass; its 14 entries render at scale 1 and 2, none failed.
+  - the GPU cost was measured on the macOS VM with the element's own animated blur on the part-1 build (drawn by the same path as a presence blur), not with the new build: rebuilding the renderer there is not a light job.

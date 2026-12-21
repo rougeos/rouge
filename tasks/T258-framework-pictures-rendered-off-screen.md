@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:43Z
+updated: 2026-12-21T06:47Z
 ---
 
 ## Goal
@@ -190,3 +190,9 @@ Nothing of the renderer or of the protocol in what the app writes.
   - With it our apps state the region that moves their window, their controls' place and their corner radius, so the compositor draws no bar for them.
   - Next for this agent: the spinner kind (8) in our painter, against the compositor agent's branch, then the painter as a piece on the image (T299).
 - 2026-12-21T06:43Z Spinner (kind 8, D202) in kit's painter: started on kit/t258-spinner from main (after the shape branch landed as e2a5325d), against the compositor's kit/t120-d202 at cd400a3b.
+- 2026-12-21T06:47Z Spinner (kind 8, D202): kit/t258-spinner at c2b40744, with the compositor's kit/t120-d202 merged at cd400a3b.
+  - The compositor agent confirmed the form: cell i is i/116 of a turn clockwise from twelve; the wait cursor's 28-unit box fills the cell; always light, state 0; cells 116 to 120 are not read.
+  - Backend: kind 8 decoded with its rules (state 0, square, whole cells, at most 1012 px a side; otherwise failed); the request carries phases and columns.
+  - Painter app: spinnerPiece and spinnerPhase; the arc is drawn at its phase's angle, not as a turned picture. Canvas entries: Spinner sheet, 1x and 2x.
+  - Check, in the painter part: phase 0 and phase 29 sampled on the track's circle; a sheet at the bound painted, and one a cell larger never asked.
+  - Pushed; reading the run.

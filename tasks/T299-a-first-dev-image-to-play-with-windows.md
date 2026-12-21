@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:44Z
+updated: 2026-12-21T07:01Z
 ---
 
 ## Goal
@@ -104,3 +104,8 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - What it does: builds tasks, demo, dev-strip and the two prototypes at the module's commit (checked like the launcher's). It installs them under /usr/lib/rouge/apps, with the list, the opener, the sample task folder, dev-strip.shell (order 90), and rouge-dev-apps.service with its graphical-session wants link. It also installs Lucide's licence.
   - It is listed in product-absent, the TEST stack and the cache list.
   - Waits on: the strip landing on main, stage 4 on main, and the one main commit the coordinator names (after e2a5325d and the animated number's pin) for the module, the launcher and the play set together.
+- 2026-12-21T06:54Z Kit CI on kit/t299-dev-strip at fbeb0119 (run 50743666121) passed: every arm64 job, shell.app-id included. Head sent to the coordinator for landing.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (run 50743666121, 12 of 12, its code read by the coordinator). The play set's element is drafted on a local branch and waits for the background piece (after the session's default flips to our compositor, the base system's T301) and for one main commit to pin, after the renderer pin's move.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (landed by the coordinator).
+  - kit/play.bst now waits on the animated number's pin (the commit the coordinator names) and on stage 4 (T301 on main).
+- 2026-12-21T07:01Z For the painter's element: the TEST image (aarch64) has the Vulkan loader and lavapipe (lvp_icd.aarch64.json), so the painter has a Vulkan device in the VM.

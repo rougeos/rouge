@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:40Z
+updated: 2026-12-21T07:02Z
 ---
 
 ## Goal
@@ -73,3 +73,9 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 - 2026-12-21T06:40Z checked: Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
 - 2026-12-21T06:40Z Stage 2 green on the desktop workflow: run 50742896786 at 15e9703f (build, unit tests, clippy, the whole headless check with scales, scale_ways and scale_cost, both renderers). Done-when items 1 and 2 checked; item 3 is the owner's.
   - The hosted runner's measurements (4 cores, no GPU): GLES on llvmpipe, 2560x1600 at 1.6 exact 14.0 ms against shrink 49.6 ms, 4K at 1.5 exact 22.1 ms against shrink 96.2 ms; pixman 7.9 against 73.9 ms, and 7.3 against 159.5 ms.
+- 2026-12-21T07:02Z Outside reading of the branch done (both harnesses, started from an empty folder outside the repository; answers kept under build/t292/reading).
+  - The first reader gave 15 faults of drawing, arithmetic and order and said it had not looked for ways in. The second gave 17.
+  - The two that matter most are in the shrink way: it threw away the inner pass's element states, so every visible app fell to one frame callback a second and got no presentation feedback; and any commit, even with no damage, redrew the whole picture.
+  - Also real: a live change missed cursor and drag surfaces, sent configures before the new scale, left a move in flight, could place a window outside the output, and took a moved window for an untouched one.
+  - Rulings given to the agent: eleven to fix before landing, seven small ones in the same round, two questions to answer with a check. Each check is written first and seen to fail.
+- 2026-12-21T07:02Z Outside reading back with the coordinator's rulings: eleven to fix before landing, seven small ones, two questions to answer. Working through them, each with its check first. No merge of main until the coordinator says.

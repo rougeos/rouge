@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:45Z
+updated: 2026-12-21T06:48Z
 ---
 
 ## Goal
@@ -290,3 +290,9 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Medium: a client makes itself stuck with no act of the person (the ping is sent before a move request's serial is checked); the stuck state is per shell bind, not per connection; a stuck client's popup over the bar eats the press on close; a waiting window lands under a strip that appears meanwhile.
   - The coordinator's ruling: the hidden wait for a fitted first size is removed (nine findings came from it): a window too big is mapped at once at the usable area's top left and sent one configure; the room is told beforehand by configure_bounds. The covered test for the spinner is dropped, and the spinner cell is one buffer for the whole compositor.
   - One round of fixes, checks first, then a short second pass by the second reader on the stuck state only.
+- 2026-12-21T06:46Z Outside reading of kit/t120-d202 at cd400a3b: both answers read in full (Neon: 14 findings, Astra: 11). Working the coordinator's ruling.
+  - First place without a waiting list: a too-big window is mapped at once, top left plus the margin, with one fitted configure.
+  - Stuck-state fixes S1 to S9.
+  - Answers on the painter's kind 8.
+  - The two local commits prepared before the ruling (asking again when the area shrinks while a window waits) are dropped unpushed. Their probe command for many windows on one connection and the forty-window check are kept for S4.
+- 2026-12-21T06:48Z The desktop run 50743816416 on cd400a3b passed. Working on the round from the outside reading (#376).

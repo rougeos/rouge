@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:31Z
+updated: 2026-12-21T06:49Z
 ---
 
 ## Goal
@@ -171,3 +171,4 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
 - 2026-12-21T06:31Z Waiting on the coordinator, two things:
   - the order of landings: the lock screen (kit/t232-scene) lands first, then this branch merges origin/main once;
   - a yes or no on adding isPressed to the library's Pressable, which the Control Center's toggle tiles need for the conversion to D212.
+- 2026-12-21T06:49Z Merged origin/main (after the lock screen landed) at e4928502: two conflicts resolved (decisions/README.md rows in order; desktop.tsx imports). Converted to D212: the Control Center's tiles, the detail's back button, its choice rows and the output button start from tiwi(Pressable); no pressable() and no spread left in this branch's files. Pressable takes isPressed (approved by the coordinator), with a README line and a unit check in packages/components/test/pressable.test.mjs, seen failing on e4928502 before the fix in 8b98456a. Remote runs started: the unit suite (type check, structure, npm tests, pictures and checks at scale 1 and 2) and the prototypes' behaviour part.
