@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:12Z
+updated: 2026-12-21T23:51Z
 ---
 
 ## Goal
@@ -299,3 +299,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T23:12Z Main's own runs on the pinned commit 05105312 read by the coordinator: kit 50916347210 and desktop 50916346695, both green. The OS coordinator and the image agent told that base/kit-pins may merge on its last full run.
 - 2026-12-21T23:12Z Kit coordinator (#959): main's own kit and desktop runs on 05105312 are read and green; base/kit-pins may merge on its last full run as far as the pin goes.
   - Not for this branch: main's 9c9e3d48 moves the renderer (kit/Cargo.lock changed), so the pin move after this one regenerates the vendored crates.
+- 2026-12-21T23:50Z Queued for a base/ branch (T106, D218): the cursor theme's image patch to rouge/compositor.bst, from the desktop's T106 agent.
+  - It installs /usr/share/icons/rouge, default/index.theme and environment.d's 60-rouge-cursor.conf.
+  - It waits for desktop/cursor-theme/ to land on main and the pin to move there.
+  - Read on the dev image: no /usr/share/icons/default, and the environment-d generator is present.
+- 2026-12-21T23:51Z Timing note (kit coordinator, #1022): a pin-move branch expected to be right the first time is pushed with no job named, so its first green run is the merge's.
+  - base/kit-pins' first push named jobs; its wall time from first push to merge will be logged here.

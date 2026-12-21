@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:41Z
+updated: 2026-12-21T23:49Z
 parent: T101
 ---
 
@@ -84,3 +84,10 @@ Lean: 1
   - Recognized means: one shm ARGB cursor surface whose size is one of the theme's, whose logical size and hot spot match the drawing's, and whose pixels hash (keyed at random per process) to a frame of the theme; it is then handled exactly as if the client had named that kind, which every client may already do. No allocation, a bounded read through the guarded pool, nothing granted.
   - Additions ruled: no failed start for a missing theme; a switch to turn recognition off on a running image; our own hot spot when recognized; what a person sees on each miss written down.
   - Two pushes: the theme with its check and the image's patch first (it alone replaces the blocky arrow), then the recognition, which waits for both outside readings.
+- 2026-12-21T23:48Z The second item's three gaps are on main (the commit above): the check at scale 1.5 on both renderers, the busy cursor held to 20 frames in half a second at 60 Hz, the README's paragraph. Desktop run 50924955131 on 11a69472 read green by the coordinator, and the diff read (the check only; no compositor source changed).
+- 2026-12-21T23:49Z Push 1 of D218 on kit/t106-recognize (b188f024): our cursor theme, rouge, in desktop/cursor-theme.
+  - The 17 cursors at 24, 36, 48 and 72 px; the busy ones in 16 frames; 72 older and near names as links; 2.7 MB, committed.
+  - Rendered by desktop/cursor-theme/theme.mjs with resvg in a build machine.
+  - Its --check renders nothing and holds the sources and files to the manifest. Seen failing on a changed SVG, a changed file and a stray name; it runs first in the desktop workflow.
+  - Proved with GTK3, Qt6 and SDL3 (cursor-shape hidden, the theme installed as the image would): all three send our frames.
+  - The image patch (the theme's install, default/index.theme, XCURSOR_THEME and XCURSOR_SIZE in environment.d) went to the image agent, with a copy to the OS coordinator.

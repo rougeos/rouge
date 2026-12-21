@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T23:33Z
+updated: 2026-12-21T23:55Z
 ---
 
 ## Goal
@@ -217,3 +217,7 @@ D155 already says a system update that needs more than the reserve gets it when 
   - Checks: space/own/folder unit tests 42 passed; space::root 29 passed on a real kernel; rouge-update self-test 0 failed on Linux; test_harness 32 OK.
 - 2026-12-21T22:48Z Round 3 pushed: base/update-room at ed10a166, run 50918034405 (a full run, no job named); waiting up to 75 minutes. build/mac-vm-room deleted (no qemu used it).
 - 2026-12-21T23:33Z Coordinator: the agent on the smaller model was stopped while it waited (the owner lifted the model limit); round 3 stands as pushed (ed10a166, run 50918034405). The coordinator waits for the run and reads the difference for R1 to R4 itself
+- 2026-12-21T23:55Z Coordinator: round 3 (ed10a166) read for R1 to R4, each as ruled, with its check
+  - R1 the grow-back after a shrink is capped at what the shrink took; R2 a shrink stopped or out of its time is Busy for the take-back, at both places that take back; R3 the third pass is 'exhausted' only if it took something; R4 the wait after SIGKILL ends after 10 s and says so
+  - the full run on it is green, every job, 65.9 minutes (50918034405)
+  - merged to main with: the passage in spec 31, the refinement in D155, the updater's space check in os/docs/upstream.md as an observation, the plan's line; the VM tool's fix for two makes of one run rides along

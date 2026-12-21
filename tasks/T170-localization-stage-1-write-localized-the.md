@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:41Z
+updated: 2026-12-21T23:48Z
 parent: T165
 ---
 
@@ -16,7 +16,7 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 ## Done when
 
 - [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
-- [ ] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
+- [x] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
 - [ ] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
 - [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
@@ -37,3 +37,9 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - Verified on the remote machine: 14 unit tests pass; tsc over kit is clean; npm's lock file regenerated there matches the one committed; lock-check passes.
   - Next: step 2, the transform in the build plugin's pass, with its table of cases written first.
 - 2026-12-21T23:41Z checked: The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
+- 2026-12-21T23:48Z Step 2 done: the transform (kit/packages/intl/src/transform.mjs), run in the style compiler's pass on its parse (packages/style/src/transform.mjs).
+  - Its table of 31 cases was committed first (a777f4c9), before the transform (079c3f28).
+  - The cases cover: text and React's JSX whitespace; values named by their expression; elements as markup named after their component (link, link2); Plural, Ordinal and Select lifted into one .match, several multiplied out; ids, contexts and notes; t, t.string and the function forms; an alias; and the build errors (a value that is not a name, two values of one name, a view in a sentence, a non-string context, a missing other, a shadowed t found by resolving the binding).
+  - The id is base64url(sha256(message + U+001F + context)), first 8 characters, pinned by a check against node:crypto.
+  - Remote machine: 45 intl tests pass (14 package, 31 transform); the style package's tests pass; tsc is clean; the regenerated lock file matches.
+- 2026-12-21T23:48Z checked: The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own

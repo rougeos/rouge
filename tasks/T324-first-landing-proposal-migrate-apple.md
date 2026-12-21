@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T23:32Z
+updated: 2026-12-21T23:52Z
 ---
 
 ## Goal
@@ -140,3 +140,15 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - Handed unpushed 75e71953 to OS coordinator for pre-push reading before pushing and adding Commit 4 (K9 + K10 element updates).
 - 2026-12-21T23:31Z Mac coordinator: amended unpushed Stage B Commit 3 to 97127a1cd3b7b9897b6d5d1d94b124c95495f4b0 (same parent 5cdfa68e, diff vs 75e71953: 3 files +57/-6) adding the two #983 completions: K1 checks <sys_root>/firmware is a directory before treating missing devicetree as NonApple (empty root -> Broken exit 2, firmware/ without devicetree -> Absent exit 1), and K5 returns exit 1 (not 2) for invalid ROUGE_KEEPER_STATE or extra args when verb is clear. Verified debug 28/28, --release 28/28, --features mock 30/30, second-implementation.py 64/64.
 - 2026-12-21T23:32Z OS coordinator: stage B's fix commit read before its push, twice: 75e71953 (K1 to K8, K10 and the doc lines, as ruled; the derivation untouched; the second implementation is the reviewed file byte for byte), then its amended form 97127a1c after two completions asked (probe answers 'broken' and not 'not this machine' when the hardware tree is not mounted; for clear, a bad environment or an extra argument exits 1, since 2 means another part does the erase). Cleared for push. Next: the element's commit, one small outside reading of K1, the merge on the variant's run of the final head
+- 2026-12-21T23:36Z Mac coordinator: pushed Stage B Commit 3 (97127a1c) and Commit 4 (616513df26727fed238c55b79ec887d3634a9f62) to base/variant-apple. Commit 4 updates variants/apple/machine-secret.bst with K9/K10 (components/grep.bst + components/python3.bst in build-depends, second-implementation.py + debug & --release cargo test --no-default-features, conf from %{libexecdir}, separate file checks, grep rc==1 only pass); verified full local BuildStream build green in 19 s.
+- 2026-12-21T23:38Z Mac coordinator: OS coordinator accepted Commit 4 (616513df) as-is; merge CI run 50926758311 (variant=apple) and final K1 outside reading are in flight.
+- 2026-12-21T23:41Z OS coordinator: the probe decision's outside readings (both harnesses, the function and its test only) are back
+  - neither found a way to 'not this machine' once the device tree was read and names the family
+  - ruled, one last round: 'not this machine' needs positive evidence (a root compatible read whole that names another machine), everything unreadable or missing is 'broken'; the family is decided before the arguments are judged; a state attribute not yet readable is retried until the deadline; six test cases added, each seen failing first
+  - this replaces the coordinator's own earlier ruling on a missing device tree, which was wrong in direction
+  - no further outside reading: the coordinator reads the difference and merges on the variant's run of that head
+- 2026-12-21T23:50Z Mac coordinator: committed unpushed Stage B Commit 5 (07cdc71c5b6d69e3c3d4e9ff4df891803ea68d72, L1-L4 final probe polish on top of 616513df, 4 files +698/-168; crypto.rs untouched). All 6 new L4 test targets observed failing on 97127a1c first. Post-fix verified in rouge-base (debug 32/32, --release 32/32, --features mock 35/35, second-implementation.py 64/64) and with the real release binary on both non-Apple DT (orbstack,virt: wait=3601 & bad env -> exit 1) and live bare-metal M1 (apple,j313: ok -> 0, wait=3601 & bad env -> 2). Handed to OS coordinator for pre-push reading.
+- 2026-12-21T23:50Z OS coordinator: the last round's commit (07cdc71c, unpushed when read) is as ruled: 'not this machine' only on a device tree read whole that names another machine, the family decided before any argument is judged in the library and in the program, a state attribute not yet readable retried to the deadline, the new tests in place (the one that runs the real binary skips where the host has no device tree, so the build sandbox is not affected). Cleared for push; then the pin's commit, the variant's run on it, and the merge
+- 2026-12-21T23:51Z Mac coordinator: pushed Stage B Commit 5 (07cdc71c) and Commit 6 (4cb1236477f8f291ecff660cb01b089dd187a424, pinning variants/apple/machine-secret.bst to 07cdc71c, verified green in local BuildStream build) to base/variant-apple. Handed to OS coordinator for final variant=apple merge CI run.
+- 2026-12-21T23:51Z OS coordinator: stage B's final head is 4cb12364 on base/variant-apple (the crate at 07cdc71c, the element pinned to it; both signed, fast-forward pushes). The variant's run on it is 50929317508, started by hand; the merge follows when it is green
+- 2026-12-21T23:52Z Mac coordinator: OS coordinator started final Stage B merge CI run 50929317508 on 4cb12364; holding base/variant-apple untouched until merge.
