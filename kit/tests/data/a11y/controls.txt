@@ -1,0 +1,99 @@
+75 name="node" states= ifaces=Accessible,Application
+  23 name="Demo" states=1,8,24,25,30 ifaces=Accessible,Component
+    39 name="" states=8,24,25,30 ifaces=Accessible,Component
+      39 name="" states=8,24,25,30 ifaces=Accessible,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          23 name="Window" states=8,24,25,30 ifaces=Accessible,Component
+            39 name="" states=8,24,25,30 ifaces=Accessible,Component
+              39 name="Window Controls" states=8,24,25,30 ifaces=Accessible,Component
+                43 name="Close" states=8,24,25,30 ifaces=Accessible,Action,Component
+                43 name="Minimize" states=8,24,25,30 ifaces=Accessible,Component
+                43 name="Zoom" states=8,24,25,30 ifaces=Accessible,Component
+              39 name="" states=8,24,25,30 ifaces=Accessible,Component
+              29 name="Window" states=8,24,25,30 ifaces=Accessible,Component
+              39 name="" states=8,24,25,30 ifaces=Accessible,Component
+              39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            39 name="" states=8,24,25,30 ifaces=Accessible,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          43 name="Press Me" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Default" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Disabled" states=25,30 ifaces=Accessible,Component
+          43 name="Search" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Cancel" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          62 name="Wi-Fi" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          62 name="Bluetooth" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          7 name="Remember Me" states=8,11,24,25,30,41 ifaces=Accessible,Action,Component
+          7 name="Some" states=8,11,24,25,30,32,41 ifaces=Accessible,Action,Component
+        39 name="Size" states=8,24,25,30 ifaces=Accessible,Component,Selection
+          44 name="Small" states=4,8,11,24,25,30,41 ifaces=Accessible,Action,Component
+          44 name="Medium" states=8,11,24,25,30,41 ifaces=Accessible,Action,Component
+          44 name="Large" states=8,11,24,25,30,41 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="View" states=8,24,25,30 ifaces=Accessible,Component,Selection
+            44 name="One" states=4,8,11,24,25,30,41 ifaces=Accessible,Action,Component
+            44 name="Two" states=8,11,24,25,30,41 ifaces=Accessible,Action,Component
+            44 name="Three" states=8,11,24,25,30,41 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            79 name="Name" states=7,8,11,12,24,25,26,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="Hello" caret=5
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            79 name="Search" states=7,8,11,24,25,26,30,38 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            79 name="Notes" states=7,8,11,17,24,25,30,38 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          43 name="Actions" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Size" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+            29 name="Medium" states=8,24,25,30 ifaces=Accessible,Component
+          43 name="Size, small" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+            29 name="Medium" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            43 name="Hover" states=8,11,24,25,30 ifaces=Accessible,Component
+          43 name="Rename\u2026" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            39 name="" states=8,24,25,30 ifaces=Accessible,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            51 name="Volume" states=8,11,24,25,30 ifaces=Accessible,Component,Value value=50/0/100
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            51 name="Level" states=8,11,24,25,30 ifaces=Accessible,Component,Value value=2/0/4
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            51 name="Off" states=25,30 ifaces=Accessible,Component,Value value=0.5/0/1
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          43 name="Arrange" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+          43 name="Edge" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-presses=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-defaults=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-disabled=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-icon=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-switch=false" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-checkbox=false" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-radio=a" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-seg=one" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-text=Hello" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-submitted=" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-cancelled=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-area=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-cancels=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-closes=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-search=" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-menu=" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-sel=medium" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-selo=medium" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-ctx=" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-dlg=" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-slider=50" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-slider-end=0" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-ticks=2" states=8,24,25,30 ifaces=Accessible,Component
+          54 name="out-arr=" states=8,24,25,30 ifaces=Accessible,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          62 name="Play sounds" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,25,30 ifaces=Accessible,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Component
+            39 name="" states=8,24,25,30 ifaces=Accessible,Component
+              79 name="Report" states=7,8,11,24,25,26,30,38 ifaces=Accessible,Action,Component
+      39 name="" states=8,24,25,30 ifaces=Accessible,Component
+    54 name="" states=8,24,25,30 ifaces=Accessible,Component

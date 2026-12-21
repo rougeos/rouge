@@ -1350,10 +1350,14 @@ def stage1(renderer, target, work):
         buttons = lambda: int(p("pointer").split()[3])
 
         # Ping on an action; answering while the client reads its events.
+        # The ping reaches the probe when the compositor next flushes: read
+        # until it has come, to a bound (T355).
         click(*mid(w))
         time.sleep(0.3)
-        check(pings() == 1 and window(ctl).get("answering") is True,
-              f"{renderer}: a press on a window pings its client, which answers: pings {pings()}, answering {window(ctl).get('answering')} (ping)")
+        wait_for(lambda: pings() >= 1, 3)
+        n = pings()
+        check(n == 1 and window(ctl).get("answering") is True,
+              f"{renderer}: a press on a window pings its client, which answers: pings {n}, answering {window(ctl).get('answering')} (ping)")
 
         # No more than one ping a second.
         time.sleep(1.1)
@@ -1362,7 +1366,9 @@ def stage1(renderer, target, work):
             click(*mid(w))
             time.sleep(0.05)
         time.sleep(0.2)
-        check(pings() - before == 1, f"{renderer}: ten presses in half a second send one ping: {pings() - before} (ping limit)")
+        wait_for(lambda: pings() - before >= 1, 3)
+        n = pings() - before
+        check(n == 1, f"{renderer}: ten presses in half a second send one ping: {n} (ping limit)")
 
         # A client that stops reading is marked within the delay, and
         # unmarked on its pong.
@@ -1440,9 +1446,13 @@ def stage1(renderer, target, work):
               f"{renderer}: a modifier move of a maximized window un-maximizes it, under the pointer at {px},{py}: {m.get('maximized')} at {m['x']},{m['y']}"
               f" then {u.get('maximized')} at {u['x']},{u['y']} {u['width']}x{u['height']} (modifier drag)")
 
-        # close ID sends the polite close.
+        # close ID sends the polite close. It reaches the probe when the
+        # compositor next flushes, after the control socket has answered:
+        # read until it has come, to a bound, then it is exactly one (T355).
         ask(ctl, {"cmd": "close", "id": c["id"]})
-        check(p("pings").split()[3] == "1", f"{renderer}: close ID sends the app its close request: {p('pings')} (close)")
+        wait_for(lambda: p("pings").split()[3] != "0", 3)
+        seen = p("pings")
+        check(seen.split()[3] == "1", f"{renderer}: close ID sends the app its close request: {seen} (close)")
     finally:
         p.close()
         stop(comp, log)
@@ -6228,15 +6238,22 @@ def stuck(renderer, target, work):
         other = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != ib)
         pb("nopong on")
         # Its top left corner: the other window, newer, is over its middle.
+        # The click's ping reaches the probe when the compositor next
+        # flushes: it is waited for (to a bound) before its bind is
+        # destroyed, and so is the second ping (T355).
+        pings_b = lambda: int(pb("pings").split()[1])  # noqa: E731
+        before = pings_b()
         ask(ctl, {"cmd": "test_click", "x": wb["x"] + 10, "y": wb["y"] + 10})
-        n0 = int(pb("pings").split()[1])
+        wait_for(lambda: pings_b() > before, 3)
+        n0 = pings_b()
         d = pb("drop-main")
         pb("nopong off")
         time.sleep(1.1)
         other = byid(ctl, other["id"])
         ask(ctl, {"cmd": "test_click", "x": other["x"] + 100, "y": other["y"] + 60})
         time.sleep(0.3)
-        n1 = int(pb("pings").split()[1])
+        wait_for(lambda: pings_b() > n0, 3)
+        n1 = pings_b()
         time.sleep(3.2)
         ans = byid(ctl, other["id"]).get("answering")
         check(r == "extras 1" and d == "ok" and n1 == n0 + 1 and ans is not False,

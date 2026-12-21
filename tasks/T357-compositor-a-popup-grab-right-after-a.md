@@ -1,0 +1,45 @@
+---
+id: T357
+title: Compositor: a popup grab right after a press on a new window is sometimes dismissed at once on GLES
+status: in-progress
+owner: t253-shell-pieces
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T16:34Z
+---
+
+## Goal
+
+A check of our compositor fails about one run in thirty on the GPU renderer, and the cause may be in the compositor.
+
+The stuck step's S1 on GLES, 'a client holding a popup grab that stops answering: its popup dismissed', failed three times in the desktop workflow's 88 runs since 2026-12-19 (50765731606's first attempt, 50773801342, 50800272469), with 'ok done 1': the popup is dismissed within 300 ms of opening, before the client is made unresponsive.
+
+The check does a roundtrip before taking the click's serial, so it is not a count read too early (T355 fixed those). The compositor agent's guess, not verified: the compositor refuses the grab after a click on a window that has only just opened, under GLES.
+
+## Done when
+
+- [ ] The cause, with evidence: the compositor's log and the protocol's messages around a failing start, reproduced or read from the three failed runs
+- [ ] If the compositor refuses a grab it should grant (a press on a window just opened): the fix, with a check that fails without it on both renderers
+- [ ] If it is the check: the check fixed the way T355's were
+
+## Log
+
+- 2026-12-21T16:00Z started
+- 2026-12-21T16:03Z Branch kit/t357-popup-grab from origin/main db4fd941.
+  - The three failed runs' saved check logs are the check's output only; the compositor's own log is not kept, so they show no refusal line. In all three, S1 is the first check of the stuck step's 'review' compositor, a fresh one: the first window, a click, then the popup with the click's serial.
+  - Commit d7852809 (pushed with [skip ci]) adds:
+  - a debug line per popup grab, granted or refused, with what it was judged on (target rouge_compositor::popup_grab): the serial and whose input it was, the keyboard's and the pointer's focus and grabs, the client's answering, and the window's state;
+  - info lines for the two refusals that were silent (the popup manager's, and a stuck client's new popup), and debug lines for the other dismissals;
+  - in the check, S1 prints the compositor's lines from the moment of its popup when it fails.
+  - Reproducing on the remote machine: run 20261221-160326-43db, the stuck step on GLES 40 times, 4 at a time.
+- 2026-12-21T16:29Z Reproducing, so far:
+  - The remote machine (18 cores, Fedora's Mesa): the stuck step on GLES 160 times (40 four at a time, then 120 ten at a time): S1 passed every time, 0 failures of any check.
+  - One guess tested and ruled out: a pong read after the ping's timer when the compositor itself is held past the delay (a slow GLES frame). A check holds the loop 1 s with a new test-only request, test_stall; it passes on main on both renderers, because calloop dispatches the ready descriptors before the expired timers. The check stays (commit 4994467e) as a guard.
+  - Now on the workflow's own runner, where all three failures were: a temporary commit (f9f3cec1, reverted next) runs the stuck step on GLES 20 times with the popup grab's debug lines; run 50846416743.
+- 2026-12-21T16:34Z The cause, found by reading calloop's loop and then shown by a check:
+  - A press pings its client. The ping is queued at the press, and its 600 ms timer starts then.
+  - It is sent to the client only at the end of that turn of the loop, after the idle callbacks, and the frame the press asked for is drawn in one of them.
+  - So a slow frame after a press (a fresh compositor's first frames on llvmpipe, on a 4-core runner) eats the client's time. The ping reaches it late, the timer expires before its pong can come, and the client is marked not answering for a moment.
+  - A popup made in that moment is dismissed at once ('ok done 1'). The second dismissal of the same popup, when the check really makes the client stop answering, gives 'done 1 -> 2'. All three CI failures show exactly that.
+  - The check, written first: test_click takes slow_frame_ms (test input only), an idle callback that holds the loop after the click, before the flush. With 1000 ms on main: a 'did not answer a ping' line for a client that answered at once, on pixman and GLES (FAIL both).
+  - The fix: the ping is flushed as it is sent (state.rs, ping_window). After it, both pass. The grab rule is not touched.

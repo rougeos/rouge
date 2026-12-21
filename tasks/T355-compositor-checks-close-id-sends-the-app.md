@@ -1,11 +1,11 @@
 ---
 id: T355
 title: Compositor checks: 'close ID sends the app its close request' reads the count before the close can arrive
-status: in-progress
+status: done
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:37Z
+updated: 2026-12-21T15:59Z
 ---
 
 ## Goal
@@ -48,3 +48,13 @@ Same kind as T348: a check that fails by timing costs a re-run each time and tea
   - Not fixed here: stuck S1, the popup dismissed as it opens on GLES (3 failures), a different race; sent to the coordinator.
 - 2026-12-21T15:37Z checked: The check waits for the close to arrive, to a bound, and fails with what it saw at the bound; seen to pass 20 times in a row under load
 - 2026-12-21T15:37Z checked: The other checks in that file that read a count right after a request are listed, and fixed the same way where they race
+- 2026-12-21T15:59Z Desktop run 50836025564 green on its first attempt, head 4678d757. Ready to land.
+- 2026-12-21T15:59Z Landed on main as 1ec30ed8 (branch head 4678d757, desktop run 50836025564 green on its first attempt; checks only). The agent read the workflow's 88 runs since 2026-12-19: the close check failed twice, both on GLES; another check, the stuck step's S1, failed three times on GLES by a different race, filed apart.
+- 2026-12-21T15:59Z checked: How often it has failed: the desktop workflow's runs of the last days read for this check, on both renderers
+- 2026-12-21T15:59Z checked: The check waits for the close to arrive, to a bound, and fails with what it saw at the bound; seen to pass 20 times in a row under load
+- 2026-12-21T15:59Z checked: The other checks in that file that read a count right after a request are listed, and fixed the same way where they race
+- 2026-12-21T15:59Z done
+
+## Result
+
+Four checks of the compositor wait for the event they count, to a bound, instead of reading the count at once. Landed as 1ec30ed8; passed 20 of 20 under load.

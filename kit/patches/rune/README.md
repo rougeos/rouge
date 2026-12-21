@@ -40,6 +40,15 @@ the current base. Each move comes with a dated reading of upstream's direction i
    assistive`). For the accessibility filter's patch, also compare the `.assistive` REPORT lines
    of the same group, old pin against new: the patch is kept only while they show the cost it
    removes.
+
+   The behaviour part `assistive` (`packages/components/test/assistive.py`) does the same over
+   richer screens, with values and texts:
+   - `tests/data/a11y/controls.txt`: the components test app, with a field holding text;
+   - `tests/data/a11y/tables.txt`: a table sorted by a column.
+
+   It also checks three things an assistive client does over AT-SPI: invoking a button's action,
+   setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
+   the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
 5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
    - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
      page of translucent colour swatches; passes when each swatch matches the browser's own

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:40Z
+updated: 2026-12-21T16:08Z
 ---
 
 ## Goal
@@ -245,3 +245,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T15:05Z Third push, prepared locally: e9c4f001 (T352 scale), 5f79be85 (T351 G7 line), 8916c73b (G7 spelling focus), 64a478fa (the OS coordinator's G6 evidence on failure). Waits for the kit coordinator to name T351's landing for the pins.
 - 2026-12-21T15:21Z Third push prepared: pin commit aca5aaf1 moves the five elements to main 16fe7d76 (T351's landing); vendored inputs unchanged from 3b40a7a0; local source fetch of the five passes. Push waits for the kit coordinator's word on main's desktop run 50832497587.
 - 2026-12-21T15:40Z Third push on base/kit-play: aca5aaf1, run 50836546803, naming no job (the merge's run): pins at main 16fe7d76 (T351), T352's scale subcommand and G3 line, T351's G7 line, G7's focus fix, the G6 evidence commit. Waiter bounded at 100 minutes.
+- 2026-12-21T16:08Z Noted for the pin move after this merge (kit coordinator): T353 (a field that asks for focus at start gets it) is on main as 94a99040; with kit at or after it, G7 can type without focusing first, as a line proving T353 on the image.

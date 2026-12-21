@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:39Z
+updated: 2026-12-21T16:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -154,3 +154,5 @@ Lean: 1
 - 2026-12-21T15:39Z Stage 3: the follow-up patch revised at the coordinator's reading (67330ec6): the corrections lock is held across no call into a model, since the new drop takes it.
   - The stand-in program (outside both repositories) drives the patched edit model through 29 cases, all passing; a model dropped inside the restore's own substitution could not be constructed from outside, and the note says so.
   - First run (50829632940, 53a5d41a): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed exactly on the autocorrect corrections written first (the field did not correct yet), the unchanged checks passed.
+- 2026-12-21T16:19Z Stage 3, run 50837163406 on e58541fd (pin 4aa22e07): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed only on the area's first correction: the first 'becasue ' was left alone and the second corrected, because the lists and the checker's dictionaries began loading on the first word. input-correct, input-undo (patch 2), input-stale and every unchanged field passed.
+  - Fixed in the backend: the thread that reads the languages also loads the dictionaries (one check) and the lists as soon as a field that corrects is drawn. Pushed with the fix.
