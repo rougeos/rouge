@@ -57,6 +57,10 @@ The checks:
   it crosses half its ink is read between the two frames on either side), and it is
   drawn for at least 40% of the roll (from the change until the entering digit is at its place);
   once for a digit of the first render, once for a digit a change made.
+- `animated-number.width.plain`, `.prefix`, `.steady`: a number at rest is as wide as the same text
+  drawn as plain text beside it, within half a point (its bounds in the tree): 1,204; $1,204 (a
+  prefix); 1,204 with steady width against the text in tabular figures. No blank is added before
+  its first character or after its last (T360: an empty prefix or suffix was drawn a space wide).
 - `animated-number.label`: assistive technology sees the number as one element named by its
   text, and no digit of it.
 - `animated-number.blur.leaving`, `.entering`: the blur fade (the default, by the text's size: two
@@ -413,6 +417,14 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.4)
+
+        # The number is as wide as its text (T360).
+        tree = a.tree()
+        for name in ("plain", "prefix", "steady"):
+            number, text = find(tree, f"aw-{name}"), find(tree, f"aw-{name}-text")
+            widths = [round(n["bounds"][2], 2) if n else None for n in (number, text)]
+            check(f"animated-number.width.{name}", None not in widths and abs(widths[0] - widths[1]) <= 0.5,
+                  {"number": widths[0], "text": widths[1]})
 
         # The first render: mounted in an animated batch, drawn at rest.
         frames = record(a, lambda: press(a, "am-show"), 0.6)

@@ -214,7 +214,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Whether a language's loaded dictionaries accept words (`87c72d6d`) | its proving check is written with its first user, the correction rule (T343); at the port it is `abdd0afa`, applied clean | T343 |
 | A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
 | The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
-| A fallback font loaded before the frame that needs it (`922c13dc`) | behaviour `fallback-fonts` (T356); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
+| Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
 
 ## Worth offering upstream
@@ -1188,6 +1188,34 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
   pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
+
+### Text: fallback fonts loaded before drawing
+
+- **What**: `fallback-fonts-before-drawing.patch` (this folder; the fork's commit 922c13dc) and
+  `proposed/fallback-fonts-before-drawing-port.patch` (against the port's `patched-2026-12-21`,
+  9f58fe70, where the same code lives in `rune-text-fonts` and `rune-host`). `App::fallback_fonts_before_drawing(bool)`,
+  off by default, sets a process-wide switch at run start
+  (`rune_text::set_fallback_fonts_before_drawing`). With it on, the text system never takes the
+  background path for a system fallback font that is not cached: the background load's gate
+  (`begin_async`, or `ensure_async_enabled` at the port) and its "enabled" test both answer no, so
+  every path that would queue a background lookup loads on the thread that lays out the text, as
+  headless runs and snapshots already do. About 40 lines.
+- **Why**: T356; D70, the first frame is the settled one. A live window that meets a script none of
+  its loaded fonts covers draws it at once with the fonts it has (missing-glyph boxes), loads the
+  fallback on a background thread and lays out again when it arrives. On a loaded CI runner the
+  first-frame check caught the frame of boxes on the canvas's Fade truncation entry (Hebrew).
+- **Used by**: `kit-backend-rune` sets it on every app (`lib.rs`, where the `App` is made).
+- **Cost**, measured on the remote build machine, 30 fresh starts per case (T356's log has the
+  table): the frame that first needs a fallback takes 1 to 3 ms more when the font file is cold
+  (up to 9 ms unloaded), about 4 ms more at the median on two busy cores, and nothing when it is
+  warm; each such switch draws two frames instead of three.
+- **Tests**: none in the renderer. In the framework: `fallback-fonts.first-frame`
+  (`packages/components/test/fallback_fonts.py`, behaviour shard 2) showed the boxes in 51 of 60
+  starts without the option and in none of 60 with it.
+- **Upstream**: ours. Upstream chose the background load on purpose (a frame never waits on
+  fontconfig); this patch gives it up for the first frame.
+- **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
+  `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
 
 ## Open
 

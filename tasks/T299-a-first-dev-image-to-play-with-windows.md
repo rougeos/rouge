@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:32Z
+updated: 2026-12-21T23:12Z
 ---
 
 ## Goal
@@ -281,3 +281,21 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T22:32Z OS coordinator: main's run 50850819379 on the play set's merge (583fd0dd) is green: every job, 84.5 min, the dev and lab tags moved. base/kit-play and its four cache entries (1.9 GB) deleted
 - 2026-12-21T22:32Z Making the Mac VM disk (build/mac-vm-kit) from main's run 50850819379, artifact image-aarch64.
   - That artifact is the TEST/dev image (os/docs/dev-image.md: the TEST image is the development image); dev-disk-aarch64 is the installer disk made from the same image.
+- 2026-12-21T22:36Z OS coordinator: on the lab PC (the RTX 5080 machine), updated to the image of main's run on the merge and restarted: 0 failed units, start in 15.8 s; the session shows the background, Tasks over the demo, and the development strip along the bottom with its five buttons (picture read through the KVM); the compositor's journal has the painter, the background and the strip in and READY=1 at 755 ms. On that 2560x1440 screen the first windows are smaller than the space above the strip, so the known fault (T351) does not show there
+- 2026-12-21T22:41Z The Mac VM disk from main's run 50850819379 is made (build/mac-vm-kit, 5.2 GiB, 542 s), never booted, VM stopped; handed to the kit coordinator for the look.
+- 2026-12-21T22:44Z The coordinator's own look at main's image (base run 50850819379 on the merge 583fd0dd, the disk made from its image-aarch64 by the image agent), in the VM on the Mac with no window:
+  - Console login 21 s after the start; the system state is running, no failed unit.
+  - rouge-session start dev: the strip at the bottom with its five buttons, Tasks over Demo, both answering. Tasks is 720 tall from y 72, so its bottom is behind the strip: the known fault (T351), fixed on main since and carried by the next pin move.
+  - Messages opened from the strip at (214,127), 980 by 640, focused, with its shadow; dragged by its bar to (74,82); the windows behind dimmed.
+  - Memory in use about 1.06 GB of 3.9 GB with five framework processes (105 to 301 MB each) and the compositor at 73 MB.
+  - So the play set is on main and can be tried in the VM today; with the first windows fault and without focus at start in Messages until the pin move lands.
+- 2026-12-21T22:44Z Pushed base/kit-pins 5b8aa468 (cut from main 78a4999e), naming [integrity:graphics] [lint] [image].
+  - The five pins to 05105312 (T351's fix, T352's follow-ups, T353's focus at start); vendor digests unchanged.
+  - The strip's piece written with --reserves; G7's first-windows line a check again; Messages typed into without a focus action.
+  - rouge-session -h/--help prints the usage (exit 2); G3 checks it.
+  - Local: ci-plan (image x86_64, lint x86_64, integrity G1,G3,G6,G7), py_compile, test_harness 32 OK, sh -n.
+- 2026-12-21T22:45Z base/kit-pins run 50917466374 (5b8aa468) in progress; one waiter on it, bounded at 130 minutes.
+  - The merge waits for the kit coordinator's word that main's own kit and desktop runs on 05105312 are read.
+- 2026-12-21T23:12Z Main's own runs on the pinned commit 05105312 read by the coordinator: kit 50916347210 and desktop 50916346695, both green. The OS coordinator and the image agent told that base/kit-pins may merge on its last full run.
+- 2026-12-21T23:12Z Kit coordinator (#959): main's own kit and desktop runs on 05105312 are read and green; base/kit-pins may merge on its last full run as far as the pin goes.
+  - Not for this branch: main's 9c9e3d48 moves the renderer (kit/Cargo.lock changed), so the pin move after this one regenerates the vendored crates.

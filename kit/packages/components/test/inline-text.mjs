@@ -86,4 +86,8 @@ for (const appearance of ["light", "dark"]) {
   check(`inline-text.${appearance}.focus-ring-per-line`, rings(focused) === 1 && rings(wrapped) === 2,
     `${rings(wrapped)} rings for the link on two lines, ${rings(focused)} for the link on one`);
 }
-process.exit(failed);
+// The status is set and the process left to end by itself: under Node 26.15.0, process.exit()
+// here locked up in Node's own teardown after the checks had printed, in about 1 run of 110 (9 of
+// 1,000 on the remote build machine; 7 times in three days of CI, where the step's 60 s limit
+// failed it), and ending by itself did not in 1,000 (T356). Recheck when Node moves.
+process.exitCode = failed;

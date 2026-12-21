@@ -287,6 +287,9 @@ pub struct Comp {
     /// The session's READY=1 while it waits for the shell's processes
     /// (shell.rs, `wait_ready`; T351).
     pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// The usable area last written to the log (T351: a session's start is
+    /// read from these lines).
+    pub usable_logged: Option<Rectangle<i32, Logical>>,
     /// A failure found inside the loop that ends the compositor (READY=1
     /// could not be sent): `run` returns it once the loop has stopped.
     pub failure: Option<String>,
@@ -431,6 +434,7 @@ impl Comp {
             held_zones: Vec::new(),
             shell: Vec::new(),
             ready_wait: None,
+            usable_logged: None,
             failure: None,
             painter,
             shape_global,
@@ -575,6 +579,11 @@ impl Comp {
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
         self.note_layer_zones();
+        let u = self.usable_rect();
+        if self.usable_logged != Some(u) {
+            self.usable_logged = Some(u);
+            tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
+        }
         // Maximized windows fill what is left.
         self.mode_refit();
         // The keyboard: an exclusive layer surface takes it; when the layer
@@ -852,6 +861,45 @@ impl Comp {
         Ok(())
     }
 
+    /// What a popup grab is judged on, for the log (T357): the serial and
+    /// whose input it was, where the keyboard and the pointer are, their
+    /// grabs, and the popup's window. Written only when the debug lines of
+    /// `rouge_compositor::popup_grab` are on (`ROUGE_COMPOSITOR_LOG`).
+    fn popup_grab_report(&self, surface: &PopupSurface, serial: Serial) -> String {
+        let who = |s: Option<WlSurface>| match s {
+            None => "none".to_string(),
+            Some(s) => match (s.client(), self.window_for_surface(&s)) {
+                (Some(c), Some(w)) => format!("{:?} (window {})", c.id(), win_id(&w)),
+                (Some(c), None) => format!("{:?} (not a window)", c.id()),
+                (None, _) => "a dead surface".to_string(),
+            },
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let pointer = self.seat.get_pointer().unwrap();
+        let client = surface.wl_surface().client().map(|c| c.id());
+        let serial_of = self.recent_input.iter().find(|(s, _)| *s == serial).map(|(_, c)| format!("{c:?}"));
+        let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).ok();
+        let window = root.as_ref().and_then(|r| self.window_for_surface(r));
+        format!(
+            "serial {:?} (input of {}; {} remembered), client {:?} (answering {}), keyboard {} (grabbed {}), pointer {} (grabbed {}), window {}",
+            serial,
+            serial_of.as_deref().unwrap_or("no client remembered"),
+            self.recent_input.len(),
+            client,
+            client.as_ref().is_none_or(|c| !self.client_stuck(c)),
+            who(keyboard.current_focus()),
+            keyboard.is_grabbed(),
+            who(pointer.current_focus()),
+            pointer.is_grabbed(),
+            window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
+                "{} mapped {} mode {:?}",
+                win_id(&w),
+                self.space.elements().any(|e| e == &w),
+                crate::mode::mode_of(&w)
+            )),
+        )
+    }
+
     /// Ping the client of a window the person acts on, at most once a
     /// second; no pong within `ping_delay` marks it not answering.
     ///
@@ -885,6 +933,13 @@ impl Comp {
         if shell.send_ping(serial).is_err() {
             return;
         }
+        // Sent now, not at the end of this turn of the loop: the frame drawn
+        // after the press that caused it (an idle callback, before the
+        // turn's flush) can take longer than the delay, which would count
+        // against the client (T357: CI's GLES runs marked an answering
+        // client and lost its menu). Its pong, read before an expired
+        // timer is (calloop), then counts.
+        let _ = self.dh.flush_clients();
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
@@ -1673,12 +1728,11 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         if !sent && let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
             l.layer_surface().send_configure();
         }
+        let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
-        // Its first state is in the layout (its exclusive zone included,
-        // with or without a buffer): its process no longer holds READY=1.
-        if !sent && let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
-            crate::shell::ready_in(state, i, "its first layer surface is in");
+        if let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
+            crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
         }
     }
 }
@@ -1805,6 +1859,7 @@ impl XdgShellHandler for Comp {
         let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
         // A client not answering gets no new popup: dismissed at once.
         if stuck {
+            tracing::info!("popup dismissed as it is made: its client is not answering");
             surface.send_popup_done();
         }
     }
@@ -1826,22 +1881,28 @@ impl XdgShellHandler for Comp {
         // Every check before any focus or grab is set; a refused grab
         // dismisses the popup (xdg_popup.grab: popup_done).
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
-        match self.popup_grab_allowed(&surface, &seat, serial) {
-            Ok(()) => {}
-            Err(why) => {
-                tracing::info!("popup grab refused: {why}");
-                surface.send_popup_done();
-                return;
-            }
+        let allowed = self.popup_grab_allowed(&surface, &seat, serial);
+        if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
+            let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
+            tracing::debug!(target: "rouge_compositor::popup_grab", "popup grab {verdict}: {}", self.popup_grab_report(&surface, serial));
+        }
+        if let Err(why) = allowed {
+            tracing::info!("popup grab refused: {why}");
+            surface.send_popup_done();
+            return;
         }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         // A menu opened by the first click: its window comes forward first.
         self.activate_for(serial);
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let Ok(grab) = self.popups.grab_popup(root.clone(), kind, &seat, serial) else {
-            surface.send_popup_done();
-            return;
+        let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
+            Ok(g) => g,
+            Err(e) => {
+                tracing::info!("popup grab refused by the popup manager: {e:?}");
+                surface.send_popup_done();
+                return;
+            }
         };
         if let Some(keyboard) = seat.get_keyboard() {
             keyboard.set_focus(self, grab.current_grab(), serial);

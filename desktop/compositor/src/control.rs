@@ -85,7 +85,10 @@ enum Request {
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
     /// Test input, refused unless the check turned it on (headless only).
-    TestClick { x: f64, y: f64 },
+    /// `slow_frame_ms`: the loop then held that long (at most 5000) after
+    /// the click, in the same turn, before anything the click made is sent,
+    /// as a slow frame drawn after a press holds it (T357).
+    TestClick { x: f64, y: f64, slow_frame_ms: Option<u64> },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
     /// The pointer moved to (x, y), no button changed.
@@ -97,6 +100,9 @@ enum Request {
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
+    /// The compositor's loop held for `ms` (at most 5000), as a slow frame
+    /// holds it (T357): what arrives meanwhile is read after.
+    TestStall { ms: u64 },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
@@ -558,12 +564,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
             | Request::TestQuietOver
+            | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
         }
-        Request::TestClick { x, y } => {
+        Request::TestClick { x, y, slow_frame_ms } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let out = state.output_rect();
@@ -571,6 +578,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            if let Some(ms) = slow_frame_ms {
+                // Held here, not in an idle callback after the frame's: a
+                // renderer that flushes the clients while it draws would
+                // then send the ping first and hide the fault on one
+                // renderer only.
+                std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
+            }
             json!({"ok": true})
         }
         Request::TestButton { x, y, state: which, button, still } => {
@@ -591,6 +605,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
+            json!({"ok": true})
+        }
+        Request::TestStall { ms } => {
+            std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {

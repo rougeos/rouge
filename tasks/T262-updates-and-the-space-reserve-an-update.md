@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T17:47Z
+updated: 2026-12-21T22:36Z
 ---
 
 ## Goal
@@ -208,3 +208,4 @@ D155 already says a system update that needs more than the reserve gets it when 
   - the passes say 'still giving' after a third pass that took nothing (Busy where NoRoom is true);
   - rouge-update waits without an end after it has killed the updater.
   - Rulings in build/update-room/review-3/rulings.md (local): these four fixed, each check first; six points accepted as they are; three to T265 and T354. Then one full run and the merge; no further outside reading
+- 2026-12-21T22:36Z Round 3 (R1 to R4): merged origin/main into base/update-room; checks written first. Before the fixes, on the build machine: r1_the_grow_back_is_at_most_what_the_shrink_took FAILED (grows back 520 MiB for a 100 MiB shrink); r2_a_shrink_stopped_or_out_of_time_is_busy_not_nothing FAILED (a stopped shrink reads as To(size), gave nothing); r3_a_third_pass_that_took_nothing_is_not_exhausted FAILED (exhausted: true after a third pass that gave nothing).

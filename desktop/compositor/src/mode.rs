@@ -534,6 +534,7 @@ impl Comp {
                 let root = tl.wl_surface().clone();
                 let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
                 for p in popups {
+                    tracing::debug!(target: "rouge_compositor::popup_grab", "popup of window {} dismissed: input taken back", crate::state::win_id(w));
                     let _ = PopupManager::dismiss_popup(&root, &p);
                 }
             }

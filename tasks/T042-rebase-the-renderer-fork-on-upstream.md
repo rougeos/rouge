@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T22:31Z
+updated: 2026-12-21T23:13Z
 ---
 
 ## Goal
@@ -303,3 +303,44 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Canvas at rest: a median of 1,223 MB against 1,360 MB (noisy, ±120 MB).
   - Canvas first frame: about 2.9 s warm at both pins.
   - Now: run 3's pictures against main's, and the gate report.
+- 2026-12-21T22:34Z Port (t042-port), 22:50. Gate run 3 read and sorted.
+  - 50858930926 on 303d7e7a: green on arm64, x86_64 and macOS, with the painter's job.
+  - Module size: arm64 37.88 MB (main 41.03), x86_64 43.11 MB (main 46.46), macOS 33.95 MB (main 34.93).
+  - Revert-proven checks: 29 rows; none failed; 25 had their checks found by name, passing. Of the other four, two are dropped patches and two are picture checks inside the green unit-pictures job.
+  - Pictures (arm64, against main's run 50823728912): 332 identical, 596 within 2 levels, 2 within 8, 32 real.
+  - The gate report goes to the coordinator now.
+- 2026-12-21T22:35Z Port (t042-port), 23:00. Gate report sent to the coordinator and to the T042 agent.
+  - Three of its claims were withdrawn in a follow-up because I could not back them: what each turned-off feature saves, the cause of the inline-runs change, and the exact label text.
+  - One finding is open for the coordinator: the animated-number column at scale 1.
+- 2026-12-21T22:35Z Gate report from the port agent, read by the coordinator (run verified: 50858930926 on 303d7e7a, 16 jobs, all green on arm64, x86_64 and macOS with the compositor job).
+  - Against main's pin:
+  - Native module: arm64 37.9 MB against 41.0 (7.7% smaller), x86_64 43.1 against 46.5, macOS 33.9 against 34.9.
+  - Tasks app at rest 169 to 170 MB against 175 to 178; its first frame 46 to 51 ms warm against 47 to 49 (77 ms on the cold first start). Canvas at rest and first frame: no worse, noisy.
+  - A cold build of the module on the workflow: 4m43s at 3.15 GB; on the remote machine 1m32s at 3.25 GB against 1m54s at 5.93 GB at main's pin.
+  - Pictures (962 on arm64): 332 identical, 598 within anti-aliasing noise, 32 real differences in 9 entries.
+  - Pictures looked at by the coordinator from crops: Hebrew text is drawn at regular weight at the port where main draws it bold beside regular Latin (an improvement); the animated number entries have the steady-width column 5 to 9 pt closer to the plain one, and the whole row a few points left: not explained yet, and it is a component designed with the owner, so its cause is found before any reference moves.
+  - The 29 proven-by-revert rows: 25 pass by name, 2 are dropped patches, 2 are picture checks inside the green pictures job.
+  - Remaining before the gate is put to the owner: the cause of the animated number difference; main merged; VoiceOver on the macOS test machine at both pins; the coordinator's own start on the Mac.
+- 2026-12-21T22:41Z Port (t042-port), 23:05. The animated number's narrower box is explained and proven.
+  - Cause: AnimatedNumber always renders an empty prefix and an empty suffix text element (number-cells.ts).
+  - The old renderer laid out an empty text element one space wide: 5.0 pt at 18 pt, so about 10 pt per number with neither prefix nor suffix.
+  - Upstream's head lays it out at zero width.
+  - Proven on the remote with a probe app at both pins: an empty text element is 5.0 pt wide at main and 0.0 at the port. Plain text '1,204' is 45.7 pt at both, and the port's AnimatedNumber is 45.7, the same as the text.
+  - Merged main (eb7e7904, three behaviour shards) into kit/t042-rebase as 791de493 and pushed with x86_64, macos and painter asked for.
+- 2026-12-21T22:42Z The animated number difference, explained by the port agent and proven with a probe at both pins: the component always emits a prefix and a suffix cell, an empty text element is one space wide at main's pin (5.0 pt at 18 pt) and has no width at upstream's head. So main's number carries 5 pt of blank on each side: 1,204 at 18 pt is 55.6 wide at main and 45.7 at the port, which is the plain text's width exactly. A value change behaves the same at both pins. The port is right by the font's metrics. Fixed on main on its own as a new task, so the look changes where the owner sees it; then the port shows no difference for these entries.
+  - One part not explained: with steady width the port is 0.3 pt wider than main after the 10 pt is taken off (a guess of the agent's, not proven: the tabular comma).
+- 2026-12-21T22:56Z Port (t042-port): run 50916046953 on 791de493 (main merged, three shards) PASSED. Every job is green on arm64, x86_64 and macOS, painter included.
+- 2026-12-21T22:56Z The port's run on the merged tree (791de493, main with the three shards): 50916046953, 18 jobs, all green, verified by the coordinator. The VoiceOver comparison at both pins is given to the port agent to run on the macOS test machine; the coordinator is building the port's Mac module for an off-screen look at the canvas at the new pin.
+- 2026-12-21T22:57Z Port (t042-port), 23:00. Starting the VoiceOver check on the macOS test VM, at both pins, as the coordinator asked.
+  - The animated number's empty cells are being fixed on main as T360.
+- 2026-12-21T23:01Z Port (t042-port), 23:10. Setting up the VoiceOver check on the macOS test VM.
+  - The VM is unlocked, and VoiceOver is off.
+  - The accessibility and screen-capture permissions are already granted to the tools from the earlier spike; nothing new was asked for.
+  - Two checkouts: main at 9c9e3d48 (pin 922c13dc, the old pin) and kit/t042-rebase (the new pin).
+  - Building each native module and the demo's bundle, niced, one at a time; the old one is building now.
+  - Driver: vmt from the macOS VM test spike's sources, plus one command to find VoiceOver's caption window.
+- 2026-12-21T23:09Z The coordinator's own look at the port on the owner's Mac, off-screen (the port's Mac module built in 144 s at 3.0 GB peak): 88 component entries and 117 prototype entries render at both pins with none failing; 87 ms an entry against 76 at main for the components, 308 against 334 for the prototypes.
+  - Component pictures, pixel by pixel, 176: 106 identical, 59 within 8 levels, 11 beyond. Of those: the animated number's four (explained, T360); inline runs (fallback glyph edges); the submenu's shortcut glyphs (20 pixels, not visible at view size).
+  - One real difference that the workflow cannot see, because macOS only compiles there: in the entry "Text fields: spelling" on macOS, the misspelled words are marked at main (mispelled, teh) and not marked at the port, in the off-screen render. Either the marks arrive later at the port than the render waits, or spelling marks are lost on macOS at the port. Given to the port agent to settle in a real window on the macOS test machine.
+- 2026-12-21T23:11Z Prototype pictures on the Mac, pixel by pixel, 234: 44 identical, 167 within 8 levels, 23 beyond, looked at by the coordinator from crops. The Messages search entry sits about one pixel higher in its thread at the port (same rows and text); the now-playing entries differ in a blur cross-fade caught at a slightly different moment (a picture of motion, not a difference of the port); the rest are a few pixels at one edge of the compare frames. Nothing there for the gate.
+- 2026-12-21T23:13Z T360 landed on main (a626c3c8): the animated number is as wide as its text on main now, so its entries should show no difference at the port after main is merged. Other empty text elements in the components, from the framework agent's reading: a Select's label with nothing chosen (its trigger is 0.28 em wider at main when it has no set width) and a table cell with no value (matters only for a column sized by its content). Both get narrower at the port; neither showed in the picture comparison.
