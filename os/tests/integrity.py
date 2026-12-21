@@ -2553,7 +2553,9 @@ def t_play():
     (rouge-dev-apps.service); the development strip and the painter are
     pieces of the shell, started by ours; the opener the strip uses opens
     the Files and Messages prototypes and GTK's dialog, each as
-    app-<id>@<random>.service in app.slice. Then the opener made to fail:
+    app-<id>@<random>.service in app.slice; a window taller than the screen
+    is fitted above the strip (the compositor's placement, T120). Then the
+    opener made to fail:
     the session starts all the same and the unit is failed. Moving,
     resizing, maximizing and fullscreen are looked at by hand (T299's log),
     not here."""
@@ -2563,13 +2565,15 @@ def t_play():
             "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success. The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
-            "ours' child, and ours' journal says it switched to the painter's set. The opener run as the user "
+            "ours' child, and ours' journal says it switched to the painter's set. A Messages window started as the "
+            "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
+            "0 and its bottom at or above the strip's top line (read from G7-play.png). The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
             "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
             "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
             "app-org.gnome.Zenity@... in app.slice. With the opener replaced by one that fails, `rouge-session start` "
             "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png and G7-opened.png, and the journal's 'could not paint' lines")
+            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png and G7-opened.png, and the journal's 'could not paint' lines")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2676,7 +2680,37 @@ def t_play():
         ev.append(f"--- strip {strip}; painter {painter}\n--- the count of 'painter: switched to set' lines and the last of them, then "
                   f"'could not paint' (recorded):\n{cj}")
         time.sleep(5)
-        screendump(qsock, "G7-play")
+        pw, ph, ppx = screendump(qsock, "G7-play")
+
+        # A window taller than the screen is fitted above the strip. The
+        # strip's top is read from the picture: up from the bottom row at
+        # x 5 (inside its padding, under no window: it is above them) while
+        # the colour is the strip's, then its top line.
+        def px(x, y):
+            i = (y * pw + x) * 3
+            return tuple(ppx[i:i + 3])
+        strip_bg, top = px(5, ph - 2), ph - 2
+        while top > ph // 2 and all(abs(a - b) <= 6 for a, b in zip(px(5, top - 1), strip_bg)):
+            top -= 1
+        strip_top = top - 1
+
+        def fitted(w):
+            return (w.get("app_id") == "io.rouge.prototypes.Messages"
+                    and all(isinstance(w.get(k), int) for k in ("y", "height"))
+                    and w["y"] >= 0 and w["y"] + w["height"] <= strip_top + 1 and w["height"] < 1400)
+        tall_unit = "app-io.rouge.prototypes.Messages@7a11.service"
+        rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={tall_unit} "
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages --size 980x1400 --title-bar hidden",
+                        timeout=60, lines=3)
+        found, ws = wait_windows({"tall": fitted}, seconds=60)
+        checks["a window taller than the screen is fitted above the strip"] = rc == 0 and found["tall"]
+        ev.append(f"--- the strip's top: row {strip_top} of {ph} (its colour {strip_bg}); a Messages window asked "
+                  f"980x1400 (rc {rc})\n{out}\n--- windows: {ws}")
+        screendump(qsock, "G7-fitted")
+        v.run(f"{mgr} systemctl --user stop {tall_unit}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
+            time.sleep(2)
 
         # What the strip's buttons run: the opener, as the user.
         rcs = {}
