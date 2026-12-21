@@ -714,13 +714,16 @@ impl Comp {
             Some(n) if self.first_fit(window).is_none() => self.place_at(window, Some(n)),
             _ => self.place(window),
         };
-        // Its size placed is the one it has, unless a fitted size is still
-        // pending (`place_at` kept that one: B5 of the outside review).
+        // Its size placed is the one it has, or the fitted size its client
+        // was sent and has not yet acknowledged: the one it is to take, not
+        // one counted again now (a decoration asked meanwhile counts the bar
+        // that the configure sent did not; B5 of the outside review).
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
-            if d.fit.is_none() {
-                d.placed_size = Some(crate::shape::geometry(window).size);
-            }
+            d.placed_size = Some(match d.fit {
+                Some((fit, _)) => fit,
+                None => crate::shape::geometry(window).size,
+            });
         }
         at
     }
