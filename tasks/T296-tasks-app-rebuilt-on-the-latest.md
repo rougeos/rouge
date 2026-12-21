@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:16Z
+updated: 2026-12-21T05:22Z
 ---
 
 ## Goal
@@ -27,7 +27,7 @@ Given to the agent already working in this app on the typing lag (T293), after i
 
 ## Done when
 
-- [ ] A list of what in the app differed from the library, each item replaced or kept with its reason
+- [x] A list of what in the app differed from the library, each item replaced or kept with its reason
 - [ ] The app's checks and pictures pass; pictures that change are listed with why
 - [ ] The owner's Tasks app is restarted on the new build by the coordinator
 - [ ] The owner has looked
@@ -46,3 +46,12 @@ Given to the agent already working in this app on the typing lag (T293), after i
   - kept, the checklist marks in a task's body: the library's Checkbox is a control that is pressed and focused, and these are drawn only
   - kept, code blocks: the library's CodeView scrolls sideways under a header; the app's wrap
   - kept, the labels above the New Task fields: the library has no labelled field, and its dialog entries show fields with no visible label
+- 2026-12-21T05:22Z First stage, commit 679b2627 on kit/t296-tasks-components (remote machine):
+  - the task list draws its selection as the library's lists do: the neutral fill by default, focused or not; the accent look (when a SelectionLookContext asks for it) with accent-ink, the tint look too; its text sizes are classes, as List's
+  - the parent link in the details is the library's Link
+  - every arranging element in the app starts from Row or Column; choice.tsx's local Row is now Actions
+  - the library exports selectionFamily, rowInk and ROW_INKS (one line), so an app's own list draws its selection as the library's do
+  - typecheck passes; the app's unit tests 38 of 38; the Tasks behaviour suite 96 of 96
+  - pictures at scale 2, all 14 entries in light and dark against the commit before: 13 identical; the choice entry differs only at the parent link, now the library's (primary ink, underlined) where it was the app's accent text
+  - the selection change shows only while the list has the focus, which no picture has: before, a focused list's selected row turned to the accent; now it stays the neutral fill, as the library's List and Sidebar do
+- 2026-12-21T05:22Z checked: A list of what in the app differed from the library, each item replaced or kept with its reason
