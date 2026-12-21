@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:22Z
+updated: 2026-12-21T13:34Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Later, each its own task: the mark and the bubble (a design round with the owner
 
 ## Done when
 
-- [ ] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
+- [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
 - [ ] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
@@ -53,3 +53,12 @@ Later, each its own task: the mark and the bubble (a design round with the owner
   - The weakness, measured on everyday prose (held-out Tatoeba sentences): typing slips fixed 50.4% against 52.6% (English), 51.3% against 53.8% (German): conversational words rank low in books (gonna 6,737 against 96; lecker, fährst outside the top 20,000).
   - Mixing Tatoeba in recovers those 2 points, but corrects more old and dialect German forms; not recommended.
   - Counting all years instead of 1990-2019 fixes fewer typos for the same wrong changes.
+- 2026-12-21T13:32Z checked: A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
+- 2026-12-21T13:32Z Stage 1 done and pushed: kit/t343-autocorrect-data at 2e09c267 ([skip ci], docs and a bench tool only).
+  - The note: kit/docs/proposals/autocorrect-data.md (terms quoted with addresses and the date read, the reproduction beside the study, the tables, the reading by hand, the weakness measured, the recommendation).
+  - The program: kit/tests/bench/autocorrect/ (fetch.py, books_fetch.sh, lists.py, measure.py, dictcheck/), with a README of sources and licenses.
+  - Recommendation: Google Books Ngram 20200217, 1990-2019, top 20,000 with counts and top 300,000 known words per language; about 120 KB plus 630 to 740 KB compressed; an attribution line (CC BY 3.0). Not clearly worse than the CC BY-SA list, so nothing goes to the owner as a choice of license.
+  - Kept outside the repository: the reduced Google Books counts, 645 MB, under the worktree's build/t343/gb.
+  - Stages 2 and 3 not started, as asked.
+- 2026-12-21T13:34Z Stage 1 landed on main (544dd9cd) and recorded in D216 (fce83be3): Google Books Ngram (CC BY 3.0, terms read directly), counts over 1990 to 2019, is not worse than the list under CC BY-SA on any measured list and wrongly changes fewer correct words; about two points fewer everyday slips fixed. The permissive list ships. The measurement program is rewritten and committed, and first reproduced the study's figures.
+  - Stage 2 (the rule) started on the coordinator's word: one patch that applies to both the fork's branches while the port is in flight, the rule's tests where ours can run them, the lists as build inputs of ours.

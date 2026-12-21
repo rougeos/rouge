@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:25Z
+updated: 2026-12-21T13:33Z
 ---
 
 ## Goal
@@ -199,3 +199,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Two screen dumps per spot, the pointer there and then far away; the changed pixels around the spot give the cursor's box from its hot spot: the arrow over empty desktop, a resize shape 4 points outside a framed window's edge at a spot no other window covers; and no 'could not paint' line.
   - A dump of the earlier image shows the pointer in the picture (seen in a by-hand picture), so dumps can read it.
 - 2026-12-21T13:25Z Run 50795208818: its x86_64 graphics job sat 38 minutes in an artifact download; the kit coordinator cancelled it and reran that job (attempt 2, the other 20 jobs kept as passed). Waiting on attempt 2, bounded at 40 minutes (the job took 13 minutes in the branch's previous run).
+- 2026-12-21T13:32Z Run 50795208818 attempt 2: every job green but integrity graphics, where G2 to G7 pass (G7 with all its checks) and G1 fails in one part, together:
+  - with anvil's four test clients at once, the shm client's colour covers 402 pixels against a floor of 2464; the shm window was covered by the others.
+  - The branch changes nothing G1 uses; the branch's previous run passed G1. Reported to both coordinators to decide on a rerun.
+  - The VM disk is being made from this run for the by-hand checks.
+- 2026-12-21T13:33Z The first push's run (50795208818, attempt 2 after a hung download) ended red on one check the branch does not touch: G1's four test clients together under the example compositor, where the shm client's window was covered by the others. G2 to G7 passed, G7 in full: the play set, the too-tall window fitted, the shadow under the active window, no could-not-paint line.
+  - Coordinator's reading: no rerun; this run's image is used for the by-hand checks and the coordinator's own boot; the merge rides on the second push's run, which names no job. The OS coordinator decides the merge.
+- 2026-12-21T13:33Z OS coordinator: the red job of run 50795208818 (attempt 2) is G1's part with four clients at once, and the fault is the check's: anvil places new windows at random, so one may lie under the others (402 of 49280 pixels of the first showing, all four drawing). The check is changed to ask for 5 frames from each and one colour over half a window; it rides on the branch's second push as its own commit. No rerun; the merge is judged on that push's run

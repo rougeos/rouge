@@ -1,11 +1,11 @@
 ---
 id: T337
 title: Canvas: one page for dropdowns, with a row's icon spacing to tune
-status: in-progress
+status: done
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:31Z
+updated: 2026-12-21T13:33Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -79,7 +79,7 @@ One page, found under the word the owner uses, that shows every kind of dropdown
 - [x] An entry 'Dropdowns' under Components / Menu that the canvas's search finds for 'dropdown', showing open, side by side: a menu with icons on every row, a menu with icons on some rows, a menu with a check column and icons, a submenu, a menu bar's menu, a context menu and an open select
 - [x] Live controls on the page for a row's icon: its size, the gap between icon and label, the inset before the icon, the check column's width, and how rows without an icon line up with rows that have one; today's values are the starting point, shown as numbers
 - [x] The owner's settled values written in the log, in their words
-- [ ] After that: the values in the components (every menu, context menu, submenu, menu bar menu and select), pictures and checks, landed
+- [x] After that: the values in the components (every menu, context menu, submenu, menu bar menu and select), pictures and checks, landed
 
 ## Log
 
@@ -141,3 +141,10 @@ One page, found under the word the owner uses, that shows every kind of dropdown
   - Pictures looked at, light and dark, on the Mac and in the run: Dropdowns (new, keyword dropdown); Menu, Menu: submenu and Context menu changed (9 pt from icon to label, the submenu 4 pt over its menu, shortcuts and chevrons at the row's end); Menu bar, Select: open, Select and the prototype's open menu bar menu unchanged (no icons, no shortcut beside a check column).
   - No knob, context or prop of the round is left: menu-row-tuning.ts removed, select.tsx as on main.
 - 2026-12-21T13:31Z Landed on main as ce3bf4c9 (branch head d44421f7, run 50806657682 green on arm64; no Rust or architecture-specific file changed; code read by the coordinator; the owner's settlement read in the thread: 'Let's ship the current values: 9 for icon to label, and -4 for submenu gap.').
+- 2026-12-21T13:33Z Seen by the coordinator from main (an off-screen render of 'Dropdowns' at ce3bf4c9, light): eight open dropdowns on one page; icons 9 pt from their labels; shortcuts, checks and chevrons ending at one edge; the submenu lying over its menu; no shortcut on a row that can be checked.
+- 2026-12-21T13:33Z checked: After that: the values in the components (every menu, context menu, submenu, menu bar menu and select), pictures and checks, landed
+- 2026-12-21T13:33Z done
+
+## Result
+
+On main as ce3bf4c9: one 'Dropdowns' page in the canvas (found by 'dropdown'), and the owner's settled values in every menu: 9 pt from icon to label, a submenu 4 pt over its menu, shortcuts, checks and chevrons ending at one edge, no shortcut drawn on a row that can be checked. Seen by the coordinator from main.
