@@ -1,11 +1,11 @@
 ---
 id: T327
 title: CI: a branch push names the jobs it wants
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T12:31Z
+updated: 2026-12-21T14:00Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ The form: the head commit's message names the suites it wants with words in squa
 ## Done when
 
 - [x] A tool that turns a branch, an event and a commit message into the list of jobs, with a self-test, used by a first job of the workflow that prints what runs and what is skipped
-- [ ] Seen on its branch: a push naming one suite runs the x86_64 image and that suite only, and the run's summary says what was skipped; a push with no word runs everything
-- [ ] main is unchanged: every job runs there whatever the message says, and the lab and dev tags still wait for all of them
-- [ ] os/docs/ci.md says how a push names its jobs, and that the last run before a merge is a full one
+- [x] Seen on its branch: a push naming one suite runs the x86_64 image and that suite only, and the run's summary says what was skipped; a push with no word runs everything
+- [x] main is unchanged: every job runs there whatever the message says, and the lab and dev tags still wait for all of them
+- [x] os/docs/ci.md says how a push names its jobs, and that the last run before a merge is a full one
 
 ## Log
 
@@ -59,3 +59,9 @@ The form: the head commit's message names the suites it wants with words in squa
   - Ruled on the proposals: words are read from the whole message, as the framework's workflow does (the agent's own wasted run was a full run, the safe side); no [lab] word (a commit message must not start signing with the lab key); [updates:PART] goes to T320; per-part words for accounts not built.
   - One thing of the agent's to put right in my briefs: it emptied the session's shared scratch folder at its end, which removed another review's output; agents are now told their scratch is their own folder under build/ only.
   - Left: main's first run with the plan job, read by me
+- 2026-12-21T14:00Z Coordinator: main's first run with the plan job read: 50801208804 (b73d0466), green, 32 jobs passed, none failed. The plan job printed a full run, every job yes, as it must on main; the lab and dev tags moved and the Release was replaced.
+  - It started 25 minutes after its push because it waited for the run before it (one run of main at a time), then took 63 minutes
+- 2026-12-21T14:00Z checked: Seen on its branch: a push naming one suite runs the x86_64 image and that suite only, and the run's summary says what was skipped; a push with no word runs everything
+- 2026-12-21T14:00Z checked: main is unchanged: every job runs there whatever the message says, and the lab and dev tags still wait for all of them
+- 2026-12-21T14:00Z checked: os/docs/ci.md says how a push names its jobs, and that the last run before a merge is a full one
+- 2026-12-21T14:00Z done

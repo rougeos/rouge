@@ -29,14 +29,14 @@ import sys
 GROUPS = {
     # Seconds of tests and whole job in base run 50204125586 (task T084),
     # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
-    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
+    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): three starts and a reset, 114 s in run 50810699013 (T308)
     # An update from main's image, and the machine area's migration (T260):
     # its own job, as it seals and installs main's image too.
     "machine": ["U3", "MS1", "MS2"],
     "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
-    "graphics": ["G1", "G3", "G6"],                          # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6)
+    "graphics": ["G1", "G3", "G6", "G7"],                    # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6); the play set and the painter (G7)
     "memory": ["M1", "D1", "D3", "N1", "PC"],                       # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); PC (records PC, PA, PE): five starts of TEST, eight of the product; N1: one boot, Node (T231)
 }
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:07Z
+updated: 2026-12-21T14:56Z
 ---
 
 ## Goal
@@ -84,3 +84,5 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
 - 2026-12-21T13:07Z Landed on main (branch head 0d06fadd; desktop run 50797329982 and kit run 50797330127 green, the second on its second attempt: the first failed one check outside this change, shape.probe.answered.closed-before-window, which races on its own event log). Code read by the coordinator.
   - Left for later, not this stage: X11 cursors, a size setting, a canvas entry for the cursors; whether the hardware cursor plane is used is read on real hardware.
   - Display scale (T292) will conflict in the scene's pointer drawing; whichever lands second carries the cursor into the new helper (the cursors agent does that merge).
+- 2026-12-21T13:09Z Landed on main as 3b40a7a0 (coordinator). The hardware cursor plane note stays in docs/cursors.md until someone reads drm_info on real hardware. Next: the merge of our cursor into T292's scene helper when T292 comes to land.
+- 2026-12-21T14:56Z Seen in a picture from the image (the second play image, by the coordinator and the image agent): our arrow, the resize shapes over a window's edge band, the I-beam over a text field.

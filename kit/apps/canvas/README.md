@@ -92,7 +92,7 @@ The CPU painter repaints only what changed, so these are not full-screen repaint
 
 ### Using the canvas
 
-- **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
+- **Sidebar:** the entries by group, with a filter field (it matches a group, a title or an entry's keywords). ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
 - **Toolbar:** the selected entry's title, group, file, stage size and zoom.
 - **D:** switches between light and dark.
 
@@ -147,6 +147,7 @@ export const States = entry("Button", () =>
 | `now` | The fixed "now" the entry reads through `useNow()` | `2026-01-15T09:30:00Z` |
 | `moving` | What moves on purpose while the entry is otherwise still (ids, or `true`): the first-frame check leaves it out | nothing |
 | `hidden` | A fixture that a check opens, not a page: left out of the sidebar and its filter unless **Show hidden** (at the sidebar's foot) is on. The control API lists and opens it, and `snapshot` draws it | off |
+| `keywords` | Other words the sidebar's filter finds the entry by, besides its group and title: `["dropdown"]` on the menus and selects (T337) | none |
 
 Entries keep the order in which they are declared. Groups are sorted by where they first appear.
 The top-level groups are the exception: they always come in the order below (`TOP_GROUPS` in
@@ -180,6 +181,11 @@ The variants grid has two forms:
 Rows and columns are objects whose keys become the labels.
 
 Style entries as in an app, with Tiwi components (`kit/docs/component-style.md`); the classes are compiled at build time (`packages/style`).
+
+An entry is a preview, so its fields do not take the focus at start. A field that asks for it
+(`shouldAutoFocus`) does not take it in the canvas, because the stage ignores focus at start
+(`ignoresAutoFocus`, T353). The canvas keeps its keys: D, and the arrows through the entries. A
+check that needs a field's focused state presses the field, or focuses it through the inspect.
 
 ### Fake data
 

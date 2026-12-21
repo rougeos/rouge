@@ -18,8 +18,8 @@ pub struct WindowSpec {
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
-    /// The smallest size the window may be made, in points ([`min_size_from_env`]). None: the
-    /// backend's own default.
+    /// The smallest size the app declares for its window, in points ([`min_size_from_env`]).
+    /// None: [`window_min_size`] gives kit's default, lowered to the window's size.
     pub min_size: Option<(f32, f32)>,
     /// Serve the inspect interface ([`crate::inspect`]) on this Unix socket path.
     pub inspect: Option<String>,
@@ -100,6 +100,18 @@ pub fn min_size_from_env() -> Option<(f32, f32)> {
         eprintln!("kit: KIT_MIN_SIZE={v}: expected WIDTHxHEIGHT in points; ignored");
     }
     size
+}
+
+/// The smallest a window may be made when its app declares no `minSize`, in points: room for a
+/// sidebar and a content column.
+pub const DEFAULT_MIN_SIZE: (f32, f32) = (420.0, 400.0);
+
+/// The smallest size a window states to the platform: the app's declared `minSize` when it has
+/// one; else [`DEFAULT_MIN_SIZE`] lowered, on each axis, to the size the window opens at, so a
+/// small window opens as asked and cannot be made smaller than it opened. Always a size: a
+/// backend never falls back on a minimum of its own.
+pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f32, f32) {
+    declared.unwrap_or((DEFAULT_MIN_SIZE.0.min(opens_at.0), DEFAULT_MIN_SIZE.1.min(opens_at.1)))
 }
 
 /// Whose behaviour a window follows for one aspect: ours (what the framework does on our OS,
@@ -338,7 +350,18 @@ pub trait Backend: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_size;
+    use super::{DEFAULT_MIN_SIZE, parse_size, window_min_size};
+
+    #[test]
+    fn min_sizes() {
+        // Declared: that one, below or above the default and the opening size.
+        assert_eq!(window_min_size(Some((360.0, 280.0)), (400.0, 300.0)), (360.0, 280.0));
+        assert_eq!(window_min_size(Some((840.0, 420.0)), (1000.0, 760.0)), (840.0, 420.0));
+        // None declared: the default, lowered on each axis to the opening size.
+        assert_eq!(window_min_size(None, (400.0, 300.0)), (400.0, 300.0));
+        assert_eq!(window_min_size(None, (600.0, 300.0)), (420.0, 300.0));
+        assert_eq!(window_min_size(None, (1000.0, 760.0)), DEFAULT_MIN_SIZE);
+    }
 
     #[test]
     fn sizes() {

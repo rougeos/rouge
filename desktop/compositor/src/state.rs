@@ -103,6 +103,51 @@ pub struct WinData {
     /// configure until the client acknowledges one carrying it carries it
     /// too (one held back included); then the size before comes back.
     pub fit: Option<(Size<i32, Logical>, PendingSize)>,
+    /// Its size when the compositor placed it (`place`; the fitted size
+    /// when it was asked for one), and whether the person has moved or
+    /// resized it since: a window nobody moved or resized is placed again
+    /// when the scale or its bar changes (scale.rs, decorations.rs), where a
+    /// fresh start would put it.
+    pub placed_size: Option<Size<i32, Logical>>,
+    pub touched: bool,
+}
+
+/// Whether nobody has moved or resized a window since the compositor
+/// placed it: the person (`touch`), or its client (its size is not the
+/// one it was placed at, seen here; it stays touched after).
+pub fn untouched(w: &Window) -> bool {
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return false };
+    let mut d = d.borrow_mut();
+    // Its client resized it: kept as touched from now on.
+    if resized_by_client(w, &d) {
+        d.touched = true;
+    }
+    d.placed_size.is_some() && !d.touched
+}
+
+/// `untouched` as it would answer now, marking nothing (the control
+/// socket's `windows`).
+pub fn untouched_now(w: &Window) -> bool {
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return false };
+    let d = d.borrow();
+    d.placed_size.is_some() && !d.touched && !resized_by_client(w, &d)
+}
+
+/// Whether a window's client gave it a size other than the one it was
+/// placed at. Not while the fitted size it was asked for at its first
+/// place is still pending, nor while it is maximized or fullscreen (its
+/// size is then the compositor's: B4 of the outside review).
+fn resized_by_client(w: &Window, d: &WinData) -> bool {
+    crate::mode::mode_of(w) == crate::mode::Mode::Normal
+        && d.fit.is_none()
+        && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
+}
+
+/// The person moved or resized a window (grabs.rs).
+pub fn touch(w: &Window) {
+    if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+        d.borrow_mut().touched = true;
+    }
 }
 
 /// A toplevel's pending size (None: its own choice).
@@ -152,6 +197,11 @@ pub struct Comp {
     /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
     pub cursor_draw: crate::cursor::Draw,
     pub cursor_arrow: MemoryRenderBuffer,
+    /// The last drag's icon (told the scale at a change while it lives).
+    pub drag_icon: Option<WlSurface>,
+    /// The renderer's largest texture side (the shrink way's bound; set
+    /// from the backend at the start, lowered by `test_max_texture`).
+    pub max_texture: i32,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -234,6 +284,12 @@ pub struct Comp {
     pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
+    /// The session's READY=1 while it waits for the shell's processes
+    /// (shell.rs, `wait_ready`; T351).
+    pub ready_wait: Option<crate::shell::ReadyWait>,
+    /// A failure found inside the loop that ends the compositor (READY=1
+    /// could not be sent): `run` returns it once the loop has stopped.
+    pub failure: Option<String>,
     /// The painter's global and the pieces it hands over (painter.rs).
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
@@ -268,7 +324,7 @@ impl Comp {
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
-        let compositor_state = CompositorState::new::<Self>(&dh);
+        let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         // Layer-shell lets a client cover the screen and take the keyboard
         // for itself: offered to the shell's own processes only.
@@ -343,6 +399,8 @@ impl Comp {
             grab_cursor: None,
             cursor_draw: Default::default(),
             cursor_arrow: crate::cursor::arrow(scale),
+            drag_icon: None,
+            max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -372,6 +430,8 @@ impl Comp {
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
             shell: Vec::new(),
+            ready_wait: None,
+            failure: None,
             painter,
             shape_global,
             frame_draws: Default::default(),
@@ -606,8 +666,14 @@ impl Comp {
     }
 
     /// A new window's bar height (a server frame's), 0 without one.
+    /// The bar it has, or has just been given (decorations.rs places a
+    /// window again when it is asked, before its client commits it).
     fn bar_of(window: &Window) -> i32 {
-        if window.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR } else { 0 }
+        if window.toplevel().is_some_and(|t| crate::decorations::decorated(t) || crate::decorations::frame_asked(t)) {
+            crate::decorations::BAR
+        } else {
+            0
+        }
     }
 
     /// The size a new window too big for the place area is asked to take
@@ -636,23 +702,67 @@ impl Comp {
     /// room, on no step. Sums on the client's sizes saturate (N3).
     fn place(&mut self, window: &Window) -> Point<i32, Logical> {
         const STEPS: i32 = 8;
+        let step = if self.first_fit(window).is_some() {
+            None
+        } else {
+            let taken: Vec<i32> = self
+                .space
+                .elements()
+                .filter(|w| *w != window)
+                .filter_map(|w| w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step))
+                .collect();
+            Some((0..STEPS).find(|s| !taken.contains(s)).unwrap_or((taken.len() as i32) % STEPS))
+        };
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().step = step;
+        }
+        self.place_at(window, step)
+    }
+
+    /// A window nobody moved or resized, placed again by the same rule (at
+    /// its step, if it still fits), with its bar as it is now (scale.rs
+    /// after a change of scale, decorations.rs after a change of
+    /// decoration). It is not asked for another size.
+    pub fn place_again(&mut self, window: &Window) -> Point<i32, Logical> {
+        let step = window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step);
+        let at = match step {
+            Some(n) if self.first_fit(window).is_none() => self.place_at(window, Some(n)),
+            _ => self.place(window),
+        };
+        // Its size placed is the one it has, or the fitted size its client
+        // was sent and has not yet acknowledged: the one it is to take, not
+        // one counted again now (a decoration asked meanwhile counts the bar
+        // that the configure sent did not; B5 of the outside review).
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            let mut d = d.borrow_mut();
+            d.placed_size = Some(match d.fit {
+                Some((fit, _)) => fit,
+                None => crate::shape::geometry(window).size,
+            });
+        }
+        at
+    }
+
+    /// The place of a window: on a step of the cascade if it fits, at the
+    /// area's top left if it does not (`place`). Its size placed is kept
+    /// (the fitted size, when it will be asked for one).
+    fn place_at(&mut self, window: &Window, step: Option<i32>) -> Point<i32, Logical> {
         let out = self.place_area();
         let size = crate::shape::geometry(window).size;
         let bar = Self::bar_of(window);
-        if let Some(fit) = self.first_fit(window) {
-            let mx = if fit.w.saturating_add(2 * FIT_MARGIN) <= out.size.w { FIT_MARGIN } else { 0 };
-            let my = if fit.h.saturating_add(bar).saturating_add(2 * FIT_MARGIN) <= out.size.h { FIT_MARGIN } else { 0 };
-            return (out.loc.x.saturating_add(mx), out.loc.y.saturating_add(my).saturating_add(bar)).into();
-        }
-        let taken: Vec<i32> = self
-            .space
-            .elements()
-            .filter_map(|w| w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step))
-            .collect();
-        let n = (0..STEPS).find(|s| !taken.contains(s)).unwrap_or((taken.len() as i32) % STEPS);
+        let fit = self.first_fit(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            d.borrow_mut().step = Some(n);
+            d.borrow_mut().placed_size = Some(fit.unwrap_or(size));
         }
+        let n = match (fit, step) {
+            (None, Some(n)) => n,
+            _ => {
+                let fit = fit.unwrap_or(size);
+                let mx = if fit.w.saturating_add(2 * FIT_MARGIN) <= out.size.w { FIT_MARGIN } else { 0 };
+                let my = if fit.h.saturating_add(bar).saturating_add(2 * FIT_MARGIN) <= out.size.h { FIT_MARGIN } else { 0 };
+                return (out.loc.x.saturating_add(mx), out.loc.y.saturating_add(my).saturating_add(bar)).into();
+            }
+        };
         // It fits (`first_fit` said so): every sum below stays within the
         // area, so none needs to saturate.
         let x = out.loc.x + (out.size.w - size.w) / 2 + 32 * n;
@@ -673,7 +783,7 @@ impl Comp {
 
     /// The output in the popup's parent's coordinates. The popup's offsets
     /// are the client's numbers: the sums saturate rather than overflow.
-    fn unconstrain_popup(&self, popup: &PopupSurface) {
+    pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
         }
@@ -1306,8 +1416,16 @@ impl CompositorHandler for Comp {
         &client.get_data::<ClientState>().unwrap().compositor_state
     }
 
+    /// Every surface is told the output's scale from the start (scale.rs),
+    /// so that its first buffer can be drawn at it.
+    fn new_surface(&mut self, surface: &WlSurface) {
+        self.tell_scale_one(surface);
+    }
+
     fn commit(&mut self, surface: &WlSurface) {
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        // (Sent only if it changed since the surface was last told.)
+        self.tell_scale_one(surface);
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
             root = parent;
@@ -1557,6 +1675,11 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         }
         drop(map);
         state.layers_changed();
+        // Its first state is in the layout (its exclusive zone included,
+        // with or without a buffer): its process no longer holds READY=1.
+        if !sent && let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
+            crate::shell::ready_in(state, i, "its first layer surface is in");
+        }
     }
 }
 
@@ -1648,7 +1771,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false }));
         self.unmapped.push(window);
     }
 
@@ -1906,6 +2029,11 @@ impl SeatHandler for Comp {
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        // A surface that becomes the cursor is told the scale now: it may
+        // have been made at another (scale.rs).
+        if let CursorImageStatus::Surface(s) = &image {
+            self.tell_scale_tree(s);
+        }
         self.cursor_status = image;
         self.schedule_redraw();
     }
@@ -1943,7 +2071,12 @@ impl PrimarySelectionHandler for Comp {
 
 impl DndGrabHandler for Comp {}
 impl WaylandDndGrabHandler for Comp {
-    fn dnd_requested<S: Source>(&mut self, source: S, _icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
+    fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
+        // The icon is told the scale, now and at a change (scale.rs).
+        if let Some(i) = &icon {
+            self.tell_scale_tree(i);
+        }
+        self.drag_icon = icon;
         match type_ {
             GrabType::Pointer => {
                 let ptr = seat.get_pointer().unwrap();

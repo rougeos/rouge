@@ -33,6 +33,93 @@ shares no build with the renderer.
   cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
   only on a GPU with a render node; on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
+  `src/scale.rs`). The output has a scale: device pixels a point.
+  - The default comes from the screen's density (D208): the step whose points per inch are nearest
+    to about 125 on a laptop's own panel (eDP, LVDS, DSI) and about 110 on any other screen. The
+    physical size is the connector's, which the kernel reads from the EDID. The steps are 1, 2
+    and 3 for now; the quarter steps come with the scales between 1 and 2 (stage 2).
+  - With no physical size (a projector, a VM, an EDID that gives only an aspect ratio), or one that
+    cannot be a screen's (under 50 or over 700 pixels an inch, or width and height disagreeing on
+    the density by more than a sixth), the default is 1. The log says what the default was made
+    from, and so does the control socket's `scale`.
+  - `--scale F` sets it at start, `--scale auto` (the default) takes the default. The control
+    socket's `set_scale` changes it at run time (below).
+  - A scale below 1 that would make the output larger than 8192 points a side (or the renderer's
+    largest texture, if lower) is refused: by `set_scale`, with the reason, and at the start (the
+    scale is then 1, and the log says why). At 0.25 a 4K screen would be 15360x8640 points, and a
+    maximized window that draws at 1 would ask for a buffer of half a gigabyte. A scale of 1 or
+    more is never refused for this: the output is then no larger in points than in pixels.
+  - What a client sees: `wl_output.scale` (the next whole number) and xdg-output's size in points;
+    each surface's `wl_surface.preferred_buffer_scale` (wl_compositor is offered at version 6 for
+    it; the next whole number) and `wp_fractional_scale_v1`'s preferred scale (the exact scale, in
+    120ths), from the surface's creation and at each commit; toplevels' bounds, configure sizes of
+    maximized and fullscreen windows and layer surfaces' sizes in points. A surface that becomes
+    the cursor, or a drag's icon, is told when it does. At a change of scale every surface with a
+    role is told (windows shown or waiting, their subsurfaces, layer surfaces, the cursor's surface,
+    a drag's icon); one with no role yet is told at its next commit.
+  - The output's size in points is its pixels divided by the scale, rounded up (Smithay's space):
+    1920 at 361/120 is 639 points, so a fullscreen window reaches the right and bottom edges in both
+    ways. Smithay's layer map rounds the same size to the nearest (638), so a layer anchored to all
+    edges leaves a strip of 1 to 3 pixels at the right at such a scale; to fix with the layer map, not
+    here (the check prints it).
+  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: at a whole
+    scale by repeating its pixels (each becomes an exact block: sharp-edged, and nothing is gained
+    by smoothing a pixel that maps to a whole block), at a fractional one smoothed (linear). A
+    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
+  - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
+    1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
+    and resize bands (in points), the built-in pointer (drawn at the next whole number), the
+    pointer's position.
+  - **Two ways for the scales between whole numbers**, to be compared on a real screen (D208 leaves
+    the choice open). At a whole scale they are the same.
+    - *Exact* (the default; the proposal's (d) with (e1)): every surface is told the exact scale
+      (`wp_fractional_scale_v1`) and the scene is composed at it. A client that draws at it is shown
+      one for one; one that knows only whole scales is told the next whole number and shrunk. Our
+      frame's pieces are asked at the exact scale. A window's place and size are rounded to pixels
+      each on its own (Smithay's rule), so at 1.5 neighbours never leave a gap (at most they overlap
+      by a pixel); at 1.25 and 1.75 the check looks for gaps in the frame.
+    - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
+      above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
+      picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
+      compositor), and that picture is drawn shrunk to the screen with the renderer's linear
+      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution. The
+      picture and its damage are kept between frames: a commit that changes nothing, or of a
+      surface that is covered, draws nothing, and the picture is drawn into the screen only where
+      it changed. Frame callbacks and presentation feedback go to the surfaces composed into it as
+      in the exact way. Its size is the screen's in points (in whole 120ths, rounded up) times that
+      number: at 2560x1600 and 1.6, 3200x2000 (26 MB); at 3840x2160 and 1.5, 5120x2880 (59 MB),
+      each besides the screen's own buffers. What it costs in time is measured by the check's
+      `scale_cost` (below), on the build machines' software renderers only. It applies only above
+      1, and only while the picture is at most the renderer's largest texture (OpenGL ES's
+      `GL_MAX_TEXTURE_SIZE`) and 16384 pixels a side, and `64 << 20` pixels (67,108,864, 256 MiB)
+      in all: past that (an 8K screen at a scale just above 1) `set_scale` refuses the shrink way,
+      and a start asking for it is drawn the exact way, the control socket's `scale` saying why
+      (`way_note`). If the picture still cannot be made when drawing, the way becomes exact for real:
+      every surface is told, `scale` says it and why, and nothing is tried again at each frame.
+      Nothing a client sends changes that size; it depends on the screen and the scale.
+    - `--scale-way exact|shrink` sets it at start; `set_scale` with `way` switches at run time,
+      without a restart: every surface is told the scale it is now to draw at and the output is
+      drawn again.
+  - **Nudging** (D208, the proposal's (e1)): a step is moved to the nearest scale, in 120ths and
+    within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
+    becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the
+    25% steps from 1 to 3 nudged for the screen (`steps`); `set_scale` nudges when asked
+    (`"nudge": true`). The default is picked among whole steps for now (an interim choice, kit
+    coordinator, 2026-12-21): the nudged quarter steps of D208 become its candidates once the owner
+    has compared the exact way and the shrink way on a real panel. So a 13-inch 2560x1600 panel
+    starts at 2.
+  - A change at run time is whole before the next frame, so no frame mixes scales, in this order:
+    a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
+    configured again at every change); the output's scale; every surface told its scale, before
+    any configure; the cursor; layer surfaces laid out again; toplevels' bounds, then maximized and
+    fullscreen windows fitted again (one configure each); the other windows placed again where a
+    fresh start would place them (if nobody has moved or resized them since they were placed,
+    the person or the client; else kept at the same fraction of the room around them, a window
+    that overhung an edge keeping its offset), all kept in reach; the pointer kept on the same
+    device pixel (inside the output's far edges); the output drawn again in full. A client's last
+    buffer is shown at its own scale until it draws a new one, so nothing goes blank. The cascade
+    keeps each window inside the usable area while it fits, at a fresh start too.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -334,12 +421,30 @@ shares no build with the renderer.
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
   through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
-  no larger than 256 logical pixels a side and still alive; otherwise the arrow is drawn. The
+  no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive; otherwise
+  the arrow is drawn. The
   image has no cursor theme; the vector cursors are task T106.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
-    WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer. Then it sends `READY=1`.
+    WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer, and starts the shell's processes (the
+    pieces from folders and `--shell`).
+  - It sends `READY=1` once every shell process is in, or 2 s after its start (`READY_BOUND` in
+    `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
+    `graphical-session.target` start, and with it the units that open the session's first
+    windows. A window is placed against the layer surfaces' exclusive zones as they are when it
+    first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
+    listened, the play image's first two windows were placed before the strip had its zone and
+    sat partly behind it.
+  - A shell process is in when its first layer surface's first state is committed (its exclusive
+    zone then counts, before any buffer), or when it binds the painter's global (the painter has
+    no surface of its own). One that is left stopped (it asked not to be started again, or ended
+    too often) is no longer waited for. At the bound, a warning names each process still waited
+    for. A future piece that makes neither a layer surface nor binds the painter's global would
+    hold every session's start to the bound; it would need a key in its piece file that says
+    not to wait for it (there is none yet).
+  - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
+    and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
     the seat is released, and the Wayland socket, its lock and the control socket are removed.
@@ -366,14 +471,20 @@ shares no build with the renderer.
   a guarantee of the product forbids ([spec 15](../../specs/15-desktop-guarantees.md)). It will
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
-  stage injects input or changes the desktop (the check's `test_click` and `test_key` answer only
-  on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`).
+  stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
+  is a setting for it; the framework's checks use it too). Any process of the user can so make
+  the compositor lay out and draw everything again as often as it asks: that is accepted, as it
+  is the same user, the socket is mode 0600, and the product session never passes `--control`
+  (the test image's session does). The check's `test_click` and `test_key`
+  answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
   | --- | --- |
-  | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused |
+  | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
+  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
+  | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -415,7 +526,8 @@ What a client can and cannot do today:
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
   it has the focus).
-- A client's cursor surface is drawn only up to 256 logical pixels a side.
+- A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
+  cursor's or a drag icon's tree is never walked past 32 surfaces (to tell them a scale).
 - Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
   queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
   drops the client when a message does not fit. Commits to surfaces that are not shown draw
@@ -463,6 +575,27 @@ What a client can and cannot do today:
   `Pool::with_data` is read again. Everything else that reads a client's buffer (the renderer's
   import of shared memory, cursor surfaces) is Smithay's own code, not ours; the shape protocol's
   regions are not shared memory.
+- **The shrink way's limits, accepted** (T292, the second outside reading):
+  - A surface hidden only by the cursor counts as shown, and its commits draw the composed
+    picture again: the cursor is drawn in the outer pass, over the picture, and is at most 256
+    points a side.
+  - The renderer's limit read is its largest texture only (`GL_MAX_TEXTURE_SIZE`). A smaller
+    framebuffer or viewport limit is caught at the first frame, when the picture cannot be drawn,
+    and the way becomes exact for real.
+  - The area of a surface shown that the inner pass reports is in the picture's pixels, not the
+    screen's; it matters only when there are several outputs to choose a surface's primary one
+    among.
+  - The picture's size is computed once, in whole 120ths (`scale::shrink_plan`), both to admit
+    the way and to draw it, and the picture is drawn onto exactly the screen's pixels (the part
+    of it the screen shows, which is not a whole number of its pixels in general), not onto the
+    output's size in points rounded up.
+- **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
+  pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
+  pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
+  them for the pass and then another for the texture, never both at once. `compose_pixman` is an
+  `unsafe fn`: its contract is that what it returns is dropped before the cache is used again, and
+  each caller says why it is. The allocation is fallible: a picture that cannot be had makes the way
+  exact.
 
 ## Developer notes: the interim way out of fullscreen
 
@@ -512,7 +645,10 @@ session: `rouge-compositor`. Options:
 
 ```
 --headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
---scale F                         the output's scale (default 1; 0.25 to 8)
+--scale F|auto                    the output's scale (0.25 to 8; default auto: from the screen's density)
+--physical-size WxH [--internal]  the screen's size in mm, and whether it is a laptop's own panel, for
+                                  the default (headless; on a screen, instead of the connector's)
+--scale-way exact|shrink          how scales between whole numbers are drawn (default exact)
 --renderer auto|gles|pixman       default auto: EGL on a GPU, else pixman
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
@@ -627,6 +763,13 @@ menu bar's space is held through the restarts (a window maximized in the gap goe
 nothing moves when the bar is back) and released when the process is left stopped; a shell
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
+
+Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
+the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process
+that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
+`READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
+less and not much more, with a warning naming it; with no shell process, with only a painter, and
+with one left stopped (it exits 69), `READY=1` comes at once.
 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
@@ -842,6 +985,46 @@ restart that cannot be scheduled leaves the piece stopped, and a child whose err
 read is not blocked on it (B8); an over-long error line is logged cut, and a failed start does
 not report the previous run's line (B10). The unit tests hold the owner rule, the program's
 verdict (A3), the parsing (A4) and the move of a descriptor above 2 (B9, in a forked child).
+
+Then the display scale (task T292, `scales`), each check naming its point. The default from the
+panel's density: none given, 1; a 13-inch 2560x1600 laptop panel, 2; an aspect ratio given as a
+size, 1; a 27-inch 2560x1440 screen, 1; `--scale 3` over the default; `--scale auto`. At 2 from the
+start: the output 800x600 pixels and 400x300 points; a client is told its preferred buffer scale,
+2, and its buffer, a pattern whose every pixel differs from its neighbours, is shown one for one;
+a fractional-scale client is told 240 and its buffer through a viewport is shown one for one; a
+client that draws at 1 is enlarged to twice its size, each of its pixels an exact 2x2 block; a
+frame's pieces are asked at 2 (the test painter's `--line` draws a 1 pt line as the nearest whole
+number of pixels: 2); the pointer lands in the window where its arrow is drawn; what a client
+may send about scale (a buffer its scale does not divide, a buffer scale of 0 or below, a viewport
+of 2,000,000,000 points, empty or negative) leaves the compositor up, drawing and listing, through
+changes to 0.25, 8 and back; a background layer is configured in points. A change at run time from 1 to 2 and back: the answer, each client
+told, and the picture equal pixel for pixel to a fresh start's at each scale (a framed window, a
+plain one and a background); the output drawn again; a maximized window configured to the output
+in points at each scale; the background laid out again; scales out of bounds, values that are not
+numbers and another output refused, changing nothing; `"default"`. The unit tests hold the
+default's rule and the nudging.
+Then the scales between 1 and 2 (`scale_ways`), on a 1200x900 output: at 1.25, 1.5 and 1.75
+nudged (to 5/3) the exact way, a fractional-scale client is told the exact scale and its buffer is
+shown one for one, a whole-scale client is told 2, and a frame's 1 pt line is the nearest whole
+number of pixels, unbroken across the bar, the content on the next row; at 1.5, two windows side by
+side at odd points meet with no gap and no blended column; in the shrink way at each scale every
+client is told 2, the picture is the screen's size and a window is where it is; fresh starts at 1.5
+each way give different pictures, and switching the way at run time gives each fresh start's
+picture pixel for pixel; an unknown way is refused. Then what the outside reading of the scale
+found (`scale_review`, each check naming the finding): in both ways at 1.5, a client paced by frame
+callbacks gets them at the output's rate with its presentation feedback, and commits that change
+nothing draw no frame; a cursor surface not shown at a change, and a drag's icon during one, are
+told the new scale; a window is told its scale before its configure, and a maximized one is
+configured once; a move held through a change ends; six windows cascaded on a small output at 8
+(fresh and changed) stay on it; a moved window stays where it was moved through 2, 1, 2; a window
+decorated after its placement is placed again with its bar, as a fresh start places it; a window
+on the edge changed from 2 to 1 is not flung away; the shrink way refused over the renderer's
+limit, and exact for real when its picture cannot be made when drawing, the client told; a start
+in the shrink way over the bound is drawn exact and says why; popups dismissed at a change; the
+pointer at the far corner keeps its pixel; a framed popup at 1.375 starts at the pixel of its
+place; at 361/120 a fullscreen window reaches the right and bottom edges in the shrink way (a
+background layer's strip is printed as NOTE). Then `scale_cost` prints, without judging it,
+the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D

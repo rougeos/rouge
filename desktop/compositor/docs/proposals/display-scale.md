@@ -7,6 +7,16 @@ image." This document lays out those ways with what each costs, from what other 
 from measurements of our own renderer. It decides nothing. Section 11 holds the questions that are
 the owner's, and section 10 our recommendation.
 
+**Status (T292).** Stage 1 is built: a scale per output, whole numbers first. The default from the
+screen's density (D208) with whole steps, `--scale`, the control socket's `scale` and
+`set_scale`, every surface told its scale, and a change at run time without a restart (the
+compositor's README, "Display scale"). Stage 2 is built: the scales between 1 and 2 drawn both
+ways, the exact way and the shrink way (the macOS way, (b1)), with a switch between them at run
+time (`--scale-way`, `set_scale`'s `way`), and D208's nudging. Both were read by two outside
+reviewers; what they found is fixed and checked (the README's `scale_review`), among it the shrink
+way's picture now kept between frames with its own damage, and bounded by the renderer's own
+largest texture. What is left for the owner is to compare the two ways on a real screen.
+
 It is written for a reader who has not seen the conversations behind it. Sources were read in
 December 2026. Claims are marked **(D)** when documented by the vendor (release notes, protocol
 text, source code), **(O)** when observed by others (bug reports, forum posts, blog posts) or by

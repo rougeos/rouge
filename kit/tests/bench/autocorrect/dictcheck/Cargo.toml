@@ -1,0 +1,13 @@
+# Asks a Hunspell dictionary about words, with the checker of the renderer's spell module, for
+# measure.py. Its own workspace: never a member of kit's.
+[package]
+name = "dictcheck"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[dependencies]
+spellbook = "=0.4.2"
+
+[workspace]
