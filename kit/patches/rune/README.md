@@ -129,7 +129,7 @@ The port is 47 commits on upstream's head, 2,561 commits past the old base.
   - the backdrop blur through fading layers on the GPU (`752c5e70`): parked; it is checked by
     hand on macOS (step 5).
 - **Added at the move:** taken from `patched` while the port was in flight (T343): `abdd0afa`, the
-  spell dictionaries' `accepted_in`, and `9f58fe70`, the spelling corrector for typed words.
+  spell dictionaries' `accepted_in`, `9f58fe70` and `525c3242`, the spelling corrector for typed words.
 
 ## What proves each patch
 
@@ -210,6 +210,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
 | Whether a language's loaded dictionaries accept words (`87c72d6d`) | its proving check is written with its first user, the correction rule (T343); at the port it is `abdd0afa`, applied clean | T343 |
 | A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
+| The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
 
 ## Worth offering upstream
 
