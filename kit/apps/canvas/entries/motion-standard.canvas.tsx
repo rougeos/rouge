@@ -453,13 +453,7 @@ function usePlayed(key: CellKey, isOn: boolean, s: Settings, channels: Channels)
   };
 
   // A spring channel is drawn at its target (the renderer moves it); a stepped one where it is.
-  // A stepped fade on its way up starts just above 0 in the commit that starts the springs
-  // beside it: the renderer lands at once a movement of an element it is not drawing (opacity
-  // 0), so C's panel would jump into place before its fade had begun.
-  const p = Object.fromEntries(Object.keys(channels).map((n) => {
-    const v = now.current[n] ?? target;
-    return [n, isRendererCurve(curves[n]!) ? target : target === 1 && v < 1 ? Math.max(v, 0.002) : v];
-  }));
+  const p = Object.fromEntries(Object.keys(channels).map((n) => [n, isRendererCurve(curves[n]!) ? target : now.current[n] ?? target]));
   return { p, curves, isOn, play };
 }
 
@@ -491,7 +485,13 @@ const MotionCell: FC<MotionCellProps> = props => {
 
 const PanelCell: FC<CellProps> = props => {
   const { settings, isOn } = props;
-  const m = usePlayed("panel", isOn, settings, { slide: { purpose: "move", part: "space" }, fade: { purpose: "move", part: "fade" } });
+  // The panel fades only under reduced motion: a channel that is stepped but not drawn would make
+  // commits that change nothing, and an instant commit that changes nothing leaves the next
+  // commit instant too (packages/react/src/reconciler.ts: `flush` returns before it clears
+  // `pendingAnimate`), so the next motion pressed would jump.
+  const m = usePlayed("panel", isOn, settings, settings.isReduced
+    ? { slide: { purpose: "move", part: "space" }, fade: { purpose: "move", part: "fade" } }
+    : { slide: { purpose: "move", part: "space" } });
   const x = lerp(PLACES.panel.hidden, PLACES.panel.shown, settings.isReduced ? 1 : m.p.slide!);
   const opacity = settings.isReduced ? m.p.fade! : 1;
   return (
@@ -499,7 +499,7 @@ const PanelCell: FC<CellProps> = props => {
       lines={readout(m, settings.isReduced ? { fade: "Fade" } : { slide: "Place" })} testID="ms-panel-cell" onPlay={m.play}>
       <Desk style={{ abs: [16, 16], w: 140, h: 88 }} />
       <Panel testID="ms-panel" spring={springOf(m.curves.slide!)} style={{ abs: [x, 0], w: PLACES.panel.w, h: STAGE.h }}>
-        <view testID="ms-panel-fade" spring={springOf(m.curves.fade!)} style={{ w: PLACES.panel.w, h: STAGE.h, opacity }} />
+        <view testID="ms-panel-fade" spring={m.curves.fade && springOf(m.curves.fade)} style={{ w: PLACES.panel.w, h: STAGE.h, opacity }} />
       </Panel>
     </MotionCell>
   );
