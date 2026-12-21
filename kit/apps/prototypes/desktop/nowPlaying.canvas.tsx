@@ -367,7 +367,7 @@ const Narrow: FC = () => (
     <Section>On a 1280 pt screen, with the menus and the status, a long title playing</Section>
     <NarrowBox role="none" style={{ h: NARROW_H }}>
       <ScreenMask corner="r16" w={NARROW_W} h={800}>
-        <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NARROW_W })} hasDock={false} testID="np-narrow-desktop" />
+        <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NARROW_W })} hasDock={false} hasWindows={false} testID="np-narrow-desktop" />
       </ScreenMask>
       <NowPlayingIndicator
         state="playing"
