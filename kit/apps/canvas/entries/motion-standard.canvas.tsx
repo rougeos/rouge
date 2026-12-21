@@ -432,21 +432,12 @@ function usePlayed(key: CellKey, isOn: boolean, s: Settings, channels: Channels)
       instantly(() => setTick((n) => n + 1));
       return isDone;
     };
-    // The first stepped frame waits for the renderer to have taken the animated batch that
-    // started the springs beside it: an instant batch landing in the same frame would land them
-    // too (seen in the check: C's panel jumped). The values are timed from t0 all the same.
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const wait = setTimeout(() => {
-      timer = setInterval(() => {
-        if (step()) {
-          clearInterval(timer);
-        }
-      }, 8);
-    }, 50);
-    return () => {
-      clearTimeout(wait);
-      clearInterval(timer);
-    };
+    const timer = setInterval(() => {
+      if (step()) {
+        clearInterval(timer);
+      }
+    }, 8);
+    return () => clearInterval(timer);
   }, [isOn, signature]);
 
   const play = (isIn: boolean) => {
@@ -462,7 +453,13 @@ function usePlayed(key: CellKey, isOn: boolean, s: Settings, channels: Channels)
   };
 
   // A spring channel is drawn at its target (the renderer moves it); a stepped one where it is.
-  const p = Object.fromEntries(Object.keys(channels).map((n) => [n, isRendererCurve(curves[n]!) ? target : now.current[n] ?? target]));
+  // A stepped fade on its way up starts just above 0 in the commit that starts the springs
+  // beside it: the renderer lands at once a movement of an element it is not drawing (opacity
+  // 0), so C's panel would jump into place before its fade had begun.
+  const p = Object.fromEntries(Object.keys(channels).map((n) => {
+    const v = now.current[n] ?? target;
+    return [n, isRendererCurve(curves[n]!) ? target : target === 1 && v < 1 ? Math.max(v, 0.002) : v];
+  }));
   return { p, curves, isOn, play };
 }
 

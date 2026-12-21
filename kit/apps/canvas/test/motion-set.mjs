@@ -19,8 +19,11 @@ const kit = resolve(import.meta.dirname, "../../..");
 const live = process.argv.includes("--live");
 // `--sets=a,today` plays only these sets (to look into one); every set by default.
 const only = process.argv.find((a) => a.startsWith("--sets="))?.slice(7).split(",");
+// `--trace=c.panel.in` prints that motion's samples (time and value), to look into one.
+const trace = process.argv.find((a) => a.startsWith("--trace="))?.slice(8);
 const ENTRY = "Foundations/Motion/Motion: the standard set (compare)";
 let failed = 0;
+let current = "";
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} motion-set.${name}: ${detail}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -41,6 +44,7 @@ const span = (set, m) => Math.max(...m.uses.flatMap(([p, part]) => ["in", "out"]
 
 /** Plays `m` to `isIn` and reads it: the samples' values, the value at rest, and the layout's. */
 async function play(c, m, isIn, ms) {
+  m = { ...m, set: current };
   const r = await c.drawn(`#${m.id}`, { for: ms, during: { op: "knobs", set: { [m.key]: isIn } } });
   // A busy runner can leave the last frame a little late: read again until it has stopped, for
   // at most a second, and report how long that took. A scaled element at rest can still be
@@ -59,6 +63,9 @@ async function play(c, m, isIn, ms) {
     previous = end;
   }
   const fade = m.fade ? await c.drawn(`#${m.fade}`) : null;
+  if (trace === `${m.set}.${m.key}.${isIn ? "in" : "out"}`) {
+    console.log(`trace ${trace}: ${r.samples.map((s) => `${s.t}:${m.read(s)?.toFixed?.(2)}${s.moving ? "" : "."}`).join(" ")}`);
+  }
   return { values: r.samples.map((s) => m.read(s)).filter((v) => v != null), end, fade, waited };
 }
 
@@ -69,6 +76,7 @@ try {
 
   for (const id of ["a", "b", "c", "today"].filter((x) => !only || only.includes(x))) {
     const set = setById(id);
+    current = id;
     await c.knobs({ set: id, tempo: "proposed", slow: false, reduce: false, ...ALL_IN });
     await sleep(1200);
     for (const m of MOTIONS) {
