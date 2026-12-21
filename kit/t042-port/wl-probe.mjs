@@ -5,14 +5,15 @@ import { join } from "node:path";
 
 const rec = await startHeadless({ folders: [join(import.meta.dirname, "../packages/components")], size: "1600x900" });
 const c = new Canvas(rec);
+console.log("SESSION_DIR", rec.dir);
 const ids = ["size-small-button", "size-small-select", "size-small-checkbox", "size-small-radio", "size-small-switch", "size-small-field", "size-large-checkbox"];
 try {
-  for (const scale of [1, 2]) {
+  for (const scale of [1]) {
     await c.open("Control sizes", { scale });
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 1; k++) {
       const tree = await c.tree();
-      const lay = tree.layout ?? tree;
-      console.log(`scale ${scale} pass ${k} window`, JSON.stringify(lay.window), "scale", lay.scale, "frame", JSON.stringify(lay.frame ?? null));
+      const lay = await c.request("layout").catch((e) => ({ error: e.message }));
+      console.log(`scale ${scale} layout`, JSON.stringify(lay).slice(0, 400));
       for (const id of ids) {
         try { const f = await c.find(`#${id}`); console.log(`scale ${scale} ${id}`, JSON.stringify(f).slice(0, 260)); }
         catch (e) { console.log(`scale ${scale} ${id} find error`, e.message); }
