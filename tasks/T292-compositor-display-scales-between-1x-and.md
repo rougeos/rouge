@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:38Z
+updated: 2026-12-21T11:50Z
 ---
 
 ## Goal
@@ -138,3 +138,8 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - One finding was false (the protocols are registered).
 - 2026-12-21T11:19Z Outside review of 6a0b0542 back. The coordinator's rulings for this round: A1 to A4 (what a client can do: the bar piece's span, a cap on cursor and drag icon trees, shrink_sizes bounding its own inputs, a bound on the logical size) and B1 to B5 (one calculation for the shrink picture's size, popup grabs at a scale change, popups in each_surface, untouched and modes, place_again and a pending fit). Each with its check first. C1 and C2 are a follow-up task.
 - 2026-12-21T11:38Z Checks for this round written and committed locally (40895245), fixes written. The remote machine's two slots are busy: my runs queue there since 11:29 UTC (waiting on other work, not mine). The coordinator asked for one push at the end, so the CI workflow is not used to see the checks fail; I wait for a slot.
+- 2026-12-21T11:50Z This round's checks at the checks-only state (40895245), on the remote machine, both renderers:
+  - fail as they should: A1 (the unit test panics), A2 (the client's cursor drawn: a 101-surface tree), A4 (0.25 on a 4K screen taken, 15360x8640 points), B1 (2688x1512 at 1.4, limit 3840: admitted, then 'failed when drawing'), B2 (both grabs still held after the change of scale, the keyboard on the popup), B4 (untouched true, then false after a maximize across a change of scale).
+  - B3 passes before any change: not a fault at our pin. Smithay's with_surfaces of a window and of a layer surface walks their popups (desktop/wayland/window.rs and layer.rs). The check is kept as a guard; no change to each_surface for it.
+  - B5's first form did not hold the fit pending: the fit clears when its configure is acknowledged, and the probe acknowledges at once. Rewritten with the probe holding its acknowledgements, as the first-place check does; being run before the fix now.
+  - Fixes committed (e0d4b348, 41aa8fd4), not pushed.

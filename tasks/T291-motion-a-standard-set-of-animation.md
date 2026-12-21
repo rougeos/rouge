@@ -5,9 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:03Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T11:50Z
 ---
 
 ## Goal
@@ -47,6 +45,10 @@ Nothing changes in any component until you choose.
 3. C: springs to move, curves to fade. Material's newer split. Fades end cleanly at a known time while movement keeps its soft end; two curves on one element, the most to build.
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T11:50Z wrote: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.
 
 ## Done when
 
@@ -108,3 +110,4 @@ Lean: 1
 - 2026-12-21T06:01Z Stage 2 ready to land: kit/t291-instantly at 6ab977a2, workflow run 50736213974 passed (arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2).
 - 2026-12-21T06:03Z Stage 2 landed on main (signed, d40af1bc) from 6ab977a2; run 50736213974 read through the agent's report and its head checked. An instantly() commit that changes nothing no longer makes the next commit instant.
   - It had been hitting the owner's canvas: after a hot reload that did not change the open entry, that entry's next motion jumped (0 samples between its ends before the fix, 124 after).
+- 2026-12-21T11:50Z answered: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.

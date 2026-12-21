@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:49Z
+updated: 2026-12-21T11:50Z
 waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
@@ -202,6 +202,12 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The title is back to its own blur fade from before.
   - A Title change switch (As before / Library's CrossFade) lets you compare, in both entries. I will pass the difference on for the standard control.
   - your turn: is the start right now, and is Next and Previous back to how you liked it?
+- 2026-12-21T11:50Z agent, iteration 14: Iteration 14, a small addition to 13 (commit 7012fa00): the Title change switch now has three positions, in both entries.
+  - As before (the default): the blur fade as first written here. Each Next starts at once: the new title comes in while the old one leaves from wherever it is.
+  - CrossFade: the library's standard control as it ships. A Next that arrives while a change is still playing waits for it to end, then goes to the latest title.
+  - CrossFade, at once: the same control told to start each change at once, like As before.
+  - If CrossFade, at once feels like As before on quick presses, the standard control's default is what felt glitchy, and that gets fixed in the control, not here.
+  - your turn: same questions as in 13, plus how the three Title change positions compare on quick Next presses.
 
 ## Done when
 
@@ -319,3 +325,4 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - the item's mover and fade move only while the panel comes out or goes back, so a new title's width lands at once at rest
   - the title's blur fade is the hand-written one again; a Title change switch tries the library's CrossFade
   - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:50Z Iteration 14 (7012fa00, local), after the coordinator's #647: the Title change switch is three-way (the prototype's own keyed fade / CrossFade as shipped, waiting / CrossFade with whileChanging interrupt), so the comparison tells whether the control's default is the cause; tsc clean, snapshots looked at.

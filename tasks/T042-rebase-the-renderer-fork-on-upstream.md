@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:37Z
+updated: 2026-12-21T11:51Z
 ---
 
 ## Goal
@@ -114,3 +114,7 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - ahead of it, on two slots: kit/t283-round3 (running since 11:06), kit/t042-probe-c (running since 11:16), kit/t042-patch-checks (queued 11:16), kit/t315-edge-fade (queued 11:17); behind it, by 11:32, five more (t336, t283, three of t292)
   - moved to the workflow: kit/t042-rebase 27869692 pins the fork tip 91a388c5; the lock was moved with cargo update -p rune in an OrbStack machine under the light lock (about 2 minutes), and the run was started by hand (kit/tests/tools/ci macos: arm64 and the macOS compile, no x86_64, which the lock change would otherwise have added)
   - finding: at the new base the lock holds 280 packages, 482 before (upstream carries its own Vulkan, D-Bus and Wayland crates in place of outside ones), which the image's vendored set will follow
+- 2026-12-21T11:51Z port: compile rounds on the workflow (kit/t042-rebase, arm64 and the macOS compile):
+  - run 50792101900 (fork 91a388c5): rune-runtime, one private method across the crate split (the caret cycle's timing); fixed in bc11faec
+  - run 50793121599 (fork bc11faec): rune-runtime compiles; rune-runtime-paint 4 errors (the edge fade's inset, its motion gate and band path; the glide step's decay) and rune-host 1 (wayland_toplevel, now through upstream's wayland_display_ptr); fixed in 7b25bdb0
+  - probe D passed with system_momentum, release_gain and selection_follows reverted: the three are dropped (never ported); scroll_trace loses its RELEASE_GAIN line (6d618798)

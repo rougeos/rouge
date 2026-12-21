@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:49Z
+updated: 2026-12-21T11:51Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -166,6 +167,13 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:47Z agent, state: working on it: flakes keep their shape during the move, and fly further instead; needs a rebuild, about 2 minutes
 - 2026-12-21T11:49Z owner: Also, a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background.
   - The enter animation will also be different when it's the same background.
+- 2026-12-21T11:49Z owner: For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper, that's what we're going for anyway.
+  - Also, we should have similar rounded corners here.
+- 2026-12-21T11:51Z agent, iteration 18: Close the preview and open it again (a change in the scene; the module is rebuilt)
+  - the flakes keep their round shape during the move: they only grow as the camera nears them, no more streaks
+  - the camera travels much further, 1.6 instead of 0.4, on the same sine in-out curve, so they rush past
+  - beside the screen: Flight through the flakes (0.4, 1, 1.6, 2.4, 3.2) to tune the distance, and Flakes during the move (keep their shape, or streak as before)
+  - your turn: the flight
 
 ## Done when
 
@@ -225,3 +233,5 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Found while doing it: the zoom of iteration 14 scaled the scene, whose size then changed every frame and rebuilt its textures each frame, likely the lag of 11:19Z. Now only the interface zooms. Iteration 16.
 - 2026-12-21T11:38Z Owner, 2026-12-21 11:37Z, in the thread: 'That's much better, but the flakes animation is too dramatic. Also, the animation curve feels wrong. I want something much smoother.'
   - One exact sine in-out curve (cubic-bezier 0.37, 0, 0.63, 1) over 1 s for the screen, the desktop and the blur; travel 0.4. Switches to compare. Iteration 17.
+- 2026-12-21T11:51Z Owner, 2026-12-21 11:47Z, in the thread: 'The flake get distorted during the animation. Could we not? But instead increase the Z distances, to give a feeling of acceleration (but without changing their shape).'
+  - The streak is a scene parameter (streak, 0 here); travel 1.6; switches for both. Rebuilt in the worktree. Iteration 18.
