@@ -2522,6 +2522,14 @@ def modes(renderer, target, work):
         while probes:
             probes.pop().close()
         time.sleep(0.3)
+        # Each part starts after the quiet time of the one before (mode.rs:
+        # ten seconds after a take-out); the quiet time's own checks are
+        # made between two of these.
+        if run.get("comp"):
+            try:
+                ctl_ask({"cmd": "test_quiet_over"})
+            except Exception:
+                pass
 
     def fresh(more=()):
         if run.get("comp"):
@@ -2580,6 +2588,18 @@ def modes(renderer, target, work):
     def follow(pr):
         pr("frame 500")
         time.sleep(0.2)
+
+    def full(pr):
+        """The fullscreen state of the probe's last configure."""
+        return pr("states").split()[4:5] == ["1"]
+
+    def mod_down():
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
+
+    def mod_up():
+        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
+        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
 
     try:
         fresh()
@@ -2807,8 +2827,8 @@ def modes(renderer, target, work):
 
         # --- R15: the toplevel destroyed, and the client gone, in each
         # mode; nothing left in the windows report (the space and the
-        # windows not yet mapped) once it is gone. The taken-out mark is the
-        # connection's: it outlives the toplevel and goes with the client.
+        # windows not yet mapped) once it is gone. Within the quiet time after
+        # a take-out, a new toplevel asking fullscreen at map maps normal.
         n0 = len(wins())
         for steps in (("noop",), ("maximize",), ("fullscreen on",), ("maximize", "fullscreen on"), ("fullscreen on", "drag")):
             what = " then ".join(steps)
@@ -2829,26 +2849,26 @@ def modes(renderer, target, work):
                     ok = i not in left and len(left) == n0 and alive()
                     if marked:
                         # A new toplevel of the same connection, asking
-                        # fullscreen at map: still refused.
+                        # fullscreen at map within the quiet time: normal.
                         before = set(wins())
                         pr("toplevel 200 150 3355aa fullscreen")
                         j = next((k for k in wins() if k not in before), None)
-                        ok = ok and j is not None and md(j).get("mode") == "normal" and md(j).get("taken_out")
+                        ok = ok and j is not None and md(j).get("mode") == "normal"
                     check(ok, f"{name}: {what}, the toplevel destroyed: gone from the report ({len(left)} windows, {n0} before)"
-                              + (", the client's mark kept for its next window" if marked else "") + " (R15)")
+                              + (", its next window maps normal within the quiet time" if marked else "") + " (R15)")
                     close_all()
                 else:
                     close_all()
                     left = wins()
                     ok = len(left) == n0 and alive()
                     if marked:
-                        # The mark went with the connection: a new client may
-                        # start fullscreen.
+                        # After the quiet time, a new client may start
+                        # fullscreen.
                         pr, j = new(flags="fullscreen")
                         ok = ok and md(j).get("mode") == "fullscreen"
                         close_all()
                     check(ok, f"{name}: {what}, the client gone: nothing left in the report ({len(left)} windows, {n0} before)"
-                              + (", its mark gone with it" if marked else "") + " (R15)")
+                              + (", and after the quiet time a new client starts fullscreen" if marked else "") + " (R15)")
 
         # === The two readings of the first build (T263, round two). Each
         # check names its class (A to D) and the findings it holds
@@ -2981,8 +3001,8 @@ def modes(renderer, target, work):
         check(md(a).get("taken_out") and md(b).get("mode") == "normal",
               f"{name}: a mapped fullscreen sibling behind it: demoted too: {md(b)} (B: S2, C3)")
         close_all()
-        # The person's act begins on a fullscreen window: the client leaving
-        # fullscreen between the press and the motion is marked all the same.
+        # The person's act begins on a fullscreen window: taken out at the
+        # press, so the client leaving fullscreen after it changes nothing.
         pr, i = new()
         pr("fullscreen on")
         follow(pr)
@@ -2995,7 +3015,7 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
         r = pr("fullscreen on")
         check(md(i).get("taken_out") and md(i).get("mode") == "normal" and pr("states").startswith("states max 0 full 0"),
-              f"{name}: the client leaving fullscreen between the press and the motion: marked, fullscreen refused: {md(i)} (B: S3, C14)")
+              f"{name}: the client leaving fullscreen between the press and the motion: taken out, fullscreen refused: {md(i)} (B: S3, C14; N1)")
         close_all()
         pr, i = new()
         ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
@@ -3004,10 +3024,13 @@ def modes(renderer, target, work):
         ctl_ask({"cmd": "test_button", "x": p0[0] + 150, "y": p0[1] + 100, "state": "press"})
         pr("fullscreen on")
         ctl_ask({"cmd": "test_button", "x": p0[0] + 200, "y": p0[1] + 150, "state": "release"})
+        during = md(i)
+        ctl_ask({"cmd": "test_drag", "x": 400, "y": 300, "to_x": 460, "to_y": 350})
         ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
         ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
-        check(md(i).get("mode") == "normal" and md(i).get("taken_out"),
-              f"{name}: the client going fullscreen between the press and the motion: taken out and marked: {md(i)} (B: C14)")
+        check(during.get("mode") == "fullscreen" and not during.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out"),
+              f"{name}: the client going fullscreen during the person's move of its normal window: the move ends there, the window fullscreen and not taken out; "
+              f"the next modifier press takes it out: {during}, {md(i)} (B: C14; rulings 1, 3)")
         close_all()
         # The mark lifts only on input delivered to a toplevel of the client.
         pr, i = new()
@@ -3031,7 +3054,21 @@ def modes(renderer, target, work):
         check(after_mod and after_bar and after_drag,
               f"{name}: a modifier key alone, a press on the bar, a press kept by the modifier drag: the mark stays: {after_mod}, {after_bar}, {after_drag} (B: S4, C5)")
         ctl_ask({"cmd": "test_key", "code": 30})
-        check(not md(i).get("taken_out") and pr("keys") != k0, f"{name}: a key delivered to it lifts it: {md(i)} (B: S4, C5)")
+        r = pr("fullscreen on")
+        check(md(i).get("taken_out") and pr("keys") != k0 and md(i).get("mode") == "normal" and not full(pr),
+              f"{name}: a key delivered to it lifts nothing: {md(i)}, {r} (ruling 2; N3, N12)")
+        pr("popup 80 40 aa0000")
+        time.sleep(0.2)
+        # (The popup is 80 by 40, centered on the window's point (10, 10).)
+        on_popup = clicks(pr, x + 15, y + 15)
+        after_popup = md(i).get("taken_out")
+        pr("popup-destroy")
+        time.sleep(0.2)
+        on_content = clicks(pr, x + 150, y + 100)
+        r = pr("fullscreen on")
+        check(on_popup > 0 and after_popup and on_content > 0 and not md(i).get("taken_out") and md(i).get("mode") == "fullscreen" and full(pr),
+              f"{name}: a press on its popup lifts nothing; a press on its content does, and fullscreen is granted again: "
+              f"{on_popup}, {after_popup}, {on_content}, {md(i)}, {r} (ruling 2)")
         close_all()
         # A refused request: the reply alone, the outstanding size kept, one
         # log line per mark.
@@ -3228,6 +3265,126 @@ def modes(renderer, target, work):
         time.sleep(0.2)
         mod_drag(30, 30, 60, 50)
         check(md(i).get("mode") == "normal" and md(i).get("taken_out"), f"{name}: the modifier drag from the backdrop takes the window out: {md(i)} (B)")
+        close_all()
+
+        # === The escape at the press, and what it leaves (T263, the second
+        # reading: rulings 1 and 2, findings N1 to N5 and N12), on an app
+        # that answers and on one that has stopped reading.
+        for stopped in (False, True):
+            how = "a client that has stopped reading" if stopped else "a client that answers"
+            # N1: taken out at the press, before any motion; the client
+            # unmapping and mapping again before the release changes nothing.
+            pr, i = new()
+            pr("fullscreen on")
+            follow(pr)
+            if stopped:
+                pr("freeze")
+            mod_down()
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "press"})
+            at_press = md(i)
+            r = ""
+            if not stopped:
+                pr("unmap")
+                pr("remap")
+                r = pr("fullscreen on")
+            ctl_ask({"cmd": "test_button", "x": 400, "y": 300, "state": "release"})
+            mod_up()
+            if stopped:
+                pr("thaw")
+                r = pr("fullscreen on")
+            check(at_press.get("mode") == "normal" and at_press.get("taken_out") and md(i).get("mode") == "normal" and md(i).get("taken_out")
+                  and r == "configures 1" and not full(pr),
+                  f"{name}, {how}: the modifier press takes a fullscreen window out at the press, and it stays out"
+                  + ("" if stopped else " through an unmap and a map before the release") + f": {at_press}, {md(i)}, {r} (ruling 1; N1)")
+            close_all()
+            # N2: a popup of the fullscreen window holding a grab: the
+            # modifier press takes the window out all the same, and its
+            # popups are dismissed.
+            pr, i = new()
+            pr("fullscreen on")
+            follow(pr)
+            ctl_ask({"cmd": "test_click", "x": 400, "y": 300})
+            g = pr("popup 80 40 aa0000 grab last")
+            if stopped:
+                pr("freeze")
+            mod_drag(400, 300, 60, 50)
+            m = md(i)
+            if stopped:
+                pr("thaw")
+            d = pr("popup-done")
+            r = pr("fullscreen on")
+            check(g == "ok done 0" and m.get("mode") == "normal" and m.get("taken_out") and d == "done 1" and not full(pr),
+                  f"{name}, {how}: a popup grab on the fullscreen window does not stop the modifier press; the popup is dismissed: {g}, {m}, {d}, {r} (ruling 1; N2)")
+            close_all()
+
+        # (b) The quiet time: for ten seconds after a take-out, fullscreen
+        # only for a window pressed in since; any other app, any connection,
+        # mapped or at its first map, is refused (a window that asked to
+        # start fullscreen maps normal); a fullscreen window of another app
+        # behind is brought out too. After the ten seconds, as on any
+        # desktop, except the window taken out.
+        pb, b = new(w=250, h=180, rgb="553322")
+        pb("fullscreen on")
+        follow(pb)
+        pa, a = new()
+        pa("fullscreen on")
+        follow(pa)
+        mod_drag(400, 300, 60, 50)
+        t0 = time.monotonic()
+        time.sleep(0.2)
+        mb = md(b)
+        pc, c = new(w=200, h=150, rgb="335533", flags="fullscreen")
+        mc = md(c)
+        rc = pc("fullscreen on")
+        mc2 = md(c)
+        rb = pb("fullscreen on")
+        mb2 = md(b)
+        within = time.monotonic() - t0
+        check(md(a).get("taken_out") and mb.get("mode") == "normal" and mc.get("mode") == "normal" and mc2.get("mode") == "normal"
+              and mb2.get("mode") == "normal" and not full(pc) and not full(pb) and within < 9,
+              f"{name}: within the quiet time ({within:.1f} s): another app's fullscreen window behind is brought out, a new connection's window that asked to start "
+              f"fullscreen maps normal, and its request once mapped is refused, as is the other app's: {mb}, {mc}, {mc2}, {mb2} (ruling 2 (b); N4)")
+        w = byid(c)
+        n = clicks(pc, w["x"] + 100, w["y"] + 75)
+        rc = pc("fullscreen on")
+        mc3 = md(c)
+        within = time.monotonic() - t0
+        check(n > 0 and mc3.get("mode") == "fullscreen" and full(pc) and within < 9,
+              f"{name}: within the quiet time, a window the person pressed in since may go fullscreen: {n}, {mc3}, {rc} (ruling 2 (b))")
+        pc("fullscreen off")
+        follow(pc)
+        time.sleep(max(0.0, 10.5 - (time.monotonic() - t0)))
+        rb = pb("fullscreen on")
+        mb3 = md(b)
+        ra = pa("fullscreen on")
+        check(mb3.get("mode") == "fullscreen" and full(pb) and md(a).get("mode") == "normal" and md(a).get("taken_out") and not full(pa),
+              f"{name}: after the quiet time, the other app's request is granted; the window taken out is still refused: {mb3}, {md(a)}, {ra} (ruling 2 (b))")
+        close_all()
+
+        # N5: the pointer's focus follows the scene without a motion: a layer
+        # surface mapped over a window taken out, under a still pointer,
+        # gets the press, and the window's flag stays.
+        pr, i = new()
+        pr("fullscreen on")
+        follow(pr)
+        mod_drag(400, 300, 60, 50)
+        time.sleep(0.2)
+        pr("buffer 300 200")
+        time.sleep(0.2)
+        x, y = place(i)[:2]
+        ctl_ask({"cmd": "test_motion", "x": x + 150, "y": y + 100})
+        o0, p0 = presses(ov), presses(pr)
+        ov("layer cover top 0 0 cc0000 anchor=tblr")
+        time.sleep(0.2)
+        ctl_ask({"cmd": "test_button", "x": 0, "y": 0, "state": "press", "still": True})
+        ctl_ask({"cmd": "test_button", "x": 0, "y": 0, "state": "release", "still": True})
+        time.sleep(0.2)
+        o1, p1 = presses(ov), presses(pr)
+        ov("layer-destroy cover")
+        time.sleep(0.2)
+        check(o1 > o0 and p1 == p0 and md(i).get("taken_out"),
+              f"{name}: a layer surface mapped over the window under a still pointer gets the press; the window's flag stays: "
+              f"layer {o0} -> {o1}, window {p0} -> {p1}, {md(i)} (ruling 2 (a); N5)")
         close_all()
 
         # C: the usable area changes. A maximized window waiting to map is

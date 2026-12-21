@@ -77,8 +77,13 @@ enum Request {
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
     /// The pointer moved to (x, y), no button changed.
     TestMotion { x: f64, y: f64 },
-    /// A button (default the left, 0x110) pressed or released at (x, y).
-    TestButton { x: f64, y: f64, state: String, button: Option<u32> },
+    /// A button (default the left, 0x110) pressed or released at (x, y);
+    /// `still`: where the pointer stands, with no motion first (x and y
+    /// unused), so that a focus the scene left stale is what a press meets.
+    TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool> },
+    /// The quiet time after a take-out ended now (mode.rs), so that a
+    /// check need not wait ten seconds before each part.
+    TestQuietOver,
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
@@ -419,6 +424,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
+            | Request::TestQuietOver
             | Request::TestRadius { .. }
             | Request::Bench { .. }
             if !state.test_input => {
@@ -434,7 +440,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestButton { x, y, state: which, button } => {
+        Request::TestButton { x, y, state: which, button, still } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let out = state.output_rect();
@@ -444,8 +450,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "release" => ButtonState::Released,
                 _ => return (json!({"ok": false, "error": "state is press or release"}), None),
             };
-            state.pointer_to(pos, InputTime::now());
+            if still != Some(true) {
+                state.pointer_to(pos, InputTime::now());
+            }
             state.button_input(button.unwrap_or(BTN_LEFT), st, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestQuietOver => {
+            state.mode_quiet_over();
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {

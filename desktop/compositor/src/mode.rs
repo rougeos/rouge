@@ -304,6 +304,10 @@ impl Comp {
         self.mode_apply(&w, tl, None);
     }
 
+    /// The check's test input: the quiet time after a take-out ends now
+    /// (none yet: the checks of rulings 1 and 2 come first).
+    pub fn mode_quiet_over(&mut self) {}
+
     /// The zoom button, or a double press on a bar: maximized, or back.
     pub fn mode_zoom(&mut self, w: &Window) {
         let Some(tl) = w.toplevel().cloned() else { return };

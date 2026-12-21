@@ -38,6 +38,7 @@
 //!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen)
 //!   popup-destroy                                destroy it
+//!   popup-done                                   "done D": popup_done seen since the start
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
@@ -555,6 +556,11 @@ fn main() {
                     cx.dispatch_for(Duration::from_millis(300));
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
+            }
+            ["popup-done"] => {
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("done {}", cx.state.popup_done)
             }
             ["popup-destroy"] => {
                 if let Some(p) = popup.take() {
