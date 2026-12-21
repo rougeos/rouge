@@ -83,14 +83,16 @@ const LONG_QUESTION: readonly Fake[] = [
   }),
 ];
 
+// Sending an answer, frozen in one state: in flight, or refused by the writer with its reason.
 const answering = (state: Pick<TaskAnswerController, "isSending" | "error">): readonly Fake[] => [
   fake(useTaskAnswer, () => ({ canSend: true, isSending: state.isSending, error: state.error, send: () => {}, clearError: () => {} })),
 ];
 const SENDING = answering({ isSending: true, error: undefined });
 const ANSWER_FAILED = answering({ isSending: false, error: "T010 changed on disk since the window read it: read it again, then send" });
 
+// New Task after the writer refused the task.
 const CREATE_FAILED: readonly Fake[] = [
-  fake(useNewTask, () => ({ canCreate: true, isBusy: false, arrived: undefined, error: "area apps has no coordinator in areas.md", create: () => {} })),
+  fake(useNewTask, () => ({ canCreate: true, isBusy: false, arrived: undefined, error: "cannot write the new task's file: permission denied", create: () => {} })),
 ];
 
 //
