@@ -139,6 +139,12 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   `blur-fade-*` class gives another radius. The style property is `blur_fade`: `"auto"`, a
   number of points, or `"none"`. Reduced motion drops the blur and keeps the fade. The radius
   rule is a proposal for the owner to judge in the canvas (Foundations/Motion, "Blur fade").
+  What it costs a frame while it plays (measured 2026-12-21, T283): on the GPU (the macOS test
+  VM) nothing seen, for a line of digits or a 300 by 200 point panel at 12 points: the frames
+  stay 16.3 ms apart, with 0.3 to 0.4 ms more of the frame's own work. On the software painter a
+  line of digits costs about 0.1 ms (Linux) to 1 ms (macOS) more, but a 300 by 200 point panel
+  costs 7 to 13 ms more (Linux) and 7 ms more on macOS, where its frames went from 25 to 33 ms
+  apart: on a large surface without a GPU it is not free.
 - 3D turns, one-axis scales and the transform origin are inline style properties for now, not
   classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`
   (also `rotateY` and `scaleX`; meanings, units and what moves on a spring in
