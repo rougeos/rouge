@@ -73,12 +73,15 @@ Lean: 1
   - rouge-accounts and rouge-dev-user fail on the dependency; sshd starts after the area's wait with a host key for this start only.
   - Start 2: machine ID and host key both changed; a plain file written on @machine at start 1 was still there.
   - Kernel: CONFIG_TRUSTED_KEYS not set; no DMI product_uuid, no device-tree serial-number in this QEMU VM
-- 2026-12-19T11:55Z Trial: a stand-in keeper plugged in late (a runtime drop-in replacing only derive_key with a key file on @machine, run by hand about 30 s after the start, as a keeper that answers only in the running system would): the area was made and opened (320 ms first, 55-60 ms after), the account service and the test account followed (made at start 2, signed in again at starts 3 and 4: the record survived), the SSH host key was the same at starts 3 and 4 once sshd was restarted after the area.
+- 2026-12-19T11:55Z Trial: a stand-in keeper plugged in late (a runtime drop-in replacing only derive_key with a key file on @machine, run by hand about 30 s after the start, as a keeper that answers only in the running system would):
+  - the area was made and opened (320 ms first, 55-60 ms after), the account service and the test account followed (made at start 2, signed in again at starts 3 and 4: the record survived), the SSH host key was the same at starts 3 and 4 once sshd was restarted after the area.
   - Nothing else had to change. Costs measured with no TPM: 5.3 s of the initrd's 7.0 s is rouge-machine-id waiting for a TPM, and the area waits 10.5 s before failing, which holds sshd back;
   - the machine ID changes at every start, so the test journal on @machine gained one folder per start (4 after 4 starts)
 - 2026-12-19T11:56Z Change of plan: the coordinator relayed what the other team's Secure Enclave keeper can promise (derive LABEL, clear, describe; no boot-state binding; answers only in the running system, after ~1.5 s, and needs a root-only folder on persistent storage for two wrapped blobs).
   - The proposal answers its five points (a) to (e) as well. Writing it to build/no-tpm/proposal.md
-- 2026-12-19T11:58Z Proposal written (build/no-tpm/proposal.md, gitignored): today without a TPM, the seam (machine-secret: probe/derive/describe/clear, one executable per backend, HKDF of ours after every output, keeper state in a root-only folder on @machine made by us, backend chosen by the image's list and the machine's probe, never by the disk; a variant ships its backend within its existing paths), the machine ID without a TPM (a random ID kept on @machine and read by the initramfs, not a hash of the serial number), 'none', a threat table, five stages, three questions for the owner.
+- 2026-12-19T11:58Z Proposal written (build/no-tpm/proposal.md, gitignored):
+  - today without a TPM, the seam (machine-secret: probe/derive/describe/clear, one executable per backend, HKDF of ours after every output, keeper state in a root-only folder on @machine made by us, backend chosen by the image's list and the machine's probe, never by the disk; a variant ships its backend within its existing paths),
+  - the machine ID without a TPM (a random ID kept on @machine and read by the initramfs, not a hash of the serial number), 'none', a threat table, five stages, three questions for the owner.
   - The coordinator's points (a) to (e) are answered in sections 2.2 to 2.7. Stage one done from my side; not marked done
 - 2026-12-19T11:59Z Coordinator: the proposal is read in full (build/no-tpm/proposal.md) and the form is chosen from it.
   - (1) One program of ours, machine-secret, with four verbs (probe, derive, describe, clear) and one executable per backend; 'derive LABEL' gives 32 bytes;
@@ -97,9 +100,13 @@ Lean: 1
   - Today it starts and nobody can have an account, because the machine's own encrypted area (saved Wi-Fi passwords, paired devices, the list of accounts) needs the chip.
   - Nothing waits on this now: the test and dev images will get a plainly labelled key-on-the-disk mode so that VMs can be used.
   - My lean is the first option: it is one honest rule, no weak mode to keep safe, and it can be relaxed later; Windows 11 made the same requirement.
-  - Two related points, each with my lean, say if you disagree: (a) a chip that ties secrets to this machine but not to which system was started (the Secure Enclave as its team describes it, and our own TPM code as it is built today, until the binding of task T248 exists) is accepted on a product image, and Settings says so truthfully;
+  - Two related points, each with my lean, say if you disagree:
+  - (a) a chip that ties secrets to this machine but not to which system was started (the Secure Enclave as its team describes it, and our own TPM code as it is built today, until the binding of task T248 exists) is accepted on a product image, and Settings says so truthfully;
   - (b) a machine that had a chip and no longer shows one (switched off in the firmware) stops with a clear message and never falls back to the weak mode, otherwise someone with the machine could switch the chip off and plant their own area.
-  - (1: Refuse to install: a product image needs a TPM 2.0 or a supported security chip; 2: Install with the key on the disk, shown as 'Reduced protection': works everywhere; anyone who takes the disk can read saved Wi-Fi passwords and plant a device; 3: Install and ask for a machine passphrase at every start: protected, but a prompt at every power-on and no unattended restart; 4: Let the person choose between the last two at setup)
+  - (1: Refuse to install: a product image needs a TPM 2.0 or a supported security chip;
+  - 2: Install with the key on the disk, shown as 'Reduced protection': works everywhere; anyone who takes the disk can read saved Wi-Fi passwords and plant a device;
+  - 3: Install and ask for a machine passphrase at every start: protected, but a prompt at every power-on and no unattended restart;
+  - 4: Let the person choose between the last two at setup)
 - 2026-12-19T12:00Z Stages 1 and 2 started in worktree build/worktrees/no-tpm, branch base/no-tpm
 - 2026-12-19T12:01Z Coordinator, from the Mac coordinator's answer (another agent's claims, read from driver source and unit tests, to be tried on a real machine before stage 4): the four verbs and the state folder fit its driver with no change.
   - One thing for stage 4's contract: its probe loads its kernel module itself and hands it the state folder, so the folder must exist and be passed to probe too, not only to derive.
@@ -115,7 +122,10 @@ Lean: 1
 - 2026-12-19T12:19Z D3 on main's image (run 50485141300, only=D3, against main's run 50475130589): fails as it should.
   - Disk X: ID 32647ca1... then 89b71d4e... (changes), nothing kept, waits 5.08 s (machine ID, initrd) and 10.21 s (area) at each start, journal folders 1 then 2; disk Y another ID, nothing kept.
   - (The verdict job reported 'run by 0 jobs' because the failing group uploaded no report: the dispatch's own merge, not the test.)
-- 2026-12-19T12:45Z Stage 1 checked on the Mac with the run's own aarch64 image (50485552500), before the run ended: with no TPM the initramfs no longer waits (initrd 1.7 s instead of 7.0 s; area fails in 40 ms instead of 10.5 s; userspace 1.8-4.2 s), and it mounts @machine and reads it, but then stopped at 'rmdir: command not found' (dracut had not put rmdir in), so no ID was kept: the ID changed between starts.
+- 2026-12-19T12:45Z Stage 1 checked on the Mac with the run's own aarch64 image (50485552500), before the run ended:
+  - with no TPM the initramfs no longer waits (initrd 1.7 s instead of 7.0 s; area fails in 40 ms instead of 10.5 s; userspace 1.8-4.2 s), and it mounts @machine and reads it, but then stopped at 'rmdir:
+  - command not found' (dracut had not put rmdir in), so no ID was kept:
+  - the ID changed between starts.
   - With swtpm: the TPM-derived ID, outcome 'tpm', nothing kept on @machine.
   - Fixed in 6th commit (rmdir and rm, cat added; any early stop in that step is now reported as a refusal); the D3 of the running run will fail on this. Waiting for the run to end before pushing
 - 2026-12-19T12:46Z Stage 2 tried on the Mac on stage 1's image with swtpm, as U3 will in CI: an area made by today's script (slot 0) with account u3 (made with a password) and a marker;
@@ -156,25 +166,30 @@ Lean: 1
 - 2026-12-19T13:41Z Coordinator: stage one merged into main as 36895eed (at the branch's 8f0e5b00), after run 50490020402 (green, 43 min, D3 passing) and the unit test run locally (14 cases).
   - Decision D180 and spec 04's lines with it. Stage two runs as 50494195565
 - 2026-12-19T14:21Z Coordinator: main's run with stage one, 50494352526 (36895eed): green in 38.7 min, every job.
-  - On the lab machine, which has a TPM, updated to that image through the lab tag (263 MiB class update, back after 35 s): the machine ID is the same as before the update (derived from the TPM, source 'tpm'), nothing was kept on the machine's subvolume, the keep unit ran and did nothing, the area and the account service are active, 0 failed units, start-up 15.97 s (15.9 before).
+  - On the lab machine, which has a TPM, updated to that image through the lab tag (263 MiB class update, back after 35 s):
+  - the machine ID is the same as before the update (derived from the TPM, source 'tpm'), nothing was kept on the machine's subvolume, the keep unit ran and did nothing, the area and the account service are active, 0 failed units, start-up 15.97 s (15.9 before).
   - So a machine with a TPM behaves as before, on real firmware too
 - 2026-12-19T14:28Z Stage 2 run 50494195565 (head 1925b8bf): success, 47.5 min, every job green. Lint on both arches (RFC 5869 vectors and refusals, python3 and machine-secret present in every image).
   - U3 passes: main's image made slot 0; switch to image B rc=0, two starts: slots 0:1:, marker, u3 signs in, folder opens; bootc rollback rc=0, main's image again: slots 0:1:, marker, u3 signs in.
   - MS1 passes, all 10 results yes (old key file 64 bytes, no newline; no key in the /proc sample or journal; stale mapping closed; second start exits 0). D3 and every earlier test green.
   - Stages 3 and 4 not started. Ready for the coordinator's merge
-- 2026-12-19T14:29Z Coordinator: stage two merged into main after run 50494195565 (green, 47.5 min; verdict lines read in the machine job's log: U3 PASS with slots 0: then 0:1: through the switch, two starts and the rollback; MS1 PASS with its ten results), the last round read by me in full, and the unit tests run locally (38 and 14 cases).
+- 2026-12-19T14:29Z Coordinator: stage two merged into main after run 50494195565 (green, 47.5 min; verdict lines read in the machine job's log: U3 PASS with slots 0: then 0:1: through the switch, two starts and the rollback; MS1 PASS with its ten results),
+  - the last round read by me in full, and the unit tests run locally (38 and 14 cases).
   - Decision D181, spec 04 section 8.4, the plan's row. Next: stage three (a stand-in keeper in TEST/dev images only)
 - 2026-12-21T00:42Z Resumed after the usage-limit stop; stage 3 (the stand-in keeper none, TEST/dev only) starting on base/no-tpm-keepers from origin/main
-- 2026-12-21T00:46Z Stage 3 written (not pushed): machine-secret.d/none (key file in its state folder, HMAC-SHA256, made whole, never replaced; probe 2 on a bad file), the TEST image's appended list backends-test from test/machine-secret-none.bst (in product-absent; lint checks a product's keepers are tpm2 alone), the maker's name beside the area for the message only, the loud critical line.
+- 2026-12-21T00:46Z Stage 3 written (not pushed): machine-secret.d/none (key file in its state folder, HMAC-SHA256, made whole, never replaced; probe 2 on a bad file),
+  - the TEST image's appended list backends-test from test/machine-secret-none.bst (in product-absent; lint checks a product's keepers are tpm2 alone), the maker's name beside the area for the message only, the loud critical line.
   - Unit tests: 54, the none keeper's and tpm2's probe (exit 1 only where tpm-expected says none, 2 when expected and silent or when the check cannot run) seen failing first. D3 and MS1 extended.
   - Trying it in the Mac VM next
 - 2026-12-21T00:47Z Coordinator: main's run with stage two, 50499104287 (f8fe1962): green, 57 min; the lab tag moved to its image.
-  - On the lab machine (a real TPM), through the lab tag: the update re-keyed the area at its first start ('an area made before machine-secret: adding its new key (slot 1); the old one (slot 0) is kept', 'migrated'), slots 0 and 1, account service active, the test account signed in, the machine ID unchanged, 0 failed units, start-up 16.4 s.
+  - On the lab machine (a real TPM), through the lab tag:
+  - the update re-keyed the area at its first start ('an area made before machine-secret: adding its new key (slot 1); the old one (slot 0) is kept', 'migrated'), slots 0 and 1, account service active, the test account signed in, the machine ID unchanged, 0 failed units, start-up 16.4 s.
   - Then bootc rollback to the image from before the seam (no machine-secret in it): it opened the area with the old key, accounts there, the test account signed in.
   - Then forward again: opened with the new key, nothing migrated twice. The machine is on main's image, as before the check
 - 2026-12-21T00:48Z Stage 3 tried in the Mac VM without a TPM (files bound over /usr): a fresh area made with none (key 600 root 32 bytes, maker file 'none'), the critical warning in the journal, an account made, the area stopped and started again, the account signs in.
   - The VM's old area made with tpm2 is refused by none with the generic message (no maker file then). Pushed 44e29fb4 on base/no-tpm-keepers: base run 50703227256
-- 2026-12-21T00:52Z Stage 4 written and committed locally (625f0bbb, not pushed while stage 3's run 50703227256 goes): variant keeper hook in machine-secret (first, one only, half-made refused), variant-check rule 4 with 10 unit tests (seen failing: no rule before), 12 new machine-secret unit tests, integrity MS2 with a test keeper put in /usr at run time (no image carries it, no disk marker).
+- 2026-12-21T00:52Z Stage 4 written and committed locally (625f0bbb, not pushed while stage 3's run 50703227256 goes):
+  - variant keeper hook in machine-secret (first, one only, half-made refused), variant-check rule 4 with 10 unit tests (seen failing: no rule before), 12 new machine-secret unit tests, integrity MS2 with a test keeper put in /usr at run time (no image carries it, no disk marker).
   - MS2's guest script passed whole in the Mac VM with swtpm: chosen first, 'made by tpm2; hooktest answers now', new area made with it, accounts active after the area (1.7 ms after), back to tpm2.
   - Guide section for a keeper's author in hardware-variant.md
 - 2026-12-21T00:53Z MS2 gains the coordinator's case: the variant's keeper here but broken (probe 2) with a TPM present stops the start ('hooktest probe: exit 2; the next keeper in the list is not tried'), tpm2 not asked;
@@ -192,7 +207,8 @@ Lean: 1
   - Ruled as one list (10 for the code, 5 for the tests, 1 for the guide, 2 written as not built) and sent; the fixes go with stage 4 in one push after stage 3's run
 - 2026-12-21T01:07Z K1: os/tools/keepers-check (product/test/self-test, 20 cases) replaces the inline lint; the old inline check shown passing a root with backends-test present.
   - K3/K4/K10 in machine-secret (lstat for every keeper, the variant's conf read as a regular root file with O_NOFOLLOW|O_NONBLOCK, one name rule shared with variant-check, messages name the keeper): 16 new unit tests fail on 48fbf1a7's machine-secret (the FIFO one hangs there), 82 pass now
-- 2026-12-21T01:14Z K2/K8/K9 in rouge-machine-area (the maker's name made exclusively after removing .new, synced, mv -T, never through a link; no key from a keeper that answered its probe stops the start before anything is tried or changed; a failed describe stops), K5-K7 in none (flock on the state folder around read-or-make, folder synced after clear, O_NONBLOCK).
+- 2026-12-21T01:14Z K2/K8/K9 in rouge-machine-area (the maker's name made exclusively after removing .new, synced, mv -T, never through a link; no key from a keeper that answered its probe stops the start before anything is tried or changed; a failed describe stops),
+  - K5-K7 in none (flock on the state folder around read-or-make, folder synced after clear, O_NONBLOCK).
   - Seen failing first: MS2's guest with 48fbf1a7's area script in the Mac VM (swtpm) fails no-key-stops-unchanged, describe-failure-stops and maker-link-not-followed (the canary was overwritten with 'tpm2' and the maker's name became a link to it);
   - with the new script all 11 MS2 results pass. Unit tests: 88 + 16 (variant-check), the lock and FIFO ones seen failing on the old none
 - 2026-12-21T01:15Z Ruled list done and committed locally: ccc1df8a (K1-K10, T1-T5, G1, N4-N5).

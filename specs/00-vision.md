@@ -18,7 +18,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 
 ## Refinements from the owner
 
-- **Audience and targets.** A product for others to install. The OS is open source, but the goal is the reliability and quality of a commercial product; the cloud services that go with it might not be open (D139). Both x86_64 and aarch64.
+- **Audience and targets.** A product for others to install. The OS is open source, but the goal is the reliability and quality of a commercial product; the cloud services that go with it might not be open (D139). Both x86_64 and aarch64; on aarch64, Macs with Apple Silicon and laptops that are not Macs (owner, 2026-12-21: "We'll need a non-mac arm64 image for qualcomm/nvidia laptops", D187).
 - **Users.** Multi-user. Settings belong to a user, except for an explicit shared config store, kept as small as possible, for what cannot sensibly belong to one user, such as Bluetooth pairings and Wi-Fi. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by their password at sign-in.
 - **Layout.** Each user's folder holds exactly `apps`, `config` and `user`; nothing writes to the folder itself.
 - **Apps and access.** Flatpak. An app can reach its own folder and the user's files, not other apps or settings. Agents can reach the user's files, not config or apps, unless given specific permissions.

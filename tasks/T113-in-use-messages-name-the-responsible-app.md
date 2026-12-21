@@ -75,16 +75,19 @@ Kit's part stays T111: the framework's interface for asking and its standard err
   - refused callers could use up a user's connection slots; reads of /proc were unbounded;
   - programs were started with no timeout. All sent to the agent with direction for each, to be closed in this round with a test per finding, then read once more by the same reviewer before the merge.
   - The first review's four correctness findings stand as well
-- 2026-12-18T12:41Z Second outside review (Gemini, security) joins this round: nine must-fix items (flatpak-info opened before authorization, descriptors from other mount namespaces, peer check fallbacks, machine.slice and non-root system units, refused connections holding slots, unbounded /proc reads, subprocesses without timeouts, PID reuse, unit hardening).
+- 2026-12-18T12:41Z Second outside review (Gemini, security) joins this round:
+  - nine must-fix items (flatpak-info opened before authorization, descriptors from other mount namespaces, peer check fallbacks, machine.slice and non-root system units, refused connections holding slots, unbounded /proc reads, subprocesses without timeouts, PID reuse, unit hardening).
   - Plan: rewrite the walk around a per-process pidfd and bounded streamed reads with a deadline; authorization from cgroup first, .flatpak-info only O_PATH then checked;
   - path strings from root only; then tests in who-guest.py for each.
 - 2026-12-18T12:53Z Review round, code: walk rewritten (a pidfd per process from before its /proc reads until it is named; streamed reads with a bound per line and a 10 s deadline per call; a look that could not be completed is Failed; btrfs snapshot aliases in maps need the path to lead to the file; block devices bring their partitions, layers and mounted file systems; IPv6 any-address sockets checked for V6ONLY; fdinfo locks checked against the same observation).
   - Callers: SO_PEERPIDFD only, cgroup first, root compared with the host's for non-root callers (nothing opened), machine.slice refused, path strings and device numbers from root only, descriptors trusted for a host path only if their mount is the host's and the path leads back to them;
   - refused callers answered once and closed, own pool. .flatpak-info of a target opened O_PATH and checked before any read. Unit descriptions from unit files, busctl with a time limit.
   - 18 unit tests pass in rouge-base, as a user and as root. Next: unit hardening, element, VM tests.
-- 2026-12-18T13:00Z Pushed 49445304 to base/who (merged main first): the review round's code, unit (user rouge-who, ambient capabilities, ProtectSystem=strict, ProtectHome=read-only, DevicePolicy=closed, ptrace filter), element (system-apps, sysusers), VM tests W10 to W16 and W9 counting checked answers only, spec 32 factual lines.
+- 2026-12-18T13:00Z Pushed 49445304 to base/who (merged main first):
+  - the review round's code, unit (user rouge-who, ambient capabilities, ProtectSystem=strict, ProtectHome=read-only, DevicePolicy=closed, ptrace filter), element (system-apps, sysusers), VM tests W10 to W16 and W9 counting checked answers only, spec 32 factual lines.
   - State for a restart: waiting for the base run, then accounts part W; next, spec list of unprivileged system units from W16's record, then report.
-- 2026-12-18T13:03Z Dry runs in a Linux machine (service by hand, as root): snapshot copy not taken for the live file, mapping beneath a nested tmpfs found, whole disk and partitions by node and number, IPv4/IPv6-only/dual-stack ports right, a process with 150,000 descriptors and 30,000 mappings answered in 0.25 s (debug build).
+- 2026-12-18T13:03Z Dry runs in a Linux machine (service by hand, as root):
+  - snapshot copy not taken for the live file, mapping beneath a nested tmpfs found, whole disk and partitions by node and number, IPv4/IPv6-only/dual-stack ports right, a process with 150,000 descriptors and 30,000 mappings answered in 0.25 s (debug build).
   - Found the test's partition table made one partition, not two: fixed in a local commit (4c1fdd6d) with smaller test fixes, to go with the next push after run 50300403769 reports (letting it finish to read every other W result).
 - 2026-12-18T14:44Z Run 50300403769: every job green but accounts W;
   - W1 to W9 and W12 to W15 pass with the service running as rouge-who (W9: 60 of 60 checked answers, service median 20 ms, max 26; W15: 150,000 descriptors and 30,000 mappings answered in 1.6 s, memory peak 150 MB, mostly the kernel's /proc entries charged to the service).
@@ -98,8 +101,10 @@ Kit's part stays T111: the framework's interface for asking and its standard err
   - Review round done; left for later: transitive mount slaves, the 32-bit inode in socket diagnostics (moot while ports come from /proc/net), the PID gap between logind's inhibitor list and its pidfd, multi-device btrfs, the hand-run --socket path.
   - Ready for the coordinator's review and the reviewers' second read.
 - 2026-12-18T16:12Z Correction to the last line: f8a7856f is the head of base/who, and base run 50326825356 on it is green.
-- 2026-12-18T16:20Z Second outside readings of the fixed code (f8a7856f, run 50326825356 green, W1 to W16 pass), read by the coordinator: both confirm most of the twelve earlier findings fixed (the peer check fails closed, nothing read under a caller's root before it is authorized, machine.slice refused, refused callers closed, the pidfd held through naming, the snapshot case, the unit as its own user) and both still hold it.
-  - They agree on two: a look that could not be completed can still come back as nothing or gone (ports when one protocol's read fails, block devices whose metadata cannot be read, records that cannot be parsed, a process called gone when the look failed), and the 10 s deadline does not cover the whole call.
+- 2026-12-18T16:20Z Second outside readings of the fixed code (f8a7856f, run 50326825356 green, W1 to W16 pass), read by the coordinator:
+  - both confirm most of the twelve earlier findings fixed (the peer check fails closed, nothing read under a caller's root before it is authorized, machine.slice refused, refused callers closed, the pidfd held through naming, the snapshot case, the unit as its own user) and both still hold it.
+  - They agree on two: a look that could not be completed can still come back as nothing or gone (ports when one protocol's read fails, block devices whose metadata cannot be read, records that cannot be parsed, a process called gone when the look failed),
+  - and the 10 s deadline does not cover the whole call.
   - Gemini adds three: a bind mount of a folder passed as a descriptor still matches the whole file system by device; one user's process with an overlong maps or mountinfo line fails everyone's calls;
   - lookups can block on FUSE or network file systems. Round three asked, with direction for each and unit tests for the failure paths; then a last reading limited to these items.
   - Settled by the coordinator: a unit of system.slice that does not run as root gets what the desktop gets, not what root gets (least privilege; none of the eight such units in the image needs more)
@@ -129,7 +134,9 @@ Kit's part stays T111: the framework's interface for asking and its standard err
   - Committed locally, not pushed: waiting for the coordinator's must-fix list to go in one base run.
 - 2026-12-18T18:31Z (Correction to the previous line: the commit is 7110111c, local on base/who.)
 - 2026-12-18T21:00Z Third reading (limited to round three's items): Gemini confirms the bind-mount match, the deadline, the walk permits and the strict collectors fixed, and judges the choice not to use fstatfs sound;
-  - it holds on two faults the fixes opened: the walk by parents for a descriptor too deep to name is repeated for every descriptor with no memory (a user with a deep folder open many times makes every folder query time out), and the step-by-step lookups are repeated with no cache (a second way to time out, and a weak timing signal of whether a path exists in a folder the caller cannot enter).
+  - it holds on two faults the fixes opened:
+  - the walk by parents for a descriptor too deep to name is repeated for every descriptor with no memory (a user with a deep folder open many times makes every folder query time out),
+  - and the step-by-step lookups are repeated with no cache (a second way to time out, and a weak timing signal of whether a path exists in a folder the caller cannot enter).
   - Astra's reading did not run for two and a half hours by the coordinator's fault (its first prompt forbade the commands it reads files with; the second start waited on an open input); started again.
   - Unit tests now run in the element's build (27, with a floor), committed on the branch and held for one run with the last fixes
 - 2026-12-18T21:02Z Astra's last reading read by the coordinator: the bind-mount match and the overlong records fixed;

@@ -37,7 +37,9 @@ With a skeleton service that builds and passes.
   - Who (parked): a sysusers user with two ambient capabilities, ProtectSystem=strict and a syscall deny list, socket-activated Varlink, caller by SO_PEERPIDFD + cgroup + .flatpak-info O_PATH check.
   - File index (parked): a user unit with @system-service, its own peer.rs with a different app-id rule (no launcher allowed).
   - The compositor element already takes a repository at a pinned commit with cargo-vendor: the pattern for another team's service exists. Next: behaviour checks in a Mac VM of my own.
-- 2026-12-19T08:08Z Tried in a Mac VM of my own (aarch64 dev image of run 50457118931, kernel 7.3.8, systemd 261.5): (1) a process of the user's, unsandboxed, moves itself into any cgroup of its own manager (into session.slice, or a scope named after a system app): the cgroup names a sandboxed app reliably but not one unsandboxed process from another of the same user;
+- 2026-12-19T08:08Z Tried in a Mac VM of my own (aarch64 dev image of run 50457118931, kernel 7.3.8, systemd 261.5):
+  - (1) a process of the user's, unsandboxed, moves itself into any cgroup of its own manager (into session.slice, or a scope named after a system app):
+  - the cgroup names a sandboxed app reliably but not one unsandboxed process from another of the same user;
   - into system.slice it is refused.
   - (2) SO_PEERPIDFD works, and PIDFD_GET_INFO on it gives the uid and the cgroup id with no /proc read.
   - (3) With ProtectProc=invisible a service of its own user cannot read the caller's /proc/PID/cgroup (ENOENT).
@@ -57,7 +59,8 @@ With a skeleton service that builds and passes.
   - Nothing built; the VM build/mac-vm-services is stopped.
 - 2026-12-19T08:15Z Stage two started on the coordinator's answers: branch base/services in build/worktrees/services
 - 2026-12-19T08:17Z Per-user StateDirectory fix tried (about 15 min): an Environment= drop-in on user@.service fails (%h there is root's home, so the manager looked in /root/config);
-  - the session's variables given to the user manager through its PAM stack (systemd-user plus pam_env with our session-env.conf) work: StateDirectory, ConfigurationDirectory and CacheDirectory land in ~/config/xdg/state, ~/config/xdg/config and ~/config/cache, and the units' environment is unchanged (same values as the generator's).
+  - the session's variables given to the user manager through its PAM stack (systemd-user plus pam_env with our session-env.conf) work:
+  - StateDirectory, ConfigurationDirectory and CacheDirectory land in ~/config/xdg/state, ~/config/xdg/config and ~/config/cache, and the units' environment is unchanged (same values as the generator's).
   - Ships as /etc/pam.d/systemd-user made at compose from freedesktop-sdk's file plus one line.
   - Also: UIDs on the image: sysusers gives 966 to 987 today, counting down from 999; fixed ones 0, 5, 100, 65534; I reserve 850 to 899 for services.
   - Kernel: CONFIG_SECURITY_YAMA is not set (CONFIG_LSM names yama, but it is not built); a user's process read and wrote another same-user process's memory through /proc/PID/mem.
@@ -65,8 +68,10 @@ With a skeleton service that builds and passes.
   - no PID in its interface; Caller cannot be made outside the crate;
   - bounded NUL-framed reads with a whole-message deadline; per-UID slots that take a checked Caller.
   - 15 unit tests and 2 doc tests pass in the build machine.
-  - Each review row's fault put back as it was in the parked code (10 mutants: reused number, fallback to the PID, a read before the check, unbounded message, a time per read, an unbounded cgroup read, cannot-tell-means-nobody, a Caller built unchecked, a suffix match, session.slice as the desktop): every one makes its test fail (build/services/mutants.py).
-- 2026-12-19T08:25Z Skeleton rouge-example (system half socket-activated as user 850 with no capability; per-user half a user unit) built in the build machine and run by hand in my VM with its units under /run: the guest test service-guest.py passes SV1 to SV7 in 2.9 s (exposure 0.7; a user's process counts as user; another user counts apart; root resets; a system unit as nobody, the user's Reset and a Flatpak-named scope are refused; the forged moves into session.slice and app-org.rouge.Settings-9.scope succeed and gain nothing; the per-user state and secret land 0600 in ~/config/xdg/state/rouge-example with the folder's root untouched; a restart and a kill keep count and secret; stopped, nothing left but the socket).
+  - Each review row's fault put back as it was in the parked code (10 mutants: reused number, fallback to the PID, a read before the check, unbounded message, a time per read, an unbounded cgroup read, cannot-tell-means-nobody, a Caller built unchecked, a suffix match, session.slice as the desktop):
+  - every one makes its test fail (build/services/mutants.py).
+- 2026-12-19T08:25Z Skeleton rouge-example (system half socket-activated as user 850 with no capability; per-user half a user unit) built in the build machine and run by hand in my VM with its units under /run:
+  - the guest test service-guest.py passes SV1 to SV7 in 2.9 s (exposure 0.7; a user's process counts as user; another user counts apart; root resets; a system unit as nobody, the user's Reset and a Flatpak-named scope are refused; the forged moves into session.slice and app-org.rouge.Settings-9.scope succeed and gain nothing; the per-user state and secret land 0600 in ~/config/xdg/state/rouge-example with the folder's root untouched; a restart and a kill keep count and secret; stopped, nothing left but the socket).
   - SV8 (after a reboot) needs the element: CI.
 - 2026-12-19T08:32Z Element services/example/example.bst built in the build machine (aarch64; crates vendored by cargo-vendor, the crate's tests run in the build, 24 crate licences installed);
   - service-check paths passes on its checkout (59 files, debug files judged as their programs).
@@ -75,13 +80,16 @@ With a skeleton service that builds and passes.
   - added: services/example/example.bst. The branch is on 114503c9, without the Node merge, as asked.
 - 2026-12-19T08:33Z Pushed 1ac4e423 to base/services; base run 50465728378 started; waiting with ci-wait (60 min end).
 - 2026-12-19T09:32Z Base run 50465728378 on 1ac4e423: success in every job (56.1 min).
-  - Part SV in accounts O: SV1 to SV8 pass (exposure under 1.0, refusals with their controls, the forged control group gains nothing, per-user state in ~/config/xdg/state, restart, kill, stop and reboot), 91 s with its two boots (the O job 24.4 min against 22.4 on main's run 50457118931). service-check: paths pass on both architectures (59 files), users pass in every image (rouge-example 850 in the TEST image, absent from the products), the skeleton absent from rouge and rouge-nvidia.
+  - Part SV in accounts O: SV1 to SV8 pass (exposure under 1.0, refusals with their controls, the forged control group gains nothing, per-user state in ~/config/xdg/state, restart, kill, stop and reboot), 91 s with its two boots (the O job 24.4 min against 22.4 on main's run 50457118931). service-check:
+  - paths pass on both architectures (59 files), users pass in every image (rouge-example 850 in the TEST image, absent from the products), the skeleton absent from rouge and rouge-nvidia.
   - Ready for the two outside readings; not marked done.
 - 2026-12-19T09:33Z Coordinator: run 50465728378 green (56.1 min).
   - The diff against 114503c9 (29 files, +2306) sent to both outside reviewers at 09:20 UTC, the same prompt to each, input closed; reading it myself meanwhile
 - 2026-12-19T09:41Z Coordinator: both outside readings are in.
   - The first declined the security reading (not worked around) and gave correctness: a save that can fail after the file is replaced, a secret left empty by a crash, counts loaded leniently, and nine places where the VM test can pass without proving its claim.
-  - The second read security as well: the core check holds (it traced exit, reuse, setuid exec, fork, moves and renames), but the skeleton makes a thread before it checks the caller (50 connections lock root out), the write deadline is per write, an accept error spins, and the check tool lets through a root group, group memberships, setuid files and link targets.
+  - The second read security as well:
+  - the core check holds (it traced exit, reuse, setuid exec, fork, moves and renames), but the skeleton makes a thread before it checks the caller (50 connections lock root out),
+  - the write deadline is per write, an accept error spins, and the check tool lets through a root group, group memberships, setuid files and link targets.
   - My own reading adds: 'sandboxed' is known only from a scope's name, to be verified with a real Flatpak app (and whether the socket is visible in a sandbox at all);
   - a person's containers are that person. One round sent to the agent with all of it, each finding's check first; then one run and a last reading of the delta by both
 - 2026-12-19T09:41Z Review round: both outside readings read in full (Astra 6.3: correctness and tests C1-C15, T1-T9, declined security; Gemini Neon 4: S1-S7, D1-D3, C1-C10) with the coordinator's points A to J.
@@ -91,17 +99,20 @@ With a skeleton service that builds and passes.
   - only whoever starts flatpak run can cause it. (D b) a sandbox sees no /run/rouge-example by default, nor with --filesystem=host-os or /run (refused by Flatpak);
   - it reaches the socket with --filesystem=/run/rouge-example and with --filesystem=host (under /run/host/root/run/...), and the peer is then in its app-flatpak scope.
 - 2026-12-19T09:58Z Review round, so far.
-  - Crate rouge-peer: new tests for each finding, 34 pass (accept path on the accepting thread, flood of 50 cannot lock root out, a refusal never waits, a failing accept ends the loop, activated socket close-on-exec and LISTEN_* removed; write as a whole with one deadline: a first fix with a per-write timeout was itself caught by the test, a blocking write() on a Unix socket gets a fresh timeout per buffer, so it now waits with poll and sends without blocking; no overflow at extreme bounds; uid u32::MAX refused; second query error kept; one newline stripped; Flatpak \x2d decoded from the string seen on our image; state module: secret via temp file and link, unique temp names, Unsure after rename, one size limit, strict state folder).
+  - Crate rouge-peer: new tests for each finding,
+  - 34 pass (accept path on the accepting thread, flood of 50 cannot lock root out, a refusal never waits, a failing accept ends the loop, activated socket close-on-exec and LISTEN_* removed; write as a whole with one deadline: a first fix with a per-write timeout was itself caught by the test, a blocking write() on a Unix socket gets a fresh timeout per buffer, so it now waits with poll and sends without blocking; no overflow at extreme bounds; uid u32::MAX refused; second query error kept; one newline stripped; Flatpak \x2d decoded from the string seen on our image; state module: secret via temp file and link, unique temp names, Unsure after rename, one size limit, strict state folder).
   - Skeleton: typed calls and replies (serde derive, no new crate in the lock), strict counts file [[uid,count]], rollback restores absence, 5 tests.
   - PAM (point I) on the image: a person whose folder is not mounted (never signed in: no /home/u2; signed out: /home/u2 empty, root 0700), manager started by root or by linger: the per-user unit fails 238/STATE_DIRECTORY, Permission denied, nothing written.
   - The PAM line now reads an XDG-only file made at build from session-env.conf (it carried 10 variables, the manager needs 4), range uid 1000 to 60000 (a uid 60500 and root get none, seen);
   - the compose step fails on a source with no final newline or a session line that ends the stack (old step passed all three doctored sources, new fails each).
   - With the four variables the manager reads user units from ~/config/xdg/config/systemd/user and ~/config/xdg/data/systemd/user instead of ~/.config and ~/.local/share (seen in UnitPath), which could not exist;
   - the session of spec 34 uses units in /usr/lib/systemd/user only. service-check (point G, a helper agent): 45 self-test cases, 36 of 37 fault cases failed on the old checker.
-- 2026-12-19T10:05Z VM test (point H) rewritten with Verdicts (a result passes only when each of its mandatory checks ran and held; a dependent result fails with its control), every evidence command status checked, restart and kill proven by changed main PIDs, the secret hash carried by the host across the reboot, each cleanup condition on its own and the socket folder exactly [socket], class proved by the service own log line, host requires exactly SV1-SV7,SV9,SV10 then SV8,SV11, booleans only, errors recorded per phase, SV added to the stress-line exclusion.
+- 2026-12-19T10:05Z VM test (point H) rewritten with Verdicts (a result passes only when each of its mandatory checks ran and held; a dependent result fails with its control), every evidence command status checked, restart and kill proven by changed main PIDs, the secret hash carried by the host across the reboot,
+  - each cleanup condition on its own and the socket folder exactly [socket], class proved by the service own log line, host requires exactly SV1-SV7,SV9,SV10 then SV8,SV11, booleans only, errors recorded per phase, SV added to the stress-line exclusion.
   - New: SV9 a real Flatpak sandbox (app id with a hyphen), SV10 folder not mounted and the managers environment, SV11 no machine area.
   - Run by hand on the VM (image of run 50465728378 with the new binaries, units and PAM line laid over it): all 11 pass.
-  - The same test on the image old files fails SV5 (LimitCORE=infinity, privileged and resource calls allowed, After= on the system socket), SV10 (manager got 10 variables; a uid 60500 got the XDG folders: no upper bound) and SV11 (area service active but not mounted: the old unit answered and wrote its state folder and a new secret on in-memory /var; fixed with AssertPathIsMountPoint; the area failing or masked was already refused by Requires=).
+  - The same test on the image old files fails SV5 (LimitCORE=infinity, privileged and resource calls allowed, After= on the system socket), SV10 (manager got 10 variables; a uid 60500 got the XDG folders: no upper bound)
+  - and SV11 (area service active but not mounted: the old unit answered and wrote its state folder and a new secret on in-memory /var; fixed with AssertPathIsMountPoint; the area failing or masked was already refused by Requires=).
   - Found while running: an old-format counts.json stops the new service (as meant: strict loading).
 - 2026-12-19T10:11Z Round committed on base/services as 859a638f (signed; not pushed), still on 114503c9 (84e19051 not an ancestor).
   - Findings count: Astra 6.3: C1-C15 and T1-T9, 24, all taken (C11 to C15 through service-check and the workflow);
@@ -161,7 +172,8 @@ With a skeleton service that builds and passes.
 - 2026-12-19T12:16Z Second reader's Fault 4 (pam_succeed_if reads one condition a line) shown wrong, in the VM with the line "uid >= 1000 uid <= 60000": the managers of uid 999 and 60001 get no XDG_STATE_HOME or XDG_CACHE_HOME, uid 60000 gets both (each started fresh with systemctl start user@UID).
   - Both conditions are applied. SV10 now checks the four edges (999, 1000 or the first person, 60000, 60001).
 - 2026-12-19T12:28Z VM test, check first: SV11 as it was PASSES with the socket masked (so it never tried an activation); the new SV11 fails it (a-socket, a-job, a-refused).
-  - New SV11 on the VM with the new binaries: passes, each case proven by systemd's own line for the failed start job (A: asserts failed; B: dependency; C: failed to queue), MainPID 0, no restart, ExecMainStartTimestamp unchanged, the folder unchanged, the area proven a mount point before and umount checked.
+  - New SV11 on the VM with the new binaries:
+  - passes, each case proven by systemd's own line for the failed start job (A: asserts failed; B: dependency; C: failed to queue), MainPID 0, no restart, ExecMainStartTimestamp unchanged, the folder unchanged, the area proven a mount point before and umount checked.
   - Found on the way: the socket's trigger limit outlives reset-failed, so each case waits out its 2 s interval.
   - SV10's old listing (glob) returns nothing for a folder holding only .local (shown); now os.listdir before and after, absence for the never-signed-in.
   - SV9 makes a real Count() from inside the sandbox (the service's own client shipped in the app): refused, NotAllowed, logged as the sandbox; app and remote removed after.

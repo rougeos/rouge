@@ -40,7 +40,8 @@ Lean: 1
 
 ## Log
 
-- 2026-12-17T05:49Z asked: Move the GitHub organization from Free to Team, for 60 jobs at once instead of 20 and the option of more build cache? (1: Yes, I will upgrade it; 2: No, wait for our own build machine; 3: No, accept slower builds for now)
+- 2026-12-17T05:49Z asked: Move the GitHub organization from Free to Team, for 60 jobs at once instead of 20 and the option of more build cache?
+  - (1: Yes, I will upgrade it; 2: No, wait for our own build machine; 3: No, accept slower builds for now)
 - 2026-12-17T05:58Z answered: option 1 (Yes, I will upgrade it); Told to the coordinator in its session: 'I've upgraded the org to team.' and, for the cache, 'I've set it to 50GB.'
 - 2026-12-17T05:58Z done
 

@@ -28,4 +28,5 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 ## Log
 
 - 2026-12-18T09:08Z assigned: os coordinator
-- 2026-12-18T12:53Z From T188: a folder whose data sits in many partly used 1 GiB chunks keeps them all when closed (a shrink does not pack chunks; a balance would, and the sign-out has no time for one). To measure on a used folder, and to decide whether a bounded balance belongs somewhere (at sign-in after the mount, or in the background while open)
+- 2026-12-18T12:53Z From T188: a folder whose data sits in many partly used 1 GiB chunks keeps them all when closed (a shrink does not pack chunks; a balance would, and the sign-out has no time for one).
+  - To measure on a used folder, and to decide whether a bounded balance belongs somewhere (at sign-in after the mount, or in the background while open)

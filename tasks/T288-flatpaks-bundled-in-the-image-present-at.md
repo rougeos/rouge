@@ -88,7 +88,8 @@ Lean: 1
   - What it changes: an OS update or rollback no longer touches these apps; 'not removable' is no longer free and needs its own answer; one copy of Node is no longer given by the image's store
 - 2026-12-21T03:30Z Coordinator: the owner, 2026-12-21, on the point this task must settle: 'The one thing we need to figure out is how things work when a new user is added. Where do we get these base flatpaks from.
   - Maybe we just copy from the current user.'
-  - Added to what is tried: (a) from the current user: only as an install that checks the publisher's signature (a pull from that user's Flatpak store used as an offline source), never a copy of files, because a person can change the files in their own folder and a plain copy would let one account plant a changed app in another;
+  - Added to what is tried: (a) from the current user:
+  - only as an install that checks the publisher's signature (a pull from that user's Flatpak store used as an offline source), never a copy of files, because a person can change the files in their own folder and a plain copy would let one account plant a changed app in another;
   - (b) from a copy kept on the machine, written by the installer, which the first account needs anyway since no user exists yet, and which also serves installing again after a removal;
   - (c) from the network;
   - (d) one installation for the whole machine for these apps only, which answers new users, removal and disk at once but departs from D34 and needs a privileged updater.
@@ -112,7 +113,8 @@ Lean: 1
   - Waiting on the research on Linux distributions to finish section 4
 - 2026-12-21T03:45Z Research agent: finished. build/core-apps/decision.md (gitignored; about 40 KB).
   - Recommendation, for the owner to decide: the store in the image with Settings and Files (it cannot be usefully sandboxed: it must install code; it is the way back for the rest; it costs about a third of a MB on the framework already there);
-  - every other core app an ordinary Flatpak installed per account at first sign-in by Flatpak's preinstall list, from the network or offline from a copy the installer leaves on disk, through a verifying install step of ours (stock sideloading checks neither signature nor checksums, read in the source, not run).
+  - every other core app an ordinary Flatpak installed per account at first sign-in by Flatpak's preinstall list, from the network or offline from a copy the installer leaves on disk,
+  - through a verifying install step of ours (stock sideloading checks neither signature nor checksums, read in the source, not run).
   - Second best: the store a Flatpak too, with Settings able to reinstall it. Research: every distribution that installed from the network at first start reported failures;
   - Bluefin moved its apps onto the installer for that; the common form elsewhere is machine-wide preinstall, nobody does it per account.
   - Six trials named in section 5, none started

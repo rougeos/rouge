@@ -95,7 +95,8 @@ Lean: 1
   - O12 still passes. Ready for the coordinator's review; not marked done.
 - 2026-12-17T23:32Z Fix for the two blocking findings received (commit 0b8bf16, run 50169039257 green in every job, with a new guest check O28 and three new unit tests that fail on the old code).
   - The coordinator read the new sign-out sequence.
-  - One thing in it needs an answer before a merge: the shrink and trim at sign-out now run in a thread that sign-out gives up on at a time limit while the thread keeps running, so what that thread can still do to the image after sign-out went on to close the folder, and after a later sign-in, must be shown safe.
+  - One thing in it needs an answer before a merge:
+  - the shrink and trim at sign-out now run in a thread that sign-out gives up on at a time limit while the thread keeps running, so what that thread can still do to the image after sign-out went on to close the folder, and after a later sign-in, must be shown safe.
   - A second independent review of the fix is running on exactly that. Not merged
 - 2026-12-17T23:41Z Second independent review of the fix (0b8bf16) is back: the race it was asked about first is closed (the folder's lock covers every punch and trim, in every path), but it found a new blocking defect.
   - The thread that sign-out gives up on, and the rebalance's snapshots, keep file descriptors on the folder's own mount, so a folder that nobody else holds is closed by the path meant for held folders (detach, shut down, retire), where a commit that used to complete can be cut off.
@@ -110,11 +111,14 @@ Lean: 1
   - Checked on the build machine: unit tests 73 pass; space::root 10/10 (one run counted kernel log lines left by the deliberate held-path runs of the 0b8bf16 comparison; rerun clean); folder:: 7/7.
 - 2026-12-18T00:47Z Waiting on CI run 50189365296: its image jobs have been in Build for over 50 minutes (freedesktop-sdk elements built from source, the known cache issue the coordinator described), not on this change.
 - 2026-12-18T02:00Z CI run 50189365296 on b41e34b (merged with main): every job and verdict green; O12 and O28 pass. Round 3 ready for the coordinator's review; not marked done.
-- 2026-12-18T02:01Z Third round received (b41e34b, merged with main as 2c2a8d0; run 50189365296 green in every job): the give-up thread is gone, sign-out flushes first and shrinks only if the flush completed and the folder's lock was had, the space manager no longer keeps folder descriptors across steps, every close forgets its folder, lock order is now user, folder, space, state;
+- 2026-12-18T02:01Z Third round received (b41e34b, merged with main as 2c2a8d0; run 50189365296 green in every job):
+  - the give-up thread is gone, sign-out flushes first and shrinks only if the flush completed and the folder's lock was had, the space manager no longer keeps folder descriptors across steps, every close forgets its folder, lock order is now user, folder, space, state;
   - three new tests that fail on 0b8bf16. The coordinator read the new sign-out sequence.
   - Two points it wants answered before a merge, given to a third independent reviewer as questions: what is on the mount when sign-out could not get the folder's lock and closes anyway, and whether the trim at sign-out is bounded.
   - Not merged
-- 2026-12-18T02:09Z Fourth independent review (of b41e34b) is back: everything on the path where sign-out gets the folder's lock is sound (the punch, the lock order, descriptors gone after each step), but one blocking case is left, the one the coordinator had asked about: when sign-out does not get the lock within 60 s it closes anyway, while a space-manager step still has its descriptor and its btrfs child on the mount, so the folder takes the held path again.
+- 2026-12-18T02:09Z Fourth independent review (of b41e34b) is back:
+  - everything on the path where sign-out gets the folder's lock is sound (the punch, the lock order, descriptors gone after each step), but one blocking case is left, the one the coordinator had asked about:
+  - when sign-out does not get the lock within 60 s it closes anyway, while a space-manager step still has its descriptor and its btrfs child on the mount, so the folder takes the held path again.
   - Also found: the service's own flush thread, once given up, is itself a holder (already so on main; spec 26 section 6.6 says otherwise), the trim and the resize child's reaping have no limit, reconcile adopts under a closing mark.
   - Sent back for a fourth round that starts from one written rule (the service unmounts a folder only when nothing of its own is on the mount) with a table of every place it opens something there, and derives the code from it.
   - Not merged
@@ -143,7 +147,8 @@ Lean: 1
   - the trim at sign-out leaves an open folder with holes while something may still write, and the repair after a failed close cannot be guaranteed;
   - the sign-out's wait for the service's own step can give up while the step is on the mount;
   - several places on the mount are outside the table (status, a cloned registration, the close after a failed sign-in); a failed or skipped flush can be reported clean.
-  - Coordinator's conclusion: five rounds each found as much again, so this round cuts machinery first (no trim of a folder anything can write to, no re-allocation after a failed close, no stall guessing for our own steps: the sign-out fails cleanly instead, a punch only after a shrink this call ran and with no exclusive operation reported by the kernel, one close protocol) and fixes what is left after.
+  - Coordinator's conclusion: five rounds each found as much again,
+  - so this round cuts machinery first (no trim of a folder anything can write to, no re-allocation after a failed close, no stall guessing for our own steps: the sign-out fails cleanly instead, a punch only after a shrink this call ran and with no exclusive operation reported by the kernel, one close protocol) and fixes what is left after.
   - One experiment owed first: whether a write into allocated space can still fail for lack of METADATA on the outer file system.
   - Not merged. Review in build/accounts-space-review/review-5.md (not tracked)
 - 2026-12-18T05:23Z Review 5, Part 3 experiment (build machine, kernel 7.2, loop devices): outer btrfs 1.2 GB with a NOCOW image allocated in 1 MiB pieces (16 MiB header + 512 MiB), inner btrfs on it (plain loop, and dm-crypt plain aes-xts over the loop), nodiscard.
@@ -158,15 +163,20 @@ Lean: 1
   - Added: exclusive_op/quiet checks, one close protocol (folder::close_with), F1-F9 items. Unit tests 73 pass; root tests running.
 - 2026-12-18T06:14Z Round 5 measurements: C1 cost (root test measure_trim_cost, 8 GiB partition, write 4 GiB, delete 3 GiB, sign out): with the trim (6ba5a8a code) 1116/1110 MiB still allocated after sign-out;
   - without it, after this round's shrink fixes (a commit before reading free space, ladder never below the target, empty-chunk removal via BTRFS_IOC_SYNC after an ENOSPC), 1957 MiB: about 840 MiB held until the next sign-in.
-  - New root tests pass: a_close_never_runs_under_our_own_step, an_unreaped_program_holds_the_close_until_it_ends, an_operation_under_way_stops_resizes_punches_and_adoption, a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly, an_open_folder_never_has_holes, a_stop_between_pieces_ends_the_allocation_there.
+  - New root tests pass: a_close_never_runs_under_our_own_step, an_unreaped_program_holds_the_close_until_it_ends, an_operation_under_way_stops_resizes_punches_and_adoption,
+  - a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly, an_open_folder_never_has_holes, a_stop_between_pieces_ends_the_allocation_there.
   - Seen flaky on the build machine: a /dev/dm-0 node removed by udev under a new mapping (no_space_leaks_over_cycles), and a libcryptsetup keyring entry still listed right after a held close (kernel key GC is asynchronous);
   - both passed on rerun.
 - 2026-12-18T06:39Z Round 5 committed (ddf9c74, merged with main as 7779113) and pushed to base/accounts-space.
-  - The five new root tests that exercise the cut fail on 6ba5a8a (ported in a scratch worktree, since removed): a_close_never_runs_under_our_own_step (old sign-out Ok past the ceiling), a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly (old waited 119 s), an_open_folder_never_has_holes (old had holes before the unmount), an_operation_under_way_stops_resizes_punches_and_adoption (old adopted under a running resize), an_unreaped_program_holds_the_close_until_it_ends (old closed with its program still alive).
+  - The five new root tests that exercise the cut fail on 6ba5a8a (ported in a scratch worktree, since removed):
+  - a_close_never_runs_under_our_own_step (old sign-out Ok past the ceiling), a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly (old waited 119 s), an_open_folder_never_has_holes (old had holes before the unmount),
+  - an_operation_under_way_stops_resizes_punches_and_adoption (old adopted under a running resize), an_unreaped_program_holds_the_close_until_it_ends (old closed with its program still alive).
   - On this round's code: unit 73 pass, space::root all pass (two seen flaky on the build machine's udev and dmesg ring, fixed in the tests), folder:: 7/7, builds clean. Waiting for the base run.
 - 2026-12-18T07:44Z Base run 50241766627 on 7779113 (round 5): all jobs green. Round 5 ready for review.
 - 2026-12-18T07:45Z Round 5 (ddf9c742, merged with main as 7779113) read by the coordinator; base run 50241766627 green.
-  - The experiment owed: with the outer file system filled until it refused new files and attributes, writes into the inner one (200 MiB new plus a 100 MiB rewrite; then 400 MiB new, refused by the inner file system itself at 331 MiB at write time) were all read back identical after a remount, with no kernel error: no write accepted and then lost (one kernel, 7.2, one workload).
+  - The experiment owed: with the outer file system filled until it refused new files and attributes,
+  - writes into the inner one (200 MiB new plus a 100 MiB rewrite; then 400 MiB new, refused by the inner file system itself at 331 MiB at write time) were all read back identical after a remount, with no kernel error:
+  - no write accepted and then lost (one kernel, 7.2, one workload).
   - Removed: the trim, the re-allocation after a failed close, the stall rule, the stray list.
   - The cost of removing the trim, measured (write 4 GiB, delete 3 GiB, sign out): 1116 MiB still allocated with the trim, 1957 MiB without, so about 840 MiB kept by the closed folder until its next sign-in;
   - put to the owner. The background shrink of open folders stays (its steps now match the grow's).
@@ -199,7 +209,8 @@ Lean: 1
   - root suites: space::root 21/21 (the old-sparse-image test rerun after its image is punched directly), folder:: 7/7, unit 76; builds with only earlier warnings.
   - Committed cae38dc6, merged with main as 02e2fef3, pushed.
 - 2026-12-18T09:06Z Round 6: base run 50255460272 on 02e2fef3 completed success. Ready for the coordinator's reading.
-- 2026-12-18T09:08Z Merged into main by the coordinator (822bee3b) after reading the last round's diff (the mapping opened with no discard flag; flush threads counted per folder and never unmounted under; holders matched on the parsed mount source; the unit's KillMode written out) and its run (50255460272, green in every job, 45.9 min).
+- 2026-12-18T09:08Z Merged into main by the coordinator (822bee3b) after reading the last round's diff (the mapping opened with no discard flag; flush threads counted per folder and never unmounted under; holders matched on the parsed mount source; the unit's KillMode written out)
+  - and its run (50255460272, green in every job, 45.9 min).
   - No further outside review before the merge, as said; what the sixth review listed and this round did not take is T178, with an outside review before the first release.
   - D155's record has an As built section. Still open here: the owner's answer on the trim's cost, the full (not short) stress run, and the check on the lab machine
 - 2026-12-18T09:08Z checked: System reserve, and the free-space numbers the desktop will show
@@ -208,7 +219,8 @@ Lean: 1
 - 2026-12-18T09:57Z Main's run on the merge (50263194855): every job green except accounts O, which failed in the Flatpak test F5 alone (a sub-sandbox that left no file; see T091).
   - The storage tests of that job and of short-1 to short-3 passed. The failed job is started again
 - 2026-12-18T10:02Z Lab check by the coordinator on the x86_64 test machine (1 TB NVMe, lab image from the merge; update 97 MiB in 6 s, back after 56 s, 0 failed units).
-  - Works: account made (6.9 s), signed in, the folder sized to the free space above the 4 GiB reserve (944 GiB), fstrim on the open folder refused (not supported), 4 GiB written and deleted and 1 GiB kept, sign-out closed in 4.5 s with the folder shrunk from 944 GiB to 1.3 GiB in 0.9 s and the image at 1288 MiB on disk, the kept file identical after signing in again, wipe in 0.02 s, no kernel error, account removed and the machine left as found.
+  - Works: account made (6.9 s), signed in, the folder sized to the free space above the 4 GiB reserve (944 GiB), fstrim on the open folder refused (not supported), 4 GiB written and deleted and 1 GiB kept,
+  - sign-out closed in 4.5 s with the folder shrunk from 944 GiB to 1.3 GiB in 0.9 s and the image at 1288 MiB on disk, the kept file identical after signing in again, wipe in 0.02 s, no kernel error, account removed and the machine left as found.
   - FOUND, a fault a small test disk cannot show: sign-in takes 12.7 s, of which 11.3 s is setting the space aside, because the image is allocated in 1 MiB pieces (about 965,000 calls on this disk; one call for 900 GiB takes 0.15 s there).
   - Also seen: right after sign-in the service reports the machine below its reserve (2.1 GiB free against 4 GiB) until the next rebalance;
   - the rebalance shrank the folder by 2 GiB and grew it back 10 s later during the write; the sign-out's deactivate step takes 3.4 s.
@@ -217,7 +229,9 @@ Lean: 1
 - 2026-12-18T13:43Z Checked on the lab machine with the two fixes of T188 in: sign-in 1.3 s, sign-out under half a second, a closed folder at what it uses plus about 1.3 GiB.
   - Still open here: the owner's answer on the trim's cost, and the full (not short) stress run
 - 2026-12-18T13:44Z Full stress run started by the coordinator on main's image with both T188 fixes in (accounts run 50307769052, mode full, on the artifacts of base run 50299335904)
-- 2026-12-18T15:21Z Full stress run 50307769052 (main's image with both T188 fixes): every part passed at full counts (A, the three B parts, D 200/200, E 100/100, F, O, the two P-kill and three P-power jobs) except Part C, whose round 12 of 25 was counted as failed by a fault of the test: the folder was already full, creating the fill file returned ENOSPC (allowed), and the test then failed on removing a file that was never made.
+- 2026-12-18T15:21Z Full stress run 50307769052 (main's image with both T188 fixes):
+  - every part passed at full counts (A, the three B parts, D 200/200, E 100/100, F, O, the two P-kill and three P-power jobs) except Part C, whose round 12 of 25 was counted as failed by a fault of the test:
+  - the folder was already full, creating the fill file returned ENOSPC (allowed), and the test then failed on removing a file that was never made.
   - Nothing was wrong in the folder: not read-only, no kernel message, the sync passed. Test corrected on main (7a0336f7); parts CDE started again at full counts (run 50325519871)
 - 2026-12-18T16:00Z Parts C, D and E passed at full counts in the rerun (run 50325519871, job accounts CDE: C 25 of 25 rounds with the partition's metadata full and no failed round, D 200/200, E 100/100; the corrected test met a folder that refused to create the fill file 14 times and went on).
   - With run 50307769052, every part of the full stress test has now passed on main's image with both T188 fixes.

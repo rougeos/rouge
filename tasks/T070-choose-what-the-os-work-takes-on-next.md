@@ -43,7 +43,10 @@ Lean: 1
 
 ## Log
 
-- 2026-12-17T06:08Z asked: In which order should the OS work take on its next big pieces? (1: As proposed: graphics, then Flatpak apps, then snapshots, then the installer, hardening alongside; 2: Installer and first-start setup first, then the rest as proposed; 3: Snapshots and backup first, then the rest as proposed; 4: Another order (say which to the coordinator))
-- 2026-12-17T22:04Z answered: option 1 (As proposed: graphics, then Flatpak apps, then snapshots, then the installer, hardening alongside); We also want to test the bare compositor, let's not forget about that. The sooner that works, the sooner we can test our DE.
-- 2026-12-17T22:07Z The owner chose the proposed order and added that the desktop's bare compositor should be tested on the image as soon as possible (D167). Follow-ups: graphics continues as T069; Flatpak apps per user is T091; the compositor as an image element is the kit side's T074, and the OS side now treats it as the next step after the Nvidia graphics run
+- 2026-12-17T06:08Z asked: In which order should the OS work take on its next big pieces?
+  - (1: As proposed: graphics, then Flatpak apps, then snapshots, then the installer, hardening alongside; 2: Installer and first-start setup first, then the rest as proposed; 3: Snapshots and backup first, then the rest as proposed; 4: Another order (say which to the coordinator))
+- 2026-12-17T22:04Z answered: option 1 (As proposed: graphics, then Flatpak apps, then snapshots, then the installer, hardening alongside); We also want to test the bare compositor, let's not forget about that.
+  - The sooner that works, the sooner we can test our DE.
+- 2026-12-17T22:07Z The owner chose the proposed order and added that the desktop's bare compositor should be tested on the image as soon as possible (D167). Follow-ups: graphics continues as T069;
+  - Flatpak apps per user is T091; the compositor as an image element is the kit side's T074, and the OS side now treats it as the next step after the Nvidia graphics run
 - 2026-12-17T22:07Z done

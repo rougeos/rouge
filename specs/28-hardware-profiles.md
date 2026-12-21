@@ -458,4 +458,6 @@ The worked example is `pages16k`: our kernel's recipe with 16 KiB pages. It was 
 
 **Decided since (D186, the owner, 2026-12-21):** the Mac project's kernel tree and patches may be made public; its coordinator owns its folders here and the base system's coordinator merges them when the variant's build is green; the installer may take Apple's firmware from the Mac's own macOS partition at install time, never redistributed by us; a variant image is sealed with the product's keys.
 
-**Open:** three of D177's seven questions (whether the Mac's kernel is a second arm64 kernel or the only one; publishing a variant for development on the hardware project's own start tests; a different graphics library for the Mac image, left until needed), asked again on task T243; the Nvidia image in this form.
+**Decided since (D187, the owner, 2026-12-21):** two arm64 kernels, ours (4 KiB pages) for arm64 machines in general, laptops that are not Macs among them, and the Mac project's (16 KiB pages, Apple's drivers) for Macs; a Mac image for development may be published once the Mac project's own tests show it starts; for the graphics library, a newer version for everyone is preferred to a copy for the Mac alone, when one is needed.
+
+**Open:** how a start on Apple hardware is checked automatically (Q173: the build service's Apple Silicon runners cannot do it); the Nvidia image in this form.

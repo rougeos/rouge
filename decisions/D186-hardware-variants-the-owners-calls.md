@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D187]
 refines: [D177]
 specs:
   - specs/28-hardware-profiles.md
@@ -53,6 +53,8 @@ The reasons below are the ones the coordinator of the base system gave with each
 - A fault in a variant's build is sealed with the same keys as every other image, so a variant gets the same checks before sealing as the others ([os/docs/hardware-variant.md](../os/docs/hardware-variant.md)).
 
 ## Not decided here
+
+Decided since, the same day: [D187](D187-two-arm64-kernels.md).
 
 Asked again on task T243, in plainer words:
 

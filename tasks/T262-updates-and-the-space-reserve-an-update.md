@@ -23,11 +23,14 @@ D155 already says a system update that needs more than the reserve gets it when 
 
 ## Done when
 
-- [ ] Before an update is staged, the room it needs is asked of the account service, which takes it back from open folders (D155), and the update goes on; a test: a 16 GiB disk with a person signed in updates
+- [ ] Before an update is staged, the room it needs is asked of the account service, which takes it back from open folders (D155), and the update goes on;
+  - a test: a 16 GiB disk with a person signed in updates
 - [ ] The reserve has a floor that follows what an update of the running image needs, so that a small update needs no taking back; the rule and its numbers are in spec 31
 - [ ] What bootc requires against what it fetches is written down with the measurement, and whether asking only for what it will fetch is something to raise upstream is put to the owner (we do not file it ourselves)
 - [ ] The update test's disk goes back to a size chosen for a reason, and each update case's free space before the update is in its evidence
 
 ## Log
 
-- 2026-12-21T00:51Z Coordinator: measured in the desktop's run 50492398636 on the 24G disk: the TEST image is 1.87 GiB compressed; the smallest free space right before an update is 2.87 GiB (the F cases, with the test account signed in), against 16.8 to 17.3 GiB in the cases with nobody signed in. So about 1 GiB of image growth is left before updates are refused on that disk
+- 2026-12-21T00:51Z Coordinator: measured in the desktop's run 50492398636 on the 24G disk: the TEST image is 1.87 GiB compressed;
+  - the smallest free space right before an update is 2.87 GiB (the F cases, with the test account signed in), against 16.8 to 17.3 GiB in the cases with nobody signed in.
+  - So about 1 GiB of image growth is left before updates are refused on that disk

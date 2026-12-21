@@ -29,7 +29,9 @@ Stage three of the start-up work (D140) on base/startup-2: pcrlock services and 
 - 2026-12-17T02:14Z checked: S1 records NV index count and several boots; CI green on the branch
 - 2026-12-17T02:17Z Coordinator: stage three reviewed (preset list, the two drop-ins, the test changes); merge prepared, to be pushed to main when main's current build has finished
 - 2026-12-17T02:21Z Merged to main (69b080b) by the coordinator; main's build 49958575191 started
-- 2026-12-17T05:11Z On the lab desktop with main's image (69b080b): services start-up 2.85 s at each of three boots, from 3.3 s before the start-up work; whole start 15.3 s, of which the machine's firmware is 9.5 s. nsresourced no longer starts; the TPM's index count stays at 50 across boots, so the leak has stopped. No failed units. Recorded in spec 24 section 12.8
+- 2026-12-17T05:11Z On the lab desktop with main's image (69b080b): services start-up 2.85 s at each of three boots, from 3.3 s before the start-up work;
+  - whole start 15.3 s, of which the machine's firmware is 9.5 s. nsresourced no longer starts; the TPM's index count stays at 50 across boots, so the leak has stopped.
+  - No failed units. Recorded in spec 24 section 12.8
 - 2026-12-17T05:11Z done
 
 ## Result

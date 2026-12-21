@@ -26,4 +26,6 @@ It is the test's control (that the image would merge if let in), not the product
 
 ## Log
 
-- 2026-12-21T03:09Z Coordinator: not the same cause as U3's random failure found today (a polluted console line): this test reads through SSH. What it checks is that 'dmesg | grep -c <marker>' prints exactly 1 after the by-hand merge, tmpfiles and unmerge; so the count was 0 (the line not yet in the kernel log, or tmpfiles not run) or more than 1. The failing run's evidence prints the two outputs after the verdict line: start there
+- 2026-12-21T03:09Z Coordinator: not the same cause as U3's random failure found today (a polluted console line): this test reads through SSH.
+  - What it checks is that 'dmesg | grep -c <marker>' prints exactly 1 after the by-hand merge, tmpfiles and unmerge;
+  - so the count was 0 (the line not yet in the kernel log, or tmpfiles not run) or more than 1. The failing run's evidence prints the two outputs after the verdict line: start there

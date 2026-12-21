@@ -30,7 +30,8 @@ Lean: 1
 
 ## Log
 
-- 2026-12-17T02:16Z asked: May the coordinator delete these four merged work branches on GitHub? (1: Yes, and from now on delete a work branch once it is merged, without asking; 2: Yes, these four only; keep asking; 3: No, keep them)
+- 2026-12-17T02:16Z asked: May the coordinator delete these four merged work branches on GitHub?
+  - (1: Yes, and from now on delete a work branch once it is merged, without asking; 2: Yes, these four only; keep asking; 3: No, keep them)
 - 2026-12-17T02:20Z answered: option 2 (Yes, these four only; keep asking)
 - 2026-12-17T02:24Z done
 

@@ -36,7 +36,8 @@ Lean: 1
 
 ## Log
 
-- 2026-12-17T02:16Z asked: Can our cloud service read the data users sync, or does it hold only data it cannot decrypt? (1: Only data it cannot decrypt (keys stay on the user's machines); 2: It can read the data; 3: Per kind of data: decide when the design is proposed)
+- 2026-12-17T02:16Z asked: Can our cloud service read the data users sync, or does it hold only data it cannot decrypt?
+  - (1: Only data it cannot decrypt (keys stay on the user's machines); 2: It can read the data; 3: Per kind of data: decide when the design is proposed)
 - 2026-12-17T02:20Z answered: option 3 (Per kind of data: decide when the design is proposed)
 - 2026-12-17T02:24Z done
 

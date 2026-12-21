@@ -24,4 +24,6 @@ Read the whole preset for others of the kind
 ## Log
 
 - 2026-12-19T07:52Z assigned: coordinator
-- 2026-12-19T09:10Z From T218, to settle here: its item 'the product image announces no SSH service and starts no SSH listener of any kind, checked in CI'. The listener half is tested (PD: the product refuses the development door); whether anything in the product announces an SSH service on the network (the mDNS responder's service files) is not checked by any lint yet
+- 2026-12-19T09:10Z From T218, to settle here: its item 'the product image announces no SSH service and starts no SSH listener of any kind, checked in CI'.
+  - The listener half is tested (PD: the product refuses the development door);
+  - whether anything in the product announces an SSH service on the network (the mDNS responder's service files) is not checked by any lint yet

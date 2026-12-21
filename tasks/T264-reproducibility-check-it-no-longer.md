@@ -23,5 +23,6 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 ## Done when
 
 - [ ] Where the 312 minutes go is measured per element (kernel, Node, the module, the rest), and why two builds of the same thing differ by two hours
-- [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims; a run on main is green with Node and the module in it
+- [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
+  - a run on main is green with Node and the module in it
 - [ ] os/docs/ci.md says how long it takes and when it runs

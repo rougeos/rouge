@@ -67,7 +67,8 @@ The desktop session's compositor then has something to run on. Starts when the N
   - (3) The first design of the driver switch deadlocked the boot: its unit waited for the machine area's mount, which waits for udev, which waited for the unit; the boot timed out into emergency mode.
   - The switch now mounts the machine's subvolume itself, read-only, for one read, before udev starts; checked through a restart in the VM: applied before udev's trigger, no time-out.
   - In that VM all four clients drew their exact colour on anvil at scale 1 and 1.5 (llvmpipe and lavapipe, 50 to 70 frames a second; buffers by shared memory, as expected with software rendering), and kmscube drew at 75 frames a second.
-- 2026-12-17T07:08Z What the graphics tests need from Nvidia's user-space files (for the Nvidia image branch, T052), under the x86_64 library directory unless said: the GBM backend nvidia-drm_gbm.so in GL/lib/gbm (where freedesktop-sdk's Mesa libgbm looks for backends; that folder is a link into Mesa's own GL/default/lib/gbm, so the file must reach the folder the link points to, or Mesa's path must be given another way), pointing at libnvidia-allocator.so.1;
+- 2026-12-17T07:08Z What the graphics tests need from Nvidia's user-space files (for the Nvidia image branch, T052), under the x86_64 library directory unless said:
+  - the GBM backend nvidia-drm_gbm.so in GL/lib/gbm (where freedesktop-sdk's Mesa libgbm looks for backends; that folder is a link into Mesa's own GL/default/lib/gbm, so the file must reach the folder the link points to, or Mesa's path must be given another way), pointing at libnvidia-allocator.so.1;
   - the glvnd EGL vendor file 10_nvidia.json in GL/glvnd/egl_vendor.d with libEGL_nvidia.so.0;
   - the EGL external platform files for GBM (15_nvidia_gbm.json, libnvidia-egl-gbm.so.1) and Wayland (10_nvidia_wayland.json, libnvidia-egl-wayland.so.1) in GL/egl/egl_external_platform.d;
   - the Vulkan ICD nvidia_icd.json in GL/vulkan/icd.d naming libGLX_nvidia.so.0; libGLESv2_nvidia.so.2 and the libraries these load (libnvidia-glcore, eglcore, glsi, tls, gpucomp, glvkspirv);
@@ -100,10 +101,15 @@ The desktop session's compositor then has something to run on. Starts when the N
 - 2026-12-17T21:39Z Stall investigation started (graphics-stall agent): reproducing with the image's own Mesa 26.2.8 user space (checked out from the BuildStream cache) in the existing aarch64 scratch VM;
   - with Fedora's Mesa 26.3.2 in that VM, the Vulkan client alone ran its full 6 s at 58 fps and exited (fifo-v1 and commit-timing-v1 in use)
 - 2026-12-17T21:58Z Cause of the 'Vulkan clients stall alone' failure in G1 (run 49998106468): not a stall.
-  - When a Vulkan client starts in the VM, Mesa prints 'MESA: error: vdrm_device_connect failed' (radv probing the virtio GPU), and G1's end-of-run pattern 'result mode=|: error:' matched it: the serial log shows the wait for the vulkan and wgpu logs answering '0 fps lines, 8 matches' and the test reading their logs about one second in (one fps line, no result), while the clients kept running (the next screenshots still show their windows).
+  - When a Vulkan client starts in the VM, Mesa prints 'MESA:
+  - error: vdrm_device_connect failed' (radv probing the virtio GPU), and G1's end-of-run pattern 'result mode=|:
+  - error:' matched it: the serial log shows the wait for the vulkan and wgpu logs answering '0 fps lines, 8 matches' and the test reading their logs about one second in (one fps line, no result), while the clients kept running (the next screenshots still show their windows).
   - With the image's own Mesa 26.2.8 and anvil (aarch64 TEST image user space in a scratch VM), the Vulkan client alone ran its full 8 s at 75 fps and exited.
   - Fix committed locally on base/graphics (93c9106, [skip ci], not pushed: run 50162590528 in progress): G1 and lab/graphics-test.sh now wait for '^result mode=|^[a-z]+: error:'
-- 2026-12-17T23:07Z Nvidia's driver on the lab desktop: the same test passed, with two exceptions (coordinator's run, lab image of commit 8a44900, which has the graphics tools and Nvidia's graphics libraries; update 243 MiB in 8 s, back 48 s after the restart, no failed unit). anvil started on the 2560x1440 screen through GBM and drew with Nvidia's OpenGL ES 3.2 (620.85.02): the GBM backend, the EGL vendor file and the EGL platform files were found where the Nvidia elements put them.
+- 2026-12-17T23:07Z Nvidia's driver on the lab desktop:
+  - the same test passed, with two exceptions (coordinator's run, lab image of commit 8a44900, which has the graphics tools and Nvidia's graphics libraries; update 243 MiB in 8 s, back 48 s after the restart, no failed unit). anvil started on the 2560x1440 screen through GBM
+  - and drew with Nvidia's OpenGL ES 3.2 (620.85.02):
+  - the GBM backend, the EGL vendor file and the EGL platform files were found where the Nvidia elements put them.
   - Alone, 8 s each at 60 frames a second: shared memory 480 frames, OpenGL ES 482, Vulkan 483 (Nvidia's Vulkan 1.4 driver, the card chosen over llvmpipe), wgpu on Vulkan 483.
   - All four together 12 s: 719 to 721 frames each. Scale 1.5: wgpu 482 and OpenGL ES 482, buffers 720x450.
   - Buffers of the OpenGL ES, Vulkan and wgpu clients reach the compositor as dmabuf, so a Vulkan program on an OpenGL ES compositor works on Nvidia's driver, which was the case in doubt. anvil's log has no error;

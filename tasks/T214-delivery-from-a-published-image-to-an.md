@@ -42,10 +42,13 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - btrfs grown by hand. bootc status follows localhost/mac-vm-...:sealed (transport registry, unpullable) after install. bootc switch to a second sealed image in a local registry staged it, restart ran it, previous kept as rollback;
   - bootc rollback brought A back. bootc refuses a switch to another tag of the image it runs (same fs-verity digest), and --mutate-in-place fails on the composefs backend.
   - A follow tag deleted: bootc upgrade fails with manifest unknown, machine unchanged. /etc is a transient overlay: a registries.conf.d drop-in is gone after a restart
-- 2026-12-19T09:36Z Trial B (our image started from a USB disk, installing onto another disk): with a script of 40 lines (partition, the D101 subvolumes, image pulled into a temporary subvolume of the target because the live /var is a 972 MB tmpfs, bootc install to-filesystem --target-imgref --skip-finalize) the install took 44 s from a local registry.
+- 2026-12-19T09:36Z Trial B (our image started from a USB disk, installing onto another disk):
+  - with a script of 40 lines (partition, the D101 subvolumes, image pulled into a temporary subvolume of the target because the live /var is a 972 MB tmpfs, bootc install to-filesystem --target-imgref --skip-finalize) the install took 44 s from a local registry.
   - The new machine (new TPM, new variable store) started from the fallback path, root 39G of 40G, running, follows 10.0.2.2:5296/rouge-test:main, upgrade --check works.
   - Three faults on the way: no space in /var (tmpfs), a containers-storage path mismatch, and bootc's finalize refusing while the target fs was mounted twice
-- 2026-12-19T09:38Z Stage one proposal written (build/delivery/proposal.md, not tracked): recommends one public multi-arch TEST/dev package (rouge-dev) whose tag main is moved only by a last job after every test passed, commit and branch tags, and one disk image that is both a live dev system and the installer (rouge-install naming the disk to wipe, bootc install to-filesystem with --target-imgref);
+- 2026-12-19T09:38Z Stage one proposal written (build/delivery/proposal.md, not tracked):
+  - recommends one public multi-arch TEST/dev package (rouge-dev) whose tag main is moved only by a last job after every test passed, commit and branch tags,
+  - and one disk image that is both a live dev system and the installer (rouge-install naming the disk to wipe, bootc install to-filesystem with --target-imgref);
   - grow at first start in every image first. Six owner questions, six coordinator questions, stage two in six steps of about four to five days.
   - Not tried: x86_64, Secure Boot on, GHCR as the source of an install, installing from another Linux onto a real disk. Trial files in build/mac-vm-delivery (15 GB)
 - 2026-12-19T09:39Z Coordinator: proposal read in full (build/delivery/proposal.md, 126 lines, trials in an aarch64 VM). Form chosen: its recommendation.
@@ -57,7 +60,8 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - cleaning of old published versions with the weekly performance review.
   - Built in two pieces: first what needs nobody (grow at first start, the tag rule, the install command, an x86_64 test in CI, the written steps), then publishing under a new public name and the installer disk for people without a GitHub login, which wait for the owner (asked in the inbox).
   - The install command wipes disks: both outside reviewers read it before it merges
-- 2026-12-19T09:53Z Piece one, local trial in the aarch64 VM with a rebuilt initramfs started through a type #1 entry: the dracut module 90rouge-grow (systemd-repart with one root definition, systemd-growfs@sysroot, both on an ExecCondition that accepts only our two-partition layout) grew a 40G root on a 50G disk to 49G and btrfs to 48.9G in the initrd, before bootc's root setup;
+- 2026-12-19T09:53Z Piece one, local trial in the aarch64 VM with a rebuilt initramfs started through a type #1 entry:
+  - the dracut module 90rouge-grow (systemd-repart with one root definition, systemd-growfs@sysroot, both on an ExecCondition that accepts only our two-partition layout) grew a 40G root on a 50G disk to 49G and btrfs to 48.9G in the initrd, before bootc's root setup;
   - system running. Two faults found and fixed on the way: in the initrd systemd-repart reads its definitions under /sysroot unless given --definitions (it said No changes), and a non-executable check skips both units and the start goes on unchanged
 - 2026-12-19T09:58Z Piece one committed locally on base/delivery (fe2b61ad, not pushed: waiting for the coordinator's word that main's Node cache entry is saved).
   - Grow at start: dracut module 90rouge-grow (systemd-repart with one root definition and systemd-growfs@sysroot in the initrd, ordered after sysroot.mount and before bootc-root-setup, on an ExecCondition that accepts only two partitions EFI-SYSTEM and root);
@@ -65,13 +69,16 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - Tests: updates.py G1-G3 (own size two starts byte for byte; 12 GiB larger grown, unchanged at start 2, then bootc upgrade by the name it was installed to follow; a third partition: nothing grown), integrity.py PG (product).
   - Tag rule: lab.yml pushes only the sha tag;
   - base.yml job lab-tag (os/tools/lab-tag) moves rouge-lab:lab after every image, lint, integrity, updates, accounts and lab job passed and no newer main commit holds it;
-  - on branches it prints the decision only (checked locally against the real package: three cases right). lab.yml installs its disk with --target-imgref ghcr.io/rougeos/rouge-lab:lab. lab/install-nvme.sh read: it grows partition and btrfs itself before the first start from the NVMe, so the start then finds nothing to grow;
+  - on branches it prints the decision only (checked locally against the real package: three cases right). lab.yml installs its disk with --target-imgref ghcr.io/rougeos/rouge-lab:lab. lab/install-nvme.sh read:
+  - it grows partition and btrfs itself before the first start from the NVMe, so the start then finds nothing to grow;
   - the two do not fight
 - 2026-12-19T10:05Z Piece two, local: rouge-install (os/files/test-install/rouge-install) tried in the aarch64 VM.
   - Refusals, each leaving the target's first 2 MiB unchanged: the running disk, a partition, a 8 GiB disk, no terminal without the test flag, the test flag naming another disk, a wrong name typed on a terminal, no pullable name to follow, a localhost name, a private key file.
   - Installed offline (--from-self with the network card down, through bootc image copy-to-storage) onto a 40 GiB USB disk in 96 s (image 66 s, install 30 s);
   - that disk started as a new machine (new TPM and variable store): follows the name given, root 39 of 40 GiB, dev signed in from the key put on its ESP, machine area active, running
-- 2026-12-19T10:09Z Piece two written and committed locally on base/delivery-install (6702c076, on top of piece one; not pushed): element test/install.bst with os/files/test-install/rouge-install, product lint in base.yml, own-elements updated, updates tests I1-I3 as a part of their own (two blank NVMe targets; refusals with targets checked blank; install from the registry and offline; disk 1 with Secure Boot on: follows its name, fills its disk, machine area, dev from the ESP key, upgrade and rollback; disk 2 with Secure Boot off), os/docs/install.md.
+- 2026-12-19T10:09Z Piece two written and committed locally on base/delivery-install (6702c076, on top of piece one; not pushed):
+  - element test/install.bst with os/files/test-install/rouge-install, product lint in base.yml, own-elements updated,
+  - updates tests I1-I3 as a part of their own (two blank NVMe targets; refusals with targets checked blank; install from the registry and offline; disk 1 with Secure Boot on: follows its name, fills its disk, machine area, dev from the ESP key, upgrade and rollback; disk 2 with Secure Boot off), os/docs/install.md.
   - Diff over piece one: 9 files, +511 -7. Waiting on the coordinator's word to push piece one (main's Node cache entry)
 - 2026-12-19T10:10Z Coordinator: both pieces are committed locally by the agent and tried in an aarch64 VM, not yet pushed (held until main's Node cache entry exists; its x86_64 compile is at 105 minutes against 82 the first time).
   - To use the wait: the whole diff (18 and 9 files, about 1,050 lines) sent to both outside reviewers at 10:12 UTC before any run, since both pieces can destroy data; I read it myself meanwhile
@@ -88,15 +95,21 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - The installer makes the root the size of the disk, a VM disk is made at its size by its tool, the lab grows its disk in its own script.
   - A raw-written disk is not a supported install; growth, if needed later, is a command run once. The module, tests G1-G3 and PG, and their docs are taken out of the branch
 - 2026-12-19T10:18Z Coordinator: the second outside reading is in (build/delivery/reviews/neon.txt); it read security too and agrees with the first.
-  - Added to the round: in-use detection by an exclusive open of the disk and each partition (a listing misses a member of a mounted multi-device btrfs, a loop device's backing partition, mounts elsewhere), the kernel name from the device number, a private mount namespace, SSH keys read once, and the trust in the pulled image: the live system's own bootc installs it as data, if bootc allows.
+  - Added to the round: in-use detection by an exclusive open of the disk and each partition (a listing misses a member of a mounted multi-device btrfs, a loop device's backing partition, mounts elsewhere),
+  - the kernel name from the device number, a private mount namespace, SSH keys read once, and the trust in the pulled image:
+  - the live system's own bootc installs it as data, if bootc allows.
   - Order: piece one (the tag rule and the pullable name, small) runs and merges first; the install command after its fixes, one run, then a last reading by both
-- 2026-12-19T10:20Z Piece one reduced to the tag rule and the pullable name, after both outside readings (Astra T01-T08, C04; the second reader agrees): os/tools/lab-tag rewritten in Python with its decisions as a function of facts and a self-test run by the lint jobs (older run finishing last holds, newer moves, a branch commit never moves, a holder off main's line stops, a tag holding what no commit tag names stops, registry errors other than 'manifest unknown' stop; the self-test caught both mutations tried: a newer holder taken as moving, every registry error taken as absent).
+- 2026-12-19T10:20Z Piece one reduced to the tag rule and the pullable name, after both outside readings (Astra T01-T08, C04; the second reader agrees):
+  - os/tools/lab-tag rewritten in Python with its decisions as a function of facts
+  - and a self-test run by the lint jobs (older run finishing last holds, newer moves, a branch commit never moves, a holder off main's line stops, a tag holding what no commit tag names stops, registry errors other than 'manifest unknown' stop; the self-test caught both mutations tried: a newer holder taken as moving, every registry error taken as absent).
   - The tag points at the digest lab.yml pushed in this run (job output), not at the commit's tag;
   - one job at a time (concurrency group that cancels nothing), full history fetched, ancestry from the commit graph; moves only on a push to main;
   - pipefail. A branch's lab disk follows its own commit's tag. Read-only check against the live package for a5799213: held, two newer commits hold the tag.
   - Pushed base/delivery at d503f2a5 on origin/main 4e4231d0: run 50475542739.
   - The branch run skips the lab and lab-tag jobs (lab runs on main or by input only), so lab-tag is exercised there by its self-test only
-- 2026-12-19T10:22Z Coordinator's case added to the tag rule: run 50464075195 (a dispatch with variant=pages16k at 9b8c8b53, updates/accounts/integrity skipped) moved rouge-lab:lab on main as the workflow is today (its lab job log: 'lab_tag=moved to 9b8c8b53'), because lab.yml moves it on any run of main where no newer commit had published. lab-tag now also requires every required job to have passed (skipped or cancelled is not passed) and a run started by hand to be at main's head;
+- 2026-12-19T10:22Z Coordinator's case added to the tag rule:
+  - run 50464075195 (a dispatch with variant=pages16k at 9b8c8b53, updates/accounts/integrity skipped) moved rouge-lab:lab on main as the workflow is today (its lab job log: 'lab_tag=moved to 9b8c8b53'),
+  - because lab.yml moves it on any run of main where no newer commit had published. lab-tag now also requires every required job to have passed (skipped or cancelled is not passed) and a run started by hand to be at main's head;
   - both cases in its self-test, which failed on both with the rule removed. Pushed 41099a91 to base/delivery: run 50475787841 (replaces 50475542739, cancelled by the push)
 - 2026-12-19T12:11Z Coordinator: the agent was stopped and restarted at 12:11 UTC after 108 minutes without a log entry and more than half an hour with no file changed;
   - its last words were about a VM trial of the install command.
@@ -112,7 +125,8 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - image checked (exists, architecture) before the prompt; keys read once; no unattended flag;
   - private mount namespace; the live system's own bootc installs the image as data (tried: bootc install to-filesystem from the host with --source-imgref containers-storage works).
   - Unit tests (os/tests/rouge-install-unit.py, 80 cases) pass, and mutations of five rules each fail them.
-  - VM trial: refusals seen for the running disk, its mknod alias, a partition, no terminal, the old test flag, a local name, a missing image, a private key, mounted, swap, loop over a partition, a btrfs device mounted from another disk, a mount in another namespace only, an inactive two-device btrfs, device mapper, a wrong typed name, EOF.
+  - VM trial: refusals seen for the running disk, its mknod alias, a partition, no terminal, the old test flag, a local name, a missing image, a private key, mounted, swap,
+  - loop over a partition, a btrfs device mounted from another disk, a mount in another namespace only, an inactive two-device btrfs, device mapper, a wrong typed name, EOF.
   - A typed install onto a 16 GiB disk with the image copied offline: 90 s, peak btrfs use 8.9 of 16 GB;
   - first try found the image storage still mounted after bootc (fixed with recursive unmount), host mounts unchanged both times.
   - Left: start that disk as a new machine, the CI test I1-I3 rewritten to the readings, the guide, then push
@@ -139,7 +153,8 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - Run 50490326885 still in progress meanwhile
 - 2026-12-19T13:20Z Measured on the 16 GiB disk installed by rouge-install in the VM (partition 16.10 GB), freshly started, dev signed in. btrfs: data single 15.00 GB allocated, 12.95 GB used;
   - metadata DUP 0.54 GB allocated (1.07 GB on disk), 0.29 GB used;
-  - free 2.06 GB. Per subvolume: @os 4.12 GB (composefs object store 4.0 GB, ostree 1 MB, state 8 MB: the image is stored once, no containers-storage copy and no temporary subvolume left by the install), @machine 153 MB (machine.area 128 MiB, preallocated, fixed size), @homes 8.66 GB: dev.home, apparent size 16.10 GB (the partition's), 8.66 GB allocated for a nearly empty folder (inner btrfs 8.6 GB, 7.8 MB used).
+  - free 2.06 GB. Per subvolume: @os 4.12 GB (composefs object store 4.0 GB, ostree 1 MB, state 8 MB: the image is stored once, no containers-storage copy and no temporary subvolume left by the install), @machine 153 MB (machine.area 128 MiB, preallocated, fixed size), @homes 8.66 GB:
+  - dev.home, apparent size 16.10 GB (the partition's), 8.66 GB allocated for a nearly empty folder (inner btrfs 8.6 GB, 7.8 MB used).
   - No swap. So the bytes are the account service's D155 rule: at sign-in the open folder is given all the free space above the system reserve (journal: 'dev is now ok (8571961344 bytes)', 'the machine is now ok (2064023552 bytes)').
   - The reserve is min(ROUGE_ACCOUNTS_RESERVE=4G, partition/8) (os/accounts/src/space.rs reserve()): 2.0 GB on a 16 GiB disk.
   - What bootc asks: CI M-ours (same run family) shows an update that fetches 45 MB of a 1.99 GB (1896 MiB) image;
@@ -180,7 +195,8 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - Taking the coordinator's ruled list from the last outside reading (M1-M10, T1-T8, G1-G4): merging main (a1566b22) first, then each item with its check seen failing, one push at the end
 - 2026-12-21T00:51Z Merged main a1566b22 into base/delivery-install (d6403a02; one conflict, base.yml's push trigger: kept the work branch and main's updates.yml path). Starting the ruled list M1-M10, T1-T8, G1-G4.
 - 2026-12-21T00:52Z Coordinator change noted: the rollback quirk stays out of the guide (T265); at most one 'not covered yet' line saying going back and forward by hand is being redone.
-- 2026-12-21T00:54Z Unit tests written first and run against the current rouge-install (missing functions stubbed, the old whole-disk rule emulated): they fail as expected: dm-0, md127, loop0, zram0, nbd0, sr0, mmcblk0boot0/rpmb, an sd name with no parent device, a vd stacked on another disk and xvda all 'may be erased' from real-shaped sysfs trees;
+- 2026-12-21T00:54Z Unit tests written first and run against the current rouge-install (missing functions stubbed, the old whole-disk rule emulated):
+  - they fail as expected: dm-0, md127, loop0, zram0, nbd0, sr0, mmcblk0boot0/rpmb, an sd name with no parent device, a vd stacked on another disk and xvda all 'may be erased' from real-shaped sysfs trees;
   - 4096-byte sectors accepted; a *_member type accepted;
   - a cut RSA key, an ed25519 key under ssh-rsa and 'AAAA' accepted as keys; a name with a trailing newline accepted;
   - a root one sector short of the disk's end accepted as the table written. Now the fixes.
@@ -221,7 +237,8 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - The machine powered off on the restart and the evidence ends there (serial-U3.log ends at 'reboot: Power down').
   - This branch changes nothing U3 runs except the presence of rouge-install in the TEST image, and the same job passed on 735df9c7 an hour earlier.
   - Rerunning the failed job once to tell a flake from a fault.
-- 2026-12-21T03:09Z Coordinator: the one red job of run 50711155166's first attempt (U3 after the rollback) was the test's own fault, read by the T270 agent in the log and the code: after a restart, four tests quiet the guest's shell again without clearing systemd's prompt command, so a terminal sequence can land on the line that holds a command's status, and the check for that line then fails and the test powers the machine off.
+- 2026-12-21T03:09Z Coordinator: the one red job of run 50711155166's first attempt (U3 after the rollback) was the test's own fault, read by the T270 agent in the log and the code:
+  - after a restart, four tests quiet the guest's shell again without clearing systemd's prompt command, so a terminal sequence can land on the line that holds a command's status, and the check for that line then fails and the test powers the machine off.
   - Not the updater's power-cut fault: the machine was never restarted. I add the clearing in those four places at this branch's merge
 - 2026-12-21T03:10Z Run 50711155166 attempt 2 (only the failed job rerun): integrity machine passed, U3 included (18.5 min); the run is green.
   - U3's first-attempt stop after the rollback restart looks like a flake: same code passed on 735df9c7, and passed on the rerun. Done with the ruled list; reporting to the coordinator.

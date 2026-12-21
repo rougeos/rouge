@@ -110,7 +110,8 @@ Lean: 1
   - one of them looks like a fault in Flatpak itself and is kept out of this public file until the owner says whether it is reported to that project first.
 - 2026-12-21T03:21Z Trial (b), per-app system overrides generated from metadata against an allowlist: closes every kind incl. bus names at install (HostCommand and systemd escapes gone);
   - an update that adds org.freedesktop.systemd1=talk is live before any regeneration (escape measured).
-  - Trial (d), our launcher passing --sandbox plus its own set: the app gets no data dir under --sandbox, and from inside it Spawn on the Flatpak portal (always reachable) starts a sub-sandbox with every manifest permission (devices=all, session-bus, system bus), which then escapes with HostCommand (measured). (d) fails open;
+  - Trial (d), our launcher passing --sandbox plus its own set:
+  - the app gets no data dir under --sandbox, and from inside it Spawn on the Flatpak portal (always reachable) starts a sub-sandbox with every manifest permission (devices=all, session-bus, system bus), which then escapes with HostCommand (measured). (d) fails open;
   - direct flatpak run also bypasses it.
 - 2026-12-21T03:39Z Three Flathub apps (mpv, Firefox, VS Code, aarch64) run in the VM under the default block emulated with overrides: with nothing granted all three start;
   - mpv plays a test source but no audio or network; Firefox renders about:blank headless, web fails (no network, portal frontend times out);
@@ -171,7 +172,8 @@ Lean: 1
   - D143's "everything defaults to yes for now" means every B row above is granted at first launch unless the person says no; say if you want that changed too.
   - The full table with the measurements is build/flatpak-audit/audit.md.
   - (1: All twelve as you lean; 2: As you lean, except the groups I name in my answer; 3: I will answer group by group, or let us discuss)
-- 2026-12-21T04:06Z Ceiling patch (0003) built (aarch64) and tried in the VM, with a strict ceiling: all 10 escapes measured in the audit reproduce on the unpatched Flatpak (bus escapes of trial a x2, per-user override, run flags, FLATPAK_SYSTEM_DIR, update adding a name, Spawn from --sandbox, owning a portal name, --devel, --runtime=) and are blocked with the patch.
+- 2026-12-21T04:06Z Ceiling patch (0003) built (aarch64) and tried in the VM, with a strict ceiling:
+  - all 10 escapes measured in the audit reproduce on the unpatched Flatpak (bus escapes of trial a x2, per-user override, run flags, FLATPAK_SYSTEM_DIR, update adding a name, Spawn from --sandbox, owning a portal name, --devel, --runtime=) and are blocked with the patch.
   - Reader checks: 13 bad ceiling files (missing, not root's, group/other-writable, symlink, unknown kind or name, two spaces, no final newline, wrong header, bad bus name, over 1 MiB) and 4 bad grant files each grant nothing and say why at start;
   - a good grant file adds its line. Two faults found and fixed on the way (an unterminated read buffer; a bus name capped to nothing still got a proxy).
   - Next: the TEST image's ceiling against today's behaviour, then the CI part beside F8.

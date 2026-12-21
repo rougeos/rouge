@@ -27,4 +27,5 @@ Only TEST keys exist today, so nothing signed with a real key is affected yet: t
 ## Log
 
 - 2026-12-19T07:52Z assigned: coordinator
-- 2026-12-19T09:39Z From the delivery proposal (T214): nothing checks an image's signature before an update is staged (the container policy accepts anything; spec 21 section 8's second check is not built). With public packages and TEST keys this is today's known state; it belongs with the signers question before any real key
+- 2026-12-19T09:39Z From the delivery proposal (T214): nothing checks an image's signature before an update is staged (the container policy accepts anything; spec 21 section 8's second check is not built).
+  - With public packages and TEST keys this is today's known state; it belongs with the signers question before any real key

@@ -54,7 +54,9 @@ Lean: 1
   - VM image downloading
 - 2026-12-19T13:48Z Trial VM disk being sealed and installed (run 50490206019);
   - a second image B (same build, sealed with a stamp) being sealed and pushed to a trial registry in the OrbStack machine, for the update and rollback listings and the cut-off trials
-- 2026-12-19T13:59Z Cut-off trial on the VM's real ESP (stand-in 14 MiB piece): the protocol the other team proposed (write .new, fsync, rename over, fsync the folder) followed by a power cut 1.3 s later left /m1n1/boot.bin EMPTY: the folder fsync wrote the FAT (old chain freed) but not the renamed file's directory entry, and the boot-time fsck.fat then truncated boot.bin to 0 bytes and kept the new piece as /FSCK0000.REC.
+- 2026-12-19T13:59Z Cut-off trial on the VM's real ESP (stand-in 14 MiB piece):
+  - the protocol the other team proposed (write .new, fsync, rename over, fsync the folder) followed by a power cut 1.3 s later left /m1n1/boot.bin EMPTY:
+  - the folder fsync wrote the FAT (old chain freed) but not the renamed file's directory entry, and the boot-time fsck.fat then truncated boot.bin to 0 bytes and kept the new piece as /FSCK0000.REC.
   - Repeating it, then trying a protocol that holds the old file open and fsyncs the renamed file
 - 2026-12-21T00:42Z Resumed after an interruption of the harness.
   - Remaining: a check of the VM left running, at most an hour of cut-off trials for a write protocol on FAT that no power cut can leave unstartable, then build/esp-pieces/proposal.md
@@ -93,7 +95,9 @@ Lean: 1
 - 2026-12-21T01:16Z asked: On an Apple Silicon Mac, the file that starts everything (the loader, the device trees, U-Boot) sits at one fixed place on the EFI partition, and Apple's boot chain gives no second slot and no fallback.
   - Our updates will replace it safely against power cuts (measured), but if a published one is simply bad (it hangs), the Mac stops before any of our code runs, and a person must hold the power button and pick macOS or a recovery to repair.
   - It changes at nearly every kernel update. Do we accept that risk?
-  - (1: Accept, with the Mac team's gate as the guard: before any image with a changed boot file is published, the previous kernel is started with the new file on real Mac hardware, and an automated check shows device-tree changes are only additions. The update stays one ordinary update.; 2: A changed boot file is never part of an automatic update on a Mac: the update waits for the person to say yes, with the risk stated, while ordinary updates go on by themselves. Since the file changes with most kernels, this makes most Mac updates manual.; 3: Ask the Mac team to make the boot file change rarely first (only the device trees for the machine, or trees kept stable across kernels), then accept with the gate as in the first option.)
+  - (1: Accept, with the Mac team's gate as the guard: before any image with a changed boot file is published, the previous kernel is started with the new file on real Mac hardware, and an automated check shows device-tree changes are only additions. The update stays one ordinary update.;
+  - 2: A changed boot file is never part of an automatic update on a Mac: the update waits for the person to say yes, with the risk stated, while ordinary updates go on by themselves. Since the file changes with most kernels, this makes most Mac updates manual.;
+  - 3: Ask the Mac team to make the boot file change rarely first (only the device trees for the machine, or trees kept stable across kernels), then accept with the gate as in the first option.)
 - 2026-12-21T01:17Z Coordinator: corrected the question to the owner in place (the tool takes no second question while one is open): the Mac side says the boot file changes only when the device trees, its loader or U-Boot change, not at nearly every kernel update as I had written;
   - its installer will make a 1 GiB EFI partition like ours; Secure Boot in its U-Boot will be worked out with TEST keys only
 - 2026-12-21T01:20Z Stage 1 pushed: base/esp-pieces dcb21e5b (the tool with its contract header and the write protocol, its unit tests in the lint step, updates part E: the write under 5 power cuts). base run 50706753017.
@@ -112,7 +116,8 @@ Lean: 1
   - Changed after review of my own code: at shutdown a failure holds an update back only where the running image declares pieces, so a fault of this tool never stops an update on a generic machine;
   - any exception counts as a failure there; the log line of a write names the hash it replaced (evidence for 'A started on B's piece').
   - The cut loop uses a path no manifest declares, so the start check cannot mask a torn piece. 31 unit tests pass. Rebuilding the images with these changes, then E1-E7 in my VM
-- 2026-12-21T01:58Z Finding (outside this task, reported to the coordinator): a power cut soon after 'bootc switch' leaves loader/entries.staged/<entry>.conf at 0 bytes on the EFI partition, and from then on bootc status, switch and rollback fail ('Parsing bls config: Missing version value') until someone removes entries.staged by hand.
+- 2026-12-21T01:58Z Finding (outside this task, reported to the coordinator):
+  - a power cut soon after 'bootc switch' leaves loader/entries.staged/<entry>.conf at 0 bytes on the EFI partition, and from then on bootc status, switch and rollback fail ('Parsing bls config: Missing version value') until someone removes entries.staged by hand.
   - Seen twice in my VM with bootc 1.17.6. It broke E3-E7 of my first full run (E1, E2, E5 passed); the test will now remove entries.staged after the E2 cut and record the fault in its evidence
 - 2026-12-21T02:11Z Stage 1's run 50706753017 passed (49.7 min; updates E, the 5-cut loop, 8.6 min: 5 of 5 cuts left a whole piece).
   - Second local E run (with the bootc entries cleaned by hand after cuts): E1 to E5 pass, including E3 (a cut after our write and before finalize: A started on B's piece, the start check wrote A's back) and E4 (our write logged before finalize at shutdown).

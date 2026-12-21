@@ -44,9 +44,13 @@ Lean: 1
 
 ## Log
 
-- 2026-12-17T02:16Z asked: Do you accept the five recommended steps for DRM (launch at the best quality Linux browsers get; apply to Google when a company and browser build exist; no hardware-level DRM for now; suggest Chrome or Firefox at first run; Windows' built-in DRM on Windows)? (1: Yes, all five; 2: Yes, except hardware-level DRM: start talking to a laptop maker now; 3: No, discuss with the coordinator)
+- 2026-12-17T02:16Z asked: Do you accept the five recommended steps for DRM (launch at the best quality Linux browsers get; apply to Google when a company and browser build exist; no hardware-level DRM for now; suggest Chrome or Firefox at first run; Windows' built-in DRM on Windows)?
+  - (1: Yes, all five; 2: Yes, except hardware-level DRM: start talking to a laptop maker now; 3: No, discuss with the coordinator)
 - 2026-12-17T02:19Z answered: option 1 (Yes, all five); We already have a funded company. How much is the application for widevine?
-- 2026-12-17T02:21Z Answer to the owner's question: Google charges no fee for the Widevine agreement (its own overview page: 'Widevine does not assess any fee for use of its products and services'). The real costs are time and one extra step: the one documented application by a small browser took about four months; on Windows and macOS a custom browser build also needs a commercial certification with an audit, whose price the research did not find. The application waits for a public build of our browser and is made by the company, not by an agent. Detail: specs/30-drm-media.md section 6.1
+- 2026-12-17T02:21Z Answer to the owner's question: Google charges no fee for the Widevine agreement (its own overview page: 'Widevine does not assess any fee for use of its products and services').
+  - The real costs are time and one extra step: the one documented application by a small browser took about four months;
+  - on Windows and macOS a custom browser build also needs a commercial certification with an audit, whose price the research did not find.
+  - The application waits for a public build of our browser and is made by the company, not by an agent. Detail: specs/30-drm-media.md section 6.1
 - 2026-12-17T02:21Z done
 
 ## Result

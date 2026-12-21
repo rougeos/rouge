@@ -40,4 +40,5 @@ To design with the owner before building:
 
 ## Log
 
-- 2026-12-19T09:41Z From the services brick (T213): the caller check classes a process of a person's rootless container as that person when the service's socket is shared into the container (subordinate IDs are refused). Whether containers get a class of their own in the rule, as a restriction, is decided here with the containers design
+- 2026-12-19T09:41Z From the services brick (T213): the caller check classes a process of a person's rootless container as that person when the service's socket is shared into the container (subordinate IDs are refused).
+  - Whether containers get a class of their own in the rule, as a restriction, is decided here with the containers design

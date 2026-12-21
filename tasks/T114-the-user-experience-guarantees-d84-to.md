@@ -27,7 +27,9 @@ So the principles, their open questions (Q99, Q200, Q201, Q202, Q203) and the de
 
 Proposed for you to decide:
 
-where they sit in your specs (spec 15 holds them until you move or adopt it; the records and questions are numbered in the kit range only because of where they were first written), and what each asks of the base system (which processes belong to which app, limits that put the desktop ahead of apps, the services through which apps reach devices).
+where they sit in your specs (spec 15 holds them until you move or adopt it; the records and questions are numbered in the kit range only because of where they were first written),
+
+and what each asks of the base system (which processes belong to which app, limits that put the desktop ahead of apps, the services through which apps reach devices).
 
 Including D84 here is the kit coordinator's reading: it was given a few messages before the list, as the first such principle.
 
@@ -67,7 +69,8 @@ Lean: 1
   - Next: one design for what the five ask of the base system (which processes belong to which app, limits that put the desktop first, the services through which apps reach the camera and the microphone, who holds a file, a port, a device or a lock), started as a read-only design agent
 - 2026-12-18T00:26Z checked: The principles are in the OS specs where they belong; D84 to D88 and their questions point there.
 - 2026-12-18T00:33Z Design agent (read-only): checked the image's pieces the five lean on.
-  - In the image today: systemd 261.5 with systemd-oomd enabled but watching nothing, PipeWire 1.6.11 with WirePlumber 0.5.19 and libcamera enabled (user units enabled), portal frontend 1.22.1, rtkit, util-linux 2.42 (lsfd, lslocks), iproute2 (ss), fanotify and PSI in the kernel config, BPF LSM built (active LSM list not checked).
+  - In the image today: systemd 261.5 with systemd-oomd enabled but watching nothing, PipeWire 1.6.11 with WirePlumber 0.5.19 and libcamera enabled (user units enabled),
+  - portal frontend 1.22.1, rtkit, util-linux 2.42 (lsfd, lslocks), iproute2 (ss), fanotify and PSI in the kernel config, BPF LSM built (active LSM list not checked).
   - Also found: seatd is enabled beside logind, and gamemode's user service is enabled (it lets an app ask for its own priority), both to weigh against D86.
   - Upstream checked today: the Background portal (1.22.1) lists Flatpak instances, asks the backend which have windows, publishes the background list and can kill apps refused background;
   - there is a Camera portal and no microphone portal
@@ -110,8 +113,11 @@ Lean: 1
   - Read D173, spec 32, spec 15, D143, spec 03, T085's log and its spec 32 changes on base/memory (which will conflict with this branch in sections 0, 2.1, 2.2 and 9 on merge).
   - Checked upstream: systemd.service watchdog, resource-control ManagedOOM, systemctl freeze, systemd-oomd (kill only, no hook), kernel cgroup freezer and PSI triggers, udev uaccess rules (no keyboards, mice or uinput), evdev grab and revoke, ALSA owner_pid, Flatpak device options
 - 2026-12-18T02:50Z Agent: spec 32 brought in line with D173, commit 5262eb8 on base/guarantees-spec (doc only, [skip ci]).
-  - Changed: 1.2 (rouge-who for the system only, caller check, system-drawn holder message), 2.1/2.2 (memory guard: PSI, cgroup freezer, session reserve, dialog interface; oomd not the normal path), 2.4, 3.1 (status-icon rule), 3.2 (decided), 4.1-4.4 (devices by permission, device watch required), 5 (watchdog restart automatic; input devices an app holds), 6, 7 (pointers; new for the owner N1-N3; C9-C12), 8, 9. Merging with base/memory (T085) conflicts in spec 32 sections 2.1, 2.2 and 9: keep this branch's 2.2 and base/memory's 2.1.1 and 2.2.1 as subsections
-- 2026-12-18T02:51Z Spec 32's sections 1 to 6, 8 and 9 brought in line with D173 and merged to main after the coordinator read the rewritten sections (out of memory: a memory guard of ours pauses apps with the cgroup freezer and the desktop asks, since systemd-oomd can only kill; a stalled desktop: the service manager's watchdog; devices: denied unless asked and allowed, the device watch required; Holders for the system only).
+  - Changed: 1.2 (rouge-who for the system only, caller check, system-drawn holder message), 2.1/2.2 (memory guard: PSI, cgroup freezer, session reserve, dialog interface; oomd not the normal path), 2.4, 3.1 (status-icon rule), 3.2 (decided),
+  - 4.1-4.4 (devices by permission, device watch required), 5 (watchdog restart automatic; input devices an app holds), 6, 7 (pointers; new for the owner N1-N3; C9-C12), 8, 9. Merging with base/memory (T085) conflicts in spec 32 sections 2.1, 2.2 and 9:
+  - keep this branch's 2.2 and base/memory's 2.1.1 and 2.2.1 as subsections
+- 2026-12-18T02:51Z Spec 32's sections 1 to 6, 8 and 9 brought in line with D173
+  - and merged to main after the coordinator read the rewritten sections (out of memory: a memory guard of ours pauses apps with the cgroup freezer and the desktop asks, since systemd-oomd can only kill; a stalled desktop: the service manager's watchdog; devices: denied unless asked and allowed, the device watch required; Holders for the system only).
   - Coordinator decision C9: T085's oomd settings land as built and become the backstop behind the guard when it exists.
   - Three new questions for the owner (things with no window when memory runs out; no answer to the dialog; virtual input devices)
 - 2026-12-18T02:51Z asked: Three follow-up questions from your answers on the guarantees (spec 32, section 7). My leaning for each is in brackets.

@@ -34,7 +34,10 @@ Lean: 1
 
 ## Log
 
-- 2026-12-17T05:12Z asked: Where should the OS coordinator and its agents run so that work continues while the Mac is off the network? (1: On the dedicated build machine, when it arrives; accept the stops until then; 2: In cloud sessions now; 3: Leave it as it is)
+- 2026-12-17T05:12Z asked: Where should the OS coordinator and its agents run so that work continues while the Mac is off the network?
+  - (1: On the dedicated build machine, when it arrives; accept the stops until then; 2: In cloud sessions now; 3: Leave it as it is)
 - 2026-12-17T22:05Z answered: Leave it as it is for now.
-- 2026-12-17T22:07Z The owner's answer, 2026-12-17: 'Leave it as it is for now.' So the OS coordinator and its agents stay on the owner's Mac; work stops while the Mac is off the network and picks up after, and builds on GitHub Actions and the lab machine carry on meanwhile. The coordinator keeps counting what the stops cost
+- 2026-12-17T22:07Z The owner's answer, 2026-12-17: 'Leave it as it is for now.'
+  - So the OS coordinator and its agents stay on the owner's Mac; work stops while the Mac is off the network and picks up after, and builds on GitHub Actions and the lab machine carry on meanwhile.
+  - The coordinator keeps counting what the stops cost
 - 2026-12-17T22:07Z done

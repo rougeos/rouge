@@ -23,4 +23,6 @@ Left open by T218
 ## Log
 
 - 2026-12-19T07:52Z assigned: coordinator
-- 2026-12-19T09:10Z From T218: in a test run, a TPM state shared by many VM starts that were ended without an orderly TPM shutdown went into dictionary-attack lockout, and a credential sealed by systemd-creds was refused ('No locks available') while the machine area (its key is created exempt from the lockout) still opened. To answer here: what repeated power cuts do on a real TPM to anything of ours sealed without that exemption, and whether a failed decrypt on a policy mismatch counts as a failed try
+- 2026-12-19T09:10Z From T218: in a test run, a TPM state shared by many VM starts that were ended without an orderly TPM shutdown went into dictionary-attack lockout,
+  - and a credential sealed by systemd-creds was refused ('No locks available') while the machine area (its key is created exempt from the lockout) still opened.
+  - To answer here: what repeated power cuts do on a real TPM to anything of ours sealed without that exemption, and whether a failed decrypt on a policy mismatch counts as a failed try
