@@ -2567,7 +2567,9 @@ def t_play():
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. A Messages window started as the "
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
-            "0 and its bottom at or above the strip's top line (read from G7-play.png). The opener run as the user "
+            "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
+            "just right of its edge at 40% of its height are darker by at least 6 (mean of RGB) than in G7-play.png, and "
+            "ours' journal has no 'could not paint' line. The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
             "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
             "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
@@ -2706,7 +2708,29 @@ def t_play():
         checks["a window taller than the screen is fitted above the strip"] = rc == 0 and found["tall"]
         ev.append(f"--- the strip's top: row {strip_top} of {ph} (its colour {strip_bg}); a Messages window asked "
                   f"980x1400 (rc {rc})\n{out}\n--- windows: {ws}")
-        screendump(qsock, "G7-fitted")
+        time.sleep(3)
+        fw, fh, fpx = screendump(qsock, "G7-fitted")
+
+        # A shadow under the window (T329): the new window is the active one,
+        # whose shadow reaches furthest. Just right of its edge, at 40% of its
+        # height, 8 columns by 20 rows are darker than the same pixels in
+        # G7-play, before it opened (what is there, the windows behind it,
+        # does not move); and the painter refused no piece.
+        tall = next((w for w in ws if fitted(w)), None)
+
+        def mean(buf, w, x0, y0):
+            vals = [buf[(y * w + x) * 3 + c] for y in range(y0, y0 + 20) for x in range(x0, x0 + 8) for c in range(3)]
+            return sum(vals) / len(vals)
+        before = after = None
+        if tall and isinstance(tall.get("x"), int) and isinstance(tall.get("width"), int):
+            sx, sy = tall["x"] + tall["width"] + 2, tall["y"] + int(tall["height"] * 0.4)
+            if sx + 8 <= min(pw, fw) and sy + 20 <= min(ph, fh):
+                before, after = round(mean(ppx, pw, sx, sy), 1), round(mean(fpx, fw, sx, sy), 1)
+        _, refused = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'could not paint'")
+        checks["a shadow under the active window, and no piece refused"] = (
+            before is not None and after <= before - 6 and refused.strip() == "0")
+        ev.append(f"--- right of the active window, mean of RGB before {before}, with it {after}; "
+                  f"'could not paint' lines: {refused.strip()}")
         v.run(f"{mgr} systemctl --user stop {tall_unit}", timeout=60)
         end = time.time() + 30
         while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):

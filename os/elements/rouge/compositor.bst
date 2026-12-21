@@ -6,15 +6,19 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (54089050, T301) is the fullscreen work (T263, T120): maximize
-# and restore, fullscreen, and one way out of it that no client can undo
-# (Control and the logo key, pressed). It follows the outside review's
-# fixes (d29227e7), the shell's processes (T241), the cascade fix and the
-# shell's pieces from declarations (T253): at start the compositor reads
-# /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder starts
-# no piece); no piece is installed yet, so the session's unit gives no
-# --shell. Its Cargo.lock vendors the same crates as 4e4231d0's (the
-# cargo-vendor digest did not move) and the same Smithay (82b88fd).
+# The pin (f2016807, T299) is the commit the desktop's elements are pinned
+# to too (kit/node-host.bst, launcher, play, painter), so that the painter
+# and the compositor speak the same protocol. Over the fullscreen work of
+# 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
+# of it that no client can undo: a press with Control and the logo key
+# held) it brings: a window that stops answering darkened with a spinner,
+# a new window placed at once and fitted when it is too big (T120, D202);
+# the outside readings' lesser findings (T303); the first click on an
+# inactive window reaching its app (T275, D213); and a shadow under every
+# window (T329). At start the compositor reads /usr/share/rouge/shell.d/
+# and /etc/rouge/shell.d/ (a missing folder starts no piece; T253). Its
+# Cargo.lock vendors the same crates as 54089050's (the cargo-vendor digest
+# did not move) and the same Smithay (82b88fd).
 #
 # Sources: desktop/compositor/ lives outside os/, which is all that
 # os/tools/bst sees, so the element takes our repository at a pinned commit
@@ -38,7 +42,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 540890506899672280844c8788d6768cceac13d6
+  ref: f2016807230f64d073c0a64b1aeaaf458bc87a59
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67
