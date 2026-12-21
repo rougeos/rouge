@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:53Z
+updated: 2026-12-21T10:59Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ Windows on the image have the design's shadow, and a refused piece still leaves 
   - The store's worst case: 117 MiB (was 104): two sets of 48 pieces at the shadow's bound, and a spinner sheet each. A desktop uses a few MiB.
   - The shadow made in code: 16 points deep, black at 28% at the edge active (14% inactive), fading out; drawn whenever there is no piece (none yet, no painter, refused).
 - 2026-12-21T10:53Z From the framework agent, a correction: no shadow and square corners IS the compositor's documented fallback for a refused piece (the header of frames.rs), so the fallback is not broken. The one fault is the refusal: the compositor asks for a corner of 48 + radius = 58 pt (its limit for a shadow's reach is 48) and the painter answers with the design tokens' reach, 104 pt.
+- 2026-12-21T10:59Z Pushed kit/t329-shadows: checks f4b1f435, change 33259ee2 (signed). Locally: clippy clean, 12 unit tests, the full suite on pixman and on GLES with 0 failed. Waiting on runs: desktop 50785640619, kit 50785640669 (with the painter's job).

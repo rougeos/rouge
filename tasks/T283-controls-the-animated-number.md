@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:59Z
+updated: 2026-12-21T11:00Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -179,3 +179,4 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T10:59Z Design declared right by the owner (thread, 10:56Z): 'Let's ship like this. We might tweak further later.' Verification started on the coordinator's word.
   - Renderer patch (a blur that trails the opacity, rune-motion only) read by the coordinator and pushed to the fork: fa381538 on patched, tag pin-2026-12-21i.
   - Ruled: the trail is the default for the animated number and for CrossFade (whose entry said it would take it); every other blur fade in the framework keeps today's look bit for bit until the owner says the trail is the standard. whileRolling and isClipped stay props; the round's other knobs leave the component.
+- 2026-12-21T11:00Z Verification phase started (coordinator's go, 10:59): renderer patch on the fork at fa381538 (pin-2026-12-21i); the trail is the number's and CrossFade's (n = 3), every other blur fade stays in step (1); blurTrail is dropped as a prop (whileRolling and isClipped stay).

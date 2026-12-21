@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:57Z
+updated: 2026-12-21T11:02Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 ## Log
 
 - 2026-12-21T10:57Z started
+- 2026-12-21T11:00Z Read the form, the command system and the renderer's field.
+  - The Tasks app has no command registry yet: it gets one per window (TasksView, TasksWindow), as the Files prototype has.
+  - Plan: a command answer.send (Mod+Enter) whose handler the answer's form registers, enabled exactly when Send is; the field keeps its own Command-Return through onSubmit, which the field consumes, so the window does not see that press (to be proven by a check).
+  - New Task gets a modal command scope while open, so that Command-Return in the dialog never sends the answer behind it.
+- 2026-12-21T11:02Z Pushed ee419804 to kit/t336-cmd-return ([skip ci]); type check, native module and the Tasks suite started on the remote build machine.

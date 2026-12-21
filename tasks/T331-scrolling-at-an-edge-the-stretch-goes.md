@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:58Z
+updated: 2026-12-21T10:59Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ Then make it match, and add the case to the fixtures so it stays matched.
 
 ## Done when
 
-- [ ] From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
-- [ ] The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
+- [x] From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
+- [x] The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
 - [ ] The fix, with a fixture for each case that fails before and passes after, against the native list's recording
 - [ ] A switch in the canvas entry 'Glide and stretch' to compare before and after; the owner has tried it
 
@@ -67,3 +67,5 @@ Then make it match, and add the case to the fixtures so it stays matched.
 - 2026-12-21T10:58Z Before the fix, on the remote build machine (76f6725e, the old pin): scroll.edge.lifts FAILS as it should.
   - 34 lifts: deepest stretch ours over native median 1.083 (1.006 to 1.142); run rms median 2.57 pt, worst 9.02.
   - The coordinator pushed the renderer patch: d4eb1a3f (tag pin-2026-12-21h, the outward-only revision) on 7a0aeb0b (pin-2026-12-21g, the first version). The branch pins d4eb1a3f (bce792b7); the proposed file is removed and the patch's note says what is in the pin.
+- 2026-12-21T10:59Z checked: From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
+- 2026-12-21T10:59Z checked: The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)

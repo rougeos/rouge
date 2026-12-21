@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:53Z
+updated: 2026-12-21T10:59Z
 ---
 
 ## Goal
@@ -70,3 +70,9 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Upstream's always_bounce_x/y keeps our patch's names; kit compiles against upstream's version.
   - Every file our patches touch has moved. crates/rune/src/X now lives at crates/rune-{el,runtime,runtime-paint,host}/src/X, at the same inner path. The port remaps the paths and applies each patch with a 3-way merge.
   - a1be6a52 (RUNE_ANY_THREAD) is dropped. Upstream's rune-window no longer enforces the main thread on Unix: unix.any_thread is set but never read outside tests, and only win32 checks it. The conformance group single will prove the drop.
+- 2026-12-21T10:59Z Probes so far.
+  - Probe D (the three unused patches reverted: release_gain, system_momentum, selection_follows) builds on the remote; its workflow run waits for a probe slot (A and B running).
+  - Probe B unit-pictures: checks.button--button fails without the superellipse (ring uneven 1.97 / 1.7), so the continuous corners are proven by a picture check.
+  - Probe C (remote, kit-side ablations): the physics preset and its parts fail scroll.replay.*, scroll.mac-list.* and scroll.launch.default as expected; more batches running.
+  - New check on kit/t042-patch-checks: a11y.tree-unchanged in the conformance group assistive (the AT-SPI tree of the demo's basics tab against a stored one), asked by the coordinator; the stored tree is being recorded on the remote.
+  - Proposed for the board: the upstream Wayland dead-display fix (f61b535cf4) backported to today's base as kit/patches/rune/proposed/wayland-dead-display.patch (the renderer's test files left out).

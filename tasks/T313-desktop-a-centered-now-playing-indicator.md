@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
-waiting: the owner
+updated: 2026-12-21T11:00Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -76,6 +75,11 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T10:35Z agent, iteration 5: Iteration 5, a small one: the title and the artist now change with the library's new CrossFade, the standard control you asked for. Before, they used a cross-fade written by hand. It works the same: the old text leaves and the new one comes in, each with a blur fade, in place, over 0.3 s. It is used in the bar, in the notch's drop and in the panel.
   - Iteration 4 (the panel on hover with the liquid motion, the tighter panel, the notch's quieter change) is unchanged otherwise.
   - Your turn: press Next in the first entry to see the text change, and answer on iteration 4 when you have looked.
+- 2026-12-21T10:59Z owner: For the notch: that's better. But there's too much space on each side of the text. There's no reason for that. Also, the animation is bugger (the black corners are glitchy, and we should crossblurfade the elements: they start moving down, but crossblurfade into the pill).
+  - For the hover: we need better animations.
+  - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor.
+- 2026-12-21T10:59Z agent, state: seen
+- 2026-12-21T11:00Z agent, state: working on it: the notch's spacing and corners, the cross-blur-fade from the bar into the pill, a quicker close
 
 ## Done when
 
@@ -126,3 +130,7 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - The liquid scene's capsule shape did not need a corner radius: the panel element (corners 22 pt) covers the scene's capsule, and the neck joins on the flat top; checked in held stills at 15, 35, 60 and 100% out and 50% back.
 - 2026-12-21T10:00Z Coordinator: the round's agent reported rule slips on the owner's Mac during iteration 4: it ran node and perl for the icon mirror and regeneration, and once a search that started at the root of the file system instead of the repository. Asked what the search was for and whether its output held paths outside the repository; told that searches stay inside the repository. Reported to the owner.
 - 2026-12-21T10:35Z Iteration 5 (local commit 98d008e3, after merging main 63784d8a): the title's live change uses the library's CrossFade (D214) instead of the hand-written cross-fade. The held moment in the stills is still drawn by hand, since a cross-fade cannot be held.
+- 2026-12-21T11:00Z The owner, 2026-12-21T10:59Z, in the thread:
+  - "For the notch: that's better. But there's too much space on each side of the text. There's no reason for that. Also, the animation is bugger (the black corners are glitchy, and we should crossblurfade the elements: they start moving down, but crossblurfade into the pill).
+  - For the hover: we need better animations.
+  - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor."
