@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:17Z
+updated: 2026-12-21T05:18Z
 ---
 
 ## Goal
@@ -27,3 +27,7 @@ Nothing is changed in the look by this task: it is pictures and measurements for
 - [ ] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
 - [ ] A table of the measured distances beside them
 - [ ] The owner has looked and said what the end state should be
+
+## Log
+
+- 2026-12-21T05:18Z started

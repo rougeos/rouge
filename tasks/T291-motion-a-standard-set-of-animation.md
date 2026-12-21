@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:15Z
+updated: 2026-12-21T05:20Z
 ---
 
 ## Goal
@@ -58,3 +58,8 @@ To do:
 - 2026-12-21T04:53Z checked: A research note with the references' published values and an inventory of every curve and duration we use today
 - 2026-12-21T04:53Z checked: A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
 - 2026-12-21T05:15Z Coordinator relayed the owner's blur-fade request: added to the note (in every set where a fade is, radius an eighth of the smaller side, 2 to 12 pt, a choice for the owner); canvas will show it once T283's branch lands. Workflow run 50731240791 (6cdb247f): build, unit-pictures, conformance and behaviour-1 green; behaviour-2 still running after about 25 minutes, past the expected end; waiting on it.
+- 2026-12-21T05:19Z Workflow run 50731240791 on 6cdb247f passed (arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2). behaviour-2 took 18m58s against conformance's 12m08s, so the new motion-set part now sets the run's length. Branch head 880b6d22 (blur fade added to the note; Markdown only, no run). Done-when 1 and 2 checked; 3 and 4 wait for the owner's choice. Finished for this stage; report sent to the coordinator.
+- 2026-12-21T05:20Z Stage 1 landed on main (signed, d7addfb2) from 880b6d22; run 50731240791 read by the coordinator: 7 of 7 green on arm64 (the commit after it is Markdown only). The lists of behaviour parts conflicted again; both sides kept, 26 parts in 2 shards.
+  - On main: kit/design/motion.md (what Apple, Material, Fluent and Carbon publish; the inventory: 26 values in use, 15 of them one-offs; three candidate sets), and the entries 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)' under Foundations/Motion.
+  - Found by the agent, not fixed: an instantly() commit that changes nothing leaves the next commit instant too, so the next motion jumps (reconciler.ts, flush returns early without clearing the pending flag). Given back to the agent as its next stage, check first.
+  - Cost noted: with the new part, the second behaviour shard takes 19 minutes against conformance's 12, so it now sets the length of a run; goes to T294 with the lists.

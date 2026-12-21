@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:50Z
+updated: 2026-12-21T05:20Z
 parent: T223
 ---
 
@@ -185,3 +185,10 @@ Tell me what to change in a note, or pick.
   - npm tests now pass (the sections' order is fixed);
   - unit-pictures still failed: the pictures check stopped on a control wholly outside 'the clock in the light, at four moments' (a full-size part of a whole screen, the bar and power cut off), a failure the earlier crash had hidden.
   - Fixed in 431b653f: the check leaves out a control wholly outside its entry's picture, as it already did for rows. Pushed; a new run is under way.
+- 2026-12-21T05:20Z Third failed run (50730887105 on 431b653f): the stage check on two stills entries.
+  - 'the clock in the light, at four moments' showed a whole screen at an offset, so its controls lay outside the stage. Now built from the screen's own layers (the scene under the time, the time, the scene's near part over it), placed as the screen places them: nothing outside the stage, pictures as before.
+  - The live entry's notes ran past its stage after D's note was added; shortened, the last note corrected for D.
+  - The change to the check in 431b653f is reverted.
+  - Layout D at scale 2: the U.S. pill and the +n pill read 0.35 to 0.38 pt high, the known offset already held for the keyboard layout pill; that rule now names D's entry and its +n pill (narrow pattern, only -0.3x).
+  - Checked first on the remote machine: the lock screen entries' snapshots at scale 1 and 2 and checks.mjs, 0 failures (run 20261221-051533-0e42); typecheck and the component structure test pass.
+  - Head f71d49ca, workflow run 50734356400.

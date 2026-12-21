@@ -5,9 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:01Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T05:20Z
 ---
 
 ## Goal
@@ -44,6 +42,10 @@ The full table: desktop/compositor/docs/proposals/first-click.md, section 10.
 4. The first click never acts, it only brings the window forward (classic Mac OS)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T05:20Z option 1: As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward; Ok for this. But I guess then that means some of it will be in framework (text and destructive button) and some will be up to the apps (terminal/browser).
 
 ## Done when
 
@@ -147,3 +149,4 @@ Lean: 1
   - I would keep ours stricter and leave it behind.
   - Other toolkits' apps (GTK, Qt, Electron) cannot be told to wait: there, every click acts, whatever we choose. The full table: desktop/compositor/docs/proposals/first-click.md, section 10.
   - (1: As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward; 2: Every click acts, in every app (Windows, GNOME, and what we have today); 3: Only the window's buttons and toolbar act; a click in the content only brings the window forward (my earlier recommendation); 4: The first click never acts, it only brings the window forward (classic Mac OS))
+- 2026-12-21T05:20Z answered: option 1 (As macOS does today (recommended): everything acts, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward); Ok for this. But I guess then that means some of it will be in framework (text and destructive button) and some will be up to the apps (terminal/browser).

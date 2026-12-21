@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:30Z
+updated: 2026-12-21T05:20Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 ## Log
 
 - 2026-12-21T04:30Z assigned: coordinator
+- 2026-12-21T05:20Z Add to this task: rebalance the shards. Since the motion part landed (T291), the second behaviour shard takes about 19 minutes against 12 for conformance, so it sets the length of every run (measured on run 50731240791). A third shard, or parts moved, so that no job is longer than conformance.
