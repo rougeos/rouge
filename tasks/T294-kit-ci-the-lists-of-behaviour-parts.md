@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:54Z
+updated: 2026-12-21T23:39Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T16:34Z Bottleneck, 2026-12-21: an agent's turn can hang inside a tool call (here a picture read), and a message sent to it only queues for its next tool round, so the first wake-up at 16:10Z did nothing and 26 more minutes went by. Since then: when the stalled-agent watch fires for an agent with no process of its own running, the coordinator stops and resumes it at once instead of sending a message.
 - 2026-12-21T16:50Z Bottleneck, 2026-12-21: behaviour-2 on arm64, the shard that bounds every kit run's verdict, took 21m11s on main (run 50838123401, components stage 1271 s), against the 14 to 15 minutes written in the working rules on 2026-12-18. To find: which parts grew (the shard has gained about ten parts since), and whether a third shard brings the verdict back under 15 minutes.
 - 2026-12-21T22:54Z Product figure for the weekly performance review, from T356's traces: switching to the canvas's heaviest entry builds 1,667 elements in 39 ms of React render on a CI arm64 core (about 23 microseconds an element), half of the whole switch; a young-generation collection of 2 to 7 ms falls in most such switches.
+- 2026-12-21T23:39Z Bottleneck found 2026-12-21 23:40Z: the coordinator's board watch could not wake it. Its filter (dropping 'new' lines of tasks the coordinator had created) ran through the harness's shell function for grep, which held every line until its input ended; measured: a line arrived after 4 s when the input closed, and at once through the system's own grep. The owner's answer on T106 sat about a minute and the owner said so. Not known how long the watch had been deaf: at least since the session's restart at 22:30Z; no other answer was waiting when checked. Fixed (the system's grep), tried with a test line, and written into AGENTS.md's rule.
