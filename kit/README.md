@@ -40,6 +40,7 @@ Dependencies point down. A part may depend only on parts below it.
 | Path | What it is | Who writes against it |
 | --- | --- | --- |
 | `crates/core` | `kit-core`: the retained tree, the protocol's types and wire decoding, props, style properties, roles, motion, overlays, row templates, surfaces, theme defaults, the inspect interface and its review requests, the `Backend` trait. Names no renderer. | internal |
+| `crates/autocorrect` | `kit-autocorrect`: the rule that corrects a typed word, its word lists (under their own licences, `data/NOTICE`) and their loader; names no renderer ([crates/autocorrect/README.md](crates/autocorrect/README.md)). | internal |
 | `crates/backend-rune` | `kit-backend-rune`: draws the core's tree with Rune and turns Rune's input into the core's events; scrolling physics, rows, the busy state, surfaces ([docs/backend.md](docs/backend.md)). | internal |
 | `crates/node-host` | `kit-node-host`: the Node-API module the launcher loads; the core and the backend behind the protocol's calls; the thread models ([docs/threads.md](docs/threads.md)); web views behind the `web` feature. `build-addon.sh` builds it. | internal |
 | `crates/kit-macros` | `tiwi!`: components declared with Tailwind classes and typed variants, resolved when a Rust app is compiled. | developers (Rust) |
@@ -148,7 +149,7 @@ anywhere the set-up above is in place, from `kit/`:
 | What | Command | In the workflow |
 | --- | --- | --- |
 | Type check | `npm run typecheck` | unit |
-| Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-style-resolve -p kit-macros` | unit |
+| Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-autocorrect -p kit-style-resolve -p kit-macros` | unit |
 | Unit tests of every package and app, and the lock file's check | `npm test` | unit |
 | The two style resolvers agree (a class list, the design tokens, components); `wide`: every class Tailwind lists, as a report | `tests/style-conformance/run.sh` | unit |
 | Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 and -2 (`tests/ci/behaviour-shards`) |

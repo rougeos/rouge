@@ -50,6 +50,10 @@ on:
         description: Build our compositor for the painter's and the shape's checks (a kit/ branch does only when it touches them)
         type: boolean
         default: false
+      autocorrect:
+        description: Hold the autocorrect rule to its floors with real dictionaries (a kit/ branch does only when it touches crates/autocorrect)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -183,6 +187,7 @@ jobs:
       x86_64: ${{ steps.plan.outputs.x86_64 }}
       macos: ${{ steps.plan.outputs.macos }}
       painter: ${{ steps.plan.outputs.painter }}
+      autocorrect: ${{ steps.plan.outputs.autocorrect }}
     steps:
     - id: plan
       env:
@@ -190,6 +195,7 @@ jobs:
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
         ASK_PAINTER: ${{ inputs.painter || false }}
+        ASK_AUTOCORRECT: ${{ inputs.autocorrect || false }}
         MESSAGE: ${{ github.event.head_commit.message }}
       run: |
         files=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '(.files | length | tostring), .files[].filename') \
@@ -222,6 +228,12 @@ jobs:
           esac
           return 1
         }
+        autocorrect() {
+          case "$1" in
+            kit/crates/autocorrect/*|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           if [ "$2" = true ]; then why="asked for when the run was started"
@@ -243,6 +255,7 @@ jobs:
         decide x86_64 "$ASK_X86_64"
         decide macos "$ASK_MACOS"
         decide painter "$ASK_PAINTER"
+        decide autocorrect "$ASK_AUTOCORRECT"
 
   # Our compositor (desktop/compositor), for the painter's and the window shape's checks
   # (kit/packages/components/test/painter.py and shape.py; T258): built beside the build job on the hosted image (as the desktop workflow
@@ -284,6 +297,39 @@ jobs:
         path: desktop/compositor/target/checked/rouge-compositor
         retention-days: 1
         if-no-files-found: error
+
+  # The autocorrect rule held to its floors (kit/crates/autocorrect/tests/floors.sh): the shipped
+  # lists, a Tatoeba sample and our own docs, checked with LibreOffice's dictionaries fetched at a
+  # pinned commit (a fetch that fails fails the job). Not on every run, since a fetch is a new way
+  # for an unrelated run to lose time and the floors move only with the rule or its lists: on a
+  # branch when the plan says so (the crate or this workflow changed, [autocorrect] in the head
+  # commit, or asked by hand), and on main only when started by hand with it ticked (the weekly
+  # performance review). Needs no other job.
+  autocorrect-arm64:
+    name: autocorrect floors (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.autocorrect == 'true' || (github.ref == 'refs/heads/main' && inputs.autocorrect)) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Run the floors
+      run: kit/tests/ci/suite.sh autocorrect
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "autocorrect floors ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-autocorrect-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
 
   build-x86_64:
     name: build (x86_64)

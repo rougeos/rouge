@@ -1627,6 +1627,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "kit-autocorrect"
+version = "0.0.1"
+dependencies = [
+ "flate2",
+ "spellbook",
+]
+
+[[package]]
 name = "kit-backend-rune"
 version = "0.0.1"
 dependencies = [
