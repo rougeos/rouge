@@ -438,7 +438,7 @@ export const Files: FC<FilesProps> = props => {
         ]}
         onAction={() => {}}
         testID={`${testID}-share`}
-        trigger={(t) => <IconButton icon={share} label={strings.share} isDisabled={shownSelected.length === 0} {...t} />}
+        trigger={<IconButton icon={share} label={strings.share} isDisabled={shownSelected.length === 0} />}
       />
       <SearchBox><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
     </Toolbar>

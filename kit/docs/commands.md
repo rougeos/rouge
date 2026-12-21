@@ -58,7 +58,7 @@ export const Notes: FC = () => {
   const registry = useCommandRegistry(KEYMAP, MENUS);
   return (
     <CommandWindow registry={registry}>
-      <CommandMenuBar registry={registry} testID="bar" title={(m, props) => <Button {...props}>{m.title}</Button>} />
+      <CommandMenuBar registry={registry} testID="bar" title={(m) => <Button>{m.title}</Button>} />
       <NoteView />
     </CommandWindow>
   );
@@ -72,7 +72,7 @@ const NoteView: FC = () => {
       <StarHandler isStarred={isStarred} onStar={() => setStarred((s) => !s)} />
       <CommandButton command={NewNote} />
       <CommandIconButton command={ToggleStar} icon={star} />
-      <CommandMenu label="Color" items={COLORS} trigger={(props) => <Button {...props}>Color</Button>} />
+      <CommandMenu label="Color" items={COLORS} trigger={<Button>Color</Button>} />
       <CommandContextMenu label="Note" items={[item(ToggleStar), submenu("Color", COLORS)]}>
         <NoteBody />
       </CommandContextMenu>
@@ -363,8 +363,6 @@ runtime exists, with the TSX package calling it, rather than to write them twice
      several apps can share one namespace in the shell.
    - (c) camelCase parts (`file.newFolder`).
 
-Not this design's choice: a menu's trigger and a menu bar's title are render props whose props are
-spread onto a button (`trigger={(props) => <Button {...props}>Color</Button>}`), which the
-component rules forbid. The command menus inherit it from `Menu` and `MenuBar` as they are; it is
-one of T161's open points (a hook such as `useMenuTrigger()` is the alternative), and the command
-menus will follow that answer.
+A command menu's trigger and a command menu bar's titles are written as `Menu`'s and `MenuBar`'s:
+an ordinary button, which takes the press that opens the menu from the menu by itself through the
+pressable context (`trigger={<Button>Color</Button>}`; D212, docs/component-style.md, "Props").

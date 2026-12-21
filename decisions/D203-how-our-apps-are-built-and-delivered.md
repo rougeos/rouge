@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner on the orchestrator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D191]
 refines: [D21, D73]
 specs:
   - specs/13-app-framework.md
@@ -119,6 +119,14 @@ same day, second answer on T244:
   "For flatpaks: I don't think we should ship them as part of OS updates. What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)" (the owner, 2026-12-21, as relayed by the base system's coordinator). So some Flatpaks ship with the installer and are installed as a step after
   the OS is installed. They are not inside the image and not part of OS updates. This is a fact
   from the owner for the base system, not a design.
+
+  **Refined by [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) the same day.** Answering
+  the base system's question, the owner changed the direction: "Maybe we start as part of the
+  image at first, on launch it picks the most recent (either from the flatpak store, or from the
+  update)". So the core apps are Flatpaks inside the image (a read-only installation), an app may
+  also be updated on its own into the account, and the newer copy runs. The sentence above, "not
+  inside the image and not part of OS updates", no longer holds for the core apps; D191 holds the
+  owner's words whole, and the two trials the base system runs before anything is built.
 
 ## Not decided
 

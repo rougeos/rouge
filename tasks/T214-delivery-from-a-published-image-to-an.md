@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:48Z
+updated: 2026-12-21T05:33Z
 ---
 
 ## Goal
@@ -264,12 +264,29 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - It went on to the end (223 s) and exited 129, the held SIGHUP. No process was left, and the journal holds 'Installed on /dev/nvme1n1 ... Composefs digest' equal to the installer's.
   - I3 then started that disk with Secure Boot off and passed. Integrity machine (U3, re-quieted after each restart) passed.
   - Done; reporting to the coordinator. Kept: VM A's disk (5.9 GB, stopped); the trial disk of this round is deleted.
-- 2026-12-21T04:16Z Coordinator: publishing is decided by the owner (D189, T254): the TEST/dev image as ghcr.io/rougeos/rouge-dev for both architectures and the installer disk in a rolling Release. It is this task's third piece, after the install command's merge
+- 2026-12-21T04:16Z Coordinator: publishing is decided by the owner (D189, T254): the TEST/dev image as ghcr.io/rougeos/rouge-dev for both architectures and the installer disk in a rolling Release.
+  - It is this task's third piece, after the install command's merge
 - 2026-12-21T04:17Z Next piece taken: publishing rouge-dev and the installer disk (D189). Reading first, plan in this log; no branch until the coordinator says main has the merge.
-- 2026-12-21T04:23Z Reading for the publishing piece: x86_64's TEST image is sealed and pushed only by lab.yml (lab key, lab-signing environment); aarch64's TEST image is uploaded unsealed and sealed only by its users with throwaway keys (mac-vm, tests), so no arm64 image exists that could be published. rouge-kit-box was created public by the workflow's own token (T136), rouge-lab is public. The lab's compressed disk is 2,143 MB, 4 MB under a Release's 2 GiB a file: measuring stronger compression now.
-- 2026-12-21T04:26Z Plan facts so far: arm64 has no boot test in CI (lint and the initramfs check only; integrity, updates and accounts are x86_64), so on arm64 'every test passed' means those checks; the x86_64 image under test is sealed with throwaway keys and the published one with the lab key, the same as rouge-lab today. rouge-lab holds 44 versions, about 1.9 GiB of layers an image, 65 to 74 MiB new per commit (measured between three consecutive commits).
-- 2026-12-21T04:40Z Coordinator: the install command merged into main (base/delivery-install at 534f39ec): its last round read line by line, run 50720606520 green with I1 to I3 passing, unit tests 0 failed on the merged tree; the guide's two sentences on machines without a TPM corrected at the merge. With it: a fallback restore-key for the freedesktop-sdk entry in base.yml (T259)
-- 2026-12-21T04:42Z Plan for publishing rouge-dev (sent to the coordinator, waiting for its answer before any branch): x86_64 rouge-dev is the lab-sealed image copied under a second name (no key, no environment); arm64 has no sealed image today, proposed: seal it in a new job with throwaway TEST keys made in the job and deleted (no secret, no environment), which works with Secure Boot off and makes every arm64 commit re-sign its modules. One index a commit plus a moving tag (proposed name latest) moved by the lab tag's rule, generalized. Installer disks per architecture, 12 GB, zstd -19 --long=27: the lab disk measured 2,143 MB at -3 (4 MB under the 2 GiB a Release file allows) and 1,692 MB at -19 (16 min on 4 threads). Visibility: expected public at the first push (rouge-kit-box was created public by a workflow token, T136; GitHub's page on publishing with GITHUB_TOKEN says the package inherits the repository's visibility); checked by an anonymous read after the first push. Pruning: commit versions older than 30 days that the moving tag does not hold, after each move, at most 20 a run. Branch runs push to a registry on the runner only. VM A's disk deleted (5.9 GB freed).
+- 2026-12-21T04:23Z Reading for the publishing piece:
+  - x86_64's TEST image is sealed and pushed only by lab.yml (lab key, lab-signing environment);
+  - aarch64's TEST image is uploaded unsealed and sealed only by its users with throwaway keys (mac-vm, tests), so no arm64 image exists that could be published. rouge-kit-box was created public by the workflow's own token (T136), rouge-lab is public.
+  - The lab's compressed disk is 2,143 MB, 4 MB under a Release's 2 GiB a file: measuring stronger compression now.
+- 2026-12-21T04:26Z Plan facts so far:
+  - arm64 has no boot test in CI (lint and the initramfs check only; integrity, updates and accounts are x86_64), so on arm64 'every test passed' means those checks;
+  - the x86_64 image under test is sealed with throwaway keys and the published one with the lab key, the same as rouge-lab today. rouge-lab holds 44 versions, about 1.9 GiB of layers an image, 65 to 74 MiB new per commit (measured between three consecutive commits).
+- 2026-12-21T04:40Z Coordinator: the install command merged into main (base/delivery-install at 534f39ec):
+  - its last round read line by line, run 50720606520 green with I1 to I3 passing, unit tests 0 failed on the merged tree;
+  - the guide's two sentences on machines without a TPM corrected at the merge.
+  - With it: a fallback restore-key for the freedesktop-sdk entry in base.yml (T259)
+- 2026-12-21T04:42Z Plan for publishing rouge-dev (sent to the coordinator, waiting for its answer before any branch):
+  - x86_64 rouge-dev is the lab-sealed image copied under a second name (no key, no environment);
+  - arm64 has no sealed image today, proposed: seal it in a new job with throwaway TEST keys made in the job and deleted (no secret, no environment), which works with Secure Boot off and makes every arm64 commit re-sign its modules.
+  - One index a commit plus a moving tag (proposed name latest) moved by the lab tag's rule, generalized.
+  - Installer disks per architecture, 12 GB, zstd -19 --long=27: the lab disk measured 2,143 MB at -3 (4 MB under the 2 GiB a Release file allows) and 1,692 MB at -19 (16 min on 4 threads).
+  - Visibility:
+  - expected public at the first push (rouge-kit-box was created public by a workflow token, T136; GitHub's page on publishing with GITHUB_TOKEN says the package inherits the repository's visibility);
+  - checked by an anonymous read after the first push.
+  - Pruning: commit versions older than 30 days that the moving tag does not hold, after each move, at most 20 a run. Branch runs push to a registry on the runner only. VM A's disk deleted (5.9 GB freed).
 - 2026-12-21T04:43Z Coordinator: the publishing plan is accepted and the agent builds it on base/delivery-publish
   - x86_64: rouge-dev is the image the lab job already seals, copied registry to registry under the second name; arm64: sealed in its own job with throwaway TEST keys, no secret (a long-lived key is a secret to hold for an image nobody should trust). Its cost is to be measured: each arm64 commit then carries its own signed kernel modules
   - one name per commit that resolves per architecture (an index); the moving tag is latest and follows the lab tag's rule; the installer disks go to a Release named rouge-dev, pre-release, whose git tag moves with the commit, replaced only when latest moves
@@ -277,7 +294,25 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - commit versions are kept 30 days
   - asked in addition: a start of the sealed arm64 disk in CI as a job the tag requires, if it fits in 15 minutes: today 'every test passed' on arm64 means lint and the initramfs check only
   - nothing is pushed under the new name and no Release is made from a branch: the branch rehearses against a registry on the runner
-- 2026-12-21T04:43Z Plan accepted with the coordinator's answers (arm64 throwaway keys with their cost measured; moving tag latest; Release rouge-dev whose git tag moves with the commit; prune 30 days, 20 a run; an arm64 start job if one start fits in 15 minutes). Branch base/delivery-publish cut from main; building.
+- 2026-12-21T04:43Z Plan accepted with the coordinator's answers (arm64 throwaway keys with their cost measured; moving tag latest; Release rouge-dev whose git tag moves with the commit; prune 30 days, 20 a run; an arm64 start job if one start fits in 15 minutes).
+  - Branch base/delivery-publish cut from main; building.
 - 2026-12-21T04:48Z lab-tag gets profiles (lab unchanged; dev: rouge-dev, tag latest, every lab job plus the dev workflow, the move copies the whole index) and a rehearse mode that writes only to a registry on the runner.
   - Seven new self-test cases seen failing on a placeholder profile first (7 failed), then passing (0 failed).
   - New os/tools/dev-publish: push, index, Release, prune; writes to ghcr.io or the Release only in a run of main. Its self-test (22 cases) was seen failing under five mutations (writing from a branch, pruning latest's images, ignoring the 30 days, no limit of 20, index order).
+- 2026-12-21T04:58Z Coordinator: the owner on the Release's 2 GiB limit per file: 'we'll host on cloudflare probably, so release size limit is not something I'd optimize for.'
+  - So nothing is built to split files; the job still fails plainly above the limit, and the day it does the disk moves to other hosting (Q177). Recorded in D189
+- 2026-12-21T05:00Z Branch base/delivery-publish pushed at 632fcdee with [dev] (the rehearsal); run 50731904226.
+  - New: .github/workflows/dev.yml (disks of both architectures, arm64 start), base.yml jobs dev and dev-tag, os/tools/dev-publish, os/tests/dev-start.py, the guide's published names.
+  - Tried on a registry in a build machine first: pushes by digest (registry to registry keeps the lab digest; an OCI archive keeps its digest), the index read back and resolved per architecture, the tag moved by the rehearsal then held, refusals to write to ghcr.io from a branch.
+  - Compression measured on the lab's disk: level 9 1,835 MB in 1 min, 12 1,806 MB in 2 min, 15 1,793 MB in 6 min, 19 1,692 MB in 16 min. Level 12 chosen: 19 would sit on main's critical path (the x86_64 disk starts only after the lab job, at minute 46 of 57).
+  - Moving the Release's tag starts no workflow: every push trigger of base, kernel, kit, desktop and repro names branches only, so tags start none, and a tag written with the job's token starts no run anyway.
+- 2026-12-21T05:13Z Measuring the cost of throwaway arm64 keys on a VM (as the coordinator asked): a VM disk made from main's run 50729738121 (key set 1), and the same image sealed with key set 2 in the build machine, to be staged in the VM as a second deployment. Run 50731904226 is building.
+- 2026-12-21T05:20Z The cost of throwaway arm64 keys, measured in a VM (QEMU on the Mac, the image of main's run 50729738121 installed with key set 1, then the same image sealed with key set 2 staged with bootc switch from a registry in the build machine):
+  - composefs store: +422,955,396 bytes apparent (403 MiB), 3,009 new objects of 53,448; btrfs data allocated +204,410,880 bytes (195 MiB).
+  - ESP: +109,887,488 bytes (105 MiB, the second UKI).
+  - The same image sealed with the same key would be no update at all (same digest). So each arm64 update carries at least these bytes even when nothing else changed, above the coordinator's 150 MiB mark; the download side (compressed layers that differ) comes from the branch run's rehearsal.
+  - VM stopped; its disk kept until the report (5.2 GB, build/mac-vm-publish).
+- 2026-12-21T05:33Z Coordinator: main's run on the install command's merge (50729738121) ended red on two jobs, neither from the merge; the three install tests' job (updates I) passed
+  - the lab image's push: the registry answered one blob upload with HTTP 500 for a minute and skopeo's three retries ended inside it. So the lab tag did not move. Fixed: four tries a minute apart
+  - integrity memory, test D3 (no TPM): its limit of 2 s on the area's unit failed a first start that took 2.55 s because that start also makes the area; nothing waited for a TPM. Fixed: 8 s for the start that makes the area (the old wait was 10 s on top), 2 s for the others, with unit tests of the limit
+  - both pushed to main as one commit; its run tags the lab image

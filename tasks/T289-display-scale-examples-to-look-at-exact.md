@@ -50,7 +50,8 @@ and draft the decision record for the two trial choices.
   - Done on my side: branch kit/t289-display-scale (2b19d786, 10d5254d) ready for the coordinator to read and land; the owner's look is still to come.
 - 2026-12-21T04:09Z Landed on main (signed) from 10d5254d; run 50723613801 on 2b19d786 read by the coordinator: 7 of 7 green.
   - D205 read: the owner's two answers quoted, the reasons labeled as the proposal's. The canvas entries reach the owner's canvas at the next pull; the coordinator looks at them there before telling the owner.
-- 2026-12-21T04:13Z Coordinator looked at 'Exact and shrunk at 1.5' rendered from main at scale 2: both pictures, the flip control and the notes are there. The owner's canvas was reopened on main (255 entries, no errors) and lists the Lab/Display scale group.
+- 2026-12-21T04:13Z Coordinator looked at 'Exact and shrunk at 1.5' rendered from main at scale 2: both pictures, the flip control and the notes are there.
+  - The owner's canvas was reopened on main (255 entries, no errors) and lists the Lab/Display scale group.
 - 2026-12-21T04:13Z Merged main (598e5979) and drafted D208 on the owner's T268 answers to questions 2 and 3:
   - scales offered, the default from density, a per-app X11 switch;
   - exact against drawn-at-2-and-shrunk left open, both offered by the compositor (T292). D205 marked refined_by D208 with a pointer under its status and in What stays open;

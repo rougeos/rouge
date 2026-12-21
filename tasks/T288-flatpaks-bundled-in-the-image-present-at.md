@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T03:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:57Z
 ---
 
 ## Goal
@@ -70,6 +68,10 @@ Which one?
 4. Read-only Flatpaks inside the image (Android's form), a newer copy per account taking over
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T04:50Z wrote: Maybe we start as part of the image at first, on launch it picks the most recent (either from the flatpak store, or from the update), this way we can guarantee a baseline version after an OS update. It also simplifies new user creation (uses the flatpak version by default, until it gets out of band updates). We might need to increase the size of the default partition for more flexibility. The last remaining decision remains whether the store is a flatpak or not. Advantage is out of band updates without a restart, downside is that it will need more permissions. If it's easy to give a given flatpak (signed) more permissions, then I'd lean towards that.
 
 ## Done when
 
@@ -137,3 +139,20 @@ Lean: 1
   - Put to the owner on this task with four options; lean: the mix (the store in the image, the rest as per-account Flatpaks from the network or a kept copy).
   - Not run yet and needed before building whichever form has a kept copy: whether a stock install from a local copy really skips the signature and content checks (read in the source only), and whether Flatpak's preinstall list behaves per account.
   - Both wait for the owner's choice and for memory on the Mac (four test VMs running)
+- 2026-12-21T04:50Z answered: Maybe we start as part of the image at first, on launch it picks the most recent (either from the flatpak store, or from the update), this way we can guarantee a baseline version after an OS update.
+  - It also simplifies new user creation (uses the flatpak version by default, until it gets out of band updates). We might need to increase the size of the default partition for more flexibility.
+  - The last remaining decision remains whether the store is a flatpak or not. Advantage is out of band updates without a restart, downside is that it will need more permissions.
+  - If it's easy to give a given flatpak (signed) more permissions, then I'd lean towards that.
+- 2026-12-21T04:52Z Coordinator: the owner's answer recorded as D191, a direction with two trials before anything is built: our core apps are Flatpaks inside the image, in an installation nobody can write to; an app may be updated on its own into the account, and the newer copy runs; the store is one of them if one signed Flatpak can safely be given more permissions
+  - it is the fourth option (Android's form), which I had leaned against for two reasons: the space it takes from updates (the owner: the reserve may grow) and the store having to be always there (in this form the image's copy of the store always is, so my objection falls)
+  - 'the most recent runs' is ours to build: Flatpak chooses the account's copy whatever its version
+  - there is no separate partition to enlarge: system and accounts share one, so what grows is the system's reserve (D155) and the smallest disk the installer accepts; numbers from trial 1, which also feeds T262
+  - trial 1 (the image with the read-only installation: sizes, a new account offline, newer and older copies in the account, removal, rollback) and trial 2 (the store's permission, after the ceiling of T277 exists) are not started: the Mac has 7.6 GB of memory free with three test VMs running, so trial 1 starts when one of them ends
+- 2026-12-21T04:57Z Coordinator: a correction of mine.
+  - I told the owner that a 24 GiB disk would no longer be enough; that was wrong on two counts. 24 GiB is only the size of the virtual disk in our tests, not a size anyone has.
+  - And the limit is not the disk's size:
+  - with someone signed in, an update's room is the system's reserve, the smaller of 4 GiB and an eighth of the disk, so 4 GiB on every disk of 32 GiB or more;
+  - the image with the core apps' runtime would be about 2.4 GiB compressed and still fits, on the test disk too (2.87 GiB free).
+  - I had set the size on disk (1.4 GB) against a rule that counts the compressed size. T262 removes the limit. D191 and Q176 corrected.
+  - The owner's question now is the installer's size: 1.7 GB to download today (x86_64, strongest compression, measured), about 2.2 GB with the runtime and framework (estimated)
+- 2026-12-21T04:57Z Coordinator: the owner on the installer's estimated size with the core apps' runtime and framework: '2.2 isn't too bad.' So the size is not an objection to D191; the trial still measures it

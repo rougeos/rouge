@@ -18,7 +18,7 @@ import { useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode, KeyDownEvent } from "@rouge-kit/react";
 import { x } from "@rouge-kit/icons";
-import { Button, Column, Icon, IconButton, Row, TextInput, pressable, useForced } from "@rouge-kit/components";
+import { Button, Column, Icon, IconButton, Pressable, Row, TextInput } from "@rouge-kit/components";
 import { CRITICAL_ICON, SOURCES, type Notice } from "./notifications.ts";
 import { strings } from "./strings.ts";
 import { Poster } from "../materials/poster.tsx";
@@ -101,7 +101,11 @@ const Card = tiwi(Column)`
   }}
 `;
 
-const Main = tiwi(Row)`
+// A Row that presses: Row's own classes, then its own.
+const Main = tiwi(Pressable)`
+  flex
+  flex-row
+  min-w-0
   items-start
   gap-2.5
   pe-6
@@ -231,7 +235,6 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const [hasKeyboard, setHasKeyboard] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
   const [reply, setReply] = useState("");
-  const forced = useForced(undefined);
   const source = SOURCES[notice.source];
   const name = S.named(source.name, notice.title);
   const role = !isAnnounced ? "listitem" : notice.isCritical ? "alert" : "status";
@@ -256,8 +259,10 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
     >
       <Main
         ref={focusRef}
-        {...pressable({ onPress: onOpen, label: S.open(source.name, notice.title), testID: `${testID}-open` }, forced)}
+        label={S.open(source.name, notice.title)}
         keys={place === "banner" ? ["Escape", "Delete", "Backspace"] : ["Delete", "Backspace"]}
+        testID={`${testID}-open`}
+        onPress={onOpen}
         onKeyDown={onMainKey}
       >
         <Tile role="none" $source={notice.isCritical ? "critical" : notice.source}>

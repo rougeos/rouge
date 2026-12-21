@@ -7,6 +7,9 @@
 //   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
 //   macpointer drag X0 Y0 X1 Y1     press, move in steps, release
 //   macpointer type TEXT            types TEXT
+//   macpointer typeat GAP TEXT      types TEXT a character every GAP ms, printing when each key
+//                                   went down (wall-clock ms) on a line of its own (key_delay_mac.py)
+//   macpointer front                the pid of the frontmost application
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
 import AppKit
@@ -80,6 +83,20 @@ case "type":
             usleep(20_000)
         }
     }
+case "typeat":
+    let gap = UInt32(num(1) * 1000)
+    for ch in a[2].utf16 {
+        print(String(format: "%.3f", Date().timeIntervalSince1970 * 1000))
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
+            var c = ch
+            e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &c)
+            post(e)
+        }
+        usleep(gap)
+    }
+case "front":
+    print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
 case "key":
     let code = CGKeyCode(a[1])!
     for down in [true, false] {
@@ -89,6 +106,6 @@ case "key":
         usleep(30_000)
     }
 default:
-    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | drag X0 Y0 X1 Y1 | type TEXT | key CODE")
+    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE")
     exit(2)
 }

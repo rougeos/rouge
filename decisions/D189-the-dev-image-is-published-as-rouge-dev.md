@@ -54,6 +54,10 @@ The owner chose after reading what private would cost, and gave no further reaso
 - Updates stay by hand for now (the updater's own command). Release names and channels wait for the first real signing key.
 - The moving tag follows the rule the lab's tag already has: it moves only when every test of a run on `main` has passed, and never backwards.
 
+## The Release's size limit
+
+A GitHub Release takes files under 2 GiB each, and the installer disk is close to it (1.7 GB at the strongest compression, x86_64, measured). The owner, the same day: "we'll host on cloudflare probably, so release size limit is not something I'd optimize for." So the Release is where the development image's disk is downloaded for now, nothing is built to split files or to stay under the limit beyond the compression setting already chosen, and when a disk no longer fits it moves to other hosting ([Q177](../specs/open-questions.md)).
+
 ## Links
 
 - Delivery: [specs/os-plan.md](../specs/os-plan.md), row 6; the install guide, [os/docs/install.md](../os/docs/install.md); the dev image, [os/docs/dev-image.md](../os/docs/dev-image.md).

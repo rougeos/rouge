@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:35Z
+updated: 2026-12-21T05:43Z
 parent: T223
 ---
 
@@ -169,5 +169,28 @@ Tell me what to change in a note, or pick.
   - encode 0.32 ms median; 0.09 cores. High 1920x1080: 60 fps, longest 36.0 ms once.
   - Medium 2560x1440: 60 fps, longest 20.4. Live entry (both layers, the time drawn by the scene, 1440x900): 60 fps, longest 22.7 ms, encode 0.27 ms, 0.08 cores.
   - Still: one frame, then nothing. Unit tests of the scene (7) pass on the remote machine; typecheck passes.
-- 2026-12-21T04:16Z Layout D (the owner's trial on T205, built as a separate commit on kit/t232-scene): one person in the middle with the field, no row; one bar at the top right named System holding the other people (28 pt pictures, chosen person not among them, up to five, beyond five four and a +n menu of the rest), the network, the battery, accessibility, the keyboard layout and power; nothing at the bottom. The live entry opens on D; A, B, C unchanged on the switch. New still entry 'Lock screen: one person, a bar at the top right' (1, 3, 8 people). New behaviour check lock_bar_checks (8 people): all 8 checks pass on the remote machine, and the existing lock checks (14) still pass. Gold: dust stills byte-identical to main at scale 2; scene unit tests (7) pass; typecheck passes. Workflow run 50726853495 started (dispatched by hand: the head commit is docs only).
-- 2026-12-21T04:35Z Run 50726853495 (arm64 and macOS): behaviour-1, behaviour-2, conformance and macOS passed; unit-pictures failed on two things of mine: the component structure check (sections out of order in goldBackground.tsx and otherPeople.tsx) and the picture check crashing on layout D's entry (a full-size crop of a whole screen put boxes outside the picture). Both fixed in 27d6f85d (the bar now drawn alone at full size) and pushed.
+- 2026-12-21T04:16Z Layout D (the owner's trial on T205, built as a separate commit on kit/t232-scene):
+  - one person in the middle with the field, no row;
+  - one bar at the top right named System holding the other people (28 pt pictures, chosen person not among them, up to five, beyond five four and a +n menu of the rest), the network, the battery, accessibility, the keyboard layout and power;
+  - nothing at the bottom.
+  - The live entry opens on D; A, B, C unchanged on the switch. New still entry 'Lock screen: one person, a bar at the top right' (1, 3, 8 people).
+  - New behaviour check lock_bar_checks (8 people): all 8 checks pass on the remote machine, and the existing lock checks
+  - (14) still pass. Gold: dust stills byte-identical to main at scale 2; scene unit tests
+  - (7) pass; typecheck passes. Workflow run 50726853495 started (dispatched by hand: the head commit is docs only).
+- 2026-12-21T04:35Z Run 50726853495 (arm64 and macOS):
+  - behaviour-1, behaviour-2, conformance and macOS passed;
+  - unit-pictures failed on two things of mine: the component structure check (sections out of order in goldBackground.tsx and otherPeople.tsx) and the picture check crashing on layout D's entry (a full-size crop of a whole screen put boxes outside the picture).
+  - Both fixed in 27d6f85d (the bar now drawn alone at full size) and pushed.
+- 2026-12-21T04:50Z Run 50729121833 (on 27d6f85d), cancelled by my next push:
+  - npm tests now pass (the sections' order is fixed);
+  - unit-pictures still failed: the pictures check stopped on a control wholly outside 'the clock in the light, at four moments' (a full-size part of a whole screen, the bar and power cut off), a failure the earlier crash had hidden.
+  - Fixed in 431b653f: the check leaves out a control wholly outside its entry's picture, as it already did for rows. Pushed; a new run is under way.
+- 2026-12-21T05:20Z Third failed run (50730887105 on 431b653f): the stage check on two stills entries.
+  - 'the clock in the light, at four moments' showed a whole screen at an offset, so its controls lay outside the stage. Now built from the screen's own layers (the scene under the time, the time, the scene's near part over it), placed as the screen places them: nothing outside the stage, pictures as before.
+  - The live entry's notes ran past its stage after D's note was added; shortened, the last note corrected for D.
+  - The change to the check in 431b653f is reverted.
+  - Layout D at scale 2: the U.S. pill and the +n pill read 0.35 to 0.38 pt high, the known offset already held for the keyboard layout pill; that rule now names D's entry and its +n pill (narrow pattern, only -0.3x).
+  - Checked first on the remote machine: the lock screen entries' snapshots at scale 1 and 2 and checks.mjs, 0 failures (run 20261221-051533-0e42); typecheck and the component structure test pass.
+  - Head f71d49ca, workflow run 50734356400.
+- 2026-12-21T05:43Z Run 50734356400 on f71d49ca read by the coordinator: green, 8 of 8, the pictures check included. Not landed: the liquid pill landed on main meanwhile (53cdbb18) and both change how a scene marks the element whose shape it takes (scene.rs); the conflict is one of meaning, so it went back to the agent to merge main, keep both, check the pill's pictures identical and the lock screen's again on the remote machine, and push once.
+  - Cost: a fifth run. Cause: two branches changing the same renderer file for half a day; the second to land pays. Noted for the performance review: tell agents sharing a Rust file about each other when the second starts.
