@@ -14,8 +14,11 @@
 // (proportional figures) or the count of digits does, the digits slide to their new places and
 // the row's width follows on the same spring, and so does whatever sits beside it in the same
 // row (the core's layout flow). The first render, and a hot reload, draw the value at rest: a
-// digit enters on a roll only when a change made it. Under reduced motion the roll drops its travel
-// and keeps a short fade (kit/docs/backend.md). A change that comes less than 350 ms after
+// digit enters on a roll only when a change made it. As a digit rolls it fades with a blur
+// (`blur-fade`, by its size unless `blurFade` says otherwise): the leaving one blurs as it fades
+// out, the entering one sharpens as it comes in (the owner, 2026-12-21: "It should blur fade and
+// not just fade"). Under reduced motion the roll drops its travel and its blur and keeps a short
+// fade (kit/docs/backend.md). A change that comes less than 350 ms after
 // the last one swaps at once, so that a number changing faster than it can roll is read in every
 // frame (the latest value wins, shown in the frame it arrives); rolling resumes when changes slow.
 //
@@ -56,6 +59,10 @@ export interface AnimatedNumberProps {
   readonly size?: "xs" | "sm" | "base" | "lg" | "xl";
   readonly tone?: "primary" | "secondary" | "tertiary" | "danger";
   readonly weight?: "normal" | "medium" | "semibold";
+  /** How much a digit blurs as it fades in or out of its roll: by the text's size (the
+   *  default: an eighth of a digit's smaller side, at least 2 points), a radius in points, or
+   *  `none` for a plain fade. */
+  readonly blurFade?: "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
   /** The number's test id. Each digit's is `<id>-<place>-<digit>` (the place counted from the
    *  end, 0 for the last), with `-s<n>` after it once the number has swapped at once n times. */
   readonly testID?: string;
@@ -74,6 +81,17 @@ const Layout = tiwi(Row)`
     roll: {
       up: `exit-children-roll-up`,
       down: `exit-children-roll-down`,
+    },
+    blur: {
+      bySize: `blur-fade`,
+      none: `blur-fade-none`,
+      pt1: `blur-fade-1`,
+      pt2: `blur-fade-2`,
+      pt3: `blur-fade-3`,
+      pt4: `blur-fade-4`,
+      pt6: `blur-fade-6`,
+      pt8: `blur-fade-8`,
+      pt12: `blur-fade-12`,
     },
     steady: `tabular-nums`,
     size: {
@@ -106,6 +124,17 @@ const Digit = tiwi.text`
       up: `enter-roll-up`,
       down: `enter-roll-down`,
     },
+    blur: {
+      bySize: `blur-fade`,
+      none: `blur-fade-none`,
+      pt1: `blur-fade-1`,
+      pt2: `blur-fade-2`,
+      pt3: `blur-fade-3`,
+      pt4: `blur-fade-4`,
+      pt6: `blur-fade-6`,
+      pt8: `blur-fade-8`,
+      pt12: `blur-fade-12`,
+    },
   }}
 `;
 
@@ -120,8 +149,9 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", blurFade = "bySize", hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
+  const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const cells = numberCells(text);
   // What was last drawn, and how each digit drawn then entered: read here, written once the
   // change is committed, so a render React throws away changes nothing.
@@ -153,9 +183,9 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   });
 
   return (
-    <Layout $roll={isQuick ? undefined : roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+    <Layout $roll={isQuick ? undefined : roll} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => (c.isDigit
-        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
+        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} $blur={blur} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
         : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
     </Layout>
   );

@@ -1,9 +1,10 @@
 //! Our style properties as Rune builder calls.
 
 use kit_core::style::{
-    AlignItems, AlignSelf, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
     Transition,
 };
+use kit_core::motion::Presence;
 use kit_core::theme;
 use rune::{Anim, El, LoopSpec, Spring};
 
@@ -144,7 +145,26 @@ fn roll(edge: rune::Edge) -> rune::Transition {
     t
 }
 
-pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
+/// An entrance or an exit as the renderer draws it, with the blur that goes with its fade
+/// (`blur_fade`): full when it is invisible, none when it is whole, on the opacity's curve and
+/// window. By size, the renderer reads the element's size each frame (`Effect::sized_blur`).
+pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
+    let mut t = effect(p.effect)?;
+    if let Some(b) = p.blur {
+        for e in [&mut t.insertion, &mut t.removal] {
+            match b {
+                BlurFade::BySize => {
+                    e.blur = 0.0;
+                    e.sized_blur = 1.0;
+                }
+                BlurFade::Points(_) => e.blur = b.radius(0.0, 0.0),
+            }
+        }
+    }
+    Some(t)
+}
+
+fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
         Transition::Scale => rune::Transition::scale(0.85),
@@ -153,7 +173,8 @@ pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
         Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),
         Transition::SlideRight => rune::Transition::offset(-24.0, 0.0),
         Transition::Push => rune::Transition::push(rune::Edge::Trailing),
-        Transition::Blur => rune::Transition::blur(8.0),
+        // A fade; its blur is the presence's (`transition`), by size unless the style says.
+        Transition::Blur => rune::Transition::opacity(),
         // In from the bottom edge, out through the top; and the reverse.
         Transition::RollUp => roll(rune::Edge::Bottom),
         Transition::RollDown => roll(rune::Edge::Top),

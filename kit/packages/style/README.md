@@ -121,8 +121,30 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
   every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
-  removes leave (a counter's roll), `loop-*` repeats (the last five are ours,
-  `utilities.css`). Property-scoped transitions are errors.
+  removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
+  repeats (the last six are ours, `utilities.css`). Property-scoped transitions are errors.
+- A blur fade (ours, `utilities.css`; the owner, 2026-12-21: "It should blur fade and not just
+  fade. That will be the case for many animations"): with `blur-fade`, every entrance and exit
+  of the element that fades (`enter-*`, `exit-*`, and its `exit-children-*`, a roll included)
+  also blurs, fully when the element is invisible and not at all when it is whole, on the
+  opacity's curve and timing. Its radius (the Gaussian's standard deviation, in points):
+
+  | Class | Radius |
+  | --- | --- |
+  | `blur-fade` | by size: an eighth of the element's smaller side, 2 to 12 points (a line of 13 pt digits 2, a 100 pt popover 12) |
+  | `blur-fade-1`, `-2`, `-3`, `-4`, `-6`, `-8`, `-12` | that many points |
+  | `blur-fade-none` | none: a plain fade (also turns off the blur of `enter-blur` and `exit-blur`) |
+
+  `enter-blur` and `exit-blur` are a fade with a blur by size (`enter-fade blur-fade`), unless a
+  `blur-fade-*` class gives another radius. The style property is `blur_fade`: `"auto"`, a
+  number of points, or `"none"`. Reduced motion drops the blur and keeps the fade. The radius
+  rule is a proposal for the owner to judge in the canvas (Foundations/Motion, "Blur fade").
+  What it costs a frame while it plays (measured 2026-12-21, T283): on the GPU (the macOS test
+  VM) nothing seen, for a line of digits or a 300 by 200 point panel at 12 points: the frames
+  stay 16.3 ms apart, with 0.3 to 0.4 ms more of the frame's own work. On the software painter a
+  line of digits costs about 0.1 ms (Linux) to 1 ms (macOS) more, but a 300 by 200 point panel
+  costs 7 to 13 ms more (Linux) and 7 ms more on macOS, where its frames went from 25 to 33 ms
+  apart: on a large surface without a GPU it is not free.
 - 3D turns, one-axis scales and the transform origin are inline style properties for now, not
   classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`
   (also `rotateY` and `scaleX`; meanings, units and what moves on a spring in
