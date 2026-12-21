@@ -1,9 +1,10 @@
 // A track's artwork in the now-playing indicator (T313): made up, two plain colors in a gradient,
 // a square with continuous corners a fifth of its side. When the track changes it flips over on
 // its vertical axis, as a card turned over (the owner, 2026-12-21: "flip the album art like Apple
-// does"): the old artwork turns away to its edge, and the new one turns in from the other side,
-// each half 160 ms on an ease with no bounce, drawn with perspective. A picture can hold a moment
-// of the flip (`flip`).
+// does"), and only when the artwork changes ("the flip should only be when the art changes": the
+// next song of the same album keeps it still): the old artwork turns away to its edge, and the
+// new one turns in from the other side, each half 160 ms on an ease with no bounce, drawn with
+// perspective. A picture can hold a moment of the flip (`flip`).
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { instantly } from "@rouge-kit/react";
@@ -57,6 +58,11 @@ export const NowPlayingArtwork: FC<NowPlayingArtworkProps> = props => {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     if (flip || track.id === shown.id) return;
+    // Another track with the same artwork (the same album): no flip.
+    if (track.album === shown.album) {
+      setShown(track);
+      return;
+    }
     timers.current.forEach(clearTimeout);
     // Turn the old one away to its edge, swap it for the new one turned to the other edge at
     // once, then turn that one in.
@@ -74,7 +80,7 @@ export const NowPlayingArtwork: FC<NowPlayingArtworkProps> = props => {
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   // A held moment: the first half turns the old one away, the second turns the new one in.
-  const still = flip ? (flip.at < 0.5 ? { t: flip.from, a: 90 * flip.at * 2 } : { t: track, a: -90 * (1 - (flip.at - 0.5) * 2) }) : undefined;
+  const still = flip && flip.from.album !== track.album ? (flip.at < 0.5 ? { t: flip.from, a: 90 * flip.at * 2 } : { t: track, a: -90 * (1 - (flip.at - 0.5) * 2) }) : undefined;
   const t = still ? still.t : shown;
   const a = still ? still.a : angle;
 

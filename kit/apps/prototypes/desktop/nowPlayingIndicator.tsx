@@ -54,6 +54,8 @@ interface NowPlayingIndicatorProps {
   readonly screenWidth: number;
   /** The level moves; off for a picture. */
   readonly isAnimated: boolean;
+  /** How many times a second the level reads the spectrum. */
+  readonly rate: number;
   /** A picture of a track change at a share of it (NowPlayingTitle). */
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
   readonly testID: string;
@@ -165,7 +167,7 @@ const PanelPlace = tiwi.view`
 //
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
-  const { candidate, state, track, elapsed, isOpen, screenWidth, isAnimated, change, testID, onToggle, onPrevious, onPlayPause, onNext } = props;
+  const { candidate, state, track, elapsed, isOpen, screenWidth, isAnimated, rate, change, testID, onToggle, onPrevious, onPlayPause, onNext } = props;
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const mid = screenWidth / 2;
@@ -196,7 +198,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
                   {isPlaying ? (
                     <>
                       <NowPlayingTitle track={track} lines="one" maxWidth={size.w - 10 - 24 - 10 - 10 - 10 - 12} change={change} />
-                      <NowPlayingLevel isPlaying isAnimated={isAnimated} />
+                      <NowPlayingLevel track={track} isPlaying isAnimated={isAnimated} bands={3} height={12} rate={rate} />
                     </>
                   ) : (
                     <PauseGlyph role="none"><Icon icon={pause} size={14} stroke={2} /></PauseGlyph>
@@ -243,7 +245,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           <Item label={label} popup="dialog" isOpen={isOpen} testID={`${testID}-item`} onPress={onToggle}>
             <NowPlayingArtwork track={track} size={16} flip={change} />
             <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
-            <NowPlayingLevel isPlaying={isPlaying} isAnimated={isAnimated} />
+            <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
           </Item>
         ) : null}
       </Middle>

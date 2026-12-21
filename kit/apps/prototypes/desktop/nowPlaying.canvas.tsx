@@ -15,7 +15,7 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingIndicator } from "./nowPlayingIndicator.tsx";
-import { NOW_PLAYING_LONG, NOW_PLAYING_TRACKS, type NowPlayingCandidate, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
+import { NOW_PLAYING_LONG, NOW_PLAYING_RATE, NOW_PLAYING_RATES, NOW_PLAYING_TRACKS, type NowPlayingCandidate, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -48,7 +48,9 @@ const NARROW_H = 110;
 /** Where a still's track is, in seconds. */
 const ELAPSED = 72;
 
-const [SALT, FERRY] = NOW_PLAYING_TRACKS;
+const [SALT, , FERRY] = NOW_PLAYING_TRACKS;
+
+const RATES = NOW_PLAYING_RATES.map(r => ({ value: String(r), label: `${r} a second` }));
 
 const CANDIDATES: { value: NowPlayingCandidate; label: string }[] = [
   { value: "bar", label: "A. In the bar" },
@@ -87,6 +89,7 @@ const NOTES = [
   "B. A tab from the bar: the black of the bar comes down in the middle as a tab 12 pt deeper, with the artwork, the title and the level, and the position as a thin line along its lower edge. Borrows from the phones' live activity in the display's cut-out and from the overlay's pill (one material with the bar); differs because there is no cut-out to hide and there is a pointer: it narrows to the artwork and a pause glyph when paused, goes back into the bar when nothing plays, and grows into the panel when pressed, on a spring with no bounce.",
   "C. A line on the edge: the quietest. The title alone in the bar, dimmer when paused, and the position as a 2 pt line along the bar's lower edge, in the artwork's color. Borrows from a progress bar; differs by using the edge between the black and the desktop as its place. Pressed, a black pill drops 8 pt under the bar, apart from it, as the volume overlay.",
   "Changed after your note of December 21 (A is \"not bad\"): when the track changes, the artwork flips over on its vertical axis, as a card turned over (the old one turns away to its edge in 160 ms, the new one turns in from the other edge in 160 ms, drawn with perspective), and the text changes with a blur fade in place, the new title and artist coming in as the old ones leave (0.3 s), with no travel. A title or an artist too long for its place fades out over its last 16 pt instead of ending in an ellipsis; the title takes up to 62% of the item's width and the artist the rest. These apply to all three candidates, since they share the artwork and the text. Press Next to see the flip and the blur fade; the long title is in the second entry and behind the Long title switch.",
+  "Changed after your second note (A for now): the switch starts on A. The artwork flips only when the artwork changes; the next song of the same album keeps it still (Next goes Salt and Cedar, then Tidewater from the same album, then another album). The level is no longer a random stack: it reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each bar shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo: a kick on each beat in the low bands that falls off fast, a bass line, a snare on the off-beat across the middle, voices swelling over four bars, hats on the half-beat at the top. It is read 20 times a second by default (a proposal; the Readings a second switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce as long as the time between them. The notch case is its own entry: Desktop: now playing around a notch (compare).",
   "Motion, where motion is the point: the indicator comes and goes with a blur fade; the track change as above; the tab's size moves on a spring with no bounce (0.5 s). Nothing changes on hover. The panel's controls work: previous, play or pause, next. A press on the indicator again closes the panel.",
   "Rough on purpose, to choose a direction: the sizes, the inks and the times are first guesses. The inside curves where a shape meets the bar are circles for now; the overlay's liquid shape (continuous curves, the neck) can draw them once a direction is chosen.",
 ];
@@ -214,6 +217,7 @@ const Still: FC<StillProps> = props => {
         isOpen={row.isOpen ?? false}
         screenWidth={CELL_W}
         isAnimated={false}
+        rate={NOW_PLAYING_RATE}
         change={row.change}
         testID={`np-still-${candidate}`}
         onToggle={noop}
@@ -241,6 +245,7 @@ const Narrow: FC<NarrowProps> = props => {
         isOpen={false}
         screenWidth={NARROW_W}
         isAnimated={false}
+        rate={NOW_PLAYING_RATE}
         testID={`np-narrow-${candidate}`}
         onToggle={noop}
         onPrevious={noop}
@@ -253,10 +258,11 @@ const Narrow: FC<NarrowProps> = props => {
 
 const Compare: FC = () => {
   const k = useKnobs({
-    candidate: knob<NowPlayingCandidate>("tab", ["bar", "tab", "line"]),
+    candidate: knob<NowPlayingCandidate>("bar", ["bar", "tab", "line"]),
     state: knob<NowPlayingState>("playing", ["playing", "paused", "none"]),
     width: knob<string>("1440", ["1440", "1280"]),
     title: knob<Title>("short", ["short", "long"]),
+    rate: knob<string>(String(NOW_PLAYING_RATE), NOW_PLAYING_RATES.map(String)),
   });
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(ELAPSED);
@@ -291,6 +297,10 @@ const Compare: FC = () => {
           <SegmentedControl label="Title" options={TITLES} value={k.title} size="small" testID="np-title" onChange={v => setKnobs({ title: v })} />
           <SegmentedControl label="Screen" options={WIDTHS} value={k.width} size="small" testID="np-width" onChange={v => setKnobs({ width: v })} />
         </Controls>
+        <Controls>
+          <ControlLabel>The level reads the spectrum</ControlLabel>
+          <SegmentedControl label="Readings a second" options={RATES} value={k.rate} size="small" testID="np-rate" onChange={v => setKnobs({ rate: v })} />
+        </Controls>
         <Screen role="none" style={{ w: screenW, h: SCREEN_H }}>
           <ScreenMask corner="r16" w={screenW} h={SCREEN_H}>
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: screenW })} testID="np-desktop" />
@@ -303,6 +313,7 @@ const Compare: FC = () => {
             isOpen={isOpen && k.state !== "none"}
             screenWidth={screenW}
             isAnimated={isLive}
+            rate={Number(k.rate)}
             testID="np-live"
             onToggle={() => setOpen(o => !o)}
             onPrevious={() => step(-1)}
