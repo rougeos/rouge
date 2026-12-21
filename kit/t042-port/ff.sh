@@ -15,11 +15,11 @@ round() {
   done
   tests/lib/session.sh stop >/dev/null 2>&1
 }
-if [ ! -x target/compositor/rouge-compositor ]; then
+{
   export PKG_CONFIG_PATH=$(bash t042-port/pc-shim.sh /tmp/pcshim | tail -1)
   (cd ../desktop/compositor && cargo build -q --locked --profile checked --bin rouge-compositor 2>&1 | grep -E "^error" | head -8)
   mkdir -p target/compositor && cp ../desktop/compositor/target/checked/rouge-compositor target/compositor/ 2>/dev/null
-fi
+}
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; tail -20 /tmp/addon.log; }
 echo "== shape, with the zoom waiting for the window's answer"
 eval "$(tests/lib/session.sh start 2)"
