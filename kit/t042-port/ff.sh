@@ -21,12 +21,18 @@ round() {
   mkdir -p target/compositor && cp ../desktop/compositor/target/checked/rouge-compositor target/compositor/ 2>/dev/null
 }
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; tail -20 /tmp/addon.log; }
-echo "== as pinned"
-round
-echo "== cap lifted"
+echo "== idle overscan gate off (idle_overscan_covered always false)"
 bash t042-port/use-fork.sh patched-2026-12-21 | tail -2
-f=/src/build/t042-rune/crates/rune-el/src/el/virtual_list/mounted.rs
-sed -i 's/^const MAX_INSTANT_POSE_SPAN_VP: f64 = 0.75;/const MAX_INSTANT_POSE_SPAN_VP: f64 = 1.0e9;/' "$f"
-grep -n 'MAX_INSTANT_POSE_SPAN_VP: f64' "$f"
+f=/src/build/t042-rune/crates/rune-el/src/el/virtual_list/window.rs
+python3 - "$f" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = "    #[doc(hidden)] pub fn idle_overscan_covered(&self, offset: f64, pinned: bool) -> bool {\n"
+assert a in s
+s = s.replace(a, a + "        if true { return false; }\n", 1)
+open(p, "w").write(s)
+print("gate off")
+PY
 round
 rm -f .cargo/config.toml
