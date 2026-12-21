@@ -459,12 +459,18 @@ impl Comp {
         let mut sent = false;
         if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
             sent = self.mode_refit().iter().any(|t| t == tl);
-        } else if let Some(loc) = self.space.element_location(&w)
-            && frame_asked(tl)
-            && loc.y < self.usable_rect().loc.y + BAR
-        {
-            let y = self.usable_rect().loc.y + BAR;
-            self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
+        } else if let Some(loc) = self.space.element_location(&w) {
+            if crate::state::untouched(&w) {
+                // Nobody moved it: placed again with its bar as it is now,
+                // where a fresh start would put it (T292, scale.rs).
+                let at = self.place_again(&w);
+                if at != loc {
+                    self.space.relocate_element(&w, at);
+                }
+            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
+                let y = self.usable_rect().loc.y + BAR;
+                self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
+            }
         }
         self.schedule_redraw();
         sent
@@ -487,9 +493,16 @@ impl Comp {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
-        let scale = self.output.current_scale().fractional_scale();
+        let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
-        let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
+        // A piece is asked at its size in points times the scale, rounded
+        // up, and read one for one: its place on the output covers the
+        // pixels from its first edge rounded to its last edge rounded (as
+        // the window's content is placed), which is that size or a pixel
+        // less, and the pixel less is left out of its source (the side away
+        // from the frame's line), never squeezed into it (T292).
+        let px = |v: i32| (v as f64 * scale).ceil().max(1.0) as u32;
+        let origin = self.output_rect().loc;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         let bar = bar_rect(content);
         let id = win_id(w);
@@ -572,10 +585,15 @@ impl Comp {
                 used[slot] = true;
                 // A stretched piece is read a pixel inside its ends, so that
                 // filtering does not blend its edge with the clear outside.
-                let src = if kind == BAR_MIDDLE && pw > 2 {
-                    Rectangle::new((1.0, 0.0).into(), ((pw - 2) as f64, ph as f64).into())
+                let dh = piece_span(at.loc.y - origin.y, at.size.h, scale, ph);
+                let dw = piece_span(at.loc.x - origin.x, at.size.w, scale, pw);
+                let (pw, ph) = (pw as f64, ph as f64);
+                let src = if kind == BAR_MIDDLE && pw > 2.0 {
+                    Rectangle::new((1.0, ph - dh).into(), (pw - 2.0, dh).into())
+                } else if kind == BAR_END {
+                    Rectangle::new((pw - dw, ph - dh).into(), (dw, dh).into())
                 } else {
-                    Rectangle::from_size((pw as f64, ph as f64).into())
+                    Rectangle::new((0.0, ph - dh).into(), (dw, dh).into())
                 };
                 frame.bar.push((buf.clone(), src, at));
             }
@@ -587,5 +605,33 @@ impl Comp {
         }
         // Drawn front first: the title and the buttons over the bar.
         frame.bar.reverse();
+    }
+}
+
+/// How many of a piece's `max` pixels are read for its place: the pixels
+/// from its first edge rounded to its last edge rounded (`a`: its first
+/// edge from the output's, `n`: its length, in points), within 1 and `max`
+/// (1 when `max` is 0). Summed in i64 (A1 of the outside review: the
+/// numbers are the compositor's, bounded well inside an i32 by
+/// `shape::sane_rect` and its placing, and `max` is never 0 as `Key::new`
+/// refuses that; this holds without either).
+fn piece_span(a: i32, n: i32, scale: f64, max: u32) -> f64 {
+    let (a, n) = (a as i64, n as i64);
+    let span = (((a + n) as f64 * scale).round() as i64).saturating_sub((a as f64 * scale).round() as i64);
+    span.clamp(1, (max as i64).max(1)) as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::piece_span;
+
+    /// A1 of the outside reading: no overflow and no panic for any edge
+    /// or length, nor for a piece of no pixels.
+    #[test]
+    fn piece_span_bounded() {
+        assert_eq!(piece_span(i32::MAX - 5, 10, 1.0, 3), 3.0);
+        assert_eq!(piece_span(i32::MIN, -10, 2.0, 3), 1.0);
+        assert_eq!(piece_span(0, 5, 1.0, 0), 1.0);
+        assert_eq!(piece_span(10, 7, 1.5, 100), 11.0);
     }
 }

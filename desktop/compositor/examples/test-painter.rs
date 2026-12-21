@@ -9,6 +9,9 @@
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
 //! inactive; a title 222222, 555555 inactive), for the frames' checks.
+//! --line: a bar's last rows are a 1 pt line, 00ff40: the nearest whole
+//! number of device pixels at the scale asked, at least one (D205), so a
+//! check can count them.
 //! --wait: before it binds the global. --slow: each answer waits this long;
 //! --first-delay: the first answer only.
 //! Pieces are plain `--color`, but for two kinds: a shadow is a band all
@@ -170,6 +173,7 @@ fn main() {
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
     let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
+    let line = args.iter().any(|a| a == "--line");
     let wait = Duration::from_millis(opt("--wait").map_or(0, |v| v.parse().unwrap()));
     let slow = Duration::from_millis(opt("--slow").map_or(0, |v| v.parse().unwrap()));
 
@@ -316,7 +320,11 @@ fn main() {
                 }
                 _ => {
                     let [cr, cg, cb] = if styled { styled_color(p.kind, p.state, [r, g, b]) } else { [r, g, b] };
-                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |_, _| [cb, cg, cr, 255]);
+                    let is_bar = p.kind <= mgr::Kind::BarEnd as u32;
+                    let thick = ((p.scale as f64 / 120.0).round() as i32).max(1);
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |_, y| {
+                        if line && is_bar && y >= h - thick { [0x40, 0xff, 0x00, 255] } else { [cb, cg, cr, 255] }
+                    });
                     (buf, file, 0, 0)
                 }
             };
