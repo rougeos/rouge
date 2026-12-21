@@ -484,7 +484,13 @@ def main():
             face = ties[0]
             families = sorted({f["family"] for f in ties})
             drawn_in = " = ".join(families) + f" {face['style']} ({face['weight']})"
-            is_intended = "yes" if l["intended"] in families else "no"
+            # fontconfig's weights: 80 regular, 100 medium, 180 semibold, 200 bold. A face of the
+            # intended family is as intended when it is the nearest the family has to the weight
+            # asked, which the probe does not know: it says how far it is instead.
+            asked_fc = {400: 80, 500: 100, 600: 180}[w]
+            got_fc = int(face["weight"]) if str(face["weight"]).isdigit() else asked_fc
+            off = "" if got_fc == asked_fc else f", {'heavier' if got_fc > asked_fc else 'lighter'} than asked"
+            is_intended = ("yes" if l["intended"] in families else "no") + off
             report.append({"line": l["key"], "weight": w, "drawn": ties, "how": how, "sure": sure,
                            "intended": l["intended"], "is_intended": is_intended, "fontconfig": said[l["key"]],
                            "closest": [[f["family"] + " " + f["style"], os.path.basename(f["file"]), f["index"], round(s, 4)]
