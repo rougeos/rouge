@@ -19,6 +19,7 @@ import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
+import { LockClock } from "./lockClock.tsx";
 import { OtherPeople } from "./otherPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
@@ -214,6 +215,11 @@ const Box = tiwi.view`
 
 const Inner = tiwi.view`
   absolute
+`;
+
+const ClockLine = tiwi(Column)`
+  absolute
+  items-center
 `;
 
 const FieldBox = tiwi(Column)`
@@ -476,7 +482,9 @@ const CLOCK_MOMENTS: { readonly t: number; readonly label: string }[] = [
   { t: 185, label: "a flare beside it" },
 ];
 
-/** The part of B's resting screen around its clock, at full size. */
+/** The part of B's resting screen around its clock, at full size. Built from the screen's own
+ *  layers (the scene under the time, the time, the scene's near part and the lit time over it),
+ *  placed as the screen places them, so that no control of the screen lies outside the picture. */
 const CLOCK_CROP = { x: 320, y: 200, w: 800, h: 320 };
 
 export const LockScreenGoldClock = entry("Lock screen: the clock in the light, at four moments (compare)", () => (
@@ -488,7 +496,13 @@ export const LockScreenGoldClock = entry("Lock screen: the clock in the light, a
             <Caption>{`At ${m.t} s: ${m.label}`}</Caption>
             <Box style={{ w: CLOCK_CROP.w, h: CLOCK_CROP.h }}>
               <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
-                {goldScreen(undefined, usersOf(3), 0, `lock-clock-${m.t}`, m.t, "shafts", "b")}
+                <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
+              </Inner>
+              <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
+                <LockClock timeID={`lock-clock-${m.t}-time`} isLarge />
+              </ClockLine>
+              <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
+                <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />
               </Inner>
             </Box>
           </Cell>
