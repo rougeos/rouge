@@ -7,7 +7,7 @@ set -uo pipefail
 R=${1:-6}
 CORES=${2:-}
 cd /src/kit
-rm -f .cargo/config.toml   # the renderer as pinned, not the probe's patched copy
+# The probe's renderer (apply.sh: the pin with the fallback patch, its option off here).
 cargo build --release -p kit-node-host --features frame-profile 2>&1 | tail -2
 cp target/release/libkit_node_host.so target/addon/kit_node_host.node.new && mv -f target/addon/kit_node_host.node.new target/addon/kit_node_host.node
 eval "$(tests/lib/session.sh start 1)"
