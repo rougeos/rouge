@@ -499,7 +499,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 <Label style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />
                 {e.shortcut && !isCheckable ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
-                {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                {isCheckable || e.submenu ? <Slot $at="trail" style={slotStyle} testID={`${lk}-${e.value}-end`} role="none">{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>
             );

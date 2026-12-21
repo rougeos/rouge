@@ -1045,24 +1045,26 @@ ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
 
 
 def row_texts(a, id):
-    """The text a menu row draws: its label, and a shortcut if it has one."""
+    """The text nodes a menu row draws inside it: its shortcut if it has one (the label is the row's
+    own name, not a node of its own)."""
     n = node(a, id)
     return [c.get("label") for c in walk(n) if c is not n and c.get("role") == "text"]
 
 
-def row_edge(a, id):
-    """Where a menu row's content may end: its end edge less its padding."""
-    b = bounds(a, id)
-    return b[0] + b[2] - ROW_END_PAD if b else None
-
-
 def row_end(a, id):
-    """Where a menu row's content ends: the end edge of its last drawn part (a shortcut, a check, a
-    chevron), or None. Parts of no height (a submenu's anchor) are left out."""
+    """Where a menu row's content ends, and where it may end (the row's end edge less its padding),
+    both from one source: the end column that holds a check or a chevron (`<row>-end`, no node of
+    the accessibility tree) as drawn, or else the row's last text (its shortcut) in the tree.
+    None for what is not found."""
+    d = a.inspect.call("drawn", ids=[id, f"{id}-end"]) or {}
+    row, col = d.get(id), d.get(f"{id}-end")
+    if row and col:
+        r, c = row["bounds"], col["bounds"]
+        return c[0] + c[2], r[0] + r[2] - ROW_END_PAD
     n = node(a, id)
     b = n.get("bounds")
-    ends = [c["bounds"][0] + c["bounds"][2] for c in walk(n) if c is not n and c.get("bounds") and c["bounds"][3] > 0 and c["bounds"][2] < b[2]] if b else []
-    return max(ends) if ends else None
+    ends = [c["bounds"][0] + c["bounds"][2] for c in walk(n) if c is not n and c.get("role") == "text" and c.get("bounds")]
+    return (max(ends) if ends else None), (b[0] + b[2] - ROW_END_PAD if b else None)
 
 
 def item_rows(a):
@@ -1141,7 +1143,7 @@ def triangle_checks(a):
         opened = present(sub)
         sx, sy, sw, sh = at(sub)
         mb, sb = bounds(a, f"{menu}-menu"), bounds(a, sub)
-        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] + 0.6 if end else sb[0] >= mb[0] + mb[2] - 0.6)
+        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] - SUBMENU_GAP + 0.6 if end else sb[0] >= mb[0] + mb[2] + SUBMENU_GAP - 0.6)
         lx, ly, lw, lh = at(f"{sub}-bottom")
         target = (lx + lw - 30, ly + lh / 2) if end else (lx + 30, ly + lh / 2)
         mid = glide(p, target, check_mid=lambda: present(sub))
@@ -1525,9 +1527,9 @@ def menus_checks(a):
     pointer("click")
     time.sleep(0.3)
     texts = row_texts(a, "bar-view-menu-list")
-    check("menus.checkable-row-no-shortcut", texts == ["As List"] and row_texts(a, "bar-view-menu-icons") == ["As Icons"],
+    check("menus.checkable-row-no-shortcut", texts == [] and row_texts(a, "bar-view-menu-icons") == [],
           [texts, row_texts(a, "bar-view-menu-icons")])
-    end, want = row_end(a, "bar-view-menu-list"), row_edge(a, "bar-view-menu-list")
+    end, want = row_end(a, "bar-view-menu-list")
     check("menus.check-at-end", end is not None and want is not None and abs(end - want) < 0.6, {"drawn_to": end, "edge": want})
     key("Escape")
 
@@ -1543,7 +1545,7 @@ def menus_checks(a):
     mb, sb = bounds(a, "menu-menu"), bounds(a, "menu-menu-find-menu")
     record()
     check("submenu.gap", mb and sb and abs(sb[0] - (mb[0] + mb[2] + SUBMENU_GAP)) < 0.6, [mb, sb])
-    ends = {r: (row_end(a, f"menu-menu-{r}"), row_edge(a, f"menu-menu-{r}")) for r in ("undo", "copy", "find")}
+    ends = {r: row_end(a, f"menu-menu-{r}") for r in ("undo", "copy", "find")}
     check("menus.shortcut-and-chevron-at-end", all(e is not None and w is not None and abs(e - w) < 0.6 for e, w in ends.values()), ends)
     key("Escape")
     # A context menu and its submenu.
