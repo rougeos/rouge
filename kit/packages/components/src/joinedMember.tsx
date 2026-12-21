@@ -4,7 +4,7 @@
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import type { JoinedAt } from "./joined-context.ts";
-import type { PressableHost } from "./pressable.ts";
+import type { PressableHost } from "./usePressable.ts";
 
 //
 // Props.
@@ -18,7 +18,7 @@ export interface JoinedMemberProps {
   readonly isSelected?: boolean;
   /** Its size and corners. */
   readonly style: Record<string, unknown>;
-  /** Its element's props, from the button's usePressable (pressable.ts). */
+  /** Its element's props, from the button's usePressable (usePressable.ts). */
   readonly host: PressableHost;
   readonly children: ReactNode;
 }

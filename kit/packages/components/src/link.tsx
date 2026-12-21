@@ -6,7 +6,7 @@
 //   <Hint>Press Return to save, or <Link onPress={openHelp}>read the help</Link>.</Hint>
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { usePressable } from "./pressable.ts";
+import { usePressable } from "./usePressable.ts";
 import type { ForcedState } from "./preview.tsx";
 
 //

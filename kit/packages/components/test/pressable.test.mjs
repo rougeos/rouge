@@ -1,5 +1,5 @@
 // What a parent gives a pressable control through PressableContext, and how usePressable merges
-// it with the control's own props (src/pressable.ts): the merge rule, the scope rule (the first
+// it with the control's own props (src/usePressable.ts): the merge rule, the scope rule (the first
 // pressable below takes it, nothing inside that one does), and a trigger of an app's own making.
 // The sources are compiled with esbuild and the style compiler, as an app is built, and rendered
 // with react-test-renderer: no native host.
@@ -23,13 +23,15 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 await build({
   stdin: {
     contents: `
-      export { usePressable, PressableContext } from "./src/pressable.ts";
+      export { usePressable, PressableContext } from "./src/usePressable.ts";
       export { useForced, Preview } from "./src/preview.tsx";
       export { Button } from "./src/button.tsx";
       export { IconButton } from "./src/iconButton.tsx";
       export { Checkbox } from "./src/checkbox.tsx";
       export { JoinedButtons } from "./src/joinedButtons.tsx";
       export { Menu } from "./src/menu.tsx";
+      export { Pressable } from "./src/pressable.tsx";
+      export { tiwi } from "@rouge-kit/style";
       export { MenuBar } from "./src/menuBar.tsx";
       export { RadioGroup } from "./src/radioGroup.tsx";
       export { SegmentedControl } from "./src/segmentedControl.tsx";
@@ -172,8 +174,18 @@ test("a menu's trigger is an ordinary button, which opens the menu; a menu in a 
   act(() => nested.unmount());
 });
 
-test("a trigger of an app's own making calls usePressable and opens the menu the same way", () => {
-  // As an app writes it: the hook's result passed by name onto its own element.
+test("a trigger of an app's own making opens the menu the same way: a Pressable, or usePressable by name", () => {
+  // A Pressable in the app's own look.
+  const r1 = render(h(m.Menu, { label: "Filters", testID: "filters", entries: [{ label: "Open", value: "open" }], onAction: () => {}, trigger: h(m.Pressable, { label: "Filters" }, "Filters") }));
+  const [element] = byTestID(r1, "filters");
+  assert.equal(element.props["aria-label"], "Filters");
+  assert.equal(element.props["aria-haspopup"], "menu");
+  assert.equal(element.props.focusable, true);
+  act(() => element.props.onPress());
+  assert.equal(byTestID(r1, "filters-menu").length, 1);
+  assert.equal(byTestID(r1, "filters").at(0).props["aria-expanded"], true);
+  act(() => r1.unmount());
+  // An element that cannot be a Pressable (not a view): the hook's result passed by name.
   const Chip = (props) => {
     const host = m.usePressable({ label: props.label });
     return h("view", { role: host.role, "aria-label": host["aria-label"], "aria-expanded": host["aria-expanded"], "aria-haspopup": host["aria-haspopup"], focusable: host.focusable, onPress: host.onPress, onTrack: host.onTrack, testID: host.testID });
@@ -229,4 +241,19 @@ test("the other pressable controls take what a parent gives: a switch and a sele
     assert.equal(found.length, 1);
     act(() => r.unmount());
   }
+});
+
+test("a Pressable's element is what usePressable makes, with its own few props after", () => {
+  let expected;
+  const Probe = () => { expected = m.usePressable({ label: "Tile", testID: "tile", onPress: press }); return null; };
+  const press = () => {};
+  const r0 = render(h(Probe));
+  act(() => r0.unmount());
+  const r = render(h(m.Pressable, { label: "Tile", testID: "tile", isSelected: true, isFocusable: false, keys: ["Delete"], onPress: press }));
+  const [element] = byTestID(r, "tile");
+  for (const [k, v] of Object.entries(expected)) if (k !== "focusable") assert.deepEqual(element.props[k], v, k);
+  assert.equal(element.props.focusable, false);
+  assert.equal(element.props["aria-selected"], true);
+  assert.deepEqual(element.props.keys, ["Delete"]);
+  act(() => r.unmount());
 });

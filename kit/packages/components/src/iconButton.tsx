@@ -7,7 +7,7 @@ import { ButtonSurfaceContext } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
-import { PressableContext, usePressable, type PressableInput, type PressableProps } from "./pressable.ts";
+import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
@@ -21,7 +21,7 @@ export type IconButtonVariant = "light" | "base" | "primary" | "danger";
 // Props.
 //
 
-export interface IconButtonProps extends PressableProps {
+export interface IconButtonProps extends PressableControlProps {
   /** Required: names the control, and is its tooltip (tranche 2). */
   readonly label: string;
   readonly icon: IconData;

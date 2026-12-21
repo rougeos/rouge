@@ -4,7 +4,7 @@
 // end the same way). A group named "Users"; each person a button (userTile.tsx).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { usePressable } from "@rouge-kit/components";
+import { Pressable } from "@rouge-kit/components";
 import { UserTile } from "./userTile.tsx";
 import { AVATAR, TILE_W, type AvatarSize, type RowWindow } from "./metrics.ts";
 import type { LockUser } from "./users.ts";
@@ -41,7 +41,7 @@ const Layout = tiwi.view`
   gap-4
 `;
 
-const More = tiwi.view`
+const More = tiwi(Pressable)`
   flex
   flex-col
   items-center
@@ -72,11 +72,10 @@ const MoreText = tiwi.text`
 
 const MoreTile: FC<MoreTileProps> = props => {
   const { count, size, testID, onPress } = props;
-  const host = usePressable({ label: strings.moreUsers(count), onPress, testID });
   const d = AVATAR[size].d;
 
   return (
-    <More role={host.role} aria-label={host["aria-label"]} aria-expanded={host["aria-expanded"]} aria-haspopup={host["aria-haspopup"]} disabled={host.disabled} focusable={false} forceState={host.forceState} testID={host.testID} onPress={host.onPress} onTrack={host.onTrack} style={{ w: TILE_W[size] }}>
+    <More label={strings.moreUsers(count)} isFocusable={false} style={{ w: TILE_W[size] }} testID={testID} onPress={onPress}>
       <MoreDisc role="none" style={{ w: d, h: d, mt: 4 }}>
         <MoreText role="none">{`+${count}`}</MoreText>
       </MoreDisc>

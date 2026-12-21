@@ -12,7 +12,7 @@ import { ButtonSurfaceContext } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
-import { PressableContext, usePressable, type PressableInput, type PressableProps } from "./pressable.ts";
+import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 
 //
@@ -25,7 +25,7 @@ export type ButtonVariant = "light" | "base" | "primary";
 // Props.
 //
 
-export interface ButtonProps extends PressableProps {
+export interface ButtonProps extends PressableControlProps {
   readonly variant?: ButtonVariant;
   readonly size?: ControlSize;
   /** A pill instead of the rounded rectangle. */

@@ -8,7 +8,7 @@
 // A row is the pressable (its label is part of the target), so it is a group and the circle
 // inside it shows the row's press (`group-active:`).
 import { tiwi } from "@rouge-kit/style";
-import { PressableContext, usePressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";

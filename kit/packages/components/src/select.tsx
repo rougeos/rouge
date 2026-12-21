@@ -3,7 +3,7 @@ import { chevronsUpDown } from "@rouge-kit/icons";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
-import { PressableContext, usePressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { Icon } from "./icon.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";

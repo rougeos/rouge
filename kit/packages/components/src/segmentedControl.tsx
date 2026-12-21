@@ -7,7 +7,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "./icon.tsx";
-import { PressableContext, usePressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";

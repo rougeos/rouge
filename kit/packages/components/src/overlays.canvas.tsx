@@ -9,7 +9,7 @@ import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Button } from "./button.tsx";
 import { IconButton } from "./iconButton.tsx";
-import { usePressable } from "./pressable.ts";
+import { usePressable } from "./usePressable.ts";
 import { ContextMenu } from "./contextMenu.tsx";
 import { Menu } from "./menu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";

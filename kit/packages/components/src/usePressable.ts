@@ -15,7 +15,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 //
 
 /** What every pressable control takes. */
-export interface PressableProps {
+export interface PressableControlProps {
   /** Takes no input, is skipped by Tab, and fades. */
   readonly isDisabled?: boolean;
   /** The window's default action: Return runs it whatever has focus (a field with a submit
@@ -42,7 +42,7 @@ export interface PressableProps {
 
 /** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
  *  toggle that is on, and its role. */
-export interface PressableInput extends PressableProps {
+export interface PressableInput extends PressableControlProps {
   readonly label?: string;
   readonly isPressed?: boolean;
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
@@ -72,7 +72,7 @@ export interface PressableHost {
   readonly "aria-label": string | undefined;
   readonly "aria-pressed": boolean | undefined;
   readonly "aria-expanded": boolean | undefined;
-  readonly "aria-haspopup": PressableProps["popup"];
+  readonly "aria-haspopup": PressableControlProps["popup"];
   readonly disabled: boolean | undefined;
   readonly focusable: boolean;
   readonly defaultAction: boolean | undefined;
