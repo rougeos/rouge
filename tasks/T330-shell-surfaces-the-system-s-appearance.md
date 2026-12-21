@@ -1,11 +1,11 @@
 ---
 id: T330
 title: Shell surfaces: the system's appearance does not reach them (the strip draws dark beside light apps)
-status: queued
+status: in-progress
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:34Z
+updated: 2026-12-21T10:52Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ A shell surface follows the system's appearance, at start and when it changes.
 - [ ] The cause found (where a window gets the appearance and a shell surface does not)
 - [ ] Fixed, with a check: a shell surface in light and in dark, and a change while it is up
 - [ ] Seen in a picture from the image
+
+## Log
+
+- 2026-12-21T10:52Z started

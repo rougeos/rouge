@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T10:29Z
+updated: 2026-12-21T10:40Z
 ---
 
 ## Goal
@@ -80,3 +80,4 @@ D155 already says a system update that needs more than the reserve gets it when 
   - During the fetch the loop took 271 MiB more as bootc wrote (7105 to 6834 MiB); the floor was released when the command ended, and the folder grew back within a second (to 7070 MiB: the new version's files now take their part of the disk).
   - dev's free space during: 4.74 then 4.46 GB, against 5.18 GB before; after: 4.70 GB.
 - 2026-12-21T10:29Z Pushed base/update-room at 7ef9b5a4: rouge-update (os/files/update, element rouge/update.bst in the product), the room request (os/accounts), the update test's disk at 16 GiB with R1 to R3 in part MS (--room ours,kernel,kernel), I2 and lab/update.sh through rouge-update, the install guide's section 7. Waiting for its base run (ends by 65 minutes, then one question to the coordinator).
+- 2026-12-21T10:40Z Run 50780653104 failed in 7 min: the product image's account service (built without the test hook) did not compile (Duration imported only with the test hook in own.rs). Fixed in 0b35dc61, checked by building the service three ways on the build machine (product, test hook, homed). Run 50782347336 started; waited for with an end of 65 minutes.

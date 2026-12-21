@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T10:31Z
+updated: 2026-12-21T11:06Z
 ---
 
 ## Goal
@@ -49,3 +49,31 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Upstream reworked its structure on 12-17 and 12-18: its main crate split into about ten; all the vendored crates removed in favor of its own (GPU, windowing, accessibility); the render crate our Cargo file names removed.
   - Rebasing onto an earlier point does not shrink it much: 129 commits past our base, 15 patches conflict; at the end of 12-16, 25; from 12-17 on, 35 to 36.
   - So this is a port of each patch onto a reworked interface, not a replay. The agent finishes the regression table first, then brings a plan patch by patch; the reading of upstream's direction runs alongside.
+- 2026-12-21T10:38Z Part 1 method (the coordinator agreed, with four conditions): throwaway branches kit/t042-probe-*, never merged, change only kit/tests/ci/suite.sh's build stage and kit/t042-probe/.
+  - Each builds kit against the pinned fork checkout with a batch of patches reverted (git revert) or neutralized, or with kit's call of a patch's option removed, patched in through an uncommitted .cargo/config.toml; then reads which checks fail.
+  - A probe never uploads a renderer another branch can use: the build job uploads only when it found no artifact, and renderer.sh find takes artifacts of main or the run's own branch only.
+  - Probe B pushed (209ea975, [skip ci]); its build is being checked on the remote machine before a workflow run. It takes away: fork 65f15ce8, ecae9f02, 4ea55727, 7d2a0b9a + 2743f23a (reverted), 3c837460's travel rule (edited back); kit's selection_one_shape, caret cycle, keep_end_in_view, LayerOnly, reveal fade, premultiplied surfaces.
+- 2026-12-21T10:42Z Probe runs started (arm64 only, by hand):
+  - Probe B, run 50782799180: its build was first checked on the remote machine (compiles, 162 s).
+  - Probe A, run 50782851073 (kit/t042-probe-a, on the new checks' commit 2debe776): fork reverts 950b7f0a, da7da3d4, e969bf63, e9b38704, 247f801a, 5ebad690, a1be6a52, 65f15ce8; kit without the corner gradient, the caret's baseline, the blur by size.
+  - Probe C on the remote machine (kit-side only, warm builds, one ablation at a time): the scroll physics and its preset's fields, cross_axis_inert, min_lift_speed, free_pan, always_bounce, the four scroll bar commits, presence opt-in.
+  - New checks on kit/t042-patch-checks: the conformance suite now runs its single group (the single-context variant, a1be6a52) by default; it was left out since the skeleton. A behaviour part patches (shard 2) checks that present is confirmed by the compositor (950b7f0a).
+- 2026-12-21T10:43Z Part 1, first result from the rebase agent: of about 33 patches (42 commits), three had no check of ours (the event loop off the main thread, whose check was written and excluded from every run; the software painter's presentation feedback; a headless scope), four cannot be checked on Linux CI (macOS or GPU only) and get a named check in the macOS test VM as a step of every rebase, and three are unused by the framework and are dropped at the rebase once a run proves it. The rest are being proven by reverting each.
+- 2026-12-21T10:51Z accesskit filter: its equivalence test runs nowhere (vendored crate = the renderer's own suite).
+  - The renderer never sets AccessKit's hidden flag (only vendored tests do), so on our trees the patched and published filters agree by construction; a mutation probe would prove nothing. Not run.
+  - Proposed to the coordinator: an AT-SPI dump comparison (tests/tools/a11y-dump.py) and the assistive group's timings, as a numbered rebase step.
+- 2026-12-21T10:53Z port: started on the port.
+  - The fork branch patched-2026-12-21 is pushed to rougeos/rune at upstream's head, 3df7625150 (2026-12-21). Our patches go on top of it as new commits, so every push is a fast-forward.
+  - Kit branch kit/t042-rebase is pushed early, as [skip ci] commits, because the remote machine builds only pushed branches. kit/t042-patch-checks will be merged into it, not rebased, so nothing is ever force-pushed.
+  - First probe: our backend against bare upstream head (none of our patches). cargo check of kit-backend-rune gives 31 errors, and every one of them names an interface that one of our patches adds: ScrollPhysics, set_scroll_physics, Release, CaretCycle, selection_one_shape, sized_blur, linear_gradient_to_corner, presence_opt_in, paint_on_cpu, scoped_headless, wayland_toplevel, overlay and track_ends, ScrollFade::reveal, set_premultiplied, LayerOnly, keep_end_in_view, free_pan.
+  - The rest of the backend compiles unchanged against head: wgpu (now rune-gpu, under the same names), the scene shaders, text, images and windows. So upstream's interface has not moved under kit beyond our own patches.
+  - Upstream's always_bounce_x/y keeps our patch's names; kit compiles against upstream's version.
+  - Every file our patches touch has moved. crates/rune/src/X now lives at crates/rune-{el,runtime,runtime-paint,host}/src/X, at the same inner path. The port remaps the paths and applies each patch with a 3-way merge.
+  - a1be6a52 (RUNE_ANY_THREAD) is dropped. Upstream's rune-window no longer enforces the main thread on Unix: unix.any_thread is set but never read outside tests, and only win32 checks it. The conformance group single will prove the drop.
+- 2026-12-21T10:59Z Probes so far.
+  - Probe D (the three unused patches reverted: release_gain, system_momentum, selection_follows) builds on the remote; its workflow run waits for a probe slot (A and B running).
+  - Probe B unit-pictures: checks.button--button fails without the superellipse (ring uneven 1.97 / 1.7), so the continuous corners are proven by a picture check.
+  - Probe C (remote, kit-side ablations): the physics preset and its parts fail scroll.replay.*, scroll.mac-list.* and scroll.launch.default as expected; more batches running.
+  - New check on kit/t042-patch-checks: a11y.tree-unchanged in the conformance group assistive (the AT-SPI tree of the demo's basics tab against a stored one), asked by the coordinator; the stored tree is being recorded on the remote.
+  - Proposed for the board: the upstream Wayland dead-display fix (f61b535cf4) backported to today's base as kit/patches/rune/proposed/wayland-dead-display.patch (the renderer's test files left out).
+- 2026-12-21T11:06Z Waiting: the remote machine's two slots are taken (probe C's ablations, about 30 minutes, and another task's job). The recording of the stored accessibility tree has been queued there since 10:53. Probe runs A and B are in their test jobs on the workflow.
