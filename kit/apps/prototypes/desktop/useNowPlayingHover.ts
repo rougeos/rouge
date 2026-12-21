@@ -6,7 +6,7 @@
 // hover trigger in addition to the pill"). The panel goes back a moment after the pointer has left
 // them all (the owner: "it takes too long to trigger when removing cursor").
 import { useEffect, useRef, useState } from "react";
-import { NOW_PLAYING_START_MS } from "./nowPlayingExpanded.tsx";
+import { NOW_PLAYING_START_MS } from "./nowPlayingGrowth.tsx";
 import type { NowPlayingGrow } from "./nowPlaying.ts";
 
 //
