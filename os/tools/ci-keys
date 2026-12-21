@@ -20,6 +20,10 @@
 #                  aliases and the freedesktop-sdk hash above; not the
 #                  kernel or accounts options, which it does not read, nor
 #                  the rest of os/
+#   KIT_KEY        the framework's native module (kit/node-host.bst, T257):
+#                  its element, its files, our cargo-vendor source plugin,
+#                  the source aliases and the freedesktop-sdk hash; like
+#                  Node, not the rest of os/
 #   VARIANT_KERNEL_KEY  with VARIANT (not generic): the hardware variant's
 #                  kernel, keyed on what KERNEL_KEY reads and the variant's
 #                  two folders (os/docs/hardware-variant.md). Its prefix,
@@ -64,6 +68,7 @@ f=$(hash_with_conf "${fconf}" os/elements/freedesktop-sdk.bst os/elements/plugin
 echo "FDSDK_KEY=fdsdk-${arch}-${f}"
 echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
 echo "NODE_KEY=own-${arch}-node-$({ git ls-files -s os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_KEY=own-${arch}-kit-$({ git ls-files -s os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 if [ "${variant}" != generic ]; then
   [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }
   echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "os/elements/variants/${variant}" "os/files/variants/${variant}")"

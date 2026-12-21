@@ -324,15 +324,53 @@ the check's `server_frames` step proves it on both renderers).
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
   is the owner's open question. Window shade (in the plan above) is not built either.
-- **Not yet**: the hover look (the protocol has it), a shadow and rounded corners for a
-  server-framed window (stage 4 brings the radius), the title's appearance (light only, as the
+- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 10
+  points (the design's window radius), in `src/decorations.rs`; a painter's set may carry it later.
+  The shadow goes around bar and content together; the bar's start and end pieces have their top
+  corner cut through the corner mask when they are copied for the window, and the content's bottom
+  corners are cut as in (ii). Maximized: square, no shadow.
+- **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
+  that the window with the keyboard shows with no painter.
+- **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 
 The check's timing, six server-framed windows at 800x600 drawn in full, 100 frames, on the
-10-core build machine: pixman p95 0.6 to 1.0 ms, GLES on llvmpipe 3.8 to 4.5 ms, against the same
-bounds as (ii).
+10-core build machine, shadows and corners on: pixman p95 about 1.5 ms, GLES on llvmpipe about 7
+ms, against the same bounds as (ii).
+
+### Stage 4, the compositor's half, as built
+
+`rouge_window_shape_v1` in `src/shape.rs` (the protocol's XML says what a client may do and what
+a hostile one gets). As the design has it: a radius, a drag region, the place of the compositor's
+buttons; plus a shaped window gets the resize band, maximized keeps the buttons and the region but
+not the radius, fullscreen has none of them, and a server frame wins over a shape. The framework's
+half (kit's Linux backend sending them) is the framework's.
+
+After the two outside reviews: coordinates are relative to the window geometry's origin and
+brought into ±65536 where they enter, with sums done in 64 bits; nothing is clipped at the commit,
+the drag region and the controls' block are taken against the geometry as it is when used (a
+subsurface's commit may change it), and a window smaller than the block has no buttons; the drag
+region is the primary button's alone, never under a popup, with another button held or during a
+grab; the radius is bounded by half the smaller side and an explicit 0 is square; the shape belongs
+to the toplevel and is cleared with it; a commit that changes nothing recomputes nothing. After the
+second reading: what is drawn and hit (the frame, the buttons, the drag region, the radius) reads
+the decoration mode and states the client committed, never the pending ones; the window geometry
+is never larger than the surface tree's bounding box (Smithay intersects them), so nothing of the
+shape or the frame reaches past what the client has on screen; the client's surface is hit at its
+true origin, the clamp being for our own sums.
 
 ### Open points
+
+- **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
+  compositor's and the client takes its size from its own theme, the numbers the painter draws
+  with. A later version may tell it.
+- **Fullscreen is T263.** Today a fullscreen request is answered with a configure and nothing more.
+  T263 gives the compositor its own mode for a window (normal, maximized, fullscreen, one saved place
+  and size) as the truth for drawing, hit-testing and placement; the client's acknowledgement only
+  decides when its buffer's size follows, and a window the compositor took out of fullscreen is out
+  whatever the client does. A person can always leave a fullscreen window without the app's help
+  (an app can never trap the user): the modifier drag, and a reserved key that will come with the
+  shortcuts.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,

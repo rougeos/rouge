@@ -178,7 +178,11 @@ jobs:
         sudo chown -R "$(id -u)" out
     - name: Install A; the registry's images
       run: |
-        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
+        # 24G, not 16G: on 16G bootc refused to stage an update once the TEST
+        # image had grown by 49 MB ("Insufficient free space ... available:
+        # 2.0 GB required: 2.0 GB", run 50485232792). Where an installed
+        # disk's space goes is being measured (task T214); the file is sparse.
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 24G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
         sudo chown "$(id -u)" out/a.raw
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.

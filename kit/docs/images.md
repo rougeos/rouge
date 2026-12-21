@@ -45,7 +45,13 @@ tiwi! {
 
 // Component.
 pub fn wallpaper(props: &WallpaperProps) -> Element {
-    Picture::decorative(Source::path(&props.path)).fit(Fit::Cover).into()
+    Picture::decorative(Source::path(&props.path))
+        .fit(Fit::Cover)
+        .on_error(|e: &ImageError| match e.kind {
+            FailKind::NotFound => log::info!("no wallpaper at {}", props.path.display()),
+            _ => log::warn!("wallpaper: {}", e.detail),
+        })
+        .into()
 }
 ```
 
@@ -59,7 +65,7 @@ In Rust the constructor takes the name or says the picture is decorative
 | `align` | `center` (default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | Where the picture sits when it does not fill the box (`contain`, `none`), or which part is kept when it is cropped (`cover`, `none`). |
 | `label` or `isDecorative` | a string, or `true` | What the picture shows, for assistive technology; or it says nothing (role none). One of the two, never both: giving neither does not compile. An empty label is warned of. |
 | `onLoad` | `({ width, height }) => void` | The picture is on screen; its own size in pixels. |
-| `onError` | `({ reason }) => void` | It cannot be drawn: not found, unreadable, a format not decoded, too large. The reason is also printed on standard error. |
+| `onError` | `({ kind, detail }) => void` | It cannot be drawn. `kind` is one of `notFound` (no file at the path), `unreadable` (permissions, not a regular file, a read error), `unsupported` (not a format we decode), `corrupt` (a broken file of a format we decode) and `tooLarge` (over the limits); `detail` is text for a log, not to branch on. Both are also printed on standard error. |
 
 `className`, `style`, `testID` and children work as on a view. Children are drawn over the picture
 (a caption, a badge).
@@ -85,7 +91,14 @@ In Rust the constructor takes the name or says the picture is decorative
   picture with `fit="none"` is decoded at its own size.
 - **A box that changes size** is decoded for again once it has been still for 200 ms, and only
   when it has grown past what is held or fallen below half of it on both axes; meanwhile the held
-  picture is drawn scaled.
+  picture is drawn scaled. One timer at most is pending for all of a window's pictures while
+  boxes move, however many pictures and frames.
+- **The kind of a failure** is found from the source, on a thread of its own and only once a
+  picture has failed: the decoder's error is text and says as a fact only whether a file was
+  missing. The file is opened and its start read (up to 1 MiB); the renderer's header probe says
+  its format and whether its size is within the limits; where no header is recognized, its first
+  bytes say whether it starts as a format we decode does (then `corrupt`) or not
+  (`unsupported`). A decode that fails inside a sound header (a truncated payload) is `corrupt`.
 - **One decode for one source at one size.** Elements with the same source, fit and box share one
   picture (an alignment does not change it). Bytes are held by the array's identity, not its
   content: keep one `Uint8Array` (in state, a memo or a constant) rather than making one at each
@@ -111,7 +124,8 @@ are `load` and `loadfailed`. The inspect interface gives an image its role (`ima
 its fit as its value and its state among its states: `loading`, `shown` or `failed`. A decorative
 image is not in the accessibility tree, so not in inspect's.
 
-`KIT_IMAGE_TRACE` prints a line per settled picture (`docs/environment.md`).
+`KIT_IMAGE_TRACE` prints a line per settled picture, per picture asked for (`request`) and per
+settle timer started (`docs/environment.md`).
 
 ## Later, not built
 
@@ -126,11 +140,15 @@ image is not in the accessibility tree, so not in inspect's.
 ## Checks
 
 - `crates/core` (`cargo test -p kit-core`): the prop and its defaults, every alignment, the size a
-  picture is held at and when a resize decodes again, the bytes kept and dropped, the warnings.
+  picture is held at and when a resize decodes again, the bytes kept and dropped, the warnings,
+  the kind of a failure from what was found, and the signatures of the formats we decode.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
-  file draws the box alone and says why, bytes draw as the file does, two elements of one source
-  at one size draw from one picture, and inspect gives the state and the fit.
+  file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,
+  bytes that are no picture, a folder, a header over the limits), bytes draw as the file does,
+  two elements of one source at one size draw from one picture, a box widened through 30 sizes
+  is decoded for once after it stops with its timers bounded, and inspect gives the state and the
+  fit.
 - The canvas's group **Images**: fits, alignments, formats, failures, an 8K picture drawn at 640,
   rounded corners and a shadow, an icon from 16 and 32 pixel files and an SVG.
 - Test pictures: `tests/data/pictures`, made by `tests/tools/make-pictures.py` (shapes and

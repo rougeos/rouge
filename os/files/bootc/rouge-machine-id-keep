@@ -1,0 +1,68 @@
+#!/bin/sh
+# Keep this machine's ID on the @machine subvolume, on a machine with no TPM
+# (task T260; the initramfs half is dracut/90rouge-machine-id). The
+# initramfs says in /run/rouge/machine-id-source what it did:
+#
+#   tpm, tpm-absent   nothing to do: the ID comes from the TPM, or a TPM was
+#                     expected and did not answer (as before T260, that
+#                     start's ID is not kept)
+#   stored            nothing to do: the kept ID is in use
+#   new               no ID is kept yet: keep this start's, which systemd made
+#                     at random, so that every later start has it
+#   bad: <reason>     the kept file was refused: say so and fail, and leave
+#                     the file as it is. It is never replaced here, since
+#                     replacing it would change the machine's identity
+#                     silently; a person removes it to have a new one kept.
+set -eu
+dir=/var/lib/rouge/machine
+f="${dir}/machine-id"
+
+log() { echo "rouge-machine-id-keep: $*"; }
+
+src=$(cat /run/rouge/machine-id-source)
+case "${src}" in
+    tpm | tpm-absent | stored)
+        exit 0
+        ;;
+    new) ;;
+    bad:*)
+        log "the machine ID kept on @machine is refused (${src#bad: }); it is left as it is, and this start's ID is not kept. Remove ${f} to keep a new one at the next start"
+        exit 1
+        ;;
+    *)
+        log "unknown outcome from the initramfs: ${src}"
+        exit 1
+        ;;
+esac
+
+# The top of @machine, as the machine area checks it (rouge-machine-area,
+# secure_dir): a folder of root's alone, not a link.
+if [ -L "${dir}" ] || [ ! -d "${dir}" ] || ! mountpoint -q "${dir}"; then
+    log "${dir} is not the @machine subvolume; the machine ID is not kept"
+    exit 1
+fi
+if [ -e "${f}" ] || [ -L "${f}" ]; then
+    # Made since the initramfs looked: not ours to replace.
+    log "${f} appeared during this start; it is left as it is"
+    exit 1
+fi
+id=$(cat /etc/machine-id)
+case "${id}" in
+    *[!0-9a-f]* | "") log "/etc/machine-id is not a machine ID: ${id}"; exit 1 ;;
+esac
+if [ "${#id}" -ne 32 ]; then
+    log "/etc/machine-id is not a machine ID: ${id}"
+    exit 1
+fi
+# Written whole or not at all: a new file, synced, renamed, and the folder
+# synced. A start cut off before the rename leaves only the .new file,
+# which is never read: the next start keeps its own ID instead.
+umask 077
+rm -f "${f}.new"
+printf '%s\n' "${id}" > "${f}.new"
+chown 0:0 "${f}.new"
+chmod 0600 "${f}.new"
+sync "${f}.new"
+mv "${f}.new" "${f}"
+sync "${dir}"
+log "machine ID kept on @machine: ${id}"

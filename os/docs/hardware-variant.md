@@ -178,5 +178,5 @@ Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our
 
 - Builds on push, and the variant in every run on `main`.
 - Publishing a variant image (no image is published to a registry yet).
-- A key backend without a TPM, the machine ID without a TPM, boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
+- A key backend without a TPM, boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

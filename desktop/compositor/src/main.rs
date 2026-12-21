@@ -12,6 +12,7 @@ mod painter;
 mod pieces;
 mod render;
 mod session;
+mod shape;
 mod shell;
 mod state;
 mod udev;

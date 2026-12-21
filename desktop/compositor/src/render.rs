@@ -167,13 +167,16 @@ where
     }
     for w in s.space.elements().rev() {
         let Some(loc) = s.space.element_location(w) else { continue };
-        let bbox = Rectangle::new(loc - w.geometry().loc + w.bbox().loc, w.bbox().size);
+        // The client chooses its geometry and its surfaces' places: sums
+        // with them are made on values brought into range (shape.rs).
+        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::sane_rect(w.bbox()));
+        let bbox = Rectangle::new(loc - geo.loc + wbox.loc, wbox.size);
         let frame = s.frames.get(&crate::state::win_id(w));
         let reach = frame.map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at))).unwrap_or(bbox);
         if !out_geo.overlaps(reach) {
             continue;
         }
-        let render_loc = (loc - w.geometry().loc - out_geo.loc).to_physical_precise_round(scale);
+        let render_loc = (loc - geo.loc - out_geo.loc).to_physical_precise_round(scale);
         match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty()) {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
             Some(f) => window_framed(r, &mut out, w, f, render_loc, out_geo.loc, scale),
@@ -202,7 +205,10 @@ fn window_framed<R>(
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
     for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let at = render_loc + (w.geometry().loc + offset - popup.geometry().loc).to_physical_precise_round(scale);
+        let at = render_loc
+            + (crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
+                - crate::shape::sane_rect(popup.geometry()).loc)
+                .to_physical_precise_round(scale);
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );

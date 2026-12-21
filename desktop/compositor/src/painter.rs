@@ -468,7 +468,8 @@ fn fallback(key: &Key) -> Option<MemoryRenderBuffer> {
 }
 
 /// Fallback pictures, made in code (premultiplied ARGB, as in memory): a
-/// plain light bar, a gray disc for a button; nothing for a title, a
+/// plain light bar (paler when inactive), a gray disc for a button
+/// (lighter when inactive, darker when pressed); nothing for a title, a
 /// shadow or a corner (square), and nothing for a cursor (the built-in
 /// arrow is drawn instead).
 pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
@@ -476,7 +477,16 @@ pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
         return None;
     }
     let (w, h) = (key.width as usize, key.height as usize);
-    let grey = if key.kind == BUTTON { [0x80u8, 0x80, 0x80, 0xff] } else { [0xd8u8, 0xd8, 0xd8, 0xff] };
+    // Inactive is paler, so that with no painter a person can still tell
+    // which window has the keyboard; a pressed button is darker.
+    let v: u8 = match (key.kind, key.state) {
+        (BUTTON, s) if s % 4 == 2 => 0x50,
+        (BUTTON, s) if s % 4 == 3 => 0xc0,
+        (BUTTON, _) => 0x80,
+        (_, 0) => 0xd8,
+        _ => 0xf0,
+    };
+    let grey = [v, v, v, 0xff];
     let mut px = vec![0u8; w * h * 4];
     if key.kind == BUTTON {
         let (cx, cy, r) = (w as f32 / 2.0, h as f32 / 2.0, w.min(h) as f32 / 2.0);

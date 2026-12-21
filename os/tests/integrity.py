@@ -707,7 +707,7 @@ def t_transient():
             "are gone after a reboot, as is a file written in /home (in memory), except under /var/lib/rouge/homes (@homes), /var/lib/rouge/machine (@machine), the machine "
             "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories) and, in the "
             "TEST image only, the journal (/var/log/journal, bound from @machine), which survive; /usr cannot be written; /var/lib/rouge/homes and the machine area are btrfs subvolume mounts; the "
-            "machine ID is the same after the reboot")
+            "machine ID is the same after the reboot, derived from the TPM, with no ID kept on @machine")
     with vm(d, "E1") as v:
         v.login(300)
         _, mounts = v.run("findmnt -rn -o TARGET,FSTYPE,OPTIONS | awk '$3 ~ /(^|,)rw(,|$)/ && $2 !~ /^(proc|sysfs|devtmpfs|devpts|cgroup2|securityfs|pstore|efivarfs|bpf|tracefs|debugfs|configfs|fusectl|mqueue|hugetlbfs|binfmt_misc|autofs|ramfs|tmpfs|selinuxfs)$/'")
@@ -747,10 +747,13 @@ def t_transient():
             if rc == 0 and "planted" in o:
                 kept.append(w)
         _, mid1 = v.run("cat /etc/machine-id")
+        # With a TPM the ID is derived and nothing is kept on @machine (T260).
+        _, kept_id = v.run("test -e /var/lib/rouge/machine/machine-id && echo kept || echo none; "
+                           "cat /run/rouge/machine-id-source 2>&1")
         _, failed = v.run("systemctl --failed --no-legend --plain; journalctl -b -p err --no-pager | tail -20")
         v.poweroff()
     id0 = mid0.splitlines()[0].strip() if mid0.strip() else ""
-    same_id = bool(id0) and id0 == mid1.strip()
+    same_id = bool(id0) and id0 == mid1.strip() and [l.strip() for l in kept_id.splitlines()][:2] == ["none", "tpm"]
     data_ok = all(x in data for x in (HOMES, "subvol=/@homes", "/var/lib/rouge/machine", "subvol=/@machine"))
     ok = not survived and kept == PERSISTENT and "Read-only" in o_usr and data_ok and same_id
     base = getattr(A, "baseline", {}) or {}
@@ -759,6 +762,7 @@ def t_transient():
            f"data mounts:\n{data}\ntmpfs and overlay mounts:\n{tmpfs}\n"
            f"survived (must be nothing): {survived or 'nothing'}\nkept (must be {PERSISTENT}): {kept}\n"
            f"machine ID before reboot: {mid0}\nmachine ID after reboot: {mid1}\n"
+           f"ID kept on @machine (must be none) and the initramfs's outcome (must be tpm): {kept_id}\n"
            f"machine ID in B0 (another software TPM): {base.get('machine-id', 'not measured')}\n"
            f"failed units and errors after reboot:\n{failed}")
 
@@ -2637,37 +2641,268 @@ def t_dev():
                "Recorded: a credential sealed to the machine's TPM with no PCR policy (tmpfiles.extra), one with the "
                "null key (login.motd) and one in plain text under a stock name (vconsole.keymap), planted from the "
                "running system at start 1, as read at start 2", "recorded", d2)
-        # Start 3: no TPM at all, as under Apple's Virtualization framework
-        # with none attached (or a Mac): the same disk, only key A on its ESP.
-        v.extra_args = []
-        v.tpm_dir = None
-        ev3 = []
-        with v:
-            secs3, out3 = ssh_wait(v, ka, 300)
-            ev3.append(f"SSH with key A (ESP), no TPM: " + (f"answered after {secs3} s" if secs3 else f"NO ANSWER: {out3}\n{tail(v)}"))
-            hk3 = host_key()
-            ev3.append(f"host key the same as with the TPM: {bool(hk3) and hk3 == hk1}")
-            if secs3:
-                _, st3 = ssh_try(ka, "sleep 20; systemctl is-system-running; systemctl --failed --no-legend --plain; "
-                                 "for u in rouge-machine-area rouge-accounts rouge-dev-user sshd; do "
-                                 "echo \"$u $(systemctl show -P ActiveState $u.service) $(systemctl show -P Result $u.service)\"; done; "
-                                 "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
-                                 "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
-                                 "journalctl -b -o cat --no-pager -u rouge-machine-area.service -u rouge-dev-user.service "
-                                 "-u sshd.service 2>&1 | grep -v '^$' | tail -12; "
-                                 "journalctl -b -o cat --no-pager 2>&1 | grep -m2 'rouge-machine-id'", timeout=90)
-                ev3.append(st3)
-                ssh_try(ka, "systemctl poweroff", timeout=15)
-                for _ in range(120):
-                    if not v.alive():
-                        break
-                    time.sleep(1)
-        record("D3", "Dev image with no TPM at all (as under Apple's Virtualization framework): reachable over SSH",
-               "SSH with key A (on the ESP) answers within 300 s of QEMU's start with no TPM device; what the machine "
-               "area, the account service, the test account and the host key do is recorded", secs3 is not None,
-               "\n".join(ev3))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+# What a start of the dev image with no TPM shows about the machine ID and
+# the waits (D3). The wait of each unit is read from the journal: from its
+# "Starting" line to its first "Finished" or "Failed" line.
+NO_TPM_CHECK = (
+    "for i in $(seq 90); do s=$(systemctl show -P ActiveState rouge-machine-area.service); "
+    "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; sleep 1; done; "
+    "echo \"tpm $(ls /dev/tpmrm* 2>/dev/null | tr '\\n' ' ')\"; "
+    "echo \"id $(cat /etc/machine-id)\"; "
+    "echo \"kept $(head -c 64 /var/lib/rouge/machine/machine-id 2>/dev/null | head -1)\"; "
+    "echo \"kept-stat $(stat -c '%a %u %F %s' /var/lib/rouge/machine/machine-id 2>&1)\"; "
+    "echo \"source $(cat /run/rouge/machine-id-source 2>&1)\"; "
+    "echo \"keep $(systemctl show -P ActiveState rouge-machine-id-keep.service) $(systemctl show -P Result rouge-machine-id-keep.service)\"; "
+    "echo \"journals $(ls /var/log/journal 2>/dev/null | grep -c -E '^[0-9a-f]{32}$')\"; "
+    "echo \"area $(systemctl show -P ActiveState rouge-machine-area.service) $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+    "for u in rouge-machine-id rouge-machine-area rouge-machine-id-keep; do echo \"== $u\"; "
+    "journalctl -b -o short-monotonic --no-pager -u $u.service 2>&1 | grep -v '^-- ' | tail -8; done")
+
+
+def unit_wait(out, unit):
+    """Seconds from a unit's "Starting" journal line to its first "Finished"
+    or "Failed" line, in NO_TPM_CHECK's output; None if not found."""
+    t0 = None
+    sec = out.split(f"== {unit}\n", 1)[-1].split("\n== ", 1)[0] if f"== {unit}\n" in out else ""
+    for line in sec.splitlines():
+        m = re.match(r"\[\s*([0-9.]+)\]", line)
+        if not m:
+            continue
+        if t0 is None and "Starting " in line:
+            t0 = float(m.group(1))
+        elif t0 is not None and re.search(r"Finished |Failed to start |Failed with result", line):
+            return round(float(m.group(1)) - t0, 2)
+    return None
+
+
+def t_no_tpm():
+    """D3: the dev image on a machine with no TPM at all (as under Apple's
+    Virtualization framework, or a PC without one; task T260). The machine
+    ID is made once and kept on @machine, the same at every start of the
+    disk and different on another disk; nothing waits for a TPM that the
+    firmware says is not there; a kept ID that is not valid is refused with
+    a message and left as it is, not replaced."""
+    title = "Dev image with no TPM at all: a stable machine ID kept on @machine, no wait for a TPM"
+    crit = ("Disk X, two starts with no TPM device: SSH with key A (ESP) answers within 300 s; /etc/machine-id is "
+            "the same at both starts and equals /var/lib/rouge/machine/machine-id (mode 600, owner root, a regular "
+            "file of 33 bytes); rouge-machine-id-keep.service succeeded; rouge-machine-id (initrd) and "
+            "rouge-machine-area each take under 2 s from start to end; the journal's machine folders on @machine "
+            "do not grow from start 1 to start 2. Disk Y (another copy of the same image), start 1 with no TPM: "
+            "another machine ID. Disk Y, start 2, after its kept ID was overwritten with text that is not an ID: "
+            "the machine still starts (SSH answers), rouge-machine-id-keep.service has failed, the file is left "
+            "as it was, and the ID of that start is not kept")
+    tmp = tempfile.mkdtemp(prefix="rouge-it-notpm-", dir=A.work)
+    ev, ok = [], True
+
+    def start(v, label):
+        nonlocal ok
+        with v:
+            secs, out = ssh_wait(v, ka, 300)
+            if not secs:
+                ok = False
+                ev.append(f"-- {label}: SSH did not answer in 300 s: {out}\n{tail(v)}")
+                return {}
+            _, st = ssh_try(ka, NO_TPM_CHECK, timeout=150)
+            ssh_try(ka, "systemctl poweroff", timeout=15)
+            for _ in range(120):
+                if not v.alive():
+                    break
+                time.sleep(1)
+        kv_ = dict(l.split(" ", 1) for l in st.splitlines() if " " in l and not l.startswith(("==", "[")))
+        kv_["wait-id"] = unit_wait(st, "rouge-machine-id")
+        kv_["wait-area"] = unit_wait(st, "rouge-machine-area")
+        ev.append(f"-- {label}: SSH after {secs} s\n{st}\nwaits: machine ID {kv_['wait-id']} s, area {kv_['wait-area']} s")
+        return kv_
+
+    def no_wait(r):
+        return all(r.get(k) is not None and r[k] < 2 for k in ("wait-id", "wait-area"))
+
+    try:
+        ka, pa = ssh_keypair(tmp, "a")
+        disks = []
+        for name in ("D3", "D3b"):
+            d = overlay(name)
+            with os_root(d) as (_top, _osroot, esp):
+                c = os.path.join(esp, "loader", "credentials")
+                os.makedirs(c, exist_ok=True)
+                with open(os.path.join(c, DEV_CRED + ".cred"), "w") as f:
+                    f.write(f"# the test's key A\n{pa}\n")
+            disks.append(d)
+        vx = vm(disks[0], "D3", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        vx.tpm_dir = None
+        x1 = start(vx, "disk X, start 1")
+        x2 = start(vx, "disk X, start 2")
+        good_id = re.compile(r"^[0-9a-f]{32}$")
+        same = bool(good_id.match(x1.get("id", ""))) and x1.get("id") == x2.get("id")
+        kept = x2.get("kept") == x2.get("id") and x2.get("kept-stat", "").startswith("600 0 regular file 33")
+        keep_ok = x1.get("keep") == "active success" and x2.get("keep") == "active success"
+        waits = no_wait(x1) and no_wait(x2)
+        journals = x1.get("journals") is not None and x1.get("journals") == x2.get("journals")
+        ev.append(f"disk X: same ID at both starts {same}; kept on @machine as root-only file {kept}; keep unit "
+                  f"succeeded {keep_ok}; no wait {waits}; journal folders {x1.get('journals')} then {x2.get('journals')}")
+        ok &= same and kept and keep_ok and waits and journals
+        vy = vm(disks[1], "D3b", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        vy.tpm_dir = None
+        y1 = start(vy, "disk Y, start 1")
+        other = bool(good_id.match(y1.get("id", ""))) and y1.get("id") != x1.get("id") and y1.get("kept") == y1.get("id")
+        ev.append(f"disk Y: another ID, kept {other}")
+        ok &= other
+        bad = "not a machine ID\n"
+        with os_root(disks[1]) as (top, _osroot, _esp):
+            kf = os.path.join(top, "@machine", "machine-id")
+            if os.path.exists(kf):
+                with open(kf, "w") as f:
+                    f.write(bad)
+            ev.append(f"disk Y: {kf} overwritten with {bad!r}: {os.path.exists(kf)}")
+        y2 = start(vy, "disk Y, start 2 (kept ID not valid)")
+        refused = (bool(y2) and y2.get("keep", "").startswith("failed") and y2.get("kept") == bad.strip()
+                   and y2.get("id") != y1.get("id"))
+        ev.append(f"disk Y, start 2: started, keep unit failed, file left as it was, ID not kept: {refused}")
+        ok &= refused
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    record("D3", title, crit, ok, "\n".join(ev))
+
+
+# --- the machine's secret through machine-secret (task T260) ----------------
+
+# The machine area's key slots, as "1:" or "0:1:".
+AREA_SLOTS = ("cryptsetup luksDump /var/lib/rouge/machine/machine.area | sed -n '/^Keyslots:/,/^Tokens:/p' "
+              "| grep -E '^  [0-9]+: ' | awk '{printf \"%s\", $1}'; echo")
+
+
+def t_machine_secret():
+    """MS1: the machine area through machine-secret on a machine with a TPM
+    (os/tests/machine-secret-guest.sh): a fresh area has the new key alone
+    (slot 1); an area made the way the code before machine-secret made it
+    (slot 0, state A) is migrated to slots 0 and 1 and the old key still
+    opens it; B is left as it is; a slot 1 the keeper's key does not open
+    is replaced, slot 0 kept. Each with the real unit."""
+    crit = ("On a fresh TEST disk with a TPM: machine-secret probe says tpm2, describe exits 0 and names tpm2; the "
+            "area made at the first start has key slot 1 only. Every set-up step below checked, and the slots before "
+            "each case compared exactly. State A (slot 0 only, its key made as the code before T260 made it: "
+            "tpm2_hmac --hex to a file, given whole): the unit opens it, adds the new key to slot 1 and keeps slot 0; "
+            "the old key file still opens slot 0, the new key opens slot 1, a marker in the area is still there. "
+            "While the unit runs, a sample of every process's command line and environment taken from /proc in a "
+            "loop holds neither key, and neither key is in the journal. State B: opened, left as it is. Slot 1 "
+            "holding a key that is not the keeper's: replaced, authorised by the old key; both keys open after. A "
+            "mapping left open by a failed start is closed by the next start, which opens the area; a second start of "
+            "an open area exits 0")
+    d = overlay("MS1")
+    with vm(d, "MS1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "machine-secret-guest.sh"), "/run/ms1.sh")
+        _, out = v.run("bash /run/ms1.sh 2>&1", timeout=600)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["probe-tpm2", "describe", "fresh-slot1-only", "previous-image-still-opens", "migrated-from-A",
+            "no-key-seen", "resting-B", "wrong-slot1-replaced", "stale-mapping-closed", "second-start-ok"]
+    ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
+    record("MS1", "The machine area through machine-secret; the migration of an area made before it",
+           crit, ok, f"results: {got}\n{out}")
+
+
+def t_update_from_old():
+    """U3: an update from the newest green base run on main to this run's
+    image (image B), on a disk with an account and a marker in its machine
+    area: the area opens after the update, migrated if it was made before
+    machine-secret, and again at a second start; the account signs in. Then
+    back to main's image (bootc rollback): the area still opens there, and
+    the account signs in (what a new image writes, the previous image must
+    still open).
+
+    What it stops proving: once main's own image has machine-secret, the
+    area main's image makes is already slot 1 only, and U3 no longer tests
+    the migration from the code before it (it says so in its evidence).
+    MS1 keeps testing that, with a slot 0 made the way the old code made
+    it."""
+    crit = ("A disk installed from the TEST image of the newest successful base run on main, started with a TPM; an "
+            "account u3 made with a password and a marker written in the machine area. After `bootc switch` to this "
+            "run's image B and a restart: the system runs B, the area is open, key slot 1 is there (and slot 0 too, if "
+            "main's image made the area before machine-secret), the marker is there, u3 signs in with its password "
+            "(its folder opens); after one more restart, the same. After `bootc rollback` and a restart: main's "
+            "image runs, the area is open, the marker is there, u3 signs in")
+    if not (A.old_disk and A.image_b):
+        record("U3", "Update from main's image: the machine area and an account kept", crit, False,
+               f"no disk from main's image ({A.old_disk!r}) or no image B ({A.image_b})")
+        return
+    check = (f"cat /usr/lib/rouge/stamp 2>&1; echo \"slots $({AREA_SLOTS})\"; "
+             "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+             "echo \"marker $(cat /var/lib/rouge/area/shared/rouge-u3-marker 2>&1)\"; "
+             "echo \"before $(findmnt -n /home/u3 >/dev/null && echo open || echo closed)\"; "
+             "PASSWORD=u3-password rouge-accounts signin u3; echo \"signin $?\"; "
+             "echo \"folder $(findmnt -n /home/u3 >/dev/null && echo open || echo closed)\"; "
+             "rouge-accounts signout u3 >/dev/null 2>&1; "
+             "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
+
+    def judged(out, image_b=True):
+        return (("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
+                is not None and "area open" in out and "marker u3" in out and "before closed" in out
+                and re.search(r"^signin 0$", out, re.M) is not None and "folder open" in out)
+
+    def restart(v, what):
+        m = v.mark()
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([LOGIN], 400, since=m)
+        if p is None:
+            ev.append(f"no login after {what}\n" + tail(v))
+            return False
+        time.sleep(2)
+        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
+        time.sleep(1)
+        return True
+
+    ev, ok = [], True
+    d = overlay("U3", base=A.old_disk)
+    with vm(d, "U3", extra_drives=[A.image_b_disk], memory=6144) as v:
+        v.login(300)
+        _, s0 = v.run(f"cat /usr/lib/rouge/stamp 2>&1; echo \"slots $({AREA_SLOTS})\"; "
+                      "NEWPASSWORD=u3-password rouge-accounts create u3 --size 256M; echo \"create $?\"; "
+                      "echo u3 > /var/lib/rouge/area/shared/rouge-u3-marker && sync && echo marker-written", timeout=300)
+        ev.append(f"-- main's image:\n{s0}")
+        ok &= "create 0" in s0 and "marker-written" in s0
+        # Main's image before machine-secret makes slot 0 (A), and the update
+        # adds slot 1 and keeps 0; one with machine-secret makes slot 1.
+        if re.search(r"^slots 0:$", s0, re.M):
+            slots_after = "0:1:"
+        elif re.search(r"^slots 1:$", s0, re.M):
+            slots_after = "1:"
+            ev.append("main's image already has machine-secret: this run does not test the migration from the "
+                      "code before it (MS1 does)")
+        else:
+            slots_after = "?"
+            ok = False
+        _, sw = v.run("mkdir -p /run/imgb && mount -o ro LABEL=imageb /run/imgb && "
+                      "{ bootc switch --transport oci /run/imgb/layout > /run/switch.log 2>&1; echo rc=$?; }; "
+                      "tail -5 /run/switch.log", timeout=1800)
+        ev.append(f"switch:\n{sw}")
+        ok &= re.search(r"^rc=0$", sw, re.M) is not None
+        for n in (1, 2):
+            if not restart(v, f"restart {n}"):
+                ok = False
+                break
+            _, out = v.run(check, timeout=300)
+            good = judged(out)
+            ok &= good
+            ev.append(f"-- this run's image, start {n} ({'ok' if good else 'NOT OK'}):\n{out}")
+        # Back to main's image, as an update that fails goes back.
+        _, rb = v.run("{ bootc rollback > /run/rollback.log 2>&1; echo rc=$?; }; tail -3 /run/rollback.log",
+                      timeout=600)
+        ev.append(f"rollback:\n{rb}")
+        ok &= re.search(r"^rc=0$", rb, re.M) is not None
+        if ok and restart(v, "the rollback"):
+            _, out = v.run(check, timeout=300)
+            good = judged(out, image_b=False)
+            ok &= good
+            ev.append(f"-- main's image again ({'ok' if good else 'NOT OK'}):\n{out}")
+        else:
+            ok = False
+        v.poweroff()
+    record("U3", "Update from main's image: the machine area and an account kept", crit, ok, "\n".join(ev))
 
 
 def t_product_dev_door():
@@ -2729,7 +2964,9 @@ def t_node():
             "nobody, reports ok for " + ", ".join(NODE_CHECKS) + " (node:sqlite, node:crypto, node:zlib with Brotli and "
             "zstd, node:fs, node:child_process, Intl in French, Japanese and Polish, a native module built against the "
             "element's headers loaded through createRequire, node:worker_threads, node:net) and finishes; no npm, npx "
-            "or corepack and no Node headers in the image. The fonts are recorded, not judged")
+            "or corepack and no Node headers in the image. The framework's native module "
+            "(/usr/lib/rouge/kit/kit_node_host.node, kit/node-host.bst, T257) is there and `node` loads it, with at "
+            "least one export. The fonts are recorded, not judged")
     d = overlay("N1")
     ev, ok = [], True
     with vm(d, "N1") as v:
@@ -2742,6 +2979,10 @@ def t_node():
                 and all(r == "ok" for r in checks.values())
                 and k.get("done") == "yes" and k.get("check_exit") == "0"
                 and k.get("headers_in_image") == "no" and not k.get("npm_in_image", "").strip())
+        # T257: the framework's native module, loaded by node.
+        kit_ok = k.get("kit_module") == "present" and (k.get("kit_module_exports") or "").isdigit() \
+            and int(k.get("kit_module_exports")) > 0
+        n_ok = n_ok and kit_ok
         ok &= n_ok
         ev.append(f"-- node ({'ok' if n_ok else 'NOT OK'}): " + ", ".join(f"{c} {r}" for c, r in checks.items()) + f"\n{out}")
         _, fonts = v.run("echo fc_list=$(fc-list | wc -l); echo fc_list_noto=$(fc-list | grep -ci noto); "
@@ -3252,6 +3493,9 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_ours  # the desktop's compositor in a user's session (task T240, spec 34)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
+TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
+TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
@@ -3271,6 +3515,7 @@ def main():
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
+    ap.add_argument("--old-disk", dest="old_disk", help="the TEST image of the newest green base run on main (U3)")
     ap.add_argument("--kernel", default="fdsdk")
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
