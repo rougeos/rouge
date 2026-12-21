@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:19Z
+updated: 2026-12-21T04:23Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ To find, with measurements and not guesses: where the delay between a key and th
 ## Log
 
 - 2026-12-21T04:19Z started
+- 2026-12-21T04:23Z Measuring first. A bench added on kit/t293-typing: kit/apps/tasks/test/typing.py (and typing.sh)
+  - the Tasks app over a copy of the real tasks/ folder, two tasks waiting on the owner (a short question; 40 paragraphs and 400 log entries)
+  - keys through one virtual keyboard that stays, each key's time taken as it is handed over; each drawn frame recorded with the field's drawn text and the app's value
+  - cases: quiet, long, busy (5 files a second and bursts of 100 every 4 s), busy-long, fast (25 keys a second), a held key
+  - first run started on the remote build machine

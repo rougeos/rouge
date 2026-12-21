@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:01Z
+updated: 2026-12-21T04:24Z
 ---
 
 ## Goal
@@ -163,3 +163,4 @@ Nothing of the renderer or of the protocol in what the app writes.
   - Type-checks on Linux; tsc and the components' unit tests pass. Waiting for the checks-only run (50721926266) to show the checks failing before pushing it.
 - 2026-12-21T04:01Z Shape: run 50721926266 (checks only, 99b101ff) shows every shape check failing on arm64 as expected (no shape declared, server frame kept, the stopped window not moved by its bar, no zoom, the app hung behind a silent first connection, no 'shaped' in the window report) and nothing else failing.
   - Implementation pushed (aa74...).
+- 2026-12-21T04:24Z Shape: run 50725122934 (8273451e): the stopped-window drags, zoom, re-declare on zoom, probe (silent and answered, closed before the window) and elsewhere checks pass at scale 1 and 2; failures were the check's own (the controls' element has no role so is not in the tree; it settled before the toolbar switch; 'framed' counts a shaped window's shadow), the probe waiting 299 ms of a 300 ms bound, and the Tasks check not knowing the report's new fields. Fixed and pushed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:11Z
+updated: 2026-12-21T04:22Z
 ---
 
 ## Goal
@@ -139,3 +139,4 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - no way to draw a subtree in the dark appearance;
   - added a host prop 'dark' (the twin of 'inactive') for the column's content. No delay in motion:
   - the reveal's delay is a timer in the prototype. Remote check run started.
+- 2026-12-21T04:22Z Remote run on 7656e7db: typecheck and kit-core tests pass; notification checks: absent-at-rest, under-pointer, leave-with-pointer PASS; with-keyboard FAILS because kit has no focus-within event (onFocus fires only on the focused node). Proposed an onFocusWithin host prop to the coordinator (Rune has it); waiting on that answer, going on with stage (b) meanwhile.

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:14Z
+updated: 2026-12-21T04:25Z
 ---
 
 ## Goal
@@ -169,3 +169,7 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - Unit tests 9 passed. Workflow run 50725900124 started; one waiter.
   - Starting rulings 3 to 5, checks first.
 - 2026-12-21T04:14Z Rulings 3 to 5, checks first: 13 new checks in the modes step (client move and resize refused on a maximized window; the client maximizing during the person's resize; a left-edge resize's last commit after fullscreen; an unmap during a resize; a held final resize configure; maximize after a take-out clears the crop and a press anywhere counts; a commit before the restore is acknowledged lifts no crop; an outward resize lifts the crop; a desync subsurface's own commit lifts it; 200 popup repositions bounded at 64; a take-out from the far corner keeps the pressed point inside; a drag to each edge keeps 40 points on the output). Seen failing before the change: 12 of 13; the far-corner one passed by reading the client's size from the report, rewritten to read the window's (its crop) and seen failing in the next run.
+- 2026-12-21T04:22Z Rulings 1 and 2: workflow run 50725900124 passed at 20171926. Told the coordinator. Rulings 3 to 5 built; the touched steps pass on pixman (all 13 new checks; one frame-time p95 over its bound under load, re-measured in the full suite).
+- 2026-12-21T04:25Z Outside reading 3 started: the take-out rule (chord press, flag, quiet time) at 20171926 of the compositor branch, by two outside harnesses, each started from an empty folder in the session's scratch folder with the sources inlined.
+- 2026-12-21T04:25Z Rulings 1 and 2 are pushed and green on kit/t120 (20171926, run 50725900124, as reported by the compositor agent; the coordinator has not read the run yet). Its two extensions are confirmed: every other fullscreen window is brought out at a take-out, and the chord takes a maximized window out at the press.
+  - A narrow outside reading of the take-out rule alone is started (both harnesses, from an empty folder outside the repository).

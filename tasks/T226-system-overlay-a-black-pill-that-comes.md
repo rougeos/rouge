@@ -5,7 +5,7 @@ status: in-progress
 owner: liquid overlay agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:16Z
+updated: 2026-12-21T04:19Z
 parent: T194
 ---
 
@@ -167,3 +167,4 @@ What to tell me, in a note or by picking:
   - Building it.
 - 2026-12-21T04:15Z Built on kit/t226-pill (f8cce11f, [skip ci]): core motion rewritten (quartic ease-out 0.4 s, no stretch, neck breaking at 60%, ease-in-out 0.32 s back, no ringing), the pill an ordinary black element with continuous corners holding the content and moved by the scene through a shared value and a bind, the scene drawing only the neck and bar's edge around the pill's drawn place with superellipse ends (n = 2^1.1), the bound-offset fix in view.rs, docs (scenes.md, protocol.md, notifications.md section 12), the canvas entry (Content at knob, notes, magnified end comparison), behaviour checks (content follows, plain form is the pill alone, bind starts at its source). Remote: core tests and backend lint running; Mac snapshots building.
 - 2026-12-21T04:16Z Found: snapshot-mac from a worktree shares build/kit-mac/target with the main checkout, and Cargo judges a workspace crate's freshness by file times with the same artifact names in every worktree, so my first build linked main's kit-core (failed on main's newer code) and a worktree's build can be linked into main's module the other way. Told the coordinator; building my pictures with a target folder of my own (full renderer build on the Mac, under nice).
+- 2026-12-21T04:19Z Remote (ceb9e401): kit-core liquid tests 10/10, among them the smooth end read frame by frame. Way out at 0.4 s, the pill's steps over the last 40% (from the break) at 60 Hz: 0.73, 0.52, 0.36, 0.23, 0.14, 0.078, 0.037, 0.014, 0.003, 0.0002 pt, each smaller than the last, then rest exactly; the same at 120 Hz and at 0.3 and 1.6 s. Way back at 0.32 s, the lowest point drawn below the bar over the last 25% at 60 Hz: 0.31, 0.089, 0.013, 0.0004, 0. With a stretch (slider, none by default) the pill turns once after the break and slows into place, last step under 0.2 pt at 60 Hz. backend-rune builds; its scene tests 3/3; typecheck clean; structure tests 3/3; prototype unit tests 39/39. The first run caught the content still showing when the pill met the bar on the way back; the return now waits 40 ms for the fade.

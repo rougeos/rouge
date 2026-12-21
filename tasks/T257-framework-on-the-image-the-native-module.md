@@ -5,9 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:34Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:24Z
 ---
 
 ## Goal
@@ -48,6 +46,10 @@ So the choice is what text fields on our OS do until our own exists.
 4. Use the existing one and do not plan our own
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T04:22Z option 1: Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now
 
 ## Done when
 
@@ -363,3 +365,19 @@ Lean: 1
   - The lines cannot go into an element's file:
   - aliases and plugin declarations are project-wide in BuildStream, and unaliased URLs are a fatal warning here. go_module alone could be dropped (git_repo into vendor/ plus a written vendor/modules.txt), but the two aliases would still change the names, so that buys nothing;
   - the lasting fix is the narrower names on the base system's coordinator's review. Waiter back on run 50711493999 until 04:25 UTC; nothing will be pushed while it runs.
+- 2026-12-21T04:20Z 04:20 UTC: run 50711493999's image jobs are still in their Build step on both architectures (since about 02:28 UTC, 112 minutes), past the 03:50-04:15 the base system's coordinator expected for the kernel's compile. Told the coordinator, who cancels on this; nothing pushed, the branch is at 1cc2559f.
+- 2026-12-21T04:21Z 04:21Z: the base run 50711493999 on base/kit-build-tools was still in its Build step on both architectures after 113 minutes, past the 04:15 the base system's coordinator expected for a kernel compiled from nothing.
+  - Cancelled by the coordinator, as announced; a cancelled run saves nothing to the cache.
+  - Next: read the Build step's log of the cancelled jobs to see what it was doing (the kernel, or one of the new elements), before anything is pushed again.
+- 2026-12-21T04:22Z answered: option 1 (Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now)
+- 2026-12-21T04:23Z The cancelled run's log, read by the coordinator (arm64 job): the cancel was a mistake of the coordinator's.
+  - At 04:21:42Z, when the cancel arrived, the job was assembling oci/image.bst, the last element: the build was minutes from done, and a cancelled run saves nothing.
+  - The kernel was NOT compiled: it was restored by prefix (own-aarch64-kernel-7842ee3c...). So were Node, the native module and our other elements.
+  - The time went to freedesktop-sdk: 174 of its elements were compiled from source (mesa 14:46, glycin 10:27, systemd-base, gstreamer-plugins-rs, spirv-tools, fwupd, ruby and others; 110 minutes summed), because the public cache answered 'does not have artifact' 190 times and our own cache of those artifacts was not found under this branch's name (fdsdk-aarch64-c759cb3b...); the fallback restored an older entry (fdsdk-all-...-run-50449305323-1) that lacks them.
+  - Ours: kit/node-host.bst 14:39, oxc-parser 2:09, esbuild 0:14, the launcher 0:04: 19 minutes summed. None of the new elements hung.
+  - The run is started again (same commit) and will not be cancelled on a clock: it needs about 2 h 20 min once, then saves the entries under this branch's names.
+  - Lesson: a deadline without a way to see progress is a guess. The workflow's Build step cannot be read while it runs; ask the base system's coordinator whether a progress line can be published (for example the element being built, to the step summary every few minutes).
+- 2026-12-21T04:24Z The base system's coordinator read the same log and reached the same cause; it adds a fallback restore-key to the freedesktop-sdk step in base.yml, to main about 04:45Z.
+  - So the second attempt, started by the coordinator two minutes earlier, is cancelled (nothing built yet): without the fallback it would be 112 minutes again.
+  - Next: when the fallback is on main, merge main into base/kit-build-tools and push; expected 40 to 50 minutes. A slow run is not cancelled: the base system's coordinator reads its log while it runs.
+- 2026-12-21T04:24Z Owner, 2026-12-21: option 1, 'Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now'. The image agent prepares turning the checker back on in the image's build with the MPL's conditions met, lists the dictionaries the image carries with their licenses, and drafts the record D211.
