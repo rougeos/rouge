@@ -1,11 +1,11 @@
 // A "now playing" indicator in the middle of the black bar (T313), for the owner: "with the black
 // menu/status bar, let's imagine what a centered 'now playing' indicator could look like" and
-// "(Taking inspiration from the overlays too)". Three candidates (nowPlaying.ts) on the desktop
-// with the black bar and the rounded area under it (T133). At the top the whole desktop, live: a
-// switch for the candidate, what is playing, the buttons a media key would be, and a press on the
-// indicator opens its panel. The second entry has each candidate in each state, side by side, on a slice of
-// the bar's middle; the third each on a 1280 pt screen with the menus and the status. The tracks, the
-// artists and the artwork are made up.
+// "(Taking inspiration from the overlays too)". The owner chose the item in the bar (A) on
+// 2026-12-21, on the desktop with the black bar and the rounded area under it (T133). At the top
+// the whole desktop, live: what is playing, the buttons a media key would be, and the pointer
+// over the item brings the panel out. The second entry holds each state side by side on a slice of
+// the bar's middle, the panel's way out and back in stills; the third, a 1280 pt screen with the
+// menus and the status. The tracks, the artists and the artwork are made up.
 import { useEffect, useState, type FC } from "react";
 import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -15,7 +15,7 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingIndicator } from "./nowPlayingIndicator.tsx";
-import { NOW_PLAYING_LONG, NOW_PLAYING_RATE, NOW_PLAYING_RATES, NOW_PLAYING_TRACKS, type NowPlayingCandidate, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
+import { NOW_PLAYING_LONG, NOW_PLAYING_RATE, NOW_PLAYING_RATES, NOW_PLAYING_TRACKS, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -25,14 +25,13 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
 type Title = "short" | "long";
 
-/** A row of the stills: a state of every candidate. */
-interface StillRow {
+/** A still: a state, a moment of a change, or a moment of the panel's way out or back. */
+interface Still {
   readonly caption: string;
   readonly state: NowPlayingState;
   readonly track: NowPlayingTrack;
-  readonly isOpen?: boolean;
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
-  readonly h: number;
+  readonly hold?: { readonly at: number; readonly isReturning: boolean };
 }
 
 //
@@ -42,7 +41,7 @@ interface StillRow {
 const GROUP = "Prototypes/Desktop";
 const FIXTURE = `${FILES}\n${MESSAGES}`;
 const SCREEN_H = 900;
-const CELL_W = 460;
+const CELL_W = 680;
 const NARROW_W = 1280;
 const NARROW_H = 110;
 /** Where a still's track is, in seconds. */
@@ -51,12 +50,6 @@ const ELAPSED = 72;
 const [SALT, , FERRY] = NOW_PLAYING_TRACKS;
 
 const RATES = NOW_PLAYING_RATES.map(r => ({ value: String(r), label: `${r} a second` }));
-
-const CANDIDATES: { value: NowPlayingCandidate; label: string }[] = [
-  { value: "bar", label: "A. In the bar" },
-  { value: "tab", label: "B. A tab from the bar" },
-  { value: "line", label: "C. A line on the edge" },
-];
 
 const STATES: { value: NowPlayingState; label: string }[] = [
   { value: "playing", label: "Playing" },
@@ -74,24 +67,30 @@ const TITLES: { value: Title; label: string }[] = [
   { value: "long", label: "Long title" },
 ];
 
-const ROWS: StillRow[] = [
-  { caption: "Playing", state: "playing", track: SALT, h: 72 },
-  { caption: "Paused", state: "paused", track: SALT, h: 72 },
-  { caption: "The track changing, a moment of it (the artwork flipping over, the old text leaving and the new one coming in, each with a blur fade)", state: "playing", track: FERRY, change: { from: SALT, at: 0.65 }, h: 72 },
-  { caption: "Nothing playing: nothing in the middle of the bar", state: "none", track: SALT, h: 72 },
-  { caption: "A long title: the title and the artist each fade out at the end of their place", state: "playing", track: NOW_PLAYING_LONG, h: 72 },
-  { caption: "Pressed: the panel, with the artwork, the title, the artist, the position, previous, play or pause, next", state: "playing", track: SALT, isOpen: true, h: 250 },
+const BAR_STILLS: Still[] = [
+  { caption: "Playing", state: "playing", track: SALT },
+  { caption: "Paused: the title dimmer, the level flat", state: "paused", track: SALT },
+  { caption: "The track changing to another album, a moment of it: the artwork flipping, the text changing with a blur fade", state: "playing", track: FERRY, change: { from: SALT, at: 0.65 } },
+  { caption: "A long title: the title and the artist each fade out at the end of their place", state: "playing", track: NOW_PLAYING_LONG },
 ];
 
+/** The panel's way out of the bar (0.4 s) and back (0.32 s), at moments of it. */
+const PANEL_STILLS: Still[] = [
+  { caption: "The pointer over the item: the item leaves the bar with a blur fade as the black swells out under it (15% of the way out)", state: "playing", track: SALT, hold: { at: 0.15, isReturning: false } },
+  { caption: "35%: the neck thinning, the panel fading in", state: "playing", track: SALT, hold: { at: 0.35, isReturning: false } },
+  { caption: "60%: the neck breaking", state: "playing", track: SALT, hold: { at: 0.6, isReturning: false } },
+  { caption: "At rest, 8 pt under the bar: the artwork, the title and the artist, previous, play or pause, next, and the position", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
+  { caption: "The pointer gone: on its way back (50%), the panel already faded out, the item coming back into the bar", state: "playing", track: SALT, hold: { at: 0.5, isReturning: true } },
+  { caption: "Nothing playing: nothing in the middle of the bar", state: "none", track: SALT },
+];
+
+
 const NOTES = [
-  "For the owner (T313): your idea of a \"now playing\" indicator in the middle of the black bar, taking from the overlay that comes out of the bar. Three candidates, each live on this desktop (the switch at the top); the two entries after this one hold every state side by side, and each on a 1280 pt screen. The bar keeps its own things: the app's menus at the start, the status, the Control Center and the clock at the end; the indicator sits in the middle and is never wider than what is free there, also at 1280 pt.",
-  "A. In the bar: an item like a menu title, in the bar's own height: the artwork small, the title, the artist in the quieter ink, and a tiny live level (three bars). Borrows from a menu bar's status items; differs by sitting in the middle and saying what plays without a press. Pressed, a black panel drops from the bar, joined to it by inside curves, as the bay of the notifications.",
-  "B. A tab from the bar: the black of the bar comes down in the middle as a tab 12 pt deeper, with the artwork, the title and the level, and the position as a thin line along its lower edge. Borrows from the phones' live activity in the display's cut-out and from the overlay's pill (one material with the bar); differs because there is no cut-out to hide and there is a pointer: it narrows to the artwork and a pause glyph when paused, goes back into the bar when nothing plays, and grows into the panel when pressed, on a spring with no bounce.",
-  "C. A line on the edge: the quietest. The title alone in the bar, dimmer when paused, and the position as a 2 pt line along the bar's lower edge, in the artwork's color. Borrows from a progress bar; differs by using the edge between the black and the desktop as its place. Pressed, a black pill drops 8 pt under the bar, apart from it, as the volume overlay.",
-  "Changed after your note of December 21 (A is \"not bad\"): when the track changes, the artwork flips over on its vertical axis, as a card turned over (the old one turns away to its edge in 160 ms, the new one turns in from the other edge in 160 ms, drawn with perspective), and the text changes with a blur fade in place, the new title and artist coming in as the old ones leave (0.3 s), with no travel. A title or an artist too long for its place fades out over its last 16 pt instead of ending in an ellipsis; the title takes up to 62% of the item's width and the artist the rest. These apply to all three candidates, since they share the artwork and the text. Press Next to see the flip and the blur fade; the long title is in the second entry and behind the Long title switch.",
-  "Changed after your second note (A for now): the switch starts on A. The artwork flips only when the artwork changes; the next song of the same album keeps it still (Next goes Salt and Cedar, then Tidewater from the same album, then another album). The level is no longer a random stack: it reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each bar shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo: a kick on each beat in the low bands that falls off fast, a bass line, a snare on the off-beat across the middle, voices swelling over four bars, hats on the half-beat at the top. It is read 20 times a second by default (a proposal; the Readings a second switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce as long as the time between them. The notch case is its own entry: Desktop: now playing around a notch (compare).",
-  "Motion, where motion is the point: the indicator comes and goes with a blur fade; the track change as above; the tab's size moves on a spring with no bounce (0.5 s). Nothing changes on hover. The panel's controls work: previous, play or pause, next. A press on the indicator again closes the panel.",
-  "Rough on purpose, to choose a direction: the sizes, the inks and the times are first guesses. The inside curves where a shape meets the bar are circles for now; the overlay's liquid shape (continuous curves, the neck) can draw them once a direction is chosen.",
+  "For the owner (T313): what is playing, in the middle of the black bar, as you chose (A): an item like a menu title in the bar's own height, with the artwork small, the title, the artist in the quieter ink, and a tiny live level. The bar keeps its own things: the app's menus at the start, the status, the Control Center and the clock at the end; the item is never wider than what is free in the middle, also at 1280 pt (the third entry). B and C are gone.",
+  "Changed after your third note: the pointer over the item brings the panel out, and the item leaves the bar, each with a blur fade, so the one turns into the other; the panel goes back a quarter of a second after the pointer has left both the panel and the middle of the bar (so crossing the 8 pt between them does not close it), and the item comes back. A press does the same as the pointer, for a keyboard or a touch. The panel comes out of the bar with the overlays' liquid motion, at the panel's size: the black swells out under the item, necks, pinches off and settles 8 pt under the bar in 0.4 s, and goes back in 0.32 s; the panel's content travels with it, fading in with a blur from 15% of the way out and out at once on the way back. The panel is tighter: 320 by 86 pt, one row with the artwork, the title over the artist and previous, play or pause, next, then the position with the times on either side; the app's name is gone. Its icons are filled (a filled previous was added to the icon set for it).",
+  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with a blur fade in place (0.3 s). A title or an artist too long for its place fades out over its last 16 pt.",
+  "The level reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each of its three bars shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo: a kick on each beat in the low bands, a bass line, a snare on the off-beat across the middle, voices swelling over four bars, hats on the half-beat at the top. It is read 20 times a second (a proposal; the switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce.",
+  "The notch case is its own entry: Desktop: now playing around a notch (compare). The sizes, the inks and the times are proposals.",
 ];
 
 //
@@ -99,12 +98,7 @@ const NOTES = [
 //
 
 interface StillProps {
-  readonly candidate: NowPlayingCandidate;
-  readonly row: StillRow;
-}
-
-interface NarrowProps {
-  readonly candidate: NowPlayingCandidate;
+  readonly still: Still;
 }
 
 //
@@ -148,37 +142,34 @@ const Screen = tiwi.view`
 `;
 
 const Section = tiwi.text`
-  pt-3
   text-sm
   font-semibold
   text-secondary
 `;
 
-const Block = tiwi(Column)`
+const Grid = tiwi(Row)`
+  flex-wrap
+  w-[1376px]
+  gap-4
+`;
+
+const StillBox = tiwi(Column)`
   gap-1.5
 `;
 
 const Caption = tiwi.text`
+  w-[680px]
   text-xs
   text-secondary
-`;
-
-const Strip = tiwi(Row)`
-  gap-2
-`;
-
-const Head = tiwi.text`
-  w-[460px]
-  text-xs
-  font-semibold
-  text-secondary
+  whitespace-normal
 `;
 
 // A slice of the desktop at the middle of its top: the black bar and, under it, the top of the
 // rounded area and its wallpaper (the desktop's own gradient, as it falls there).
 const Cell = tiwi.view`
   relative
-  w-[460px]
+  w-[680px]
+  h-[132px]
   overflow-hidden
   bg-black
 `;
@@ -203,62 +194,35 @@ const NarrowBox = tiwi.view`
 
 const noop = () => {};
 
-const Still: FC<StillProps> = props => {
-  const { candidate, row } = props;
+const StillCell: FC<StillProps> = props => {
+  const { still } = props;
 
   return (
-    <Cell role="none" style={{ h: row.h }}>
-      <Wallpaper role="none" style={{ abs: [-(1440 - CELL_W) / 2, DESKTOP_BAR.h], w: 1440, h: 872 }} />
-      <NowPlayingIndicator
-        candidate={candidate}
-        state={row.state}
-        track={row.track}
-        elapsed={ELAPSED}
-        isOpen={row.isOpen ?? false}
-        screenWidth={CELL_W}
-        isAnimated={false}
-        rate={NOW_PLAYING_RATE}
-        change={row.change}
-        testID={`np-still-${candidate}`}
-        onToggle={noop}
-        onPrevious={noop}
-        onPlayPause={noop}
-        onNext={noop}
-      />
-    </Cell>
-  );
-};
-
-const Narrow: FC<NarrowProps> = props => {
-  const { candidate } = props;
-
-  return (
-    <NarrowBox role="none" style={{ h: NARROW_H }}>
-      <ScreenMask corner="r16" w={NARROW_W} h={800}>
-        <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NARROW_W })} hasDock={false} testID={`np-narrow-${candidate}-desktop`} />
-      </ScreenMask>
-      <NowPlayingIndicator
-        candidate={candidate}
-        state="playing"
-        track={NOW_PLAYING_LONG}
-        elapsed={ELAPSED}
-        isOpen={false}
-        screenWidth={NARROW_W}
-        isAnimated={false}
-        rate={NOW_PLAYING_RATE}
-        testID={`np-narrow-${candidate}`}
-        onToggle={noop}
-        onPrevious={noop}
-        onPlayPause={noop}
-        onNext={noop}
-      />
-    </NarrowBox>
+    <StillBox role="none">
+      <Caption>{still.caption}</Caption>
+      <Cell role="none">
+        <Wallpaper role="none" style={{ abs: [-(1440 - CELL_W) / 2, DESKTOP_BAR.h], w: 1440, h: 872 }} />
+        <NowPlayingIndicator
+          state={still.state}
+          track={still.track}
+          elapsed={ELAPSED}
+          screenWidth={CELL_W}
+          isAnimated={false}
+          rate={NOW_PLAYING_RATE}
+          change={still.change}
+          hold={still.hold}
+          testID="np-still"
+          onPrevious={noop}
+          onPlayPause={noop}
+          onNext={noop}
+        />
+      </Cell>
+    </StillBox>
   );
 };
 
 const Compare: FC = () => {
   const k = useKnobs({
-    candidate: knob<NowPlayingCandidate>("bar", ["bar", "tab", "line"]),
     state: knob<NowPlayingState>("playing", ["playing", "paused", "none"]),
     width: knob<string>("1440", ["1440", "1280"]),
     title: knob<Title>("short", ["short", "long"]),
@@ -266,7 +230,6 @@ const Compare: FC = () => {
   });
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(ELAPSED);
-  const [isOpen, setOpen] = useState(false);
   const screenW = Number(k.width);
   const track = k.title === "long" ? NOW_PLAYING_LONG : NOW_PLAYING_TRACKS[index % NOW_PLAYING_TRACKS.length];
   const isLive = !isSnapshot();
@@ -287,8 +250,6 @@ const Compare: FC = () => {
     <Layout>
       <Main>
         <Controls>
-          <ControlLabel>Candidate</ControlLabel>
-          <SegmentedControl label="Candidate" options={CANDIDATES} value={k.candidate} size="small" testID="np-candidate" onChange={v => setKnobs({ candidate: v })} />
           <ControlLabel>Playing</ControlLabel>
           <SegmentedControl label="Playing" options={STATES} value={k.state} size="small" testID="np-state" onChange={v => setKnobs({ state: v })} />
           <Button size="small" testID="np-previous" onPress={() => step(-1)}>Previous</Button>
@@ -296,9 +257,6 @@ const Compare: FC = () => {
           <Button size="small" testID="np-next" onPress={() => step(1)}>Next</Button>
           <SegmentedControl label="Title" options={TITLES} value={k.title} size="small" testID="np-title" onChange={v => setKnobs({ title: v })} />
           <SegmentedControl label="Screen" options={WIDTHS} value={k.width} size="small" testID="np-width" onChange={v => setKnobs({ width: v })} />
-        </Controls>
-        <Controls>
-          <ControlLabel>The level reads the spectrum</ControlLabel>
           <SegmentedControl label="Readings a second" options={RATES} value={k.rate} size="small" testID="np-rate" onChange={v => setKnobs({ rate: v })} />
         </Controls>
         <Screen role="none" style={{ w: screenW, h: SCREEN_H }}>
@@ -306,16 +264,13 @@ const Compare: FC = () => {
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: screenW })} testID="np-desktop" />
           </ScreenMask>
           <NowPlayingIndicator
-            candidate={k.candidate}
             state={k.state}
             track={track}
             elapsed={Math.min(elapsed, track.length)}
-            isOpen={isOpen && k.state !== "none"}
             screenWidth={screenW}
             isAnimated={isLive}
             rate={Number(k.rate)}
             testID="np-live"
-            onToggle={() => setOpen(o => !o)}
             onPrevious={() => step(-1)}
             onPlayPause={playPause}
             onNext={() => step(1)}
@@ -331,30 +286,37 @@ const Compare: FC = () => {
 
 const States: FC = () => (
   <Main>
-    <Section>Each candidate in each state, on a slice of the bar's middle</Section>
-    <Strip>
-      {CANDIDATES.map(c => <Head key={c.value}>{c.label}</Head>)}
-    </Strip>
-    {ROWS.map(row => (
-      <Block key={row.caption} role="none">
-        <Caption>{row.caption}</Caption>
-        <Strip>
-          {CANDIDATES.map(c => <Still key={c.value} candidate={c.value} row={row} />)}
-        </Strip>
-      </Block>
-    ))}
+    <Section>Each state, on a slice of the bar's middle</Section>
+    <Grid role="none">
+      {BAR_STILLS.map(s => <StillCell key={s.caption} still={s} />)}
+    </Grid>
+    <Section>The panel coming out of the bar and going back, held at moments</Section>
+    <Grid role="none">
+      {PANEL_STILLS.map(s => <StillCell key={s.caption} still={s} />)}
+    </Grid>
   </Main>
 );
 
-const Narrows: FC = () => (
+const Narrow: FC = () => (
   <Main>
     <Section>On a 1280 pt screen, with the menus and the status, a long title playing</Section>
-    {CANDIDATES.map(c => (
-      <Block key={c.value} role="none">
-        <Caption>{c.label}</Caption>
-        <Narrow candidate={c.value} />
-      </Block>
-    ))}
+    <NarrowBox role="none" style={{ h: NARROW_H }}>
+      <ScreenMask corner="r16" w={NARROW_W} h={800}>
+        <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NARROW_W })} hasDock={false} testID="np-narrow-desktop" />
+      </ScreenMask>
+      <NowPlayingIndicator
+        state="playing"
+        track={NOW_PLAYING_LONG}
+        elapsed={ELAPSED}
+        screenWidth={NARROW_W}
+        isAnimated={false}
+        rate={NOW_PLAYING_RATE}
+        testID="np-narrow"
+        onPrevious={noop}
+        onPlayPause={noop}
+        onNext={noop}
+      />
+    </NarrowBox>
   </Main>
 );
 
@@ -362,7 +324,7 @@ export const NowPlayingCompare = entry("Desktop: now playing in the black bar (c
   { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const NowPlayingStates = entry("Desktop: now playing in the black bar, every state (compare)", () => <States />,
-  { group: GROUP, size: [1440, 900], padding: 24, background: "sunken" });
+  { group: GROUP, size: [1440, 1000], padding: 24, background: "sunken" });
 
-export const NowPlayingNarrow = entry("Desktop: now playing in the black bar, a 1280 pt screen (compare)", () => <Narrows />,
-  { group: GROUP, size: [1328, 520], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+export const NowPlayingNarrow = entry("Desktop: now playing in the black bar, a 1280 pt screen (compare)", () => <Narrow />,
+  { group: GROUP, size: [1328, 200], padding: 24, background: "sunken", db: FIXTURE, now: NOW });

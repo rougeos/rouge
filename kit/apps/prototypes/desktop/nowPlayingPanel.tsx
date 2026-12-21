@@ -1,8 +1,9 @@
-// What a press on the now-playing indicator opens (T313): a black panel under the middle of the
-// bar with the artwork, the title and the artist, the app it plays in, a position bar with the
-// times, and previous, play or pause, next. Two shapes: joined to the bar (square at the top,
-// where it meets the bar, its lower corners round, the caller drawing the inside curves), or apart
-// (a pill 8 pt under the bar, as the volume overlay). It comes and goes with a blur fade.
+// What the now-playing panel holds (T313), tight (the owner, 2026-12-21: "tighten the UI. Too much
+// white space. Also, use filled icons"): one row with the artwork, the title over the artist, and
+// previous, play or pause, next; under it the position, with the time played and the time left
+// on either side. White on the black of the shape that holds it (NowPlayingExpanded), with no
+// background of its own; its size is fixed, since the shape that comes out of the bar is drawn
+// at that size.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Icon, Pressable, Row } from "@rouge-kit/components";
@@ -18,10 +19,12 @@ import { strings } from "./strings.ts";
 
 const S = strings.nowPlaying;
 
-/** The panel's width and its padding, in points. */
-export const NOW_PLAYING_PANEL_W = 340;
-const PAD = 16;
-const ART = 56;
+/** The panel's size, in points. */
+export const NOW_PLAYING_PANEL = { w: 320, h: 86 } as const;
+const PAD = 12;
+const ART = 40;
+/** The three buttons' width, with their gaps. */
+const BUTTONS_W = 28 + 32 + 28 + 2 * 2;
 
 //
 // Props.
@@ -32,7 +35,6 @@ interface NowPlayingPanelProps {
   readonly isPlaying: boolean;
   /** How far into the track, in seconds. */
   readonly elapsed: number;
-  readonly shape: "joined" | "apart";
   readonly testID: string;
   readonly onPrevious: () => void;
   readonly onPlayPause: () => void;
@@ -43,46 +45,56 @@ interface NowPlayingPanelProps {
 // Style.
 //
 
-const Panel = tiwi(Column)`
-  gap-3
-  p-4
-  bg-black
-  corner-continuous
-  enter-fade
-  exit-fade
-  blur-fade
-  duration-200
-  ease-out
-
-  ${{
-    shape: {
-      joined: `rounded-b-[20px]`,
-      apart: `rounded-[24px]`,
-    },
-  }}
+const Layout = tiwi(Column)`
+  gap-2.5
+  p-3
 `;
 
 const Head = tiwi(Row)`
   items-center
-  gap-3
+  gap-2.5
 `;
 
 const Words = tiwi(Column)`
-  gap-1
+  flex-1
+  min-w-0
 `;
 
-const From = tiwi.text`
-  text-[11px]
-  leading-[14px]
-  text-white/40
+const Buttons = tiwi(Row)`
+  items-center
+  gap-0.5
 `;
 
-const Position = tiwi(Column)`
-  gap-1
+const Control = tiwi(Pressable)`
+  flex
+  items-center
+  justify-center
+  rounded-full
+  text-white
+  active:bg-white/15
+
+  ${{
+    size: {
+      small: `
+        w-7
+        h-7
+      `,
+      large: `
+        w-8
+        h-8
+      `,
+    },
+  }}
+`;
+
+const Position = tiwi(Row)`
+  items-center
+  gap-2
 `;
 
 const Track = tiwi.view`
   relative
+  flex-1
   h-1
   rounded-full
   bg-white/20
@@ -95,41 +107,17 @@ const Played = tiwi.view`
   bg-white/85
 `;
 
-const Times = tiwi(Row)`
-  justify-between
-`;
-
 const Time = tiwi.text`
-  text-[11px]
-  leading-[14px]
+  w-[30px]
+  text-[10px]
+  leading-[12px]
   text-white/50
   tabular-nums
-`;
-
-const Buttons = tiwi(Row)`
-  items-center
-  justify-center
-  gap-6
-`;
-
-const Control = tiwi(Pressable)`
-  flex
-  items-center
-  justify-center
-  rounded-full
-  text-white/90
-  active:bg-white/12
 
   ${{
-    size: {
-      small: `
-        w-9
-        h-9
-      `,
-      large: `
-        w-11
-        h-11
-      `,
+    side: {
+      start: `text-start`,
+      end: `text-end`,
     },
   }}
 `;
@@ -139,39 +127,37 @@ const Control = tiwi(Pressable)`
 //
 
 export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
-  const { track, isPlaying, elapsed, shape, testID, onPrevious, onPlayPause, onNext } = props;
-  const inner = NOW_PLAYING_PANEL_W - 2 * PAD;
+  const { track, isPlaying, elapsed, testID, onPrevious, onPlayPause, onNext } = props;
+  const inner = NOW_PLAYING_PANEL.w - 2 * PAD;
+  const trackW = inner - 2 * 30 - 2 * 8;
   const share = Math.min(1, elapsed / track.length);
 
   return (
-    <Panel $shape={shape} role="group" aria-label={S.nowPlaying} testID={testID} style={{ w: NOW_PLAYING_PANEL_W }}>
+    <Layout role="group" aria-label={S.nowPlaying} testID={testID} style={{ w: NOW_PLAYING_PANEL.w, h: NOW_PLAYING_PANEL.h }}>
       <Head role="none">
         <NowPlayingArtwork track={track} size={ART} />
         <Words role="none">
-          <NowPlayingTitle track={track} lines="two" maxWidth={inner - ART - 12} />
-          <From>{S.from(track.app)}</From>
+          <NowPlayingTitle track={track} lines="two" maxWidth={inner - ART - BUTTONS_W - 2 * 10} />
         </Words>
+        <Buttons role="none">
+          <Control $size="small" label={S.previous} testID={`${testID}-previous`} onPress={onPrevious}>
+            <Icon icon={skipBack} isFilled size={14} />
+          </Control>
+          <Control $size="large" label={isPlaying ? S.pause : S.play} testID={`${testID}-play`} onPress={onPlayPause}>
+            <Icon icon={isPlaying ? pause : play} isFilled size={18} />
+          </Control>
+          <Control $size="small" label={S.next} testID={`${testID}-next`} onPress={onNext}>
+            <Icon icon={skipForward} isFilled size={14} />
+          </Control>
+        </Buttons>
       </Head>
       <Position role="none">
-        <Track role="image" aria-label={S.position} style={{ w: inner }}>
-          <Played role="none" style={{ abs: [0, 0], w: Math.max(4, inner * share) }} />
+        <Time $side="start">{nowPlayingTime(elapsed)}</Time>
+        <Track role="image" aria-label={S.position}>
+          <Played role="none" style={{ abs: [0, 0], w: Math.max(4, trackW * share) }} />
         </Track>
-        <Times role="none">
-          <Time>{nowPlayingTime(elapsed)}</Time>
-          <Time>{nowPlayingTime(track.length - elapsed, true)}</Time>
-        </Times>
+        <Time $side="end">{nowPlayingTime(track.length - elapsed, true)}</Time>
       </Position>
-      <Buttons role="none">
-        <Control $size="small" label={S.previous} testID={`${testID}-previous`} onPress={onPrevious}>
-          <Icon icon={skipBack} size={20} stroke={1.75} />
-        </Control>
-        <Control $size="large" label={isPlaying ? S.pause : S.play} testID={`${testID}-play`} onPress={onPlayPause}>
-          <Icon icon={isPlaying ? pause : play} size={26} stroke={1.75} />
-        </Control>
-        <Control $size="small" label={S.next} testID={`${testID}-next`} onPress={onNext}>
-          <Icon icon={skipForward} size={20} stroke={1.75} />
-        </Control>
-      </Buttons>
-    </Panel>
+    </Layout>
   );
 };

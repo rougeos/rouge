@@ -25,7 +25,7 @@ interface NotchStill {
   readonly caption: string;
   readonly state: NowPlayingState;
   readonly track: NowPlayingTrack;
-  readonly isOpen?: boolean;
+  readonly hold?: { readonly at: number; readonly isReturning: boolean };
   readonly isShowingTitle?: boolean;
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
 }
@@ -69,14 +69,15 @@ const ROW_ONE: NotchStill[] = [
 ];
 
 const ROW_TWO: NotchStill[] = [
-  { caption: "The track changing to another album: the artwork flipping, the black growing under the notch", state: "playing", track: FERRY, isShowingTitle: true, change: { from: SALT, at: 0.35 } },
-  { caption: "The title under the notch, for 3 s after a change (here the next song of the same album: no flip)", state: "playing", track: TIDEWATER, isShowingTitle: true },
-  { caption: "Pressed, on either side: the panel, joined under the notch", state: "playing", track: SALT, isOpen: true },
+  { caption: "The track changing to another album, a moment of it: the black growing down under the notch, the artwork and the level moving down into it, the artwork flipping", state: "playing", track: FERRY, isShowingTitle: true, change: { from: SALT, at: 0.35 } },
+  { caption: "Then for 3 s: the artwork, the new title and artist, and the level, under the notch (here the next song of the same album: no flip)", state: "playing", track: TIDEWATER, isShowingTitle: true },
+  { caption: "The pointer over either side: the panel out under the notch with the overlays' liquid motion, here at rest (the artwork and the level have left)", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
 ];
 
 const NOTES = [
   "For the owner (T313): A, the item in the bar, on a laptop with a notch, as you asked: \"a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title\". The screen is a 14-inch laptop's at its usual size, 1512 by 982 pt, the notch 200 pt wide in the middle of the bar; the outline shows where it is (switch it off to see it as it is: the notch is as black as the bar).",
-  "The artwork sits 10 pt before the notch and the level 10 pt after it: one item that the notch cuts in two, so the title is not in the bar at all. A press on either side opens the panel, joined under the notch. When the track changes, the black under the notch grows down 40 pt and a little wider than the notch with its two sides, on a spring with no bounce, joined to the bar by inside curves, and shows the new title and artist for 3 s, then goes back up. The artwork flips only when it changes (the next song of the same album keeps it still), and the text comes in with a blur fade.",
+  "The artwork sits 10 pt before the notch and the level 10 pt after it: one item that the notch cuts in two, so the title is not in the bar at all.",
+  "Changed after your third note: the change of track is quieter. The black under the notch grows down only 26 pt and only a little wider than the notch with its two sides, joined to the bar by inside curves, and the artwork and the level move down into it, on either side of the new title and artist on one line; after 3 s all go back up. Each moves on a spring with no bounce; the artwork flips only when it changes, and the text comes in with a blur fade. With the pointer over either side (or a press), the panel comes out under the notch with the overlays' liquid motion, as in the bar, and the artwork and the level leave with a blur fade; the panel goes back when the pointer has left the notch's sides and the panel.",
   "The level is no longer a random stack: it reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of the data the system will give the shell; its four bars each show the loudest of their share of the bands, bass first. Until the system gives it (a service, passed to the coordinator), the spectrum is made up from the track's tempo: a kick on each beat in the low bands that falls off fast, a bass line, a snare on the off-beat across the middle, voices swelling over four bars, hats on the half-beat at the top. It is read 20 times a second by default (a proposal: the Readings a second switch tries 10, 15, 20 and 30, to find the lowest that still reads in time), and each bar moves between readings on a spring with no bounce as long as the time between them.",
   "Press Next to see the change (Next goes through two songs of one album, then another album). The bar is shown at our 28 pt; a real notch sets the bar's height (taller on these laptops), which is the shell's to measure.",
 ];
@@ -177,21 +178,19 @@ const Still: FC<StillProps> = props => {
   return (
     <StillBox role="none">
       <Caption>{still.caption}</Caption>
-      <Cell role="none" style={{ h: still.isOpen ? 250 : 90 }}>
+      <Cell role="none" style={{ h: still.hold ? 136 : 90 }}>
         <Wallpaper role="none" style={{ abs: [-(SCREEN_W - CELL_W) / 2, DESKTOP_BAR.h], w: SCREEN_W, h: SCREEN_H - DESKTOP_BAR.h }} />
         <NowPlayingNotch
           state={still.state}
           track={still.track}
           elapsed={ELAPSED}
-          isOpen={still.isOpen ?? false}
           screenWidth={CELL_W}
           notchWidth={NOTCH_W}
           hasOutline
           isAnimated={false}
           rate={NOW_PLAYING_RATE}
-          still={{ isShowingTitle: still.isShowingTitle ?? false, change: still.change }}
+          still={{ isShowingTitle: still.isShowingTitle ?? false, change: still.change, hold: still.hold }}
           testID="np-notch-still"
-          onToggle={noop}
           onPrevious={noop}
           onPlayPause={noop}
           onNext={noop}
@@ -209,7 +208,6 @@ const Notch: FC = () => {
   });
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(ELAPSED);
-  const [isOpen, setOpen] = useState(false);
   const track = NOW_PLAYING_TRACKS[index % NOW_PLAYING_TRACKS.length];
   const isLive = !isSnapshot();
   useEffect(() => {
@@ -245,14 +243,12 @@ const Notch: FC = () => {
               state={k.state}
               track={track}
               elapsed={Math.min(elapsed, track.length)}
-              isOpen={isOpen && k.state !== "none"}
               screenWidth={SCREEN_W}
               notchWidth={NOTCH_W}
               hasOutline={k.outline === "on"}
               isAnimated={isLive}
               rate={Number(k.rate)}
               testID="np-notch"
-              onToggle={() => setOpen(o => !o)}
               onPrevious={() => step(-1)}
               onPlayPause={playPause}
               onNext={() => step(1)}

@@ -23,18 +23,6 @@ export interface NowPlayingTrack {
 /** What the indicator shows: a track playing, paused, or nothing. */
 export type NowPlayingState = "playing" | "paused" | "none";
 
-/**
- * The candidates (T313):
- * - `bar`: an item in the bar itself, as a menu title is: the artwork, the title and a live level.
- *   Pressed, a panel drops from the bar, joined to it.
- * - `tab`: a black tab that grows down from the middle of the bar, joined to it, with a line of
- *   progress along its lower edge; it widens and grows into the panel when pressed, narrows when
- *   paused and goes back into the bar when nothing plays.
- * - `line`: the quietest: the title alone in the bar and the progress as a thin line along the
- *   bar's lower edge; pressed, a black pill drops under the bar, apart from it, as the overlay's.
- */
-export type NowPlayingCandidate = "bar" | "tab" | "line";
-
 //
 // Constants.
 //
