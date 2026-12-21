@@ -232,8 +232,10 @@ where
     let mut out = cursor(r, s, outer);
     match shrunk {
         Ok(tex) => {
-            // A new id a frame: the whole output is damaged (the composed
-            // picture keeps no damage of its own yet).
+            // The whole picture (its source) drawn into the output's size in
+            // points. A new id a frame: the whole output is damaged (the
+            // composed picture keeps no damage of its own yet).
+            let whole = tex.size();
             let e = TextureRenderElement::from_static_texture(
                 Id::new(),
                 r.context_id(),
@@ -242,7 +244,7 @@ where
                 1,
                 Transform::Normal,
                 None,
-                None,
+                Some(Rectangle::from_size((whole.w as f64, whole.h as f64).into())),
                 Some(logical),
                 None,
                 Kind::Unspecified,

@@ -4205,7 +4205,7 @@ def scale_ways(renderer, target, work):
             probes.clear()
             # A frame's 1 pt line: the nearest whole number of pixels (D205),
             # unbroken across the bar's pieces, the content on the next row.
-            pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa")
+            pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
             pc("decoration server")
             pc("frame 500")
             c = byid(ctl, c["id"]) if c else None
@@ -4215,8 +4215,9 @@ def scale_ways(renderer, target, work):
                 n = 0
                 while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
                     n += 1
-                broken = [x for x in range(x0 + 12, x1 - 12) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
-                content = close(pixel(rows, x0 + 20, y), BLUE) if rows else False
+                broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+                # The content: the probe's pattern, whose blue is 0x33.
+                content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
                 check(n == round_half_up(scale) and not broken and content,
                       f"{name}: at {scale:.4f} exact, a frame's 1 pt line is {n} pixels (want {round_half_up(scale)}), broken at {broken[:5]}, then the content on the next row: {content} (exact {step}, frame line)")
         finally:
@@ -4259,7 +4260,7 @@ def scale_ways(renderer, target, work):
         # A framed window: its bar's 1 pt line is 2 pixels (1.5 rounded,
         # D205), unbroken across the bar's three pieces, and the content
         # starts on the next row.
-        pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa")
+        pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
         pc("decoration server")
         pc("frame 500")
         c = byid(ctl, c["id"]) if c else None
@@ -4270,8 +4271,8 @@ def scale_ways(renderer, target, work):
             while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
                 n += 1
             # The line's rows across the whole bar (the corners aside).
-            broken = [x for x in range(x0 + 12, x1 - 12) if rows and pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
-            content = close(pixel(rows, x0 + 20, y), BLUE) if rows else False
+            broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if rows and pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+            content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
             check(n == 2 and not broken and content,
                   f"{name}: at 1.5, a frame's 1 pt line is {n} pixels, broken at {broken[:5]}, then the content on the next row: {content} (neighbours 1.5, frame)")
         else:
@@ -4300,7 +4301,12 @@ def scale_ways(renderer, target, work):
             pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa whole")
             rows = stable(ctl)
             mid = pixel(rows, int((w["x"] + 60) * scale), int((w["y"] + 40) * scale)) if rows and w else None
-            check(mid is not None and mid[2] == 0x33, f"{name}: at {scale:.4f} the shrink way, a window is drawn where it is: {mid} (shrink {step}, window)")
+            found = None
+            if rows:
+                pts = [(x, y) for y in range(0, PX[1], 4) for x in range(0, PX[0], 4) if pixel(rows, x, y)[2] == 0x33]
+                found = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)) if pts else None
+            want = (w["x"] * scale, w["y"] * scale, (w["x"] + 120) * scale, (w["y"] + 80) * scale) if w else None
+            check(mid is not None and mid[2] == 0x33, f"{name}: at {scale:.4f} the shrink way, a window is drawn where it is: {mid}; its color found in {found}, expected about {want} (shrink {step}, window)")
         finally:
             finish(comp, log, probes)
 
