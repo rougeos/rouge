@@ -114,7 +114,7 @@ if want shell-appearance; then timeout 300 python3 packages/components/test/shel
 if want min-size; then timeout 300 python3 packages/components/test/window_min_size.py || failed=$((failed + $?)); fi
 # A field that asks for the focus at start has it once its window is active, in the first frame
 # or mounted later, under sway and under our compositor (UNJUDGED without its binary) (T353).
-if want focus-at-start; then timeout 300 python3 packages/components/test/focus_at_start.py || failed=$((failed + $?)); fi
+if want focus-at-start; then timeout 480 python3 packages/components/test/focus_at_start.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window

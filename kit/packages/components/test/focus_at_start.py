@@ -4,11 +4,25 @@ TextInput has shouldAutoFocus, once the window is the active one:
 - first: the field is in the window's first frame;
 - later: the field is mounted half a second after the first frame, as an app's is once its data
   has loaded;
+- taken: another field has the focus (given by the inspect) when the field is mounted 1.5 s
+  after the first frame: the focus stays on the other, and what is typed lands there;
+- scoped: a field that asks, first in the tree but inside a container that ignores focus at start
+  (`ignoresAutoFocus`), and the field after it outside: the outside one takes the focus;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
 its test input; the binary as painter.py finds it, else that half is UNJUDGED). In each case the
 field is focused (the inspect tree's `focused` state) within 3 s of the window being active, and
-"hi" typed at the keyboard lands in it (the app's "fs-typed: hi" line).
+"hi" typed at the keyboard lands in it (the app's "fs-typed: hi" line); in `taken`, it is not.
+
+Then the canvas, under sway, with an entry whose field asks for the focus (written for the check
+under tests/results, so no such entry is in the canvas's own list): an entry is a preview, and its
+field does not take the focus at start, so the canvas keeps its keys (D switches the appearance,
+Down chooses the next entry):
+
+- canvas.launch: the canvas opened on that entry;
+- canvas.switch: the canvas opened on another entry, then switched to it with nothing focused
+  (the inspect's press, as the control interface switches);
+- canvas.focused: the focused canvas (a task's preview) on that entry, where D is the key.
 
 Linux, in the headless session:
 
@@ -54,9 +68,9 @@ def wait(pred, timeout):
     return pred()
 
 
-def typed(a):
+def typed(a, mark="fs-typed: "):
     try:
-        return [l.split("fs-typed: ", 1)[1].strip() for l in open(a.err_path, errors="replace") if "fs-typed: " in l]
+        return [l.split(mark, 1)[1].strip() for l in open(a.err_path, errors="replace") if mark in l]
     except OSError:
         return []
 
@@ -138,6 +152,29 @@ def case(host, mode):
         a.wait_first_frame(60)
         a.wait_sockets()
         is_active = wait(lambda: host.active(a), 10)
+        if mode == "scoped":
+            came = wait(lambda: any(str(n).startswith("fs-field") for n in ids(a)), 5)
+            has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-field")], 3)
+            inside = [i for i in focused(a) if str(i).startswith("fs-inside")]
+            host.type_hi(a)
+            got = wait(lambda: "hi" in typed(a), 3)
+            check(name, bool(is_active) and came and bool(has_focus) and not inside and bool(got) and not typed(a, "fs-inside-typed: "),
+                  {"window active": bool(is_active), "focused": focused(a), "typed": typed(a), "typed inside": typed(a, "fs-inside-typed: ")})
+            return
+        if mode == "taken":
+            # Another field has the focus before fs-field comes: fs-field leaves it there, and
+            # what is typed lands in the other.
+            a.inspect.act("fs-other", "focus")
+            had = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-other")], 3)
+            came = wait(lambda: any(str(n).startswith("fs-field") for n in ids(a)), 5)
+            time.sleep(1)
+            kept = [i for i in focused(a) if str(i).startswith("fs-other")] and not [i for i in focused(a) if str(i).startswith("fs-field")]
+            host.type_hi(a)
+            got = wait(lambda: "hi" in typed(a, "fs-other-typed: "), 3)
+            check(name, bool(is_active) and bool(had) and came and bool(kept) and bool(got) and not typed(a),
+                  {"window active": bool(is_active), "other focused first": bool(had), "field came": came,
+                   "focused": focused(a), "typed in other": typed(a, "fs-other-typed: "), "typed in field": typed(a)})
+            return
         # The field is there (at once, or after its half second), then focused.
         wait(lambda: any(n == "fs-field" or str(n).startswith("fs-field") for n in ids(a)), 5)
         has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-field")], 3)
@@ -161,18 +198,142 @@ def ids(a):
     return out
 
 
+CANVAS_CLI = os.path.join(KIT, "packages", "canvas", "node", "cli.mjs")
+CANVAS_WORK = os.path.join(KIT, "tests", "results", "focus-at-start")
+CANVAS_ENTRIES = os.path.join(CANVAS_WORK, "entries")
+CANVAS_ENTRY = """import { entry } from "@rouge-kit/canvas";
+import { TextInput } from "@rouge-kit/components";
+
+export const Asks = entry("Asks for the focus", () => <TextInput label="Asks" shouldAutoFocus testID="fa-field" />);
+export const Plain = entry("Plain", () => <TextInput label="Plain" testID="fa-plain" />);
+export const Third = entry("Third", () => <TextInput label="Third" testID="fa-third" />);
+"""
+ASKS, PLAIN = "focus.canvas.tsx#Asks", "focus.canvas.tsx#Plain"
+
+
+class Canvas:
+    """The canvas window (`kit-canvas dev` on the check's entries), as the owner opens it, or the
+    focused canvas (a task's preview) with `focus`."""
+
+    def __init__(self, selected, focus=False):
+        from kitapp import Inspect
+        self.state = os.path.join(CANVAS_WORK, "state.json")
+        json.dump({"selected": selected, "dark": False}, open(self.state, "w"))
+        self.sock = os.path.join(tempfile.gettempdir(), f"kit-focus-at-start-{os.getpid()}.sock")
+        for p in (self.sock, self.sock + ".renderer"):
+            if os.path.exists(p):
+                os.remove(p)
+        env = dict(os.environ, KIT_CANVAS_STATE=self.state, KIT_INSPECT=self.sock, KIT_CANVAS_CONTROL="off", RUNE_CPU_FIRST="only")
+        for k in ("KIT_CANVAS_MODE", "KIT_CANVAS_SESSION", "KIT_CANVAS_SESSION_NAME", "KIT_TRACE"):
+            env.pop(k, None)
+        if focus:
+            env.update(KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=json.dumps({"tid": "T0", "entries": [selected], "folder": CANVAS_WORK}))
+        self.err = open(os.path.join(CANVAS_WORK, "canvas.err"), "a")
+        self.p = subprocess.Popen(["node", CANVAS_CLI, "dev", CANVAS_ENTRIES, "--size", "1000x700"], cwd=KIT, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=self.err, start_new_session=True)
+        self.ins = Inspect(self.sock)
+        shown = wait(lambda: self.has("fa-"), 90)
+        if not shown:
+            raise RuntimeError("the canvas showed no entry: " + open(os.path.join(CANVAS_WORK, "canvas.err"), errors="replace").read()[-1500:])
+        self.settle(1.5)
+
+    def tree(self):
+        try:
+            return self.ins.call("tree")
+        except Exception:
+            return {}
+
+    def nodes(self):
+        stack, out = [self.tree()], []
+        while stack:
+            n = stack.pop()
+            out.append(n)
+            stack += n.get("children") or []
+        return out
+
+    def has(self, prefix):
+        return any(str(n.get("id") or "").startswith(prefix) for n in self.nodes())
+
+    def focused(self):
+        return [n.get("id") for n in self.nodes() if "focused" in (n.get("states") or [])]
+
+    def selected(self):
+        r = [n["id"][len("entry:"):] for n in self.nodes() if str(n.get("id") or "").startswith("entry:") and "selected" in (n.get("states") or [])]
+        return r[0] if r else None
+
+    def dark(self):
+        try:
+            return json.load(open(self.state)).get("dark")
+        except (OSError, ValueError):
+            return None
+
+    def settle(self, s=0.8):
+        try:
+            self.ins.call("idle", wait=10, timeout=3)
+        except Exception:
+            pass
+        time.sleep(s)
+
+    def stop(self):
+        self.p.terminate()
+        try:
+            self.p.wait(10)
+        except subprocess.TimeoutExpired:
+            os.killpg(self.p.pid, 9)
+            self.p.wait()
+        self.err.close()
+
+
+def canvas_keys(c, name, has_list):
+    """The entry Asks shown: its field has no focus, D switches the appearance, and (with the
+    entry list) Down chooses the next entry."""
+    shown = c.selected() if has_list else ASKS
+    field = [i for i in c.focused() if str(i).startswith("fa-field")]
+    d0 = c.dark()
+    subprocess.run(["wtype", "d"], capture_output=True, timeout=5)
+    switched = wait(lambda: c.dark() not in (None, d0), 3)
+    seen = {"shown": shown, "focused": c.focused(), "dark": [d0, c.dark()]}
+    ok = shown == ASKS and not field and bool(switched)
+    if has_list:
+        subprocess.run(["wtype", "-k", "Down"], capture_output=True, timeout=5)
+        moved = wait(lambda: c.selected() not in (None, ASKS), 3)
+        seen["after Down"] = c.selected()
+        ok = ok and bool(moved)
+    check(name, ok, seen)
+
+
+def canvas_cases():
+    shutil.rmtree(CANVAS_WORK, ignore_errors=True)
+    os.makedirs(CANVAS_ENTRIES)
+    open(os.path.join(CANVAS_ENTRIES, "focus.canvas.tsx"), "w").write(CANVAS_ENTRY)
+    for name, selected, focus in (("launch", ASKS, False), ("switch", PLAIN, False), ("focused", ASKS, True)):
+        c = None
+        try:
+            c = Canvas(selected, focus)
+            if name == "switch":
+                c.ins.call("act", id="entry:" + ASKS, action="press")
+                c.settle(1.5)
+            canvas_keys(c, f"focus-at-start.canvas.{name}", not focus)
+        except Exception as e:
+            check(f"focus-at-start.canvas.{name}", False, {"error": str(e)[:800]})
+        finally:
+            if c:
+                c.stop()
+
+
 def main():
-    for mode in ("first", "later"):
+    for mode in ("first", "later", "taken", "scoped"):
         case(Sway(), mode)
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED focus-at-start.ours: no compositor binary at {COMPOSITOR}", flush=True)
     else:
-        for mode in ("first", "later"):
+        for mode in ("first", "later", "taken", "scoped"):
             ours = Ours()
             try:
                 case(ours, mode)
             finally:
                 ours.stop()
+    canvas_cases()
     return len(failures)
 
 
