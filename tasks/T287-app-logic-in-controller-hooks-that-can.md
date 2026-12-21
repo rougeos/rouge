@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:21Z
+updated: 2026-12-21T03:29Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ Owner, 2026-12-21, answering T161: 'In general, let's also keep the idea of havi
 
 - 2026-12-21T03:17Z started
 - 2026-12-21T03:21Z Read component-style.md, the canvas README, the Tasks app and the reference app's rules and a few screens (controller hooks beside their components, fakes swapped per canvas frame). Outline sent to the coordinator: controller() with a context of fakes, the whole Tasks app converted into five controllers, a tree-equality check.
+- 2026-12-21T03:29Z Built: controller()/fake()/realOf()/<Fakes> in @rouge-kit/react (src/fakes.tsx) with a unit check (5 pass on the remote machine); the Tasks app's reads and writes moved into five controllers (useTaskFolder, useTaskList, useTaskDetails, useTaskAnswer, useNewTask); typecheck clean. The tree check (apps/tasks/test/controllers.test.mjs: real controllers over the fixture against fakes replaying their values over an empty database) passes in 5 states, and fails in the 4 states that show a task when Details reads its row around its controller.
