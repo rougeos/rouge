@@ -69,6 +69,91 @@ def t_accessibility():
         a.stop()
 
 
+A11Y_TREE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "a11y", "basics.txt")
+
+
+def _gdbus(address, dest, path, method, *args):
+    """One call on the accessibility bus, through glib's `gdbus` (the session has no Python
+    bindings for AT-SPI); its reply as GVariant text."""
+    r = subprocess.run(["gdbus", "call", "--address", address, "--dest", dest, "--object-path", path,
+                        "--method", method, *args], capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        raise RuntimeError(f"{method} on {dest}{path}: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def _a11y_tree(pid):
+    """The tree an assistive client reads from the process `pid` over AT-SPI, one line an object,
+    depth-first: its role, name, state set and interfaces (no extents: the pictures judge layout).
+    None while the process has no application on the bus."""
+    import re
+    bus = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+                          "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True, timeout=10)
+    address = re.search(r"'([^']+)'", bus.stdout).group(1)
+    refs = lambda s: re.findall(r"\('([^']+)', (?:objectpath )?'([^']+)'\)", s)
+    app = None
+    for dest, path in refs(_gdbus(address, "org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root",
+                                  "org.a11y.atspi.Accessible.GetChildren")):
+        owner = _gdbus(address, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                       "org.freedesktop.DBus.GetConnectionUnixProcessID", dest)
+        if int(re.search(r"(\d+)", owner).group(1)) == pid:
+            app = (dest, path)
+    if app is None:
+        return None
+    lines = []
+
+    def walk(dest, path, depth):
+        call = lambda m, *a: _gdbus(address, dest, path, m, *a)
+        role = re.search(r"'(.*)'", call("org.a11y.atspi.Accessible.GetRoleName")).group(1)
+        name = re.search(r"<(['\"])(.*)\1>", call("org.freedesktop.DBus.Properties.Get", "org.a11y.atspi.Accessible", "Name"))
+        states = [int(x) for x in re.findall(r"\d+", call("org.a11y.atspi.Accessible.GetState"))]
+        bits = [i + 32 * w for w, s in enumerate(states) for i in range(32) if s >> i & 1]
+        ifaces = sorted(i.rsplit(".", 1)[-1] for i in re.findall(r"'org\.a11y\.atspi\.([^']+)'", call("org.a11y.atspi.Accessible.GetInterfaces")))
+        lines.append("  " * depth + f"{role} name={json.dumps(name.group(2) if name else '')} "
+                     f"states={','.join(map(str, bits))} ifaces={','.join(ifaces)}")
+        for d, p in refs(call("org.a11y.atspi.Accessible.GetChildren")):
+            walk(d, p, depth + 1)
+
+    walk(*app, 0)
+    return lines
+
+
+def t_accessibility_tree():
+    """What an assistive client reads (over AT-SPI, through AccessKit's filter and adapter) from
+    the demo's basics tab, against the tree stored in tests/data/a11y/basics.txt (T042): any
+    change of the renderer's accessibility tree or of the library that exposes it shows here, so
+    a renderer rebase lists what changed and someone sorts it before the stored tree moves. Run
+    with an assistive client reading (the `assistive` group). KIT_A11Y_RECORD=1 writes the stored
+    tree instead of comparing."""
+    a = App(tab="basics", size="1000x760", db=fresh_db("a11y-tree.db"))
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        light(a)
+        a.inspect.idle(5)
+        lines, end = None, time.time() + 10
+        while time.time() < end and not lines:
+            lines = _a11y_tree(a.p.pid)
+            if not lines:
+                time.sleep(0.5)
+        time.sleep(1.0)
+        lines = _a11y_tree(a.p.pid) or []
+        out = os.path.join(RESULTS, "a11y-basics.txt")
+        with open(out, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        if os.environ.get("KIT_A11Y_RECORD") == "1":
+            os.makedirs(os.path.dirname(A11Y_TREE), exist_ok=True)
+            with open(A11Y_TREE, "w") as f:
+                f.write("\n".join(lines) + "\n")
+        want = open(A11Y_TREE).read().splitlines() if os.path.exists(A11Y_TREE) else []
+        import difflib
+        diff = list(difflib.unified_diff(want, lines, "stored", "now", n=1, lineterm=""))
+        check("a11y.tree-unchanged", bool(lines) and not diff,
+              {"objects": len(lines), "stored": len(want), "diff": diff[:40], "now": "tests/results/a11y-basics.txt"})
+    finally:
+        a.stop()
+
+
 def t_functional():
     """The proof's dev/checks.py: an external write, pointer toggles and clicks, the 10,000-row
     list under the wheel, the scroll-linked header and the drag spring."""
