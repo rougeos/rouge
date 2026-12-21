@@ -5,7 +5,7 @@ status: in-progress
 owner: prototype windows agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:55Z
+updated: 2026-12-21T06:25Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ They stay prototypes: nothing is added to what they do, their canvas entries sta
 ## Done when
 
 - [ ] kit-react build and start open the Files prototype and the Messages prototype each as a window of its own, on Linux under our compositor and on macOS; the canvas entries unchanged (pictures identical)
-- [ ] A behaviour check opens each and reads its tree; resizing the window re-lays out without a fault
+- [x] A behaviour check opens each and reads its tree; resizing the window re-lays out without a fault
 - [ ] What the image needs to install them stated for the image agent (T299); landed on main on a run the coordinator has read
 
 ## Log
@@ -39,3 +39,13 @@ They stay prototypes: nothing is added to what they do, their canvas entries sta
 - 2026-12-21T05:55Z Seen on the remote machine (pictures through the inspect interface's snapshot, and a probe):
   - both windows look like their canvas entries without the drawn frame: on Linux today the bar starts 12 in with no lights (the platform's frame is above it);
   - a fault in the library's list, reported and not changed: Messages' thread, at its end, keeps the end in view when the window changes only its height (980x640 to 980x420) or only its width (to 640x640), but not when both change in one step (to 640x420): the last message is left at 520 in a thread that ends at 367. The existing check messages.end-in-view-as-window-resizes covers a height change only.
+- 2026-12-21T06:24Z checked: A behaviour check opens each and reads its tree; resizing the window re-lays out without a fault
+- 2026-12-21T06:24Z Run 50738807651 on 9911244f passed (arm64; macOS compile job included): behaviour-2 ran prototype-windows, 28 PASS, 0 FAIL.
+  - Pictures against main's run at this branch's base (d7addfb2, run 50734478027): all 40 Files and Messages canvas pictures are byte-identical (2 scales, light and dark), and their 20 trees are the same apart from numbered automatic ids.
+  - 12 other pictures differ, in two other prototypes that draw the Messages screen in a narrow window: lab-materials 'selection', 'selection continued' and 'the desktop's menu bar and dock'. A long bubble used to run out of the thread and was clipped at its left edge. It now wraps inside the thread: the bubble fix doing its work, seen in the pictures.
+  - 8 pictures of prototypes-desktop 'overlay from the black bar' (a motion entry) differ in bytes but look the same to the eye, and their trees match.
+  - Done-when item 2 checked. Item 1 is not: no one has seen the windows under our compositor or on macOS. Item 3 waits for the landing.
+- 2026-12-21T06:25Z Landed on main as 7908d920, on run 50738807651 read by the coordinator (8 of 8 on arm64 with the macOS compile; the new behaviour part 28 passes). The coordinator read the Rust and launcher changes: the smallest size is validated in the declaration (two whole numbers from 1 to 10000, only for an app with a window) and reaches the module through KIT_MIN_SIZE.
+  - Not yet seen under our compositor: the image agent's VM is the first place (T299), asked for pictures.
+  - The list fault in the Messages thread (width and height changed in one step) is its own task.
+  - The two prototypes are not yet on controller hooks; they move when next changed, as the app structure doc says.

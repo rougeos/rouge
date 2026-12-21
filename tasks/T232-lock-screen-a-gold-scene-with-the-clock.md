@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:49Z
+updated: 2026-12-21T06:21Z
 parent: T223
 ---
 
@@ -199,3 +199,13 @@ Tell me what to change in a note, or pick.
   - The glyphs left out for the gold's front layer are only those of gold marks, so the pill is drawn as on main.
   - Checked on the remote machine (20261221-054522-27ab): scene tests 8 pass; the lock screen's and the liquid's pictures and checks at scale 1 and 2 pass; the behaviour parts liquid, lock and lock_bar pass; the liquid's 8 stills are byte-identical to main's (42da294d).
   - Workflow run 50738167295 dispatched on 8f8c136e.
+- 2026-12-21T06:14Z Run 50738167295 on 8f8c136e (the merge with main) is green, 8 of 8 arm64 jobs and macOS.
+  - The scenes agent's work is finished; the task is left for the coordinator to land and mark.
+- 2026-12-21T06:15Z Run 50738167295 on 8f8c136e read by the coordinator: green, 8 of 8. Not landed again: the pressable context (D212, cd92f5df) landed on main while it ran and changed the lock screen's files (a menu's trigger is a plain element; the tiles start from Pressable), one textual conflict in lockControls.tsx and more that would not type-check. Back to the agent for one more merge; every other landing that touches the lock screen or the scene code is held until this one is in.
+  - The coordinator opened the still of the live entry from the agent's run (build/t232/shots/final2 in the main checkout): layout D over the scene in the chosen person's color, the bar at the top right with two small avatars, the time lit by the scene with flakes in front of it, a large near mote.
+  - For the performance review: this branch has now paid three merges with main in one evening. A long branch in files that other landings touch should merge main at each landing it is told about, not at the end.
+- 2026-12-21T06:21Z Merged main again (the pressable context, cd92f5df, D212; the animated number; the reconciler fix): head a62d346c.
+  - lockControls.tsx: main's menu triggers as plain elements, kept inside D's shared controls value.
+  - Layout D's small avatars now start from tiwi(Pressable) (label, isFocusable false, testID, onPress); the +n menu's trigger is a plain element. No old form (spread trigger props, pressable()) is left in the branch's files.
+  - Remote 20261221-061554-c20d: typecheck and the structure test pass; scene tests 8 pass; the lock screen entries' pictures and checks at scale 1 and 2 pass; behaviour lock and lock_bar 0 failures.
+  - Workflow run 50742178927 dispatched on a62d346c.

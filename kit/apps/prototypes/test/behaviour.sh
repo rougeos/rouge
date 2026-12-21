@@ -20,6 +20,9 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notifications.ts
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notificationsOnBlack.tsx --css app.css --out dist/notificationsOnBlack.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lock.tsx --css app.css --out dist/lock.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry combined.tsx --css app.css --out dist/combined.mjs
+# The Files and Messages prototypes as windows of their own (T304), from their own folders.
+(cd "$kit/apps/prototypes/files" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css ../app.css --out dist/app.mjs)
+(cd "$kit/apps/prototypes/messages" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css ../app.css --out dist/app.mjs)
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"

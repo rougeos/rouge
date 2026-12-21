@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T05:10Z
+updated: 2026-12-21T06:05Z
 ---
 
 ## Goal
@@ -158,3 +158,4 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
 - 2026-12-21T05:01Z Draft records for review: decisions/D207 (notifications at the top end, the column on black, hover controls) and D210 (status items: classic plus a Control Center); D207 and D210 free on main and every remote branch.
   - Rows in decisions/README.md and specs/open-questions.md, a Decided note in specs/02.
 - 2026-12-21T05:10Z Bottleneck seen: snapshot-mac from a worktree shares the main checkout's cargo target folder, and cargo names workspace crates by their path relative to the workspace, so a worktree's build can link the main checkout's kit-core (here: no FocusWithin, a RollUp the worktree lacks) and the reverse; two renders failed this way at 05:05 and 05:07. Not worked around (touching sources would risk the owner's canvas build); the pictures looked at are from 04:52 to 05:00.
+- 2026-12-21T06:05Z Workflow on a2736cbc: build, macOS, conformance and behaviour passed; unit-pictures failed only in npm-test: the hover rule read the words 'on hover:' in an entry's note as a class. Fixed in f9254aa8 (the note says 'under the pointer'). The earlier run's picture failures were the checks' own: the library slider's 4 pt track rule applied to the 36 pt level bars (now held to sliders under 30 pt), and row centring that paired round tiles' captions across a row (each round tile is now a group with its caption; the detail's back button is a 32 pt icon button beside a heading).

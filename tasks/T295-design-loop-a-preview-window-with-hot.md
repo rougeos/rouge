@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:56Z
+updated: 2026-12-21T06:05Z
 ---
 
 ## Goal
@@ -92,3 +92,8 @@ What is missing:
   - Reported to the coordinator: the commands, the measurements, and that bringing the open window forward does not work on macOS 27.
   - Also reported: land the tools/task commit first, because main's validate rejects the preview field; and that a target folder per worktree is worth it only for a branch that changed Rust.
   - Waiting on the coordinator's own trial on the lock screen's branch.
+- 2026-12-21T06:05Z Merged main into the branch (f7db749d) as the coordinator asked; the branch lands whole.
+  - A worktree whose module cannot be reused now builds in a target folder of its own, build/kit-mac/target-<worktree>, an APFS clone of target-main's made on its first build. The main checkout's folder is never built by a branch.
+  - Measured: clone plus the first build of the workspace's own crates, 1 min 56 s; the next build 0.5 s. The main checkout's next build removes the folders of worktrees that are gone (tried on a scratch folder; target-main is never removed).
+  - design-rounds.md says where a branch's build goes and how its folder is removed, and lists bringing a preview forward as an open item.
+  - Pushed 2606b566; run 50739893026 started.
