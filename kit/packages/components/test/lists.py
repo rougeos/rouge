@@ -231,12 +231,12 @@ def main():
         # the groups meet, and put back.
         for k in KINDS:
             if spec(k)["grouped"] and not spec(k)["heads"] and not geos[k].both:
-                a.inspect.call("scroll", id=spec(k)["viewport"], y=(N // 2 - 4) * geos[k].h)
-                a.inspect.idle(5)
-                time.sleep(0.3)
-                more = record(a, lambda: None, settle=0.2)
-                if more:
-                    geos[k] = Geometry(k, more[-1])
+                # The frames of the scroll itself: a frame recorded at rest after it may not come.
+                vp, y = spec(k)["viewport"], (N // 2 - 4) * geos[k].h
+                more = record(a, lambda: a.inspect.call("scroll", id=vp, y=y), settle=0.6)
+                both = [g for g in (Geometry(k, f) for f in more) if g.both]
+                if both:
+                    geos[k] = both[-1]
                 a.inspect.call("scroll", id=spec(k)["viewport"], y=0)
                 a.inspect.idle(5)
                 time.sleep(0.3)

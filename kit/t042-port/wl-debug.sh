@@ -7,6 +7,8 @@ set -u
 cd "$(dirname "$0")/.."
 echo "pin: $(grep -m1 -oE 'rev = "[0-9a-f]{12}' Cargo.toml)"
 if [ ! -x target/compositor/rouge-compositor ]; then
+  dnf install -y -q systemd-devel libseat-devel libinput-devel libdrm-devel mesa-libgbm-devel \
+    libxkbcommon-devel pixman-devel wayland-devel >/dev/null 2>&1 || echo "dnf failed"
   (cd ../desktop/compositor && cargo build -q --locked --profile checked --bin rouge-compositor) || echo "compositor build failed"
   mkdir -p target/compositor && cp ../desktop/compositor/target/checked/rouge-compositor target/compositor/ 2>/dev/null
 fi
@@ -40,7 +42,7 @@ cp packages/components/test/shape.py /tmp/shape.py.orig
 sed -i 's/env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, \*\*(extra_env or {}))/env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, WAYLAND_DEBUG="1", **(extra_env or {}))/' packages/components/test/shape.py
 grep -c 'WAYLAND_DEBUG' packages/components/test/shape.py
 timeout 400 python3 packages/components/test/shape.py > /tmp/shape.out 2>&1
-grep -E '^(PASS|FAIL|UNJUDGED)' /tmp/shape.out | cut -c1-200
+grep -E '^(PASS|FAIL|UNJUDGED)' /tmp/shape.out | cut -c1-300
 cp /tmp/shape.py.orig packages/components/test/shape.py
 # The app's stderr (where WAYLAND_DEBUG writes) is in kitapp's RUN folder, app-N.err.
 RUNDIR=$(python3 -c "import sys; sys.path.insert(0,'tests/lib'); import kitapp; print(kitapp.RUN)")
