@@ -278,6 +278,7 @@ export const Sidebar = entry("Sidebar", () => <Page id="sidebar" />, settings);
 export const WindowAndToolbar = entry("Window and toolbar", () => <Page id="window" />, settings);
 export const Dialog = entry("Dialog", () => <Page id="dialog" />, settings);
 export const Tooltip = entry("Tooltip", () => <Page id="tooltip" />, settings);
+export const AnimatedNumber = entry("Animated number", () => <Page id="animated-number" />, settings);
 export const Styling = entry("Styling", () => <Page id="styling" />, settings);
 export const HowAComponentIsWritten = entry("How a component is written", () => <Page id="component" />, settings);
 export const Icon = entry("Icon", () => <Page id="icon" />, settings);

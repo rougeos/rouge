@@ -18,11 +18,14 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
 - `animated-number.steady`: with steady width, the word after the number does not move while
   digits change; `animated-number.slide`: without it, a change of width moves the word after it
   through frames between its two places (it slides, it does not jump).
-- `animated-number.burst`, `.every-frame`: 200 changes in a second (one every 5 ms), and one every
-  16 ms for a second: the last value is the one shown, the label says it, and once settled the
-  same elements are drawn as before the burst, none of them leaving (nothing left behind). Also
-  measured and printed: the most glyphs drawn at once in one place with any ink (opacity above
-  0.05), and the largest step a digit takes between two frames.
+- `animated-number.burst`, `.every-frame`: 200 changes in a second (one every 5 ms), and a count
+  by one every 16 ms for a second: the last value is the one shown, the label says it, and once
+  settled the same elements are drawn as before the burst, none of them leaving (nothing left
+  behind). `.readable`: from the frame that shows the second value on (a change that comes while
+  the last one rolls swaps at once), every place shows a digit at more than half its ink in every
+  frame, and no place has more than two glyphs with ink (opacity above 0.05). `.resumes`: a
+  change half a second after the stream rolls again. Also printed: the largest step a digit takes
+  between two frames.
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
   `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place.
 - `animated-number.label`: assistive technology sees the number as one element named by its
@@ -41,6 +44,9 @@ from kitapp import App, find  # noqa: E402
 from caret import read_png  # noqa: E402
 
 OUT = os.path.join(KIT, "tests", "results", "animated-number")
+# The units digit of each stream's second value (test/app/animatedNumber.tsx): 1000 + 7919 % 9000
+# = 8919 for the burst, 1176 for the count.
+SECOND = {"burst": "an-0-9", "every-frame": "an-0-6"}
 failures = []
 
 
@@ -205,9 +211,13 @@ def main():
             # The most glyphs with ink in one place in one frame, and the largest step of a digit.
             # And the frames in which a place shows no digit at more than half its ink: a place
             # whose digit changes again before its roll has shown it.
+            # Counted from the first frame that shows the second value: the first change of a
+            # stream is an ordinary roll, whose old and new digits are never both at full ink.
+            second = SECOND[name]
+            start = next((i for i, f in enumerate(frames) if second in f and not f[second]["exiting"] and f[second]["opacity"] > 0.5), len(frames))
             most, step, blank = 0, 0.0, 0
             prev = {}
-            for f in frames:
+            for f in frames[start:]:
                 places, shown = {}, set()
                 for k, v in digits(f, "an").items():
                     place = k.split("-")[1]
@@ -221,10 +231,18 @@ def main():
                 most = max([most] + list(places.values()))
                 blank += any(p not in shown for p in places)
                 prev = digits(f, "an")
-            print(f"MEASURE animated-number.{name}: frames {len(frames)}, most glyphs with ink in one place {most}, frames with a place at under half its ink {blank}, largest vertical step {step:.2f} pt", flush=True)
-            check(f"animated-number.{name}", label_of(a, "an") == "1,234" and ids_after == ids_before and not leaving and most <= 2,
-                  {"label": label_of(a, "an"), "before": ids_before, "after": ids_after, "leaving": leaving, "most": most})
+            print(f"MEASURE animated-number.{name}: frames {len(frames)} ({len(frames) - start} from the second value on), most glyphs with ink in one place {most}, frames with a place at under half its ink {blank}, largest vertical step {step:.2f} pt", flush=True)
+            check(f"animated-number.{name}", label_of(a, "an") == "1,234" and ids_after == ids_before and not leaving,
+                  {"label": label_of(a, "an"), "before": ids_before, "after": ids_after, "leaving": leaving})
+            # Every value readable in the frame it arrives: no place without a digit at full ink.
+            check(f"animated-number.{name}.readable", start < len(frames) and blank == 0 and most <= 2, {"from": start, "frames": len(frames), "blank": blank, "most": most})
             settled_equals_fresh(a, name)
+            # Rolling resumes once changes slow down.
+            time.sleep(0.5)
+            frames = record(a, lambda: press(a, "b-inc"))
+            rest = next((f["an"]["rect"] for f in reversed(frames) if "an" in f), None)
+            new = [f["an-0-5"] for f in frames if "an-0-5" in f and not f["an-0-5"]["exiting"]]
+            check(f"animated-number.{name}.resumes", bool(rest) and any(n["rect"][1] > rest[1] + 1 for n in new), [n["rect"] for n in new][:6])
 
         # Reduced motion: no travel.
         a.inspect.call("reduced_motion", on=True)

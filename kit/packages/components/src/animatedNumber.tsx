@@ -15,7 +15,9 @@
 // the row's width follows on the same spring, and so does whatever sits beside it in the same
 // row (the core's layout flow). The first render, and a hot reload, draw the value at rest: a
 // digit enters on a roll only when a change made it. Under reduced motion the renderer drops the
-// travel and keeps a short fade (kit/docs/backend.md).
+// travel and keeps a short fade (kit/docs/backend.md). A change that comes less than 350 ms after
+// the last one swaps at once, so that a number changing faster than it can roll is read in every
+// frame (the latest value wins, shown in the frame it arrives); rolling resumes when changes slow.
 //
 // The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
 // owner to judge in the canvas.
@@ -23,6 +25,13 @@ import { useLayoutEffect, useRef, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
 import { formatNumber, numberCells, rollOf, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
+
+//
+// Constants.
+//
+
+// How soon after a change another one swaps at once instead of rolling: the spring's response.
+const QUICK_MS = 350;
 
 //
 // Props.
@@ -114,23 +123,32 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   const cells = numberCells(text);
   // What was last drawn, and how each digit drawn then entered: read here, written once the
   // change is committed, so a render React throws away changes nothing.
-  const drawn = useRef<{ value: number; text: string; roll: "up" | "down"; enters: Map<string, "up" | "down" | undefined> } | undefined>(undefined);
+  const drawn = useRef<{ value: number; text: string; roll: "up" | "down"; changedAt: number; swaps: number; enters: Map<string, "up" | "down" | undefined> } | undefined>(undefined);
   const last = drawn.current;
-  const roll = !last ? "up" : last.text === text ? last.roll : rollOf(last.value, value, direction);
-  const digitKey = (key: string, digit: string) => `${key}:${digit}`;
-  // A digit made by a change rolls in; one drawn in the first render appears at rest, and a digit
-  // that stays keeps the entrance it was made with (changing it would touch a running roll).
+  const isChange = last !== undefined && last.text !== text;
+  const roll = !last ? "up" : isChange ? rollOf(last.value, value, direction) : last.roll;
+  // A change that comes while the last one is still rolling swaps the whole number at once:
+  // rolled, a digit replaced again before its roll had shown it would never show, and a number
+  // changing every frame would be blank until it stopped. Every digit is drawn again, at rest (a
+  // new key: a digit still rolling in would otherwise stay hidden), and the old ones go at once.
+  // Rolling resumes once changes slow down.
+  const isQuick = isChange && performance.now() - last.changedAt < QUICK_MS;
+  const swaps = (last?.swaps ?? 0) + (isQuick ? 1 : 0);
+  const digitKey = (key: string, digit: string) => `${key}:${digit}:${swaps}`;
+  // A digit made by a change rolls in; one drawn in the first render, or by a quick change,
+  // appears at rest, and a digit that stays keeps the entrance it was made with (changing it
+  // would touch a running roll).
   const enters = new Map(cells.filter((c) => c.isDigit).map((c) => {
     const key = digitKey(c.key, c.text);
-    return [key, last ? (last.enters.has(key) ? last.enters.get(key) : roll) : undefined] as const;
+    return [key, !last || isQuick ? undefined : last.enters.has(key) ? last.enters.get(key) : roll] as const;
   }));
 
   useLayoutEffect(() => {
-    drawn.current = { value, text, roll, enters };
+    drawn.current = { value, text, roll, changedAt: isChange || !last ? performance.now() : last.changedAt, swaps, enters };
   });
 
   return (
-    <Layout $roll={roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+    <Layout $roll={isQuick ? undefined : roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => (c.isDigit
         ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} role="none" testID={testID && `${testID}-${c.key}-${c.text}`}>{c.text}</Digit>
         : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}

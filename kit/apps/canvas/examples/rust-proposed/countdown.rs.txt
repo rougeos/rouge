@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use kit::components::{AnimatedNumber, NumberFormat, RollDirection, Row, Text, TextSize, TextTone};
+use kit::components::{AnimatedNumber, NumberFormat, RollDirection, Row};
 use kit::prelude::*;
 
 //
@@ -19,6 +19,11 @@ tiwi! {
     Layout = Row "
         items-center
         gap-1.5
+        text-lg
+        text-primary
+    "
+
+    Label = text "
         text-lg
         text-primary
     "
@@ -45,7 +50,7 @@ pub fn countdown(props: CountdownProps) -> Element {
     });
 
     Layout::new()
-        .child(Text::new("Time left").size(TextSize::Lg).tone(TextTone::Inherit))
+        .child(Label::new().child("Time left"))
         .child(
             AnimatedNumber::new(left)
                 .format(NumberFormat::Clock("m:ss"))

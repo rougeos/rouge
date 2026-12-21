@@ -1,6 +1,6 @@
 // example:start
 import { useEffect, useState, type FC } from "react";
-import { AnimatedNumber, Row, Text } from "@rouge-kit/components";
+import { AnimatedNumber, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -18,6 +18,11 @@ interface CountdownProps {
 const Layout = tiwi(Row)`
   items-center
   gap-1.5
+  text-lg
+  text-primary
+`;
+
+const Label = tiwi.text`
   text-lg
   text-primary
 `;
@@ -44,7 +49,7 @@ export const Countdown: FC<CountdownProps> = props => {
 
   return (
     <Layout>
-      <Text $size="lg" $tone="inherit">Time left</Text>
+      <Label>Time left</Label>
       <AnimatedNumber value={left} format={{ kind: "clock", pattern: "m:ss" }} direction="down" hasSteadyWidth />
     </Layout>
   );
