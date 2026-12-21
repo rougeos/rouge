@@ -93,6 +93,11 @@ loaded by others (the older guards, `others_cores` and the wait for a core, foll
 at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
 lines are REPORT lines and carry the ratio beside their figures.
 
+- **One entry has a budget of its own.** Panning, a stress fixture whose size is the fixture's,
+  not the framework's (about 1,700 elements, half of every switch to it React's render), took up
+  to 6.9 frames on a judged runner with nothing wrong; it is held to 8 frames on both visits, its
+  figures printed as `own_budgets` in the line, and every other entry keeps 6 (T356;
+  `OWN_BUDGET_FRAMES` in `tests/conformance/switch_checks.py`).
 - **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
   loaded to say whether the code did; the figures are in the line, and nobody judged them.
   The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
