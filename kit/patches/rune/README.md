@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and a lift's carry into the return (T331, until it is pushed).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
 
 ## Moving to a newer upstream
 
@@ -806,27 +806,6 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
   there.
 
-### Scrolling: a lift past an end carries its own share into the return
-
-- **What**: `ScrollPhysics::lift_carry`, beside `rebound_carry`: the fraction of the fingers'
-  speed carried into the return when they lift past an end while still pulling outwards
-  (`scroll_touch::lift_speed` through a new `lift_entry`; a lift moving back towards the content
-  keeps `rebound_carry`; `rebound_entry`, which a glide that
-  reaches an end uses in `fling.rs`, keeps `rebound_carry`). 0.273 in `APPKIT_NATIVE`; every other
-  preset sets it to its `rebound_carry`, so nothing else changes. `shaped_entry` counts it. Two
-  files, `scroll_physics.rs` and `touch.rs`, about 30 lines.
-- **Why**: the owner, 2026-12-21: "I think out bounce scrolling, when at an edge, still allows us
-  to go way farther than macOS." After a flick lifted past an end, ours went a median 9% deeper
-  than a native list under real fingers, on 36 of its 37 recorded lifts; one factor on the speed
-  term fits its whole returns (T331; kit/docs/scrolling.md, "A lift past an end").
-- **Used by**: `kit-backend-rune`: 0.273 by default, 0.31 on the canvas's switch (`with_lift`).
-- **Defaults**: only `APPKIT_NATIVE` changes, and only after a lift past an end.
-- **Tests**: none in the renderer. In the framework: `scroll.edge.lifts` (`tests/lib/
-  scroll_edge.py`) fails with the earlier pin and passes with the patch;
-  `scroll.edge.lifts.earlier` holds the switch's other side.
-- **Upstream**: ours.
-- **In the pin**: not yet. The patch is `proposed/scroll-lift-carry.patch`, against 3c837460.
-
 ### Linux: the window's Wayland toplevel
 
 - **What**: `rune::wayland_toplevel()`, on Linux: the `wl_display` and the `xdg_toplevel` of the
@@ -870,6 +849,30 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
   pin-2026-12-21d), where it applied cleanly.
+
+### Scrolling: a lift past an end carries its own share into the return
+
+- **What**: `ScrollPhysics::lift_carry`, beside `rebound_carry`: the fraction of the fingers'
+  speed carried into the return when they lift past an end while still pulling outwards
+  (`scroll_touch::lift_speed` through a new `lift_entry`; a lift moving back towards the content
+  keeps `rebound_carry`; `rebound_entry`, which a glide that
+  reaches an end uses in `fling.rs`, keeps `rebound_carry`). 0.273 in `APPKIT_NATIVE`; every other
+  preset sets it to its `rebound_carry`, so nothing else changes. `shaped_entry` counts it. Two
+  files, `scroll_physics.rs` and `touch.rs`, about 30 lines.
+- **Why**: the owner, 2026-12-21: "I think out bounce scrolling, when at an edge, still allows us
+  to go way farther than macOS." After a flick lifted past an end, ours went a median 9% deeper
+  than a native list under real fingers, on 36 of its 37 recorded lifts; one factor on the speed
+  term fits its whole returns (T331; kit/docs/scrolling.md, "A lift past an end").
+- **Used by**: `kit-backend-rune`: 0.273 by default, 0.31 on the canvas's switch (`with_lift`).
+- **Defaults**: only `APPKIT_NATIVE` changes, and only after a lift past an end.
+- **Tests**: none in the renderer. In the framework: `scroll.edge.lifts` (`tests/lib/
+  scroll_edge.py`) fails with the earlier pin and passes with the patch;
+  `scroll.edge.lifts.earlier` holds the switch's other side.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: d4eb1a3f (tag pin-2026-12-21h), the outward-only revision, on
+  7a0aeb0b (tag pin-2026-12-21g, the first version, which carried `lift_carry` for a lift in either
+  direction), on c1e61dbb (tag pin-2026-12-21f, T315's edge fade, unused by kit until its stage
+  2 lands), on 3c837460. Written against 3c837460 and applied cleanly there.
 
 ## Open
 
