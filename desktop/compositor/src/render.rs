@@ -375,7 +375,9 @@ pub struct ShrinkCache {
 /// or unchanged on two changes running: the outside readings of T352): the
 /// shrink way's picture by its tracker's age (`inner_filter`), the output
 /// by `Composed::whole`, which the backend draws with no history (a buffer
-/// age of 0; on a screen, its buffers' ages reset).
+/// age of 0; on a screen, its buffers made again: Smithay's DRM output at
+/// our pin offers no reset of their ages alone, and a change of filter is
+/// rare).
 #[derive(Default)]
 struct Filters {
     outer: Option<bool>,
@@ -960,7 +962,7 @@ fn window_framed<R>(
     // pixels; a popup at its distance from that origin by the window's one
     // rule (frames.rs, `edge`), so that it meets the window's parts where
     // they meet in points (6 of the outside reading of T352).
-    let render_loc = rel.to_physical_precise_round(scale);
+    let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
     for (popup, offset) in PopupManager::popups_for_surface(surface) {
         let d = crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
             - crate::shape::sane_rect(popup.geometry()).loc;

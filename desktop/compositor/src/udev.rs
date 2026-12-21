@@ -455,7 +455,7 @@ impl Comp {
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 if c.whole {
-                    output.reset_buffer_ages();
+                    output.reset_buffers();
                 }
                 output
                     .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
@@ -482,7 +482,7 @@ impl Comp {
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 if c.whole {
-                    output.reset_buffer_ages();
+                    output.reset_buffers();
                 }
                 output
                     .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)

@@ -73,7 +73,7 @@ shares no build with the renderer.
     is drawn (in the output's pass, when ours is not drawn instead). A surface's enlargement is
     what it samples of its buffer (a viewport's source) against the pixels it covers. When the
     choice changes, the output is drawn whole with no damage history (a buffer age of 0; on a
-    screen, its buffers' ages reset), and so is the shrink way's picture, so that no part kept from
+    screen, its buffers made again), and so is the shrink way's picture, so that no part kept from
     an earlier frame has the other filter's pixels. A buffer drawn for the exact scale (its buffer
     scale, or a viewport) is shown one for one.
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
