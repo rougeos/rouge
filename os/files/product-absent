@@ -5,3 +5,4 @@
 rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
+test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only

@@ -30,15 +30,17 @@ You could instead add our TEST certificate to the firmware's list, but then the 
 **Not yet available:** the installer disk image is not published. When it is:
 
 1. Download the image and its `.sha256` file, and check it: `sha256sum -c rouge-dev-x86_64.raw.zst.sha256` (macOS: `shasum -a 256 -c`). Stop if it does not say OK.
-2. Find the stick. Plug it in, then list the disks: Linux `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS`, macOS `diskutil list external`. The stick is the one of its size and model that appeared when you plugged it in (`TRAN` usb); if in doubt, unplug it, list again, and see which one went away.
-3. Unmount it: Linux `sudo umount /dev/STICK?*`, macOS `diskutil unmountDisk /dev/diskN`.
+2. Find the stick. Plug it in, then list the disks: Linux `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,RM,MOUNTPOINTS`, macOS `diskutil list external`. The stick is the one of its size and model that appeared when you plugged it in (`TRAN` usb, `RM` 1); if in doubt, unplug it, list again, and see which one went away. Set a variable to its name, by its persistent name where there is one, and nothing else on the line:
+   - Linux: `STICK=/dev/disk/by-id/usb-...` (the full name, from `ls -l /dev/disk/by-id/`), or `STICK=/dev/sdX` with the letter you found.
+   - macOS: `STICK=diskN` with the number you found.
+3. Check that the name is a removable disk, and unmount what is mounted from it:
+   - Linux: `[ -b "$STICK" ] && [ "$(lsblk -dno RM "$STICK")" = 1 ] && echo "removable disk: go on" || echo "STOP"`. Then `lsblk -no MOUNTPOINTS "$STICK"` lists what is mounted; `sudo umount` each path it shows.
+   - macOS: `diskutil info "$STICK" | grep -E 'Device Location|Removable Media'` must say External and Removable; then `diskutil unmountDisk "$STICK"`.
 4. Write the image, checking that both steps succeed:
-   - Linux: `zstd -d -c rouge-dev-x86_64.raw.zst | sudo dd of=/dev/STICK bs=4M conv=fsync status=progress` (with `set -o pipefail` in bash, the pipeline's status is that of both).
-   - macOS: `zstd -d rouge-dev-x86_64.raw.zst -o rouge-dev.raw`, then `sudo dd if=rouge-dev.raw of=/dev/rdiskN bs=4m`, then `sync` and `diskutil eject /dev/diskN`.
+   - Linux (bash): `set -o pipefail; zstd -d -c rouge-dev-x86_64.raw.zst | sudo dd of="$STICK" bs=4M conv=fsync,nocreat status=progress`. `conv=nocreat` makes `dd` fail instead of creating a file when the name is not there; with `pipefail` the pipeline's status is that of both commands.
+   - macOS: `zstd -d rouge-dev-x86_64.raw.zst -o rouge-dev.raw`, then `[ -c "/dev/r$STICK" ] && sudo dd if=rouge-dev.raw of="/dev/r$STICK" bs=4m`, then `sync` and `diskutil eject "$STICK"`.
    - Windows: decompress it, then use a disk writer that writes a raw image to a whole disk.
 5. Optional: to reach the stick's system over SSH, put your SSH public key on its ESP (its first partition, label `EFI-SYSTEM`) at `loader/credentials/rouge.dev.authorized_keys.cred`, one key a line. Without it, use the console, where root is logged in.
-
-Here `STICK` and `diskN` stand for the names you found in step 2; they are written so that a command copied as it is fails.
 
 ## 5. Start from the stick
 
@@ -59,14 +61,31 @@ rouge-install --follow ghcr.io/rougeos/rouge-lab:lab --ssh-key /root/my-key.pub 
 ```
 
 - `--follow NAME`: the image the installed machine updates from. Today the only published one is `ghcr.io/rougeos/rouge-lab:lab`, the lab's image (x86_64, moved only by a run of `main` that passed every test). **Not yet available:** a published name for the TEST/dev image of each architecture.
-- Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`), and is checked to exist and to be for this machine's architecture before anything is written. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
-- `--ssh-key FILE`: a file of public keys (`type key [comment]`, one a line; a line with options, or a private key, is refused). They are read once, before the question, and written to the new disk's ESP: the installed machine's root accepts them over SSH, and the account `dev` is made and signed in at its first start ([dev-image.md](dev-image.md)). Copy your public key to the stick first (for example with `scp`).
+- Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`). Before anything is written, the name is resolved once to one digest (the image for this machine's architecture), and that image is checked to be a bootc image for this architecture; the digest is shown at the question, and the image is then copied by that digest, not by its name. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
+- `--ssh-key FILE`: a file of public keys, one a line (`type key [comment]`); give `--ssh-key` again for each further file. Each file must be a regular file of at most 64 KiB (a larger one is refused, never cut) and UTF-8 text, and each line a whole key whose type is the word before it; a line with options, a private key, or a key cut short is refused. They are read once, before the question, and written to the new disk's ESP: the installed machine's root accepts them over SSH, and the account `dev` is made and signed in at its first start ([dev-image.md](dev-image.md)). Copy your public key to the stick first (for example with `scp`).
+- `--proxy URL`: an HTTP proxy for the registry (`http://host:port`). Nothing is taken from the environment: the programs it runs get a fixed `PATH` and nothing else of yours.
 
-What `rouge-install` checks, before anything is written: the disk is a whole disk; it is not the disk the system runs from (if that cannot be told, it refuses); nothing holds the disk or its partitions (it asks the kernel by opening each exclusively, and also refuses a mounted file system, swap, device mapper, a loop device, a device of a mounted btrfs); no partition is a member of a storage set (LVM, RAID, LUKS, a btrfs of several devices); the disk is at least 24 GiB; the image is there. It then shows the disk's model, size, serial, WWN, persistent names and partitions, and asks you to type the disk's name. Anything else stops it with nothing written. It runs only at a terminal.
+What `rouge-install` checks, before anything is written:
 
-After the answer, the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP and one btrfs partition), copies the image onto it and installs it with the stick's own bootc, which reads the image as data. In a VM this took 90 s from the stick's own image onto a 16 GiB disk (before the minimum was raised to 24 GiB).
+- The disk is a plain physical disk: a whole disk, attached to a device (not built by the kernel from other devices), of a known kind (`sd`, `vd`, `nvme`, `mmcblk`). Device mapper, software RAID and LVM volumes, loop, zram and network block devices, optical drives and an eMMC's boot areas are refused, by name and by kind, with the reason.
+- Its logical sectors are 512 bytes.
+- It is not the disk the system runs from (if that cannot be told, it refuses).
+- Nothing holds the disk or its partitions: it asks the kernel by opening each exclusively, and also refuses a mounted file system (in any mount namespace it can see), swap, device mapper, a loop device, a device of a mounted btrfs.
+- No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices), and every signature on it can be read. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
+- The disk is at least 24 GiB.
+- Every program the run needs is there (each is then called by its absolute path).
+- The image: as above.
 
-If it stops before the end, it says what the disk holds at that point. Once the erasing has begun, the disk's earlier contents are gone; the disk will not start, or not as installed. Check that you are naming the same disk (its serial) before running it again; a new run erases it again.
+It then shows the disk's model, size, serial, WWN, persistent names and partitions, the image and its digest, and asks you to type the disk's name. Anything else stops it with nothing written. It runs only at a terminal.
+
+After the answer it describes the disk again, whole, and stops if anything differs from what it showed. From then on the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: every write goes through that number, and if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP and one btrfs partition that fills the disk), copies the image onto it, checks that the copy has the digest shown (for `--from-self`, the composefs digest of the stick's own system, checked after the install) and installs it with the stick's own bootc, which reads the image as data. It checks the new partition table again at the end. Ctrl-C, and the other signals that stop a program, are held from the first write until the keys are written and every mount is gone, then acted on. In an aarch64 VM on a Mac this took 148 s from the stick's own image onto a 24 GiB USB disk.
+
+If it stops before the end, it says what the disk holds at that point. Once the erasing has begun, the disk's earlier contents are gone; the disk will not start, or not as installed. Check that you are naming the same disk (its serial) before running it again. A new run installs again; if the interrupted run left signatures that cannot be read (ambiguous or half written), the new run refuses the disk and names the exact command that clears them (`wipefs --all /dev/disk/by-diskseq/N-partK`): run it only after checking that this is the disk you mean to erase. If the run was stopped after the system was installed but before the keys were written, the machine may start without your keys (no SSH); a new run installs again.
+
+What it does not check:
+
+- No signature of the image is checked. What protects you is the registry's TLS (the name's host), the digest you were shown, and, with Secure Boot on, the firmware's check of the signed kernel image when it starts; on the TEST/dev image that signature is by TEST keys.
+- Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is.
 
 Then `poweroff`, remove the stick, and start the machine.
 
@@ -79,7 +98,13 @@ Updates are not automatic. As root:
 - `bootc rollback`, then a restart: back to the previous image.
 - `bootc switch NAME`: follow another name (a branch's or a commit's tag). bootc refuses a name whose image the machine already runs; give the name at install instead.
 
-Not covered yet, on any disk: bootc asks for the whole compressed image free before it stages an update (2.0 GB today), however little it fetches, and a signed-in account's folder is given all the free space above a reserve of min(4 GiB, an eighth of the partition). When the compressed image grows past that reserve, the update is refused with "Insufficient free space" until task T262 lets the update ask the account service for room. The 24 GiB minimum gives a 3 GiB reserve.
+Not covered yet:
+
+- On any disk: bootc asks for the whole compressed image free before it stages an update (2.0 GB today), however little it fetches, and a signed-in account's folder is given all the free space above a reserve of min(4 GiB, an eighth of the partition). When the compressed image grows past that reserve, the update is refused with "Insufficient free space" until task T262 lets the update ask the account service for room. On a 24 GiB disk the root partition is 23 GiB and the reserve an eighth of it, about 2.87 GiB.
+- Going back to the previous image and forward again by hand is being redone (task T265).
+- Disks with 4096-byte logical sectors are refused (a later task); so are RAID, LVM and other device-mapper volumes as targets.
+- A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
+- A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
 
 ## 8. In a VM
 
@@ -91,8 +116,20 @@ The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, 
 - The firmware does not start the stick or the disk: Secure Boot may be on (section 3); the firmware may also be set to start only from certain devices or in legacy (BIOS) mode, which our image does not support.
 - No account `dev`, and the machine area fails: the machine has no TPM, or it is off in the firmware.
 - `rouge-install` says the image cannot be read: no network, or the name does not exist; nothing was written. `--from-self` needs no network.
+- `rouge-install` says the signatures on a partition cannot be read: an earlier run may have been stopped while erasing. Check the disk's serial, then run the command it names and start again.
 - `bootc upgrade` cannot find the image: the name the machine follows was removed; `bootc switch` to another.
 
 ## How it is tested
 
-What the tests show, and no more: updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86_64 under KVM, OVMF and swtpm), with images served from a registry on the test machine, not from GHCR. The TEST image is the installer; three blank NVMe disks, filled at both ends with known data. Each refusal of the list above except swap ends with its own status and reason (swap and the storage-set signatures are covered by the unit tests, `os/tests/rouge-install-unit.py`, and were tried by hand in a VM), and every target's whole-disk hash is unchanged after them all; a wrong name typed and end of input at the question are refused. An install from the registry, typed at the console, and one of the installer's own image with the VM's network card cut, both onto disks of 24 GiB, the smallest the command accepts (one of 24 GiB less 1 MiB is refused). The first disk alone, Secure Boot on, with `dev` signed in: it runs the image it was installed from, follows its name, its root fills the disk, the machine area opens, its ESP holds the key given and SSH as root accepts that key, `bootc upgrade` runs the image at its name, and `bootc rollback` brings the first back. The second disk alone, Secure Boot off: it runs the installer's own image and fills its disk. The lint jobs check that no product image carries `rouge-install`.
+What the tests show, and no more.
+
+The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); 4096-byte sectors; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB.
+
+Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86_64 under KVM, OVMF and swtpm), with images served from a registry on the test machine, not from GHCR. The TEST image is the installer; three blank NVMe disks, filled at both ends with known data.
+
+- I1, the refusals: each case's set-up is checked on its own, and a case passes only when `rouge-install` itself ran and refused with its own reason and status. The disk the system runs from (by name and by a device node made for it), a partition, a disk 1 MiB under 24 GiB, no terminal, an old flag, a local name to follow, an image that does not exist, a private key, a key file that is a pipe, a mounted file system, a btrfs and a vfat each mounted only in another mount namespace (the vfat seen only by the exclusive open), a loop device over a partition and that loop device as the target, device mapper over a partition and that device as the target; then a wrong name typed and end of input at the question. Every target's whole-disk hash is unchanged after them all.
+- I1, the installs: one from the registry, which must show the registry's digest and ask the question, and one of the installer's own image with the VM's network card cut, which must show the installer's composefs digest and ask the question, both onto disks of 24 GiB, the smallest the command accepts. The installer's full mount table and its loop devices are the same before and after, and no work folder is left.
+- I2, the first disk alone, Secure Boot on: it runs image `ours` with the manifest digest the registry's layout gives for it (read on the test machine, not from the VM), follows its name, its root fills the disk, the machine area opens, its ESP's key file holds exactly the key given, and SSH as root with only that key (no agent) succeeds; `dev` is signed in with its folder open, and the root's free space at that moment is recorded; then `bootc upgrade` stages the image at its name (the layout's digest for it) and runs it after a restart, and `bootc rollback` brings the first back.
+- I3, the second disk alone, Secure Boot off: it runs the installer's own image (its composefs digest, read on the installer before the install; a missing digest fails), follows its name and fills its disk.
+
+The lint job checks that the TEST image carries `rouge-install`; `os/files/product-absent` lists its element, so a product image that would carry it fails before the build.

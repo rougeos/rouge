@@ -26,11 +26,12 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
   I (install)  with --install: rouge-install (task T214) from A, run as an
                installer, onto blank NVMe disks, typed at its console: its
                refusals (whole-disk hashes unchanged), an install from the
-               registry and one offline; each disk then started alone, one
-               with Secure Boot on (image, name, key, an update after dev
-               has signed in, and back), one with Secure Boot off; both of
-               24 GiB, the smallest the command accepts. Needs the tags ours, two and
-               follow (= two) in the layout.
+               registry and one offline; each installed disk then started
+               alone, one with Secure Boot on (image by the layout's digest,
+               name, key, dev signed in, then an update and back), one with
+               Secure Boot off (the installer's composefs digest); both of
+               24 GiB, the smallest the command accepts. Needs the tags ours,
+               two and follow (= two) in the layout.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
@@ -478,25 +479,37 @@ def qmp(sock, execute, **arguments):
 def typed(v, cmd, answer, timeout=1800):
     """Run cmd on the console, wait for rouge-install's question, type the
     answer (None: end of input) and return (rc, output); rc None when the
-    question never came."""
+    question never came or the command did not end."""
     v.marker += 1
     tag = f"__END{v.marker}__"
     m = v.mark()
     v.send(f"{cmd}; printf '\\n%s %s\\n' '{tag}' \"$?\"\n")
     p, _ = v.wait([r"Type the disk's name", rf"{tag} \d+"], 300, since=m)
-    if p and p.startswith("Type"):
+    asked = bool(p and p.startswith("Type"))
+    if asked:
         v.send("\x04" if answer is None else answer + "\n")
     p, match = v.wait(rf"{tag} (\d+)", timeout, since=m)
     with v.lock:
         out = v.buf[m:].decode("utf-8", "replace").replace("\r", "")
     out = out[: out.find(tag)] if tag in out else out
+    if not asked:
+        return None, "(the question never came)\n" + out
     return (int(match.group(1)) if p else None), out
 
 
 def install_marker(v):
-    _, out = v.run("grep -h '^# install-test' /usr/lib/bootc/install/00-rouge.toml || echo 'no marker'")
-    m = re.findall(r"# install-test (\w+)|(no marker)", out)
-    return (m[-1][0] or "A") if m else "unknown"
+    """The image's test marker line (ours, two), or None when there is none
+    or it cannot be read: never taken to mean the installer's image."""
+    _, out = v.run("grep -h '^# install-test' /usr/lib/bootc/install/00-rouge.toml || echo 'NO-MARKER'")
+    m = re.findall(r"^# install-test (\w+)\s*$", out, re.M)
+    return m[-1] if m else None
+
+
+def image_digest(v):
+    """The manifest digest bootc records for the booted image."""
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; print(\"IMGDIGEST\", json.load(sys.stdin)[\"status\"][\"booted\"][\"image\"][\"imageDigest\"])'")
+    m = re.findall(r"IMGDIGEST (sha256:[0-9a-f]{64})", out)
+    return m[-1] if m else None
 
 
 def followed(v):
@@ -510,13 +523,19 @@ def t_install():
     installer (disk A) onto blank NVMe disks, typed at its console; then each
     installed disk alone, as a new machine (new firmware variables and TPM).
     Three images told apart by one line: A (the installer), ours (installed
-    from the registry) and two (what the installed machine follows)."""
-    from integrity import Verdicts
+    from the registry) and two (what the installed machine follows); each
+    installed image is also judged by a digest read independently (the
+    registry layout's manifest, the installer's composefs digest)."""
+    from integrity import Verdicts, DEV_USER_CHECK, dev_user_ok
     follow = f"{REGISTRY}/rouge-test:follow"
     V = Verdicts({
         "I1": ["refusals", "untouched", "registry install", "offline install", "nothing left"],
-        "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "upgrade", "rollback"],
+        "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "dev signed in", "upgrade",
+               "rollback"],
         "I3": ["image", "follows", "secure boot", "fills disk", "area"]})
+    # The digests the installed machines must show, read on this host from
+    # the layout the registry serves, not from anything the VMs say.
+    want_ours, want_two = layout_blobs("ours")[0], layout_blobs("follow")[0]
     t1, t2, t3 = (os.path.join(A.work, f"i-{n}.raw") for n in ("t1", "t2", "t3"))
     # t1 and t2 are the smallest disk rouge-install accepts (24 GiB): I2
     # updates t1 after dev has signed in, so the minimum is a tested number.
@@ -532,50 +551,94 @@ def t_install():
     key = os.path.join(keydir, "k")
     sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", key)
     pub = " ".join(open(key + ".pub").read().split()[:2])
+    fingerprint = sh("ssh-keygen", "-l", "-f", key + ".pub").split()[1]
     qsock = os.path.join(A.work, "i1-qmp.sock")
     drives = []
     for n, path in (("t1", t1), ("t2", t2), ("t3", t3)):
         drives += ["-drive", f"file={path},format=raw,if=none,id={n}", "-device", f"nvme,serial=rouge-{n},drive={n}"]
     m = Machine("I1", overlay("I1"), extra_args=drives + ["-qmp", f"unix:{qsock},server=on,wait=off"])
     installer_digest = None
+    # What the installer holds before and after: its full mount table and its
+    # loop devices (a command that fails is a failure, not "nothing").
+    STATE = ("findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS > /run/i-state.m && losetup -ln -O NAME,BACK-FILE > /run/i-state.l "
+             "&& { sort /run/i-state.m; echo LOOPS; sort /run/i-state.l; echo STATE-READ; }")
+
+    def state(v):
+        _, out = v.run(STATE)
+        if "STATE-READ" not in out:
+            return None
+        return out[: out.rfind("STATE-READ")].strip().splitlines()
+
     try:
         v = m.start()
         v.login(300)
-        installer_digest = booted_digest(v)
+        installer_digest = booted_digest(v) or None
         _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial 2>/dev/null || cat $d/serial)\" ${d##*/}; done")
         # NVMe serials are padded with spaces to 20 characters.
         names = dict(re.findall(r"rouge-(t\d)\s+(nvme\w+)", out))
         d1, d2, d3 = names.get("t1"), names.get("t2"), names.get("t3")
         V.note("I1", "refusals", d1 and d2 and d3, f"targets: t1 {d1} (24 GiB), t2 {d2} (24 GiB), t3 {d3} (24 GiB less 1 MiB)")
+        V.note("I1", "refusals", bool(installer_digest), f"the installer's composefs digest: {installer_digest}")
         v.run(INSECURE)
         v.run(f"printf '%s\\n' '{pub}' > /run/k.pub; printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n' > /run/private")
-        # In-use states on t1, made before the disks are hashed: partitions,
-        # a btrfs on 1 (mounted read-only below, writes nothing).
-        v.run(f"printf 'label: gpt\\nsize=2G\\nsize=2G\\nsize=2G\\n' | sfdisk -q /dev/{d1} && udevadm settle && "
-              f"mkfs.btrfs -q -f /dev/{d1}p1 && sync", check=True)
+        # In-use states on t1, made before the disks are hashed: three
+        # partitions, a btrfs on 1 and a vfat on 2 (mounted read-only below,
+        # which writes nothing).
+        rc, out = v.run(f"printf 'label: gpt\\nsize=2G\\nsize=2G\\nsize=2G\\n' | sfdisk -q /dev/{d1} && udevadm settle && "
+                        f"mkfs.btrfs -q -f /dev/{d1}p1 && mkfs.vfat -n T214 /dev/{d1}p2 >/dev/null && sync && echo SETUP-DONE")
+        V.note("I1", "refusals", "SETUP-DONE" in out, f"t1 given three partitions, a btrfs and a vfat: {'done' if 'SETUP-DONE' in out else out.strip()[-300:]}")
         before = {p: file_hash(p) for p in (t1, t2, t3)}
-        _, mounts0 = v.run("findmnt -rn -o TARGET | sort -u")
+        state0 = state(v)
         F = f"--follow {follow}"
+        # (what, set-up, the command, tear-down, status, the reason). The
+        # set-up is checked on its own; a case passes only when rouge-install
+        # itself ran and refused with its own message.
+        nsmount = "unshare -m --propagation private sh -c 'mount -o ro /dev/{p} /run/m && echo MOUNTED > /run/case-ns && sleep 45' & " \
+                  "for i in $(seq 20); do [ -s /run/case-ns ] && break; sleep 0.5; done; [ -s /run/case-ns ]"
         cases = [
-            ("the disk it runs from", f"rouge-install {F} --from-self /dev/vda", 1, "the disk this system runs from"),
-            ("a node made for the disk it runs from", f"python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\" && rouge-install {F} --from-self /run/alias; r=$?; rm -f /run/alias; (exit $r)", 1, "the disk this system runs from"),
-            ("a partition", f"rouge-install {F} --from-self /dev/vda2", 1, "is a partition"),
-            ("24 GiB less 1 MiB", f"rouge-install {F} --from-self /dev/{d3}", 1, "T262"),
-            ("no terminal", f"rouge-install {F} --from-self /dev/{d2}", 1, "not on a terminal"),
-            ("the old test flag", f"rouge-install {F} --unattended-erase {d2} /dev/{d2}", 2, "unknown option"),
-            ("a local name to follow", f"rouge-install --follow localhost/rouge-test:a --from-self /dev/{d2}", 2, "not a registry"),
-            ("an image that does not exist", f"rouge-install {F} --from {REGISTRY}/rouge-test:missing /dev/{d2}", 1, "cannot be read"),
-            ("a private key", f"rouge-install {F} --from-self --ssh-key /run/private /dev/{d2}", 1, "private key"),
-            ("mounted", f"mkdir -p /run/m && mount -o ro /dev/{d1}p1 /run/m && rouge-install {F} --from-self /dev/{d1}; r=$?; umount /run/m; (exit $r)", 1, "mounted"),
-            ("mounted in another mount namespace only", f"unshare -m --propagation private sh -c 'mount -o ro /dev/{d1}p1 /run/m && sleep 30' & sleep 3; rouge-install {F} --from-self /dev/{d1}; r=$?; wait; (exit $r)", 1, "btrfs"),
-            ("a loop device over a partition", f"l=$(losetup -r -f --show /dev/{d1}p3) && rouge-install {F} --from-self /dev/{d1}; r=$?; losetup -d $l; (exit $r)", 1, "loop"),
-            ("device mapper over a partition", f"echo '0 2048 linear /dev/{d1}p2 0' | dmsetup create -r rouge-t214 && rouge-install {F} --from-self /dev/{d1}; r=$?; dmsetup remove rouge-t214; (exit $r)", 1, "device mapper"),
+            ("the disk it runs from", "true", f"rouge-install {F} --from-self /dev/vda", "true", 1, "the disk this system runs from"),
+            ("a node made for the disk it runs from",
+             "python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\"",
+             f"rouge-install {F} --from-self /run/alias", "rm -f /run/alias", 1, "the disk this system runs from"),
+            ("a partition", "true", f"rouge-install {F} --from-self /dev/vda2", "true", 1, "is a partition"),
+            ("24 GiB less 1 MiB", "true", f"rouge-install {F} --from-self /dev/{d3}", "true", 1, "T262"),
+            ("no terminal", "true", f"rouge-install {F} --from-self /dev/{d2}", "true", 1, "not on a terminal"),
+            ("the old test flag", "true", f"rouge-install {F} --unattended-erase {d2} /dev/{d2}", "true", 2, "unknown option"),
+            ("a local name to follow", "true", f"rouge-install --follow localhost/rouge-test:a --from-self /dev/{d2}", "true", 2,
+             "not a registry"),
+            ("an image that does not exist", "true", f"rouge-install {F} --from {REGISTRY}/rouge-test:missing /dev/{d2}", "true", 1,
+             "cannot be read"),
+            ("a private key", "true", f"rouge-install {F} --from-self --ssh-key /run/private /dev/{d2}", "true", 1, "private key"),
+            ("a key file that is a pipe", "mkfifo /run/fifo", f"rouge-install {F} --from-self --ssh-key /run/fifo /dev/{d2}",
+             "rm -f /run/fifo", 1, "not a regular file"),
+            ("mounted", f"mkdir -p /run/m && mount -o ro /dev/{d1}p1 /run/m", f"rouge-install {F} --from-self /dev/{d1}",
+             "umount /run/m", 1, "mounted"),
+            ("a btrfs mounted in another mount namespace only", "mkdir -p /run/m && rm -f /run/case-ns && " + nsmount.format(p=f"{d1}p1"),
+             f"rouge-install {F} --from-self /dev/{d1}", "pkill -f 'sleep 45'; wait", 1, "btrfs"),
+            # T7: nothing but the exclusive open sees a vfat mounted elsewhere.
+            ("a vfat mounted in another mount namespace only", "mkdir -p /run/m && rm -f /run/case-ns && " + nsmount.format(p=f"{d1}p2"),
+             f"rouge-install {F} --from-self /dev/{d1}", "pkill -f 'sleep 45'; wait", 1, "exclusively"),
+            ("a loop device over a partition", f"losetup -r -f --show /dev/{d1}p3 > /run/case-dev && [ -s /run/case-dev ]",
+             f"rouge-install {F} --from-self /dev/{d1}", "losetup -d $(cat /run/case-dev)", 1, "backs a loop device"),
+            ("that loop device as the target", f"losetup -r -f --show /dev/{d1}p3 > /run/case-dev && [ -s /run/case-dev ]",
+             f"rouge-install {F} --from-self $(cat /run/case-dev)", "losetup -d $(cat /run/case-dev)", 1, "is a loop device"),
+            ("device mapper over a partition", f"echo '0 2048 linear /dev/{d1}p2 0' | dmsetup create -r rouge-t214",
+             f"rouge-install {F} --from-self /dev/{d1}", "dmsetup remove rouge-t214", 1, "device mapper"),
+            ("that device-mapper device as the target", f"echo '0 2048 linear /dev/{d1}p2 0' | dmsetup create -r rouge-t214",
+             f"rouge-install {F} --from-self /dev/mapper/rouge-t214", "dmsetup remove rouge-t214", 1, "device-mapper device"),
         ]
-        for what, cmd, want_rc, want in cases:
-            rc, out = v.run(f"( {cmd} ) </dev/null 2>&1 | tail -3; echo RC=${{PIPESTATUS[0]}}", timeout=300)
+        for what, setup, cmd, teardown, want_rc, want in cases:
+            _, so = v.run(f"( {setup} ) && echo SETUP-OK", timeout=120)
+            if "SETUP-OK" not in so:
+                V.note("I1", "refusals", False, f"refused, {what}: its set-up failed: {so.strip()[-300:]}")
+                v.run(teardown, timeout=60)
+                continue
+            _, out = v.run(f"( {cmd} ) </dev/null 2>&1 | tail -3; echo RC=${{PIPESTATUS[0]}}", timeout=300)
+            v.run(teardown, timeout=60)
             got = re.findall(r"RC=(\d+)", out)
-            ok = bool(got) and int(got[-1]) == want_rc and want in out and "Traceback" not in out
-            V.note("I1", "refusals", ok, f"refused, {what} (want status {want_rc}, '{want}'): {out.strip()}")
+            own = re.findall(r"^rouge-install: (.*)$", out, re.M)
+            ok = bool(got) and int(got[-1]) == want_rc and any(want in line for line in own) and "Traceback" not in out
+            V.note("I1", "refusals", ok, f"refused, {what} (want status {want_rc} and rouge-install's own '{want}'): {out.strip()}")
         for what, answer in (("a wrong name typed", d1), ("end of input at the question", None)):
             rc, out = typed(v, f"rouge-install {F} --from-self /dev/{d2}", answer, timeout=120)
             V.note("I1", "refusals", rc == 1 and "not confirmed" in out, f"refused, {what}: status {rc}\n{out.strip()[-300:]}")
@@ -585,35 +648,40 @@ def t_install():
             V.note("I1", "untouched", before[p] == after[p], f"{os.path.basename(p)} whole-disk sha256 unchanged by the refusals: {before[p] == after[p]}")
         t0 = time.time()
         rc, out = typed(v, f"rouge-install {F} --from {REGISTRY}/rouge-test:ours --ssh-key /run/k.pub /dev/{d1}", d1)
-        V.note("I1", "registry install", rc == 0 and "Installed on" in out,
-               f"--- install from the registry (image ours) onto {d1}, typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+        V.note("I1", "registry install", rc == 0 and "Installed on" in out and f"digest {want_ours}" in out,
+               f"--- install from the registry (image ours, {want_ours} in the layout) onto {d1}, typed: status {rc}, "
+               f"{time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
         qmp(qsock, "set_link", name="n0", up=False)
         rc_net, out_net = v.run(f"timeout 10 bash -c 'exec 3<>/dev/tcp/10.0.2.2/5000' && echo REACHED || echo UNREACHABLE")
         offline = re.search(r"^UNREACHABLE$", out_net, re.M) is not None
         t0 = time.time()
         rc, out = typed(v, f"rouge-install {F} --from-self /dev/{d2}", d2)
         qmp(qsock, "set_link", name="n0", up=True)
-        V.note("I1", "offline install", offline and rc == 0 and "Installed on" in out,
+        V.note("I1", "offline install", offline and rc == 0 and "Installed on" in out and bool(installer_digest)
+               and installer_digest in out,
                f"--- network card cut at the VM (registry unreachable: {offline}); install of the installer's own image onto {d2} "
                f"(24 GiB), typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
-        _, mounts1 = v.run("findmnt -rn -o TARGET | sort -u")
-        _, left = v.run(f"ls -d /run/rouge-install.* 2>/dev/null | wc -l; findmnt -rn -o SOURCE | grep -c -E '{d1}|{d2}|{d3}' || true")
-        new = sorted(set(mounts1.split()) - set(mounts0.split()))
-        V.note("I1", "nothing left", not new and left.split()[:2] == ["0", "0"],
-               f"mount points added on the installer: {new or 'none'}; folders left, mounts of the targets: {left.split()}")
+        state1 = state(v)
+        _, left = v.run("ls -d /run/rouge-install.* 2>/dev/null | wc -l")
+        same = state0 is not None and state1 is not None and state0 == state1
+        diff = "could not be read" if state0 is None or state1 is None else \
+            sorted(set(state1) ^ set(state0)) or "none"
+        V.note("I1", "nothing left", same and left.split()[-1:] == ["0"],
+               f"mount table and loop devices before and after the two installs, differences: {diff}; "
+               f"work folders left: {left.split()[-1:]}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("I1", "harness", False, f"harness error: {e!r}")
     finally:
         m.stop()
     record("I1", "rouge-install refuses what it must, then installs typed at its console, from the registry and offline",
-           "Each refusal ends with its own status and reason, and every target's whole-disk hash is unchanged after them "
-           "all; then an install from the registry (image ours) and one of the installer's own image with the VM's "
-           "network card cut both report success, and nothing stays mounted on the installer",
+           "Each refusal comes from rouge-install itself, after a set-up checked on its own, with its own status and "
+           "reason, and every target's whole-disk hash is unchanged after them all; then an install from the registry "
+           "(image ours, its digest shown) and one of the installer's own image with the VM's network card cut both ask "
+           "the question and report success; the installer's whole mount table and loop devices are as before",
            "pass" if V.passed("I1") else "fail", "\n".join(V.ev["I1"]))
 
-    def started(tid, disk, secure, want_image, want_digest=None):
-        ok_digest = None
+    def started(tid, disk, secure):
         if secure:
             mm = Machine(tid, disk)
             v = mm.start()
@@ -628,12 +696,6 @@ def t_install():
             v.start()
         try:
             v.login(300)
-            img = install_marker(v)
-            dig = booted_digest(v)
-            if want_digest:
-                ok_digest = dig == want_digest
-            V.note(tid, "image", img == want_image and dig and (ok_digest is not False),
-                   f"runs image {img} (want {want_image}), digest {dig}" + (f", the installer's {want_digest}" if want_digest else ""))
             fol = followed(v)
             V.note(tid, "follows", fol == follow, f"follows {fol}")
             _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
@@ -644,63 +706,92 @@ def t_install():
                    f"disk {nums[0]} B, root partition {nums[1]} B")
             _, area = v.run("systemctl is-active rouge-machine-area")
             V.note(tid, "area", area.strip().splitlines()[-1:] == ["active"], f"machine area: {area.strip()}")
-            return v, mm, dig
+            return v, mm
         except Exception:
             v.stop()
             raise
 
-    ev_err = None
+    extra = {}
     try:
-        v, mm, d_ours = started("I2", t1, True, "ours")
+        v, mm = started("I2", t1, True)
         try:
+            img, dig, ver = install_marker(v), image_digest(v), booted_digest(v)
+            V.note("I2", "image", img == "ours" and dig == want_ours,
+                   f"runs image {img} (want ours), manifest digest {dig} (the layout's ours: {want_ours}); composefs {ver}")
             # The ESP is mounted on /boot (or found and mounted read-only).
             _, cred = v.run("e=$(findmnt -n -o TARGET -S /dev/vda1 | head -1); [ -n \"$e\" ] || { mkdir -p /run/e && mount -o ro /dev/vda1 /run/e && e=/run/e; }; "
-                            "cat \"$e/loader/credentials/rouge.dev.authorized_keys.cred\"")
-            V.note("I2", "key file", cred.strip().splitlines()[-1:] == [pub], f"the ESP's key file: {cred.strip()}")
-            r = subprocess.run(["ssh", "-i", key, "-p", str(SSH_PORT), "-o", "StrictHostKeyChecking=no", "-o",
-                                "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
-                                "root@127.0.0.1", "echo KEY-ACCEPTED"], capture_output=True, text=True, timeout=60)
-            V.note("I2", "ssh", "KEY-ACCEPTED" in r.stdout, f"SSH as root with the key given to rouge-install: {r.stdout.strip()} {r.stderr.strip()[-200:]}")
+                            "echo KEYS-BEGIN; cat \"$e/loader/credentials/rouge.dev.authorized_keys.cred\" && echo KEYS-END")
+            got = re.search(r"^KEYS-BEGIN\n(.*?)^KEYS-END$", cred.replace("\r", ""), re.M | re.S)
+            lines = got.group(1).splitlines() if got else None
+            V.note("I2", "key file", lines == [pub],
+                   f"the ESP's key file holds {len(lines) if lines is not None else 'unreadable'} line(s); exactly the key given "
+                   f"({fingerprint}): {lines == [pub]}")
+            r = subprocess.run(["ssh", "-F", "/dev/null", "-i", key, "-p", str(SSH_PORT), "-o", "IdentitiesOnly=yes",
+                                "-o", "IdentityAgent=none", "-o", "PasswordAuthentication=no",
+                                "-o", "KbdInteractiveAuthentication=no", "-o", "StrictHostKeyChecking=no",
+                                "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
+                                "root@127.0.0.1", "true"], capture_output=True, text=True, timeout=60)
+            V.note("I2", "ssh", r.returncode == 0,
+                   f"SSH as root with only the key given to rouge-install ({fingerprint}), no agent: exit {r.returncode} "
+                   f"{r.stderr.strip()[-200:]}")
+            # dev is signed in and its folder open before the update: the
+            # space an update finds is the space a person's machine has.
+            _, du = v.run(DEV_USER_CHECK, timeout=300)
+            V.note("I2", "dev signed in", dev_user_ok(du), f"before the update:\n{du.strip()[-600:]}")
             v.run(INSECURE)
+            free = root_free(v)
+            extra["root_free_bytes_before"] = free
+            V.note("I2", "upgrade", free is not None, free_line(free))
             _, up = v.run("bootc upgrade 2>&1 | tail -6; echo RC=${PIPESTATUS[0]}", timeout=3600)
             _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
             staged = verity_in(st)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
-            img2 = dig2 = None
+            img2 = dig2 = ver2 = None
             if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
                 v.login(60)
-                img2, dig2 = install_marker(v), booted_digest(v)
-            V.note("I2", "upgrade", "RC=0" in up and bool(staged) and dig2 == staged and img2 == "two" and staged != d_ours,
-                   f"bootc upgrade:\n{up}\nstaged {staged}; after the restart: image {img2}, digest {dig2} (installed {d_ours})")
+                img2, dig2, ver2 = install_marker(v), image_digest(v), booted_digest(v)
+            V.note("I2", "upgrade", "RC=0" in up and bool(staged) and ver2 == staged and staged != ver and img2 == "two"
+                   and dig2 == want_two,
+                   f"bootc upgrade:\n{up}\nstaged {staged}; after the restart: image {img2}, manifest digest {dig2} "
+                   f"(the layout's follow: {want_two}), composefs {ver2} (installed {ver})")
             _, rb = v.run("bootc rollback 2>&1 | tail -3; echo RC=${PIPESTATUS[0]}")
             mk = v.mark()
             v.send("\nsystemctl reboot\n")
-            img3 = dig3 = None
+            img3 = dig3 = ver3 = None
             if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
                 v.login(60)
-                img3, dig3 = install_marker(v), booted_digest(v)
+                img3, dig3, ver3 = install_marker(v), image_digest(v), booted_digest(v)
                 v.poweroff()
-            V.note("I2", "rollback", "RC=0" in rb and bool(d_ours) and dig3 == d_ours and img3 == "ours",
-                   f"bootc rollback:\n{rb}\nafter the restart: image {img3}, digest {dig3}")
+            V.note("I2", "rollback", "RC=0" in rb and bool(ver) and ver3 == ver and img3 == "ours" and dig3 == want_ours,
+                   f"bootc rollback:\n{rb}\nafter the restart: image {img3}, manifest digest {dig3}, composefs {ver3}")
         finally:
             v.stop()
     except Exception as e:  # noqa: BLE001
         V.note("I2", "harness", False, f"harness error: {e!r}")
-    record("I2", "The 24 GiB disk installed from the registry, as a new machine with Secure Boot on, dev signed in: its image, its name, its key, an update and back",
-           "It runs image ours; follows the name given; Secure Boot is on; the root partition fills the disk; the machine "
-           "area opens; the ESP holds exactly the key given and SSH as root accepts it; `bootc upgrade` stages the image "
-           "at that name (two) and it runs after a restart; `bootc rollback` brings ours back, by digest",
-           "pass" if V.passed("I2") else "fail", "\n".join(V.ev["I2"]))
+    record("I2", "The 24 GiB disk installed from the registry, as a new machine with Secure Boot on: its image, its name, "
+           "its key, dev signed in, an update and back",
+           "It runs image ours, with the manifest digest the registry's layout gives for ours; follows the name given; "
+           "Secure Boot is on; the root partition fills the disk; the machine area opens; the ESP's key file holds "
+           "exactly the key given and SSH as root with only that key succeeds; dev is signed in with its folder open "
+           "and the root's free space is recorded; then `bootc upgrade` stages two (the layout's digest for follow) and "
+           "it runs after a restart; `bootc rollback` brings ours back",
+           "pass" if V.passed("I2") else "fail", "\n".join(V.ev["I2"]), **extra)
     try:
-        v, mm, _ = started("I3", t2, False, "A", installer_digest)
+        v, mm = started("I3", t2, False)
+        ver = booted_digest(v) or None
+        img = install_marker(v)
+        V.note("I3", "image", bool(installer_digest) and ver == installer_digest and img is None,
+               f"composefs digest {ver}, the installer's {installer_digest} (read on the installer before the "
+               f"install); marker line: {img or 'none, as the installer image has none'}")
         v.poweroff()
         v.stop()
     except Exception as e:  # noqa: BLE001
         V.note("I3", "harness", False, f"harness error: {e!r}")
     record("I3", "The 24 GiB disk installed offline, as a new machine with Secure Boot off",
-           "It runs the installer's own image (same digest, no marker); follows the name given; Secure Boot is off; "
-           "the root partition fills the disk; the machine area opens",
+           "It runs the installer's own image: the composefs digest read on the installer before the install (a missing "
+           "digest fails); follows the name given; Secure Boot is off; the root partition fills the disk; the machine "
+           "area opens",
            "pass" if V.passed("I3") else "fail", "\n".join(V.ev["I3"]))
     for path in (t1, t2, t3):
         os.unlink(path)

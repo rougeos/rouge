@@ -918,16 +918,12 @@ jobs:
           echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
         # The install command (task T214, os/docs/install.md): it erases a
-        # disk by design, so it is in the TEST/dev image only. Each check
-        # answers present or absent, and a check that does not run fails.
+        # disk by design, so it is in the TEST/dev image only. Its absence
+        # from the product images is os/files/product-absent's (by element,
+        # checked before the build); here, that the TEST image has it.
         out=$(sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/bin/rouge-install && echo PRESENT || echo ABSENT')
         [ "$out" = PRESENT ] || { echo "the TEST image has no executable rouge-install ($out)" >&2; exit 1; }
         echo "install_command_in_rouge-test=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        for v in $products; do
-          out=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'if [ -e /usr/bin/rouge-install ] || grep -rlsq rouge-install /usr/bin /usr/libexec /usr/lib/systemd; then echo PRESENT; else echo ABSENT; fi')
-          [ "$out" = ABSENT ] || { echo "the product image $v: install command check says ${out:-nothing}" >&2; exit 1; }
-          echo "install_command_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
-        done
         # Credentials from outside the signed image (task T218): the kernel
         # arguments bootc puts on the command line, read from each image's
         # kargs.d by os/tools/kargs.py the way bootc 1.17.6 joins them (TOML,
