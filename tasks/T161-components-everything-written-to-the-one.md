@@ -5,7 +5,9 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:15Z
+updated: 2026-12-21T03:17Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -14,24 +16,34 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 
 ## Choice
 
-The conversion is finished: 165 files, all passing the structure check, with no list of exceptions left.
-Three points are yours (kit/docs/component-style.md, 'Open, for the owner').
+Point (1), the names for uncontrolled props, and point (3), the code view's exception: both settled as you answered. Here are the actual examples you asked for on point (2), the two spreads that remain.
 
-(1) Uncontrolled props: a starting value that a component then keeps on its own is named defaultValue, and a starting boolean isInitiallyOpen or isInitiallyChecked.
-Those names are mine.
+Spread A: a menu's trigger, which APP code writes. Today:
+<Menu label="Edit" entries={EDIT} onAction={setChosen}
+trigger={(props) => <Button {...props}>Edit</Button>} />
+The menu hands the app a bag of props (the handler that opens it, whether it is open, the popup kind, a test id) and the app must spread the bag onto its button. Forget the spread and the menu never opens.
 
-(2) Two spreads remain against the no-spread rule: {...pressable(...)} inside the library's own buttons, and a menu's trigger, which app code writes: trigger={t => <Button {...t}>}.
-My proposal: a useMenuTrigger() hook that the button reads, so app code spreads nothing; pressable's stays, inside the library only.
+Proposed, with a useMenuTrigger() hook that our Button and IconButton read by themselves:
+<Menu label="Edit" entries={EDIT} onAction={setChosen}
+trigger={<Button>Edit</Button>} />
+The app writes an ordinary button. An app that makes its own kind of trigger calls the hook and passes each prop by name:
+const trigger = useMenuTrigger();
+return <Chip isOpen={trigger.isOpen} onPress={trigger.onPress}>Filters</Chip>;
 
-(3) The code view keeps ten plain text elements with class strings, because named styles made a code page slower (first visit 131 ms against 40 ms).
+Spread B: inside the LIBRARY only, never in app code. Every pressable control (button, icon button, checkbox, joined member) builds its accessibility and press props with one helper and spreads the result onto its own element. In button.tsx today:
+const host = pressable(press, forced);
+return (
+<ButtonFrame $variant={variant} style={controlStyle(m)} {...host}>
+The helper returns about ten props (role, name, pressed, disabled, open, the press handlers, focus). Without the spread, each of the four controls would list those ten by hand, and a new one added to the helper would have to be added in four places.
 
-1. All three as recommended: keep the names, build useMenuTrigger(), keep the code view's exception
-2. As recommended, but no uncontrolled forms at all: every component is controlled by its parent
-3. As recommended, but leave the menu trigger's spread as it is
+My recommendation: change A (app code then spreads nothing), keep B as the one exception, inside the library only.
 
-## Answer
+1. Change A to the hook, keep B inside the library (recommended)
+2. Change A to the hook, and remove B too: each control lists the props by name
+3. Leave both as they are
+4. Something else (I'll write it)
 
-- 2026-12-21T03:15Z wrote: 1. Yes. 2. Give me an actual example of both. 3. Ok sure. In general, let's also keep the idea of having the business logic in hooks that can be mocked, like in Studio. This makes it possible to easily show even complex apps on canvas with fake data by just mocking the controller hooks but keeping 100% of the UI logic. Feel free to look at Studio for inspiration. Let's also make sure to write good guidelines for everything in docs so that agents can in the future review new additions against these.
+Lean: 1
 
 ## Done when
 
@@ -150,3 +162,5 @@ My proposal: a useMenuTrigger() hook that the button reads, so app code spreads 
 - 2026-12-18T22:42Z Stage 18, the last, is proven on main's run 50398722707 (on 94bff507): passed, both architectures. The task stays open only for the owner's answer on its three open points.
 - 2026-12-21T02:07Z reworded: The conversion is finished: 165 files, all passing the structure check, with no list of exceptions left. Three points are yours (kit/docs/component-style.md, 'Open, for the owner'). (1) Uncontrolled props: a starting value that a component then keeps on its own is named defaultValue, and a starting boolean isInitiallyOpen or isInitiallyChecked. Those names are mine. (2) Two spreads remain against the no-spread rule: {...pressable(...)} inside the library's own buttons, and a menu's trigger, which app code writes: trigger={t => <Button {...t}>}. My proposal: a useMenuTrigger() hook that the button reads, so app code spreads nothing; pressable's stays, inside the library only. (3) The code view keeps ten plain text elements with class strings, because named styles made a code page slower (first visit 131 ms against 40 ms). (1: All three as recommended: keep the names, build useMenuTrigger(), keep the code view's exception; 2: As recommended, but no uncontrolled forms at all: every component is controlled by its parent; 3: As recommended, but leave the menu trigger's spread as it is)
 - 2026-12-21T03:15Z answered: 1. Yes. 2. Give me an actual example of both. 3. Ok sure. In general, let's also keep the idea of having the business logic in hooks that can be mocked, like in Studio. This makes it possible to easily show even complex apps on canvas with fake data by just mocking the controller hooks but keeping 100% of the UI logic. Feel free to look at Studio for inspiration. Let's also make sure to write good guidelines for everything in docs so that agents can in the future review new additions against these.
+- 2026-12-21T03:17Z asked: Point (1), the names for uncontrolled props, and point (3), the code view's exception: both settled as you answered. Here are the actual examples you asked for on point (2), the two spreads that remain. Spread A: a menu's trigger, which APP code writes. Today: <Menu label="Edit" entries={EDIT} onAction={setChosen} trigger={(props) => <Button {...props}>Edit</Button>} /> The menu hands the app a bag of props (the handler that opens it, whether it is open, the popup kind, a test id) and the app must spread the bag onto its button. Forget the spread and the menu never opens. Proposed, with a useMenuTrigger() hook that our Button and IconButton read by themselves: <Menu label="Edit" entries={EDIT} onAction={setChosen} trigger={<Button>Edit</Button>} /> The app writes an ordinary button. An app that makes its own kind of trigger calls the hook and passes each prop by name: const trigger = useMenuTrigger(); return <Chip isOpen={trigger.isOpen} onPress={trigger.onPress}>Filters</Chip>; Spread B: inside the LIBRARY only, never in app code. Every pressable control (button, icon button, checkbox, joined member) builds its accessibility and press props with one helper and spreads the result onto its own element. In button.tsx today: const host = pressable(press, forced); return ( <ButtonFrame $variant={variant} style={controlStyle(m)} {...host}> The helper returns about ten props (role, name, pressed, disabled, open, the press handlers, focus). Without the spread, each of the four controls would list those ten by hand, and a new one added to the helper would have to be added in four places. My recommendation: change A (app code then spreads nothing), keep B as the one exception, inside the library only. (1: Change A to the hook, keep B inside the library (recommended); 2: Change A to the hook, and remove B too: each control lists the props by name; 3: Leave both as they are; 4: Something else (I'll write it))
+- 2026-12-21T03:17Z The owner, 2026-12-21: (1) the names for uncontrolled props: yes; (3) the code view's exception: 'Ok sure'; (2) 'Give me an actual example of both': asked again with the real code of each spread, today and proposed. Their general point (logic in controller hooks that can be mocked; guidelines in docs that a review can use) is task T287.
