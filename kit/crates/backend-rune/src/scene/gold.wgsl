@@ -585,14 +585,16 @@ fn mask_at(px: vec2f) -> f32 {
 }
 
 // The least contrast of the shape against what is behind it (WCAG 2's ratio of luminances).
-const CONTRAST: f32 = 5.5;
+const CONTRAST: f32 = 4.5;
+const FLAKES_BEHIND: f32 = 1.5;
 
 // The front layer: the flakes nearer than the shape, the air before it, and the shape itself (the
 // clock's time), drawn as a surface standing in the scene at `depth`: pale, tinted by the palette,
 // brighter where a shaft crosses it and dimmer in the shadow between shafts, its edges that face
 // the light catching it, and a little of the flakes' glow on it. Held at a contrast of at least
-// 5.5:1 against the ground and the shafts behind it (4.5:1 is the rule for text; the margin is for
-// the flakes and their glow behind it, which this does not count).
+// 4.5:1 against what is behind it: the ground and the shafts, and the flakes lit in them, which this
+// layer does not see and counts as half as much light again as the air itself (measured on stills:
+// the flakes behind and their glow add about that much in a shaft, and little in the shadow).
 @fragment
 fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     if (fc.x < u.clip.x || fc.y < u.clip.y || fc.x >= u.clip.z || fc.y >= u.clip.w) {
@@ -620,11 +622,11 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
         let toward = normalize(source_uv(t) * u.size - local);
         let edge = clamp(dot(-g, toward), 0.0, 1.0);
         let face = mix(u.light.rgb, u.metal.rgb, 0.28);
-        let surface = face * (0.42 + 0.80 * here) + u.light.rgb * edge * (0.25 + 1.2 * here) + bloom * 0.6;
+        let surface = face * (0.30 + 0.95 * here) + u.light.rgb * edge * (0.25 + 1.2 * here) + bloom * 0.6;
         var y = tone(surface * u.look.x);
         // What is behind: the ground and every shaft, as the back layer composes them.
         let behind = tone(ground_at(uv) + u.light.rgb * (sh.r + sh.g) * SHAFT * u.place.w * u.look.x);
-        let need = CONTRAST * (luma(behind) + 0.05) - 0.05;
+        let need = CONTRAST * (FLAKES_BEHIND * luma(behind) + 0.05) - 0.05;
         let have = luma(y);
         if (have < need) {
             y = min(y * (need / max(have, 1.0e-4)), vec3f(1.0));
