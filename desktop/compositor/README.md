@@ -94,8 +94,10 @@ shares no build with the renderer.
       points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
       Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
       pixel off a part of the frame at a fractional scale. Two
-      windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
-      pixels would close that, and needs the client to be told a place in fractions of a point.
+      windows side by side may overlap by a pixel at 1.5 (never a gap), and overlap or leave a gap
+      of a pixel at 1.25 and 1.75: a window's place is in whole points. Places held in device
+      pixels would close that; they are not built on purpose until a feature places windows edge
+      to edge (the proposal's 6.4, with a worked example).
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
@@ -131,13 +133,29 @@ shares no build with the renderer.
     a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
     configured again at every change); the output's scale; every surface told its scale, before
     any configure; the cursor; layer surfaces laid out again; toplevels' bounds, then maximized and
-    fullscreen windows fitted again (one configure each); the other windows placed again where a
-    fresh start would place them (if nobody has moved or resized them since they were placed,
-    the person or the client; else kept at the same fraction of the room around them, a window
-    that overhung an edge keeping its offset), all kept in reach; the pointer kept on the same
-    device pixel (inside the output's far edges); the output drawn again in full. A client's last
-    buffer is shown at its own scale until it draws a new one, so nothing goes blank. The cascade
-    keeps each window inside the usable area while it fits, at a fresh start too.
+    fullscreen windows fitted again (one configure each); the other windows placed again from
+    their homes (next item), all kept in reach; the pointer kept on the same device pixel (inside
+    the output's far edges); the output drawn again in full. A client's last buffer is shown at
+    its own scale until it draws a new one, so nothing goes blank. The cascade keeps each window
+    inside the usable area while it fits, at a fresh start too.
+  - **Windows after a change** (T361). A window's *home* is the place and size it had before a
+    change first fitted it, with the usable area it was in; a maximized or fullscreen window's
+    home is its saved place, not the output. At each change a window is fitted from its home, not
+    from what the last change left: each side keeps the home's length if that fits the place
+    area, else it is the area's less 8 points at each end (a new window's rule, T299), and the
+    compositor asks the window for that size when it is not the one it has (in the change's one
+    configure, with the bounds). It is placed where a fresh start would place a window of the
+    home's size if nobody has moved or resized it since it was placed (its step in the cascade is
+    kept while it does not fit, so that it goes back to it); else at the home's place, at the same
+    fraction of the room around it (a window that overhung an edge keeps its offset). So a window
+    fitted at 1.5 is back at its place and size at 1, and of a window of which only one side
+    fits, that side is back. A window taken out of a mode goes to its home fitted the same way.
+    The home goes when the person moves or resizes the window (where they put it is its place from
+    then on), when it is unmapped, and when its client takes a size of its own: once the size asked
+    is acknowledged, a size that is not, on each side, between the one asked and the one it had
+    (a client that cannot shrink as far still counts as following). A usable area that changes
+    for another reason (a reserving piece of the shell that comes or goes) moves no window and
+    leaves the homes as they are.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -1076,6 +1094,14 @@ opaque fullscreen window; a viewport's sampled part decides its enlargement (60x
 client's cursor decides only where it is drawn; in the shrink way a cursor surface is told the
 screen's scale; a fullscreen window's backdrop reaches the last row and column (1366x768 at
 1.25, 1440x900 at 1.75); a popup on its window's edge meets the content at 1.25 and 1.5. Then
+windows after a change (`scale_after`, T361), on 1280x800: a window nobody moved, larger than the
+room at 1.5, of a client that keeps within its bounds and of one that does not, fitted at 1.5 and
+back at its place and size at 1; a moved window the same; one moved, resized by the person or
+resized by its client while fitted keeps that size and is not put back; 900x700 at 1.25 keeps its
+width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
+or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
+a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
+size back in the room left. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 

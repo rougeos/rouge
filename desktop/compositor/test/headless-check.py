@@ -5318,6 +5318,10 @@ def scale_after(renderer, target, work):
             try:
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 980 640 3355aa")
                 r0 = rect(moved_to(ctl, w, 150, 80))
+                # A press in it: the modifier drag's quiet time refuses
+                # fullscreen to a window not pressed in since (mode.rs).
+                if r0:
+                    q(ctl, {"cmd": "test_click", "x": r0[0] + 100, "y": r0[1] + 100})
                 pr(on)
                 pr("frame 500")
                 scale_to(ctl, [pr], 1.5)
