@@ -2,10 +2,10 @@
 id: T312
 title: Compositor: our own cursors instead of the stock arrow
 status: queued
-owner: unassigned
+owner: compositor agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:01Z
+updated: 2026-12-21T10:05Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ The compositor draws our cursors: the set under kit/design/cursors, at the outpu
 
 - [ ] Our arrow and the standard shapes drawn by the compositor at 1x and 2x, a check holding it
 - [ ] Looked at on the image by the coordinator
+
+## Log
+
+- 2026-12-21T10:05Z assigned: compositor agent

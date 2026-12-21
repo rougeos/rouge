@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:56Z
+updated: 2026-12-21T10:03Z
 preview: canvas kit/t318-cross-fade: Blur cross-fade
 ---
 
@@ -65,3 +65,12 @@ Designed with the owner in a round (kit/docs/design-rounds.md), then checked and
 - 2026-12-21T09:56Z checked: The first iteration in the owner's inbox with the focused canvas; the owner's remarks answered; the design said right
 - 2026-12-21T09:56Z Verification phase started on the coordinator's word, after reading the owner's message in the thread ('Looks good for a first version, ship it!', 09:56Z). Defaults as shown: 0.25 s, blur by size, the box on a spring, a change during a cross-fade waits.
 - 2026-12-21T09:56Z Coordinator's word (09:56): verification phase started: checks (unit, behaviour in the second shard, pictures), self-review, remote runs, merge main, push, read the run.
+- 2026-12-21T09:59Z Verification, step 1: checks written (22e5e913, branch pushed with [skip ci]).
+  - Unit: packages/components/test/crossFade.test.mjs, 6 tests (keys, at rest on first render and later mounts, wait holds then shows the latest, interrupt, the styles the props give); passes here, with the structure, style and spelling checks.
+  - Behaviour: packages/components/test/cross_fade.py, part cross-fade in the second shard; test app test/app/crossFade.tsx.
+  - Remote run 20261221-095949-675c started (npm ci, build, unit, the part).
+- 2026-12-21T10:03Z Verification, step 2: the part passes on the remote machine (run 20261221-100139-4743, 27 s): 19 checks.
+  - First remote run (20261221-095949-675c): 3 failures of the check's own: the place a layer stood read from the tree (layers are not in it), the name read before the press had landed, and a third layer drawn at under 2% opacity on the fade's spring tail during a stream. The check now reads the place from a frame, waits for the name (4 ms), and counts what is seen (over 5% opacity: at most 2) and what is drawn (at most 3).
+  - Measured: the leaving layer is drawn for about 263 ms of a 250 ms fade; a line of 18-point text blurs by 2.6 pt by size; interrupt under a 5 ms flood draws up to 12 to 13 layers in a frame (bound 55).
+  - Self-review against the checklist and component-style: no finding to change. No hand-rolled cross-fade on main (motion.canvas.tsx and blurFade.canvas.tsx show presence, not changing content).
+  - Merged main (bd0f1564), pushed; workflow run 50776112732 started by hand (the last push held only docs, which the path filter skips).

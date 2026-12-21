@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:57Z
+updated: 2026-12-21T09:59Z
 ---
 
 ## Goal
@@ -131,3 +131,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T09:57Z Followed the install guide (os/docs/install.md) in an aarch64 VM, from the release's download: it works end to end.
   - The download took 66 s and its checksum matched. rouge-install finished in 116 s. After the first start, rouge-session start dev shows ours with the background.
   - Four unclear places were sent to the OS coordinator: no VM command in section 8; whether --ssh-key may be omitted; the Release's notes and digest changing while its date stays; and install.md not saying how to start the desktop.
+- 2026-12-21T09:59Z From the base system's coordinator, 2026-12-21T09:59Z: the installed lab PC took main's next image (d3345665, with the background piece) by an upgrade in 4 s and a restart. There 'rouge-session start dev' shows our background on the RTX 5080: the compositor started the framework's background piece by itself (the React layer and the native module), ready in 457 ms, the gradient across the whole 2560x1440 screen with the pointer. It read the picture through the KVM. So the framework's first frame on real hardware and an Nvidia card is seen, by the base system's coordinator, not by this session (the lab machine is not ours to touch).

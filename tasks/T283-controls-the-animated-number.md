@@ -5,7 +5,8 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:35Z
+updated: 2026-12-21T09:59Z
+waiting: the owner
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -58,6 +59,10 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T09:35Z agent, state: seen
 - 2026-12-21T09:35Z agent: Waiting for you: iteration 5 is built and ready now. Nothing is compiling.
   - Close the preview and open it again to load it, then tell me how the fade's timing and fast presses read.
+- 2026-12-21T09:59Z agent: Iteration 5 is ready and it is your turn (this task had dropped out of your inbox when you asked your question; that is fixed in the tool now).
+  - Close the preview and open it again to load it: the leaving digit fades earlier, and Queue is the default so every change rolls.
+  - your turn: the fade's timing; fast presses and the fast counter; and still open: which blur trail, unclipped or clipped by default, queue or retarget.
+- 2026-12-21T09:59Z agent: Your turn: iteration 5 is ready (the leaving digit fades earlier; Queue by default, so every change you see rolls). Close the preview and open it again to load it.
 
 ## Done when
 
