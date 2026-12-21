@@ -56,6 +56,8 @@ cache_elements() {
   # The framework's launcher and the background app (task T257), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
+  # The play set (task T299): TEST/dev image only, small too.
+  echo kit/play.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
 }
 
