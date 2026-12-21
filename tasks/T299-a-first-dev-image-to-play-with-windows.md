@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:32Z
+updated: 2026-12-21T10:34Z
 ---
 
 ## Goal
@@ -148,3 +148,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - A check's grep pattern against the producer's own format string: the compositor writes painter: switched to set with the name in backticks (desktop/compositor/src/painter.rs at 54089050); G7's pattern now matches it. The saved artifacts do not hold that journal line, so the source is the reference.
   - The length of each workflow run block that holds expressions, dedented, against GitHub's 21,000: the refused version measures 21,208 (GitHub said 21,207); the lint step is 20,060 now, 940 to spare.
   - integrity.py parsed with Python's ast.
+- 2026-12-21T10:34Z The coordinator opened G7-opened.png (first run) and ruled on what it shows:
+  - Tasks and Demo carried the compositor's bar because the play list started them with the title bar shown; Tasks now starts without it, as Files and Messages do. The demo keeps the compositor's frame: it has no controls of its own, and it shows one of our apps framed.
+  - No shadows: T329 (the painter's reach against the compositor's limit; the fallback drawing nothing).
+  - Messages under the strip: fixed in main's compositor since the image's pin; reaches the image when the compositor's element moves.
+  - The strip dark: T330 (the appearance does not reach shell surfaces).
+  - The pin: after the run in progress ends (it is not cancelled: a cancelled base run can leave an empty cache entry), the branch moves the compositor's and painter's pins to main's head, with the shadow fix if it has landed by then, in one push with the list's fix.
