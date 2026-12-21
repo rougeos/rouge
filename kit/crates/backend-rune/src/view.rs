@@ -531,6 +531,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.listens(listen::FOCUS) {
         e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
     }
+    if p.listens(listen::FOCUS_WITHIN) {
+        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
+    }
     if p.listens(listen::HOVER) {
         e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
             emit(Event::Hover { id, on });

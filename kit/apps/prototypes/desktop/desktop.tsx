@@ -20,7 +20,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
+import { batteryFull, bellOff, folder, layoutGrid, messageCircle, slidersHorizontal, volume2, wifi } from "@rouge-kit/icons";
 import { CommandMenuBar, Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
@@ -77,6 +77,7 @@ interface MenuTitlesProps {
 
 interface StatusProps {
   readonly clock: DesktopClock | undefined;
+  readonly controlCenter: DesktopControlCenter | undefined;
   readonly end?: ReactNode;
   readonly testID: string;
 }
@@ -100,6 +101,14 @@ export interface DesktopClock {
   readonly isOpen: boolean;
   readonly isDoNotDisturb: boolean;
   /** The clock's control, for the focus to go back to when its panel closes (T225). */
+  readonly focusRef?: RefObject<HostNode | null>;
+  readonly onPress: () => void;
+}
+
+/** The Control Center's item in the bar (T193's option 2, the owner's choice of 2026-12-21): an
+ *  icon before the clock that opens the same column as the clock, on its controls (T203). */
+export interface DesktopControlCenter {
+  readonly isOpen: boolean;
   readonly focusRef?: RefObject<HostNode | null>;
   readonly onPress: () => void;
 }
@@ -158,6 +167,8 @@ export interface DesktopProps {
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
   readonly clock?: DesktopClock;
+  /** An item before the clock that opens the column on its controls (T193, T203); none without it. */
+  readonly controlCenter?: DesktopControlCenter;
   /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
   readonly crop?: DesktopCrop;
   readonly testID?: string;
@@ -525,7 +536,7 @@ const MenuTitles: FC<MenuTitlesProps> = props => {
 };
 
 const Status: FC<StatusProps> = props => {
-  const { clock, end, testID } = props;
+  const { clock, controlCenter, end, testID } = props;
   const isBlack = useContext(OnBlack);
   const forced = useForced(undefined);
   return (
@@ -533,6 +544,11 @@ const Status: FC<StatusProps> = props => {
       <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
       <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
       <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
+      {controlCenter ? (
+        <MenuTitleBox ref={controlCenter.focusRef} {...pressable({ onPress: controlCenter.onPress, label: strings.quick.controlCenter, isOpen: controlCenter.isOpen, popup: "dialog", testID: `${testID}-control-center` }, forced)} $look={`${isBlack ? "black" : "plain"}${controlCenter.isOpen ? "-open" : ""}`}>
+          <Icon icon={slidersHorizontal} size={16} stroke={1.75} />
+        </MenuTitleBox>
+      ) : null}
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
         <MenuTitleBox ref={clock.focusRef} {...pressable({ onPress: clock.onPress, label: strings.notifications.center, isOpen: clock.isOpen, popup: "dialog", testID: `${testID}-clock` }, forced)} $look={`${isBlack ? "black" : "plain"}${clock.isOpen ? "-open" : ""}`}>
@@ -608,7 +624,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, crop, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -676,7 +692,7 @@ export const Desktop: FC<DesktopProps> = props => {
             </>
           ) : null}
           <Spacer role="none" />
-          <Status clock={clock} end={statusEnd} testID={testID} />
+          <Status clock={clock} controlCenter={controlCenter} end={statusEnd} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
@@ -699,7 +715,7 @@ export const Desktop: FC<DesktopProps> = props => {
           <AppsIcon role="image" aria-label={strings.apps}><Icon icon={layoutGrid} size={16} stroke={1.75} /></AppsIcon>
           {APPS.map((a) => <AppButton key={a} app={a} kind="taskbar" isFocused={focused === a} onPress={() => focus(a)} />)}
           <Spacer role="none" />
-          <Status clock={clock} testID={testID} />
+          <Status clock={clock} controlCenter={controlCenter} testID={testID} />
         </TaskBar>
       )}
     </Screen>

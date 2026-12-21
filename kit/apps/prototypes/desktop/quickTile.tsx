@@ -1,0 +1,306 @@
+// One quick control (T203, after the owner's "let's design better quick controls for action
+// center. Let's maybe take some inspiration from Android for that."; kit/design/notifications.md,
+// section 13): a tile that toggles a setting in one press, as Android's quick settings do, in our
+// look, on the column's black and in the dark appearance.
+//
+// - `wide`: a rounded tile 56 pt tall, its icon in a circle at the start, its name and a state
+//   line ("Home", "Off", "Until 7:00 AM"), and, when it has a detail, a chevron at its end that
+//   is a button of its own: it opens the detail in the column, in place of the tiles.
+// - `round`: a 48 pt circle with its name under it, for a setting with nothing more to say.
+// - `square`: a 56 pt square, the icon alone (its name is its accessible name), for the second
+//   size of a layout with two.
+//
+// On, the tile is filled with the accent and its ink is the accent's; off, it is on fill-2;
+// unavailable, it is off and faded, and takes no press; busy (connecting, turning on), it is off
+// with an accent edge and its state line says what is happening, with no motion. A press changes
+// only the fill (D62: nothing on hover).
+import type { FC, RefObject } from "react";
+import { tiwi } from "@rouge-kit/style";
+import type { HostNode } from "@rouge-kit/react";
+import type { Icon as IconData } from "@rouge-kit/icons";
+import { chevronRight } from "@rouge-kit/icons";
+import { Column, Icon, Row, pressable, useForced } from "@rouge-kit/components";
+
+//
+// Types.
+//
+
+export type QuickTileShape = "wide" | "round" | "square";
+
+export type QuickTileState = "on" | "off" | "unavailable" | "busy";
+
+//
+// Props.
+//
+
+interface QuickTileProps {
+  readonly label: string;
+  /** The state line under the name (wide tiles); read with the name by assistive technology. */
+  readonly status: string;
+  readonly icon: IconData;
+  readonly shape: QuickTileShape;
+  readonly state: QuickTileState;
+  /** An action, not a setting (Screenshot): it has no on state. */
+  readonly isAction?: boolean;
+  /** The detail's name, when the tile has one ("Wi-Fi Networks"): its chevron's accessible name. */
+  readonly detailLabel?: string;
+  /** The chevron, for the focus to come back to when the detail closes. */
+  readonly detailRef?: RefObject<HostNode | null>;
+  readonly testID: string;
+  readonly onToggle: () => void;
+  readonly onDetail?: () => void;
+}
+
+//
+// Style.
+//
+
+const Wide = tiwi(Row)`
+  grow
+  basis-0
+  items-stretch
+  h-14
+  rounded-[18px]
+  corner-continuous
+  overflow-hidden
+
+  ${{
+    look: {
+      on: `
+        bg-accent
+        text-accent-ink
+      `,
+      off: `
+        bg-fill-2
+        text-primary
+      `,
+      unavailable: `
+        bg-fill-2
+        text-primary
+        opacity-disabled
+      `,
+      busy: `
+        bg-fill-2
+        text-primary
+        border-[1.5px]
+        border-accent
+      `,
+    },
+  }}
+`;
+
+// The part of a wide tile that toggles: everything but the chevron.
+const Toggle = tiwi(Row)`
+  grow
+  shrink
+  min-w-0
+  items-center
+  gap-2.5
+  ps-2.5
+  pe-1
+
+  ${{
+    look: {
+      on: `active:bg-accent-active`,
+      off: `active:bg-fill-3`,
+    },
+  }}
+`;
+
+const Disc = tiwi.view`
+  flex
+  items-center
+  justify-center
+  shrink-0
+  size-9
+  rounded-full
+
+  ${{
+    look: {
+      on: `bg-black/12`,
+      off: `bg-fill-2`,
+    },
+  }}
+`;
+
+const Texts = tiwi(Column)`
+  grow
+  shrink
+  min-w-0
+`;
+
+const Name = tiwi.text`
+  text-xs
+  font-semibold
+  truncate
+`;
+
+const Status = tiwi.text`
+  text-[11px]
+  leading-[14px]
+  truncate
+  opacity-70
+`;
+
+const Chevron = tiwi.view`
+  flex
+  items-center
+  justify-center
+  shrink-0
+  w-8
+  border-s-hairline
+
+  ${{
+    look: {
+      on: `
+        border-black/15
+        active:bg-accent-active
+      `,
+      off: `
+        border-line-1
+        active:bg-fill-3
+      `,
+    },
+  }}
+`;
+
+const RoundBox = tiwi(Column)`
+  items-center
+  gap-1.5
+  w-[60px]
+`;
+
+const Circle = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-12
+  rounded-full
+
+  ${{
+    look: {
+      on: `
+        bg-accent
+        text-accent-ink
+        active:bg-accent-active
+      `,
+      off: `
+        bg-fill-2
+        text-primary
+        active:bg-fill-3
+      `,
+      unavailable: `
+        bg-fill-2
+        text-primary
+        opacity-disabled
+      `,
+      busy: `
+        bg-fill-2
+        text-primary
+        border-[1.5px]
+        border-accent
+      `,
+    },
+  }}
+`;
+
+const Caption = tiwi.text`
+  w-[60px]
+  text-[11px]
+  leading-[13px]
+  text-secondary
+  text-center
+  whitespace-normal
+  line-clamp-2
+`;
+
+const Square = tiwi.view`
+  flex
+  items-center
+  justify-center
+  h-14
+  grow
+  basis-0
+  rounded-[18px]
+  corner-continuous
+
+  ${{
+    look: {
+      on: `
+        bg-accent
+        text-accent-ink
+        active:bg-accent-active
+      `,
+      off: `
+        bg-fill-2
+        text-primary
+        active:bg-fill-3
+      `,
+      unavailable: `
+        bg-fill-2
+        text-primary
+        opacity-disabled
+      `,
+      busy: `
+        bg-fill-2
+        text-primary
+        border-[1.5px]
+        border-accent
+      `,
+    },
+  }}
+`;
+
+//
+// Component.
+//
+
+export const QuickTile: FC<QuickTileProps> = props => {
+  const { label, status, icon, shape, state, isAction, detailLabel, detailRef, testID, onToggle, onDetail } = props;
+  const forced = useForced(undefined);
+  const isOn = state === "on";
+  const isDisabled = state === "unavailable";
+  const press = pressable({
+    label: `${label}, ${status}`,
+    isPressed: isAction ? undefined : isOn,
+    isDisabled,
+    testID,
+    onPress: onToggle,
+  }, forced);
+
+  if (shape === "round") {
+    return (
+      <RoundBox role="none">
+        <Circle {...press} $look={state}>
+          <Icon icon={icon} size={20} stroke={1.75} />
+        </Circle>
+        <Caption>{label}</Caption>
+      </RoundBox>
+    );
+  }
+  if (shape === "square") {
+    return (
+      <Square {...press} $look={state}>
+        <Icon icon={icon} size={20} stroke={1.75} />
+      </Square>
+    );
+  }
+  return (
+    <Wide role="group" aria-label={label} $look={state}>
+      <Toggle {...press} $look={isOn ? "on" : "off"}>
+        <Disc role="none" $look={isOn ? "on" : "off"}>
+          <Icon icon={icon} size={18} stroke={1.75} />
+        </Disc>
+        <Texts role="none">
+          <Name>{label}</Name>
+          <Status>{status}</Status>
+        </Texts>
+      </Toggle>
+      {onDetail && detailLabel && !isDisabled ? (
+        <Chevron ref={detailRef} {...pressable({ label: detailLabel, testID: `${testID}-detail`, onPress: onDetail }, forced)} $look={isOn ? "on" : "off"}>
+          <Icon icon={chevronRight} size={14} stroke={2} />
+        </Chevron>
+      ) : null}
+    </Wide>
+  );
+};

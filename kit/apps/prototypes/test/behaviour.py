@@ -16,7 +16,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
@@ -2013,9 +2013,14 @@ def notification_checks(a):
     check("notify.controls.with-keyboard", bool(shown) and any(str(i).startswith("notify-banner-message-action") for i in on)
           and present("notify-banner-message-close") and present("notify-banner-message-action-read"), [bool(shown), on])
     # One press does the action: no menu, no second step.
-    pointer("move", *(int(v) for v in centre(a, "notify-banner-message-action-read")))
-    time.sleep(0.15)
-    pointer("click")
+    spot = centre(a, "notify-banner-message-action-read") or centre(a, "notify-banner-message-open")
+    pointer("move", *(int(v) for v in spot))
+    wait_for(lambda: present("notify-banner-message-action-read"))
+    spot = centre(a, "notify-banner-message-action-read")
+    if spot:
+        pointer("move", *(int(v) for v in spot))
+        time.sleep(0.15)
+        pointer("click")
     done = wait_for(lambda: node(a, "notify-done").get("label") == "message: read")
     check("notify.action.one-press", bool(done) and not present("notify-banner-message"), [node(a, "notify-done").get("label"), present("notify-banner-message")])
     # The close control, reached under the pointer, dismisses the banner.
@@ -2272,6 +2277,53 @@ def appearance():
         a.inspect.idle(5)
         time.sleep(0.3)
         appearance_checks(a)
+    finally:
+        a.stop()
+
+
+def focus_within_checks(a):
+    """The focus entering and leaving a part of a window (the `onFocusWithin` prop, T203): one
+    "+" when the keyboard enters the group, nothing while it moves between the group's buttons,
+    one "-" when it leaves; "-" when the window loses the keyboard and "+" when it gets it back;
+    and "-" when the focused button is removed."""
+    def log():
+        return node(a, "fw-log").get("label")
+
+    def settle(want):
+        return wait_for(lambda: log() == want, tries=16) or False
+    a.inspect.act("fw-one", "focus")
+    entered = settle("+")
+    key("Tab")
+    time.sleep(0.3)
+    on_two = focused(a)
+    check("focuswithin.enters-once", entered and log() == "+" and any(str(i) == "fw-two" for i in on_two), [log(), on_two])
+    key("Tab")
+    key("Tab")
+    left = settle("+-")
+    check("focuswithin.leaves-once", left and any(str(i) == "fw-outside" for i in focused(a)), [log(), focused(a)])
+    a.inspect.act("fw-one", "focus")
+    settle("+-+")
+    with blurred():
+        lost = settle("+-+-")
+    back = settle("+-+-+")
+    check("focuswithin.window-loses-the-keyboard", lost and back, {"log": log(), "the window blurred": lost, "back": back})
+    a.inspect.act("fw-gone", "focus")
+    time.sleep(0.2)
+    before = log()
+    key(" ")
+    gone = wait_for(lambda: not node(a, "fw-gone"))
+    time.sleep(0.4)
+    check("focuswithin.focused-child-removed", bool(gone) and before == "+-+-+" and log() == "+-+-+-", {"before": before, "after": log(), "focused": focused(a)})
+
+
+def focus_within():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "focusWithin.mjs"), size="480x240")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        focus_within_checks(a)
     finally:
         a.stop()
 
@@ -2596,6 +2648,7 @@ def main():
     notifications()
     on_black()
     appearance()
+    focus_within()
     lock()
     combined()
     print(f"{len(failures)} failures", flush=True)

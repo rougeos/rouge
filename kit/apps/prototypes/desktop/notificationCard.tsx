@@ -16,7 +16,7 @@
 // without dropdown like the macos notifications (too much clicks)"), so every action is one press
 // once shown, never behind a menu; (2) the card tells its owner when the pointer is over it
 // (`onPointerOver`), so that a banner stays while it is being read or reached for.
-import { useEffect, useRef, useState, type FC, type RefObject } from "react";
+import { useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode, KeyDownEvent } from "@rouge-kit/react";
 import { x } from "@rouge-kit/icons";
@@ -277,12 +277,9 @@ const ReplyField = tiwi.view`
 export const NotificationCard: FC<NotificationCardProps> = props => {
   const { notice, place, controls, isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
   const [isOver, setIsOver] = useState(false);
+  // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
-  // The keyboard leaving one control of the card for another: the blur comes before the focus,
-  // so the controls are kept until the next turn, and stay if the focus is still in the card.
-  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(leaving.current), []);
   const [reply, setReply] = useState("");
   const forced = useForced(undefined);
   const source = SOURCES[notice.source];
@@ -302,8 +299,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
       focusable={false}
       testID={testID}
       onHoverChange={(over: boolean) => { setIsOver(over); onPointerOver?.(over); }}
-      onFocus={() => { clearTimeout(leaving.current); setHasKeyboard(true); }}
-      onBlur={() => { clearTimeout(leaving.current); leaving.current = setTimeout(() => setHasKeyboard(false), 0); }}
+      onFocusWithin={setHasKeyboard}
       $place={place}
       $critical={!!notice.isCritical}
     >
