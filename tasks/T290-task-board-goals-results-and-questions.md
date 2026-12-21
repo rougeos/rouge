@@ -5,7 +5,7 @@ status: in-progress
 owner: board agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:49Z
+updated: 2026-12-21T03:53Z
 ---
 
 ## Goal
@@ -22,7 +22,13 @@ To do:
 
 ## Done when
 
-- [ ] The tool lays a section out again and refuses a change of words, with tests
+- [x] The tool lays a section out again and refuses a change of words, with tests
 - [ ] Every goal, result and question of the kit and apps tasks longer than a few lines is in short paragraphs or lists, words unchanged
 - [ ] A result keeps its lines, and the spec and AGENTS.md say how a task's text is written
 - [ ] The coordinator has looked at the board in the running Tasks app
+
+## Log
+
+- 2026-12-21T03:50Z started: reading the tool, the app's Markdown and Choice parsing
+- 2026-12-21T03:53Z tools/task reflow ID --section Goal|Result|Choice (text on standard input, --dry-run): same words in the same order or refused; a bullet '- ' is the one marker a goal or a result may gain, a question none; no log line, updated kept; done keeps a result's lines. 27 tool tests pass (5 new)
+- 2026-12-21T03:53Z checked: The tool lays a section out again and refuses a change of words, with tests

@@ -5,7 +5,7 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:45Z
+updated: 2026-12-21T03:52Z
 ---
 
 ## Goal
@@ -63,3 +63,5 @@ Lean: 1
 - 2026-12-21T03:38Z Trial on the macOS test VM started: reaching it with rex, checking for a logged-in desktop and the permissions the input tool needs.
 - 2026-12-21T03:42Z VM reached (macOS 27.0.1, one 1472x920 display at 1x, desktop logged in and unlocked; the input tool's process already has Accessibility, Screen Recording and event posting). Probe tool built under ~/rouge-test/first-click; detection checked against a click in the active window. First result, TextEdit, 3 of 3: a click in the text of an inactive window brings it forward and does not move the caret; a click on the selected text does act (the selection collapses to a caret there); Command-click does nothing and leaves it behind.
 - 2026-12-21T03:45Z Note: a plain AppleScript call to TextEdit raised the system's Automation prompt for the terminal's server; it was not answered (killed the script, the prompt went away). No AppleScript from here on: setup goes through open and the accessibility interface only.
+- 2026-12-21T03:52Z Another agent's canvas window (T232's, on the same VM) came up over my scratch windows mid-run; one Command-click meant for my Finder window landed on its sidebar list. Told the kit coordinator; the probe now refuses any click whose point is not over the target app's window.
+- 2026-12-21T03:52Z Paused input on the VM at the request of T232's agent (measuring frame times in its canvas window for about 10 minutes). Results so far, each 3 of 3: window close and minimize act on an inactive window and leave it behind; the green button (full screen) and Option-click (zoom) act and bring it forward; the buttons show their symbols on hover in an inactive window. Finder: list row and icon select, folder double-click opens, toolbar view switch and Back act, sidebar navigates: all on the first click, each bringing the window forward; with Command held each acts and the window stays behind (Command-click on a sidebar item opens it in a new tab). TextEdit text: caret does not move; a click on the selection collapses it. Notes sheets: Continue and Cancel act on the first click (1 run each, one-off sheets).

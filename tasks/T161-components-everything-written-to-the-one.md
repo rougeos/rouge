@@ -12,7 +12,11 @@ waiting: the owner
 
 ## Goal
 
-The owner, 2026-12-18, on reading the code examples: "Neither of the code examples use Tiwi. Have we not been using Tiwi at all? It was part of the design to have tiwi in both TSX in rust. Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed." Decided as D94; the rules are kit/docs/component-style.md. Every component file under kit/ (the library, the apps, the prototypes, the canvas) is converted to them, in stages that change no picture and no behaviour, landed between other work, and a check keeps new code to them.
+The owner, 2026-12-18, on reading the code examples: "Neither of the code examples use Tiwi. Have we not been using Tiwi at all? It was part of the design to have tiwi in both TSX in rust. Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed."
+
+Decided as D94; the rules are kit/docs/component-style.md.
+
+Every component file under kit/ (the library, the apps, the prototypes, the canvas) is converted to them, in stages that change no picture and no behaviour, landed between other work, and a check keeps new code to them.
 
 ## Choice
 

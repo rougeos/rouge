@@ -12,13 +12,27 @@ waiting: the owner
 
 ## Goal
 
-The owner (2026-12-16): "we will need some realtime blurring." Raised by the unified window layout (T015): in the reference its bar and sidebar sit on a translucent material. Blur of a window's own content behind an element exists (backdrop-blur classes, frosted tokens). First: measure what that costs per frame while content scrolls under a bar and behind a popup (the lab's graphics are not available to us yet: on the owner's Mac natively, in the Linux VM with and without a GPU, and with the CPU renderer), and show a bar and a popup with it in the canvas. Second: write what blur behind the window needs: how a window asks the compositor on our OS (existing Wayland protocols and what our compositor would implement), the system material on macOS, and what a desktop without a GPU shows instead (Q96). Queued behind the window design tasks.
+The owner (2026-12-16): "we will need some realtime blurring."
+
+Raised by the unified window layout (T015): in the reference its bar and sidebar sit on a translucent material. Blur of a window's own content behind an element exists (backdrop-blur classes, frosted tokens).
+
+First: measure what that costs per frame while content scrolls under a bar and behind a popup (the lab's graphics are not available to us yet: on the owner's Mac natively, in the Linux VM with and without a GPU, and with the CPU renderer), and show a bar and a popup with it in the canvas.
+
+Second: write what blur behind the window needs:
+- how a window asks the compositor on our OS (existing Wayland protocols and what our compositor would implement),
+- the system material on macOS,
+- and what a desktop without a GPU shows instead (Q96).
+
+Queued behind the window design tasks.
 
 ## Choice
 
 Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates".
+
 Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times.
+
 Which material do popups and menus get?
+
 Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry).
 
 1. A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8)
