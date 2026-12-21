@@ -1842,7 +1842,9 @@ def t_session():
     user by default (T301; anvil only with --compositor anvil, G6). Our test client
     and a Flatpak app (made here, with the Wayland socket and nothing else)
     draw on it, started through the user's own service manager with nothing
-    opened or set by hand. Then the session is stopped and the user signs
+    opened or set by hand. The desktop's background, a piece of the shell
+    installed by kit/launcher.bst, is started by ours and seen on the screen
+    (T257 stage 4). Then the session is stopped and the user signs
     out; and a second time, sign-out alone ends a running session. G4
     records what else the session has (bus, PipeWire, portals), for the
     list of what is missing."""
@@ -1859,12 +1861,15 @@ def t_session():
             "ID (and not as root), in user@UID.service/session.slice/rouge-compositor.service, with "
             "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
-            "WAYLAND_DISPLAY; seatd is not running. Our client (shared memory), started as a service of the user's "
+            "WAYLAND_DISPLAY; seatd is not running. The background's piece (/usr/share/rouge/shell.d/"
+            "background.shell, root's, 644) is started by ours as the user, and the screen shows its gradient "
+            "(#3d4a5c at the top left, #8a6a52 at the bottom right, within 14 a channel). "
+            "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
-            "folder; "
+            "folder, no background process and nothing in the compositor's cgroup; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
             "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
             "folder unmounted")
@@ -1879,9 +1884,12 @@ def t_session():
              "restarts. (e) After the restart the runtime folder holds one Wayland socket and its lock, the one the "
              "manager's WAYLAND_DISPLAY names (the dead one removed or taken back). (g) A client connected at the "
              "kill (running for 60 s) has exited by the time the compositor is ready again: nothing is promised "
-             "to clients across a restart. In a new session, the third death within "
+             "to clients across a restart. (h) The background, a piece of the shell and ours' child, is one process "
+             "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
+             "third death within "
              "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
-             "display session for the user, the screen on virtual terminal 1, no Wayland socket, and sign-out exits 0 "
+             "display session for the user, the screen on virtual terminal 1, no Wayland socket, no background process "
+             "and nothing in the compositor's cgroup, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
              "exist): `rouge-session start` fails, "
              "the compositor ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited "
@@ -1891,6 +1899,8 @@ def t_session():
     ours = "/usr/libexec/rouge-compositor"
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
+    bg_app = "/usr/lib/rouge/apps/background"
+    bg_cmd = f"kit-react.mjs start --app {bg_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
@@ -1929,7 +1939,13 @@ def t_session():
             f"echo helper_pid=$({mgr} systemctl --user show -P MainPID g3-helper.service 2>/dev/null); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep '^wayland-' | tr '\\n' ' '); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
-            f"echo vt=$(cat /sys/class/tty/tty0/active)")
+            f"echo vt=$(cat /sys/class/tty/tty0/active); "
+            # The background, a piece of the shell (T257 stage 4): a child of
+            # ours, so in its unit's cgroup; how many, and whose child.
+            f"bgp=$(pgrep -u {uid} -f '{bg_cmd}'); echo bg=$(echo $bgp | wc -w); echo bg_pids=$(echo $bgp); "
+            f"echo bg_parents=$(for p in $bgp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
+            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
         return f
 
     def draw(name, cmd, into=None, evs=None):
@@ -2047,6 +2063,37 @@ def t_session():
                         f"cut -c1-240 | head -25", timeout=60)
         ev.append(f"--- the compositor's journal (seat, renderer, errors)\n{alog}")
 
+        # The desktop's background (T257 stage 4): a piece of the shell from
+        # /usr/share/rouge/shell.d, started by ours, drawing its gradient
+        # (kit/apps/shell-background: #3d4a5c at the top left to #8a6a52 at
+        # the bottom right) under everything, with nothing copied by hand.
+        end, bg = time.time() + 90, {}
+        while time.time() < end:
+            _, _, bg = facts(
+                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/background.shell 2>/dev/null); "
+                f"pid=$(pgrep -u {uid} -f 'kit-react.mjs start --app {bg_app} ' | head -1); echo bg_pid=$pid; "
+                f"[ -n \"$pid\" ] && echo bg_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
+                f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
+                f"echo bg_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -i -e 'background' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
+            if bg.get("bg_pid") and bg.get("bg_ppid_is_ours"):
+                break
+            time.sleep(2)
+        time.sleep(5)
+        bw, bh, bpx = screendump(qsock, "G3-background")
+
+        def at(x, y):
+            i = (y * bw + x) * 3
+            return tuple(bpx[i:i + 3])
+
+        def near(c, want, tol=14):
+            return all(abs(a - b) <= tol for a, b in zip(c, want))
+        tl, br = at(4, 4), at(bw - 5, bh - 5)
+        checks["the background, a piece of the shell, drawn by ours"] = (
+            bg.get("piece") == "root:644" and bool(bg.get("bg_pid")) and bg.get("bg_ppid_is_ours") == "yes"
+            and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
+        ev.append(f"--- the background: top left {bytes(tl).hex()}, bottom right {bytes(br).hex()} "
+                  f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{bg}")
+
         if checks["session starts"]:
             _, _, px = screendump(qsock, "G3-session")
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
@@ -2111,6 +2158,20 @@ def t_session():
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
                     and r2.get("target") == "active" and r2.get("helper") == "active"):
                 break
+        # The background (T257 stage 4) dies with ours (its unit's cgroup) and
+        # the new compositor starts it again: one process, a new one, the new
+        # compositor's child.
+        end = time.time() + 45
+        while time.time() < end and not (r2.get("bg") == "1" and r2.get("bg_parents", "").split() == [r2.get("comp_pid")]):
+            time.sleep(2)
+            r2 = snap()
+        rchecks["(h) the background: one, started again by the new compositor"] = (
+            r1.get("bg") == "1" and r1.get("bg_parents", "").split() == [r1.get("comp_pid")]
+            and r2.get("bg") == "1" and r2.get("bg_pids") != r1.get("bg_pids")
+            and r2.get("bg_parents", "").split() == [r2.get("comp_pid")])
+        ev5.append(f"--- the background across the kill: before {r1.get('bg')} {r1.get('bg_pids')} (parents "
+                   f"{r1.get('bg_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bg')} {r2.get('bg_pids')} "
+                   f"(parents {r2.get('bg_parents')}, ours {r2.get('comp_pid')})")
         _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
                       "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
                       timeout=60)
@@ -2162,7 +2223,10 @@ def t_session():
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | grep -c WAYLAND_DISPLAY); "
             f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runtime=$([ -d /run/user/{uid} ] && echo yes); "
-            f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-')")
+            f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
+            f"echo bg=$(pgrep -u {uid} -f '{bg_cmd}' | wc -l); "
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
+            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
         checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
                                           and g.get("comp") == "0" and g.get("vt") == "tty1"
                                           and g.get("manager_wayland") == "0")
@@ -2171,6 +2235,8 @@ def t_session():
         # there to be looked at).
         checks["stop leaves the compositor inactive (success) and no socket"] = (
             g.get("compositor") == "inactive success" and g.get("runtime") == "yes" and g.get("sockets") == "0")
+        checks["stop leaves no background and nothing in the compositor's cgroup"] = (
+            g.get("bg") == "0" and g.get("cg_procs") == "0")
         ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{out2}")
         rc, out = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
@@ -2204,7 +2270,8 @@ def t_session():
         rchecks["(c) three deaths in a minute end the session"] = (
             deaths == 3 and took < 60 and last.get("compositor") == "failed failed"
             and last.get("unit") in ("inactive", "failed") and last.get("sid") == "" and last.get("vt") == "tty1"
-            and last.get("sockets", "x") == "" and rc == 0 and rc3 != 0)
+            and last.get("sockets", "x") == "" and last.get("bg") == "0" and last.get("cg_procs") == "0"
+            and rc == 0 and rc3 != 0)
         ev5.append(f"--- start limit: {deaths} deaths in {took} s; last state {last}\n{lj}\n--- sign-out (rc {rc})\n{so}")
 
         # G5 (f): a compositor that fails before it is ready on its first
@@ -2260,7 +2327,7 @@ def t_session():
             v.stop()
     ok = all(checks.values()) and bool(checks)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
-    ok5 = all(rchecks.values()) and len(rchecks) == 8
+    ok5 = all(rchecks.values()) and len(rchecks) == 9
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
@@ -2690,16 +2757,17 @@ def unit_wait(out, unit):
     return None
 
 
-def no_tpm_waits_ok(r, creates):
+def no_tpm_waits_ok(r):
     """D3: nothing waited for a TPM at this start. Before T260 the machine
-    ID's step waited 5 s for one and the area's 10 s. The area's unit also
-    makes the area at a disk's first start (LUKS2, then btrfs), which took
-    1.4 and 2.6 s on a hosted runner (base run 50729738121, where a limit of
-    2 s for every start failed a start that had waited for nothing): so the
-    start that makes the area gets 8 s, still well under a wait plus the
-    making, and every other start 2 s."""
+    ID's step waited 5 s for one and the area's 10 s, so each limit sits
+    under the wait it rules out: 4 s for the machine ID's step, 8 s for the
+    area's unit. A tighter limit judged the runner, not the image: the
+    area's unit makes the area at a disk's first start (2.6 s, base run
+    50729738121), and a later start that waited for nothing took 2.02 and
+    2.12 s on a loaded runner (base run 50761201774) against 0.5 to 1 s
+    otherwise. Both failed a limit of 2 s."""
     wid, war = r.get("wait-id"), r.get("wait-area")
-    return wid is not None and war is not None and wid < 2 and war < (8 if creates else 2)
+    return wid is not None and war is not None and wid < 4 and war < 8
 
 
 def t_no_tpm():
@@ -2719,9 +2787,9 @@ def t_no_tpm():
              "area, the test account and the SSH host key kept through the stand-in keeper")
     crit = ("Disk X, two starts with no TPM device: SSH with key A (ESP) answers within 300 s; /etc/machine-id is "
             "the same at both starts and equals /var/lib/rouge/machine/machine-id (mode 600, owner root, a regular "
-            "file of 33 bytes); rouge-machine-id-keep.service succeeded; rouge-machine-id (initrd) and "
-            "rouge-machine-area each take under 2 s from start to end (the area's unit under 8 s at start 1, "
-            "where it also makes the area); the journal's machine folders on @machine "
+            "file of 33 bytes); rouge-machine-id-keep.service succeeded; rouge-machine-id (initrd) takes under "
+            "4 s from start to end and rouge-machine-area under 8 s (each limit under the wait for a TPM that "
+            "it rules out, 5 s and 10 s); the journal's machine folders on @machine "
             "do not grow from start 1 to start 2. Disk Y (another copy of the same image), start 1 with no TPM: "
             "another machine ID. Disk Y, start 2, after its kept ID was overwritten with text that is not an ID: "
             "the machine still starts (SSH answers), rouge-machine-id-keep.service has failed, the file is left "
@@ -2780,7 +2848,7 @@ def t_no_tpm():
         same = bool(good_id.match(x1.get("id", ""))) and x1.get("id") == x2.get("id")
         kept = x2.get("kept") == x2.get("id") and x2.get("kept-stat", "").startswith("600 0 regular file 33")
         keep_ok = x1.get("keep") == "active success" and x2.get("keep") == "active success"
-        waits = no_tpm_waits_ok(x1, creates=True) and no_tpm_waits_ok(x2, creates=False)
+        waits = no_tpm_waits_ok(x1) and no_tpm_waits_ok(x2)
         journals = x1.get("journals") is not None and x1.get("journals") == x2.get("journals")
         ev.append(f"disk X: same ID at both starts {same}; kept on @machine as root-only file {kept}; keep unit "
                   f"succeeded {keep_ok}; no wait {waits}; journal folders {x1.get('journals')} then {x2.get('journals')}")
@@ -3068,7 +3136,7 @@ def t_node():
             "(/usr/lib/rouge/kit/kit_node_host.node, kit/node-host.bst, T257) is there and `node` loads it, with at "
             "least one export. Its launcher (/usr/bin/kit-react, kit/launcher.bst, T257), run as the session's user: a "
             "command other than start, no --app, an --app outside /usr/lib/rouge/apps, below a folder of it or out of "
-            "it through '..', and a --bundle that is absolute or holds '..' each exit 2 with one line saying why; a "
+            "it through '..', and a --bundle outside the app's folder (decided on its resolved path) or holding '..' each exit 2 with one line saying why; a "
             "start of the desktop's background with no display exits 69 with its one line; and the same with "
             "NODE_OPTIONS and LD_PRELOAD set by the caller exits 69 the same way, neither reaching node. The fonts are "
             "recorded, not judged")

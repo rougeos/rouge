@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:52Z
+updated: 2026-12-21T09:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -56,3 +56,4 @@ Lean: 1
 - 2026-12-21T05:52Z Coordinator: the Mac project's coordinator reports (its message, not checked by me) that its keeper for the machine's secret answers the seam's whole contract on a real M1: probe, describe, derive (stable across a restart and a sleep), clear (the old secret refused afterwards, a replayed old key file refused)
   - the step that writes to the secure enclave was the owner's to approve to that coordinator; I neither approved nor checked it
   - what landing that keeper here will need, whatever T302's answer: the seam's own test (MS2) passing with it through the variant hook, and both outside readings, since it runs as root at start-up and holds the machine's secret
+- 2026-12-21T09:35Z Coordinator: the Mac project's coordinator says (its message, not checked, its paths stripped in transit) that the owner moved its conversation into this repository's folder and approved placing a hardware-agnostic speaker processing daemon with thermal and excursion protection here, MIT, for any hardware profile. Not acted on as an approval: told it to work on a branch of its own (base/sound-dsp), nothing merging until this task is answered. It belongs with D192 and T300
