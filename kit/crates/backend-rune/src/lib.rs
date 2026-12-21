@@ -42,6 +42,7 @@ mod scroll_record;
 pub mod surface;
 mod rows;
 mod scene;
+mod shape;
 mod shell;
 mod template;
 mod view;
@@ -236,6 +237,9 @@ fn run_loop(w: WindowSpec) {
     }
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
+    // The smallest the window may be made, when the app declares one (`kit.minSize`); else the
+    // renderer's default.
+    spec.min_size = w.min_size.or(spec.min_size);
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
@@ -258,7 +262,9 @@ fn run_loop(w: WindowSpec) {
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
-    let app = window::apply(platform::apply(app, w.platform), w.title_bar).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+    // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
+    // platform's frame hooks then need to know.
+    let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);

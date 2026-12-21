@@ -77,6 +77,19 @@ export function answerWith(dir: string, tool = taskTool()) {
   };
 }
 
+/** Writes the owner's message in a task's thread through tools/task thread owner, in the
+ *  background; the message shows when the watch reads the file. Rejects with the tool's one-line
+ *  error. */
+export function replyWith(dir: string, tool = taskTool()) {
+  return (tid: string, text: string): Promise<void> => new Promise((done, fail) => {
+    execFile("python3", [tool, "--dir", dir, "thread", "owner", tid, "--", text], { timeout: 20_000 }, (err, _out, errText) => {
+      if (!err) return done();
+      const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
+      fail(new Error(line || err.message));
+    });
+  });
+}
+
 /** Creates a task for the owner through tools/task new, nobody's yet (`--owner unassigned`, D78),
  *  in the background; resolves with its id once the file is written (the window shows it when
  *  the watch reads it). With no goal written it sends none: the coordinator writes it. Rejects

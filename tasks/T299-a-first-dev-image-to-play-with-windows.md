@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:04Z
+updated: 2026-12-21T07:15Z
 ---
 
 ## Goal
@@ -85,3 +85,31 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Seen in the pictures: our own apps carry the compositor's stand-in bar above their own toolbar, until our apps state their shape (T258) and the real painter is on the image; the strip's buttons are hard to read (told to the agent).
   - Faults found: the demo's database in its read-only folder gave a blank window with no log (fixed for the set; the silent blank window is T305); a new window taller than the usable area goes under the strip (given to the compositor agent).
 - 2026-12-21T06:04Z Correction: the task for the silent blank window is T306, not T305 as the entry above says.
+- 2026-12-21T06:06Z The strip made legible (the coordinator's first point): the window chrome's colour, a 1 px separator above it, ordinary buttons, the caption in secondary text (kit/t299-dev-strip 2806f12c). Seen in the VM (vm-play8.png): readable; the Demo opened at session start now draws (DEMO_DB). Not to ship in the first image without (the coordinator's second point): our apps carry the compositor's stand-in bar and their own title bar both, until our apps state their shape (kit/t258-shape) and the real painter is a piece on the image; not worked around here.
+- 2026-12-21T06:11Z What the real painter as a piece needs from the image (from the framework agent): the module's element at a main commit after the shape branch lands; the compositor's element at 54089050 or later; an element for the painter like the background's (kit/apps/shell-painter installed under /usr/lib/rouge/apps/painter, its .shell declaration generated at build time, order 5, TEST-only); at run time the design fonts, Vulkan with a driver and the shell folders read. About 100 MB resident. Given to the image agent as its step after stage 4.
+- 2026-12-21T06:11Z Next after stage 4, as its own small step (the coordinator's word, the framework agent's needs): kit/painter element like the background's: builds kit/apps/shell-painter (io.rouge.Painter, hasWindow false, hasSurfaces false), installs it under /usr/lib/rouge/apps/painter/, writes /usr/share/rouge/shell.d/painter.shell (order 5, 0644) with kit-react shell-piece, from the same pinned commit as the launcher and the module, in product-absent. Waits for: node-host and launcher moved to a main commit after kit/t258-shape (painter client and shape code), and the compositor at 54089050 or later (the base system's T301). To check then: a Vulkan driver in the VM (lavapipe) and the painter's ~100 MB; the check is the GTK dialog framed by our painter, and our apps with no compositor bar.
+- 2026-12-21T06:29Z Files and Messages prototypes (T304, main at 7908d920) rehearsed in the VM, opened from the strip
+  - The list gained them, and a field that begins with -- is now passed to kit-react start: --size 980x600 (Files) and 980x640 (Messages), with --title-bar hidden. The opener reads their ids from their package.json: io.rouge.prototypes.Files and io.rouge.prototypes.Messages, units app-<id>@<hex>.service.
+  - Both draw their fixture data at their first size, with one bar: the compositor's stand-in.
+  - Their declared minimum is not held in the image: Files went down to 420 wide. KIT_MIN_SIZE arrived with 7908d920, after the module and launcher pin (cfbc1682). The play set needs the pin moved to 7908d920 or later.
+  - Pictures were taken with each window set by hand to 840x420 and 640x420 of content. Both lay out without clipping.
+  - Messages at 980x640 is placed with its bottom (the message field) past the strip, off screen: the placement fault already sent to the compositor's agent.
+- 2026-12-21T06:29Z Files and Messages (T304) seen under our compositor in the image agent's VM, opened from the development strip, pictures read by the coordinator (build/t257/vm-files-first.png, vm-messages-first.png in the main checkout): both draw their fixture at their first size, with one bar (the compositor's stand-in; title-bar hidden works).
+  - The declared minimum is not held on that image: its module and launcher predate 7908d920. The play set's element pins one main commit at or after it and after the shape branch.
+  - Messages' first place puts its field under the strip: the placement fault already with the compositor agent.
+- 2026-12-21T06:31Z Kit CI on kit/t299-dev-strip at 2806f12c failed one check, shell.app-id, on both architectures
+  - The cause: the test harness starts every app in the demo's folder, so once the demo declared io.rouge.Demo, that id replaced the shell test window's KIT_APP_ID.
+  - The fix, fbeb0119: the shell check's window starts in its own folder, which declares nothing. Pushed; a waiter is on the new run.
+- 2026-12-21T06:44Z kit/play.bst drafted on the local branch base/kit-play (e68b5c7a, from main, not pushed)
+  - What it does: builds tasks, demo, dev-strip and the two prototypes at the module's commit (checked like the launcher's). It installs them under /usr/lib/rouge/apps, with the list, the opener, the sample task folder, dev-strip.shell (order 90), and rouge-dev-apps.service with its graphical-session wants link. It also installs Lucide's licence.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - Waits on: the strip landing on main, stage 4 on main, and the one main commit the coordinator names (after e2a5325d and the animated number's pin) for the module, the launcher and the play set together.
+- 2026-12-21T06:54Z Kit CI on kit/t299-dev-strip at fbeb0119 (run 50743666121) passed: every arm64 job, shell.app-id included. Head sent to the coordinator for landing.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (run 50743666121, 12 of 12, its code read by the coordinator). The play set's element is drafted on a local branch and waits for the background piece (after the session's default flips to our compositor, the base system's T301) and for one main commit to pin, after the renderer pin's move.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (landed by the coordinator).
+  - kit/play.bst now waits on the animated number's pin (the commit the coordinator names) and on stage 4 (T301 on main).
+- 2026-12-21T07:01Z For the painter's element: the TEST image (aarch64) has the Vulkan loader and lavapipe (lvp_icd.aarch64.json), so the painter has a Vulkan device in the VM.
+- 2026-12-21T07:15Z kit/painter.bst drafted on the local branch base/kit-play (83477498, not pushed), following the painter agent's notes.
+  - It builds kit/apps/shell-painter, checks its declaration, and writes painter.shell (order 5) with its exact command line.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - It waits on: stage 4, the compositor at 54089050 or later (T301), and the coordinator's main commit.

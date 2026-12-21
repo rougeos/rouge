@@ -5,7 +5,10 @@
 # this removes the socket that the manager's WAYLAND_DISPLAY names, and its
 # lock, unless the lock is held by a live process (a compositor still
 # listening there), then takes WAYLAND_DISPLAY out of the manager's
-# environment so that nothing is pointed at a dead socket.
+# environment so that nothing is pointed at a dead socket. In the TEST image
+# ours runs with its control socket, NAME.control beside the Wayland
+# socket (T301): a dead one goes with them (seen left after the last death
+# of the start limit, when no restart takes the name back).
 set -u
 d=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
 systemctl --user unset-environment WAYLAND_DISPLAY
@@ -15,6 +18,6 @@ if [ -e "$s.lock" ] && ! flock -n "$s.lock" true; then
   echo "rouge-compositor: $s is held by a live process: left as it is"
   exit 0
 fi
-[ -e "$s" ] || [ -e "$s.lock" ] || exit 0
-rm -f "$s" "$s.lock"
-echo "rouge-compositor: removed the dead socket $s and its lock"
+[ -e "$s" ] || [ -e "$s.lock" ] || [ -e "$s.control" ] || exit 0
+rm -f "$s" "$s.lock" "$s.control"
+echo "rouge-compositor: removed the dead socket $s and its lock (and its control socket, if any)"

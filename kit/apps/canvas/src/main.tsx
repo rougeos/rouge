@@ -6,6 +6,8 @@ import { Canvas } from "./canvas.tsx";
 import { SnapshotCanvas } from "./snapshotCanvas.tsx";
 import { AgentCanvas } from "./agentCanvas.tsx";
 import { loadSettings } from "./state.ts";
+import { FocusCanvas, type Focus } from "./focusCanvas.tsx";
+import { replyWith } from "../../tasks/src/folder.ts";
 
 if (process.env.KIT_CANVAS_MODE === "snapshot") {
   // Fake requests settle at once, so pictures show the settled state.
@@ -14,6 +16,10 @@ if (process.env.KIT_CANVAS_MODE === "snapshot") {
 } else if (process.env.KIT_CANVAS_MODE === "agent") {
   // The headless canvas agents drive (kit-canvas start; AGENTS.md).
   render(<AgentCanvas files={files} initial={loadSettings()} />);
+} else if (process.env.KIT_CANVAS_MODE === "focus") {
+  // A design round's window (dev/preview-mac): only the task's entries, and its thread.
+  const focus = JSON.parse(process.env.KIT_CANVAS_FOCUS ?? "{}") as Focus;
+  render(<FocusCanvas files={files} focus={focus} onReply={replyWith(focus.folder)} />);
 } else {
   render(<Canvas files={files} />);
 }

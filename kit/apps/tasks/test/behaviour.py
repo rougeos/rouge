@@ -225,8 +225,9 @@ def boxes(a):
 
 
 def title_bar_checks(folder):
-    """The window asked for without its title bar (as dev/open and open-mac ask): on Linux that
-    changes nothing yet (docs/protocol.md, "The window's title bar"). Every element is where it is
+    """The window asked for without its title bar (as dev/open and open-mac ask): on Linux under a
+    compositor without our window shape protocol (the session's) that changes nothing
+    (docs/protocol.md, "The window's title bar"; on ours, packages/components/test/shape.py). Every element is where it is
     in a window that did not ask; the window reports no controls over the content; the toolbar
     starts 12 in, as a bar with no controls at its start does."""
     a = open_app(folder, 0)
@@ -241,8 +242,10 @@ def title_bar_checks(folder):
         a.stop()
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
-    check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", "frameless": False, "controls": [], "fullScreen": False}
-          and hidden_window == {"titleBar": "hidden", "frameless": False, "controls": [], "fullScreen": False}, [shown_window, hidden_window])
+    # The session's compositor has no window shape protocol: not shaped either (T258).
+    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None}
+    check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
+          and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
     bar = hidden.get("tasks-toolbar")
     check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 

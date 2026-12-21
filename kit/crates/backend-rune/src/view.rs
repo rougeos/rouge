@@ -113,8 +113,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
-    // An element marked inactive draws itself and its subtree as in an inactive window.
-    let env = if p.inactive { Env { inactive: true, ..env } } else { env };
+    // An element marked inactive draws itself and its subtree as in an inactive window, and one
+    // that names an appearance in it (overlays opened from inside included: they are built here).
+    let env = env.within(p);
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
     let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);
@@ -319,6 +320,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
     }
+    // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
+    // keeps its presses there, where the controls go.
+    e = crate::shape::element(e, h, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -542,6 +546,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.listens(listen::FOCUS) {
         e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    }
+    if p.listens(listen::FOCUS_WITHIN) {
+        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
     }
     if p.listens(listen::HOVER) {
         e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {

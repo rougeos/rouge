@@ -174,6 +174,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
+| `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
 | `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
 | `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
@@ -182,7 +183,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
 | `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
@@ -213,6 +214,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `image` | An `image` element's picture: `{"source": {"path": P} or {"bytes": N}, "fit"?, "align"?}`. `fit` is `contain` (the default), `cover`, `fill` or `none`; `align` is `center` (the default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft` or `bottomRight`. Bytes are handed over beside the batches by the native module's `putBytes(N, data)` and released by `dropBytes(N)`. Events: `load` (`width`, `height`: the picture's own size), when `ev` has 32768, and `loadfailed` (`kind`: `notFound`, `unreadable`, `unsupported`, `corrupt` or `tooLarge`; `detail`: text for a log), when `ev` has 65536. An `image` without the prop, without a size of its own in its style, or with an empty label is a warning (`kit_core::image`). |
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
+| `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
@@ -227,8 +229,8 @@ is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({
 not from the app's tree, because the window exists before the app's script has run, and some
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
-window's own controls go (`window_controls`); the components do all three in a frame that is the
-app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFrame.tsx`).
+window's own controls go (`window_controls`), and says how round the window's corners are
+(`window_radius`); the components do all four in a frame that is the app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFrame.tsx`).
 
 - **macOS:** the content fills the window under a transparent title bar with no title. The
   window's three buttons are the system's, at the system's size and spacing (on macOS 27 each a
@@ -238,11 +240,24 @@ app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFr
   nodes move the window; a double press there does what System Settings says. In full screen the system takes
   the buttons away with the title bar: the `window_controls` node leaves the layout, so the bar
   starts where it would with none.
-- **Linux, and elsewhere for now:** nothing changes. The window keeps its frame, nothing moves it
-  from the content, and the `window_controls` node takes no room. On our OS the compositor draws
-  the frame of every window that accepts it (D93); a window that asks for no title bar will be one
-  whose bar the app draws, with the compositor's controls placed as asked and its draggable
-  region from `moves_window` (Q211), when that is built.
+- **Linux, on our compositor** (one that offers its window shape protocol,
+  `desktop/compositor/protocols/rouge-window-shape-v1.xml`): the window opens with no frame of the
+  compositor's, and the backend tells the compositor the window's shape, which the compositor
+  keeps also when the app does not answer. Its corners are `window_radius` round, with the
+  compositor's shadow; the compositor's own three buttons go where `window_controls` asks (their
+  start edge and center line; their size is the compositor's, and the `window_controls` node is as
+  wide as the design's lights, 52 points); and a press in the `moves_window` nodes, less the nodes
+  inside them that take presses (buttons, fields, anything that listens for a press, a drag or
+  a track), less the `window_controls` node and an overlay drawn over them, is the compositor's:
+  it moves the window at once, with no round trip to the app, and a double press zooms. The
+  backend declares again what changed after each frame (a resize, a change of layout), and the
+  compositor's next commit of the window carries it. A maximized or fullscreen window keeps its
+  declaration; the compositor decides what applies (no radius when maximized, nothing in full
+  screen). Before the window opens, the backend asks the compositor in a connection of its own
+  whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
+  is taken as one without it, and the app says so in one line.
+- **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
+  nothing moves it from the content, and the `window_controls` node takes no room.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
@@ -254,7 +269,8 @@ The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the f
 is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
 `{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
-conditionally and are resolved by the core: `dark`; `inactive`, while the window is not the
+conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
+one the nearest node with an `appearance` names); `inactive`, while the window is not the
 active one (the backend follows the platform's window activation) or inside a node marked
 `inactive`; the breakpoints `sm` (640), `md` (768),
 `lg` (1024), `xl` (1280), `xxl` (1536) by window width; `disabled`. The states `hover`, `press`
@@ -324,6 +340,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `dpress` | `id` |
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
+| `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them |

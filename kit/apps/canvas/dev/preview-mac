@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Opens what a task's preview names (specs/14-task-board.md, "Previews and the thread"): the
+# Tasks app's Open Preview and Open Page run it. Works from the main checkout or any worktree.
+#
+#   kit/apps/canvas/dev/preview-mac --task ID [--background]
+#   kit/apps/canvas/dev/preview-mac --task ID --close
+#
+# - A canvas preview (`preview: canvas <branch>: <titles>`): the focused canvas (dev/focus-mac),
+#   run from the worktree that has the branch checked out on this machine: only those entries,
+#   with hot reload, and the task's thread at the right. Pressed again while it is open, it asks
+#   macOS to bring that window forward (refused on macOS 27: see activate below); while it is being built or started, it does nothing. A window open on
+#   another branch for the same task is closed first. Closing the window ends its process.
+# - A page (`preview: page <name>`): its https address, kept in build/preview/targets.json of the
+#   main checkout, opened in the default browser.
+# Its state is in build/preview/<ID>/status.json of the main checkout, which the Tasks app reads;
+# the native module's build log beside it. It never stops or replaces the main checkout's own
+# canvas, the Tasks app, or their module.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(git -C "$here" rev-parse --show-toplevel)
+main=$(git -C "$here" worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+tool=$top/tools/task
+log() { printf '[preview] %s\n' "$*" >&2; }
+die() { log "$*"; exit 1; }
+
+tid= background=() close=false
+while (( $# )); do
+  case $1 in
+    --task) tid=$2; shift 2 ;;
+    --background) background=(--background); shift ;;
+    --close) close=true; shift ;;
+    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+[[ $tid =~ ^[Tt]?[0-9]+$ ]] || die "--task takes a task id (T295)"
+tid=T$(printf '%03d' "$((10#${tid#[Tt]}))")
+dir=$main/build/preview/$tid
+status=$dir/status.json
+mkdir -p "$dir"
+
+# A field of the JSON in $1 (a file or the text itself), or "".
+field() { python3 -c 'import json, os, sys
+s = sys.argv[1]
+try:
+    d = json.load(open(s)) if os.path.isfile(s) else json.loads(s)
+    v = d.get(sys.argv[2], "")
+    print("\n".join(v) if isinstance(v, list) else v)
+except Exception:
+    print("")' "$1" "$2"; }
+alive() { [[ $1 =~ ^[0-9]+$ ]] && (( $1 > 1 )) && kill -0 "$1" 2>/dev/null; }
+stop() {
+  local pid=$1
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 30); do alive "$pid" || return 0; sleep 0.1; done
+  kill -9 "$pid" 2>/dev/null || true
+}
+# Asks AppKit to bring the window's application forward, by its process number. macOS 27 refuses
+# this from another process (tried in the macOS test VM, T295: from a background helper and from a
+# child of the frontmost app); it needs the window itself to take the activation the Tasks app
+# yields to it, which is native work not done yet. Kept, as it costs nothing and an older macOS
+# honors it.
+activate() {
+  osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($1); a && a.activateWithOptions(\$.NSApplicationActivateAllWindows); ''" >/dev/null 2>&1 || true
+}
+
+# One press at a time per task.
+if [[ -z ${PREVIEW_LOCKED:-} ]]; then
+  export PREVIEW_LOCKED=1
+  again=(--task "$tid" "${background[@]+"${background[@]}"}")
+  $close && again+=(--close)
+  # A second press while one is handled finds the lock taken and ends at once (lockf -t 0).
+  exec lockf -s -t 0 "$dir/.lock" "$0" "${again[@]}"
+fi
+
+if $close; then
+  pid=$(field "$status" pid)
+  if alive "$pid"; then stop "$pid"; log "closed the preview of $tid"; else log "the preview of $tid is not open"; fi
+  rm -f "$status"
+  exit 0
+fi
+
+info=$(python3 "$tool" --dir "$main/tasks" preview "$tid" --print) || die "$tid has no preview"
+kind=$(field "$info" kind)
+if [[ $kind == page ]]; then
+  url=$(field "$info" url)
+  [[ $url == https://* ]] || die "the address of $tid's page is not on this machine (tools/task preview $tid --page NAME --url ADDRESS)"
+  exec open "$url"
+fi
+[[ $kind == canvas ]] || die "$tid's preview is not one this script opens"
+branch=$(field "$info" branch)
+title=$(field "$info" title)
+entries=()
+while IFS= read -r e; do [[ -n $e ]] && entries+=("$e"); done < <(field "$info" entries)
+
+state=$(field "$status" state)
+pid=$(field "$status" pid)
+if alive "$pid"; then
+  if [[ $(field "$status" branch) == "$branch" ]]; then
+    case $state in
+      open) activate "$pid"; log "the preview of $tid is open (pid $pid)"; exit 0 ;;
+      building|starting) log "the preview of $tid is $state"; exit 0 ;;
+    esac
+  fi
+  stop "$pid"
+fi
+
+# The worktree that has the branch checked out on this machine.
+wt=$(git -C "$main" worktree list --porcelain | python3 -c 'import sys
+want = "branch refs/heads/" + sys.argv[1]
+path = None
+for line in sys.stdin.read().splitlines():
+    if line.startswith("worktree "):
+        path = line[len("worktree "):]
+    elif line == want and path:
+        print(path)
+        break' "$branch")
+put_failed() {
+  python3 -c 'import json, sys, time; json.dump({"state": "failed", "branch": sys.argv[2], "reason": sys.argv[3], "since": int(time.time())}, open(sys.argv[1], "w"))' "$status" "$branch" "$1"
+  die "$1"
+}
+[[ -n $wt ]] || put_failed "no worktree on this machine has $branch checked out"
+[[ -x $wt/kit/apps/canvas/dev/focus-mac ]] || put_failed "$branch has no focused canvas yet: merge main into it"
+args=()
+for e in "${entries[@]}"; do args+=(--entry "$e"); done
+exec "$wt/kit/apps/canvas/dev/focus-mac" --task "$tid" --title "$title" --branch "$branch" --folder "$main/tasks" --tool "$tool" \
+  --status "$status" "${args[@]}" "${background[@]+"${background[@]}"}"

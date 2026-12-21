@@ -14,11 +14,13 @@ import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { LockScreen, type LockDesign } from "./lockScreen.tsx";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
-import { GoldBackground } from "./goldBackground.tsx";
+import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
+import { LockClock } from "./lockClock.tsx";
+import { OtherPeople } from "./otherPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
@@ -32,7 +34,7 @@ import { USERS, usersOf, type LockUser } from "./users.ts";
 // Types.
 //
 
-type People = "1" | "3" | "12";
+type People = "1" | "3" | "8" | "12";
 
 interface FieldCase {
   readonly label: string;
@@ -55,6 +57,10 @@ const DESIGNS: { value: LockDesign; label: string }[] = [
   { value: "c", label: "C: one person first" },
 ];
 
+/** The live entry's switch: the trial of T232 first (one person, a bar at the top right), then the
+ *  three the other entries show. */
+const LIVE_DESIGNS: { value: LockDesign; label: string }[] = [{ value: "d", label: "D: one person, a bar" }, ...DESIGNS];
+
 const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
   { value: "dust", label: "Dust" },
   { value: "bands", label: "Light bands" },
@@ -66,8 +72,13 @@ const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
 /** The live entry's switch: the gold (T232) first, then the backgrounds the other entries show. */
 const LIVE_BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [{ value: "gold", label: "Gold" }, ...BACKGROUNDS];
 
-/** The gold's rays and shine (goldBackground.tsx). */
+/** The gold's light: its strength, what it passes through, and the flakes' shine (goldBackground.tsx). */
 const RAYS: Record<string, number> = { none: 0, soft: 0.5, designed: 1, strong: 1.6 };
+const LIGHTS: { value: GoldLight; label: string }[] = [
+  { value: "shafts", label: "Broad shafts, through a window's frame" },
+  { value: "leaves", label: "Fine shafts, through leaves" },
+  { value: "beam", label: "One wide beam" },
+];
 const SHINE: Record<string, number> = { matte: 0, soft: 0.5, designed: 1, glittering: 2 };
 
 /** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
@@ -85,6 +96,9 @@ const PEOPLE: { value: People; label: string }[] = [
   { value: "12", label: "Twelve" },
 ];
 
+/** The live entry's switch: eight too, where layout D's bar first folds people into its menu. */
+const LIVE_PEOPLE: { value: People; label: string }[] = [...PEOPLE.slice(0, 2), { value: "8", label: "Eight" }, PEOPLE[2]!];
+
 /** The backgrounds' colors: the chosen person's (undefined), the accent, two of ours. */
 const COLORS: Record<string, string | undefined> = { person: undefined, accent: "#f0b100", blue: "#3b6fd1", rose: "#c43b6e", teal: "#1f9c94" };
 
@@ -101,10 +115,11 @@ const MOMENTS = [0, 20, 40, 75];
 const NOTES = [
   "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
   "The dust (T223), drawn by our own GPU code on the renderer's device: tens of thousands of grains in depth on a slow wind and a smooth swirl, with depth of field and a soft shaft of light. Knobs: depth of field, brightness, density, speed, color. Without a GPU, a still picture.",
-  "The gold (T232): tumbling flakes that flare, wandering rays; flakes pass behind and in front of the time and part around it; signing in moves through them as the desktop scales in. Knobs: rays, shine, the sign-in's length, travel, start, hold, reduce motion.",
+  "The gold (T232), in the chosen person's color: flakes of metal that flare in dusty air lit by one light through gaps (the light knob: broad shafts, leaves, one beam), which also lights the time; flakes pass behind and in front of it, a few near the lens as large soft discs. Knobs: rays, light, shine and the sign-in's length, travel, start, hold, reduce motion.",
+  "D, one person and a bar (T232): the chosen person alone in the middle; one bar at the top right holds the others as 28 pt pictures (up to five, else four and a \"+n\" menu), then the status and the controls. A press on a picture chooses that person; Left and Right in the field go through everyone.",
   "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
   "The light bands (T205): crests of light, threads, glows (the glows knob) and particles drifting over 29 to 59 s. Dunes: ridges of hills in parallax, a moon, stars. Speed \"still\" is the static picture, for reduced motion and battery.",
-  "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). Power (sleep, restart, shut down), accessibility and the keyboard layout sit at the bottom end in every state; the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
+  "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). In A, B and C, power, accessibility and the keyboard layout sit at the bottom end and the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
 ];
 
 const FIELD_CASES: readonly FieldCase[] = [
@@ -202,6 +217,11 @@ const Inner = tiwi.view`
   absolute
 `;
 
+const ClockLine = tiwi(Column)`
+  absolute
+  items-center
+`;
+
 const FieldBox = tiwi(Column)`
   absolute
   items-center
@@ -258,7 +278,7 @@ const Crop: FC<CropProps> = props => {
 };
 
 const Live: FC = () => {
-  const [design, setDesign] = useState<LockDesign>("a");
+  const [design, setDesign] = useState<LockDesign>("d");
   const [background, setBackground] = useState<LockBackgroundKind>("gold");
   const [people, setPeople] = useState<People>("3");
   const k = useKnobs({
@@ -269,6 +289,7 @@ const Live: FC = () => {
     focus: knob<string>("designed", Object.keys(FOCUS)),
     brightness: knob<string>("designed", Object.keys(BRIGHTNESS)),
     rays: knob<string>("designed", Object.keys(RAYS)),
+    light: knob<GoldLight>("shafts", LIGHTS.map(l => l.value)),
     shine: knob<string>("designed", Object.keys(SHINE)),
     corners: knob<number>(0, [0, 16, 22]),
     capsLock: knob<boolean>(false),
@@ -314,6 +335,7 @@ const Live: FC = () => {
       focus={FOCUS[k.focus]}
       brightness={BRIGHTNESS[k.brightness]}
       rays={RAYS[k.rays]}
+      light={k.light}
       shine={SHINE[k.shine]}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}
@@ -340,7 +362,7 @@ const Live: FC = () => {
       <Side>
         <Control>
           <ControlLabel>Design</ControlLabel>
-          <SegmentedControl label="Design" options={DESIGNS} value={design} size="small" testID="lock-design" onChange={setDesign} />
+          <SegmentedControl label="Design" options={LIVE_DESIGNS} value={design} size="small" testID="lock-design" onChange={setDesign} />
         </Control>
         <Control>
           <ControlLabel>Background</ControlLabel>
@@ -348,7 +370,7 @@ const Live: FC = () => {
         </Control>
         <Control>
           <ControlLabel>People</ControlLabel>
-          <SegmentedControl label="People" options={PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
+          <SegmentedControl label="People" options={LIVE_PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
         </Control>
         {phase === "locked" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
@@ -357,8 +379,10 @@ const Live: FC = () => {
   );
 };
 
-const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean, density: BackgroundDensity = "medium") => (
-  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density={density} isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} />
+/** `testID` must differ between screens that show the gold side by side: it names the clock's
+ *  time, which the scene draws (goldBackground.tsx). */
+const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean, density: BackgroundDensity = "medium", testID = "lock") => (
+  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density={density} isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} testID={testID} />
 );
 
 export const LockScreenCompare = entry("Lock screen (compare)", () => <Live />,
@@ -415,14 +439,94 @@ export const LockScreenDustLook = entry("Lock screen: the dust's depth of field 
   </Grid>
 ), { group: GROUP, size: [1560, 760], padding: 24, background: "sunken" });
 
-export const LockScreenGold = entry("Lock screen: the gold at four moments (compare)", () => (
+/** The scene alone at a stage's size, frozen at `time`, in `color`, with the clock lit in it. */
+const goldScreen = (color: string | undefined, users: readonly LockUser[], chosen: number, testID: string, time = 40, light: GoldLight = "shafts", design: LockDesign = "c") => (
+  <LockScreen design={design} users={users} w={W} h={H} background="gold" color={color} speed={1} density="medium" isFrozen frozenAt={time} light={light} cornerRadius={0} initialChosen={chosen} isInitiallyAtRest={design === "b"} testID={testID} />
+);
+
+export const LockScreenGoldPeople = entry("Lock screen: the scene in each person's color (compare)", () => (
   <Grid>
-    {[MOMENTS.slice(0, 2), MOMENTS.slice(2)].map(row => (
-      <GridRow key={row[0]}>
-        {row.map(t => (
-          <Shrunk key={t} scale={0.5} caption={`The gold at ${t} s`}>
+    {[0, 4, 8].map(first => (
+      <GridRow key={first}>
+        {USERS.slice(first, first + 4).map((u, i) => (
+          <Shrunk key={u.id} scale={0.3} caption={`${u.name} (${u.color})`}>
+            {goldScreen(undefined, USERS, first + i, `lock-${u.id}`)}
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1824, 948], padding: 24, background: "sunken" });
+
+export const LockScreenGoldLights = entry("Lock screen: the rays, three ways (compare)", () => (
+  <Grid>
+    {[40, 75].map(t => (
+      <GridRow key={t}>
+        {LIGHTS.map(l => (
+          <Shrunk key={l.value} scale={0.4} caption={`${l.label}${l.value === "shafts" ? " (proposed)" : ""}, at ${t} s`}>
+            {goldScreen(undefined, usersOf(3), 0, `lock-${l.value}-${t}`, t, l.value, "b")}
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1824, 860], padding: 24, background: "sunken" });
+
+/** The clock at four moments of the scene's time, in seconds, chosen by looking at it every five
+ *  seconds over five minutes: a shaft across it, its right half in the shadow between shafts, a
+ *  mote near the lens passing in front of it, a flare beside it. */
+const CLOCK_MOMENTS: { readonly t: number; readonly label: string }[] = [
+  { t: 220, label: "a shaft across it" },
+  { t: 0, label: "its right half in the shadow between shafts" },
+  { t: 46, label: "a mote near the lens in front of it" },
+  { t: 185, label: "a flare beside it" },
+];
+
+/** The part of B's resting screen around its clock, at full size. Built from the screen's own
+ *  layers (the scene under the time, the time, the scene's near part and the lit time over it),
+ *  placed as the screen places them, so that no control of the screen lies outside the picture. */
+const CLOCK_CROP = { x: 320, y: 200, w: 800, h: 320 };
+
+export const LockScreenGoldClock = entry("Lock screen: the clock in the light, at four moments (compare)", () => (
+  <Grid>
+    {[CLOCK_MOMENTS.slice(0, 2), CLOCK_MOMENTS.slice(2)].map(row => (
+      <GridRow key={row[0]!.t}>
+        {row.map(m => (
+          <Cell key={m.t}>
+            <Caption>{`At ${m.t} s: ${m.label}`}</Caption>
+            <Box style={{ w: CLOCK_CROP.w, h: CLOCK_CROP.h }}>
+              <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
+                <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
+              </Inner>
+              <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
+                <LockClock timeID={`lock-clock-${m.t}-time`} isLarge />
+              </ClockLine>
+              <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
+                <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />
+              </Inner>
+            </Box>
+          </Cell>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1680, 820], padding: 24, background: "sunken" });
+
+const BANDS: { readonly only: "near" | "mid" | "far" | undefined; readonly label: string }[] = [
+  { only: undefined, label: "All of it" },
+  { only: "near", label: "Near: motes close to the lens, large soft discs" },
+  { only: "mid", label: "Mid: around the clock's depth, in focus" },
+  { only: "far", label: "Far: small and dim" },
+];
+
+export const LockScreenGoldDepth = entry("Lock screen: near, mid and far (compare)", () => (
+  <Grid>
+    {[BANDS.slice(0, 2), BANDS.slice(2)].map(row => (
+      <GridRow key={row[0]!.label}>
+        {row.map(b => (
+          <Shrunk key={b.label} scale={0.5} caption={b.label}>
             <Box style={{ w: W, h: H }}>
-              <GoldBackground w={W} h={H} speed={1} density="medium" isFrozen time={t} />
+              <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={60} only={b.only} />
             </Box>
           </Shrunk>
         ))}
@@ -430,40 +534,6 @@ export const LockScreenGold = entry("Lock screen: the gold at four moments (comp
     ))}
   </Grid>
 ), { group: GROUP, size: [1520, 1040], padding: 24, background: "sunken" });
-
-export const LockScreenGoldLook = entry("Lock screen: the gold's rays, shine and density (compare)", () => (
-  <Grid>
-    <GridRow>
-      {(["none", "designed", "strong"] as const).map(key => (
-        <Shrunk key={key} scale={0.34} caption={`Rays: ${key}`}>
-          <Box style={{ w: W, h: H }}>
-            <GoldBackground w={W} h={H} speed={1} density="medium" isFrozen rays={RAYS[key]} />
-          </Box>
-        </Shrunk>
-      ))}
-    </GridRow>
-    <GridRow>
-      {(["matte", "designed", "glittering"] as const).map(key => (
-        <Shrunk key={key} scale={0.34} caption={`Shine: ${key}`}>
-          <Box style={{ w: W, h: H }}>
-            <GoldBackground w={W} h={H} speed={1} density="medium" isFrozen shine={SHINE[key]} />
-          </Box>
-        </Shrunk>
-      ))}
-    </GridRow>
-    <GridRow>
-      {(["low", "medium", "high"] as const).map(density => (
-        <Shrunk key={density} scale={0.34} caption={`Density: ${density}, over design C`}>
-          {screenOf("c", "gold", usersOf(3), false, density)}
-        </Shrunk>
-      ))}
-    </GridRow>
-  </Grid>
-), { group: GROUP, size: [1560, 1100], padding: 24, background: "sunken" });
-
-export const LockScreenGoldClock = entry("Lock screen: the gold around the clock (compare)", () => (
-  <LockScreen design="b" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest />
-), { group: GROUP, size: [W + 48, H + 48], padding: 24, background: "sunken" });
 
 /** Moments of the sign-in move shown side by side, 0 to 1. */
 const SIGN_IN_MOMENTS = [0, 0.25, 0.5, 0.75];
@@ -502,6 +572,28 @@ export const LockScreenPeople = entry("Lock screen: one, three and twelve people
   </Grid>
 ), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
 
+export const LockScreenOneBar = entry("Lock screen: one person, a bar at the top right (compare)", () => (
+  <Grid>
+    <GridRow>
+      {[1, 3].map(n => (
+        <Shrunk key={n} scale={0.5} caption={n === 1 ? "One person" : `${n} people`}>
+          {screenOf("d", "gold", usersOf(n), false, "medium", `lock-bar-${n}`)}
+        </Shrunk>
+      ))}
+    </GridRow>
+    <GridRow>
+      <Shrunk scale={0.5} caption="8 people: four pictures and a menu of the other three">
+        {screenOf("d", "gold", usersOf(8), false, "medium", "lock-bar-8")}
+      </Shrunk>
+      <Crop w={680} h={86} caption="The bar with 8 people, at full size (over the light bands)">
+        <LockControls inset={24} isOneBar>
+          <OtherPeople users={usersOf(8)} chosen={0} onChoose={() => undefined} />
+        </LockControls>
+      </Crop>
+    </GridRow>
+  </Grid>
+), { group: GROUP, size: [1520, 1010], padding: 24, background: "sunken" });
+
 export const LockScreenStates = entry("Lock screen: the field, the people and the controls (compare)", () => (
   <Grid>
     <CasesNote>The field's states under the chosen person, the tiles of people signed in and not (chosen, not chosen, the row before anyone is chosen), the clock alone of B, and the controls at the edges. Light and dark follow the canvas's appearance: the field and the controls change, the white text does not. No shaking on a refusal.</CasesNote>
@@ -537,7 +629,7 @@ export const LockScreenStates = entry("Lock screen: the field, the people and th
         {screenOf("a", "bands", usersOf(3), true)}
       </Shrunk>
       <Crop w={560} h={360} caption="The controls at the edges">
-        <LockControls inset={24} />
+        <LockControls inset={24} isOneBar={false} />
       </Crop>
     </GridRow>
   </Grid>

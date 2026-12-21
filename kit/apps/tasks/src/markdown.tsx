@@ -5,7 +5,7 @@
 // made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
-import { Icon } from "@rouge-kit/components";
+import { Column, Icon, Row } from "@rouge-kit/components";
 import { useMemo, type FC } from "react";
 import { parseMarkdown, withLogTimes, type Block, type Run } from "./markdown.ts";
 import { strings } from "./strings.ts";
@@ -42,9 +42,7 @@ interface MarkdownProps {
 // Style.
 //
 
-const Blocks = tiwi.view`
-  flex
-  flex-col
+const Blocks = tiwi(Column)`
   w-full
   gap-2
 `;
@@ -80,22 +78,21 @@ const P = tiwi.text`
   text-primary
 `;
 
-// A run of a paragraph in its own style, inside the paragraph's text.
+// A run of a paragraph in its own style, inside the paragraph's text. A run takes the
+// paragraph's line, so inline code sets text-code-xs's size alone, not its line height.
 const RunText = tiwi.text`
   ${{
     bold: "font-semibold",
     italic: "italic",
     code: `
       font-mono
-      text-code-xs
+      text-[12px]
     `,
     muted: "text-secondary",
   }}
 `;
 
-const Item = tiwi.view`
-  flex
-  flex-row
+const Item = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -119,12 +116,9 @@ const Marker = tiwi.text`
   text-end
 `;
 
-const ItemBody = tiwi.view`
-  flex
-  flex-col
+const ItemBody = tiwi(Column)`
   grow
   w-0
-  min-w-0
 `;
 
 const Box = tiwi.view`

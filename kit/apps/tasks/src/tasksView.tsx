@@ -19,6 +19,8 @@ import { TasksBody } from "./tasksBody.tsx";
 import { TasksToolbar } from "./tasksToolbar.tsx";
 import type { Answerer } from "./choice.ts";
 import type { Creator } from "./folder.ts";
+import type { Previewer } from "./preview.ts";
+import type { Replier } from "./thread.ts";
 import type { Filter, View } from "./store.ts";
 import { useTasks, type Panels } from "./tasks-state.ts";
 
@@ -48,6 +50,10 @@ export interface TasksProps {
   readonly onAnswer?: Answerer;
   /** Creates a task (tools/task new); none: New Task cannot send. */
   readonly onCreate?: Creator;
+  /** Writes the owner's message in a design round's thread (tools/task thread owner); none: the field cannot send. */
+  readonly onReply?: Replier;
+  /** Opens a task's preview (preview.ts); none: the button is disabled. */
+  readonly onPreview?: Previewer;
 }
 
 //
@@ -57,12 +63,12 @@ export interface TasksProps {
 /** The app in its own window: the frame fills it, and the window's own controls sit where the
  *  drawn frame's lights are (WindowFrame's `isAppWindow`). */
 export const TasksView: FC<TasksProps> = props => {
-  const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate } = props;
+  const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
   const s = useTasks(props);
   return (
     <WindowFrame title={strings.appName} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
       <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
-        card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} />
+        card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
     </WindowFrame>
   );
 };
