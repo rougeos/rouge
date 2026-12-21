@@ -170,6 +170,9 @@ export interface DesktopProps {
   readonly controlCenter?: DesktopControlCenter;
   /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
   readonly crop?: DesktopCrop;
+  /** With the black bar: a wallpaper of the caller's in place of the gradient, under everything in
+   *  the area (the lock screen prototype's person's own, T310). */
+  readonly wallpaper?: ReactNode;
   readonly testID?: string;
 }
 
@@ -238,6 +241,13 @@ const CropReveal = tiwi.view`
 const CropShield = tiwi.view`
   absolute
   inset-0
+`;
+
+// A caller's wallpaper, under everything in the area.
+const WallpaperLayer = tiwi.view`
+  absolute
+  inset-0
+  overflow-hidden
 `;
 
 const Background = tiwi.view`
@@ -621,7 +631,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, wallpaper, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -668,6 +678,7 @@ export const Desktop: FC<DesktopProps> = props => {
     : { radius: f?.area };
   const below = (node: ReactNode) => (isBlack ? (
     <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={areaStyle}>
+      {wallpaper ? <WallpaperLayer role="none">{wallpaper}</WallpaperLayer> : null}
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
       {c?.isOpen ? (
         <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />

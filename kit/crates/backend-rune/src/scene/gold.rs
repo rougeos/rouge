@@ -341,7 +341,8 @@ impl Slot {
             return None;
         }
         let start = *self.enter_start.get_or_insert(clock);
-        let gone = (((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0);
+        let x = (((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0);
+        let gone = p.enter_curve.map_or(x, |c| bezier_at(c, x));
         Some(if p.enter_reverse { 1.0 - gone } else { gone })
     }
 
@@ -365,6 +366,30 @@ impl Slot {
         full_pass(encoder, "kit scene gold blur", &self.b, &pipes.blur_h, &self.h_group);
         full_pass(encoder, "kit scene gold blur", &self.a, &pipes.blur_v, &self.v_group);
     }
+}
+
+/// Where a CSS cubic Bézier stands at `x` (0 to 1) of its time: its x solved by Newton's method
+/// (then bisection where the slope is flat), then its y.
+fn bezier_at([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
+    let at = |a: f32, b: f32, t: f32| 3.0 * a * t * (1.0 - t) * (1.0 - t) + 3.0 * b * t * t * (1.0 - t) + t * t * t;
+    let slope = |a: f32, b: f32, t: f32| 3.0 * a * (1.0 - t) * (1.0 - t) + 6.0 * (b - a) * t * (1.0 - t) + 3.0 * (1.0 - b) * t * t;
+    let mut t = x;
+    for _ in 0..8 {
+        let d = slope(x1, x2, t);
+        if d.abs() < 1e-5 {
+            break;
+        }
+        t = (t - (at(x1, x2, t) - x) / d).clamp(0.0, 1.0);
+    }
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..20 {
+        if (at(x1, x2, t) - x).abs() < 1e-4 {
+            break;
+        }
+        if at(x1, x2, t) < x { lo = t } else { hi = t }
+        t = 0.5 * (lo + hi);
+    }
+    at(y1, y2, t)
 }
 
 /// The gold's part of the uniforms, apart from a slot (the tests read it).
@@ -396,6 +421,8 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[45] = p.travel;
     u[47] = p.time_blur;
     u[36] = p.streak;
+    // The progress is already on the interface's curve: the shader takes it as it is.
+    u[37] = if p.enter_curve.is_some() { 1.0 } else { 0.0 };
     u[48..51].copy_from_slice(&pal.ground);
     u[52..55].copy_from_slice(&pal.flare);
     u[56..59].copy_from_slice(&pal.accent);

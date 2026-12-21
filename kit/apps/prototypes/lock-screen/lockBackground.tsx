@@ -8,17 +8,23 @@
 // Never exposed to assistive technology and never takes a press.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { CrossFade } from "@rouge-kit/components";
 import { Poster } from "../materials/poster.tsx";
 import { BandsBackground, type BackgroundDensity } from "./bandsBackground.tsx";
 import { DunesBackground } from "./dunesBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
 import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
+import { PersonWallpaper } from "./personWallpaper.tsx";
+import type { LockUser } from "./users.ts";
 
 //
 // Types.
 //
 
-export type LockBackgroundKind = "wallpaper" | "bright" | "bands" | "dunes" | "dust" | "gold";
+export type LockBackgroundKind = "wallpaper" | "bright" | "bands" | "dunes" | "dust" | "gold" | "own" | "ownBlurred";
+
+/** The chosen person's own wallpaper, sharp or blurred (T310): what the desktop behind shows too. */
+export const isOwnWallpaper = (kind: LockBackgroundKind) => kind === "own" || kind === "ownBlurred";
 
 //
 // Props.
@@ -26,6 +32,8 @@ export type LockBackgroundKind = "wallpaper" | "bright" | "bands" | "dunes" | "d
 
 interface LockBackgroundProps {
   readonly kind: LockBackgroundKind;
+  /** The chosen person: their own wallpaper, for "own" and "ownBlurred". */
+  readonly person?: LockUser;
   readonly w: number;
   readonly h: number;
   readonly color: string;
@@ -50,6 +58,8 @@ interface LockBackgroundProps {
   readonly travel?: number;
   /** The move backward (locking, T310). */
   readonly isReversed?: boolean;
+  /** The move's curve, a CSS cubic Bézier (T310). */
+  readonly curve?: readonly [number, number, number, number];
   /** How much a flake streaks as the camera passes it (T310). */
   readonly streak?: number;
   readonly enterAt?: number;
@@ -74,6 +84,11 @@ const Bright = tiwi.view`
   absolute
 `;
 
+const Fill = tiwi.view`
+  absolute
+  overflow-hidden
+`;
+
 const Dim = tiwi.view`
   absolute
   bg-black/25
@@ -92,7 +107,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, streak, colorLength } = props;
+  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, colorLength } = props;
 
   return (
     <>
@@ -105,8 +120,16 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
       {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
       {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
-      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} streak={streak} colorLength={colorLength} /> : null}
-      {kind === "wallpaper" || kind === "bright" ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
+      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} colorLength={colorLength} /> : null}
+      {isOwnWallpaper(kind) && person ? (
+        <Fill role="none" style={{ abs: [0, 0], w, h }}>
+          {/* Another person chosen: their wallpaper crosses in (T310). */}
+          <CrossFade contentKey={person.id} duration={300} resize="instant" blurFade="none" testID="lock-wallpaper">
+            <PersonWallpaper user={person} w={w} h={h} isBlurred={kind === "ownBlurred"} />
+          </CrossFade>
+        </Fill>
+      ) : null}
+      {kind === "wallpaper" || kind === "bright" || isOwnWallpaper(kind) ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
     </>
   );

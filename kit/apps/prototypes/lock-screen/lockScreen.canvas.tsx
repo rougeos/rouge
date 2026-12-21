@@ -12,7 +12,8 @@ import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
-import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
+import { LockBackground, isOwnWallpaper, type LockBackgroundKind } from "./lockBackground.tsx";
+import { PersonWallpaper } from "./personWallpaper.tsx";
 import { DustBackground } from "./dustBackground.tsx";
 import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
@@ -23,6 +24,8 @@ import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
+import { DESKTOP_BAR } from "../desktop/desktop.canvas.tsx";
+import { barFrame } from "../desktop/screen-corners.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -70,7 +73,14 @@ const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
 ];
 
 /** The live entry's switch: the gold (T232) first, then the backgrounds the other entries show. */
-const LIVE_BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [{ value: "gold", label: "Gold" }, ...BACKGROUNDS];
+/** The live entry's switch: the gold (T232) first, then the person's own wallpaper, sharp or
+ *  blurred, which the desktop behind shows too (T310), then the backgrounds the other entries show. */
+const LIVE_BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
+  { value: "gold", label: "Gold" },
+  { value: "own", label: "Their wallpaper" },
+  { value: "ownBlurred", label: "Their wallpaper, blurred" },
+  ...BACKGROUNDS,
+];
 
 /** The gold's light: its strength, what it passes through, and the flakes' shine (goldBackground.tsx). */
 const RAYS: Record<string, number> = { none: 0, soft: 0.5, designed: 1, strong: 1.6 };
@@ -100,13 +110,18 @@ const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 
 const TRAVEL: Record<string, number> = { "0.4": 0.4, "1": 1, "1.6": 1.6, "2.4": 2.4, "3.2": 3.2 };
 /** T310: "The flake get distorted during the animation. Could we not?" */
 const STREAKS: Record<string, number> = { "keep their shape": 0, "streak (before)": 1 };
-/** T310: "the animation curve feels wrong. I want something much smoother." The lock screen, the
- *  desktop and the blur share the curve, played exactly; the spring is the curve before. */
+/** T310: "the animation curve feels wrong. I want something much smoother." (11:37Z), then "The
+ *  start should be SMOOTH and the end as well. Like a very soft landing." (11:57Z). The lock
+ *  screen, the desktop, the blur and the flight through the flakes all take the one curve, played
+ *  exactly. The default starts as gently as an ease-in-out and spends most of its time slowing
+ *  down (its second handle at 0.1, 1: a long, soft landing); the others are the standard ones:
+ *  quart in-out (both ends very soft, a quicker middle), CSS's ease-in-out (0.42, 0, 0.58, 1,
+ *  the platform default on Apple's and the web's), and the sine in-out of iteration 17. */
 const CURVES: Record<string, readonly [number, number, number, number] | undefined> = {
+  "soft landing": [0.5, 0, 0.1, 1],
+  "quart in-out": [0.76, 0, 0.24, 1],
+  "CSS ease-in-out": [0.42, 0, 0.58, 1],
   "sine in-out": [0.37, 0, 0.63, 1],
-  "cubic in-out": [0.65, 0, 0.35, 1],
-  "ease out": [0.22, 1, 0.36, 1],
-  "spring (before)": undefined,
 };
 const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none: 1 };
 /** T310: the scale the whole lock screen grows to as it leaves, and the blur, in points, that it
@@ -129,6 +144,14 @@ const CLOCKS: Record<string, number | undefined> = { "a minute every 3 s": 3000,
 const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
   { value: "field", label: "Under the field" },
   { value: "name", label: "Under the name" },
+];
+
+/** T310: the lock screen over the whole screen, or under a black band as tall as the desktop's
+ *  black bar, in an area with the same rounded corners. */
+type LockTop = "full" | "band";
+const LOCK_TOPS: { value: LockTop; label: string }[] = [
+  { value: "full", label: "Whole screen" },
+  { value: "band", label: "Under a black band" },
 ];
 
 /** Layout D's bar (T310): a laptop's (battery, Wi-Fi) or a desktop's (a wired network). */
@@ -258,6 +281,14 @@ const Behind = tiwi.view`
   absolute
 `;
 
+// The lock screen in an area under a black band, its corners rounded as the desktop's under its
+// black bar (T310: "we should have similar rounded corners here"; the radius in style).
+const BandArea = tiwi.view`
+  absolute
+  overflow-hidden
+  corner-continuous
+`;
+
 const Box = tiwi.view`
   relative
   overflow-hidden
@@ -335,7 +366,9 @@ const Live: FC = () => {
   const [people, setPeople] = useState<People>("3");
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
-  const [curveName, setCurveName] = useState("sine in-out");
+  const [curveName, setCurveName] = useState("soft landing");
+  const [lockTop, setLockTop] = useState<LockTop>("band");
+  const [person, setPerson] = useState<LockUser>(USERS[0]!);
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
   const k = useKnobs({
@@ -348,9 +381,9 @@ const Live: FC = () => {
     rays: knob<string>("designed", Object.keys(RAYS)),
     light: knob<GoldLight>("shafts", LIGHTS.map(l => l.value)),
     shine: knob<string>("designed", Object.keys(SHINE)),
-    corners: knob<number>(0, [0, 16, 22]),
+    corners: knob<number>(16, [0, 16, 22]),
     capsLock: knob<boolean>(false),
-    signIn: knob<string>("1 s", Object.keys(SIGN_IN_LENGTH)),
+    signIn: knob<string>("1.2 s", Object.keys(SIGN_IN_LENGTH)),
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
     zoom: knob<string>("1.1", Object.keys(ZOOM)),
     blur: knob<string>("8 pt", Object.keys(LEAVE_BLUR)),
@@ -377,7 +410,7 @@ const Live: FC = () => {
   // at that point of the move. Reduced motion: the fade alone.
   const [phase, setPhase] = useState<Phase>("locked");
   const [hasArrived, setHasArrived] = useState(false);
-  const length = SIGN_IN_LENGTH[k.signIn] ?? 1;
+  const length = SIGN_IN_LENGTH[k.signIn] ?? 1.2;
   const curve = CURVES[curveName];
   const holdAt = HOLD_AT[k.holdAt];
   useEffect(() => {
@@ -398,16 +431,23 @@ const Live: FC = () => {
     const t = setTimeout(() => setPhase("locked"), length * 1000 + 150);
     return () => clearTimeout(t);
   }, [phase, length]);
-  const from = k.reduceMotion ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
+  // Over the person's own wallpaper the background is the desktop's: it stays where it is, and only
+  // what is over it moves (T310: "The enter animation will also be different when it's the same
+  // background"). Blurred, it comes into focus as the desktop.
+  const isOwn = isOwnWallpaper(background);
+  const from = k.reduceMotion || isOwn ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
   const desktopScale = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
   const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
+  const desktopBlur = background === "own" ? 0 : background === "ownBlurred" ? 40 : leaveBlur;
+  // Under the desktop's black bar, the lock screen's area starts where the desktop's does.
+  const band = lockTop === "band" && k.corners > 0 ? DESKTOP_BAR.h : 0;
   const screen = (
     <LockScreen
       key={`${design}-${people}`}
       design={design}
       users={usersOf(Number(people))}
       w={W}
-      h={H}
+      h={H - band}
       background={background}
       color={COLORS[k.color]}
       speed={speed === 0 ? 1 : speed}
@@ -426,20 +466,22 @@ const Live: FC = () => {
       initialChosen={0}
       isInitiallyAtRest={design === "b"}
       onUnlock={() => setPhase("leaving")}
+      onChoose={setPerson}
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
       leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true } : undefined}
     />
   );
+  const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
   const stage = (
     <Stage style={{ w: W, h: H }}>
       {phase === "locked" ? null : (
-        <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={leaveBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [leaveBlur, 0] }] : undefined}>
-          <Desktop layout="bar-and-dock" testID="lock-desktop" />
+        <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={desktopBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}>
+          <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H - DESKTOP_BAR.h} /> : undefined} testID="lock-desktop" />
         </Behind>
       )}
-      {phase === "in" ? null : screen}
+      {phase === "in" ? null : band > 0 ? <BandArea role="none" style={{ abs: [0, band], w: W, h: H - band, radius: k.corners }}>{screen}</BandArea> : screen}
     </Stage>
   );
 
@@ -471,6 +513,10 @@ const Live: FC = () => {
             <SegmentedControl label="Machine" options={MACHINES} value={machine} size="small" testID="lock-machine" onChange={setMachine} />
           </Control>
         ) : null}
+        <Control>
+          <ControlLabel>Lock screen top</ControlLabel>
+          <SegmentedControl label="Lock screen top" options={LOCK_TOPS} value={lockTop} size="small" testID="lock-top" onChange={setLockTop} />
+        </Control>
         <Control>
           <ControlLabel>Sign-in curve</ControlLabel>
           <SegmentedControl label="Sign-in curve" options={Object.keys(CURVES).map(c => ({ value: c, label: c }))} value={curveName} size="small" testID="lock-curve" onChange={setCurveName} />
@@ -568,6 +614,29 @@ export const LockScreenGoldPeople = entry("Lock screen: the scene in each person
     ))}
   </Grid>
 ), { group: GROUP, size: [1824, 948], padding: 24, background: "sunken" });
+
+export const LockScreenOwnWallpaper = entry("Lock screen: each person's own wallpaper, sharp and blurred (compare)", () => (
+  <Grid>
+    {(["own", "ownBlurred"] as const).map(kind => (
+      <GridRow key={kind}>
+        {[0, 1, 2].map(i => (
+          <Shrunk key={i} scale={0.3} caption={`${USERS[i]!.name}, ${kind === "own" ? "sharp" : "blurred"}`}>
+            <LockScreen design="d" users={usersOf(3)} w={W} h={H} background={kind} color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={i} testID={`lock-${kind}-${i}`} />
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+    <GridRow>
+      {[0, 1, 2].map(i => (
+        <Shrunk key={i} scale={0.3} caption={`${USERS[i]!.name}'s desktop, behind`}>
+          <ScreenMask corner="r16" w={W} h={H}>
+            <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", DESKTOP_BAR)} wallpaper={<PersonWallpaper user={USERS[i]!} w={W} h={H - DESKTOP_BAR.h} />} testID={`lock-desktop-${i}`} />
+          </ScreenMask>
+        </Shrunk>
+      ))}
+    </GridRow>
+  </Grid>
+), { group: GROUP, size: [1368, 940], padding: 24, background: "sunken", db: DESKTOP_DB, now: NOW });
 
 export const LockScreenGoldLights = entry("Lock screen: the rays, three ways (compare)", () => (
   <Grid>

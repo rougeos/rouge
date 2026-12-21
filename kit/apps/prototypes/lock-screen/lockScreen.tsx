@@ -151,6 +151,8 @@ interface LockScreenProps {
   readonly initialCheck?: SecretCheck;
   /** Called when the password is accepted; without it, the screen shows that it is unlocked. */
   readonly onUnlock?: () => void;
+  /** Another person chosen (T310: the canvas shows their wallpaper on the desktop behind). */
+  readonly onChoose?: (user: LockUser) => void;
   /** Layout D's bar: a laptop's (battery, Wi-Fi) or a desktop's (wired network). */
   readonly machine?: LockMachine;
   /** The clock's time, in minutes since midnight (10:24 when absent). */
@@ -218,7 +220,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -268,7 +270,9 @@ export const LockScreen: FC<LockScreenProps> = props => {
   }, [isCounting]);
 
   const choose = (i: number) => {
-    setChosen(Math.min(Math.max(0, i), users.length - 1));
+    const next = Math.min(Math.max(0, i), users.length - 1);
+    setChosen(next);
+    onChoose?.(users[next]!);
     setHasChosen(true);
     setText("");
     setCheck(c => (c === "locked" ? c : "idle"));
@@ -395,7 +399,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={spring}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} streak={leaving?.streak} colorLength={colorLength} />
+      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} colorLength={colorLength} />
       {showsClock ? (
         <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
           <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
@@ -404,7 +408,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </Zoom>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} streak={leaving?.streak} timeBlur={blur * TIME_BLUR} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} timeBlur={blur * TIME_BLUR} />
       ) : null}
       <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
         {design === "b" && isAtRest ? (

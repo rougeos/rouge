@@ -49,7 +49,8 @@ struct U {
     // The shape's mask in the element, in device pixels (x, y, width, height).
     shape: vec4f,
     // x: how much a flake streaks as the camera passes it at sign-in (1 as designed, 0 none: the
-    // flakes keep their shape, T310); w: 1 when there is a shape.
+    // flakes keep their shape, T310); y: 1 when the move's progress is already eased (on the
+    // interface's curve), 0 to ease it here; w: 1 when there is a shape.
     field: vec4f,
     // x: the layer (0 whole, 1 behind, 2 in front); y: the shape's depth; z: the opacity; w: how
     // much of the flakes' glow the shape takes.
@@ -344,7 +345,7 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     // Signing in, the camera moves forward through the flakes (eased in and out): the near
     // ones grow, blur and pass by the edges; those it reaches are gone.
     let e = u.enter.x;
-    let ease = e * e * (3.0 - 2.0 * e);
+    let ease = select(e * e * (3.0 - 2.0 * e), e, u.field.y > 0.5);
     p.z -= u.enter.y * 1.8 * ease;
     if (p.z < 0.2) {
         keep = 0.0;
@@ -648,7 +649,7 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let lit = tone(c);
     // The shape blurs with the interface as the move goes (T310).
     let e = u.enter.x;
-    let soft = u.enter.w * u.look.z * e * e * (3.0 - 2.0 * e);
+    let soft = u.enter.w * u.look.z * select(e * e * (3.0 - 2.0 * e), e, u.field.y > 0.5);
     let m = mask_soft(local, soft);
     let encoded = u.cam.w > 0.5;
     var out = select(lit, encode(min(lit, vec3f(1.0))), encoded);

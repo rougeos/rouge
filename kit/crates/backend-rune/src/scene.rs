@@ -91,6 +91,10 @@ struct Params {
     enter_at: Option<f32>,
     /// The move run backward, from 1 to 0 (`enterReverse`; locking, T310).
     enter_reverse: bool,
+    /// The move's curve, a CSS cubic Bézier (`enterX1`, `enterY1`, `enterX2`, `enterY2`, all four),
+    /// so that the scene moves on the interface's own curve (T310: "The start should be SMOOTH and
+    /// the end as well"); without it, a smoothstep in the shader.
+    enter_curve: Option<[f32; 4]>,
     /// Gold only: how much a flake streaks as the camera passes it (`streak`, 1 as designed, 0 none;
     /// T310: "The flake get distorted during the animation. Could we not?").
     streak: f32,
@@ -153,6 +157,10 @@ impl Params {
             enter_reverse: get("enterReverse", 0.0) >= 0.5,
             time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
             streak: get("streak", 1.0).clamp(0.0, 2.0),
+            enter_curve: match (p.and_then(|m| m.get("enterX1")), p.and_then(|m| m.get("enterY1")), p.and_then(|m| m.get("enterX2")), p.and_then(|m| m.get("enterY2"))) {
+                (Some(&x1), Some(&y1), Some(&x2), Some(&y2)) if [x1, y1, x2, y2].iter().all(|v| v.is_finite()) => Some([x1.clamp(0.0, 1.0), y1, x2.clamp(0.0, 1.0), y2]),
+                _ => None,
+            },
             shape_look: ShapeLook {
                 tint: get("timeTint", 0.28).clamp(0.0, 1.0),
                 shade: get("timeShade", 0.30).clamp(0.0, 2.0),
