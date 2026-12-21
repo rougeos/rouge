@@ -849,6 +849,13 @@ fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
             // client cut away), and dst holds kh rows of `row` bytes.
             unsafe { std::ptr::copy_nonoverlapping(ptr.add(offset + stride * y), out.add(y * row), row) };
         }
+        // A pool made smaller under us is found by a signal handler on this
+        // thread, which marks it in a thread-local that Smithay reads after
+        // this closure. The compiler knows nothing of the handler and may
+        // move that read above the copies (seen: a build where the check
+        // read "not marked" and took a cut pool's zeroes as a piece); this
+        // fence keeps the copies before it.
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
         Ok(opaque)
     });
     let opaque = match r {
