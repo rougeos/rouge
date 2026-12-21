@@ -122,7 +122,7 @@ const NoteBox = tiwi(Column)`
 `;
 
 const EdgeBar = tiwi.view`
-  w-80
+  w-full
   h-5
   shrink-0
   bg-black
