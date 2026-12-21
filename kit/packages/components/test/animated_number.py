@@ -252,7 +252,9 @@ def main():
         pace = {}
         for gap in (0.2, 0.3, 0.45, 0.7):
             set_to(a, "b-thousand")
-            frames = record(a, lambda: (press(a, "b-inc"), time.sleep(gap), press(a, "b-inc")), 1.0)
+            labels = [label_of(a, "an")]
+            frames = record(a, lambda: (press(a, "b-inc"), labels.append(label_of(a, "an")), time.sleep(gap), press(a, "b-inc"), labels.append(label_of(a, "an"))), 1.0)
+            print("DEBUG pace", gap, labels, flush=True)
             # Each leaving digit: the most it travelled (share of the line) and its opacity then.
             rolled = {}
             for f in frames:
