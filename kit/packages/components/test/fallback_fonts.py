@@ -6,19 +6,18 @@ later frame corrects. Our backend asks the renderer for this (`fallback_fonts_be
 without it, a live window draws such text at once with the fonts it has and loads the fallback
 on a background thread, and the box shows the boxes until it arrives.
 
-- `fallback-fonts.first-frame`: in each of STARTS fresh starts of test/app/fallbackFonts.tsx, held
+- `fallback-fonts.first-frame`: in each of STARTS (12) fresh starts of test/app/fallbackFonts.tsx, held
   to two cores with a busy loop on each (a loaded runner, where the background load is late),
   Hebrew lines are shown, then Arabic lines, each the first text of its script in the process;
   every sampled picture of each change is the one before it or the settled one
   (tests/lib/frames.py, `watch`).
 
-How strong a pass is. This catches a race, so it can pass without the fix. Measured on the remote
-build machine without it (18 cores, the window held to two of them beside busy loops): a canvas
-start showed the boxes in 3 of 60 starts; this check's own rate is in its task's log (T356).
-At the rate this check was measured at (p a start, below), STARTS starts all pass with
-probability (1 - p) ** STARTS; with p = 0.1 and 30 starts that is 4%, so a run without the fix
-fails with 96% probability, and one green run is not proof that the fix is there: a run of the
-check on a build without the fix, failing, is.
+How strong a pass is. This catches a race, so it could pass without the fix by chance. Measured
+on the remote build machine (T356, 2026-12-21), 60 starts each: without the renderer's option,
+51 starts of 60 showed the boxes (85%); with it, none. So all STARTS starts pass without the fix
+with probability about 0.15 ** STARTS there (below one in a billion for 12); a runner's rate may
+differ. A green run with the fix is not proof that the fix is there; a run of the check on a
+build without it, failing, is (its task's log).
 
 UNJUDGED, not PASS, when the machine has no font for Hebrew or for Arabic (fc-list): then there is
 no fallback to load, and the boxes are the settled picture.
@@ -34,7 +33,7 @@ from kitapp import App, RUN  # noqa: E402
 from frames import Window, watch  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
-STARTS = 30
+STARTS = 12
 CORES = "0-1"
 
 

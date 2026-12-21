@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: fallback fonts loaded before drawing (T356, "Text: fallback fonts loaded before drawing" below), a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -1117,6 +1117,32 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
   pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
+
+### Text: fallback fonts loaded before drawing (proposed)
+
+- **What**: `proposed/fallback-fonts-before-drawing.patch` (against the fork's `patched` at 4aa22e07) and
+  `proposed/fallback-fonts-before-drawing-port.patch` (against the port's `patched-2026-12-21`,
+  9f58fe70, where the same code lives in `rune-text-fonts` and `rune-host`). `App::fallback_fonts_before_drawing(bool)`,
+  off by default, sets a process-wide switch at run start
+  (`rune_text::set_fallback_fonts_before_drawing`). With it on, the text system never takes the
+  background path for a system fallback font that is not cached: the background load's gate
+  (`begin_async`, or `ensure_async_enabled` at the port) and its "enabled" test both answer no, so
+  every path that would queue a background lookup loads on the thread that lays out the text, as
+  headless runs and snapshots already do. About 40 lines.
+- **Why**: T356; D70, the first frame is the settled one. A live window that meets a script none of
+  its loaded fonts covers draws it at once with the fonts it has (missing-glyph boxes), loads the
+  fallback on a background thread and lays out again when it arrives. On a loaded CI runner the
+  first-frame check caught the frame of boxes on the canvas's Fade truncation entry (Hebrew).
+- **Used by**: `kit-backend-rune` sets it on every app (`lib.rs`, where the `App` is made).
+- **Cost**, measured on the remote build machine, 30 fresh starts per case (T356's log has the
+  table): the frame that first needs a fallback takes 1 to 3 ms more when the font file is cold
+  (up to 9 ms unloaded), about 4 ms more at the median on two busy cores, and nothing when it is
+  warm; each such switch draws two frames instead of three.
+- **Tests**: none in the renderer. In the framework: `fallback-fonts.first-frame`
+  (`packages/components/test/fallback_fonts.py`, behaviour shard 2) showed the boxes in 51 of 60
+  starts without the option and in none of 60 with it.
+- **Upstream**: ours. Upstream chose the background load on purpose (a frame never waits on
+  fontconfig); this patch gives it up for the first frame.
 
 ## Open
 
