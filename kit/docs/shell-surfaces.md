@@ -162,8 +162,10 @@ Declared once, in the `kit` section of the app's `package.json`:
   `dev` hand it to the window, which states it to the platform. Without it, kit's default minimum,
   420 by 400 (`DEFAULT_MIN_SIZE` in `crates/core/src/backend.rs`), lowered on each axis to the
   size the window opens at: a smaller window opens as asked and cannot be made smaller than it
-  opened. Kit always states a minimum, so no renderer's own default decides it. It is a fact about
-  the app's layout, so it is declared here once, never on a command line.
+  opened. Kit always states a minimum, so no renderer's own default decides it. A person's resize
+  is the compositor's, held to that minimum; a compositor's own command (sway's `resize set`) is
+  not held by any window's minimum, and an app has no call to resize its own window. It is a fact
+  about the app's layout, so it is declared here once, never on a command line.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.
