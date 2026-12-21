@@ -13,8 +13,8 @@ for i in $(seq 1 "$R"); do
   run=/tmp/t356-gc-$i
   rm -rf "$run"; mkdir -p "$run"
   KIT_TRACE=1 KIT_TRACE_NATIVE=1 KIT_CANVAS_DARK=0 KIT_INSPECT=$run/inspect.sock XDG_STATE_HOME=$run/state \
-    KIT_CANVAS_CONTROL=$run/control.sock NODE_OPTIONS=--trace-gc \
-    taskset -c "$CORES" node packages/canvas/node/cli.mjs dev apps/canvas > "$run/canvas.log" 2>&1 &
+    KIT_CANVAS_CONTROL=$run/control.sock \
+    taskset -c "$CORES" node --trace-gc packages/canvas/node/cli.mjs dev apps/canvas > "$run/canvas.log" 2>&1 &
   for _ in $(seq 1 300); do grep -q '"first-frame"' "$run/canvas.log" 2>/dev/null && break; sleep 0.1; done
   python3 tests/bench/switch.py "$run" --rounds 2 > "$run/switch.jsonl" 2>&1
   pkill -f "cli.mjs dev apps/canvas" 2>/dev/null; sleep 1
