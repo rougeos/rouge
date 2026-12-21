@@ -292,7 +292,7 @@ const Notch: FC = () => {
             <SegmentedControl label="Panel's curve" options={GROW_CURVES} value={k.growCurve} size="small" testID="np-notch-grow-curve" onChange={v => setKnobs({ growCurve: v })} />
           </Controls>
           <Screen role="none" style={{ w: SCREEN_W, h: SHOWN_H }}>
-            <ScreenMask corner="r16" w={SCREEN_W} h={SCREEN_H}>
+            <ScreenMask corner="r16" w={SCREEN_W} h={SCREEN_H} shownHeight={SHOWN_H}>
               <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: SCREEN_W })} hasDock={false} testID="np-notch-desktop" />
             </ScreenMask>
             <NowPlayingTextChangeContext.Provider value={k.textChange}>

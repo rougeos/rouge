@@ -1,6 +1,7 @@
 // The desktop prototype's English strings (D75: strings live here, not in the components).
 export const strings = {
   desktop: "Desktop",
+  screen: "Screen",
   menuBar: "Menu Bar",
   dock: "Dock",
   taskbar: "Taskbar",

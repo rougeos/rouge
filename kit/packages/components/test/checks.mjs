@@ -209,17 +209,31 @@ function nodes(tree) {
 const CONTROLS = new Set(["button", "switch", "checkbox", "radio", "radiogroup", "textbox", "slider"]);
 const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasControl);
 
-/** Nodes that reach outside the stage (the tree's root box): the picture would clip them. */
+/**
+ * The test id prefix of a declared viewport: a view onto something taller or wider than what it
+ * shows, which the overflow rule honours as it does a scroll view. Only the desktop prototypes'
+ * ScreenMask declares one (an entry that shows a strip of a whole screen, T313); an ordinary box
+ * that clips its content does not, so content it cuts off is still caught.
+ */
+export const VIEWPORT_PREFIX = "viewport-";
+
+/**
+ * Nodes that reach outside the stage (the tree's root box): the picture would clip them. What a
+ * scroll view or a declared viewport (VIEWPORT_PREFIX) holds beyond its edges is clipped by it, so
+ * not judged; the scroll view or viewport itself is judged against the stage like any node.
+ */
 export function overflow(tree, tol = 0.5) {
   const [fx, fy, fw, fh] = tree.bounds, out = [];
   const outside = ([x, y, w, h], [cx, cy, cw, ch]) => x < cx - tol || y < cy - tol || x + w > cx + cw + tol || y + h > cy + ch + tol;
+  const clips = (n) => n.role === "scroll" || (n.id ?? "").startsWith(VIEWPORT_PREFIX);
   (function walk(n, clip) {
     // What a scroll view holds beyond its edges is clipped by it (a list's rows built ahead of
-    // the scroll position): not drawn, so not reaching outside the stage.
+    // the scroll position): not drawn, so not reaching outside the stage. The same for a
+    // declared viewport (a strip of a taller screen).
     if (clip && outside(n.bounds, clip)) return;
     const [, , w, h] = n.bounds;
     if (w > 0 && h > 0 && outside(n.bounds, tree.bounds)) out.push(n);
-    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
+    for (const c of n.children ?? []) walk(c, clips(n) ? n.bounds : clip);
   })(tree, null);
   return out;
 }
