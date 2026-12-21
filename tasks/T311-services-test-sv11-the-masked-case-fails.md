@@ -1,11 +1,11 @@
 ---
 id: T311
 title: Services test SV11: the masked case fails at random
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:35Z
+updated: 2026-12-21T10:32Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Wanted: the cause, shown by repeating the case in a VM until it is seen, and a c
 
 ## Done when
 
-- [ ] The cause named with its evidence: the case repeated in a VM until the failing form is seen, or 60 times without it and the run's journal read
-- [ ] SV11's third case passes 60 times in a row in a VM and on a branch run; its behaviour checks unchanged
+- [x] The cause named with its evidence: the case repeated in a VM until the failing form is seen, or 60 times without it and the run's journal read
+- [x] SV11's third case passes 60 times in a row in a VM and on a branch run; its behaviour checks unchanged
 
 ## Log
 
@@ -41,3 +41,11 @@ Wanted: the cause, shown by repeating the case in a VM until it is seen, and a c
   - Not systemd and not our units: the socket is triggered by the call alone (the line is after the cursor, after Listening, every time).
 - 2026-12-21T09:24Z The whole sv11() could not be repeated on my VM: its image is the older T213 branch build, where case a starts the service with the area unmounted (that unit predates the assertion), so its a checks fail for a reason of that image. The case c proof above stands on the real units of that image; case c depends only on the masked dependency.
 - 2026-12-21T09:35Z Coordinator: the cause read in the agent's evidence (in 100 rounds the window by a rounded time missed the line once, stamped 0.355 ms after t0 with the window starting 0.402 ms after; a window from a journal cursor caught it 100 of 100) and the diff read: every reader in the services test now takes a cursor before its action. Landed on main on that evidence, without waiting for the branch's run 50765542160, because main's runs fail on this at random and hold the lab tag and the dev image's publishing; main's own run on the merge is the check
+- 2026-12-21T09:37Z Closing (delegated agent): cause proven, fix on main at 6d69538f by the coordinator.
+  - Cleaned: VM stopped; worktree build/worktrees/sv11 and local branch base/sv11-flake removed;
+  - deleted my trial files: build/mac-vm-services (7.1 GB: the T213 VM disk, 5.3 GB, and the downloaded image of run 50756343822, 1.8 GB) and build/services except reviews/ (about 537 MB: build targets, scripts, logs, the run report); nothing was left in the build machine by the failed disk makes;
+  - kept: build/services/reviews (1.5 MB, the T213 outside readings).
+- 2026-12-21T09:44Z checked: The cause named with its evidence: the case repeated in a VM until the failing form is seen, or 60 times without it and the run's journal read
+- 2026-12-21T10:32Z Coordinator: main's run 50771433539 on the fix (6d69538f) is green, 53.9 min, the services tests included. What stands behind the second item: the third case 100 of 100 in a VM with the cursor form, and this run; the whole SV11 was not repeated 60 times (the agent's VM image predated it). A failure of this case on main from now on reopens this task
+- 2026-12-21T10:32Z checked: SV11's third case passes 60 times in a row in a VM and on a branch run; its behaviour checks unchanged
+- 2026-12-21T10:32Z done

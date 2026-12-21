@@ -81,6 +81,12 @@ sdk=org.rouge.Test.Platform/$arch/1
 EOF
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
+# The same files under a second name: the runtime that `flatpak run
+# --runtime=` asks for in the ceiling's checks (F9; ostree stores the
+# files once).
+sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata"
+flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
+  "$dir/repo" "$rt" 1 >/dev/null
 
 # The app: one script, which runs what it is given in the sandbox.
 app="$dir/app"
@@ -142,6 +148,27 @@ ask X11 '[Context]\nsockets=x11;\n'
 ask SshAuth '[Context]\nsockets=ssh-auth;\n'
 ask GpgAgent '[Context]\nsockets=gpg-agent;\n'
 ask PipeWire '[Context]\nfilesystems=xdg-run/pipewire-0;\n'
+# The permission ceiling's checks (F9; os/docs/flatpak-ceiling.md): an app
+# that asks for nothing (widened from outside), and one whose manifest asks
+# for every org.freedesktop name, to own a portal's name, and the network.
+ceil() {
+  local name=$1 context=$2 d="$dir/ceil-$1"
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=org.rouge.Test.Ceil.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n%b' \
+    "$name" "$arch" "$arch" "$context" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+ceil None ''
+ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
+# An app whose id falls under the portals' names (it must not own it).
+d="$dir/ceil-portalid"
+mkdir -p "$d/files" "$d/export"
+printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' \
+  "$arch" "$arch" > "$d/metadata"
+flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+rm -rf "$d"
+ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.rouge.Test.CeilWild.Name=own\n'
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"

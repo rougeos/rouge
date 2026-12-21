@@ -1,7 +1,7 @@
 //! Our style properties as Rune builder calls.
 
 use kit_core::style::{
-    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Truncate,
     Transition,
 };
 use kit_core::motion::Presence;
@@ -520,9 +520,20 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
             TextAlign::Start => rune::Align::Start,
         });
     }
-    // One line with an ellipsis; the clip to the box comes with `clip`, which `truncate` sets.
-    if s.truncate == Some(true) {
-        e = e.truncate()
+    match s.truncate {
+        // One line with an ellipsis; the clip to the box comes with `clip`, which `truncate` sets.
+        Some(Truncate::Ellipsis) => e = e.truncate(),
+        // One line, clipped across and faded at its end only when it is cut: the end of the
+        // text's own direction, so a Hebrew or Arabic title fades at its left. The length is
+        // given in points and the renderer takes it in ems of the text's size.
+        Some(Truncate::Fade) => {
+            let size = inh.text_style().size.max(1.0);
+            e = match s.truncate_fade {
+                Some(pt) => e.truncate_fade_width(pt.max(0.0) / size),
+                None => e.truncate_fade(),
+            }
+        }
+        Some(Truncate::Off) | None => {}
     }
     // OpenType features, in one call (a second would replace the first).
     let mut feats: Vec<([u8; 4], u16)> = Vec::new();

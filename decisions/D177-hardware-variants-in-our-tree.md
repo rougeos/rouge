@@ -6,7 +6,7 @@ date: 2026-12-19
 decided_by: orchestrator
 supersedes: []
 superseded_by: []
-refined_by: [D186, D187]
+refined_by: [D186, D187, D193]
 specs: [28, 36]
 ---
 

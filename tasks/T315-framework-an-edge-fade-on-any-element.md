@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:38Z
+updated: 2026-12-21T11:47Z
 ---
 
 ## Goal
@@ -51,3 +51,36 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
   - 3. The fade truncation on the last visible line of a clamped text, the line clamp keeping its cut with no ellipsis.
   - No shader changes, so the software painter needs no change of its own; the cost check will say whether that holds.
   - Open choices: none, unless you prefer the band named another way. I go on with this in ten minutes without an answer.
+- 2026-12-21T09:47Z Stage 1 (one-line fade truncation) split onto its own branch, as the coordinator asked: kit/t315-truncate-fade.
+  - Needs no fork change: the renderer's own one-line fade truncation, reached through the style system.
+  - Core: truncate is now a mode (true, false or "fade") and truncate_fade its length in points; the style resolvers, utilities.css, the backend, the README, a test app, a check (truncate-fade part) and a bench.
+  - Work in progress at 25d932e2; checks on the remote machine next.
+- 2026-12-21T09:54Z Stage 1 checked on the remote machine (head a later commit on kit/t315-truncate-fade): the new behaviour part truncate-fade passes, 26 checks.
+  - The fade's alpha, read column by column against the same title clipped hard, follows the eased ramp over 21 pt (1.5 times 14 pt) within 0.006, and over 32 pt with truncate-fade-8; the same over the opaque ground and the translucent pane, light and dark.
+  - Its last device pixel shows the ground exactly; a title that fits is the same picture as without the class; a Hebrew title fades at its left and keeps its right.
+  - The whole string is the accessible name, faded, cut or not. There is no overflow tooltip in the framework today, for truncate or for this, so there is nothing more to keep.
+  - Style conformance: 715 class lines equal in the two resolvers.
+  - Cost (tests/bench/truncate_fade.py, 400 cut titles scrolled, CPU painter, 12 rounds):
+  - scale 1: 3.41 ms of CPU a frame with the fade against 3.77 with the ellipsis; the paint thread 0.58 against 0.29.
+  - scale 2: 4.55 against 4.89; the paint thread 1.03 against 0.95.
+  - No GPU on the remote machine: not measured there.
+- 2026-12-21T10:38Z Stage 1 (truncate-fade, one line) is green: kit/t315-truncate-fade at 60a3a7fd, workflow run 50774614603.
+  - arm64: build, unit-pictures, conformance, behaviour-1 and behaviour-2 passed; macOS compile passed.
+  - The fade does not hide the cut text: the accessible name stays the whole string (tf.a11y.*). The framework has no overflow tooltip today, so there is none to keep.
+- 2026-12-21T10:38Z Stage 2 on kit/t315-edge-fade, against the proposed renderer patch (applied on the remote machine through a cargo patch): the truncate-fade and edge-fade parts pass, 50 checks.
+  - The band first culled text past the inset as it was drawn, so lines outside the band were cut. Fixed by giving the subtree the box's clip on a banded side and putting the inset fade only on pieces in the band when the walk leaves it.
+  - A fading clamp no longer gets the ellipsis (the clamp's elision is skipped), a clamp that fits is the same picture as the plain clamp, and a Hebrew clamp fades its last line at the left (the line's end is taken from its drawn pieces).
+  - The checks read the bars' cover (alpha) per column, so they hold on the translucent ground too.
+- 2026-12-21T10:39Z Stage 1 landed on main, 22a51094 (branch head 60a3a7fd; run 50774614603 green, 8 of 8 with the macOS compile; the coordinator read the Rust side; the two behaviour lists merged with the cross-fade's part, partition check passing): truncate-fade and truncate-fade-N for a one-line text. Main's run on the merge is the one to read. Stage 2 (the edge fade on any element, the fading clamp, the fork patch) is in work.
+- 2026-12-21T10:52Z Edge fade cost (tests/bench/edge_fade.py, CPU painter, 400 one-line texts with the notification's fade against the same clipped plainly, glided 12 rounds; remote machine, no GPU): within noise.
+  - scale 1: fade 1.55 ms of CPU a frame (paint thread 0.14) against plain 1.39 (0.12).
+  - scale 2: fade 3.67 (paint thread 0.63) against plain 3.96 (0.76).
+  - main merged into kit/t315-edge-fade (cross-fade's part kept in shard 2 beside truncate-fade and edge-fade). Patch ready for the coordinator to push to the fork.
+- 2026-12-21T10:53Z Stage 2's fork patch read by the coordinator (drawing code only, 21 files, +427 -8) and pushed to the fork: c1e61dbb on patched, tag pin-2026-12-21f. The agent moves the pin and runs the workflow. It adds a 44th patch to port in the rebase (T042), in the paint files upstream moved.
+- 2026-12-21T10:57Z The patch is on the fork (c1e61dbb, tag pin-2026-12-21f); the pin moved on kit/t315-edge-fade at f1ce8fbd (12 lines of kit/Cargo.toml and the lock; cargo update -p rune changes nothing more, the lock checks with --locked). proposed/edge-fade.patch is gone and its note is in the pin.
+  - At the new pin on the remote: truncate-fade and edge-fade parts, 50 checks passed.
+  - Workflow run 50785296032 started.
+- 2026-12-21T11:46Z Stage 2 at the new pin: kit/t315-edge-fade at f7858393, workflow run 50788716690.
+  - arm64: build, unit-pictures, conformance, behaviour-1 and behaviour-2 (with truncate-fade and edge-fade) passed; macOS compile passed; x86_64 build, unit-pictures, conformance and behaviour-1 passed, behaviour-2 still running when reported.
+  - The first run (50785296032) failed one picture check: the canvas entry's faded bar was wider than the stage. The bar now fills its box (f7858393).
+- 2026-12-21T11:47Z Main merged in (its pin had moved to d4eb1a3f) and the renderer's pin set to fa381538 (tag pin-2026-12-21i), the fork's head: it holds c1e61dbb, the scroll commits and one motion commit. - kit/t315-edge-fade at 07fd841d, workflow run 50793711892. - Both patch notes kept in kit/patches/rune/README.md, each saying kit pins fa381538.
