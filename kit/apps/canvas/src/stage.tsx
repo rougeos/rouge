@@ -71,8 +71,9 @@ export const Stage: FC<StageProps> = props => {
   const { item, settings, version, view } = props;
   return (
     // The stage clips: whatever an entry draws (a transform, a box wider than the window) stays
-    // inside it, off the sidebar and the toolbar.
-    <StageBox ref={view.box} measure style={{ clip: true }} onZoom={view.onZoom}>
+    // inside it, off the sidebar and the toolbar. An entry is a preview: a field in it that asks
+    // for the focus at start does not take it, so the canvas keeps its keys (T353).
+    <StageBox ref={view.box} measure ignoresAutoFocus style={{ clip: true }} onZoom={view.onZoom}>
       {view.size || view.isFit ? (
         // One scroll both ways, panned freely: a trackpad moves the frame in any direction, as a
         // design tool's canvas does. Its vertical bar ends clear of the window's rounded bottom

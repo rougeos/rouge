@@ -35,9 +35,11 @@ export interface TextAreaProps {
   readonly spelling?: "off" | "check" | "correct";
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
-  /** The field takes the keyboard focus as it appears, when nothing in its window has the focus:
-   *  in the window's first frame, or mounted later (once its data has loaded). In a dialog, the
-   *  field the dialog focuses as it opens. */
+  /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
+   *  later (once its data has loaded). Only the first field in tree order that asks takes it,
+   *  and only when nothing in the window has the focus and the same change moves none. A field
+   *  inside an `ignoresAutoFocus` container never takes it this way (the canvas's stage: an
+   *  entry is a preview). In a dialog, it is the field the dialog focuses as it opens. */
   readonly shouldAutoFocus?: boolean;
   /** Previews only: show the field focused. */
   readonly forceState?: ("focus")[];

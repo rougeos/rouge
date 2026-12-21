@@ -48,13 +48,14 @@ impl Host {
         }
         // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
         // does, when nothing in the window has the focus and the app moves none in this batch
-        // (the first such field the batch creates). The renderer's own `autofocus` acts only
-        // when a modal opens; a window's first field would otherwise wait for a click (T353).
+        // (the first such field the batch creates), unless it is inside an element that ignores
+        // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
+        // only when a modal opens; a window's first field would otherwise wait for a click (T353).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
         for fx in self.tree.take_effects() {
             match &fx {
-                Effect::InputCreated(id) if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) => asks_focus = Some(*id),
+                Effect::InputCreated(id) if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) => asks_focus = Some(*id),
                 Effect::Focus(_) | Effect::Blur => moves_focus = true,
                 _ => {}
             }
@@ -87,6 +88,22 @@ impl Host {
         s.last_apply_us = us;
         s.last_ops = n;
         changed
+    }
+
+    /// Whether a node is inside an element that ignores focus at start (`ignores_autofocus`), or
+    /// is one.
+    fn ignores_autofocus(&self, id: NodeId) -> bool {
+        let mut at = id;
+        while let Some(n) = self.tree.nodes.get(&at) {
+            if n.props.ignores_autofocus {
+                return true;
+            }
+            if at == kit_core::ROOT || n.parent == at {
+                return false;
+            }
+            at = n.parent;
+        }
+        false
     }
 
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
