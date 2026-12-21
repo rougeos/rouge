@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:23Z
+updated: 2026-12-21T06:35Z
 ---
 
 ## Goal
@@ -279,3 +279,9 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - First place. For each map of a window whose first size does not fit the usable area: one configure (through the existing bound of 64 outstanding), and one 1 s timer, at most one a window. That timer is removed when the client commits a null buffer and holds a clone of the window for that second. A window waiting this way is not in the space: no input, no drawing. It is shown when it commits the size asked, or acks and commits any size, or when the timer fires. The timer does nothing if the window was destroyed or mapped meanwhile. A client can repeat map, null buffer, map, each time with a too-big buffer, to get one configure and one short-lived timer per cycle. That is bounded by its own commits, with no more than one timer pending per window.
   - Unmap or destroy while stuck. Frames are rebuilt each frame from the space's windows, so an unmapped or destroyed window draws nothing and arms no timer. Its per-window buffers go with the window. A destroy while waiting for its first size: the window leaves the waiting list, and the timer, if it fires within the second, finds nothing to map.
 - 2026-12-21T06:23Z Correction to the list above: the stuck state ends at the pong or when the client goes (its ping record is dropped once the client is gone). It does not end when its last window is destroyed; a new window of that client starts darkened until it answers.
+- 2026-12-21T06:33Z The first-place item (T299) on kit/t120-d202, head cd400a3b.
+  - Checks first (a0fae8cf): 6 of 8 failed before the change.
+  - The change (180ea240): the cascade stops at the usable area's edges, so a window that fits is placed with its whole frame inside and is never resized. A window too big is configured down to the usable area less 8 points a side, its bar counted. It is shown when it draws that size, or acks it and keeps its own size. Otherwise it is shown after 1 s with its bar at the top.
+  - A design note on what D202 replaced: cd400a3b.
+  - Local: full suites passed on pixman and GLES (0 failed), with clippy -D warnings and the unit tests. The earlier head's runs both succeeded: desktop 50740500079 and kit 50740500106. The desktop run on the head is 50743816416.
+- 2026-12-21T06:35Z kit/t120-d202 at cd400a3b (D202's three points and the first place): the outside reading by both harnesses is started by the coordinator, from an empty folder outside the repository, with the agent's list of client-reachable paths, the diff and two files whole, the project's names replaced. The branch lands after its findings are answered and its run is read.

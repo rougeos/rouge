@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:05Z
+updated: 2026-12-21T06:39Z
 ---
 
 ## Goal
@@ -97,3 +97,10 @@ What is missing:
   - Measured: clone plus the first build of the workspace's own crates, 1 min 56 s; the next build 0.5 s. The main checkout's next build removes the folders of worktrees that are gone (tried on a scratch folder; target-main is never removed).
   - design-rounds.md says where a branch's build goes and how its folder is removed, and lists bringing a preview forward as an open item.
   - Pushed 2606b566; run 50739893026 started.
+- 2026-12-21T06:31Z Run 50739893026 passed on 2606b566, the branch's head with main merged in. Reported to the coordinator for landing.
+- 2026-12-21T06:32Z Merged main again (b594bf8b): the one conflict was taskList.tsx. The row keeps main's tint, ink and sel; my two additions are re-applied on them (the iteration first in meta, the same suffix on label). Pushed with [skip ci]; the checks are running on the remote machine (typecheck, structure, the Tasks tests and behaviour, the tool's tests, the design-round pictures).
+- 2026-12-21T06:39Z Remote machine at b594bf8b, all passing:
+  - build, typecheck, structure 5/5, Tasks tests 45/45, tools/task tests;
+  - Tasks behaviour 96 PASS, 0 FAIL;
+  - the three design-round pictures.
+  - Pushed 87da9d34 (the preview window no longer takes the Tasks app's minimum size); run 50744407836 started.

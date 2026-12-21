@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:01Z
+updated: 2026-12-21T06:30Z
 parent: T203
 ---
 
@@ -112,3 +112,4 @@ One thing to look at: the controls and the notices are in cards that follow the 
   - Escape or a press anywhere on the desktop closes it and the press reaches nothing (checked: onblack.press-on-window-closes);
   - motion softer with a zoom and fade reveal (checked frame by frame).
   - Pushed at 29e34d59 on kit/t203-notifications.
+- 2026-12-21T06:30Z Branch kit/t203-notifications at f9254aa8 passed its workflow run (50740186541): the column on black, its motion and reveal, and the Control Center in it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:19Z
+updated: 2026-12-21T06:40Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 
 ## Done when
 
-- [ ] The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
-- [ ] Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
+- [x] The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
+- [x] Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
 - [ ] The owner has compared both on a real screen
 
 ## Log
@@ -62,3 +62,14 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - Control requests: scale and set_scale answer whenever --control is on, without ROUGE_COMPOSITOR_TEST_INPUT. Who may connect: the socket is made in XDG_RUNTIME_DIR (the user's own folder, 0700) with mode 0600 from the start (umask 0177 while it is bound), so only processes of the same user (and root) can open it. There is no further check of the peer's credentials. The socket is off unless --control is given (the session's unit gives it on development images only).
 - 2026-12-21T06:19Z Correction to the last entry's final sentence: the test image's session (os/files/test-session/leader) starts the compositor with --control always, so on that image any process of the user can call set_scale. The product image does not carry the compositor yet (base.yml refuses it, T240).
   - That leader passes --scale only from a choice file; with none, the compositor now takes the default from the screen's density (was 1), so the Apple Silicon laptop's first session starts at 2.
+- 2026-12-21T06:33Z Stage 2 on the remote build machine at 15e9703f: scale_ways passes with both renderers (a fix on the way: the shrink way's picture was drawn from its top-left quarter until its source was given whole).
+  - The same checks against the stage-1 compositor (1def0bfb, new probe): 48 fail. Already passing there, kept as coverage: two fractional windows side by side at 1.5 meet with no gap or blend, and the frame's line at 1.5 (stage 1 already composed --scale 1.5 the exact way).
+  - Measured (scale_cost; one whole frame, two windows, one framed; build machine, no GPU):
+  - GLES on llvmpipe: 2560x1600 at 1.6, exact 5.4 ms against shrink 12.4 ms; 3840x2160 at 1.5, exact 7.1 ms against shrink 20.6 ms.
+  - pixman: 2560x1600, exact 4.6 ms against shrink 34.0 ms; 4K, exact 4.5 ms against shrink 68.2 ms.
+  - Memory: the composed picture is 3200x2000 (26 MB) and 5120x2880 (59 MB), besides the screen's buffers; clients' buffers are drawn at 2 (1.56x and 1.78x the pixels).
+  - Not measured: a real GPU's time, and power. The workflow run of 15e9703f is 50742896786.
+- 2026-12-21T06:40Z checked: The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
+- 2026-12-21T06:40Z checked: Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
+- 2026-12-21T06:40Z Stage 2 green on the desktop workflow: run 50742896786 at 15e9703f (build, unit tests, clippy, the whole headless check with scales, scale_ways and scale_cost, both renderers). Done-when items 1 and 2 checked; item 3 is the owner's.
+  - The hosted runner's measurements (4 cores, no GPU): GLES on llvmpipe, 2560x1600 at 1.6 exact 14.0 ms against shrink 49.6 ms, 4K at 1.5 exact 22.1 ms against shrink 96.2 ms; pixman 7.9 against 73.9 ms, and 7.3 against 159.5 ms.
