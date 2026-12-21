@@ -128,8 +128,9 @@ fn place(e: El, a: &Insets) -> El {
 
 /// Where a roll's leaving element fades, as a presence window (1 whole, 0 gone): whole until it
 /// has travelled 30% of its height, then fading out over the rest of its way. The renderer's own
-/// roll fades it by 30% of its way and hides the entering one until 45%, so that the leaving digit
-/// was gone in about 80 ms of a 350 ms roll and read as not moving at all (the owner,
+/// roll starts fading it at once and has it gone by 70% of its way, and hides the entering one
+/// until 45% of its way in; on a spring that covers most of the way early, the leaving digit was
+/// gone about 80 ms into a 250 ms roll and read as not moving at all (the owner,
 /// 2026-12-21: "it should also animate the exiting number"). The two never overlap whatever the
 /// windows: each is offset by its own height, so they are a line apart.
 const ROLL_OUT_WINDOW: (f32, f32) = (0.0, 0.7);
