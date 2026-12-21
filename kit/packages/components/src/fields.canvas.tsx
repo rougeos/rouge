@@ -42,6 +42,13 @@ const FORMS: Record<string, Pick<ShortcutProps, "form" | "platform">> = {
   "Text, other": { form: "text", platform: "other" },
 };
 
+// The rule's forms the owner chooses between (T343): a dev setting for the whole process.
+const AUTOCORRECT_VARIANTS: { value: AutocorrectVariant; label: string }[] = [
+  { value: "measured", label: "As Measured" },
+  { value: "common-slips", label: "Common Slips Too" },
+  { value: "common-typos", label: "Common Typos Too" },
+];
+
 const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
 const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
 // Four lines, the third blank, for a selection over several lines.
@@ -442,13 +449,6 @@ export const TextSpelling = entry("Text fields: spelling", () => {
     </Preview>
   );
 }, { group: "Components/Text input", size: "content" });
-
-// The rule's forms the owner chooses between (T343): a dev setting for the whole process.
-const AUTOCORRECT_VARIANTS: { value: AutocorrectVariant; label: string }[] = [
-  { value: "measured", label: "As Measured" },
-  { value: "common-slips", label: "Common Slips Too" },
-  { value: "common-typos", label: "Common Typos Too" },
-];
 
 export const TextAutocorrect = entry("Text fields: autocorrect", () => {
   const k = useKnobs({ variant: "measured" as AutocorrectVariant });
