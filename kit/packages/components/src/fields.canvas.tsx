@@ -423,11 +423,11 @@ export const TextSpelling = entry("Text fields: spelling", () => {
           </SpellingCell>
           <SpellingCell>
             <Text $tone="secondary">Search Field</Text>
-            <SearchField defaultValue="recieved invoices" />
+            <SearchField defaultValue="Recieved Invoices" />
           </SpellingCell>
           <SpellingCell>
             <Text $tone="secondary">Email Address</Text>
-            <TextInput label="Email" defaultValue="someone@exmaple.com" />
+            <TextInput label="Email" defaultValue="Team@exmaple.com" />
           </SpellingCell>
         </SpellingRow>
       </SpellingStack>
