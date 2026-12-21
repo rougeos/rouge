@@ -9,18 +9,19 @@
 // changes is a new element: the old one is removed and leaves on a roll (`exit-children-roll-*`
 // on the row, which says how the children a change removes leave, since only that change knows
 // its direction), the new one enters on the roll of the same direction (`enter-roll-*`), and a
-// digit that did not change keeps its element and does not move. The row clips to its line, so
-// a rolling digit is seen only inside it. Places move on a spring: when a digit's width changes
-// (proportional figures) or the count of digits does, the digits slide to their new places and
-// the row's width follows on the same spring, and so does whatever sits beside it in the same
-// row (the core's layout flow). The first render, and a hot reload, draw the value at rest: a
-// digit enters on a roll only when a change made it. As a digit rolls it fades with a blur
-// (`blur-fade`, by its size unless `blurFade` says otherwise): the leaving one blurs as it fades
-// out, the entering one sharpens as it comes in (the owner, 2026-12-21: "It should blur fade and
-// not just fade"). Under reduced motion the roll drops its travel and its blur and keeps a short
-// fade (kit/docs/backend.md). A change that comes less than 350 ms after
-// the last one swaps at once, so that a number changing faster than it can roll is read in every
-// frame (the latest value wins, shown in the frame it arrives); rolling resumes when changes slow.
+// digit that did not change keeps its element and does not move. The roll goes beyond the
+// line, over what is around it (which does not move), unless `isClipped` clips it to the line.
+// Places move on a spring: when a digit's width changes (proportional figures) or the count of
+// digits does, the digits slide to their new places and the row's width follows on the same
+// spring, and so does whatever sits beside it in the same row (the core's layout flow). The first
+// render, and a hot reload, draw the value at rest: a digit enters on a roll only when a change
+// made it. As a digit rolls it fades with a blur (`blur-fade`, by its size unless
+// `blurFade` says otherwise): the leaving one blurs as it fades out, the entering one sharpens as
+// it comes in (the owner, 2026-12-21: "It should blur fade and not just fade"). Under reduced
+// motion the roll drops its travel and its blur and keeps a short fade (kit/docs/backend.md). A
+// change that comes less than 350 ms after the last one swaps at once, so that a number changing
+// faster than it can roll is read in every frame (the latest value wins, shown in the frame it
+// arrives); rolling resumes when changes slow.
 //
 // The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
 // owner to judge in the canvas.
@@ -63,6 +64,9 @@ export interface AnimatedNumberProps {
    *  default: an eighth of a digit's smaller side, at least 2 points), a radius in points, or
    *  `none` for a plain fade. */
   readonly blurFade?: "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
+  /** Clip the roll to the line: a digit is seen only inside the text's bounds. Off, the digits
+   *  roll and blur beyond the line, over what is around it, which does not move. */
+  readonly isClipped?: boolean;
   /** The number's test id. Each digit's is `<id>-<place>-<digit>` (the place counted from the
    *  end, 0 for the last), with `-s<n>` after it once the number has swapped at once n times. */
   readonly testID?: string;
@@ -74,10 +78,10 @@ export interface AnimatedNumberProps {
 
 const Layout = tiwi(Row)`
   shrink-0
-  overflow-hidden
   spring-settle
 
   ${{
+    clip: `overflow-hidden`,
     roll: {
       up: `exit-children-roll-up`,
       down: `exit-children-roll-down`,
@@ -149,7 +153,7 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", blurFade = "bySize", hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", blurFade = "bySize", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const cells = numberCells(text);
@@ -183,7 +187,7 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   });
 
   return (
-    <Layout $roll={isQuick ? undefined : roll} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
+    <Layout $roll={isQuick ? undefined : roll} $clip={isClipped} $blur={blur} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => (c.isDigit
         ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} $blur={blur} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
         : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
