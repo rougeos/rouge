@@ -1,3 +1,10 @@
+diff --git a/changelog/unreleased/2026-12-21-one-scroll-path.md b/changelog/unreleased/2026-12-21-one-scroll-path.md
+new file mode 100644
+index 000000000..8f7eaf5ed
+--- /dev/null
++++ b/changelog/unreleased/2026-12-21-one-scroll-path.md
+@@ -0,0 +1 @@
++- Scrolling: a free pan (`El::free_pan`) and a pan locked to one axis now let go, glide, stop and return through the same functions: a lift past an edge while moving back towards the content glides on into it on every view (`lift_speed`), a trackpad glide stops at 1 pt/s on both paths (`CoastBrake::Trackpad`), and a return caught and let go without moving starts as from a still hold. A free pan stretches horizontally only when its content is wider than the view (or with `El::always_bounce_x`), vertically always, as AppKit's default elasticity. New `ScrollPhysics::min_lift_speed`: a trackpad lift whose last movement is slower starts no glide (100 pt/s in `APPKIT_NATIVE`, 0 elsewhere).
 diff --git a/crates/rune/src/runtime/motion/tracks/scrolling.rs b/crates/rune/src/runtime/motion/tracks/scrolling.rs
 index 03388ad58..ed83046f7 100644
 --- a/crates/rune/src/runtime/motion/tracks/scrolling.rs

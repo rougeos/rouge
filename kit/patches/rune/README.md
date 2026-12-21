@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and one scrolling path for every view (T220, below).
 
 ## Moving to a newer upstream
 
@@ -732,6 +732,40 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   not run.
 - **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
   `kit-backend-rune`'s `picture.rs` (T258).
+
+### Scrolling: one path for every view, and when a lift glides (proposed)
+
+- **What**: in `proposed/one-scroll-path.patch`, against the pin 51400f37; not on the fork yet.
+  A pan locked to one axis and a free pan let go, glide, stop and return through the same
+  functions. (1) `scroll_touch::lift_speed`, used by `TouchEffect::Fling`, `free_pan_end` and
+  `trackpad_release_catch`, is the speed an axis goes on with when fingers let it go; it holds
+  `through_entry` (moved from `free_pan.rs`), so a flick back out of a stretch glides on into the
+  content on every view, not only on a free pan. (2) `TouchEffect::Coast` calls
+  `scroll_fling::step_elastic_coast` instead of its own copy; a new `CoastBrake::Trackpad` stops a
+  glide that trackpad fingers let go at `DEFAULT_END_COAST_VEL` (1 pt/s) on both paths, where a
+  free pan's stopped at the touchscreen's 10 (`ScrollState::coast_trackpad` says which).
+  (3) A return caught by fingers and let go without moving starts with the shaped return's kick,
+  as a free pan's and any still hold's do. (4) A free pan stretches horizontally only when the
+  content is wider than the view (or with `El::always_bounce_x`), vertically always
+  (`free_pan_stretches`). (5) `ScrollPhysics::min_lift_speed`: a trackpad lift whose last
+  movement is slower starts no glide; 100 pt/s in `APPKIT_NATIVE`, 0 in the other presets
+  (`VelocityTrack::release_for`, `last_speed`). About 160 lines changed in `touch.rs`,
+  `free_pan.rs`, `fling.rs`, `trackpad.rs`, `scroll_physics.rs`, `types.rs`, `x/overflow.rs`,
+  `motion/tracks/scrolling.rs`, and a changelog entry.
+- **Why**: the owner, 2026-12-21: the same behavior and the same values for a view that scrolls
+  one way and one that pans both ways, content that fits stretching "only vertically" as macOS,
+  and a list that "still feels a little bit off" (T220; kit/docs/scrolling.md, "One behavior, one
+  way or both", "When a lift glides").
+- **Used by**: `kit-backend-rune`, every scrolling element.
+- **Defaults**: (1) to (4) change every view under trackpad fingers as described; touchscreens
+  and `Tx::fling` keep their 10 pt/s stop; (5) only under `APPKIT_NATIVE`.
+- **Tests**: none in the renderer. In the framework: `scroll.same.*`, `pan.fits.*`
+  (`tests/lib/pan_same.py`) and `scroll.lift.*` (`tests/lib/scroll_lift.py`) print KNOWN with
+  the pin and pass with the patch; `scroll-replay`, `mac-list` (its headless part) and the
+  earlier `pan-both` checks pass unchanged with it (remote build machine, a path override).
+- **Upstream**: ours.
+- **To carry it**: apply it to the fork's `patched` branch, then move the pin in `kit/Cargo.toml`
+  and remove the `PATCH` marks in `tests/lib/pan_same.py` and `tests/lib/scroll_lift.py`.
 
 ## Open
 
