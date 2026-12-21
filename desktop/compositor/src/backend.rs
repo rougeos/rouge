@@ -25,7 +25,7 @@ use smithay::{
 
 use crate::{
     scene_input,
-    render::{BG, read_back, scene, snapshot},
+    render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
     state::Comp,
     udev::{ScreenRenderer, Udev},
 };
@@ -109,6 +109,8 @@ pub struct Headless {
     age: usize,
     last_frame: Option<Instant>,
     seq: u64,
+    /// The shrink way's picture (render.rs).
+    shrink: ShrinkCache,
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
@@ -138,6 +140,7 @@ impl Headless {
             age: 0,
             last_frame: None,
             seq: 0,
+            shrink: ShrinkCache::default(),
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
         })
     }
@@ -190,14 +193,14 @@ impl Comp {
         h.fail_renders = h.fail_renders.saturating_sub(1);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
-                let elems = scene(renderer, &input);
+                let elems = compose_gles(renderer, &input, &mut h.shrink);
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
                     h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
                 })
             }
             HeadlessGfx::Pixman { renderer, fb } => {
-                let elems = scene(renderer, &input);
+                let elems = compose_pixman(renderer, &input);
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
                     h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
@@ -240,13 +243,13 @@ impl Comp {
             let t = Instant::now();
             match &mut h.gfx {
                 HeadlessGfx::Gles { renderer, fb } => {
-                    let e = scene(renderer, &input);
+                    let e = compose_gles(renderer, &input, &mut h.shrink);
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     let res = tracker.render_output(renderer, &mut target, 0, &e, BG).map_err(|e| format!("{e:?}"))?;
                     renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
                 }
                 HeadlessGfx::Pixman { renderer, fb } => {
-                    let e = scene(renderer, &input);
+                    let e = compose_pixman(renderer, &input);
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     let res = tracker.render_output(renderer, &mut target, 0, &e, BG).map_err(|e| format!("{e:?}"))?;
                     res.sync.wait().map_err(|e| format!("{e:?}"))?;
@@ -289,11 +292,11 @@ impl Comp {
                 let size = u.mode_size;
                 let data = match &mut u.renderer {
                     ScreenRenderer::Gles(r) => {
-                        let elems = scene(r, &input);
+                        let elems = compose_gles(r, &input, &mut u.shrink);
                         snapshot::<_, GlesRenderbuffer>(r, size, scale, &elems)?
                     }
                     ScreenRenderer::Pixman(r) => {
-                        let elems = scene(r, &input);
+                        let elems = compose_pixman(r, &input);
                         snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &elems)?
                     }
                 };

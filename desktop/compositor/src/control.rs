@@ -22,7 +22,9 @@
 //!                       was made from (scale.rs)
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
-//!                       `output` may name it (there is one)
+//!                       `output` may name it (there is one); `way`:
+//!                       "exact" or "shrink" (scale.rs); `nudge`: true to
+//!                       move it to the nearest scale the screen divides by
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
@@ -80,7 +82,7 @@ enum Request {
     /// Each output's scale, its default and why.
     Scale,
     /// An output's scale set: a number, or "default".
-    SetScale { scale: Value, output: Option<String> },
+    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
     /// Test input, refused unless the check turned it on (headless only).
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
@@ -435,12 +437,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
-        Request::SetScale { scale, .. } => {
+        Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
+            json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
+        }
+        Request::SetScale { scale, way, nudge, .. } => {
+            let way = way.as_deref().and_then(crate::scale::Way::parse);
             let want = match &scale {
-                Value::String(s) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
-                v => v.as_f64(),
+                // The way alone: the scale as it is.
+                None if way.is_some() => Some(state.scale()),
+                Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                Some(v) => v.as_f64(),
+                None => None,
             };
-            match want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| state.set_scale(s)) {
+            let px = state.output.current_mode().map_or((1, 1), |m| (m.size.w, m.size.h));
+            let want = want.map(|s| if nudge == Some(true) { crate::scale::nudge(s, px) } else { s });
+            match want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| state.set_scale(s, way)) {
                 Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
@@ -522,7 +533,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
-            let scale = state.output.current_scale().fractional_scale();
+            let scale = state.draw_scale();
             let px = |v: u32| (v as f64 * scale).round() as u32;
             let s120 = (scale * 120.0).round() as u32;
             let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
@@ -589,7 +600,10 @@ fn scale_report(state: &Comp) -> Value {
         "name": state.output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
-        "whole": crate::scale::whole(scale),
+        "whole": crate::scale::whole(state.draw_scale()),
+        "way": state.scale_way().name(),
+        "drawn_at": state.draw_scale(),
+        "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],
         "default": d.map(|d| d.default),

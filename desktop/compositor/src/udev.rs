@@ -62,7 +62,7 @@ use smithay::{
 
 use crate::{
     backend::{Backend, RendererChoice},
-    render::{BG, OutElem, scene},
+    render::{BG, OutElem, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
     state::Comp,
 };
@@ -119,6 +119,8 @@ pub struct Udev {
     resume_tries: u32,
     /// The session is active: we hold the screen.
     pub active: bool,
+    /// The shrink way's picture (render.rs).
+    pub shrink: ShrinkCache,
 }
 
 /// What `open` finds before the compositor's state exists.
@@ -404,6 +406,7 @@ impl UdevOpen {
             // Started on another VT, the session is not ours yet: its
             // activation draws the first frame.
             active,
+            shrink: ShrinkCache::default(),
         })
     }
 }
@@ -446,7 +449,7 @@ impl Comp {
         let t = Instant::now();
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
-                let elems = scene(r, &input);
+                let elems = compose_gles(r, &input, &mut u.shrink);
                 output
                     .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
                     .map(|f| {
@@ -463,7 +466,7 @@ impl Comp {
                     .map_err(|e| format!("{e:?}"))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
-                let elems = scene(r, &input);
+                let elems = compose_pixman(r, &input);
                 output
                     .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
                     .map(|f| (!f.is_empty, f.states))

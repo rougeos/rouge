@@ -25,6 +25,25 @@
 //!   buffer is drawn at the new scale until it draws a new one (scaled by
 //!   the compositor, smoothed: the renderers' linear filter), so there is
 //!   no blank frame.
+//! - **Two ways for the scales between whole numbers** (stage 2; the owner
+//!   compares them on a real screen, D208 leaves the choice open):
+//!   - *Exact* (the proposal's (d) with (e1)): every surface is told the
+//!     exact scale (`wp_fractional_scale_v1`, in 120ths) and composed at it;
+//!     a client that draws at it is shown one for one; one that knows only
+//!     whole scales is told the next whole number and shrunk. Our own
+//!     pieces are asked at the exact scale.
+//!   - *Shrink* (the proposal's (b1), the macOS way): every surface is told
+//!     the next whole number (2 for any scale between 1 and 2, fractional
+//!     included), everything is composed at that scale into a buffer of
+//!     its own, and that buffer is shrunk to the screen in one pass with
+//!     the renderer's linear filter (render.rs). The pointer is drawn after,
+//!     at the screen's own resolution.
+//!   At a whole scale the two are the same. `--scale-way` sets it at start,
+//!   `set_scale`'s `way` at run time.
+//! - **Nudging** (D208, the proposal's (e1)): a step is moved to the
+//!   nearest scale, in 120ths and within 8% of it, at which the screen is a
+//!   whole number of points each way (`nudge`). `steps` are the 25% steps
+//!   from 1 to 3 nudged for the screen; `set_scale` nudges when asked to.
 
 use smithay::{
     desktop::{PopupKind, Window, layer_map_for_output},
@@ -39,6 +58,57 @@ use smithay::{
 };
 
 use crate::state::Comp;
+
+/// How a scale between whole numbers is drawn (above).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Way {
+    #[default]
+    Exact,
+    Shrink,
+}
+
+impl Way {
+    pub fn name(self) -> &'static str {
+        match self {
+            Way::Exact => "exact",
+            Way::Shrink => "shrink",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Way> {
+        match s {
+            "exact" => Some(Way::Exact),
+            "shrink" => Some(Way::Shrink),
+            _ => None,
+        }
+    }
+}
+
+/// The way in force, kept on the output (its user data).
+pub struct WayCell(pub std::cell::Cell<Way>);
+
+/// The scale nearest `step`, in 120ths and within 8% of it, at which a
+/// screen of `px` pixels is a whole number of points each way (D208's
+/// nudging; the proposal's (e1)); `step` itself when there is none.
+pub fn nudge(step: f64, px: (i32, i32)) -> f64 {
+    let Some(c) = to_120(step) else { return step };
+    let (w, h) = (px.0.max(1) as u64 * 120, px.1.max(1) as u64 * 120);
+    let reach = (c as f64 * 0.08).round() as u32;
+    for d in 0..=reach {
+        for k in [c.saturating_sub(d), c + d] {
+            if (MIN_120..=MAX_120).contains(&k) && w % k as u64 == 0 && h % k as u64 == 0 {
+                return k as f64 / 120.0;
+            }
+        }
+    }
+    c as f64 / 120.0
+}
+
+/// The 25% steps from 1 to 3, each nudged for a screen of `px` pixels:
+/// (the step, the scale offered for it).
+pub fn steps(px: (i32, i32)) -> Vec<(f64, f64)> {
+    (4..=12).map(|q| q as f64 / 4.0).map(|s| (s, nudge(s, px))).collect()
+}
 
 /// The scales the compositor takes, in 120ths: from a quarter to eight.
 pub const MIN_120: u32 = 30;
@@ -131,11 +201,27 @@ impl Comp {
         self.output.current_scale().fractional_scale()
     }
 
-    /// A surface told the output's scale: its preferred buffer scale (the
-    /// next whole number) and its fractional scale. Each is sent only when
-    /// it changes, so this is cheap at every commit.
+    /// The way scales between whole numbers are drawn now.
+    pub fn scale_way(&self) -> Way {
+        self.output.user_data().get::<WayCell>().map(|w| w.0.get()).unwrap_or_default()
+    }
+
+    /// The scale the scene is composed at, and that clients and the painter
+    /// are told: the output's in the exact way, its next whole number in the
+    /// shrink way (the composed picture is then shrunk to the screen).
+    pub fn draw_scale(&self) -> f64 {
+        let s = self.scale();
+        match self.scale_way() {
+            Way::Shrink if s.fract() != 0.0 => s.ceil(),
+            _ => s,
+        }
+    }
+
+    /// A surface told the scale it is to draw at: its preferred buffer
+    /// scale (the next whole number) and its fractional scale. Each is sent
+    /// only when it changes, so this is cheap at every commit.
     pub fn tell_scale(&self, surface: &WlSurface, data: &SurfaceData) {
-        let scale = self.scale();
+        let scale = self.draw_scale();
         send_surface_state(surface, data, whole(scale), smithay::utils::Transform::Normal);
         with_fractional_scale(data, |fs| fs.set_preferred_scale(scale));
     }
@@ -147,12 +233,21 @@ impl Comp {
 
     /// Change the output's scale at run time (the control socket's
     /// `set_scale`). Everything follows before the next frame.
-    pub fn set_scale(&mut self, scale: f64) -> Result<f64, String> {
+    /// `way`: the way to draw it in (None: as now).
+    pub fn set_scale(&mut self, scale: f64, way: Option<Way>) -> Result<f64, String> {
         let s120 = to_120(scale).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
         let new = s120 as f64 / 120.0;
         let old = self.scale();
+        let old_way = self.scale_way();
+        let way = way.unwrap_or(old_way);
         if (new - old).abs() < f64::EPSILON {
+            if way != old_way {
+                self.set_way(way);
+            }
             return Ok(new);
+        }
+        if let Some(w) = self.output.user_data().get::<WayCell>() {
+            w.0.set(way);
         }
         // The pointer stays on the same device pixel.
         let pointer = self.seat.get_pointer().unwrap();
@@ -222,9 +317,23 @@ impl Comp {
 
         // Drawn again in full.
         self.backend.redraw_all();
+        tracing::info!("drawn the {} way", way.name());
         self.pointer_moved = true;
         self.schedule_redraw();
         Ok(new)
+    }
+
+    /// The way changed, the scale not: the layout in points is the same;
+    /// every surface is told the scale it is to draw at now, the frames'
+    /// pieces are asked again at it, and the output is drawn again.
+    pub fn set_way(&mut self, way: Way) {
+        if let Some(w) = self.output.user_data().get::<WayCell>() {
+            w.0.set(way);
+        }
+        each_surface(self, |s, d| self.tell_scale(s, d));
+        tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
+        self.backend.redraw_all();
+        self.schedule_redraw();
     }
 
     /// A moved window's place when the output's size in points changes: its
@@ -283,6 +392,25 @@ mod tests {
         assert_eq!(default_for(&panel(2560, 1600, (286, 90), true)).0, 1.0);
         // Pixels of nothing.
         assert_eq!(default_for(&panel(0, 0, (286, 179), true)).0, 1.0);
+    }
+
+    #[test]
+    fn nudged_so_the_screen_divides() {
+        // 3840x2160 at 1.5 is 2560x1440: kept.
+        assert_eq!(nudge(1.5, (3840, 2160)), 1.5);
+        // 2256x1504 at 1.5 is 1504x1002.67: nudged to 188/120 (1440x960).
+        assert_eq!(nudge(1.5, (2256, 1504)), 188.0 / 120.0);
+        // 2560x1600 at 1.5: 192/120 (1600x1000).
+        assert_eq!(nudge(1.5, (2560, 1600)), 1.6);
+        // 2560x1600 at 1.25: 2048x1280, kept.
+        assert_eq!(nudge(1.25, (2560, 1600)), 1.25);
+        // Whole scales of an even screen are kept.
+        assert_eq!(nudge(2.0, (2560, 1600)), 2.0);
+        // A screen no scale near divides (a prime width): the step itself.
+        assert_eq!(nudge(1.5, (1999, 1000)), 1.5);
+        for (step, got) in steps((2560, 1600)) {
+            assert!((got - step).abs() <= step * 0.08 + 1e-9, "{step} -> {got}");
+        }
     }
 
     #[test]

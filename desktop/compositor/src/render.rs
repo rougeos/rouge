@@ -16,8 +16,11 @@ use smithay::{
         renderer::{
             Bind, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
+            gles::{GlesRenderer, GlesTexture},
+            pixman::{PixmanRenderer, PixmanTexture},
             element::{
-                AsRenderElements, Kind, RenderElementStates,
+                AsRenderElements, Id, Kind, RenderElementStates,
+                texture::TextureRenderElement,
                 solid::SolidColorRenderElement,
                 utils::CropRenderElement,
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
@@ -40,6 +43,8 @@ use smithay::{
     wayland::compositor::{SurfaceAttributes, SurfaceData, with_states},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
 };
+
+use smithay::reexports::pixman;
 
 use crate::state::Comp;
 
@@ -64,6 +69,8 @@ smithay::backend::renderer::element::render_elements! {
     Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
+    /// The shrink way's picture, composed at the next whole scale (scale.rs).
+    Shrunk=TextureRenderElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -74,6 +81,9 @@ pub type OutElem<R> = OutElems<R>;
 pub struct SceneInput<'a> {
     pub space: &'a Space<Window>,
     pub output: &'a Output,
+    /// The scale the scene is composed at (`Comp::draw_scale`): the
+    /// output's, or in the shrink way its next whole number.
+    pub scale: f64,
     pub pointer: Option<Point<f64, Logical>>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
@@ -92,6 +102,7 @@ macro_rules! scene_input {
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
+            scale: $c.draw_scale(),
             pointer: $pointer,
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
@@ -123,16 +134,133 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let scale = s.output.current_scale().fractional_scale();
-    // A buffer drawn at a lower scale than the output's is enlarged: at a
-    // whole scale by repeating its pixels (each becomes an exact block, so
-    // it stays sharp-edged and nothing is gained by smoothing), at a
-    // fractional one smoothed (a pixel cannot become a block of 1.5).
-    // Shrinking is always smoothed. (scale.rs; the proposal, section 6.)
+    filters(r, s.scale);
+    let mut out = cursor(r, s, s.scale);
+    out.extend(content(r, s, s.scale));
+    out
+}
+
+/// A buffer drawn at a lower scale than the one composed at is enlarged:
+/// at a whole scale by repeating its pixels (each becomes an exact block,
+/// so it stays sharp-edged and nothing is gained by smoothing), at a
+/// fractional one smoothed (a pixel cannot become a block of 1.5).
+/// Shrinking is always smoothed, linear (scale.rs; the proposal, section 6).
+fn filters<R: Renderer>(r: &mut R, scale: f64) {
     let up = if scale.fract() == 0.0 { TextureFilter::Nearest } else { TextureFilter::Linear };
-    if let Err(e) = r.upscale_filter(up) {
+    if let Err(e) = r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         tracing::warn!("the renderer's filter: {e:?}");
     }
+}
+
+/// The shrink way's picture kept between frames: on OpenGL ES the texture
+/// it is composed into (pixman makes one a frame).
+#[derive(Default)]
+pub struct ShrinkCache {
+    gles: Option<GlesTexture>,
+}
+
+/// The scene for a renderer, composed as the output's way says: at the
+/// output's scale; or in the shrink way composed at the next whole scale
+/// into a buffer of its own, which is drawn shrunk to the screen (linear
+/// filter), the pointer over it at the screen's resolution.
+pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache) -> Vec<OutElem<GlesRenderer>> {
+    let Some((outer, inner_size, logical)) = shrink_sizes(s) else {
+        cache.gles = None;
+        return scene(r, s);
+    };
+    let tex = match cache.gles.take().filter(|t| t.size() == inner_size) {
+        Some(t) => Ok(t),
+        None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, inner_size).map_err(|e| format!("{e:?}")),
+    };
+    let shrunk = tex.and_then(|mut tex| {
+        filters(r, s.scale);
+        let inner = content(r, s, s.scale);
+        {
+            let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
+            let mut dt = OutputDamageTracker::new((inner_size.w, inner_size.h), s.scale, Transform::Normal);
+            dt.render_output(r, &mut target, 0, &inner, BG).map_err(|e| format!("{e:?}"))?;
+        }
+        cache.gles = Some(tex.clone());
+        Ok(tex)
+    });
+    finish_shrink(r, s, outer, logical, shrunk)
+}
+
+/// `compose_gles` for pixman: its picture is composed into an image made
+/// for the frame.
+pub fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>) -> Vec<OutElem<PixmanRenderer>> {
+    let Some((outer, inner_size, logical)) = shrink_sizes(s) else {
+        return scene(r, s);
+    };
+    let shrunk = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, inner_size)
+        .map_err(|e| format!("{e:?}"))
+        .and_then(|mut image| {
+            filters(r, s.scale);
+            let inner = content(r, s, s.scale);
+            {
+                let mut target = r.bind(&mut image).map_err(|e| format!("{e:?}"))?;
+                let mut dt = OutputDamageTracker::new((inner_size.w, inner_size.h), s.scale, Transform::Normal);
+                dt.render_output(r, &mut target, 0, &inner, BG).map_err(|e| format!("{e:?}"))?;
+            }
+            Ok(PixmanTexture::from(image))
+        });
+    finish_shrink(r, s, outer, logical, shrunk)
+}
+
+/// The shrink way's sizes, when it is in force: the output's own scale,
+/// the composed picture's size in pixels, the output's size in points.
+fn shrink_sizes(s: &SceneInput<'_>) -> Option<(f64, Size<i32, BufferCoords>, Size<i32, Logical>)> {
+    let outer = s.output.current_scale().fractional_scale();
+    if s.scale == outer {
+        return None;
+    }
+    let logical = s.space.output_geometry(s.output)?.size;
+    let inner: Size<i32, Physical> = logical.to_f64().to_physical(s.scale).to_i32_round();
+    Some((outer, (inner.w.max(1), inner.h.max(1)).into(), logical))
+}
+
+/// The pointer, then the composed picture shrunk to the output (or, if it
+/// could not be made, the scene composed at the output's scale).
+fn finish_shrink<R>(r: &mut R, s: &SceneInput<'_>, outer: f64, logical: Size<i32, Logical>, shrunk: Result<R::TextureId, String>) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    filters(r, outer);
+    let mut out = cursor(r, s, outer);
+    match shrunk {
+        Ok(tex) => {
+            // A new id a frame: the whole output is damaged (the composed
+            // picture keeps no damage of its own yet).
+            let e = TextureRenderElement::from_static_texture(
+                Id::new(),
+                r.context_id(),
+                (0.0, 0.0),
+                tex,
+                1,
+                Transform::Normal,
+                None,
+                None,
+                Some(logical),
+                None,
+                Kind::Unspecified,
+            );
+            out.push(OutElems::Shrunk(e));
+        }
+        Err(e) => {
+            tracing::warn!("the shrink way's picture: {e}; composed at the output's scale instead");
+            out.extend(content(r, s, outer));
+        }
+    }
+    out
+}
+
+/// The pointer, at a scale.
+fn cursor<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     let mut out = Vec::new();
     if let Some(pos) = s.pointer {
         match s.cursor {
@@ -163,6 +291,16 @@ where
             }
         }
     }
+    out
+}
+
+/// Everything but the pointer, front to back, at a scale.
+fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut out = Vec::new();
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.

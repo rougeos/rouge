@@ -46,6 +46,7 @@ struct Args {
     /// connector's).
     physical: Option<(u32, u32)>,
     internal: bool,
+    way: scale::Way,
     renderer: RendererChoice,
     socket: Option<String>,
     control: bool,
@@ -59,7 +60,7 @@ struct Args {
 fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F|auto] [--physical-size WxH [--internal]]\n\
-         \x20                       [--renderer auto|gles|pixman]\n\
+         \x20                       [--scale-way exact|shrink] [--renderer auto|gles|pixman]\n\
          \x20                       [--socket NAME] [--control [--control-path PATH]] [--shell CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN]\n\
@@ -78,6 +79,7 @@ fn parse_args() -> Args {
         scale: None,
         physical: None,
         internal: false,
+        way: scale::Way::Exact,
         // The renderer is our own choice from the device (spec 34, T237);
         // ROUGE_COMPOSITOR_RENDERER overrides it for tests, as --renderer does.
         renderer: match std::env::var("ROUGE_COMPOSITOR_RENDERER").as_deref() {
@@ -122,6 +124,7 @@ fn parse_args() -> Args {
                 a.physical = Some(mm);
             }
             "--internal" => a.internal = true,
+            "--scale-way" => a.way = scale::Way::parse(&val()).unwrap_or_else(|| usage()),
             "--renderer" => {
                 a.renderer = match val().as_str() {
                     "auto" => RendererChoice::Auto,
@@ -237,6 +240,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     );
     output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(start_scale)), Some((0, 0).into()));
     output.user_data().insert_if_missing(|| scale::Defaults { panel, default, why: why.clone() });
+    output.user_data().insert_if_missing(|| scale::WayCell(std::cell::Cell::new(args.way)));
     output.set_preferred(mode);
     let backend = match backend_open {
         Some(open) => Backend::Udev(open.start(&output, &handle)?),

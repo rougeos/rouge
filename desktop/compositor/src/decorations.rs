@@ -464,7 +464,7 @@ impl Comp {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
-        let scale = self.output.current_scale().fractional_scale();
+        let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
         let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));

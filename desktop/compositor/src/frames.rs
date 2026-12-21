@@ -108,7 +108,7 @@ impl Comp {
     /// frame; asks the painter for what is missing).
     pub fn frames_prepare(&mut self) {
         self.frame_draws.clear();
-        let scale = self.output.current_scale().fractional_scale();
+        let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for w in &windows {

@@ -58,6 +58,32 @@ shares no build with the renderer.
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the
     pointer's position.
+  - **Two ways for the scales between whole numbers**, to be compared on a real screen (D208 leaves
+    the choice open). At a whole scale they are the same.
+    - *Exact* (the default; the proposal's (d) with (e1)): every surface is told the exact scale
+      (`wp_fractional_scale_v1`) and the scene is composed at it. A client that draws at it is shown
+      one for one; one that knows only whole scales is told the next whole number and shrunk. Our
+      frame's pieces are asked at the exact scale. A window's place and size are rounded to pixels
+      each on its own (Smithay's rule), so at 1.5 neighbours never leave a gap (at most they overlap
+      by a pixel); at 1.25 and 1.75 the check looks for gaps in the frame.
+    - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number (2
+      between 1 and 2), the scene is composed at it into a picture of its own (an OpenGL ES texture,
+      kept between frames; a pixman image made each frame), and that picture is drawn shrunk to the
+      screen with the renderer's linear (bilinear) filter, one tap. The pointer is drawn after, at
+      the screen's resolution. The composed picture is the whole output drawn again at every frame
+      (it keeps no damage of its own yet). Its size is the screen's in points times 2: at 2560x1600
+      and 1.6, 3200x2000 (26 MB); at 3840x2160 and 1.5, 5120x2880 (59 MB), each besides the
+      screen's own buffers. What it costs in time is measured by the check's `scale_cost` (below),
+      on the build machines' software renderers only.
+    - `--scale-way exact|shrink` sets it at start; `set_scale` with `way` switches at run time,
+      without a restart: every surface is told the scale it is now to draw at and the output is
+      drawn again.
+  - **Nudging** (D208, the proposal's (e1)): a step is moved to the nearest scale, in 120ths and
+    within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
+    becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the
+    25% steps from 1 to 3 nudged for the screen (`steps`); `set_scale` nudges when asked
+    (`"nudge": true`). The default is still picked among whole steps (stage 1); picking it among
+    the nudged quarter steps, as D208 says, is waiting for the coordinator.
   - A change at run time is whole before the next frame, so no frame mixes scales: the output's
     scale, every surface told, the cursor, layer surfaces laid out again, maximized and fullscreen
     windows fitted again, the other windows placed again where a fresh start would place them (if
@@ -379,8 +405,8 @@ shares no build with the renderer.
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered |
   | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
-  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `whole` (what whole-number clients are told), `size` in pixels, `logical` size in points, the `default` and `why`, `physical_mm` and `internal` |
-  | `{"cmd":"set_scale","scale":2}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `size` in pixels, `logical` size in points, `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
+  | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by; `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -508,6 +534,7 @@ session: `rouge-compositor`. Options:
 --scale F|auto                    the output's scale (0.25 to 8; default auto: from the screen's density)
 --physical-size WxH [--internal]  the screen's size in mm, and whether it is a laptop's own panel, for
                                   the default (headless; on a screen, instead of the connector's)
+--scale-way exact|shrink          how scales between whole numbers are drawn (default exact)
 --renderer auto|gles|pixman       default auto: EGL on a GPU, else pixman
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
@@ -797,7 +824,16 @@ told, and the picture equal pixel for pixel to a fresh start's at each scale (a 
 plain one and a background); the output drawn again; a maximized window configured to the output
 in points at each scale; the background laid out again; scales out of bounds, values that are not
 numbers and another output refused, changing nothing; `"default"`. The unit tests hold the
-default's rule.
+default's rule and the nudging.
+Then the scales between 1 and 2 (`scale_ways`), on a 1200x900 output: at 1.25, 1.5 and 1.75
+nudged (to 5/3) the exact way, a fractional-scale client is told the exact scale and its buffer is
+shown one for one, a whole-scale client is told 2, and a frame's 1 pt line is the nearest whole
+number of pixels, unbroken across the bar, the content on the next row; at 1.5, two windows side by
+side at odd points meet with no gap and no blended column; in the shrink way at each scale every
+client is told 2, the picture is the screen's size and a window is where it is; fresh starts at 1.5
+each way give different pictures, and switching the way at run time gives each fresh start's
+picture pixel for pixel; an unknown way is refused. Then `scale_cost` prints, without judging it,
+the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D

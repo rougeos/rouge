@@ -4070,13 +4070,345 @@ def scales(renderer, target, work):
         finish(comp, log, probes)
 
 
+def scale_ways(renderer, target, work):
+    """T292 stage 2: the scales between 1 and 2, drawn the exact way and the
+    shrink way (scale.rs), on a 1200x900 output (1.5 is 800x600 points; 1.75
+    is nudged to 5/3, 720x540). Each check names its point."""
+    rt = os.path.join(work, renderer + "-ways")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    PX = (1200, 900)
+    GREEN, BLUE = (0x00, 0xff, 0x40), (0x33, 0x55, 0xaa)
+    seq = [0]
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    def comp_at(args, shell=False):
+        seq[0] += 1
+        extra = ("--no-shell-folders", "--size", f"{PX[0]}x{PX[1]}", "--shell", f"{tp} --set s --styled --line") + tuple(args)
+        listener = None
+        if shell:
+            sock = os.path.join(rt, f"probe{seq[0]}.sock")
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            extra += ("--shell", f"{probe_bin} --connect {sock}")
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-w{seq[0]}", env, extra)
+        sh = None
+        if shell:
+            try:
+                sh = ShellProbe(listener)
+            except OSError:
+                sh = lambda line, timeout=10: "(no shell probe)"
+                sh.close = lambda: None
+            finally:
+                listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def out(ctl):
+        a = q(ctl, {"cmd": "scale"})
+        return (a.get("outputs") or [{}])[0] if a.get("ok") else {}
+
+    def pic(ctl):
+        a = q(ctl, {"cmd": "picture"})
+        return png_rgba(a["png"])[2] if a.get("ok") else None
+
+    def ids(ctl):
+        return {w["id"] for w in q(ctl, {"cmd": "windows"}).get("windows", [])}
+
+    def byid(ctl, i):
+        return next((w for w in q(ctl, {"cmd": "windows"}).get("windows", []) if w["id"] == i), None)
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = ids(ctl)
+        pr(line)
+        new = [w for w in q(ctl, {"cmd": "windows"}).get("windows", []) if w["id"] not in before]
+        return pr, (new[0] if new else None)
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    def corner(ctl, scale):
+        q(ctl, {"cmd": "test_motion", "x": (PX[0] - 20) / scale, "y": (PX[1] - 20) / scale})
+
+    def misses(rows, ox, oy, bw, bh, blue):
+        if rows is None:
+            return -1
+        n = 0
+        for j in range(0, bh, 3):
+            for i in range(0, bw, 3):
+                if pixel(rows, ox + i, oy + j) != (i & 255, j & 255, blue):
+                    n += 1
+        return n
+
+    def stable(ctl, want=None, timeout=8):
+        """The picture once it stops changing (or equal to `want`)."""
+        last = [None]
+
+        def ok():
+            r = pic(ctl)
+            if r is None:
+                return None
+            if want is not None:
+                return r if r == want else None
+            same = r == last[0]
+            last[0] = r
+            return r if same else None
+        return wait_for(ok, timeout, 0.4)
+
+    def mod_drag(ctl, x, y, dx, dy):
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+
+    # The scales: asked, and nudged where the screen does not divide.
+    STEPS = ((1.25, 1.25), (1.5, 1.5), (1.75, 5 / 3))
+
+    # 1. The exact way, at each scale.
+    for step, scale in STEPS:
+        comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+        probes = []
+        try:
+            got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
+            o = out(ctl)
+            check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+            corner(ctl, scale)
+            # A fractional-scale client: told the exact scale, shown one for one.
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
+            told = pr("scale-told")
+            want120 = round(scale * 120)
+            bw, bh = int(101 * scale + 0.5), int(61 * scale + 0.5)
+            ox, oy = (int(w["x"] * scale + 0.5), int(w["y"] * scale + 0.5)) if w else (0, 0)
+            rows = wait_for(lambda: (r := pic(ctl)) and misses(r, ox, oy, bw, bh, 0x33) == 0 and r, 5) or pic(ctl)
+            n = misses(rows, ox, oy, bw, bh, 0x33) if w else -1
+            check(told.endswith(f"fractional {want120}") and n == 0,
+                  f"{name}: at {scale:.4f} exact, a fractional-scale client is told {want120} ({told}) and its {bw}x{bh} buffer is shown one for one at ({ox}, {oy}): {n} differ (exact {step}, one for one)")
+            # A client that knows only whole scales: told 2.
+            pr2, w2 = open_probe(ctl, cenv, probes, "toplevel 80 50 aa3355 whole")
+            told = pr2("scale-told")
+            check(told.startswith("buffer 2 "), f"{name}: at {scale:.4f} exact, a whole-scale client is told 2 and shrunk: {told} (exact {step}, whole client)")
+            pr.close(); pr2.close()
+            probes.clear()
+            # A frame's 1 pt line: the nearest whole number of pixels (D205),
+            # unbroken across the bar's pieces, the content on the next row.
+            pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa")
+            pc("decoration server")
+            pc("frame 500")
+            c = byid(ctl, c["id"]) if c else None
+            if c:
+                x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+                n = 0
+                while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                    n += 1
+                broken = [x for x in range(x0 + 12, x1 - 12) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+                content = close(pixel(rows, x0 + 20, y), BLUE) if rows else False
+                check(n == round_half_up(scale) and not broken and content,
+                      f"{name}: at {scale:.4f} exact, a frame's 1 pt line is {n} pixels (want {round_half_up(scale)}), broken at {broken[:5]}, then the content on the next row: {content} (exact {step}, frame line)")
+        finally:
+            finish(comp, log, probes)
+
+    # 2. Neighbours at 1.5 exact: a window's frame (bar, its line, its
+    # content), and two windows side by side at odd points, meet with no gap
+    # and no overlap.
+    comp, ctl, cenv, log, _ = comp_at(("--scale", "1.5"))
+    probes = []
+    try:
+        corner(ctl, 1.5)
+        pa, a = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
+        pb, b = open_probe(ctl, cenv, probes, "toplevel 75 61 55aa33 fractional")
+        if a and b:
+            # B to the right of A, at A's top: A at an odd point so that the
+            # meeting falls on half a pixel.
+            mod_drag(ctl, b["x"] + 10, b["y"] + 10, a["x"] + a["width"] - b["x"], a["y"] - b["y"])
+            b = byid(ctl, b["id"]) or b
+        at = (a["x"] + a["width"], a["y"]) if a else None
+        check(a and b and (b["x"], b["y"]) == at, f"{name}: the second window is placed at the first's right edge, {at}: {b and (b['x'], b['y'])} (neighbours 1.5, placed)")
+        meet = round_half_up(at[0] * 1.5) if at else 0
+        top = round_half_up(a["y"] * 1.5) if a else 0
+        rows = stable(ctl)
+        if rows and a and b:
+            bwa = round_half_up(101 * 1.5)
+            left = [pixel(rows, meet - 1, top + j) for j in range(0, 60, 7)]
+            right = [pixel(rows, meet, top + j) for j in range(0, 60, 7)]
+            # The first window's buffer is round(151.5) = 152 pixels from
+            # round(523.5) = 524: its last column may sit under the
+            # second's first (an overlap of one pixel, never a gap).
+            want_l = [[((bwa - k) & 255, j & 255, 0x33) for j in range(0, 60, 7)] for k in (1, 2)]
+            want_r = [(0, j & 255, 0x55) for j in range(0, 60, 7)]
+            ok = left in want_l and right == want_r
+        else:
+            ok, left, right = False, None, None
+        check(ok, f"{name}: at 1.5, two fractional windows side by side meet at pixel {meet}: the first's last column and the second's first, unblended, no gap: {left and left[:3]} | {right and right[:3]} (neighbours 1.5, no gap or blur)")
+        pa.close(); pb.close()
+        probes.clear()
+        # A framed window: its bar's 1 pt line is 2 pixels (1.5 rounded,
+        # D205), unbroken across the bar's three pieces, and the content
+        # starts on the next row.
+        pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa")
+        pc("decoration server")
+        pc("frame 500")
+        c = byid(ctl, c["id"]) if c else None
+        if c:
+            x0, x1, y = round_half_up(c["x"] * 1.5), round_half_up((c["x"] + c["width"]) * 1.5), round_half_up(c["y"] * 1.5)
+            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+            n = 0
+            while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                n += 1
+            # The line's rows across the whole bar (the corners aside).
+            broken = [x for x in range(x0 + 12, x1 - 12) if rows and pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+            content = close(pixel(rows, x0 + 20, y), BLUE) if rows else False
+            check(n == 2 and not broken and content,
+                  f"{name}: at 1.5, a frame's 1 pt line is {n} pixels, broken at {broken[:5]}, then the content on the next row: {content} (neighbours 1.5, frame)")
+        else:
+            check(False, f"{name}: at 1.5, a framed window opens (neighbours 1.5, frame)")
+    finally:
+        finish(comp, log, probes)
+
+    # 3. Each way at each scale gives a picture, and the shrink way tells
+    # every client 2.
+    for step, scale in STEPS:
+        comp, ctl, cenv, log, _ = comp_at(("--scale", "1", "--scale-way", "shrink"))
+        probes = []
+        try:
+            q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True})
+            o = out(ctl)
+            corner(ctl, scale)
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa fractional")
+            told = pr("scale-told")
+            rows = stable(ctl)
+            mid = pixel(rows, int((w["x"] + 60) * scale), int((w["y"] + 40) * scale)) if rows and w else None
+            check(o.get("way") == "shrink" and o.get("drawn_at") == 2 and told == "buffer 2 fractional 240" and rows is not None and len(rows) == PX[1],
+                  f"{name}: at {scale:.4f} the shrink way, every client is told 2 ({told}), composed at {o.get('drawn_at')} and shrunk to a {PX[0]}x{PX[1]} picture (shrink {step}, picture)")
+            pr.close()
+            probes.clear()
+            # A plain window: its color where it is, the picture shrunk.
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 120 80 3355aa whole")
+            rows = stable(ctl)
+            mid = pixel(rows, int((w["x"] + 60) * scale), int((w["y"] + 40) * scale)) if rows and w else None
+            check(mid is not None and mid[2] == 0x33, f"{name}: at {scale:.4f} the shrink way, a window is drawn where it is: {mid} (shrink {step}, window)")
+        finally:
+            finish(comp, log, probes)
+
+    # 4. The switch between the ways at run time, against fresh starts.
+    def scene(ctl, cenv, probes, bg):
+        bg("layer bg background 0 0 202020 anchor=tblr")
+        a, _ = open_probe(ctl, cenv, probes, "toplevel 200 120 3355aa fractional")
+        a("decoration server")
+        a("frame 500")
+        b, _ = open_probe(ctl, cenv, probes, "toplevel 120 80 aa5533 whole")
+        return a, b
+
+    def differ(x, y):
+        if x is None or y is None:
+            return -1
+        return sum(1 for ra, rb in zip(x, y) for i in range(0, len(ra), 4) if ra[i:i + 3] != rb[i:i + 3])
+
+    fresh = {}
+    for way in ("exact", "shrink"):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", "1.5", "--scale-way", way), shell=True)
+        probes = [sh]
+        try:
+            scene(ctl, cenv, probes, sh)
+            corner(ctl, 1.5)
+            time.sleep(1.0)
+            fresh[way] = stable(ctl)
+            check(fresh[way] is not None, f"{name}: a fresh start at 1.5 the {way} way shows its scene (switch, fresh {way})")
+        finally:
+            finish(comp, log, probes)
+    if fresh.get("exact") and fresh.get("shrink"):
+        check(differ(fresh["exact"], fresh["shrink"]) > 0, f"{name}: the two ways' pictures at 1.5 differ: {differ(fresh['exact'], fresh['shrink'])} pixels (switch, two pictures)")
+    comp, ctl, cenv, log, sh = comp_at(("--scale", "1.5"), shell=True)
+    probes = [sh]
+    try:
+        a, b = scene(ctl, cenv, probes, sh)
+        corner(ctl, 1.5)
+        time.sleep(1.0)
+        stable(ctl)
+        for way, told_a, told_b in (("shrink", "buffer 2 fractional 240", "buffer 2 "), ("exact", "buffer 2 fractional 180", "buffer 2 ")):
+            got = q(ctl, {"cmd": "set_scale", "way": way})
+            ta, tb = a("scale-told"), b("scale-told")
+            a("redraw")
+            b("redraw")
+            now = stable(ctl, fresh.get(way))
+            n = differ(now or pic(ctl), fresh.get(way))
+            check(got.get("ok") and out(ctl).get("way") == way and ta == told_a and tb.startswith(told_b) and now is not None,
+                  f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
+        got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
+        check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+    finally:
+        finish(comp, log, probes)
+
+
+def scale_cost(renderer, target, work):
+    """T292 stage 2: what the shrink way costs, measured and not judged
+    (MEASURE lines): the time to draw a whole frame with two windows, one
+    framed, at 2560x1600 and 3840x2160, scale 1.5 (nudged to 1.6 on the
+    first), each way; and the composed picture's size."""
+    rt = os.path.join(work, renderer + "-cost")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    n = 0
+    for size in ((2560, 1600), (3840, 2160)):
+        for way in ("exact", "shrink"):
+            n += 1
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-c{n}", env,
+                                         ("--no-shell-folders", "--size", f"{size[0]}x{size[1]}", "--shell", f"{tp} --set s --styled", "--scale-way", way))
+            probes = []
+            try:
+                got = ask(ctl, {"cmd": "set_scale", "scale": 1.5, "nudge": True})
+                o = got.get("output") or {}
+                for line in ("toplevel 900 600 3355aa", "toplevel 600 400 aa5533 whole"):
+                    pr = Probe(target, cenv)
+                    probes.append(pr)
+                    pr(line)
+                    if "whole" not in line:
+                        pr("decoration server")
+                        pr("frame 500")
+                time.sleep(1.0)
+                ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+                ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=300).get("ms") or [0])
+                logical = o.get("logical") or [0, 0]
+                drawn = o.get("drawn_at") or 0
+                inner = (round(logical[0] * drawn), round(logical[1] * drawn))
+                mb = inner[0] * inner[1] * 4 / 1e6 if way == "shrink" and drawn != o.get("scale") else 0
+                print(f"MEASURE {renderer}: {size[0]}x{size[1]} at {o.get('scale', 0):.4f} the {way} way: a whole frame p50 {ms[len(ms) // 2]:.1f} ms, "
+                      f"p95 {ms[int(len(ms) * 0.95) - 1]:.1f} ms; composed picture {inner[0]}x{inner[1]} ({mb:.0f} MB more)" if way == "shrink" else
+                      f"MEASURE {renderer}: {size[0]}x{size[1]} at {o.get('scale', 0):.4f} the {way} way: a whole frame p50 {ms[len(ms) // 2]:.1f} ms, p95 {ms[int(len(ms) * 0.95) - 1]:.1f} ms", flush=True)
+            except Exception as e:
+                print(f"MEASURE {renderer}: {size[0]}x{size[1]} the {way} way: not measured ({e})", flush=True)
+            finally:
+                for pr in probes:
+                    pr.close()
+                stop(comp, log)
+
+
+def round_half_up(v):
+    return int(v + 0.5)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults, scales]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults, scales, scale_ways, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
