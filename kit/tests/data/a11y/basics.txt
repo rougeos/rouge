@@ -1,5 +1,5 @@
 75 name="node" states=5 ifaces=Accessible,Application
-  23 name="Demo" states=5,33,40,43,44,56,57,62 ifaces=Accessible,Component
+  23 name="Demo" states=5,33,40,44,56,57,62 ifaces=Accessible,Collection,Component
     39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
       39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
         38 name="" states=5,40,46,56,57,62 ifaces=Accessible,Component,Selection
@@ -22,15 +22,15 @@
             39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
               39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
                 29 name="TEXT FIELD AND DERIVED STATE" states=5,40,56,57,62 ifaces=Accessible,Component
-                79 name="Name" states=5,39,40,43,56,57,58,62,70 ifaces=Accessible,Action,Component
+                79 name="Name" states=5,39,40,43,56,57,58,62,70 ifaces=Accessible,Action,Component,EditableText,Text
                 29 name="Type a name" states=5,40,56,57,62 ifaces=Accessible,Component
               39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
                 29 name="ASYNC LOAD" states=5,40,56,57,62 ifaces=Accessible,Component
                 39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
                   43 name="Reload" states=5,40,43,56,57,62 ifaces=Accessible,Action,Component
-                  79 name="Filter" states=5,39,40,43,56,57,58,62,70 ifaces=Accessible,Action,Component
+                  79 name="Filter" states=5,39,40,43,56,57,58,62,70 ifaces=Accessible,Action,Component,EditableText,Text
                 39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
-                  31 name="" states=5,40,56,57,62 ifaces=Accessible,Component
+                  31 name="" states=5,40,56,57,62 ifaces=Accessible,Collection,Component
                     32 name="apple" states=5,40,56,57,62 ifaces=Accessible,Component
                     32 name="apricot" states=5,40,56,57,62 ifaces=Accessible,Component
                     32 name="banana" states=5,40,56,57,62 ifaces=Accessible,Component
@@ -38,6 +38,6 @@
                     32 name="grape" states=5,40,56,57,62 ifaces=Accessible,Component
                     32 name="kiwi" states=5,40,56,57,62 ifaces=Accessible,Component
                     32 name="lemon" states=5,40,56,57,62 ifaces=Accessible,Component
-                    32 name="mango" states=5,40,56,57,62 ifaces=Accessible,Component
+                    32 name="mango" states=5,40,56,62 ifaces=Accessible,Component
       39 name="" states=5,40,56,57,62 ifaces=Accessible,Component
     54 name="" states=5,40,56,57,62 ifaces=Accessible,Component
