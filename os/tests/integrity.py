@@ -1869,7 +1869,7 @@ def t_session():
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
-            "folder; "
+            "folder, no background process and nothing in the compositor's cgroup; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
             "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
             "folder unmounted")
@@ -1884,9 +1884,12 @@ def t_session():
              "restarts. (e) After the restart the runtime folder holds one Wayland socket and its lock, the one the "
              "manager's WAYLAND_DISPLAY names (the dead one removed or taken back). (g) A client connected at the "
              "kill (running for 60 s) has exited by the time the compositor is ready again: nothing is promised "
-             "to clients across a restart. In a new session, the third death within "
+             "to clients across a restart. (h) The background, a piece of the shell and ours' child, is one process "
+             "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
+             "third death within "
              "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
-             "display session for the user, the screen on virtual terminal 1, no Wayland socket, and sign-out exits 0 "
+             "display session for the user, the screen on virtual terminal 1, no Wayland socket, no background process "
+             "and nothing in the compositor's cgroup, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
              "exist): `rouge-session start` fails, "
              "the compositor ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited "
@@ -1896,6 +1899,8 @@ def t_session():
     ours = "/usr/libexec/rouge-compositor"
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
+    bg_app = "/usr/lib/rouge/apps/background"
+    bg_cmd = f"kit-react.mjs start --app {bg_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
@@ -1934,7 +1939,13 @@ def t_session():
             f"echo helper_pid=$({mgr} systemctl --user show -P MainPID g3-helper.service 2>/dev/null); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep '^wayland-' | tr '\\n' ' '); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
-            f"echo vt=$(cat /sys/class/tty/tty0/active)")
+            f"echo vt=$(cat /sys/class/tty/tty0/active); "
+            # The background, a piece of the shell (T257 stage 4): a child of
+            # ours, so in its unit's cgroup; how many, and whose child.
+            f"bgp=$(pgrep -u {uid} -f '{bg_cmd}'); echo bg=$(echo $bgp | wc -w); echo bg_pids=$(echo $bgp); "
+            f"echo bg_parents=$(for p in $bgp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
+            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
         return f
 
     def draw(name, cmd, into=None, evs=None):
@@ -2056,7 +2067,6 @@ def t_session():
         # /usr/share/rouge/shell.d, started by ours, drawing its gradient
         # (kit/apps/shell-background: #3d4a5c at the top left to #8a6a52 at
         # the bottom right) under everything, with nothing copied by hand.
-        bg_app = "/usr/lib/rouge/apps/background"
         end, bg = time.time() + 90, {}
         while time.time() < end:
             _, _, bg = facts(
@@ -2148,6 +2158,20 @@ def t_session():
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
                     and r2.get("target") == "active" and r2.get("helper") == "active"):
                 break
+        # The background (T257 stage 4) dies with ours (its unit's cgroup) and
+        # the new compositor starts it again: one process, a new one, the new
+        # compositor's child.
+        end = time.time() + 45
+        while time.time() < end and not (r2.get("bg") == "1" and r2.get("bg_parents", "").split() == [r2.get("comp_pid")]):
+            time.sleep(2)
+            r2 = snap()
+        rchecks["(h) the background: one, started again by the new compositor"] = (
+            r1.get("bg") == "1" and r1.get("bg_parents", "").split() == [r1.get("comp_pid")]
+            and r2.get("bg") == "1" and r2.get("bg_pids") != r1.get("bg_pids")
+            and r2.get("bg_parents", "").split() == [r2.get("comp_pid")])
+        ev5.append(f"--- the background across the kill: before {r1.get('bg')} {r1.get('bg_pids')} (parents "
+                   f"{r1.get('bg_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bg')} {r2.get('bg_pids')} "
+                   f"(parents {r2.get('bg_parents')}, ours {r2.get('comp_pid')})")
         _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
                       "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
                       timeout=60)
@@ -2199,7 +2223,10 @@ def t_session():
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | grep -c WAYLAND_DISPLAY); "
             f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runtime=$([ -d /run/user/{uid} ] && echo yes); "
-            f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-')")
+            f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
+            f"echo bg=$(pgrep -u {uid} -f '{bg_cmd}' | wc -l); "
+            f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
+            f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
         checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
                                           and g.get("comp") == "0" and g.get("vt") == "tty1"
                                           and g.get("manager_wayland") == "0")
@@ -2208,6 +2235,8 @@ def t_session():
         # there to be looked at).
         checks["stop leaves the compositor inactive (success) and no socket"] = (
             g.get("compositor") == "inactive success" and g.get("runtime") == "yes" and g.get("sockets") == "0")
+        checks["stop leaves no background and nothing in the compositor's cgroup"] = (
+            g.get("bg") == "0" and g.get("cg_procs") == "0")
         ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{out2}")
         rc, out = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
@@ -2241,7 +2270,8 @@ def t_session():
         rchecks["(c) three deaths in a minute end the session"] = (
             deaths == 3 and took < 60 and last.get("compositor") == "failed failed"
             and last.get("unit") in ("inactive", "failed") and last.get("sid") == "" and last.get("vt") == "tty1"
-            and last.get("sockets", "x") == "" and rc == 0 and rc3 != 0)
+            and last.get("sockets", "x") == "" and last.get("bg") == "0" and last.get("cg_procs") == "0"
+            and rc == 0 and rc3 != 0)
         ev5.append(f"--- start limit: {deaths} deaths in {took} s; last state {last}\n{lj}\n--- sign-out (rc {rc})\n{so}")
 
         # G5 (f): a compositor that fails before it is ready on its first
@@ -2297,7 +2327,7 @@ def t_session():
             v.stop()
     ok = all(checks.values()) and bool(checks)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
-    ok5 = all(rchecks.values()) and len(rchecks) == 8
+    ok5 = all(rchecks.values()) and len(rchecks) == 9
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
@@ -3105,7 +3135,7 @@ def t_node():
             "(/usr/lib/rouge/kit/kit_node_host.node, kit/node-host.bst, T257) is there and `node` loads it, with at "
             "least one export. Its launcher (/usr/bin/kit-react, kit/launcher.bst, T257), run as the session's user: a "
             "command other than start, no --app, an --app outside /usr/lib/rouge/apps, below a folder of it or out of "
-            "it through '..', and a --bundle that is absolute or holds '..' each exit 2 with one line saying why; a "
+            "it through '..', and a --bundle outside the app's folder (decided on its resolved path) or holding '..' each exit 2 with one line saying why; a "
             "start of the desktop's background with no display exits 69 with its one line; and the same with "
             "NODE_OPTIONS and LD_PRELOAD set by the caller exits 69 the same way, neither reaching node. The fonts are "
             "recorded, not judged")
