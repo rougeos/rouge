@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:06Z
+updated: 2026-12-21T03:09Z
 parent: T134
 ---
 
@@ -53,3 +53,4 @@ Two things are yours to choose: (1) an entry smaller than the stage now stretche
 - 2026-12-21T02:07Z reworded: The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far. (1: Good as it is; leave the lists alone; 2: Good, and give ordinary lists the same flick-back glide; 3: Good, but content that fits should not stretch (or only vertically, as macOS); 4: Still off: I will describe it)
 - 2026-12-21T02:53Z answered: So it's much better than before. Let's do the macOS thing where it's only vertically, and I don't understand the question with the flickback glide. I want the same behavior, the same, the same values, and the same behavior between normal scroll views and dual axis scroll views. So we need to unify this. Also, the scroll, as it is today in the sidebar of the Canvas app. Still feels a little bit off compared to basic macOS. Let's do one more review of this.
 - 2026-12-21T03:06Z started
+- 2026-12-21T03:09Z Round 2 started (owner's answer of 2026-12-21): (1) content that fits: the macOS rule; (2) one behavior and one set of values for one-way and two-way views; (3) one more review of a plain list's feel against AppKit. Reading the renderer at the pin (51400f37) first: the one-way trackpad path is runtime/scroll/trackpad.rs + touch.rs (TouchScroll, its Coast step), the free two-way pan is free_pan.rs + the elastic coast of fling.rs (step_elastic_coast). Same stretch, return, glide curve and release, but two separate code paths with at least two real differences so far: the flick back out of a stretch (free_pan.rs through_entry, absent from touch.rs's Fling) and where a glide stops (fling.rs:168 stops at 10 pt/s, touch.rs:621 at 1 pt/s).
