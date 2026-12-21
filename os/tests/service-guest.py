@@ -254,18 +254,32 @@ def main_pid():
     return int(out) if rc == 0 and out.isdigit() else -1
 
 
-def journal_since(t0):
-    """The service's journal since t0, or None if it could not be read."""
-    rc, out, _ = sh(f"journalctl -b -u {UNIT} -o cat --no-pager --since=@{t0:.3f}", 30)
+def journal_mark():
+    """Where the journal ends now: its cursor, taken before the action whose
+    lines are looked for, or None if it could not be read. A window from a
+    cursor cannot start after a line the action wrote; one from a time could
+    (--since=@t0 with t0 rounded to the millisecond started up to 0.5 ms
+    after t0, and a step of the clock moves it: T311)."""
+    rc, out, _ = sh("journalctl -b -n 0 --show-cursor --no-pager", 30)
+    c = out.strip().rpartition("-- cursor: ")[2] if rc == 0 else ""
+    return c if c and "'" not in c else None
+
+
+def journal_after(mark, units):
+    """The journal of `units` after `mark` (journal_mark), or None if it
+    could not be read."""
+    if mark is None:
+        return None
+    rc, out, _ = sh(f"journalctl -b -o cat --no-pager --after-cursor='{mark}' " + " ".join(f"-u {u}" for u in units), 30)
     return out if rc == 0 else None
 
 
-def logged(t0, line, wait=5, times=1):
+def logged(mark, line, wait=5, times=1):
     """The service's own log line (its class for the caller), `times` times,
-    waited for."""
+    after `mark` (journal_mark), waited for."""
     end = time.time() + wait
     while True:
-        j = journal_since(t0)
+        j = journal_after(mark, [UNIT])
         if j is not None and j.splitlines().count(line) == times:
             return True, f"{line} ({times}x)"
         if time.time() > end:
@@ -365,26 +379,26 @@ def before(user, other, out_user, never_user):
     # for the caller), not by the shared NotAllowed alone. A system unit as
     # nobody; the user asking for root's call; a process in a Flatpak-named
     # scope (a sandbox: it may only lose rights). SV2 is the control.
-    t0 = time.time()
+    mark = journal_mark()
     rc, n, _ = sh(f"systemd-run --wait -q -P -p User=nobody /usr/bin/python3 -I {ME} client Count", 60)
     nobody = last_json(n)
     V.note("SV3", "nobody", rc == 0 and nobody == {"error": NA, "parameters": {}}, nobody)
-    V.note("SV3", "nobody-log", *logged(t0, "rouge-example: uid 65534 (system): Count refused"))
-    t0 = time.time()
+    V.note("SV3", "nobody-log", *logged(mark, "rouge-example: uid 65534 (system): Count refused"))
+    mark = journal_mark()
     ur = user_json(user, "client Reset")
     V.note("SV3", "reset", ur.get("_rc") == 0 and ur.get("error") == NA, ur)
-    V.note("SV3", "reset-log", *logged(t0, f"rouge-example: uid {uid} (user): Reset refused"))
-    t0 = time.time()
+    V.note("SV3", "reset-log", *logged(mark, f"rouge-example: uid {uid} (user): Reset refused"))
+    mark = journal_mark()
     fp = user_json(user, f"moved {mgr}/app.slice/app-flatpak-org.example.Fake-1.scope Count")
     V.note("SV3", "fp", fp.get("error") == NA, fp)
     V.note("SV3", "fp-moved", fp.get("moved_to", "").endswith("/app-flatpak-org.example.Fake-1.scope"), fp.get("moved_to"))
-    V.note("SV3", "fp-log", *logged(t0, f"rouge-example: uid {uid} (sandbox org.example.Fake): Count refused"))
+    V.note("SV3", "fp-log", *logged(mark, f"rouge-example: uid {uid} (sandbox org.example.Fake): Count refused"))
 
     # SV4: the forged control group of T213. The user's process moves itself
     # into session.slice and into a scope named after a system app; the move
     # must succeed (else this proves nothing), and the service must see the
     # user and nothing more: Count as "user", Reset refused.
-    t0 = time.time()
+    mark = journal_mark()
     for key, tgt in (("session", f"{mgr}/session.slice/fake-shell.scope"), ("app", f"{mgr}/app.slice/app-org.rouge.Settings-9.scope")):
         rel = tgt[len("/sys/fs/cgroup"):]
         c = user_json(user, f"moved {tgt} Count")
@@ -392,7 +406,7 @@ def before(user, other, out_user, never_user):
                and c.get("parameters", {}).get("uid") == uid, c)
         r = user_json(user, f"moved {tgt} Reset")
         V.note("SV4", f"{key}-reset", r.get("moved_to") == rel and r.get("error") == NA, r)
-    V.note("SV4", "logs", *logged(t0, f"rouge-example: uid {uid} (user): Reset refused", times=2))
+    V.note("SV4", "logs", *logged(mark, f"rouge-example: uid {uid} (user): Reset refused", times=2))
 
     # SV5: the per-user half: its state and secret in the user's folder, its
     # reply whole and both MACs right, the unit's lines as the guide says.
@@ -614,18 +628,18 @@ $U flatpak --user install -y --noninteractive sv {APP}""", 300)
     rc, out, err = sh(f"{run} {APP} -c 'for p in /run/rouge-example /run/host/root/run/rouge-example; do [ -e $p ] && echo seen: $p; done; echo looked'")
     V.note("SV9", "default", rc == 0 and out == "looked", out or err)
     # The real call, from inside the sandbox granted the socket's folder.
-    t0 = time.time()
+    mark = journal_mark()
     client = "STATE_DIRECTORY=/tmp /app/lib/ld.so --library-path /app/lib /app/bin/rouge-example-user"
     rc, out, err = sh(f"{run} --filesystem=/run/rouge-example {APP} -c '[ -S {SOCKET} ] && echo seen; {client}; echo rc=$?' 2>&1")
     V.note("SV9", "granted", rc == 0 and out.splitlines() == ["seen", f"rouge-example-user: refused: {NA}", "rc=1"], out or err)
-    V.note("SV9", "granted-log", *logged(t0, f"rouge-example: uid {uid} (sandbox {APP}): Count refused"))
-    t0 = time.time()
+    V.note("SV9", "granted-log", *logged(mark, f"rouge-example: uid {uid} (sandbox {APP}): Count refused"))
+    mark = journal_mark()
     path = f"/run/host/root{SOCKET}"
     # busctl opens the socket and sends D-Bus's first bytes (a NUL, then
     # AUTH): the service checks the caller, then reads an empty message.
     rc, out, err = sh(f"{run} --filesystem=host {APP} -c '[ -S {path} ] && echo seen; busctl --address=unix:path={path} status >/dev/null 2>&1; echo rc=$?'")
     V.note("SV9", "host", rc == 0 and out.splitlines() == ["seen", "rc=1"], out or err)
-    V.note("SV9", "host-log", *logged(t0, f"rouge-example: uid {uid} (sandbox {APP}): bad request"))
+    V.note("SV9", "host-log", *logged(mark, f"rouge-example: uid {uid} (sandbox {APP}): bad request"))
     U = f"systemd-run -M {user}@ --user --wait -q -P"
     rc, _, err = sh(f"{U} flatpak --user uninstall -y --noninteractive {APP} && {U} flatpak --user remote-delete --force sv", 120)
     V.note("SV9", "removed", rc == 0, f"the app and the remote removed: rc={rc} {err[-200:]}")
@@ -788,11 +802,6 @@ def sv11(V, control):
         rc, out, _ = sh(f"systemctl show {' '.join('-p ' + p for p in props)} {unit}")
         return dict(line.split("=", 1) for line in out.splitlines() if "=" in line) if rc == 0 else None
 
-    def journal3(t0):
-        rc, out, _ = sh(f"journalctl -b -o cat --no-pager --since=@{t0:.3f} -u {UNIT} -u rouge-example.socket "
-                        "-u rouge-machine-area.service", 30)
-        return out if rc == 0 else None
-
     def attempt(key, why):
         """One start of the socket and one call; `why` is systemd's own line
         for the start job that the call caused and that failed."""
@@ -804,10 +813,11 @@ def sv11(V, control):
         time.sleep((int(m.group(1)) / (1000 if m.group(2) == "ms" else 1) if m else 2) + 0.5)
         sh(f"systemctl reset-failed {UNIT} rouge-example.socket rouge-machine-area.service")
         before = show(UNIT, "ExecMainStartTimestampMonotonic")
+        # The journal's mark before anything of the case can write a line.
+        mark = journal_mark()
         rc, _, err = sh("systemctl start rouge-example.socket")
         sock = show("rouge-example.socket", "ActiveState", "SubState")
         V.note("SV11", f"{key}-socket", rc == 0 and sock == {"ActiveState": "active", "SubState": "listening"}, f"rc={rc} {sock} {err[-200:]}")
-        t0 = time.time()
         try:
             r = call("Count")
         except OSError as e:
@@ -815,7 +825,7 @@ def sv11(V, control):
         # The start job's end, waited for (bounded): systemd's own line.
         end, j = time.time() + 30, None
         while time.time() < end:
-            j = journal3(t0)
+            j = journal_after(mark, [UNIT, "rouge-example.socket", "rouge-machine-area.service"])
             if j is not None and why in j:
                 break
             time.sleep(0.3)

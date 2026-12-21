@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T08:19Z
+updated: 2026-12-21T09:48Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -236,3 +236,16 @@ Lean: 1
 - 2026-12-21T08:15Z M10 closed: the lint's folder check tried as root on a tree under build/: a good tree passes; a group-writable /usr/share/rouge and a grants folder made 0777 by tmpfiles are each refused. Its run on each image is in the lint job of base.yml.
 - 2026-12-21T08:19Z M1 to M8 closed in the VM: F9, judged by accounts.py's own logic, is False on the patch before this round (its 11 review checks each seen to fail, M7's included: an edited name= showed another app's devices=all grant) and True on the fixed patch (all 11 pass, no escape, the TEST list keeps an app's own MPRIS name and refuses another's).
   - Next: M9, three real Flathub apps in a larger VM.
+- 2026-12-21T08:37Z M9 done as far as a VM without a desktop allows (TEST list, fixed patch; the real xdg-desktop-portal 1.22 with a stand-in backend that answers the chooser with a file in ~/user and records notifications).
+  - GTK (org.gnome.TextEditor's sandbox, GNOME 51 runtime, headless display): GTK 4's own file dialog called OpenFile, the Response signal came back on its request object, the file was read; GLib's own notification reached the backend through the Notification portal. The app itself started; its window actions are not on the bus, so its own Open was not driven.
+  - Qt (org.kde.kwrite, KDE 6.11, offscreen): KWrite's own Open action, triggered over its bus, called OpenFile and got the Response; whether it then loaded the file is not seen. Settings.ReadAll failed only because the stand-in backend has no Settings.
+  - Electron (im.riot.Riot): starts headless (17 processes, its sandbox through the Flatpak portal's Spawn); its chooser and notifications cannot be triggered without a window: not judged.
+  - M8's narrow rules carried every call and answer seen; nothing needed more.
+  - What each loses, from their metadata: the editors their host folder access (only ~/user), ipc, the gvfs and KDE settings names, and UDisks2 on the system bus; Element raw PipeWire (calls and screen share), the keyring folder, X11, ipc and com.canonical.Unity. All three lose the IBus portal (org.freedesktop.portal.IBus is not listed), so input methods would not reach them.
+- 2026-12-21T08:37Z Pushed 623616e8 to base/flatpak-ceiling at 08:37Z (the merge of main and this round). Waiting for its base run with an end: 60 minutes, until about 09:40Z.
+- 2026-12-21T08:44Z Both pushes at 08:37Z and 08:40Z failed at once as a workflow file issue: the lint job's "Lint and measure" script had reached 21,085 characters, past GitHub's limit of 21,000 for a step's script (main's own is 20,060).
+  - The ceiling's image check is now a step of its own. Pushed again; waiting with an end of 60 minutes.
+- 2026-12-21T09:48Z Run 50762855890 (003f6413): every job green but accounts O, where SV9 failed: its app was given /run/rouge-example and the host by command-line flags, which the ceiling now caps. F1 to F7, F4 and F9 PASS, F8 recorded; the ceiling's image step reports the TEST list and root's folders on rouge, rouge-nvidia and rouge-test.
+  - SV9 now asks with the flag and is allowed by a grant file of its app (root's, removed after); its default check is unchanged. Tried first in the VM under the TEST list: with no flag, or a flag and no grant, or a grant and no flag, the folder is not seen; with flag and grant it is, for the folder and for the host.
+  - os/docs/service.md says how an app is given a service's socket now. Main merged (the journal cursor, D3's limits).
+  - Pushed b728bccf at 09:48Z; waiting with an end of 60 minutes.

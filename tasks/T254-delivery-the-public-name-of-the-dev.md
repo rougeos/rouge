@@ -1,11 +1,11 @@
 ---
 id: T254
 title: Delivery: the public name of the dev image and where its installer disk is downloaded
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:16Z
+updated: 2026-12-21T09:44Z
 ---
 
 ## Goal
@@ -99,3 +99,4 @@ Lean: 1
 - 2026-12-21T04:16Z checked: The owner's answer recorded, and the publishing part of T214 built on it
 - 2026-12-21T04:16Z Coordinator: the owner's choice recorded as D189 (public: the package rouge-dev for both architectures, the installer disk in a rolling Release).
   - The publishing is built under T214, next after the install command's merge; this task is closed when that part is on main
+- 2026-12-21T09:44Z done

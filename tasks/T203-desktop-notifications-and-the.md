@@ -5,8 +5,9 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T08:54Z
-preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a detail open (compare)
+updated: 2026-12-21T09:36Z
+waiting: the owner
+preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
 ## Goal
@@ -40,6 +41,39 @@ Lean: 1
 ## Answer
 
 - 2026-12-21T08:50Z wrote: Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback: - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box. - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left. - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something. - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.
+
+## Thread
+
+- 2026-12-21T09:06Z agent, iteration 1: Third round, first iteration: your five remarks, and the 0.3 s blur fade from T193, all in this one.
+  - What to look at, in "Desktop: notifications and controls on black (compare)":
+  - One button in the bar: the Control Center's icon and the clock. It opens the one column. The focus lands on the first tile, because the controls come first in the column. With the Order switch on "Notifications first", it lands on the notifications.
+  - Each notice has its own dark gray box again. The sections stay straight on the black: the Control Center, the Notifications heading, each app's name.
+  - Under the pointer (or with the keyboard in a notice), nothing moves. The close control sits at the box's top end, and the actions at its bottom end over the last line, which fades out to their left.
+  - The sliders: what looked broken was the fill stopping short of its round end, which left a notch above and below it. Proposed: your inverted overlay, an accent pill with the icon and the level's line in black. The Sliders switch shows the other reading, the filled bar, now mended.
+  - The chevron of Wi-Fi, Bluetooth and the others, and the round output button: the detail keeps the exact height the tiles and bars took, so the notices do not move. Its list scrolls inside it.
+  - The motion: the edge takes 0.3 s. The content zooms from 96% and comes in with the blur fade (0.3 s, 60 ms behind the edge), and blurs out on closing.
+  - Known flaw: on a banner over the desktop, the fade behind the buttons shows as a lighter patch, because the banner's material is see-through. A true fade there needs something the framework lacks; I have asked the coordinator. In the column's boxes it is clean.
+  - The details alone: "Desktop: Control Center, a detail open (compare)".
+  - Waiting for: yes, or what to change.
+- 2026-12-21T09:18Z owner: Much better!
+  - Changes to make:
+  - For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.
+  - The scroll area is going to be the full height of the black side panel, side just the notifications. With a scrollfade effect, and bounce allowed even when there aren't many notifications.
+  - The inverted overlays work.
+  - Let's go with each notification has its app icon. The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.
+  - The animation is good, and the blur fade works. We can even try 0.25s IMO.
+  - The notification layout still looks a bit messy, and the overlay buttons alignments/margins are bad. See if you can improve the situation and if needed I'll give more precise feedback during next round.
+- 2026-12-21T09:18Z agent, state: seen
+- 2026-12-21T09:36Z agent, iteration 2: Second iteration: Control Center menus, the column as one scroll, banner-identical notices, tidier controls under the pointer, 0.25 s.
+  - What to look at:
+  - The chevrons on Wi-Fi, Bluetooth, Accessibility and Low Power, and the round button beside the volume, now open an ordinary menu under them, the same kind the bar's status items will open. It lists turning the setting off, the choices with a check, and its Settings page. The second lines a status item's menu will have (a lock, "Connected") need a richer menu row that the kit does not have yet, so they are left out.
+  - The whole black column is one scroll: the controls and the notifications together, fading at its ends, bouncing even when everything fits.
+  - Each notification has its app icon and is laid out exactly as a banner, 360 pt wide; only the background differs. The column is fixed at 392 pt, with the Width and Notices switches removed. An unread dot now sits before the time.
+  - Controls under the pointer: 12 pt from the card's end, the same margin as the text at the start. The close button is centered on the app's line (over the time), and the actions on the last line of text, which fades under them.
+  - The motion: 0.25 s for the edge and the blur fade.
+  - Still a known limit of the preview: on a banner over the desktop, the fade behind the buttons shows as a darker patch. Notifications from one app with several notices still have a line with the app's name above them; tell me if it should go.
+  - The menus alone: "Desktop: Control Center, a menu open (compare)".
+  - Your turn: yes, or what to change (including precise notes on the notification layout).
 
 ## Done when
 
@@ -182,3 +216,33 @@ Lean: 1
   - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.'
   - Handled as a design round (kit/docs/design-rounds.md): the agent works on a branch, the owner looks in the focused canvas from this task and answers in its thread; checks and landing after the owner says the design is right.
 - 2026-12-21T08:54Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a detail open (compare)
+- 2026-12-21T09:07Z Round 3, iteration 1 posted (local commit 6307ddad on kit/t203-round3, not pushed). Covers the owner's five remarks and the T193 motion:
+  - the combined Control Center and clock button;
+  - a box for each notice, sections without boxes;
+  - controls laid over a notice's end, the last line fading under them;
+  - level bars as an inverted overlay, with the filled bar mended behind a switch;
+  - a detail that keeps the Control Center's height;
+  - the edge in 0.3 s, the content with a blur fade.
+  - Framework gap: no gradient mask, so on a banner's see-through material the fade shows as a lighter patch. Asked the coordinator.
+- 2026-12-21T09:07Z The fade under a banner's controls: the scroll fade does not hold for this, so the color ramp stays for the round. The patch on a banner's see-through material is named in the thread as a known limit of the preview.
+  - Why it does not hold: the scroll fade covers the scroller's whole cross axis. A horizontal scroller around a notice's text would fade the end of every line, not only the last line and the title row the controls cover. The last line of a wrapped body is not an element that could be wrapped on its own.
+  - A horizontal scroller also gives its content an unbounded width, so the body would stop wrapping and change its measure. That fails the condition that the text keep its measure and truncation.
+  - Proposed framework piece: an edge fade on any element. It is the scroll fade's alpha clip without the scroller: which edge (start or end, top or bottom), the length of the fade, its inset (clear between, for something pinned over that end), and a band across the other axis (for example only the last 20 pt from the bottom), so that only the part of the content under the controls fades.
+  - Core: a style property beside ScrollFade (edge, length, inset, band), the protocol field, and utilities in the style compiler (for example edge-fade-e-[32px], edge-fade-inset-e-[…], edge-fade-band-b-[…]).
+  - Backend: a commit on our renderer fork that lets the reveal fade's soft alpha clip, today on scroll viewports only, apply to any element's layer, limited to a rectangle. No offset to follow, so it is evaluated once, not every frame.
+  - It would also serve truncation fades elsewhere. For the coordinator to schedule after the design is settled.
+- 2026-12-21T09:19Z Owner, round 3 iteration 1 (2026-12-21, 09:18Z), settled in their words:
+  - "The inverted overlays work."
+  - "Let's go with each notification has its app icon. The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel."
+  - "The animation is good, and the blur fade works. We can even try 0.25s IMO."
+  - "For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI."
+  - "The scroll area is going to be the full height of the black side panel, side just the notifications. With a scrollfade effect, and bounce allowed even when there aren't many notifications."
+  - Still open: "The notification layout still looks a bit messy, and the overlay buttons alignments/margins are bad. See if you can improve the situation and if needed I'll give more precise feedback during next round."
+- 2026-12-21T09:36Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
+- 2026-12-21T09:36Z Round 3, iteration 2 posted (local commit 046cf7c6, not pushed). Covers the owner's 09:18Z remarks:
+  - tile menus as ordinary menus, the same as the status items';
+  - the column as one full-height scroll with scroll fade and bounce-always;
+  - each notice with its tile, laid out as a banner at 360 pt, in a fixed 392 pt column;
+  - the overlaid controls 12 pt from the end, centered on the lines they cover;
+  - the motion at 0.25 s.
+  - Preview entries now: the on-black compare, and "Desktop: Control Center, a menu open (compare)" (renamed from "a detail open").
