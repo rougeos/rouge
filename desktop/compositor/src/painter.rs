@@ -849,12 +849,17 @@ fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
             // client cut away), and dst holds kh rows of `row` bytes.
             unsafe { std::ptr::copy_nonoverlapping(ptr.add(offset + stride * y), out.add(y * row), row) };
         }
-        // A pool made smaller under us is found by a signal handler on this
-        // thread, which marks it in a thread-local that Smithay reads after
-        // this closure. The compiler knows nothing of the handler and may
-        // move that read above the copies (seen: a build where the check
+        // A pool made smaller under us is found by Smithay's SIGBUS handler
+        // on this thread, which marks it in the thread-local `SIGBUS_GUARD`.
+        // At our Smithay pin (82b88fd40dfe) `with_buffer_contents`
+        // (src/wayland/shm/mod.rs) calls `Pool::with_data`
+        // (src/wayland/shm/pool.rs), which reads that thread-local after this
+        // closure returns. The compiler knows nothing of the handler and may
+        // move that read above the copies (seen: a build where the check B6
         // read "not marked" and took a cut pool's zeroes as a piece); this
-        // fence keeps the copies before it.
+        // fence keeps the copies before it. When the pin moves, read
+        // `Pool::with_data` again: if the guard is read some other way, this
+        // reasoning must be redone (README, security notes).
         std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
         Ok(opaque)
     });

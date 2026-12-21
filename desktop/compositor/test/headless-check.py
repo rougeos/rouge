@@ -2769,6 +2769,77 @@ def modes(renderer, target, work):
                   f"{name}: {c}, unmapped: normal, nothing saved; mapped again normal at {place(i)} (R14)")
             close_all()
 
+        # --- R13: acknowledging and committing changes nothing, in each
+        # mode: the client follows, commits again, and commits a buffer of
+        # another size; the mode, what is saved and the place stay.
+        for steps in (("noop",), ("maximize",), ("fullscreen on",), ("maximize", "fullscreen on")):
+            pr, i = new()
+            for c in steps:
+                if c != "noop":
+                    pr(c)
+                    follow(pr)
+            m0, p0 = md(i), place(i)
+            for c in ("frame 300", "frame 300", "buffer 200 150", "frame 300", "buffer 260 180"):
+                pr(c)
+            time.sleep(0.2)
+            m1, p1 = md(i), place(i)
+            # The place: a normal or maximized window stays where it is; a
+            # fullscreen one's last buffer (260x180, smaller than the output)
+            # is centered on its backdrop, which still covers the output.
+            if m0.get("mode") == "fullscreen":
+                placed = p1[:2] == ((SIZE[0] - 260) // 2, (SIZE[1] - 180) // 2) and close(pixel(pic(), 5, 5), (0, 0, 0))
+            else:
+                placed = p1[:2] == p0[:2]
+            check(m1 == m0 and m0.get("mode") and placed,
+                  f"{name}: {' then '.join(steps)}, then acknowledged and committed five times (two of other sizes): "
+                  f"mode and saved unchanged, the place by the rules: {m0.get('mode')} -> {m1.get('mode')}, at {p0[:2]} -> {p1[:2]} (R13)")
+            close_all()
+
+        # --- R15: the toplevel destroyed, and the client gone, in each
+        # mode; nothing left in the windows report (the space and the
+        # windows not yet mapped) once it is gone. The taken-out mark is the
+        # connection's: it outlives the toplevel and goes with the client.
+        n0 = len(wins())
+        for steps in (("noop",), ("maximize",), ("fullscreen on",), ("maximize", "fullscreen on"), ("fullscreen on", "drag")):
+            what = " then ".join(steps)
+            for gone in ("toplevel", "client"):
+                pr, i = new()
+                for c in steps:
+                    if c == "drag":
+                        mod_drag(400, 300, 60, 50)
+                        time.sleep(0.2)
+                    elif c != "noop":
+                        pr(c)
+                        follow(pr)
+                marked = bool(md(i).get("taken_out"))
+                if gone == "toplevel":
+                    pr("shape destroy-toplevel")
+                    time.sleep(0.2)
+                    left = wins()
+                    ok = i not in left and len(left) == n0 and alive()
+                    if marked:
+                        # A new toplevel of the same connection, asking
+                        # fullscreen at map: still refused.
+                        before = set(wins())
+                        pr("toplevel 200 150 3355aa fullscreen")
+                        j = next((k for k in wins() if k not in before), None)
+                        ok = ok and j is not None and md(j).get("mode") == "normal" and md(j).get("taken_out")
+                    check(ok, f"{name}: {what}, the toplevel destroyed: gone from the report ({len(left)} windows, {n0} before)"
+                              + (", the client's mark kept for its next window" if marked else "") + " (R15)")
+                    close_all()
+                else:
+                    close_all()
+                    left = wins()
+                    ok = len(left) == n0 and alive()
+                    if marked:
+                        # The mark went with the connection: a new client may
+                        # start fullscreen.
+                        pr, j = new(flags="fullscreen")
+                        ok = ok and md(j).get("mode") == "fullscreen"
+                        close_all()
+                    check(ok, f"{name}: {what}, the client gone: nothing left in the report ({len(left)} windows, {n0} before)"
+                              + (", its mark gone with it" if marked else "") + " (R15)")
+
         # --- Sizes near the limits.
         pr, i = new()
         pr(f"subsurface {I32_MAX - 10} 0 20 20")

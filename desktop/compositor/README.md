@@ -414,6 +414,18 @@ What a client can and cannot do today:
   most 96 MiB (its worst case: two sets of 48 pieces of 1 MiB; a desktop uses a few MiB), pieces
   not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
   logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
+- Reading a client's shared memory. Our code reads a client's pool in two places, both through
+  Smithay's `with_buffer_contents`: the painter's pieces (`painter.rs`, `copy`) and the corners of
+  a window drawn by its client (`frames.rs`, `corner_copies`). A pool the client makes smaller
+  under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
+  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
+  after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
+  the client). The compiler may move that read above our copy, since nothing tells it of the
+  handler (seen once, in the painter's check B6), so the painter's copy ends with a compiler
+  fence. The corners' copy has none yet: there a missed mark draws zeroes in a window's own
+  corners and leaves its client connected, nothing worse. When the pin moves, `Pool::with_data` is read again. Everything else that reads a
+  client's buffer (the renderer's import of shared memory, cursor surfaces) is Smithay's own
+  code, not ours; the shape protocol's regions are not shared memory.
 
 ## Not in it yet
 
@@ -657,7 +669,9 @@ request in every mode, with what is sent; the zoom button; every order of maximi
 and back to the saved place; two requests before one commit; the person's drag out of maximized and
 of fullscreen on a client that does not read; the guarantee (output-sized buffers cropped, fullscreen
 refused again, after unmap and map, for a new window of the client, lifted by a press); unmap in
-each mode; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
+each mode; a client acknowledging and committing in each mode, which changes nothing; the toplevel
+destroyed and the client gone in each mode, nothing left behind, the mark outliving the toplevel and
+going with the client; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
 one, the overlay keeping the pointer; the backdrop (no client's press, the default pointer, the drag
 from it); a popup above a fullscreen window; and the frame time with six windows, one fullscreen.
 `--only STEP,...` runs some steps by name, for a quick local run.
