@@ -1,0 +1,381 @@
+# Window frames, and a way to handle a window that never depends on its app
+
+Design for task T120 (D93; open question Q211). Stages 1, 2 (i), (ii) and 3 are built (sections below). It serves D86 (no single
+app, and no single piece of the desktop, can take the desktop down), D84 (the way back always
+works), D80 and D63 (the look is ours, classic macOS behavior), and spec 15's "the compositor can
+always draw its own frame".
+
+## What is there today, and the facts this rests on
+
+- **The compositor** answers `xdg-decoration` with client side for every window, and moves and
+  resizes a window only when its app asks (`xdg_toplevel.move`/`resize` start our own `MoveGrab`
+  and `ResizeGrab`, `src/grabs.rs`). It sends no ping. It draws with Smithay's GLES renderer, or
+  with pixman when the only EGL device is a software one.
+- **The decoration protocol** (`xdg-decoration-unstable-v1`): the client may ask for a mode; "the
+  compositor can decide not to use the client's mode and enforce a different mode", and "the
+  specified mode must be obeyed by the client". But it covers only a client that creates a
+  decoration object for its window. A client that never binds the protocol draws its own frame,
+  and nothing can make it stop.
+- **GTK** (public reports and merge requests; not tried here): it draws its own frame by default
+  and negotiates through a decoration protocol only where the compositor prefers server side, and
+  an app with a header bar keeps it. GTK 3 speaks KDE's older decoration protocol; its move to
+  `xdg-decoration` was still a work in progress in the merge requests I could read. Qt, Chromium,
+  most games and X11 apps accept a server-drawn frame. GNOME's compositor draws client-side frames
+  only. **To be measured in stage 3** with real apps from the catalog, not taken from reports.
+- **A hung client.** `xdg_wm_base.ping`/`pong` is the protocol's only "are you there". Smithay
+  gives `ShellClient::send_ping` (one ping at a time per client) and `XdgShellHandler::client_pong`;
+  the timer and the verdict are ours. GNOME pings a window when it is used or asked to close, and
+  shows "not responding" after 5 s with no answer (`check-alive-timeout`, default 5000 ms; its bug
+  reports show games and slow loads tripping it, and people raising it to 15 s).
+- **Our look** exists only in the framework's renderer (Rune under `kit/`: text through Parley,
+  continuous-curvature corners, the soft shadow). It draws offscreen too (the inspect snapshot).
+  The background, a kit app run as a shell process, measured on our image (T242): 291 MB
+  resident, shown 829 ms after the compositor was ready, drawn with Vulkan (llvmpipe in a VM).
+- **The renderer's build** needs about 14 GB for its main crate, one compile at a time across all
+  agents; the compositor is kept in its own workspace precisely so that it shares no build with it.
+- **Our own apps already say where their bar is** (D96, `kit/docs/protocol.md`, "The window's
+  title bar"): `titleBar: "hidden"`, `movesWindow` nodes and a `windowControls` place. On macOS the
+  system then draws the three buttons at that place and moves the window from those nodes. The
+  same split works for us: the compositor draws the buttons and does the moving.
+
+## 1. Who draws a frame, and with what
+
+| | (a) the compositor, own drawing | (b) a shell process draws each frame live | (c) the renderer linked into the compositor | **(d) a painter makes the pictures; the compositor lays them out** |
+| --- | --- | --- | --- | --- |
+| How | Textured rectangles, a text rasterizer and corner/shadow shaders of the compositor's own | A kit shell process draws every window's bar and edges as surfaces the compositor attaches to the window, at every size | The compositor calls the framework's renderer to draw frames in its own process | A kit shell process (the *painter*) renders the frame's **pieces** offscreen: the bar's ends and middle, the three buttons in each state, each window's title text, the shadow as a nine-slice, the corner mask. The compositor stretches, places and hit-tests them, and does move, resize and close itself |
+| Look | An approximation: a second text stack, second corners, second shadow; drifts from the apps' own bars | Ours, exact | Ours, exact | Ours, exact: every pixel comes from our renderer, the pieces are stretched only along flat runs |
+| Code | Large in the compositor (text shaping, hinting, fallback fonts) | Large: per-window surfaces kept in step with each window | Small glue, but the renderer's whole build in the compositor's | Medium: a shell-only protocol (pieces asked and handed over as buffers), a painter app, a layout in the compositor |
+| Memory | Small | ~300 MB process, plus a bar-sized buffer per window and state | The renderer in the compositor (Vulkan and GLES in one process) | ~300 MB process (less if written against the Rust interface without Node: to measure); per window, one title picture (about 180 KB for a 400 by 28 point title at scale 2); shared pieces under 1 MB |
+| A frame while resizing | Same frame | One round trip per size: the bar lags the content, or the compositor waits for two processes | Same frame | Same frame: nothing is redrawn but the title, which does not change on a resize |
+| Start | None | ~0.8 s before the first frame can be drawn | Renderer start in the compositor's start | ~0.8 s for the painter; meanwhile a frame with the bar's shape and buttons but no title (pieces kept from the last session in the runtime folder would avoid even that: to decide in stage 2) |
+| The drawing piece dies | The compositor | Frames vanish until restart; windows stay movable only if the compositor kept hit-testing | **The compositor, and the whole desktop with it** (a panic or a stall of the renderer, D86) | Nothing visible: the compositor keeps the pieces it has; only new titles wait for the restart (three tries in 60 s, as every piece) |
+| Client-drawn windows' shadow and corners | Same shaders | Separate | Same | Same pieces (section 5) |
+
+**Recommendation: (d).** It is the only one that is both exact (D80: pixels from our own renderer,
+the same code that draws the apps' own bars) and safe (D86: a painter that dies costs a title's
+update, never a window; the compositor never waits on it, and the renderer never runs in the
+compositor). (c) is ruled out by D86 and by the build; (a) by D80; (b) costs a round trip on every
+resize step and still needs (d)'s fallback. The painter is a shell process like the background,
+started from its declaration (T253), on a private global offered to shell processes only. It
+learns every window's title, which it needs and which a shell process may know.
+
+## 2. The four cases
+
+- **An app that accepts our frame** (binds `xdg-decoration`, any mode or none asked): we answer
+  **server side**. The compositor puts the painter's bar above the window's geometry, the shadow
+  around it, clips the content's corners with the mask, and handles the bar itself: a press drags,
+  a double press does what the classic Mac does (zoom), the buttons close, minimize and zoom. The
+  app's title (`xdg_toplevel.set_title`) goes to the painter.
+- **An app that draws its own frame** (never binds, or a GTK header bar app that keeps it; our own
+  apps through section 4): we draw nothing around it, apart from the shadow and the corners of a
+  window that declared them (section 5). It moves when it asks, and always by section 3's ways.
+- **An app that has stopped answering.** The compositor pings a client when the person acts on one
+  of its windows (a press, a key to it, a close), at most once a second, and on a timer every 5 s
+  while a window of it is shown. No pong within **3 s** of an action: the client is *not
+  answering*. The pointer over its windows becomes the busy pointer (ours: it never asks the app).
+  A window whose app draws its own frame gets **a strip of ours over its top edge**: the bar's
+  ends, the buttons and the title, as for a server-drawn frame. The person can move, resize,
+  minimize and close it from there and from section 3's ways. Closing a not-answering window
+  offers *Force Quit* (who kills, and how, is the OS coordinator's matter for D84 and D86; the
+  compositor knows the client's process from its socket's credentials). A pong takes it all away.
+- **An X11 app, through Xwayland later.** The design must leave room for: windows that are not
+  `xdg_toplevel`s (so the frame code works on our own window type, not on the protocol's), the
+  X11 decoration hints (`_MOTIF_WM_HINTS`: most X11 apps take a server frame), and `_NET_WM_PING`
+  as a second source of "not answering". Nothing else changes.
+
+## 3. The way that never depends on the app
+
+| Way | What it needs | Buildable now? | Recommendation |
+| --- | --- | --- | --- |
+| **Control and Command held while dragging anywhere in a window moves it; near an edge (8 points), resizes from that edge** | The compositor checks the modifiers on a press before the client sees it, then starts the `MoveGrab`/`ResizeGrab` it already has | **Yes**: the grabs and the input path are in the tree | Yes, first. The same keys as macOS's own (Control-Command-drag), so no app's Command-click is taken |
+| **The strip over a not-answering window** (section 2) | Ping and pong, the painter's pieces (or a plain fallback until there is a painter) | Ping and the hit-testing yes; the look with stage 2 | Yes |
+| **Commands from the dock and the window overview** (close, minimize, move to front) | A shell protocol: the list of windows and commands on them, offered to shell processes only | The protocol yes; there is no dock or overview yet | Yes, when they exist |
+| **A key for close that goes to the compositor first** | A key the compositor keeps | Yes | **No** as a separate close key: on the Mac, Command-W is the app's (it may ask to save). The compositor keeps one key instead, beside D84's reserved action: Command-Option-Escape, *Force Quit*, as on the Mac, which needs no answer from the app |
+
+**Minimize until there is a dock:** *window shade*, as Mac OS 8 and 9 did: the window collapses to
+its bar (ours, or for a client-drawn window, the strip of its bar's height) and stays where it was;
+the minimize button or a double press on the bar opens it again. Nothing can be lost, and nothing
+waits on a dock. When the dock exists, minimize sends the window there (owner's question 3).
+
+## 4. Our own apps' windows
+
+A kit app that hides the platform's bar (D96) tells the compositor three things, on a small
+private protocol of ours (`rouge_window_shape_v1`) offered to **every** client, since it only
+describes the client's own window and gives no power:
+
+- `set_drag_region(wl_region)`: where a press moves the window (the `movesWindow` nodes minus
+  their controls and fields), in surface coordinates;
+- `set_controls(x, y)`: where the compositor puts **its** three buttons (the `windowControls`
+  place: start edge and center line);
+- `set_corner_radius(r)` (section 5).
+
+All three are double-buffered and applied with the surface's commit, so they never disagree with
+what is drawn. The compositor starts the move on the press itself, with no round trip, and draws
+the buttons above the app's content, with the painter's pictures: they look like a server frame's,
+and they work when the app hangs. No existing protocol does this (`xdg-shell` has only the app's
+`move` and `resize` requests; nothing standard declares a draggable region). The framework's
+interface does not change: `titleBar: "hidden"`, `movesWindow` and `windowControls` (and their
+Rust twins) are already the interface; on our OS the backend sends them through this protocol
+instead of doing nothing.
+
+## 5. Shadows and corners of client-drawn windows
+
+- **Who draws them:** the compositor, from the painter's shadow nine-slice and corner mask, for a
+  server-framed window and for a window that declared a corner radius (our own apps). The app draws
+  neither (kit's `WindowFrame` with `isAppWindow` already draws no edge and no shadow).
+- **How it learns the bounds:** `xdg_surface.set_window_geometry`, which says where the visible
+  window is inside the surface; the shadow is laid around that rectangle, and the corners of the
+  content inside it are clipped with the mask.
+- **The radius:** `set_corner_radius` (section 4). A window that does not declare one gets no
+  shadow and no clip from us: a GTK app draws its own shadow outside its geometry, and a second one
+  would double it.
+- **Renderers:** GLES draws the mask with a custom texture shader (Smithay has
+  `compile_custom_texture_shader` at our pin). Smithay's pixman renderer uses a mask only for
+  opacity: a clip by a picture there needs an element of our own, or a change in Smithay
+  (spec 02 already notes the same). A shadow is only an alpha picture, which both can draw. The
+  pixman path is stage 2's first measurement.
+
+## 6. Stages
+
+1. **No look, only the guarantees** (small, buildable now): ping and pong with the timing above,
+   the not-answering state on the control socket; Control-Command-drag to move and near an edge to
+   resize; window shade on a control command. Headless checks: a client that stops answering
+   is marked within 3 s and unmarked on its pong; a modifier drag moves a window whose app never
+   reads its events; a resize from an edge; the app's own Command-click is still delivered.
+2. **The painter**: the shell-only protocol, the painter app (offscreen), the pieces; shadows and
+   corners from geometry (GLES, then pixman as measured). Checks: pictures; the painter killed
+   while windows are shown, with nothing changing on screen.
+3. **Server frames** for clients that bind `xdg-decoration`: bar, buttons, title, zoom on double
+   press, minimize as shade. Checks with a probe that asks server side; real Qt and GTK apps tried
+   on our image.
+4. **`rouge_window_shape_v1`** in the compositor, then in the framework's Linux backend; the Tasks
+   app moved and closed while its script is stopped.
+5. **The strip over a not-answering client-drawn window**, and Force Quit with the OS side.
+6. **Xwayland**, when it comes: the same frames for X11 windows.
+
+## 7. Questions for the owner
+
+1. **Who draws the frames?** (a) the compositor with its own drawing: fast and simple, but an
+   approximation of our look; (b) a desktop process draws each frame live: exact, but a frame's
+   bar lags while resizing; (c) the framework's renderer inside the compositor: exact, but a fault
+   in it takes the whole desktop down; (d) a desktop process paints the frame's parts and the
+   compositor assembles them: exact, never waits, and if that process dies nothing on screen
+   changes. **Recommended: (d).**
+2. **Which keys move or resize any window by dragging?** (a) Control and Command (macOS has the same keys only behind a hidden setting that is off by default, so it is not a habit anyone brings);
+   (b) Command alone (takes Command-click from apps, which use it to add to a selection); (c) none.
+   **Recommended: (a).**
+3. **What does minimize do until the dock exists?** (a) the window collapses to its title bar, as
+   Mac OS 8 and 9 did, and opens again from it; (b) the window is hidden and comes back from a
+   menu; (c) no minimize until the dock. **Recommended: (a); with the dock, minimize goes there.**
+4. **When an app stops answering, how soon does the desktop say so, and what does closing it do?**
+   (a) after 3 s with no answer: the busy pointer and our own bar on its window; closing it offers
+   Force Quit; (b) the same after 5 s, as GNOME; (c) after 3 s, and closing quits at once with no
+   question. **Recommended: (a).**
+
+**Answered by the owner on 2026-12-21 (D202).** Choice 2: no chord. A window is moved from its frame, from the drag region its app declared, later from the dock and the window overview, and, when its app has stopped answering, by a drag anywhere in it (not in fullscreen). The Control-Command drag of stage 1 is no longer a feature; it stays only until there is another way to take a window out of fullscreen, then it is removed. Choice 3: minimize waits for the dock; until then its button is drawn disabled. Choice 4: a window that is not answering is darkened and shows a spinner, after 3 seconds; how it is closed when it draws its own frame is put to the owner with the Force Quit stage.
+
+## Stage 2 in detail
+
+### The measurement: shadows and corners on pixman and on GLES
+
+Smithay's pixman renderer cannot clip by a picture. Its frame keeps its target image private and uses
+a mask only for opacity, so no element of ours can draw a window through a corner mask on it. The
+software path therefore does what the measurement below costs. It draws the window's body as three
+rectangles of the client's own texture (the strip between the top corners, the full-width middle, and
+the strip between the bottom corners). It draws each corner from a small copy of the client's pixels
+there, multiplied by the mask. The copies are remade on each commit of the window: 4 × r² × scale²
+pixels, 2,304 for a 12-point radius at scale 2. GLES clips in a custom texture shader
+(`compile_custom_texture_shader`). Shadows are alpha pictures, which both renderers draw as they
+are. Neither path needs a change to Smithay.
+
+A throwaway in the compositor (kept under `build/t120/` of the main checkout, not on any branch)
+drew the scene in full 200 times, at 2560x1440 with six overlapping windows. Each window had a
+40-point nine-slice shadow ring under it and four 12-point corner pieces over it, all generated in
+code. Times in ms a frame, waited for:
+
+| Renderer | Scale | Without | With shadows and corners | Added |
+| --- | --- | --- | --- | --- |
+| pixman | 1 | 0.8 mean, 1.3 p95 | 1.3 mean, 1.4 p95 | +0.5 |
+| pixman | 2 | 3.0 mean, 3.2 p95 | 4.6 mean, 4.7 p95 | +1.6 |
+| GLES on llvmpipe | 1 | 3.5 mean, 4.5 p95 | 10.1 mean, 12.9 p95 | +6.6 |
+| GLES on llvmpipe | 2 | 3.9 mean, 4.9 p95 | 11.4 mean, 15.3 p95 | +7.5 |
+
+So pixman keeps 60 frames a second with a wide margin: 4.7 ms at worst against 16.7. GLES on
+llvmpipe pays about 0.1 ms for each of the 72 small draws, and its p95 at scale 2 comes near the
+budget. It is not a product path, though: the compositor already chooses pixman when the only EGL
+device is a software one. GLES on a real GPU was not measured here: the build machine has none, and
+the lab is not mine to use. It is expected to cost nothing, and is to be measured on the lab
+machine with stage (ii).
+
+### The protocol between the painter and the compositor
+
+`rouge_painter_v1`, a global offered to the shell's processes only (`is_shell`):
+
+- **Hello.** The painter binds and sends `hello(set)`, where `set` names its piece set (the painter
+  app's version and content hash). The compositor keys every piece it keeps by set. When a new set
+  arrives, it asks for the pieces now on screen. It switches to them all at once, when every one
+  has arrived, so that two sets are never mixed on screen; then it drops the old set.
+- **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
+  in 120ths. `appearance` is light or dark. `kind` is one of:
+  - `bar` (the start, middle and end of the title bar, with active or inactive);
+  - `button` (close, minimize or zoom, in the normal, hover, pressed or inactive state);
+  - `shadow` (active or inactive: one picture with its nine-slice insets);
+  - `corner_mask` (the radius);
+  - `title` (the text, the widest it may be, active or inactive);
+  - `cursor` (a name, and a frame number for an animated one).
+- **The painter answers** with `piece(serial, wl_buffer, insets, hotspot)` or `failed(serial,
+  reason)`. The buffer is the painter's own, an ordinary `wl_shm` buffer. The compositor copies it
+  into a picture of its own at once and releases it, so nothing on screen depends on the painter's
+  memory or its life. dmabuf is not needed: the pieces are small and painted rarely.
+- **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
+  512 a side), and the right size for its request. Only so many requests are outstanding at once.
+  Late answers are not waited for: the compositor never waits on the painter.
+- **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
+  plain bar in one color, three plain discs for the buttons, no title, square corners and no
+  shadow. Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
+  When the painter dies, every piece already copied stays: only new or changed titles wait for its
+  restart.
+
+### What the framework must be able to do
+
+A kit app with nothing on screen (`hasWindow: false` and no `ShellSurface`) must render several
+small pictures off screen. Each is a React tree of its own size and scale, in light or dark, and
+each must come back as pixels (width, height, stride, premultiplied ARGB). In kit's words, an API
+beside `ShellSurface`: `renderPicture(<Title text=… />, { width, height, scale, appearance })` gives
+a promise of a picture, with the Rust twin `kit::render_picture(view, spec)`. The painter app then
+answers each `paint` with one.
+
+The closest thing that exists is the inspect `snapshot`. It renders a window's tree off screen to a
+PNG (`kit/docs/backend.md`), and the canvas's `shot` and `snapshot-mac` use it. But it renders the
+one window a process has, at that window's size. The smallest addition is to render a given tree at
+a given size and scale off screen and return the pixels in memory, not a file. Several such
+pictures may come from one process with no window. The Wayland side of `rouge_painter_v1` would sit
+in the framework's Linux backend and be offered to the app as one call: `painter.serve(request =>
+tree)`. Nothing of this is built here; the framework's agent is in those files.
+
+### Cursors ride on this
+
+T106's cursors become pieces of kind `cursor`. Each standard cursor is painted from our vector
+drawing at the output's scale, with its hotspot in the answer. An animated cursor, such as the busy
+one, comes as a fixed number of frames (for example 30 for one turn), each asked by its frame
+number. The compositor shows them in turn at the display's rate, with no round trip a frame. The
+compositor's pointer path then needs only to choose a piece by the cursor's name and frame, with the
+built-in arrow as the fallback. There is no second mechanism.
+
+### Memory
+
+As things stand, the painter is another kit process of about 300 MB (T242's background: Node and the
+renderer on the software GPU). Two things make it small:
+
+- **Paint with the framework's CPU painter**, not the GPU path. The pieces are small and rare, and
+  this saves the GPU context and its memory.
+- **Exit after painting**, and be started again on demand. The compositor keeps the pieces it
+  copied, so the painter is only needed for a new title, a new scale or appearance, or a new cursor
+  size. Starting it again costs about 0.8 s, which a new window's title would wait for.
+
+**For the first version, I recommend the CPU painter, and a painter that stays running.** Exiting
+after painting makes every new window wait 0.8 s for its title. It is worth measuring once the
+painter's resident size on the CPU path is known: if that is small (well under 100 MB), it stays
+running; if not, exiting after painting is the next step.
+
+### Sub-stages, each landable alone
+
+1. **The protocol and the compositor's side, with a test painter:** a small Rust program (an
+   example, like `probe-client`) that hands over pictures generated in code. Checks: the pieces
+   are placed (pictures); the fallback is drawn before the first piece; the painter killed while
+   windows are shown, with nothing changing on screen; a new set replaces the old one only when
+   complete; oversized or unasked pieces are refused. This needs nothing from the framework.
+2. **Shadows and corners from window geometry,** with those pieces, on GLES and on pixman
+   (pre-masked corners), measured on the lab's GPU.
+3. **The framework's off-screen pictures** (`renderPicture`, and the painter protocol in its Linux
+   backend), by the framework's agent.
+4. **The real painter app in our look,** replacing the test painter; then server frames (stage 3)
+   draw with its pieces.
+
+### Sub-stage (ii) as built
+
+Shadows and corners as above, in `src/frames.rs`, on both renderers by the same way: the body cut
+to three rectangles (Smithay's crop element) and the corners copied from the client's shared-memory
+buffer through the mask. A dmabuf window (only offered on a real GPU) keeps square corners until
+the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
+the slices it draws, so that no two elements of a frame share a buffer.
+
+The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
+machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
+The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
+
+### Stage 3 as built: server frames
+
+In `src/decorations.rs`, with the painter's pieces (the README, "Server frames", says how it behaves;
+the check's `server_frames` step proves it on both renderers).
+
+- **Geometry.** The client's surface is the content and the space places the content; the bar is 28
+  points above it, outside the client's geometry, so every number the protocol and the client see
+  is the content's. A new window is placed with its whole frame on the output; maximized, the
+  content fills the usable area less the bar; the place and size saved before zooming are the
+  content's.
+- **Pieces.** Bar start and end 12 points wide, the middle asked at 32 and stretched, buttons 14
+  points at 8, 28 and 48 points from the left, the title centered between 72 points from each end
+  (its piece asked at that width, so a resize asks for a new one; at most the kind's bound of 2048
+  pixels). Each window keeps its own copy of each piece it draws. **No title text without the
+  painter**: the title has no fallback and the compositor draws no text, which is accepted until
+  the real painter exists.
+- **Hit-testing** is the compositor's: windows front to back, a window's surfaces first, then its
+  frame; a press on a frame goes to no client and the pointer over it to no window.
+- **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
+  answering is only logged until Force Quit (stage 5).
+- **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
+  is the owner's open question. Window shade (in the plan above) is not built either.
+- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 10
+  points (the design's window radius), in `src/decorations.rs`; a painter's set may carry it later.
+  The shadow goes around bar and content together; the bar's start and end pieces have their top
+  corner cut through the corner mask when they are copied for the window, and the content's bottom
+  corners are cut as in (ii). Maximized: square, no shadow.
+- **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
+  that the window with the keyboard shows with no painter.
+- **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
+  rest).
+
+The check's timing, six server-framed windows at 800x600 drawn in full, 100 frames, on the
+10-core build machine, shadows and corners on: pixman p95 about 1.5 ms, GLES on llvmpipe about 7
+ms, against the same bounds as (ii).
+
+### Stage 4, the compositor's half, as built
+
+`rouge_window_shape_v1` in `src/shape.rs` (the protocol's XML says what a client may do and what
+a hostile one gets). As the design has it: a radius, a drag region, the place of the compositor's
+buttons; plus a shaped window gets the resize band, maximized keeps the buttons and the region but
+not the radius, fullscreen has none of them, and a server frame wins over a shape. The framework's
+half (kit's Linux backend sending them) is the framework's.
+
+After the two outside reviews: coordinates are relative to the window geometry's origin and
+brought into ±65536 where they enter, with sums done in 64 bits; nothing is clipped at the commit,
+the drag region and the controls' block are taken against the geometry as it is when used (a
+subsurface's commit may change it), and a window smaller than the block has no buttons; the drag
+region is the primary button's alone, never under a popup, with another button held or during a
+grab; the radius is bounded by half the smaller side and an explicit 0 is square; the shape belongs
+to the toplevel and is cleared with it; a commit that changes nothing recomputes nothing. After the
+second reading: what is drawn and hit (the frame, the buttons, the drag region, the radius) reads
+the decoration mode and states the client committed, never the pending ones; the window geometry
+is never larger than the surface tree's bounding box (Smithay intersects them), so nothing of the
+shape or the frame reaches past what the client has on screen; the client's surface is hit at its
+true origin, the clamp being for our own sums.
+
+### Open points
+
+- **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
+  compositor's and the client takes its size from its own theme, the numbers the painter draws
+  with. A later version may tell it.
+- **Fullscreen is T263.** Today a fullscreen request is answered with a configure and nothing more.
+  T263 gives the compositor its own mode for a window (normal, maximized, fullscreen, one saved place
+  and size) as the truth for drawing, hit-testing and placement; the client's acknowledgement only
+  decides when its buffer's size follows, and a window the compositor took out of fullscreen is out
+  whatever the client does. A person can always leave a fullscreen window without the app's help
+  (an app can never trap the user): the modifier drag, and a reserved key that will come with the
+  shortcuts.
+
+- **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
+  global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
+  so this stays inside the trusted tier. When the real painter exists, the global is to be offered
+  to the piece declared as the painter, and to no other.
+- **GLES corners for dmabuf windows**: the shader path, measured on the lab's GPU (above).

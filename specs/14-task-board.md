@@ -97,7 +97,7 @@ Decided by the owner (D78); the mechanisms were chosen by the orchestrator.
 
 **A new task from the owner.** The app's New Task asks for a title, an area and, if wanted, a goal; it runs `tools/task new` with `--owner unassigned`. The area's coordinator picks it up: `tools/task assign T040 --owner "components agent"`, then the agent starts it as today.
 
-**The inbox** is the list of tasks waiting on the owner, across all areas. An agent or a coordinator puts a task there with a question: `tools/task ask T040 "question" [--option "..." ...] [--lean N]`. That writes the question in the task (the `## Choice` section; with no options it is an open question), sets `waiting: the owner` and leaves `owner` as it is, so the answer goes back to whoever asked. The owner answers in the app, by picking an option, by writing, or both; the app runs `tools/task answer`, which records the answer, removes `waiting` and `blocked`, and the area's watch prints the task for its coordinator.
+**The inbox** is the list of tasks waiting on the owner, across all areas. An agent or a coordinator puts a task there with a question: `tools/task ask T040 "question" [--option "..." ...] [--lean N]`. That writes the question in the task (the `## Choice` section; with no options it is an open question; a question may have several lines and paragraphs, which the tool keeps and the app shows as written, as long as no line reads as an option, a `Lean:` or a heading), sets `waiting: the owner` and leaves `owner` as it is, so the answer goes back to whoever asked. The owner answers in the app, by picking an option, by writing, or both; the app runs `tools/task answer`, which records the answer, removes `waiting` and `blocked`, and the area's watch prints the task for its coordinator.
 
 **The app** has a sidebar: Inbox, with the number waiting; All Tasks; then one row per area. Beside it, the selected list, grouped as before (in progress, queued, done), and the selected task's details. New Task is in the toolbar.
 
@@ -119,6 +119,7 @@ tools/task assign T012 --owner "scrolling agent" # gives an unassigned task to a
 tools/task ask T026 "How tall is a sidebar row?" [--option "24 pt" --option "28 pt"] [--lean 2]
                                                  # writes Choice; waiting: the owner, blocked on the answer
                                                  # (choose is the same command)
+tools/task ask T026 "..." [--option ...] --reword # writes an unanswered question again (wording, lines, options)
 tools/task answer T026 (--option 2 | --text "..." | --option 2 --text "note")
                                                  # appends to Answer; removes waiting and blocked
 tools/task watch --area kit [--once]             # a line per task that needs the area's coordinator

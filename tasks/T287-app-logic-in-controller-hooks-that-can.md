@@ -1,0 +1,19 @@
+---
+id: T287
+title: App logic in controller hooks that can be mocked; guidelines a reviewer can check against
+status: queued
+owner: coordinator
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T03:17Z
+---
+
+## Goal
+
+Owner, 2026-12-21, answering T161: 'In general, let's also keep the idea of having the business logic in hooks that can be mocked, like in [the reference app]. This makes it possible to easily show even complex apps on canvas with fake data by just mocking the controller hooks but keeping 100% of the UI logic. [...] Let's also make sure to write good guidelines for everything in docs so that agents can in the future review new additions against these.' The pattern written as a guideline with a worked example in our own code, a way for the canvas to swap a controller hook for a fake one, and the component and app guidelines gathered so that a reviewer can check an addition against them.
+
+## Done when
+
+- [ ] A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks; the names settled in T161 (defaultValue, isInitiallyOpen) and the code view's exception recorded as decided
+- [ ] The canvas can show a whole app screen with a controller hook replaced by a fake one; the Tasks app (or one screen of it) converted as the worked example, its real behavior unchanged; a check holds it
+- [ ] One review checklist that gathers the rules for components and apps, each rule pointing to its section; read by the coordinator and on main

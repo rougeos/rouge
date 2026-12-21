@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:45Z
+updated: 2026-12-19T09:41Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ Brick 7 of the plan (specs/os-plan.md). The owner, 2026-12-18: 'we're going to n
 - [ ] A container part in the VM suite of every build: run, build, network and published ports, a folder of the user shared in, limits, sign-out with containers running, storage inside the user's folder only
 - [ ] The per-user API socket and what a sandboxed editor needs to reach it, without host commands
 - [ ] The graphics card in a container on the lab desktop (Nvidia)
+
+## Log
+
+- 2026-12-19T09:41Z From the services brick (T213): the caller check classes a process of a person's rootless container as that person when the service's socket is shared into the container (subordinate IDs are refused). Whether containers get a class of their own in the rule, as a restriction, is decided here with the containers design

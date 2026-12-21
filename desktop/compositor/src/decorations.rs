@@ -1,0 +1,572 @@
+//! Server frames (T120 stage 3; docs/window-frames.md): the title bar the
+//! compositor draws above a window that asks for one through
+//! xdg-decoration, made from the painter's pieces, and what a press on it
+//! does.
+//!
+//! - **Geometry.** The client's surface is the window's content and the
+//!   space places the content: the bar sits `BAR` points above it, outside
+//!   the client's geometry. A new window is placed so that its bar is on
+//!   the output; a maximized one fills the usable area with its bar, its
+//!   content `BAR` points shorter; the size saved before it zooms is the
+//!   content's.
+//! - **The pieces.** The bar's start, middle (stretched) and end, three
+//!   buttons on the left in the classic order (close, minimize, zoom),
+//!   and the title, each asked of the painter for the window's state
+//!   (active or inactive, a button pressed). Until a piece comes the
+//!   fallback made in code is drawn (a plain bar, gray discs), so a frame
+//!   is never missing; a title has no fallback: without the painter's
+//!   piece there is no title text. Each window keeps its own copy of what
+//!   it draws (the damage tracker follows buffers).
+//! - **Input.** The compositor alone answers a press on the frame, so a
+//!   frame works when its app does not answer: a drag on the bar moves the
+//!   window, `EDGE_BAND` points outside the frame (and the bar's top
+//!   `TOP_GRIP` points) resize it, a double press on the bar zooms it, a
+//!   button shows its pressed piece while held and acts on a release
+//!   inside it. Close asks the app to close (on an app marked not
+//!   answering it is only logged: Force Quit is stage 5); minimize does
+//!   nothing yet (what it does before a dock exists is the owner's open
+//!   question).
+
+use std::{cell::RefCell, time::Duration};
+
+use smithay::{
+    backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
+    desktop::{Window, WindowSurfaceType},
+    reexports::{
+        wayland_protocols::xdg::{decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode, shell::server::xdg_toplevel},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{Logical, Point, Rectangle, Transform},
+    wayland::{
+        compositor::with_states,
+        shell::xdg::{ToplevelSurface, XdgShellHandler, XdgToplevelSurfaceData},
+    },
+};
+
+use crate::{
+    frames::Frame,
+    painter::{Appearance, BAR_END, BAR_MIDDLE, BAR_START, BUTTON, CORNER_MASK, Key, TITLE, fallback_px},
+    state::{Comp, EDGE_BAND, WinData, win_id},
+};
+
+/// A server frame's corner radius, in points: the design's window radius.
+/// The one place to change it; a painter's set may carry it later.
+pub const FRAME_RADIUS: u32 = 10;
+/// The bar's height, in points.
+pub const BAR: i32 = 28;
+/// The width of the bar's start and end pieces.
+const CAP: i32 = 12;
+/// The width the middle piece is asked at (it is stretched).
+const MIDDLE: i32 = 32;
+/// The buttons: their side, the first one's left, the step between them,
+/// their top (in the bar).
+const BUTTON_SIDE: i32 = 14;
+const BUTTON_X: i32 = 8;
+const BUTTON_STEP: i32 = 20;
+const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
+/// The title is centered between this much of the bar on each side.
+const TITLE_INSET: i32 = 72;
+/// The most a title piece may be, in pixels (its kind's bound).
+const TITLE_MAX_PX: f64 = 2048.0;
+/// The bar's top points that resize from the top edge.
+const TOP_GRIP: f64 = 4.0;
+/// Two presses on a bar within this time are a double press.
+const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+
+/// The buttons, by their place from the left (and their number in the
+/// protocol's button state).
+pub const CLOSE: u32 = 0;
+pub const MINIMIZE: u32 = 1;
+pub const ZOOM: u32 = 2;
+/// A button's looks (the protocol's).
+const NORMAL: u32 = 0;
+const PRESSED: u32 = 2;
+const INACTIVE: u32 = 3;
+
+/// What a point of a frame is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Part {
+    Bar,
+    Button(u32),
+    /// The edges to resize from (xdg_toplevel's resize_edge bits).
+    Edges(u32),
+}
+
+/// What is under a point among the windows, front to back.
+pub enum WinHit {
+    Surface(WlSurface, Point<f64, Logical>),
+    Frame(Window, Part),
+    Nothing,
+}
+
+/// A press on a frame's button, held: the window, the button, and the
+/// pointer button that pressed it.
+#[derive(Clone, Copy)]
+pub struct Held {
+    window: u64,
+    part: u32,
+    button: u32,
+}
+
+/// The last press on a bar, for the double press.
+#[derive(Clone, Copy)]
+pub struct LastBarPress {
+    window: u64,
+    at: std::time::Instant,
+}
+
+/// One piece of a bar: its slot, kind, state, the size asked (points),
+/// where, its text.
+type BarPiece = (usize, u32, u32, (i32, i32), Rectangle<i32, Logical>, String);
+
+/// The slots of a bar's pieces.
+const SLOTS: usize = 7;
+
+/// A window's copies of its bar's pieces: for each slot, the key and the
+/// piece's number (0: the fallback) it was copied from.
+#[derive(Default)]
+pub struct BarCopies {
+    slots: [Option<(Key, u64, u64, MemoryRenderBuffer)>; SLOTS],
+}
+
+/// A window's state as its client acknowledged and committed it. Every
+/// decision on what is drawn and hit (a frame, buttons, a drag region, a
+/// radius) reads this, never a state that is only asked for: a client that
+/// is asked to change and does not commit keeps what it had.
+#[derive(Clone, Copy, Default)]
+pub struct Current {
+    pub server_frame: bool,
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
+pub fn current(tl: &ToplevelSurface) -> Current {
+    tl.with_committed_state(|s| {
+        s.map_or(Current::default(), |s| Current {
+            server_frame: s.decoration_mode == Some(Mode::ServerSide),
+            maximized: s.states.contains(xdg_toplevel::State::Maximized),
+            fullscreen: s.states.contains(xdg_toplevel::State::Fullscreen),
+        })
+    })
+}
+
+/// Whether a toplevel has a server frame (current state).
+pub fn decorated(tl: &ToplevelSurface) -> bool {
+    current(tl).server_frame
+}
+
+/// Whether a toplevel is asked to have a server frame (pending state): for
+/// what the next configure carries (the size of a maximized window, which
+/// leaves room for the bar), not for what is drawn.
+pub fn frame_asked(tl: &ToplevelSurface) -> bool {
+    tl.with_pending_state(|s| s.decoration_mode == Some(Mode::ServerSide))
+}
+
+fn is_maximized(tl: &ToplevelSurface) -> bool {
+    current(tl).maximized
+}
+
+fn is_fullscreen(tl: &ToplevelSurface) -> bool {
+    current(tl).fullscreen
+}
+
+/// The bar's rectangle above a content rectangle.
+fn bar_rect(content: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    Rectangle::new((content.loc.x, content.loc.y - BAR).into(), (content.size.w, BAR).into())
+}
+
+fn button_rect(bar: Rectangle<i32, Logical>, i: u32) -> Rectangle<i32, Logical> {
+    Rectangle::new((bar.loc.x + BUTTON_X + BUTTON_STEP * i as i32, bar.loc.y + BUTTON_Y).into(), (BUTTON_SIDE, BUTTON_SIDE).into())
+}
+
+fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
+    p.x >= r.loc.x as f64 && p.y >= r.loc.y as f64 && p.x < (r.loc.x + r.size.w) as f64 && p.y < (r.loc.y + r.size.h) as f64
+}
+
+/// Round a bar piece's top corner (the left one, or the right one for the
+/// end) through the corner mask (`ms` pixels a side, its alpha; mirrored
+/// for the right). Premultiplied pixels: every channel is multiplied.
+fn round_top(px: &mut [u8], w: usize, h: usize, mask: &[u8], ms: usize, right: bool) {
+    if mask.len() < ms * ms * 4 {
+        return;
+    }
+    for y in 0..ms.min(h) {
+        for x in 0..ms.min(w) {
+            let m = mask[(y * ms + x) * 4 + 3] as u32;
+            let col = if right { w - 1 - x } else { x };
+            let o = (y * w + col) * 4;
+            for c in &mut px[o..o + 4] {
+                *c = ((*c as u32 * m + 127) / 255) as u8;
+            }
+        }
+    }
+}
+
+/// What a surface asked for through KDE's protocol: server side or not.
+struct KdeWish(std::cell::Cell<bool>);
+
+/// Whether a surface asked for a server frame through KDE's protocol.
+pub fn kde_wants_server(surface: &WlSurface) -> bool {
+    with_states(surface, |s| s.data_map.get::<KdeWish>().is_some_and(|w| w.0.get()))
+}
+
+/// KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`),
+/// which GTK 3 uses to ask for a server frame. Its default mode is server
+/// (the protocol's way of saying a server frame is offered); a window that
+/// asks for server side through it is treated exactly as one that asked
+/// through xdg-decoration, and one that asks for client side, or releases
+/// it, draws its own.
+impl smithay::wayland::shell::kde::decoration::KdeDecorationHandler for Comp {
+    fn kde_decoration_state(&self) -> &smithay::wayland::shell::kde::decoration::KdeDecorationState {
+        &self.kde_decoration_state
+    }
+
+    fn request_mode(&mut self, surface: &WlSurface, decoration: &KdeDecoration, mode: smithay::reexports::wayland_server::WEnum<KdeMode>) {
+        let smithay::reexports::wayland_server::WEnum::Value(mode) = mode else { return };
+        // The answer is the mode asked: the protocol's acknowledgement.
+        decoration.mode(mode);
+        self.kde_set(surface, mode == KdeMode::Server);
+    }
+
+    fn release(&mut self, _decoration: &KdeDecoration, surface: &WlSurface) {
+        self.kde_set(surface, false);
+    }
+}
+
+type KdeDecoration = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
+type KdeMode = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode;
+
+impl Comp {
+    fn kde_set(&mut self, surface: &WlSurface, server: bool) {
+        with_states(surface, |s| {
+            s.data_map.insert_if_missing(|| KdeWish(std::cell::Cell::new(false)));
+            s.data_map.get::<KdeWish>().unwrap().0.set(server);
+        });
+        let Some(tl) = self.window_for_surface(surface).and_then(|w| w.toplevel().cloned()) else { return };
+        let mode = if server { Mode::ServerSide } else { Mode::ClientSide };
+        if tl.with_pending_state(|s| s.decoration_mode) == Some(mode) {
+            return;
+        }
+        tl.with_pending_state(|s| s.decoration_mode = Some(mode));
+        self.decoration_changed(&tl);
+        if tl.is_initial_configure_sent() {
+            tl.send_pending_configure();
+        }
+    }
+
+    /// A window's content rectangle (where the space places it).
+    fn content_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
+        Some(Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size))
+    }
+
+    /// A server-framed window's whole frame: its bar and its content.
+    pub fn frame_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
+        let tl = w.toplevel()?;
+        if !decorated(tl) {
+            return None;
+        }
+        let c = self.content_rect(w)?;
+        Some(Rectangle::new((c.loc.x, c.loc.y - BAR).into(), (c.size.w, c.size.h + BAR).into()))
+    }
+
+    /// Where a maximized window's content goes: the usable area, less the
+    /// bar if it has one.
+    pub fn zoomed_rect(&self, tl: &ToplevelSurface) -> Rectangle<i32, Logical> {
+        let mut r = self.usable_rect();
+        if frame_asked(tl) {
+            r.loc.y += BAR;
+            r.size.h = (r.size.h - BAR).max(1);
+        }
+        r
+    }
+
+    /// The part of a window's frame at a point (outside its content).
+    fn frame_part(&self, w: &Window, pos: Point<f64, Logical>) -> Option<Part> {
+        let tl = w.toplevel()?;
+        if is_fullscreen(tl) {
+            return None;
+        }
+        // The buttons first: a server frame's, or a shaped window's controls.
+        if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
+            return Some(Part::Button(i as u32));
+        }
+        // A shaped window (shape.rs) asked us to be its frame: the resize
+        // band outside its geometry; no bar.
+        let content = self.content_rect(w)?;
+        let deco = decorated(tl);
+        let f = if deco {
+            self.frame_rect(w)?
+        } else if self.is_shaped(w) {
+            content
+        } else {
+            return None;
+        };
+        let bar = if deco { bar_rect(content) } else { Rectangle::default() };
+        let (x0, y0) = (f.loc.x as f64, f.loc.y as f64);
+        let (x1, y1) = (x0 + f.size.w as f64, y0 + f.size.h as f64);
+        let resizable = !is_maximized(tl);
+        if !(pos.x >= x0 - EDGE_BAND && pos.x < x1 + EDGE_BAND && pos.y >= y0 - EDGE_BAND && pos.y < y1 + EDGE_BAND) {
+            return None;
+        }
+        let mut edges = 0;
+        if pos.x < x0 {
+            edges |= 4;
+        } else if pos.x >= x1 {
+            edges |= 8;
+        }
+        if pos.y < y0 + if inside(bar, pos) { TOP_GRIP } else { 0.0 } {
+            edges |= 1;
+        } else if pos.y >= y1 {
+            edges |= 2;
+        }
+        if edges != 0 {
+            return resizable.then_some(Part::Edges(edges));
+        }
+        (deco && inside(bar, pos)).then_some(Part::Bar)
+    }
+
+    /// A window's three buttons, where they are (global): a server frame's
+    /// in its bar (those that fit), or a shaped window's controls, clamped
+    /// inside it; none when fullscreen.
+    /// (Per pointer motion and per frame: allocates nothing.)
+    pub fn buttons(&self, w: &Window) -> [Option<Rectangle<i32, Logical>>; 3] {
+        let none = [None; 3];
+        let Some(tl) = w.toplevel() else { return none };
+        let now = current(tl);
+        if now.fullscreen {
+            return none;
+        }
+        let Some(content) = self.content_rect(w) else { return none };
+        if now.server_frame {
+            let bar = bar_rect(content);
+            return [0, 1, 2].map(|i| Some(button_rect(bar, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
+        }
+        // The block is inside the window geometry (shape.rs clamps it, and
+        // gives none for a window smaller than it), relative to its origin.
+        let Some(block) = self.controls_rect(w) else { return none };
+        let origin = content.loc + block.loc;
+        [0, 1, 2].map(|i| Some(Rectangle::new((origin.x + BUTTON_STEP * i, origin.y).into(), (BUTTON_SIDE, BUTTON_SIDE).into())))
+    }
+
+    /// What is under a point among the windows, front to back: a window's
+    /// surfaces, or a frame (no client's).
+    pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
+        for w in self.space.elements().rev() {
+            let Some(loc) = self.space.element_location(w) else { continue };
+            // Where the client's surface is: the true geometry origin, in
+            // f64 (the clamp in shape::geometry is for our own sums only).
+            let g = w.geometry().loc;
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64, loc.y as f64 - g.y as f64));
+            // A popup of the window is above everything of it.
+            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
+                return WinHit::Surface(s, p.to_f64() + render_loc);
+            }
+            // The compositor's buttons are hit before the client's surface
+            // at their place, whatever the client draws there.
+            if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
+                return WinHit::Frame(w.clone(), Part::Button(i as u32));
+            }
+            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL) {
+                return WinHit::Surface(s, p.to_f64() + render_loc);
+            }
+            if let Some(part) = self.frame_part(w, pos) {
+                return WinHit::Frame(w.clone(), part);
+            }
+        }
+        WinHit::Nothing
+    }
+
+    /// A press on a frame: the compositor's alone, the client sees none.
+    pub fn frame_press(&mut self, w: &Window, part: Part, button: u32, time: smithay::backend::input::InputTime) {
+        self.focus_window(w);
+        self.ping_window(w);
+        let Some(tl) = w.toplevel().cloned() else { return };
+        match part {
+            Part::Edges(edges) => self.window_grab(w, button, time, edges),
+            Part::Bar => {
+                let now = std::time::Instant::now();
+                let id = win_id(w);
+                if self.bar_last.is_some_and(|l| l.window == id && now.duration_since(l.at) < DOUBLE_PRESS) {
+                    self.bar_last = None;
+                    self.zoom(&tl);
+                } else {
+                    self.bar_last = Some(LastBarPress { window: id, at: now });
+                    self.window_grab(w, button, time, 0);
+                }
+            }
+            Part::Button(i) => {
+                self.bar_held = Some(Held { window: win_id(w), part: i, button });
+                self.schedule_redraw();
+            }
+        }
+    }
+
+    /// A release while a frame's button is held: it acts if the pointer is
+    /// still on it. True when the release was the held button's.
+    pub fn frame_release(&mut self, button: u32, pos: Point<f64, Logical>) -> bool {
+        let Some(held) = self.bar_held.filter(|h| h.button == button) else { return false };
+        self.bar_held = None;
+        self.schedule_redraw();
+        let Some(w) = self.space.elements().find(|w| win_id(w) == held.window).cloned() else { return true };
+        if self.frame_part(&w, pos) != Some(Part::Button(held.part)) {
+            return true;
+        }
+        let Some(tl) = w.toplevel().cloned() else { return true };
+        match held.part {
+            CLOSE if !self.answering(&w) => {
+                tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
+            }
+            CLOSE => {
+                self.ping_window(&w);
+                tl.send_close();
+            }
+            ZOOM => self.zoom(&tl),
+            // Minimize: to come (what it does before a dock exists is open).
+            MINIMIZE => {}
+            _ => {}
+        }
+        true
+    }
+
+    /// Zoom a window, or back.
+    pub fn zoom(&mut self, tl: &ToplevelSurface) {
+        if is_maximized(tl) {
+            self.unmaximize_request(tl.clone());
+        } else {
+            self.maximize_request(tl.clone());
+        }
+    }
+
+    /// After a window's decoration mode changed: a maximized one fills
+    /// the usable area again, and a bar is kept on the output.
+    pub fn decoration_changed(&mut self, tl: &ToplevelSurface) {
+        let Some(w) = self.window_for_surface(tl.wl_surface()) else { return };
+        if let Some(loc) = self.space.element_location(&w) {
+            if is_maximized(tl) {
+                let r = self.zoomed_rect(tl);
+                self.space.relocate_element(&w, r.loc);
+                tl.with_pending_state(|s| s.size = Some(r.size));
+            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
+                let y = self.usable_rect().loc.y + BAR;
+                self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
+            }
+        }
+        self.schedule_redraw();
+    }
+
+    /// The title of a window, for its title piece.
+    fn title_of(tl: &ToplevelSurface) -> String {
+        with_states(tl.wl_surface(), |s| {
+            s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().unwrap().title.clone()).unwrap_or_default()
+        })
+    }
+
+    /// A server-framed window's bar for the next picture (before each
+    /// frame): asks the painter for what it shows.
+    pub fn bar_prepare(&mut self, w: &Window, data: &RefCell<WinData>, frame: &mut Frame) {
+        let Some(tl) = w.toplevel() else { return };
+        let now = current(tl);
+        let deco = now.server_frame && !now.fullscreen;
+        let buttons = self.buttons(w);
+        let Some(content) = self.content_rect(w).filter(|_| deco || buttons.iter().any(Option::is_some)) else {
+            data.borrow_mut().frame.bar = BarCopies::default();
+            return;
+        };
+        let scale = self.output.current_scale().fractional_scale();
+        let s120 = (scale * 120.0).round() as u32;
+        let px = |v: i32| (v as f64 * scale).round().max(1.0) as u32;
+        let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
+        let bar = bar_rect(content);
+        let id = win_id(w);
+        let pointer = self.seat.get_pointer().map(|p| p.current_location());
+
+        let mut pieces: Vec<BarPiece> = Vec::new();
+        let state = u32::from(!active);
+        let cap = CAP.min(bar.size.w / 2);
+        if deco {
+            pieces.push((0, BAR_START, state, (cap, BAR), Rectangle::new(bar.loc, (cap, BAR).into()), String::new()));
+            let mid = Rectangle::new((bar.loc.x + cap, bar.loc.y).into(), ((bar.size.w - 2 * cap).max(0), BAR).into());
+            pieces.push((1, BAR_MIDDLE, state, (MIDDLE, BAR), mid, String::new()));
+            let end = Rectangle::new((bar.loc.x + bar.size.w - cap, bar.loc.y).into(), (cap, BAR).into());
+            pieces.push((2, BAR_END, state, (cap, BAR), end, String::new()));
+        }
+        for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
+            let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
+            let look = if held {
+                PRESSED
+            } else if active {
+                NORMAL
+            } else {
+                INACTIVE
+            };
+            pieces.push((3 + i as usize, BUTTON, i * 4 + look, (BUTTON_SIDE, BUTTON_SIDE), r, String::new()));
+        }
+        let title = if deco { Self::title_of(tl) } else { String::new() };
+        let tw = ((bar.size.w - 2 * TITLE_INSET) as f64).min(TITLE_MAX_PX / scale).floor() as i32;
+        if !title.is_empty() && tw >= 1 {
+            let r = Rectangle::new((bar.loc.x + (bar.size.w - tw) / 2, bar.loc.y).into(), (tw, BAR).into());
+            pieces.push((6, TITLE, state, (tw, BAR), r, title));
+        }
+
+        // The bar's top corners, rounded through the corner mask (none
+        // while maximized, or until the mask comes: square).
+        let r = FRAME_RADIUS.min(bar.size.w.max(0) as u32 / 2);
+        let mask = if !deco || now.maximized || r == 0 {
+            None
+        } else {
+            Key::new(CORNER_MASK, r, px(r as i32), px(r as i32), s120, Appearance::Light, "").and_then(|k| {
+                self.painter.want(&k);
+                let p = self.painter.current(&k)?;
+                Some((p.px()?.to_vec(), p.number, px(r as i32) as usize))
+            })
+        };
+        let mask_number = mask.as_ref().map_or(0, |m| m.1);
+
+        let mut d = data.borrow_mut();
+        let copies = &mut d.frame.bar.slots;
+        let mut used = [false; SLOTS];
+        for (slot, kind, st, (w_pt, h_pt), at, text) in pieces {
+            if at.size.w <= 0 {
+                continue;
+            }
+            let (pw, ph) = (px(w_pt), px(h_pt));
+            let Some(key) = Key::new(kind, st, pw, ph, s120, Appearance::Light, &text) else { continue };
+            self.painter.want(&key);
+            let number = self.painter.current(&key).map_or(0, |p| p.number);
+            let rounded = matches!(kind, BAR_START | BAR_END);
+            let mn = if rounded { mask_number } else { 0 };
+            let fresh = copies[slot].as_ref().is_none_or(|(k, n, m, _)| *k != key || *n != number || *m != mn);
+            if fresh {
+                let bytes = match self.painter.current(&key) {
+                    Some(p) => p.px().map(<[u8]>::to_vec),
+                    None => fallback_px(&key),
+                };
+                copies[slot] = bytes.map(|mut b| {
+                    if rounded && let Some((m, _, ms)) = &mask {
+                        round_top(&mut b, pw as usize, ph as usize, m, *ms, kind == BAR_END);
+                    }
+                    let buf = MemoryRenderBuffer::from_slice(&b, Fourcc::Argb8888, (pw as i32, ph as i32), 1, Transform::Normal, None);
+                    (key, number, mn, buf)
+                });
+            }
+            if let Some((_, _, _, buf)) = &copies[slot] {
+                used[slot] = true;
+                // A stretched piece is read a pixel inside its ends, so that
+                // filtering does not blend its edge with the clear outside.
+                let src = if kind == BAR_MIDDLE && pw > 2 {
+                    Rectangle::new((1.0, 0.0).into(), ((pw - 2) as f64, ph as f64).into())
+                } else {
+                    Rectangle::from_size((pw as f64, ph as f64).into())
+                };
+                frame.bar.push((buf.clone(), src, at));
+            }
+        }
+        for (slot, u) in copies.iter_mut().zip(used) {
+            if !u {
+                *slot = None;
+            }
+        }
+        // Drawn front first: the title and the buttons over the bar.
+        frame.bar.reverse();
+    }
+}

@@ -22,6 +22,9 @@
 //   patches/rune/README.md): the drawing loop on a thread of the native module's own and the app
 //   here, on the main thread; kept for comparison.
 //
+// The app's declaration, the `kit` section of the package.json in the current folder
+// (declaration.mjs), gives its id, its name and whether it has a window.
+//
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
@@ -31,6 +34,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
+import { readDeclaration, applyDeclaration } from "./declaration.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -54,6 +58,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
   defaultFonts();
+  applyDeclaration(readDeclaration(), { dev: !!dev });
   const addon = addonPath();
   process.env.KIT_ADDON = addon; // the worker finds it here
   const host = createRequire(import.meta.url)(addon);
@@ -62,6 +67,15 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   if (titleBar !== undefined) {
     if (titleBar !== "shown" && titleBar !== "hidden") throw new Error(`titleBar: expected "shown" or "hidden", got ${titleBar}`);
     process.env.KIT_TITLE_BAR = titleBar;
+  }
+
+  // A piece of the desktop that draws nothing (kit.hasSurfaces false, the painter): its script
+  // runs here, with no drawing loop to open a connection of its own.
+  if (readDeclaration().hasSurfaces === false) {
+    if (dev) throw new Error("an app that draws nothing has no dev mode; build it and start the bundle");
+    globalThis.__kitHost = host; // the platform module reuses it
+    await import(pathToFileURL(resolve(bundle)).href);
+    return;
   }
 
   if (thread === "interface") {
@@ -102,6 +116,9 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const worker = new Worker(workerFile, {
     workerData: { ...devOptions, entry: dev ? resolve(dev) : null, css: css ? resolve(css) : null, launchedAt },
     env: { ...process.env },
+    // The command line's arguments, as the app sees them on the interface thread: an app reads its
+    // own by name (`--wallpaper PATH`), before `--` (the backend's).
+    argv: process.argv.slice(2),
   });
   worker.on("error", (e) => { process.stderr.write(`worker error: ${e?.stack ?? e}\n`); });
   host.run(title, w, h, backendArgs); // blocks until the window closes

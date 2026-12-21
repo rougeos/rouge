@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:51Z
+updated: 2026-12-21T02:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -17,7 +17,12 @@ The owner, 2026-12-18, on the desktop example in the canvas: "There's a fairly b
 
 ## Choice
 
-Dragging: may an element follow the pointer on the interface thread, one step ahead of the app? Today a dragged window, slider knob or divider is placed by the app, so it trails the pointer by the trip to the app and back (about 2 frames with plain chrome on Linux, more when the app is slow). The proposed fix: an element declares that it follows a drag, and the interface thread draws it at the pointer at once, as scrolling already works; the app still gets every move and still decides where the element ends, and the element always ends exactly where the app put it. The cost is against D70 (a late frame rather than a frame the app has not produced): for one trip the element is drawn where the app is expected to put it, not where it has put it. It is the same kind of exception you accepted for typed keys (drawn at once; a field can opt into the app answering first). It is being built opt-in, with a switch in the desktop example so you can feel both.
+Dragging: may an element follow the pointer on the interface thread, one step ahead of the app?
+Today a dragged window, slider knob or divider is placed by the app, so it trails the pointer by the trip to the app and back (about 2 frames with plain chrome on Linux, more when the app is slow).
+The proposed fix: an element declares that it follows a drag, and the interface thread draws it at the pointer at once, as scrolling already works; the app still gets every move and still decides where the element ends, and the element always ends exactly where the app put it.
+The cost is against D70 (a late frame rather than a frame the app has not produced): for one trip the element is drawn where the app is expected to put it, not where it has put it.
+It is the same kind of exception you accepted for typed keys (drawn at once; a field can opt into the app answering first).
+It is being built opt-in, with a switch in the desktop example so you can feel both.
 
 1. Yes: opt-in per element, and our components (window chrome, slider, split view) opt in (Recommended)
 2. Yes, but only where the delay is felt on macOS; on our OS the compositor moves windows and the components stay as today
@@ -66,3 +71,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T07:36Z kit/t135-4 cf85e230 pushed, CI run 50249350163: main merged (renderer pin from main, 94b58ee9, which carries the keep; own pin change dropped; the keep's note sits before the scroll fade's in patches/rune/README.md). blur-keep: each shot waits for idle and for the frame counter to hold 2.5 recent frames' time (50 ms to 0.8 s) each side of the capture; prints how many shots were judged, and a NOTE line when under half; cheaper is read on one long drag of Messages (16 frames after the first). Build machine, 4 runs: one core twice and all cores twice, 10 of 10 shots judged and same pixels each time, cheaper 974->655, 515->417, 117->88, 321->272 ms; 40 s a run when idle.
 - 2026-12-18T07:50Z Run 50249350163 (cf85e230): all arm64 and macOS green; x86_64 green but conformance still running when read. blur-keep 10 of 10 shots judged and same pixels on both arches; cheaper 262.8->169.9 ms (arm64), 159.5->107.0 (x86_64); follow-first-frame passes on both. Ready for the coordinator to land.
 - 2026-12-18T07:51Z kit/t135-4 landed on main as b9b31acd (signed) on run 50249350163, read by the coordinator through the status tool and the agent's report (arm64 and macOS green; blur-keep 10 of 10 shots judged on both architectures). Checks, the bench and docs only.
+- 2026-12-21T02:07Z reworded: Dragging: may an element follow the pointer on the interface thread, one step ahead of the app? Today a dragged window, slider knob or divider is placed by the app, so it trails the pointer by the trip to the app and back (about 2 frames with plain chrome on Linux, more when the app is slow). The proposed fix: an element declares that it follows a drag, and the interface thread draws it at the pointer at once, as scrolling already works; the app still gets every move and still decides where the element ends, and the element always ends exactly where the app put it. The cost is against D70 (a late frame rather than a frame the app has not produced): for one trip the element is drawn where the app is expected to put it, not where it has put it. It is the same kind of exception you accepted for typed keys (drawn at once; a field can opt into the app answering first). It is being built opt-in, with a switch in the desktop example so you can feel both. (1: Yes: opt-in per element, and our components (window chrome, slider, split view) opt in (Recommended); 2: Yes, but only where the delay is felt on macOS; on our OS the compositor moves windows and the components stay as today; 3: No: keep D70 strict for drags; only cut the frame cost and the trip itself; 4: Let me feel the switch in the canvas first, then decide)

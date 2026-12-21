@@ -105,7 +105,7 @@ Our user space has no other page-size dependence. All its programs are linked wi
 
 What is known today, from the image's own scripts (spec 21 section 7.3 has the design):
 
-- the machine ID is derived from the TPM in the initramfs; without one it changes at every start;
+- the machine ID is derived from the TPM in the initramfs; without one it is kept on the `@machine` subvolume, made at the first start ([sealing.md](sealing.md) section 2.3);
 - the machine area (the encrypted volume for the machine's shared settings and the account cards) is keyed by the TPM; without one it is neither made nor opened ("no TPM-less mode yet");
 - the account service requires the machine area, so without a TPM it does not start, and no account can sign in;
 - the rest starts: the root, composefs and its verity do not need a TPM.

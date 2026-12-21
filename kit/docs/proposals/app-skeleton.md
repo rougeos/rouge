@@ -166,8 +166,8 @@ apps/hello/
 }
 ```
 
-- **`kit.id`, `kit.name`, `hasWindow`** are T242's (`kit/docs/proposals/shell-surfaces.md`,
-  section 5, on branch `kit/t242`): reverse-DNS, checked by the build against Flatpak's rules,
+- **`kit.id`, `kit.name`, `hasWindow`** are T242's (`kit/docs/shell-surfaces.md`,
+  "The app's id"): reverse-DNS, checked by the build against Flatpak's rules,
   given to the window as its Wayland app id, `.Devel` appended in dev mode. The namespace
   (`org.rougeos` here) is T242's open question 1. This proposal adds the rest to the same section.
 - **The namespace in every example here, `org.rougeos`, is a placeholder:** which namespace our

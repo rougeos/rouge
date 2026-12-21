@@ -41,6 +41,8 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 
 All five lean on one thing: turning a process into **a subject the user knows**. D85 needs it for the indicator, D86 to know what to pause and list, D87 to name who records, D88 to name who holds, D84 to know what is in front.
 
+**Decided since (D183, the owner, 2026-12-21):** a service trusts an app's identity only to restrict, never to grant. Tested on our image, a program a person runs outside a sandbox can place itself in the session's group or in a group named after any app, so for a service it is the person and nothing more precise; only "inside a sandbox or not" is certain. Wherever this section lets a named part of the desktop ask for more than the person's other unsandboxed programs, read it as waiting for a launcher the OS controls. The owner's condition, that no unauthorized program may run outside a sandbox, is Q170 (task T276).
+
 ### 1.1 The rule: the cgroup names the subject
 
 Every process the user can meet sits in a cgroup whose name says what it is. This is already true or cheap to make true:

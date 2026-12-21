@@ -448,6 +448,35 @@ class TaskToolTest(unittest.TestCase):
         r = run(self.tasks, "validate")
         self.assertIn("areas.md: line 8 is not '- id: Name; coordinator: role'", r.stdout)
 
+    def test_a_question_of_several_lines_and_reword(self):
+        self.areas()
+        r = self.ok("new", "Display scale", "--owner", "an agent", "--area", "kit", "--goal", "g")
+        tid, path = r.stdout.split()
+        # a line that would be read as an option, a lean or a heading is refused
+        self.fails("ask", tid, "Which way?\n1. Apps: exact or shrunk", "--option", "a", "--option", "b")
+        self.fails("ask", tid, "Which way?\nLean: 2", "--option", "a", "--option", "b")
+        self.fails("ask", tid, "Which way?\n## Answer", "--option", "a", "--option", "b")
+        self.fails("ask", tid, " \n\n ")
+        self.fails("ask", tid, "Which way?", "--reword")  # nothing to reword yet
+        self.ok("ask", tid, "Which   way?\nThe proposal is on main.\n\n\n(1) Apps.\n(2) Scales.\n", "--option", "All as recommended", "--option", "Something else")
+        text = self.read(path)
+        self.assertIn("## Choice\n\nWhich way?\nThe proposal is on main.\n\n(1) Apps.\n(2) Scales.\n\n1. All as recommended\n2. Something else\n", text)
+        # the log keeps the question on one line
+        self.assertRegex(text, r"\n- \S+ asked: Which way\? The proposal is on main\. \(1\) Apps\. \(2\) Scales\. \(1: All as recommended; 2: Something else\)\n")
+        self.ok("validate")
+        # an unanswered question is asked again only with --reword, which replaces it whole
+        self.fails("ask", tid, "Another?", "--option", "a", "--option", "b")
+        self.ok("ask", tid, "Which way, then?\n(1) Apps.", "--option", "Yes", "--option", "No", "--reword")
+        text = self.read(path)
+        self.assertIn("## Choice\n\nWhich way, then?\n(1) Apps.\n\n1. Yes\n2. No\n", text)
+        self.assertEqual(text.count("## Choice"), 1)
+        self.assertRegex(text, r"\n- \S+ reworded: Which way, then\? \(1\) Apps\. \(1: Yes; 2: No\)\n")
+        self.assertEqual(dict(self.fields(text))["waiting"], "the owner")
+        self.ok("validate")
+        self.ok("answer", tid, "--option", "1")
+        self.fails("ask", tid, "Again?", "--reword")  # answered: a new question is asked without --reword
+        self.ok("ask", tid, "Again?")
+
     def test_open_question_inbox_and_the_old_form(self):
         self.areas()
         r = self.ok("new", "Name the shell", "--owner", "shell agent", "--area", "apps", "--goal", "g")

@@ -51,12 +51,25 @@ const Heading = tiwi.text`
   text-secondary
 `;
 
+// The question's lines as the task file has them, one under the other.
+const QuestionLines = tiwi.view`
+  flex
+  flex-col
+  w-full
+  gap-1
+`;
+
 const Question = tiwi.text`
   w-full
   whitespace-normal
   text-sm
   font-semibold
   text-primary
+`;
+
+// An empty line of the question: the space between two paragraphs.
+const QuestionBreak = tiwi.view`
+  h-1
 `;
 
 const Row = tiwi.view`
@@ -155,6 +168,8 @@ export const Choice: FC<ChoiceProps> = props => {
   const showsForm = !isDone && (answer == null || changingFrom === choice.answers.length);
   const label = (n: number, t: string) => (choice.lean === n ? `${t} ${strings.recommended}` : t);
   const isOpen = choice.options.length === 0;
+  const questionLines = choice.question.split("\n");
+  const questionLabel = questionLines.filter(Boolean).join(" ");
   const words = isOpen
     ? { heading: showsForm ? strings.yourQuestion : strings.question, text: strings.reply, hint: strings.replyHint, send: strings.sendReply, change: strings.changeReply }
     : { heading: showsForm ? strings.yourChoice : strings.choice, text: strings.writtenAnswer, hint: strings.writtenAnswerHint, send: strings.sendAnswer, change: strings.changeAnswer };
@@ -179,12 +194,16 @@ export const Choice: FC<ChoiceProps> = props => {
   return (
     <Box role="group" aria-label={words.heading} testID={testID}>
       <Heading role="heading">{words.heading}</Heading>
-      <Question testID={`${testID}-question`}>{choice.question}</Question>
+      <QuestionLines role="none">
+        {questionLines.map((line, i) => line
+          ? <Question key={i} testID={i === 0 ? `${testID}-question` : `${testID}-question-${i}`}>{line}</Question>
+          : <QuestionBreak key={i} role="none" />)}
+      </QuestionLines>
       {showsForm ? (
         <>
           {!isOpen ? (
             <RadioGroup
-              label={choice.question}
+              label={questionLabel}
               options={choice.options.map((o) => ({ value: String(o.n), label: label(o.n, o.text) }))}
               value={pick}
               onChange={setPick}

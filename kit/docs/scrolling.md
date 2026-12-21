@@ -449,8 +449,9 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List and Table take a `shouldBounce` prop that puts it on their rows, Sidebar a `bounce` prop
-  (off by default).
+  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), and
+  Sidebar the same prop, on by default: a sidebar stretches under a drag whether or not its rows
+  fit.
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
   Its `verticalScrollElasticity` is `automatic` unless set, and that behaves as `allowed`; only
   `none` stops it. In the test VM, a five-row list in a 600-point view, pulled 150 points,

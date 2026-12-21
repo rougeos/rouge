@@ -12,6 +12,23 @@
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
+//!   decoration server                            the same, set_mode(server_side)
+//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y
+//!                                                rouge_window_shape_v1 (the object made on first use;
+//!                                                nothing is committed); answers "ok", or "dead ..." when
+//!                                                the compositor closed the connection
+//!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
+//!                                                N set_corner_radius(N % 33) without a commit
+//!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   input-empty                                  an empty input region on the toplevel's surface
+//!   noack on|off                                 stop (or go on) acknowledging configures
+//!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
+//!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
+//!   retoplevel                                   a new xdg_toplevel on the same surface, mapped
+//!   shape drag ... sub X Y W H ...               rectangles to subtract after `sub`
+//!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
+//!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
+//!                                                "configures N modes M"
 //!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen)
 //!   popup-destroy                                destroy it
@@ -21,23 +38,44 @@
 //!   pointer                                      "enter E buttons B" seen so far
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N] [keyboard=none|ondemand|exclusive]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive]
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
+//!   pings                                        "pings N closes C": pings and close requests seen
+//!   freeze / thaw                                stop reading the Wayland connection (a client that
+//!                                                has stopped answering) / read it again
 //!   pid                                          "pid N"
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   quit
 
 use std::{
-    io::BufRead,
     os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
     time::{Duration, Instant},
 };
 
 use std::io::Write as _;
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod shape_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    use wayland_protocols::xdg::shell::client::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        use wayland_protocols::xdg::shell::client::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-window-shape-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-window-shape-v1.xml");
+}
+use shape_proto::{rouge_window_shape_manager_v1::RougeWindowShapeManagerV1, rouge_window_shape_v1::RougeWindowShapeV1};
+
+/// The XML as an input of this file (see src/painter.rs).
+const _SHAPE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml");
 
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{self, ZwlrLayerShellV1},
@@ -88,8 +126,13 @@ struct State {
     popup_configured: bool,
     popup_pending: bool,
     decorations: u32,
+    kde_modes: u32,
     enters: u32,
     buttons: u32,
+    /// Do not acknowledge configures (`noack on`).
+    noack: bool,
+    pings: u32,
+    closes: u32,
     presented: u32,
     discarded: u32,
     done: u32,
@@ -113,6 +156,10 @@ struct Win {
     h: i32,
     rgb: u32,
     decoration: Option<ZxdgToplevelDecorationV1>,
+    shape: Option<RougeWindowShapeV1>,
+    kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
+    /// A child surface (`subsurface`), desynchronized.
+    child: Option<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
 }
 
 struct Popup {
@@ -147,15 +194,19 @@ fn main() {
     let mut popup: Option<Popup> = None;
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
     let args: Vec<String> = std::env::args().collect();
-    let (input, mut output): (Box<dyn BufRead>, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
+    let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
             let s = std::os::unix::net::UnixStream::connect(&args[2]).expect("connect to the check");
-            (Box::new(std::io::BufReader::new(s.try_clone().unwrap())), Box::new(s))
+            (OwnedFd::from(s.try_clone().unwrap()), Box::new(s))
         }
-        _ => (Box::new(std::io::stdin().lock()), Box::new(std::io::stdout())),
+        _ => (std::io::stdin().as_fd().try_clone_to_owned().unwrap(), Box::new(std::io::stdout())),
     };
-    for line in input.lines() {
-        let Ok(line) = line else { break };
+    let mut frozen = false;
+    loop {
+        if !frozen {
+            cx.wait_input(input_fd.as_raw_fd());
+        }
+        let Some(line) = read_line(input_fd.as_raw_fd()) else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
         let answer = match a.as_slice() {
             ["toplevel", w, h, rgb, flags @ ..] => {
@@ -168,7 +219,7 @@ fn main() {
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None };
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
                     wn.surface.commit();
@@ -192,6 +243,13 @@ fn main() {
                 cx.map(win.as_mut().unwrap(), false);
                 "ok".into()
             }
+            ["unmaximize"] => {
+                let before = cx.state.configures;
+                win.as_ref().unwrap().toplevel.unset_maximized();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
+            }
             ["maximize"] => {
                 let before = cx.state.configures;
                 win.as_ref().unwrap().toplevel.set_maximized();
@@ -199,7 +257,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
             }
-            ["decoration"] => {
+            ["decoration", mode @ ..] => {
                 let wn = win.as_mut().unwrap();
                 if wn.decoration.is_none() {
                     let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
@@ -207,10 +265,176 @@ fn main() {
                     cx.roundtrip();
                 }
                 let (before, dbefore) = (cx.state.configures, cx.state.decorations);
-                wn.decoration.as_ref().unwrap().set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide);
+                let mode = if mode == ["server"] { zxdg_toplevel_decoration_v1::Mode::ServerSide } else { zxdg_toplevel_decoration_v1::Mode::ClientSide };
+                wn.decoration.as_ref().unwrap().set_mode(mode);
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
+                // As a client does: the acknowledged state applies at a commit.
+                wn.surface.commit();
+                cx.roundtrip();
                 format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)
+            }
+            ["fullscreen", on] => {
+                let wn = win.as_ref().unwrap();
+                let before = cx.state.configures;
+                if *on == "on" {
+                    wn.toplevel.set_fullscreen(None);
+                } else {
+                    wn.toplevel.unset_fullscreen();
+                }
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
+            }
+            ["input-empty"] => {
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                wn.surface.set_input_region(Some(&r));
+                r.destroy();
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["noack", on] => {
+                cx.state.noack = *on == "on";
+                "ok".into()
+            }
+            ["geometry", x, y, w, h] => {
+                let wn = win.as_ref().unwrap();
+                wn.xdg.set_window_geometry(x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["subsurface", x, y, w, h] => {
+                let (x, y, w, h): (i32, i32, i32, i32) = (x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let wn = win.as_mut().unwrap();
+                let s = cx.compositor.create_surface(&cx.qh, ());
+                let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                ss.set_position(x, y);
+                ss.set_desync();
+                let buf = cx.buffer(w, h, 0x777777);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                wn.surface.commit();
+                wn.child = Some((s, ss));
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["subsurface-size", w, h] => {
+                let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
+                let wn = win.as_ref().unwrap();
+                let (s, _) = wn.child.as_ref().unwrap();
+                let buf = cx.buffer(w, h, 0x777777);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                // Its own commit only: desynchronized, the parent does not commit.
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["retoplevel"] => {
+                // A new toplevel on the same surface: unmapped, the role's
+                // objects destroyed, new ones made, mapped again.
+                let wn = win.as_mut().unwrap();
+                wn.surface.attach(None, 0, 0);
+                wn.surface.commit();
+                wn.shape = None;
+                wn.decoration = None;
+                wn.toplevel.destroy();
+                wn.xdg.destroy();
+                wn.xdg = cx.wm.get_xdg_surface(&wn.surface, &cx.qh, ());
+                wn.toplevel = wn.xdg.get_toplevel(&cx.qh, ());
+                wn.toplevel.set_title("probe".into());
+                wn.toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                cx.map(wn, false);
+                "ok".into()
+            }
+            ["shape", rest @ ..] => {
+                let wn = win.as_mut().unwrap();
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("shape manager");
+                if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
+                    wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
+                }
+                let sh = wn.shape.clone();
+                let region = |rects: &[(i32, i32, i32, i32)]| {
+                    let r = cx.compositor.create_region(&cx.qh, ());
+                    for (x, y, w, h) in rects {
+                        r.add(*x, *y, *w, *h);
+                    }
+                    r
+                };
+                match rest {
+                    ["radius", r] => sh.unwrap().set_corner_radius(r.parse().unwrap()),
+                    ["drag", nums @ ..] => {
+                        // Rectangles to add, then after `sub` rectangles to subtract.
+                        let split = nums.iter().position(|v| *v == "sub").unwrap_or(nums.len());
+                        let parse = |v: &[&str]| -> Vec<(i32, i32, i32, i32)> {
+                            let n: Vec<i32> = v.iter().map(|v| v.parse().unwrap()).collect();
+                            n.as_chunks::<4>().0.iter().map(|c| (c[0], c[1], c[2], c[3])).collect()
+                        };
+                        let r = region(&parse(&nums[..split]));
+                        for (x, y, w, h) in parse(nums.get(split + 1..).unwrap_or(&[])) {
+                            r.subtract(x, y, w, h);
+                        }
+                        sh.unwrap().set_drag_region(Some(&r));
+                        r.destroy();
+                    }
+                    ["destroy-toplevel"] => {
+                        wn.toplevel.destroy();
+                    }
+                    ["drag-many", n] => {
+                        let rects: Vec<_> = (0..n.parse::<i32>().unwrap()).map(|i| (i * 3, 0, 2, 2)).collect();
+                        let r = region(&rects);
+                        sh.unwrap().set_drag_region(Some(&r));
+                        r.destroy();
+                    }
+                    ["drag-none"] => sh.unwrap().set_drag_region(None),
+                    ["controls", x, y] => sh.unwrap().set_controls(x.parse().unwrap(), y.parse().unwrap()),
+                    ["commit"] => wn.surface.commit(),
+                    ["second"] => {
+                        mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
+                    }
+                    ["destroy"] => {
+                        if let Some(s) = wn.shape.take() {
+                            s.destroy();
+                        }
+                    }
+                    ["flood", n] => {
+                        let s = sh.unwrap();
+                        for i in 0..n.parse::<u32>().unwrap() {
+                            s.set_corner_radius(i % 33);
+                        }
+                    }
+                    _ => panic!("bad shape command"),
+                }
+                mgr.destroy();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["kde-decoration", mode] => {
+                use wayland_protocols_misc::server_decoration::client::{
+                    org_kde_kwin_server_decoration::Mode as KdeMode, org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager,
+                };
+                let wn = win.as_mut().unwrap();
+                if wn.kde.is_none() {
+                    let m: OrgKdeKwinServerDecorationManager = cx.globals.bind(&cx.qh, 1..=1, ()).expect("kde decoration manager");
+                    wn.kde = Some(m.create(&wn.surface, &cx.qh, ()));
+                    cx.roundtrip();
+                }
+                let (before, mbefore) = (cx.state.configures, cx.state.kde_modes);
+                wn.kde.as_ref().unwrap().request_mode(if *mode == "server" { KdeMode::Server } else { KdeMode::Client });
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                wn.surface.commit();
+                cx.roundtrip();
+                format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
             ["popup", w, h, rgb, grab @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
@@ -324,8 +548,12 @@ fn main() {
                         }
                         Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
                         Some(("margin", n)) => {
-                            let n = n.parse().unwrap();
-                            ls.set_margin(n, n, n, n);
+                            // N, or TOP,RIGHT,BOTTOM,LEFT
+                            let m: Vec<i32> = n.split(',').map(|v| v.parse().unwrap()).collect();
+                            match m.as_slice() {
+                                [t, r, b, l] => ls.set_margin(*t, *r, *b, *l),
+                                _ => ls.set_margin(m[0], m[0], m[0], m[0]),
+                            }
                         }
                         Some(("keyboard", k)) => ls.set_keyboard_interactivity(match k {
                             "exclusive" => K::Exclusive,
@@ -363,6 +591,27 @@ fn main() {
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            ["pings"] => format!("pings {} closes {}", cx.state.pings, cx.state.closes),
+            ["freeze"] => {
+                frozen = true;
+                "frozen".into()
+            }
+            ["thaw"] => {
+                frozen = false;
+                cx.dispatch_for(Duration::from_millis(50));
+                "thawed".into()
+            }
+            // T253: what a shell piece is given.
+            ["env", name] => format!("env {name} {}", std::env::var(name).unwrap_or_else(|_| "-".into())),
+            ["stdin"] => format!("stdin {}", std::fs::read_link("/proc/self/fd/0").map_or("-".into(), |p| p.display().to_string())),
+            ["spew", n] => {
+                // One line of N bytes to standard error.
+                let line = format!("{}\n", "Q".repeat(n.parse().unwrap()));
+                match std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes()) {
+                    Ok(()) => "spewed".into(),
+                    Err(e) => format!("spewed ({e})"),
+                }
+            }
             ["exit", code, reason @ ..] => {
                 eprintln!("{}", reason.join(" "));
                 std::process::exit(code.parse().unwrap());
@@ -379,6 +628,34 @@ fn main() {
 impl Ctx {
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
+    }
+
+    /// Read and dispatch the Wayland connection until the commands' input
+    /// has something to read (so a ping is answered between commands).
+    fn wait_input(&mut self, input: i32) {
+        loop {
+            self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+            self.conn.flush().ok();
+            let Some(guard) = self.conn.prepare_read() else { continue };
+            let mut pfds = [
+                libc::pollfd { fd: input, events: libc::POLLIN, revents: 0 },
+                libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            ];
+            // SAFETY: two pollfds on the stack.
+            let n = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+            if n > 0 && pfds[1].revents != 0 {
+                if guard.read().is_err() {
+                    return;
+                }
+            } else {
+                drop(guard);
+            }
+            if pfds[0].revents != 0 {
+                self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+                self.conn.flush().ok();
+                return;
+            }
+        }
     }
 
     /// Dispatch whatever arrives for a while.
@@ -447,6 +724,8 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
+delegate_noop!(State: wayland_client::protocol::wl_subsurface::WlSubsurface);
 delegate_noop!(State: ignore WlSurface);
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);
@@ -529,8 +808,9 @@ impl Dispatch<WpPresentationFeedback, ()> for State {
 }
 
 impl Dispatch<XdgWmBase, ()> for State {
-    fn event(_: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_wm_base::Event::Ping { serial } = ev {
+            st.pings += 1;
             wm.pong(serial);
         }
     }
@@ -539,7 +819,9 @@ impl Dispatch<XdgWmBase, ()> for State {
 impl Dispatch<XdgSurface, ()> for State {
     fn event(st: &mut Self, s: &XdgSurface, ev: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_surface::Event::Configure { serial } = ev {
-            s.ack_configure(serial);
+            if !st.noack {
+                s.ack_configure(serial);
+            }
             // Which surface: the popup's configure is told by its own event
             // first (xdg_popup.configure), so count only when it was not.
             if st.popup_configured_pending() {
@@ -560,8 +842,10 @@ impl State {
 
 impl Dispatch<XdgToplevel, ()> for State {
     fn event(st: &mut Self, _: &XdgToplevel, ev: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_toplevel::Event::Configure { width, height, .. } = ev {
-            st.size = (width, height);
+        match ev {
+            xdg_toplevel::Event::Configure { width, height, .. } => st.size = (width, height),
+            xdg_toplevel::Event::Close => st.closes += 1,
+            _ => {}
         }
     }
 }
@@ -576,10 +860,49 @@ impl Dispatch<XdgPopup, ()> for State {
     }
 }
 
+delegate_noop!(State: RougeWindowShapeManagerV1);
+delegate_noop!(State: RougeWindowShapeV1);
+delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
+delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
+
+impl Dispatch<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration, ()> for State {
+    fn event(
+        st: &mut Self,
+        _: &wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration,
+        _: wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        st.kde_modes += 1;
+    }
+}
+
 impl Dispatch<ZxdgToplevelDecorationV1, ()> for State {
     fn event(st: &mut Self, _: &ZxdgToplevelDecorationV1, ev: zxdg_toplevel_decoration_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let zxdg_toplevel_decoration_v1::Event::Configure { .. } = ev {
             st.decorations += 1;
+        }
+    }
+}
+
+/// One line from a descriptor, read a byte at a time so that nothing is
+/// buffered beyond it (the next poll must see what is left).
+fn read_line(fd: i32) -> Option<String> {
+    let mut line = Vec::new();
+    loop {
+        let mut b = 0u8;
+        // SAFETY: one byte into a stack variable.
+        let n = unsafe { libc::read(fd, (&mut b as *mut u8).cast(), 1) };
+        if n == 1 {
+            if b == b'\n' {
+                return Some(String::from_utf8_lossy(&line).into_owned());
+            }
+            line.push(b);
+        } else if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        } else {
+            return if line.is_empty() { None } else { Some(String::from_utf8_lossy(&line).into_owned()) };
         }
     }
 }

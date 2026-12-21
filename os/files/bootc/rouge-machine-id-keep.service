@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep the machine ID on @machine (a machine without a TPM)
+# Written by the initramfs's rouge-machine-id.service; absent with an
+# initramfs older than this unit.
+ConditionPathExists=/run/rouge/machine-id-source
+RequiresMountsFor=/var/lib/rouge/machine
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge/machine-id-keep
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

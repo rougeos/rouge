@@ -1,31 +1,41 @@
-# The compositor of a user's graphical session (spec 34; task T208): a user
-# unit, run by the user's systemd manager as the user, in session.slice.
-# Started by the session's leader (rouge-session@.service); never enabled.
+# The compositor of a user's graphical session (spec 34; tasks T208, T237):
+# a user unit, run by the user's systemd manager as the user, in
+# session.slice. Started by the session's leader (rouge-session@.service);
+# never enabled.
 #
 # TEST IMAGE: Smithay's example compositor (anvil) stands in for ours; the
-# desktop's own element ships its own unit of this name (kit, T074).
+# desktop's own element ships its own unit of this name (kit, T074). Lines
+# marked TEST are this unit's own and the desktop's unit drops them; every
+# other line is the contract (spec 34 section 3).
+# `rouge-session start USER --compositor rouge` runs the desktop's
+# compositor (rouge/compositor.bst) here for one user's session: the leader
+# writes a drop-in in that user's runtime units that replaces the TEST lines
+# only, and removes it when the session ends (T240).
 #
-# What the compositor is given and must do (the contract, spec 34 section 3):
-# the manager's environment holds XDG_SESSION_ID, XDG_SEAT, XDG_VTNR,
+# What the compositor is given and must do (spec 34 section 3): the
+# manager's environment holds XDG_SESSION_ID, XDG_SEAT, XDG_VTNR,
 # XDG_SESSION_TYPE=wayland and XDG_RUNTIME_DIR; it opens its seat through
 # libseat's logind backend on that session; once its socket listens it puts
 # WAYLAND_DISPLAY into the manager's environment and then reports ready
-# (Type=notify), so that everything ordered after graphical-session.target,
-# and every app started later, finds it; when it stops it takes
-# WAYLAND_DISPLAY out again, so nothing is pointed at a dead socket.
+# (Type=notify); on SIGTERM it exits 0 and removes its socket.
 #
 # A crash: restarted, in the same logind session, up to the start limit
 # (three starts within a minute); past it the unit fails and the leader
 # ends the session.
 [Unit]
+# TEST: the desktop's unit names its own compositor.
 Description=Compositor (TEST image: anvil)
-# graphical-session.target (systemd.special(7)) is up while the compositor
-# is: pulled in by it, and stopped by ExecStopPost each time it stops,
-# restarts included, so that what hangs off the target (PartOf=) is
-# restarted with it. Not BindsTo=: with it the target stayed up through an
-# automatic restart and a PartOf= helper was not restarted (seen with
-# systemd 259, T208).
-Wants=graphical-session.target
+# graphical-session.target is active only while a compositor is ready.
+# Upholds= starts it once this unit is active (ready), and again after each
+# restart; ExecStopPost stops it on every stop, restarts included, so what
+# hangs off it (PartOf=) stops and starts with the compositor. The target's
+# drop-in (graphical-session.target.d/50-rouge-compositor.conf, same
+# element) has Requisite= and After= this unit: during an automatic restart
+# systemd counts this unit as activating and would start the target again
+# at once (its Wants= are started retroactively, measured with systemd
+# 261.5, T237); Requisite= refuses that start (one harmless "Dependency
+# failed" line per restart) until the compositor is ready.
+Upholds=graphical-session.target
 Before=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
@@ -38,13 +48,20 @@ StartLimitIntervalSec=60
 [Service]
 Slice=session.slice
 Type=notify
+# TEST: the wrapper (a shell) sends READY=1 for anvil; the desktop's
+# compositor sends it itself, and its unit says NotifyAccess=main.
 NotifyAccess=all
-# Options for the TEST compositor, written by rouge-session (for example
-# software rendering in a VM).
+# TEST: options for anvil, written by rouge-session (software rendering in
+# a VM, the output's scale).
 EnvironmentFile=-/run/rouge-test-session/compositor.env
+# TEST: the desktop's unit runs its own compositor.
 ExecStart=/usr/libexec/rouge-test/session/compositor
-ExecStopPost=-/usr/bin/systemctl --user unset-environment WAYLAND_DISPLAY
-ExecStopPost=-/usr/bin/systemctl --user --no-block stop graphical-session.target
+# After any stop: the dead socket named by WAYLAND_DISPLAY and its lock are
+# removed (unless the lock is held by a live process), the variable is
+# taken out of the manager's environment, then the target is stopped and
+# waited for (not --no-block: the target must be down before a restart).
+ExecStopPost=-/usr/libexec/rouge-test/session/compositor-stopped
+ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target
 Restart=on-failure
 RestartSec=1
 TimeoutStartSec=60

@@ -5,9 +5,7 @@ status: in-progress
 owner: early picture agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T23:06Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T02:36Z
 ---
 
 ## Goal
@@ -23,6 +21,10 @@ The study of an early full-resolution picture is done (specs/35-early-picture.md
 3. Stop here for now: fold it into later work
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T02:34Z option 1: Run the experiment after the session brick has had the lab desktop, then show me the pictures
 
 ## Done when
 
@@ -41,3 +43,5 @@ Lean: 1
 - 2026-12-18T23:06Z Agent's report read by the coordinator, with its screen dumps (the picture kept for 44 s with the console unbound; erased by the console's takeover otherwise). Placed as specs/35-early-picture.md. Findings: the firmware already gives the screen's resolution (2560x1440 on the lab desktop); a picture in the signed kernel image (.splash, drawn by the boot stub, measured into the TPM first) is on screen before the kernel starts and costs 0.2 to 0.5 MB and no time; our kernel erases it at 0.75 s because the console's deferred takeover is off; Nvidia's open driver at our version removes the firmware's framebuffer and sets a mode on a new black buffer when it loads (read in its source; no option to inherit), so on Nvidia the picture cannot be unbroken and the gap is closed by the compositor's first frame. First experiment named: one lab-image build on a branch with the picture in the kernel image and the console unbound, a few minutes on the lab desktop, no kernel rebuild. Not verified on hardware
 - 2026-12-18T23:06Z checked: A report in specs: what decides early resolution, measured on the lab desktop and in a VM; the options ranked with what each costs; what cannot be had on a PC and why
 - 2026-12-18T23:06Z asked: The study of an early full-resolution picture is done (specs/35-early-picture.md). In short: the lab desktop's firmware already hands over 2560x1440; a picture of ours inside the signed kernel image can be on screen before the kernel starts, at no cost in time; our own text console erases it at 0.75 s (one kernel option fixes that); and Nvidia's driver blanks the screen when it loads at about 4 s, which no option avoids, so with Nvidia we get our picture, a short black gap, then the desktop. The first experiment is one image build on a branch and a few minutes on the lab desktop, to see all of this on the real screen. What should happen next? (1: Run the experiment after the session brick has had the lab desktop, then show me the pictures; 2: Run the experiment now; 3: Stop here for now: fold it into later work)
+- 2026-12-21T02:34Z answered: option 1 (Run the experiment after the session brick has had the lab desktop, then show me the pictures)
+- 2026-12-21T02:36Z Coordinator: the owner's answer read (run the experiment after the session brick has had the lab desktop, then show the pictures). The session brick has had it (plan row 1). The experiment needs the lab desktop, which only the coordinator operates, in tests of a few minutes; it is placed after the updater's power-cut fault (T270) and the merges in flight, and it is not on the critical path (the owner's words when asking for it)

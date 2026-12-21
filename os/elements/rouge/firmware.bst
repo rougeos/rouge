@@ -24,17 +24,24 @@ build-depends:
   config:
     location: /firmware-full
 
+# The kernel in the image: the same choice as in rouge/system.bst.
 (?):
-- kernel == "fdsdk":
+- kernel == "fdsdk" and variant not in ["pages16k"]:
     build-depends:
       (>):
       - filename: freedesktop-sdk.bst:components/linux.bst
         config:
           location: /kernel
-- kernel == "rouge":
+- kernel == "rouge" and variant not in ["pages16k"]:
     build-depends:
       (>):
       - filename: kernel/linux.bst
+        config:
+          location: /kernel
+- variant == "pages16k":
+    build-depends:
+      (>):
+      - filename: variants/pages16k/kernel.bst
         config:
           location: /kernel
 

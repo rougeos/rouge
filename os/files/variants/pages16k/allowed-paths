@@ -1,0 +1,8 @@
+# Where the elements of the variant pages16k may install files, checked by
+# os/tools/variant-check within its own outer bound. One pattern a line:
+# `*` any run of characters but `/`, `**` any run at all.
+#
+# Its kernel: modules, device trees and the kernel image under its own
+# release, and its relink kit (outside the image).
+usr/lib/modules/*-pages16k/**
+usr/src/rouge-kernel-relink/*-pages16k/**

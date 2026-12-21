@@ -8,10 +8,30 @@ depends:
 # The development door: SSH with the key given to the machine, the test
 # account signed in (task T216).
 - test/dev.bst
+- test/machine-secret-none.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
 - test/graphics.bst
+# Node, built from source, with the native module and script of its test
+# (task T231); the desktop's shell and apps run on it. Not in the product
+# images: whether the product carries Node is the desktop's question.
+- rouge/nodejs.bst
+- test/node-addon.bst
+# freedesktop-sdk's Noto fonts (task T231): the fallbacks the desktop's
+# pictures are drawn with (Latin, Greek, Cyrillic, Arabic, Hebrew and the
+# rest; Chinese, Japanese and Korean; colour emoji).
+- freedesktop-sdk.bst:components/noto-fonts.bst
+- freedesktop-sdk.bst:components/noto-cjk.bst
+- freedesktop-sdk.bst:components/noto-emoji.bst
+# Our own compositor, rouge-compositor (task T240, stage one): in the
+# TEST/dev image only, started by nothing; never in a product image (the
+# lint job checks).
+- rouge/compositor.bst
+# The framework's native module and fonts (task T257, stage 1), built
+# without the renderer's spell checking (the owner's open licence question):
+# TEST/dev image only, never in a product image (the lint job checks).
+- kit/node-host.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

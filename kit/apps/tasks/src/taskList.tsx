@@ -270,12 +270,14 @@ const End = tiwi.text`
 `;
 
 // Rows 3 pt in from the list's ends, as the component library's List: its scroll bar follows that
-// content inset, so its knob at rest is level with the first row.
+// content inset, so its knob at rest is level with the first row. A drag stretches it and springs
+// it back even when its rows fit, as the sidebar beside it.
 const List = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
   w-full
   py-[3px]
+  bounce-always-y
 `;
 
 // Over a waiting task's question mark: an id the checks find in drawn frames.

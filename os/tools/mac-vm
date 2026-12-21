@@ -2,9 +2,11 @@
 """Our aarch64 TEST image in a virtual machine on an Apple Silicon Mac, with a
 screen (task T209; docs in os/docs/mac-vm.md).
 
-    os/tools/mac-vm make RUN_ID [--size 32G] [--key FILE.pub]
-                                                disk from a green base run's image-aarch64,
-                                                with the SSH public keys on its ESP
+    os/tools/mac-vm make RUN_ID [--size 32G] [--key FILE.pub] [--artifact NAME]
+                                                disk from a green base run's image-aarch64
+                                                (or the artifact NAME, for example a hardware
+                                                variant's image-pages16k-aarch64), with the
+                                                SSH public keys on its ESP
     os/tools/mac-vm start [--memory MB] [--cpus N] [--window]
     os/tools/mac-vm ssh [CMD...]                root shell in the VM
     os/tools/mac-vm shot FILE.png               the VM's screen, through QMP
@@ -93,8 +95,9 @@ def log(msg):
 
 def cmd_make(args):
     if not args or not args[0].isdigit():
-        die("make RUN_ID [--size 32G]")
+        die("make RUN_ID [--size 32G] [--key FILE.pub] [--artifact NAME]")
     run = args[0]
+    artifact = args[args.index("--artifact") + 1] if "--artifact" in args else "image-aarch64"
     size = args[args.index("--size") + 1] if "--size" in args else "32G"
     ensure_key()
     keys = [open(KEY + ".pub").read().strip()]
@@ -108,12 +111,12 @@ def cmd_make(args):
     if running():
         die("the VM is running; stop it first")
     os.makedirs(D, exist_ok=True)
-    dl = os.path.join(D, f"download-{run}")
+    dl = os.path.join(D, f"download-{run}-{artifact}")
     t0 = time.time()
     if not os.path.exists(os.path.join(dl, "rouge-test-aarch64.oci.tar.zst")):
         shutil.rmtree(dl, ignore_errors=True)
-        log(f"downloading image-aarch64 of run {run}")
-        subprocess.run(["gh", "run", "download", run, "-R", "rougeos/rouge", "-n", "image-aarch64", "-D", dl], check=True)
+        log(f"downloading {artifact} of run {run}")
+        subprocess.run(["gh", "run", "download", run, "-R", "rougeos/rouge", "-n", artifact, "-D", dl], check=True)
     t1 = time.time()
     log(f"download: {t1 - t0:.0f} s; sealing and installing in OrbStack machine {ORB} (shared lock)")
     heavy = os.path.join(ROOT, "build", "locks", "heavy")

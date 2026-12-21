@@ -80,6 +80,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::surface::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
+        // A picture settled or was asked for again (image.rs).
+        ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
@@ -130,6 +132,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Kind::View => {
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
+        Kind::ShellSurface => crate::shell::element(id, p.shell.as_ref(), st.dir == Some(Direction::Row)),
+        Kind::Image => crate::image::element(id, &n.key, p.image.as_ref(), p.ev, st.dir == Some(Direction::Row), st.radius.unwrap_or(0.0)),
         Kind::Scroll => {
             let s = match (p.horizontal, p.vertical) {
                 // Both ways: a trackpad gesture moves its dominant axis, or with `panning="free"`
@@ -597,7 +601,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll) {
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Image) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
@@ -661,7 +665,14 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::window::before_build(cx);
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
-    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
+    let mut root = if crate::shell::active() {
+        // A shell surface: transparent, and as large as the surface's element on the axes the
+        // display does not decide (shell.rs).
+        crate::shell::root(h)
+    } else {
+        col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
+    }
+    .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render.
         .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
@@ -674,6 +685,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
+    crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;
@@ -684,6 +696,21 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     root
 }
 
+
+/// The view of an off-screen picture (picture.rs): the tree alone, on a transparent root, with
+/// none of the window's own layers or bookkeeping (no window background, overlay or busy layer,
+/// no window hooks, no pruning of the window's pictures, no stats).
+pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
+    let (width, height) = cx.window_size();
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, width, height };
+    let inh = Inherited::default();
+    let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
+    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    for &c in &h.tree.root {
+        root = child(h, root, c, &inh, env, flow)
+    }
+    root
+}
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     false

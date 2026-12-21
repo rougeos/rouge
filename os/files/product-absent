@@ -1,0 +1,8 @@
+# Elements that no product image may carry (task T257), one a line, each with
+# why. Checked by os/tools/product-absent before the image job builds: for
+# every product image element, its full dependency list must name none of
+# these, and every name here must be an element that exists.
+rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
+rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
+kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
+test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key

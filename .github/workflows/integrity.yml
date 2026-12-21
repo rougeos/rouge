@@ -135,6 +135,24 @@ jobs:
         path: in
         run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
+    # Update test U3 (task T260): the TEST image of the newest successful
+    # base run on main, the image a machine updated to this one would have.
+    - name: Find main's newest green base run
+      if: contains(format(' {0} ', matrix.needs), ' imageold ')
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        old=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+        [ -n "$old" ] || { echo "no successful base run on main" >&2; exit 1; }
+        echo "main's newest green base run: $old" | tee out/image-old.txt
+        echo "OLD_RUN=$old" >> "$GITHUB_ENV"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: contains(format(' {0} ', matrix.needs), ' imageold ')
+      with:
+        name: image-x86_64
+        path: old
+        run-id: ${{ env.OLD_RUN }}
+        github-token: ${{ github.token }}
     - name: Throwaway test keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
@@ -161,6 +179,10 @@ jobs:
           echo "load_seconds_$v=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         done
         rm -f in/*.zst
+        if [[ " $NEEDS " == *" imageold "* ]]; then
+          sudo os/tools/load-image old/rouge-test-x86_64.oci.tar.zst localhost/rouge-test-old:unsigned
+          rm -rf old
+        fi
     - name: Seal (sign) the images
       run: |
         # One after another: side by side was slower on these four-processor
@@ -200,11 +222,35 @@ jobs:
           # Checked by the last step, so the tests still run and the evidence is kept.
           sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
         fi
+        if [[ " $NEEDS " == *" imageold "* ]]; then
+          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+        fi
         if [[ " $NEEDS " == *" imageb "* ]]; then
           sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
         fi
         echo "seal_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         sudo chown -R "$(id -u)" out
+        # Task T218: credentials imported from outside the signed image.
+        # uki-cmdline.txt is the .cmdline section that seal-image reads back
+        # from the signed UKI file after ukify has built and signed it (not
+        # its inputs); os/tools/kargs.py reads it the way PID 1 does (it stops
+        # at the first NUL). The switch's occurrences must be exactly
+        # [systemd.import_credentials=no] in a product image and [=no, =yes]
+        # in the TEST image. The variants to check are the ones this step was
+        # asked to seal (the same conditions as above), not the files found.
+        sealed=""
+        [ "$TESTDISK" = true ] && sealed="$sealed test"
+        [[ " $NEEDS " == *" product "* ]] && sealed="$sealed product"
+        [ -n "${NVIDIA_IMAGE:-}" ] && sealed="$sealed nvidia"
+        for v in $sealed; do
+          f=out/seal-$v/uki-cmdline.txt
+          [ -s "$f" ] || { echo "$v: sealed, but no command line read back from its signed UKI ($f)" | tee -a out/credentials-switch.txt; exit 1; }
+          got=$(python3 -I os/tools/kargs.py cmdline "$f" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]))')
+          want='off ["systemd.import_credentials=no"]'
+          [ "$v" = test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"]'
+          echo "$v: credential switch on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
+          [ "$got" = "$want" ] || { echo "the $v image's signed command line does not carry the expected switch" | tee -a out/credentials-switch.txt; exit 1; }
+        done
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         t0=$(date +%s)
@@ -228,6 +274,11 @@ jobs:
           sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
           sudo rm -rf /var/tmp/imageb
         fi
+        if [[ " $NEEDS " == *" imageold "* ]]; then
+          # 24G as in updates.yml: bootc stages the whole new image beside the old.
+          sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test-old:sealed out/old.raw 24G 1G 2>&1 | tee out/install-old.log
+          sudo podman rmi localhost/rouge-test-old:sealed localhost/rouge-test-old:unsigned >/dev/null
+        fi
         echo "install_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         sudo chown "$(id -u)" out/*.raw
     - name: Integrity and update tests
@@ -236,6 +287,7 @@ jobs:
         [ "$TESTDISK" = true ] && extra+=(--disk out/test.raw --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt)
         [[ " $NEEDS " == *" product "* ]] && extra+=(--product-disk out/product.raw --product-keys "$RUNNER_TEMP/keys-product")
         [[ " $NEEDS " == *" imageb "* ]] && extra+=(--image-b-disk out/imageb.raw)
+        [[ " $NEEDS " == *" imageold "* ]] && extra+=(--old-disk out/old.raw)
         if [[ " $NEEDS " == *" nvidia "* ]]; then
           extra+=(--product-keys "$RUNNER_TEMP/keys-product")
           if [ -n "${NVIDIA_IMAGE:-}" ]; then extra+=(--product-nvidia-disk out/product-nvidia.raw)

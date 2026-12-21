@@ -14,7 +14,9 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
-# chvt (kbd); setpriv and mountpoint (util-linux); pgrep (procps).
+# chvt (kbd); setpriv and mountpoint (util-linux); pgrep (procps). The
+# desktop's compositor, for `rouge-session start USER --compositor rouge`
+# (T240).
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/kbd.bst
@@ -22,6 +24,7 @@ depends:
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/util-linux-full.bst
 - test/anvil.bst
+- rouge/compositor.bst
 
 variables:
   strip-binaries: ''
@@ -32,5 +35,7 @@ config:
   - install -Dm755 rouge-session "%{install-root}%{bindir}/rouge-session"
   - install -Dm755 leader "%{install-root}%{sessiondir}/leader"
   - install -Dm755 compositor "%{install-root}%{sessiondir}/compositor"
+  - install -Dm755 compositor-stopped "%{install-root}%{sessiondir}/compositor-stopped"
+  - install -Dm644 graphical-session.target.conf "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.d/50-rouge-compositor.conf"
   - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
   - install -Dm644 rouge-compositor.service "%{install-root}%{indep-libdir}/systemd/user/rouge-compositor.service"

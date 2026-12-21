@@ -176,7 +176,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 ### Desktop
 
-Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
+Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
@@ -239,6 +239,9 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D97](D097-the-fonts-are-committed-to-the-repository.md) | The framework's font files are committed to the repository | decided | 2026-12-18 |
 | [D98](D098-text-lines-as-tall-as-macos.md) | A line of text is as tall as macOS makes it for the same font and size | decided | 2026-12-18 |
 | [D99](D099-one-launcher-apps-and-search-in-one-panel.md) | One launcher: the app grid and the quick search in a single panel | decided | 2026-12-18 |
+| [D200](D200-trackpad-and-scrolling-owned-by-the-compositor.md) | Trackpad feel and scrolling are the compositor's, the same for every app | decided | 2026-12-21 |
+| [D201](D201-controls-to-build-first.md) | Which controls the library gains first, from the inventory against SwiftUI | decided | 2026-12-21 |
+| [D202](D202-stuck-windows-minimize-and-not-answering.md) | Moving a stuck window, minimize before the dock, and what a window that is not answering looks like | decided | 2026-12-21 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
@@ -257,3 +260,11 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D174](D174-quick-launcher-with-fast-search.md) | A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion | decided | 2026-12-18 |
 | [D175](D175-file-search-names-first.md) | File search in the quick launcher: names first, contents later, and a result never changes under the user's hand | decided | 2026-12-18 |
 | [D176](D176-one-aarch64-image-4k-disk-formats.md) | One aarch64 image for 4 KiB and 16 KiB page kernels; disk formats use 4 KiB blocks everywhere | decided | 2026-12-19 |
+| [D177](D177-hardware-variants-in-our-tree.md) | A hardware variant is a build option of our image, with its element files in our tree and its sources in its own project | decided | 2026-12-19 |
+| [D178](D178-nothing-from-outside-the-signed-image.md) | Product images take no credentials, add-ons or extension images from outside the signed image | decided | 2026-12-19 |
+| [D179](D179-published-javascript-packages-as-sources.md) | A published JavaScript package may be a build input when it is text, pinned by hash, and holds no machine code | decided | 2026-12-19 |
+| [D180](D180-machine-id-without-a-tpm.md) | Without a TPM, the machine ID is a random ID kept on the machine's own subvolume | decided | 2026-12-19 |
+| [D181](D181-machine-secret-seam.md) | The machine's secret comes through one seam, with one program per kind of keeper | decided | 2026-12-19 |
+| [D182](D182-the-compositor-and-our-interface-come-first.md) | The compositor and our own interface always come first for the machine's time; a game mode may be needed | decided | 2026-12-21 |
+| [D183](D183-an-apps-name-only-restricts.md) | A service trusts an app's identity only to restrict, never to grant; an unsandboxed program is the person | decided | 2026-12-21 |
+| [D184](D184-app-permissions-start-from-block-everything.md) | An app's permissions start from "block everything"; each one is audited and kept, changed or removed | decided | 2026-12-21 |

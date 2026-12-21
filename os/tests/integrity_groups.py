@@ -30,16 +30,19 @@ GROUPS = {
     # Seconds of tests and whole job in base run 50204125586 (task T084),
     # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
     "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
+    # An update from main's image, and the machine area's migration (T260):
+    # its own job, as it seals and installs main's image too.
+    "machine": ["U3", "MS1", "MS2"],
     "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
-    "graphics": ["G1", "G3"],                                # anvil and the test clients on a virtual screen (G1, G2); a user's session (G3, G4, G5)
-    "memory": ["M1", "D1"],                                   # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image
+    "graphics": ["G1", "G3", "G6"],                          # anvil and the test clients on a virtual screen (G1, G2); a user's session (G3, G4, G5); ours in it (G6)
+    "memory": ["M1", "D1", "D3", "N1", "PC"],                       # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); PC (records PC, PA, PE): five starts of TEST, eight of the product; N1: one boot, Node (T231)
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "U1": "imageb"}
+NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold"}
 
 # Tests that boot only the product images (with P0, P1 and P2): a group made
 # only of these does not seal or install the TEST image (task T084).

@@ -68,7 +68,7 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -90,6 +90,16 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
+    /// Its step in the cascade from the centre, while it is shown there.
+    pub step: Option<i32>,
+    /// Its corner radius in points, as declared (for now by the check's
+    /// `test_radius`; the shape protocol is stage 4): with one, it gets
+    /// rounded corners and a shadow (frames.rs).
+    pub radius: Option<u32>,
+    /// Its frame's own copies (frames.rs).
+    pub frame: crate::frames::WinFrame,
+    /// Where it was and how large (its content) before it was maximized.
+    pub restore: Option<Rectangle<i32, Logical>>,
 }
 
 // Some protocol states are only held so their globals live.
@@ -113,6 +123,9 @@ pub struct Comp {
     pub xdg_shell_state: XdgShellState,
     pub layer_shell_state: WlrLayerShellState,
     pub xdg_decoration_state: XdgDecorationState,
+    /// KDE's older server-decoration protocol (GTK 3 asks for a server frame
+    /// only through it): decorations.rs.
+    pub kde_decoration_state: smithay::wayland::shell::kde::decoration::KdeDecorationState,
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
@@ -133,7 +146,6 @@ pub struct Comp {
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
-    pub windows_placed: u32,
     /// Something changed on screen since the last frame.
     pub dirty: bool,
     /// A render is queued as an idle callback or a timer.
@@ -160,6 +172,13 @@ pub struct Comp {
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
+    /// A test-only fault in starting a shell process (shell.rs, `fault`).
+    pub test_fault: Option<String>,
+    /// Each client's last ping, and whether it answers (T120).
+    pub pings: Vec<Ping>,
+    /// How long a client has to answer a ping (`PING_DELAY`; shorter for
+    /// the check, through a test-only variable).
+    pub ping_delay: std::time::Duration,
     /// The window to give the keyboard back to when a layer surface that
     /// took it lets it go.
     pub focus_return: Option<WlSurface>,
@@ -171,6 +190,18 @@ pub struct Comp {
     pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
+    /// The painter's global and the pieces it hands over (painter.rs).
+    pub painter: crate::painter::Painter,
+    /// rouge_window_shape_v1's global (shape.rs).
+    pub shape_global: crate::shape::ShapeGlobal,
+    /// Each framed window's shadow and corners for the next frame (frames.rs).
+    pub frame_draws: crate::frames::Draws,
+    /// A server frame's button held, and the last press on a bar
+    /// (decorations.rs).
+    pub bar_held: Option<crate::decorations::Held>,
+    /// The pointer's buttons held now (pressed, not yet released).
+    pub buttons_down: Vec<u32>,
+    pub bar_last: Option<crate::decorations::LastBarPress>,
 }
 
 impl Comp {
@@ -192,6 +223,10 @@ impl Comp {
         // for itself: offered to the shell's own processes only.
         let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, crate::shell::is_shell);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
+        let kde_decoration_state = smithay::wayland::shell::kde::decoration::KdeDecorationState::new::<Self>(
+            &dh,
+            smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode::Server,
+        );
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
@@ -200,6 +235,9 @@ impl Comp {
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
+        // The painter's protocol: the shell's processes only (painter.rs).
+        let painter = crate::painter::Painter::new(&dh);
+        let shape_global = crate::shape::ShapeGlobal::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -237,6 +275,7 @@ impl Comp {
             xdg_shell_state,
             layer_shell_state,
             xdg_decoration_state,
+            kde_decoration_state,
             shm_state,
             dmabuf_state,
             dmabuf_global,
@@ -255,7 +294,6 @@ impl Comp {
             frames: FrameLog::default(),
             control_path,
             next_window_id: 1,
-            windows_placed: 0,
             dirty: true,
             render_queued: false,
             render_failures: 0,
@@ -266,10 +304,19 @@ impl Comp {
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
+            test_fault: None,
+            pings: Vec::new(),
+            ping_delay: PING_DELAY,
             focus_return: None,
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
             shell: Vec::new(),
+            painter,
+            shape_global,
+            frame_draws: Default::default(),
+            bar_held: None,
+            buttons_down: Vec::new(),
+            bar_last: None,
         })
     }
 
@@ -406,7 +453,6 @@ impl Comp {
     pub fn layers_changed(&mut self) {
         self.note_layer_zones();
         // Maximized windows fill what is left.
-        let usable = self.usable_rect();
         let maximized: Vec<Window> = self
             .space
             .elements()
@@ -415,6 +461,7 @@ impl Comp {
             .collect();
         for w in maximized {
             let tl = w.toplevel().unwrap();
+            let usable = self.zoomed_rect(tl);
             let size = tl.with_pending_state(|s| s.size);
             if size != Some(usable.size) || self.space.element_location(&w) != Some(usable.loc) {
                 self.space.relocate_element(&w, usable.loc);
@@ -460,17 +507,16 @@ impl Comp {
             l.surface_under(pos - geo.loc.to_f64(), WindowSurfaceType::ALL)
                 .map(|(s, p)| (s, (p + geo.loc).to_f64()))
         };
-        layer_hit(Layer::Overlay)
-            .or_else(|| layer_hit(Layer::Top))
-            .or_else(|| {
-                self.space.element_under(pos).and_then(|(window, loc)| {
-                    window
-                        .surface_under(pos - loc.to_f64(), WindowSurfaceType::ALL)
-                        .map(|(s, p)| (s, (p + loc).to_f64()))
-                })
-            })
-            .or_else(|| layer_hit(Layer::Bottom))
-            .or_else(|| layer_hit(Layer::Background))
+        if let Some(hit) = layer_hit(Layer::Overlay).or_else(|| layer_hit(Layer::Top)) {
+            return Some(hit);
+        }
+        // A server frame is no client's: nothing under it gets the pointer.
+        match self.window_hit(pos) {
+            crate::decorations::WinHit::Surface(s, p) => return Some((s, p)),
+            crate::decorations::WinHit::Frame(..) => return None,
+            crate::decorations::WinHit::Nothing => {}
+        }
+        layer_hit(Layer::Bottom).or_else(|| layer_hit(Layer::Background))
     }
 
     /// Raise a window and give it the keyboard (or, while a layer surface
@@ -493,14 +539,25 @@ impl Comp {
     }
 
     /// Where a new window goes: centred on the output, never past its top
-    /// or left edge; later windows cascade from there.
+    /// or left edge; it cascades from there by the first step that no
+    /// shown window holds (a window that closes frees its step).
     fn place(&mut self, window: &Window) -> Point<i32, Logical> {
+        const STEPS: i32 = 8;
         let out = self.usable_rect();
-        let size = window.geometry().size;
-        let n = (self.windows_placed % 8) as i32;
-        self.windows_placed += 1;
+        let size = crate::shape::geometry(window).size;
+        let taken: Vec<i32> = self
+            .space
+            .elements()
+            .filter_map(|w| w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step))
+            .collect();
+        let n = (0..STEPS).find(|s| !taken.contains(s)).unwrap_or((taken.len() as i32) % STEPS);
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().step = Some(n);
+        }
+        // A server frame's bar is above the content, and on the output.
+        let bar = if window.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR } else { 0 };
         let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
-        let y = out.loc.y + (out.size.h.saturating_sub(size.h) / 2).max(0) + 32 * n;
+        let y = out.loc.y + bar + (out.size.h.saturating_sub(size.h + bar) / 2).max(0) + 32 * n;
         (x, y).into()
     }
 
@@ -572,6 +629,142 @@ impl Comp {
         Ok(())
     }
 
+    /// Ping the client of a window the person acts on, at most once a
+    /// second; no pong within `ping_delay` marks it not answering.
+    pub fn ping_window(&mut self, w: &Window) {
+        let Some(tl) = w.toplevel() else { return };
+        let client = tl.client();
+        if !client.alive() {
+            return;
+        }
+        self.pings.retain(|p| p.client.alive());
+        let i = match self.pings.iter().position(|p| p.client == client) {
+            Some(i) => i,
+            None => {
+                self.pings.push(Ping { client: tl.client(), pending: None, last: None, answering: true });
+                self.pings.len() - 1
+            }
+        };
+        let now = std::time::Instant::now();
+        let p = &mut self.pings[i];
+        if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
+            return;
+        }
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        if client.send_ping(serial).is_err() {
+            return;
+        }
+        p.pending = Some(serial);
+        p.last = Some(now);
+        let delay = self.ping_delay;
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
+        let inserted = self.handle.insert_source(timer, move |_, _, state| {
+            let ids = state.client_windows(&client);
+            if let Some(p) = state.pings.iter_mut().find(|p| p.client == client)
+                && p.pending == Some(serial)
+                && p.answering
+            {
+                p.answering = false;
+                tracing::warn!("windows {ids:?}: their client did not answer a ping within {} ms: not answering", delay.as_millis());
+            }
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        });
+        if let Err(e) = inserted {
+            tracing::warn!("the ping's timer could not be registered: {e}");
+        }
+    }
+
+    /// Whether a window's client answers its pings (true until one is late).
+    pub fn answering(&self, w: &Window) -> bool {
+        w.toplevel().is_none_or(|tl| {
+            let c = tl.client();
+            self.pings.iter().find(|p| p.client == c).is_none_or(|p| p.answering)
+        })
+    }
+
+    /// The ids of a client's windows, for the log.
+    fn client_windows(&self, client: &ShellClient) -> Vec<u64> {
+        self.space
+            .elements()
+            .filter(|w| w.toplevel().is_some_and(|tl| tl.client() == *client))
+            .map(win_id)
+            .collect()
+    }
+
+    /// A press with `window_modifiers` held on a window: the compositor
+    /// moves it (or resizes it from the edge or corner within `EDGE_BAND`),
+    /// and the press and its release go to no client.
+    fn window_drag(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime) {
+        let pos = self.seat.get_pointer().unwrap().current_location();
+        let Some(loc) = self.space.element_location(w) else { return };
+        let rect = Rectangle::new(loc, crate::shape::geometry(w).size);
+        let (x0, y0) = (rect.loc.x as f64, rect.loc.y as f64);
+        let (x1, y1) = (x0 + rect.size.w as f64, y0 + rect.size.h as f64);
+        let mut edges = 0u32;
+        if pos.x < x0 + EDGE_BAND {
+            edges |= 4; // left
+        } else if pos.x >= x1 - EDGE_BAND {
+            edges |= 8; // right
+        }
+        if pos.y < y0 + EDGE_BAND {
+            edges |= 1; // top
+        } else if pos.y >= y1 - EDGE_BAND {
+            edges |= 2; // bottom
+        }
+        self.window_grab(w, button, time, edges);
+    }
+
+    /// The compositor moves a window (`edges` 0) or resizes it from its
+    /// edges, from a press of `button` that goes to no client.
+    pub fn window_grab(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime, edges: u32) {
+        use smithay::input::pointer::GrabStartData;
+        let pointer = self.seat.get_pointer().unwrap();
+        let pos = pointer.current_location();
+        let Some(loc) = self.space.element_location(w) else { return };
+        let rect = Rectangle::new(loc, crate::shape::geometry(w).size);
+        let start_data = GrabStartData { focus: None, button, location: pos };
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let tl = w.toplevel().unwrap().clone();
+        match xdg_toplevel::ResizeEdge::try_from(edges) {
+            Ok(e) if edges != 0 => {
+                let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            }
+            _ => {
+                // A maximized window leaves it, as a drag of its title bar would.
+                // A maximized window leaves that state once the pointer moves
+                // (so that a double press on a bar is not a drag).
+                let zoomed = crate::decorations::current(&tl).maximized;
+                pointer.set_grab(self, MoveGrab { start_data, window: w.clone(), initial: loc, zoomed }, serial, Focus::Clear);
+            }
+        }
+        // The press goes to the grab, which hands it to no surface.
+        let state = smithay::backend::input::ButtonState::Pressed;
+        pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
+        pointer.frame(self);
+    }
+
+    /// A move that starts on a maximized window takes it out of that state,
+    /// and it stays under the pointer (not back at its saved place): a
+    /// server-framed window gets its saved width back at once, so it keeps
+    /// the pointer at the same fraction of its width. Where it now is.
+    pub fn leave_zoom_for_move(&mut self, w: &Window, pointer_at: Point<f64, Logical>) -> Point<i32, Logical> {
+        let Some(loc) = self.space.element_location(w) else { return Default::default() };
+        let Some(tl) = w.toplevel().cloned() else { return loc };
+        let mut at = loc;
+        let width = crate::shape::geometry(w).size.w;
+        let saved = w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().restore);
+        if let Some(r) = saved.filter(|_| crate::decorations::decorated(&tl))
+            && width > 0
+        {
+            let off = (pointer_at.x - loc.x as f64) * r.size.w as f64 / width as f64;
+            at.x = (pointer_at.x - off).round() as i32;
+        }
+        self.unmaximize_request(tl);
+        self.space.relocate_element(w, at);
+        at
+    }
+
     /// A key from the seat (the screen backend, or the check's test input):
     /// to the focused client, except Ctrl+Alt+F1..F12, which are kept and
     /// answered with the VT to switch to (0 for a kept release).
@@ -584,6 +777,9 @@ impl Comp {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         let kb = self.seat.get_keyboard().unwrap();
+        if pressed && let Some(w) = kb.current_focus().and_then(|f| self.window_of(&f)) {
+            self.ping_window(&w);
+        }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.note_input(serial, kb.current_focus().as_ref());
         kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
@@ -605,11 +801,49 @@ impl Comp {
     /// hit (a click on a layer surface above a window leaves the window).
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let pointer = self.seat.get_pointer().unwrap();
+        let pos = pointer.current_location();
+        // Another button held when this one is pressed (none of the shape's
+        // own handling starts then).
+        let others_held = self.buttons_down.iter().any(|b| *b != button);
+        if state == smithay::backend::input::ButtonState::Pressed {
+            if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
+                self.buttons_down.push(button);
+            }
+        } else {
+            self.buttons_down.retain(|b| *b != button);
+        }
+        if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
+            return;
+        }
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
-            let pos = pointer.current_location();
+            if self.surface_under(pos).is_none()
+                && let crate::decorations::WinHit::Frame(w, part) = self.window_hit(pos)
+                && (!others_held || w.toplevel().is_some_and(crate::decorations::decorated))
+            {
+                self.frame_press(&w, part, button, time);
+                return;
+            }
             if let Some((s, _)) = self.surface_under(pos) {
                 if let Some(w) = self.window_of(&s) {
                     self.focus_window(&w);
+                    self.ping_window(&w);
+                    let held = self.seat.get_keyboard().is_some_and(|k| window_modifiers(&k.modifier_state()));
+                    if held {
+                        self.window_drag(&w, button, time);
+                        return;
+                    }
+                    // The window's drag region (shape.rs): the compositor
+                    // moves it, as a press on a bar does; the client sees none.
+                    // The primary button alone, with no other held, and
+                    // never under a popup (the surface hit is the toplevel's).
+                    if button == 0x110
+                        && !others_held
+                        && !self.in_popup(&s)
+                        && self.in_drag_region(&w, pos)
+                    {
+                        self.frame_press(&w, crate::decorations::Part::Bar, button, time);
+                        return;
+                    }
                 } else if let Some(root) = self.layer_root(&s)
                     && self.layer_takes_keyboard(&root)
                     && self.exclusive_layer().is_none_or(|e| e == root)
@@ -647,6 +881,32 @@ impl Comp {
     }
 }
 
+/// How long a client has to answer a ping before it is "not answering"
+/// (docs/window-frames.md; a default awaiting the owner).
+pub const PING_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
+/// No more than one ping a second to a client (so to a window).
+pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+/// Within this many points of a window's edge, a modifier drag resizes
+/// from that edge (from the corner where two meet).
+pub const EDGE_BAND: f64 = 8.0;
+
+/// The keys held with a press that make the compositor move or resize the
+/// window, whatever its app does: Control and Command (Ctrl and Logo in
+/// xkb's terms), as macOS's own. A default awaiting the owner: the one
+/// place to change.
+pub fn window_modifiers(m: &smithay::input::keyboard::ModifiersState) -> bool {
+    m.ctrl && m.logo
+}
+
+/// A client's ping: the one waiting for its pong, when the last was sent,
+/// and whether it answers.
+pub struct Ping {
+    pub client: ShellClient,
+    pub pending: Option<Serial>,
+    pub last: Option<std::time::Instant>,
+    pub answering: bool,
+}
+
 pub fn win_id(w: &Window) -> u64 {
     w.user_data().get::<RefCell<WinData>>().map(|d| d.borrow().id).unwrap_or(0)
 }
@@ -682,6 +942,9 @@ pub struct ClientState {
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
+    /// The client has bound the painter's global, once in its life
+    /// (painter.rs: a second bind is a protocol error).
+    pub painter_bound: AtomicBool,
 }
 
 impl ClientData for ClientState {
@@ -715,6 +978,7 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                self.shape_commit(&window);
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
                 } else {
@@ -762,7 +1026,10 @@ impl Comp {
         let maximized = window
             .toplevel()
             .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)));
-        let loc = if maximized { self.usable_rect().loc } else { self.place(window) };
+        let loc = match window.toplevel() {
+            Some(tl) if maximized => self.zoomed_rect(tl).loc,
+            _ => self.place(window),
+        };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
         }
@@ -788,7 +1055,9 @@ impl Comp {
         }
         self.space.unmap_elem(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            d.borrow_mut().mapped = false;
+            let mut d = d.borrow_mut();
+            d.mapped = false;
+            d.step = None;
         }
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
@@ -827,6 +1096,15 @@ impl Comp {
 
     /// The mapped window a surface belongs to (itself, a subsurface, or a
     /// popup of it).
+    /// Whether a surface is a popup or a popup's subsurface.
+    fn in_popup(&self, surface: &WlSurface) -> bool {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        self.popups.find_popup(&root).is_some()
+    }
+
     pub fn window_of(&self, surface: &WlSurface) -> Option<Window> {
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
@@ -936,6 +1214,17 @@ impl XdgShellHandler for Comp {
         &mut self.xdg_shell_state
     }
 
+    fn client_pong(&mut self, client: ShellClient) {
+        let ids = self.client_windows(&client);
+        if let Some(p) = self.pings.iter_mut().find(|p| p.client == client) {
+            p.pending = None;
+            if !p.answering {
+                p.answering = true;
+                tracing::info!("windows {ids:?}: their client answers again");
+            }
+        }
+    }
+
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output.
@@ -944,14 +1233,21 @@ impl XdgShellHandler for Comp {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
         });
+        // Asked for through KDE's protocol before the surface had its role.
+        if crate::decorations::kde_wants_server(surface.wl_surface()) {
+            surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
+        }
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), restore: None }));
         self.unmapped.push(window);
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        // Its shape goes with the role (a new toplevel on the surface starts
+        // without one).
+        crate::shape::forget(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         self.space.unmap_elem(&window);
@@ -1009,20 +1305,26 @@ impl XdgShellHandler for Comp {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            self.ping_window(&w);
+        }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
         let pointer = seat.get_pointer().unwrap();
-        pointer.set_grab(self, MoveGrab { start_data, window, initial }, serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab { start_data, window, initial, zoomed: false }, serial, Focus::Clear);
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            self.ping_window(&w);
+        }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(loc) = self.space.element_location(&window) else { return };
-        let rect = Rectangle::new(loc, window.geometry().size);
+        let rect = Rectangle::new(loc, crate::shape::geometry(&window).size);
         let grab = ResizeGrab::start(start_data, window, edges, rect);
         let pointer = seat.get_pointer().unwrap();
         pointer.set_grab(self, grab, serial, Focus::Clear);
@@ -1032,10 +1334,14 @@ impl XdgShellHandler for Comp {
         // Moved to the usable area's corner (the output less the layer
         // surfaces' exclusive zones), but neither raised nor activated: a
         // window in the background may not come forward by asking.
-        let out = self.usable_rect();
+        let out = self.zoomed_rect(&surface);
+        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
         if let Some(w) = self.window_for_surface(surface.wl_surface())
-            && self.space.element_location(&w).is_some()
+            && let Some(loc) = self.space.element_location(&w)
         {
+            if !was && let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                d.borrow_mut().restore = Some(Rectangle::new(loc, crate::shape::geometry(&w).size));
+            }
             self.space.relocate_element(&w, out.loc);
             self.schedule_redraw();
         }
@@ -1050,8 +1356,24 @@ impl XdgShellHandler for Comp {
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        // Back where it was; a server-framed window also to its size (a
+        // client framing itself chooses its own, as before).
+        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
+        let window = self.window_for_surface(surface.wl_surface());
+        let restore = window
+            .as_ref()
+            .and_then(|w| w.user_data().get::<RefCell<WinData>>())
+            .and_then(|d| d.borrow_mut().restore.take())
+            .filter(|_| was);
+        if let (Some(w), Some(r)) = (&window, restore)
+            && self.space.element_location(w).is_some()
+        {
+            self.space.relocate_element(w, r.loc);
+            self.schedule_redraw();
+        }
+        let size = restore.map(|r| r.size).filter(|_| crate::decorations::frame_asked(&surface));
         surface.with_pending_state(|s| {
-            s.size = None;
+            s.size = size;
             s.states.unset(xdg_toplevel::State::Maximized);
         });
         if surface.is_initial_configure_sent() {
@@ -1059,7 +1381,10 @@ impl XdgShellHandler for Comp {
         }
     }
 
-    fn title_changed(&mut self, _surface: ToplevelSurface) {}
+    fn title_changed(&mut self, _surface: ToplevelSurface) {
+        // A server frame's title piece follows it.
+        self.schedule_redraw();
+    }
 }
 
 impl WlrLayerShellHandler for Comp {
@@ -1094,12 +1419,24 @@ impl WlrLayerShellHandler for Comp {
 }
 
 impl XdgDecorationHandler for Comp {
-    // Our apps draw their own chrome: always client-side.
+    // Client-side unless a client asks for server side (decorations.rs):
+    // our apps draw their own chrome.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
         toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
     }
 
-    fn request_mode(&mut self, toplevel: ToplevelSurface, _mode: DecorationMode) {
+    fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
+        if mode == DecorationMode::ServerSide {
+            // Smithay sends the decoration's configure only when the mode
+            // changes: a second request for server side gets the
+            // toplevel's configure alone.
+            toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ServerSide));
+            self.decoration_changed(&toplevel);
+            if toplevel.is_initial_configure_sent() {
+                toplevel.send_configure();
+            }
+            return;
+        }
         // Answered every time (zxdg_toplevel_decoration_v1.set_mode), even
         // when our answer does not change. Smithay sends the decoration's
         // configure only when the pending mode differs from the last sent,
@@ -1111,6 +1448,7 @@ impl XdgDecorationHandler for Comp {
                 None => Some(DecorationMode::ClientSide),
             }
         });
+        self.decoration_changed(&toplevel);
         if toplevel.is_initial_configure_sent() {
             toplevel.send_configure();
         }
@@ -1120,7 +1458,14 @@ impl XdgDecorationHandler for Comp {
         self.request_mode(toplevel, DecorationMode::ClientSide);
     }
 
-    fn decoration_destroyed(&mut self, _toplevel: ToplevelSurface) {}
+    fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
+        // Its frame goes with it (the protocol: the client draws its own).
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        self.decoration_changed(&toplevel);
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
+    }
 }
 
 impl FractionalScaleHandler for Comp {

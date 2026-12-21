@@ -21,6 +21,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# The code of our own protocols (protocols/*.xml), generated at build time;
+# the version Smithay already brings in (MIT).
+wayland-scanner = "0.31"
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.
@@ -28,6 +31,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# KDE's server-decoration protocol, for the probe (already in the lock through Smithay).
+wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
 
 # Smithay at the commit the base system pins for the TEST image's anvil
 # (os/include/graphics-test-sources.yml). Built without libdisplay-info (that

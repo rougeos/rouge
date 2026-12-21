@@ -17,10 +17,12 @@ build-depends:
 variables:
   strip-binaries: ''
   unitdir: '%{indep-libdir}/systemd/system'
+  kargsdir: '%{indep-libdir}/bootc/kargs.d'
 
 config:
   install-commands:
   - install -Dm755 rouge-dev "%{install-root}%{libexecdir}/rouge-test/dev/rouge-dev"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-dev-keys.service rouge-dev-user.service
   - install -Dm644 sshd-rouge-dev.conf "%{install-root}%{unitdir}/sshd.service.d/50-rouge-dev.conf"
+  - install -Dm644 -t "%{install-root}%{kargsdir}" 90-rouge-test-credentials.toml
   - install -Dm644 sshd_config-rouge-dev.conf "%{install-root}%{sysconfdir}/ssh/sshd_config.d/50-rouge-dev.conf"

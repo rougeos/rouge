@@ -104,6 +104,8 @@ enable systemd-journald-audit.socket
 # The machine area (D110) and the account service (D114, D134). Their
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
+# The machine ID of a machine without a TPM, kept on @machine (T260).
+enable rouge-machine-id-keep.service
 enable rouge-accounts.service
 # Users through systemd's user database interface (spec 26 section 9).
 enable systemd-userdbd.socket
@@ -123,15 +125,15 @@ enable systemd-boot-clear-sysfail.service
 enable dracut-shutdown.service
 
 # --- systemd's services on demand (sockets) -----------------------------------
-# Unsure, all: started only when something asks. Whether we use system and
-# configuration extensions, systemd-report or the storage providers is not
-# decided; nsresourced and mountfsd serve unprivileged namespaces and mounts.
+# Unsure, all: started only when something asks. Whether we use
+# systemd-report or the storage providers is not decided; nsresourced and
+# mountfsd serve unprivileged namespaces and mounts.
 # A drop-in of rouge/presets.bst takes nsresourced's socket out of the user
 # database directory, so ordinary user lookups no longer start it at every
 # boot; programs that ask for it still reach it (spec 24 section 12.7).
-enable systemd-sysext.service
-enable systemd-confext.service
-enable systemd-sysext.socket
+# System and configuration extensions are not used: systemd-sysext.service,
+# systemd-sysext.socket and the other sysext and confext units are masked by
+# rouge/presets.bst (task T218, spec 21 section 2.7).
 enable systemd-mountfsd.socket
 enable systemd-nsresourced.socket
 enable systemd-report-basic.socket

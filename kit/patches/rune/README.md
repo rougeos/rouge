@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
 
 ## Moving to a newer upstream
 
@@ -17,8 +17,10 @@ behind upstream.
    push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
    reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
    its note below.
-2. In `kit/Cargo.toml`: put the new tip's revision on the nine lines that name the renderer,
-   and run `cargo update -p rune`.
+2. In `kit/Cargo.toml`: put the new tip's revision on the twelve lines that name the renderer,
+   and run `cargo update -p rune`. The `rune` line lists the renderer's default features but
+   `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
+   what is new.
 3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
    the canvas on macOS, before the pin lands on `main`.
 4. Update "Upstream base today" below.
@@ -672,6 +674,64 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   `tests/data/scroll-edges/`), and `scroll-replay` and the earlier `pan-both` checks unchanged.
 - **Upstream**: ours; builds on our free pan.
 - **In the pin since** 2026-12-18: on the fork it is `ecae9f02` (tag `pin-2026-12-18e`), on `752c5e70`.
+
+### Overlays: a layer surface or nothing
+
+- **What**: a new value of `WaylandSurface`, `LayerOnly`, chosen with `OverlaySpec::wayland`. It
+  is a layer-shell surface as `Layer` is, except that it never falls back: where the compositor
+  offers no layer-shell to this client, and off Wayland (macOS, Windows, X11), the overlay fails
+  with `Availability::Unavailable` and a reason in `OverlayHandle::failure`, as a session-lock
+  surface already does, instead of becoming an XWayland window, a toplevel or a macOS panel. Three
+  places in `crates/rune/src/overlay/lifetime.rs` (the off-Wayland check and the fallback branch of
+  `prepare`, and the Windows CPU path of `show` that must not take it), the variant and its
+  documentation in `overlay/options.rs` and `overlay/configured.rs`, and a changelog fragment.
+  `Layer`, the default, is unchanged; the enum is `#[non_exhaustive]` and every existing use
+  compares with `SessionLock`, so nothing else changes.
+- **Why**: the desktop's own pieces (`ShellSurface`, kit/docs/shell-surfaces.md) must never be shown
+  as an ordinary window: a wallpaper in a window is a wrong picture, not a degraded one. The
+  framework exits 69 with a reason when it gets this failure.
+- **Tested**: applied to the fork's `patched` branch at `ecae9f022a149af592e8c3e94bc44e996630c4ce`
+  (checked with `patch --dry-run -p1` against a clone at that commit; the paths are the fork's).
+  Type-checked and proved through the framework's checks once it is on the fork: a shell surface
+  under our compositor started as an ordinary client (no layer-shell offered) exits 69 with the
+  reason; under sway (layer-shell offered) it is shown. The renderer's own tests are not run.
+- **In the pin** since 2026-12-19: ec0203aa (tag pin-2026-12-19a). Who uses it: `kit-backend-rune`'s `shell.rs` (T242).
+
+### Rendering: a view tree painted off screen on the CPU
+
+- **What**: one public method, `Runtime::paint_on_cpu(painter, size, pixels)`, in
+  `crates/rune/src/render/cpu_boot.rs` (37 lines; the file is `offscreen-cpu.patch` beside this
+  one). It turns the frame a windowless runtime (`App::headless_runtime`) last built into the CPU
+  painter's scene, fills the glyph masks it queued, and paints it into a premultiplied BGRA
+  buffer. A frame with anything only the GPU draws is refused with the first such thing
+  (`NeedsGpu`), never drawn without it.
+- **Why**: the framework's off-screen pictures (kit/docs/pictures.md, T258), which the
+  compositor's painter is built on, must render with no window, surface or GPU device. The CPU
+  painter and the windowless runtime were both public already; the step between them was private
+  to the renderer's headless tooling, so this is the smallest door.
+- **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at ec0203aa with
+  the patch applied, then proved through the framework's `pictures` behaviour part. The
+  renderer's own tests are not run.
+- **In the pin** since 2026-12-19: e997ebc3 (tag pin-2026-12-19b); now 51400f37 (tag
+  pin-2026-12-19c). Who uses it: `kit-backend-rune`'s `picture.rs` (T258).
+
+### Headless state: a scope for a windowless runtime
+
+- **What**: one public function, `rune::credentials::scoped_headless(f)`, in
+  `crates/rune/src/credentials.rs` (10 lines; the file is `scoped-headless.patch` beside this one).
+  It runs `f` under the guard the renderer's own scoped runs use (`HeadlessRuntimeGuard`), which
+  marks only the calling thread headless while `f` runs.
+- **Why**: `App::headless_runtime` marks the whole process headless for good (its system
+  credentials become the in-memory store; dialogs, notifications, printing, `open_path` and sound
+  go silent). Right for a scripted run, wrong for a window's app that renders an off-screen
+  picture (kit/docs/pictures.md, T258): a canvas that rendered a frame piece would have lost its
+  dialogs. The cost accepted: while a picture renders (1 to 10 ms), `open_path` and `reveal_path`
+  are suppressed on every thread, as in any scoped headless run.
+- **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at e997ebc3 with the
+  patch applied, then proved through the `pictures` behaviour part. The renderer's own tests are
+  not run.
+- **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
+  `kit-backend-rune`'s `picture.rs` (T258).
 
 ## Open
 

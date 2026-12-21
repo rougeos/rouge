@@ -2,12 +2,10 @@
 id: T220
 title: Panning both ways: the behavior at the edges (stretch and return) is faulty
 status: in-progress
-owner: pan edges agent
+owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T01:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T03:14Z
 parent: T134
 ---
 
@@ -17,12 +15,21 @@ The owner, 2026-12-18, on the canvas's stage, which pans freely in both directio
 
 ## Choice
 
-The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far.
+The two-way pan's edges are fixed and live in your canvas (restarted a moment ago).
+Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all.
+Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content.
+Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift).
+Try it on the canvas stage.
+Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far.
 
 1. Good as it is; leave the lists alone
 2. Good, and give ordinary lists the same flick-back glide
 3. Good, but content that fits should not stretch (or only vertically, as macOS)
 4. Still off: I will describe it
+
+## Answer
+
+- 2026-12-21T02:53Z wrote: So it's much better than before. Let's do the macOS thing where it's only vertically, and I don't understand the question with the flickback glide. I want the same behavior, the same, the same values, and the same behavior between normal scroll views and dual axis scroll views. So we need to unify this. Also, the scroll, as it is today in the sidebar of the Canvas app. Still feels a little bit off compared to basic macOS. Let's do one more review of this.
 
 ## Done when
 
@@ -43,3 +50,8 @@ The two-way pan's edges are fixed and live in your canvas (restarted a moment ag
 - 2026-12-19T00:58Z Run 50418218913 on 3849cd8b (pin ecae9f02, main merged): arm64 and macOS passed, conformance 0 failed; the six edge checks pass (pan.edge.pull/reverse/catch/flick-in, pan.corner.pull/flick-in), scroll.replay as before (regrab-bounce still KNOWN under T098). The x86_64 jobs came with the pin move: build, conformance, unit-pictures and behaviour-1 passed, behaviour-2 was still running when read. Ready for the coordinator to land.
 - 2026-12-19T01:05Z Landed on main as 5a8ecf50 with the renderer's pin at ecae9f02 (branch run 50418218913 read by the agent: arm64 and macOS green, the six edge checks required and passing). Mac module rebuilt at the new pin (259 s), the owner's canvas and Tasks app reopened (healthy, 215 entries; recording rec-59 with the stage's offsets). Every entry rendered on the Mac before and after the pin move: 428 of 430 pictures identical, the two that differ are the motion loops, which always do. The feel under a real trackpad is the owner's to judge. Flick-back distance: no speed is lost at the edge (the agent's trace); the release speed is the usual trackpad average, so a longer glide would be a change of physics, the owner's choice.
 - 2026-12-19T01:05Z asked: The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far. (1: Good as it is; leave the lists alone; 2: Good, and give ordinary lists the same flick-back glide; 3: Good, but content that fits should not stretch (or only vertically, as macOS); 4: Still off: I will describe it)
+- 2026-12-21T02:07Z reworded: The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far. (1: Good as it is; leave the lists alone; 2: Good, and give ordinary lists the same flick-back glide; 3: Good, but content that fits should not stretch (or only vertically, as macOS); 4: Still off: I will describe it)
+- 2026-12-21T02:53Z answered: So it's much better than before. Let's do the macOS thing where it's only vertically, and I don't understand the question with the flickback glide. I want the same behavior, the same, the same values, and the same behavior between normal scroll views and dual axis scroll views. So we need to unify this. Also, the scroll, as it is today in the sidebar of the Canvas app. Still feels a little bit off compared to basic macOS. Let's do one more review of this.
+- 2026-12-21T03:06Z started
+- 2026-12-21T03:09Z Round 2 started (owner's answer of 2026-12-21): (1) content that fits: the macOS rule; (2) one behavior and one set of values for one-way and two-way views; (3) one more review of a plain list's feel against AppKit. Reading the renderer at the pin (51400f37) first: the one-way trackpad path is runtime/scroll/trackpad.rs + touch.rs (TouchScroll, its Coast step), the free two-way pan is free_pan.rs + the elastic coast of fling.rs (step_elastic_coast). Same stretch, return, glide curve and release, but two separate code paths with at least two real differences so far: the flick back out of a stretch (free_pan.rs through_entry, absent from touch.rs's Fling) and where a glide stops (fling.rs:168 stops at 10 pt/s, touch.rs:621 at 1 pt/s).
+- 2026-12-21T03:14Z Checks first: tests/lib/pan_same.py (conformance group pan-both). scroll.same.<gesture> runs each gesture over a one-way list, a free two-way view and a locked two-way view of the same length and requires the same vertical offsets within 0.01 pt at every frame; pan.fits.small/small-flick/wide hold the macOS rule for content that fits. With the pinned renderer (remote run): the locked two-way view equals the one-way list on every gesture; the free two-way view differs on 9 of 16: the flick back out of a stretch (one-way ends 71 pt in, two-way 282), a caught return let go (1.71 pt apart), every glide's end (0.27 to 0.31 pt: the two-way glide stops at 10 pt/s, the one-way at 1), and pan.fits.small/small-flick fail (an entry smaller than the stage moves sideways by 11 and 17 pt). Proposed renderer patch written: kit/patches/rune/proposed/one-scroll-path.patch (for the coordinator to review and push to the fork once proven; proving it on the remote build machine now with a path override).

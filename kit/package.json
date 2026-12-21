@@ -17,6 +17,8 @@
     "packages/canvas",
     "apps/canvas",
     "apps/prototypes",
+    "apps/shell-background",
+    "apps/shell-painter",
     "apps/tasks",
     "apps/web-demo"
   ],

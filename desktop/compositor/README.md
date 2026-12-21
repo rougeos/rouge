@@ -36,13 +36,21 @@ shares no build with the renderer.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
-  committed before the first frame, which is drawn in full: today, the background colour. The
+  committed before the first frame, which is drawn in full: today, the background color. The
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
   shell's processes only (below, and "Security notes").
-  - xdg-decoration always answers client-side: our apps draw their own chrome.
+  - xdg-decoration answers client-side unless a client asks for server side: then it gets our
+    frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
+    own (and keeps the modifier drag). Smithay at our pin sends the decoration's configure only
+    when the mode changes, so a second request for server side gets the toplevel's configure alone.
+  - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
+    default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
+    window that asks for server side through it gets exactly the frame of xdg-decoration; one that
+    asks for client side, or releases it, draws its own. Tried with zenity on our image: the frame,
+    its shadow and its corners, GTK drawing only the content.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
@@ -79,6 +87,100 @@ shares no build with the renderer.
     zone, or when the process is left stopped (then windows are laid out again, once). A surface
     its process destroys on purpose takes its zone with it at once.
   - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+- **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
+  pieces"). Which shell processes to start is declared one file a piece, in two folders read at
+  start, lowest first, both root's:
+
+  | Folder | Whose | Written by |
+  | --- | --- | --- |
+  | `/usr/share/rouge/shell.d/` | the image's | the element that installs the piece (made at build time by kit's CLI from the app's `package.json`) |
+  | `/etc/rouge/shell.d/` | the machine's | the machine's administrator |
+
+  Nothing under the user's control is read: a user replacing a piece of the desktop is a later
+  feature, through a setting the system mediates, not a folder.
+
+  - A piece is a file `NAME.shell`. `NAME` is the piece's name: letters, digits and `-`, at most
+    64, and by convention the shell surface's name (kit's `ShellSurface` `name`, the layer
+    surface's namespace: `background`, `menu-bar`, `dock`), so that the logs name one thing one
+    way. Files with another ending are not read.
+  - A good file in the machine's folder replaces the image's file of the same name. A file that
+    is empty (nothing but spaces, tabs and line ends) removes the piece of that name; the log
+    says so when there was one. A bad file changes nothing: the image's good file of that name
+    stays. A file of comments only is bad ("no `command`"): it does not remove.
+  - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
+    UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
+    Unicode space). Two keys:
+
+    ```
+    # /usr/share/rouge/shell.d/background.shell
+    command = /usr/lib/rouge/apps/background/bin/background --shell
+    order = 10
+    ```
+
+    - `command` (required): the program and its arguments, split on spaces and tabs, run as is
+      (no shell: no quoting, no variables, no `~`). The program is an absolute path; it is
+      resolved (links followed), and the resolved file must be a regular file that this user can
+      execute (`access(X_OK)`: a root program of mode 0700 is a bad file, not three failed
+      starts), and, in the two default folders, root's and writable by nobody else. The resolved
+      path is what runs. The arguments are not checked: on our image the apps live under
+      `/usr`, which is read-only and signed, so a path an argument names is as trusted as the
+      program.
+    - `order` (optional, digits only, 0 to 999, default 500; `+10` is bad): pieces start in
+      increasing order, and by name when two are equal.
+    - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
+      program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
+      anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
+      or not a valid name) makes the file bad: it is logged in one line, naming the file and
+      why, and skipped; the other pieces start. A folder that is a symbolic link, or whose
+      listing fails part way, is said so in one line.
+  - How it is read: the folder is opened with `O_DIRECTORY | O_NOFOLLOW` and checked with
+    `fstat`; each file is opened from it with `openat(O_NOFOLLOW | O_NONBLOCK)`, checked with
+    `fstat` on that descriptor and read from it, at most 4 KiB + 1 bytes. So no symbolic link is
+    followed, there is no window between the check and the read, and a pipe or a file that lies
+    about its size cannot hang the compositor or fill its memory. Under `--shell-folders` the
+    owner rule is off; the rest is the same code.
+  - A piece is started with the same rules as `--shell`: its own connection, layer-shell, at
+    most three restarts in 60 s, exit status 69 to stay stopped, its space held while it is away.
+    Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
+    `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
+    (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
+    every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
+    the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, `KIT_*`, `XDG_DATA_DIRS` or
+    `XDG_CONFIG_DIRS`), so that a variable planted in the session's environment cannot run code
+    in a process with shell rights. The four base folders are passed because on our image the
+    person's folders are not at the defaults (the session sets them; the home itself is
+    read-only), so a piece without them cannot find its cache or settings; and they give a
+    foreign process nothing it did not have, since they only name folders of the person's that
+    it could already write. The list grows on request. Every shell process, pieces and
+    `--shell` lines alike, has standard input from `/dev/null`; standard output is the
+    compositor's (the journal), standard error is read into the log a line at a time (a line
+    over 4 KiB is logged cut).
+  - A child that started is never abandoned: if its watch, or its connection, cannot be set up,
+    it is killed and reaped and the start counts as failed; if its error output cannot be read,
+    our end is closed so it cannot block on it; if its restart cannot be scheduled, it is left
+    stopped, its held space released, and the log says so. The end of the socket pair handed to
+    it is moved above descriptor 2 if it landed on 0 to 2.
+    The folders are read once, at start: a change takes effect at the next start of the
+    compositor.
+  - `--shell CMD` stays and adds to the list, after the pieces (for tests). `--no-shell-folders`
+    reads no folder (the headless checks, which must not start a machine's pieces);
+    `--shell-folders DIR[:DIR...]` reads those folders instead, lowest first (the checks).
+  - **Security reading.** The files are read by the compositor, which runs as the user, and a
+    piece is a program started with shell rights (layer-shell, and later privileged protocols:
+    surfaces over everything, the keyboard while shown) in the user's session. So only root may
+    say what they are. A folder in the user's home would turn "an app with access to the home
+    folder" into "a program with shell rights" at the next sign-in, a way around the rule that no
+    app can take over the desktop (spec 15); so there is none. In the two default folders, a
+    folder or a file that is not owned by root, or that anyone but root can write (group or
+    others' write bit), is logged in one line and skipped (the whole folder if it is the
+    folder). This does not apply to `--shell-folders` (the checks' temporary folders) or to
+    `--shell`: both come from the compositor's own command line, which is the unit's.
+  - **What the trust rests on.** The two folders and their parents are root's on our image, and
+    `/usr` is read-only and signed. On our image `/etc` is rebuilt from the image at every start,
+    so a file in the machine's folder lasts until the next restart; the image's folder is the one
+    lasting place. What this code does not defend: whoever can change the compositor's own unit
+    or its command line (`--shell`, `--shell-folders`) has the shell's rights already; that is
+    the session's matter (spec 34), not the compositor's.
 - **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
   layers in order (background and bottom under the windows, top and overlay over them); an
   exclusive zone takes its strip from where windows go: a new window is placed, and a maximized
@@ -87,13 +189,104 @@ shares no build with the renderer.
   the top and overlay layers) takes it while it is there, a click on a window does not take it
   back, and when it goes the keyboard returns to the window that had it. One output: a layer
   surface asking for another output gets this one.
-- **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
-  output less the layer surfaces' exclusive zones, and later windows cascade from there; one
+- **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
+  output less the layer surfaces' exclusive zones, and later windows cascade from there by the
+  first step no shown window holds (a closed window frees its step); one
   opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
+- **A window handled without its app** (task T120, stage 1 of
+  [docs/window-frames.md](docs/window-frames.md)). With **Control and Command** held (Ctrl and
+  Logo, `window_modifiers` in `src/state.rs`, the one place to change them), a press anywhere in a
+  window moves it, and a press within 8 points of an edge (`EDGE_BAND`) resizes it from that edge,
+  or from the corner where two meet. The compositor does it itself, so it works on a window whose
+  app reads nothing; the press and its release go to no client. Without both keys every press
+  goes to the app as before (a Command-click arrives). A maximized window leaves the maximized
+  state when a modifier drag moves it, as a drag of its title bar would. The keys are a default
+  awaiting the owner's answer.
+- **Ping and pong.** The compositor pings a window's client when the person acts on it (a press,
+  a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
+  one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
+  client *not answering*, in the log and in the control socket's `windows` (`answering`); its
+  pong unmarks it. Nothing is drawn for it yet (stage 5), and there is no minimize or window shade
+  yet.
+- **The painter** (task T120, stage 2 (i); the protocol in
+  [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
+  `src/painter.rs`). One of the shell's processes paints the small pictures that frames, shadows,
+  corners and cursors are made from, and hands them over as shared-memory buffers; the compositor
+  copies each at once into a store keyed by the painter's *set* (its name for its look), and
+  switches to a new set all at once, when every piece in use has come. Until a piece comes, and
+  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
+  light bar, a gray disc for a button, no title, no shadow, square corners), and a painter that goes leaves
+  its set on screen.
+- **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
+  pieces, for a window that has declared a corner radius (for now only through the check's
+  `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
+  the painter's nine-slice picture for the active or inactive state, placed as far outside the
+  window as the painter says. The corners: the window's surfaces are drawn cut to three
+  rectangles, and each corner from a copy of the client's pixels there multiplied by the
+  painter's corner mask, remade when the window commits (neither renderer here can clip by a
+  picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
+  or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
+  the pieces, no shadow and square corners. Subsurfaces outside the window's geometry are cut
+  away on a framed window; its popups are not cut.
+- **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
+  through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
+  from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
+  the left in the classic order (close, minimize, zoom), and the title, each for the active or
+  inactive state; a held button shows its pressed piece. Until a piece comes the fallback made in
+  code is drawn (a plain light bar and gray discs, paler on an inactive window so that the window
+  with the keyboard shows even with no painter), so a frame is never missing; a title has no
+  fallback, so with no painter there is no title text (the compositor draws no text).
+  - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
+    of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
+    the whole frame, the bar included (its `y` is 28 points higher, its height 28 more). A new
+    window is placed with its whole frame centered, so the bar is on the output. A maximized
+    window's content fills the usable area less the bar, and the bar sits at the area's top. The
+    place and size saved when a window is maximized are its content's, and are given back when it
+    leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
+    own size, as before).
+  - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
+    drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
+    the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
+    0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
+    nothing. Close asks the app to close; minimize does nothing yet (what it does before a dock
+    exists is an open question); zoom maximizes and back. The pointer over a frame is the
+    compositor's, so no window under it gets enter or motion.
+  - *When the app does not answer*, moving, resizing and zooming still work, since they are the
+    compositor's alone (the client's surface keeps its old size until it answers). Close on a
+    window marked not answering is only logged; Force Quit is stage 5.
+  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (10 points,
+    the design's window radius) in `src/decorations.rs`, the one place to change it (a painter's set
+    may carry it later). The painter's shadow goes around the whole frame, bar and content, for the
+    active or inactive state; the bar's top corners are cut through the painter's corner mask, and
+    the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
+    frame is square and has no shadow. Until the mask and the shadow come, square and none.
+- **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
+  [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
+  in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
+  corner radius (0 to 32 points; the compositor cuts the corners and gives it the painter's
+  shadow), its drag region (a press there is the compositor's move, a double press zooms; the
+  client sees no press), and the place of the compositor's own close, minimize and zoom buttons,
+  drawn above the content and hit before it. All three apply at the toplevel's commit, relative to
+  the window geometry's origin, and are taken against the geometry as it is when used (the drag
+  region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
+  for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
+  they enter, and sums with them are done in 64 bits. The drag region takes the primary button
+  alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
+  is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
+  the resize band outside its geometry. Maximized: no radius or shadow, the buttons and the drag
+  region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
+  than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
+  errors, logged in one line.
+- **What is drawn and hit follows the state a client committed.** A server frame, the buttons, the
+  drag region and the radius read the decoration mode and the maximized and fullscreen states the
+  client acknowledged and committed (`decorations::current`), never the ones only asked for: a
+  client asked to change that does not commit keeps what it had. Fullscreen is answered with a
+  configure and nothing more for now (task T263).
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -190,12 +383,29 @@ What a client can and cannot do today:
   the product binary is the release build, where such an overflow wraps, so a client that caused
   one would misplace a window, not end the session.
 - The control socket (above) reads the screen and is off unless asked for.
+- The painter's global, `rouge_painter_manager_v1`, is offered on the shell's connections only,
+  as layer-shell is, and the compositor treats the painter as hostile all the same. There is one
+  painter: a client binds the global once in its life (a second bind, even after a destroy or
+  after being replaced, is an error), and a bind by another client replaces the painter,
+  whose questions are dropped and whose requests are ignored from then on. Anything a painter
+  sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
+  line, and the client is gone; the shell's restart rule (three in 60 s, then left stopped) bounds
+  a painter that keeps doing it. That covers a serial never asked, a piece of the wrong size, over
+  its kind's bound (a shadow 512x512 pixels, a title 2048x128, a bar's middle 1024x128, others
+  smaller), in another format, not shared memory, with numbers out of range for its kind, or whose
+  pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
+  hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
+  memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
+  The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
+  most 96 MiB (its worst case: two sets of 48 pieces of 1 MiB; a desktop uses a few MiB), pieces
+  not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
+  logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 
 ## Not in it yet
 
-A background scene; panels; effects (shadows, corners, animations); several outputs; hot-plug;
+A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
+the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
 BuildStream element.
 
@@ -231,7 +441,9 @@ session: `rouge-compositor`. Options:
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
 --control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
---shell CMD                       start CMD as one of the shell's processes (repeatable)
+--shell CMD                       start CMD as one of the shell's processes (repeatable; after the folders')
+--no-shell-folders                read no folder of shell pieces
+--shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 ```
 
@@ -254,6 +466,17 @@ EOF
 systemctl -M dev@ --user daemon-reload
 rouge-session start dev
 ```
+
+## Troubleshooting
+
+- **"Unable to become drm master, assuming unprivileged mode"** (a warning from Smithay, at start
+  on the screen). It is expected when the session is run by logind: the card comes from logind
+  through libseat, and logind has already made that open file the DRM master for the active
+  session, so Smithay's own attempt (`DRM_IOCTL_SET_MASTER`, in `DrmDeviceFd::new` at our pin) is
+  refused or not needed. Smithay then only skips dropping and taking master itself on pause and
+  resume; logind does that on a VT switch. Mode setting works all the same. It would matter only
+  if mode setting then failed with a permission error, which would mean the card was not opened
+  through the session.
 
 ## Software rendering
 
@@ -295,7 +518,7 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's colour where the window is listed, and the background around
+3. The picture holds the window's color where the window is listed, and the background around
    it.
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
@@ -310,7 +533,7 @@ its finding: windows unmapped and mapped again, configures answered, popups and 
 (a client with no input of its own cannot take a grab, and the focused client keeps the
 keyboard), presentation feedback on a window's first frame, the pointer's focus on a window
 opened under it, frame callbacks through injected render failures
-(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), a grab refused
+(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honored by the headless backend only), a grab refused
 for a serial from before the user moved to another client (clicks and keys sent through the
 control socket's `test_click` and `test_key`, which answer only when the headless backend is
 started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
@@ -329,6 +552,113 @@ nothing moves when the bar is back) and released when the process is left stoppe
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
 
-`.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
+Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
+(`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
+presses in half a second send one ping; a client that stops reading is marked not answering
+within the delay, in the log too, and unmarked by its pong; Control-Command-drag moves a window
+whose client reads nothing; that press and its release do not reach the app, while a plain press
+and a Command press without Control do; a modifier drag at the right edge and at the bottom-left
+corner resizes from them; `close ID` sends the polite close. The control socket's `test_drag`,
+`test_key` with `state` and `close` are test input only. A modifier move of a maximized window
+un-maximizes and moves it (`windows` reports `maximized`).
+
+Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
+shell process that hands over plain colored pieces made in code and can be told to misbehave),
+each check naming its point: an ordinary client is not offered the painter's global; a hello with
+nothing shown switches at once; the pieces shown with `test_piece` (test input only) are placed
+where asked; the painter killed and started again leaves every picture unchanged (three pictures
+compared byte for byte); each violation (a piece of the wrong size, over its bound, for a serial
+never asked, with bad numbers; a bad set name; a flood of hellos; a second bind) is a protocol
+error with its code, one log line a time, and the painter is started again; a pool made empty
+under its piece, 96 times by 24 painters, is a protocol error each time and the compositor's
+memory does not grow; before any piece the fallback is drawn; a new painter replaces the old one,
+whose late answers are ignored, and its set comes all at once (pictures every 100 ms show no mix);
+a `failed`, a question left unanswered (its late answer dropped without an error), and a hello of
+the set shown each give up a coming set and keep the one shown; a painter that destroys its link
+and binds again, and a replaced painter that binds again, are each `already_bound` (the new
+painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
+8 are asked and placed on a still screen; a second answer to a question is dropped, and a piece
+for a serial asked of an earlier painter is `unasked`; and once nothing is shown a new set asks
+for nothing.
+
+Then shadows and corners (task T120, stage 2 (ii)), by picture, with the test painter's pieces
+(a band reaching 24 points when active, 12 when inactive; a 12-point corner): a window with no
+radius has square corners and no shadow; with one, the pixels outside each of its four corners
+are the background's and those inside its own; the active window's shadow reaches 24 points and
+no further on all four sides; an inactive window's is the inactive piece, reaching 12; a maximized
+window gets nothing (its corners are its own). Then the frame time with six framed windows,
+drawn in full (`bench`, test input only), against a p95 bound per renderer
+(`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
+for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+
+Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
+styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
+a frame with its bar above its content, and one that asks client side gets none; the bar's three
+pieces, three buttons on the left and the title where expected; the shadow around the bar and the
+content (24 points and no further) and the frame's four corners rounded; the inactive pieces when
+the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
+press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
+the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
+the zoom button zooms and back; the minimize button does nothing; a held button shows its
+pressed piece and a release outside it does nothing; the close button sends close; a window whose
+app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
+killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
+frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
+has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
+for client side; and the frame time with six
+server-framed windows, with the same bounds and the same UNJUDGED rule as above.
+Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
+field): set without a commit changes nothing, and at the commit the radius, drag region and
+controls are current; the buttons at the place asked; the corners cut and the shadow around; a
+press in the drag region moves the window with no press to the client, and one outside it is the
+client's; the resize band outside the geometry; a double press in the region zooms, the maximized
+window square with its buttons still drawn, and a drag there leaves the zoom; zoom and close at the
+place asked while the client does not read (close only logged), and close sent when it does;
+a server-framed window ignoring its
+shape; the shape destroyed, unshaped at the next commit; a region and a place outside the window
+clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
+region of 65 rectangles and a second shape object each a protocol error; and the frame time with
+six shaped windows, with the same bounds and UNJUDGED rule.
+
+Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
+part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
+compositor answering and the buttons inside the window; a region of negative, huge and empty
+rectangles with subtracts, reported as effective; a 1x1 window with no buttons; a subsurface's
+own commit shrinking the window and the buttons following; a geometry starting at (12, 8) and the
+buttons and the drag region placed from its origin; the right button, a press with another button
+held, a popup over the buttons and a popup's grab each left to the client; no radius while
+maximized, the radius bounded by half the smaller side, an explicit 0 square; a commit that changes
+nothing recomputing nothing; `gone` after the toplevel is destroyed and a new toplevel on the same
+surface starting clean; subsurfaces at the limits of an int; a 1x1 surface with an empty input
+region and a geometry of 4000x4000 getting no buttons, a press there reaching the window beneath,
+and our bar as wide as the surface; a geometry starting at (70000, 0) still hit at its surface;
+and a client asking to switch between our frame and its own without committing keeping what it
+had.
+`--only STEP,...` runs some steps by name, for a quick local run.
+
+Then the shell's pieces from folders (task T253), in two folders of the check's own
+(`--shell-folders`): the pieces start in their order; the later folder's file replaces the
+earlier's of the same name; an empty file removes a piece; a file with no command, an unknown
+key or a missing program is logged in one line and skipped while the others start; a file not
+ending in `.shell` is not read; and with the default folders, a piece in the user's config
+folder is not started. Every other step runs with `--no-shell-folders`. Then the outside
+reviews' points, each a check named after its point: a bad file in the later folder leaves the
+earlier good one (A1); a symbolic link, a pipe, a file over 4 KiB and a folder given as a link
+are bad (A2); a program this user cannot execute is bad (A3, judged when not run as root); a
+non-breaking space does not split, `order = +10` and a file of comments only are bad (A4); a name
+not UTF-8 is logged, and "removed" only when there was a piece (A5); a piece from a folder does
+not see `NODE_OPTIONS` or `LD_PRELOAD` planted in the compositor's environment and sees
+`XDG_RUNTIME_DIR`, `PATH=/usr/bin` and the four base folders but not `XDG_DATA_DIRS`, while a
+`--shell` line keeps them (B6); standard input is
+`/dev/null` (B7); with test-only faults (`ROUGE_COMPOSITOR_TEST_FAULT`, headless and
+`ROUGE_COMPOSITOR_TEST_INPUT=1` only), a child whose watch fails is killed, reaped and counted, a
+restart that cannot be scheduled leaves the piece stopped, and a child whose error output is not
+read is not blocked on it (B8); an over-long error line is logged cut, and a failed start does
+not report the previous run's line (B10). The unit tests hold the owner rule, the program's
+verdict (A3), the parsing (A4) and the move of a descriptor above 2 (B9, in a forked child).
+
+`.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
+checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
+warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s.

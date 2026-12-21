@@ -1,0 +1,93 @@
+#!/bin/bash
+# The product images' absence list (os/files/product-absent; task T257).
+#
+#   os/tools/product-absent check IMAGE_ELEMENT...
+#       for each product image element, asks BuildStream for its full
+#       dependency list and fails when an element of the list is in it;
+#       fails when it cannot look (`bst show` failing is a failure, not
+#       "none found"), and when the list names an element that does not
+#       exist (a renamed element must break the check, not slip through).
+#   os/tools/product-absent self-test
+#       the check against a stand-in for BuildStream: one clean case that
+#       must pass, and the three that must fail.
+#
+# BST_SHOW is the command that runs `bst show` (default: $BST, as the
+# workflows set it, else os/tools/bst); LIST the list file.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+LIST=${LIST:-os/files/product-absent}
+BST_SHOW=${BST_SHOW:-${BST:-os/tools/bst}}
+
+names() { while read -r n _; do case "$n" in ''|'#'*) ;; *) echo "$n" ;; esac; done < "$LIST"; }
+
+check() {
+  local listed n out rc bad=0 img
+  listed=$(names) || { echo "product-absent: cannot read $LIST" >&2; return 1; }
+  [ -n "$listed" ] || { echo "product-absent: $LIST names no element" >&2; return 1; }
+  # Every listed name must be an element: a renamed one breaks the check.
+  for n in $listed; do
+    out=$($BST_SHOW show --deps none --format '%{name}' "$n" 2>&1); rc=$?
+    if [ $rc != 0 ] || ! printf '%s\n' "$out" | grep -qx "$n"; then
+      echo "product-absent: the list names $n, which is not an element (bst show exit $rc)" >&2
+      printf '%s\n' "$out" | tail -3 >&2; bad=1
+    fi
+  done
+  [ $bad = 0 ] || return 1
+  for img in "$@"; do
+    out=$($BST_SHOW show --deps all --format '%{name}' "$img" 2>&1); rc=$?
+    if [ $rc != 0 ] || ! printf '%s\n' "$out" | grep -qx "$img"; then
+      echo "product-absent: cannot list the dependencies of $img (bst show exit $rc): a failure, not \"none found\"" >&2
+      printf '%s\n' "$out" | tail -3 >&2; return 1
+    fi
+    for n in $listed; do
+      if printf '%s\n' "$out" | grep -qx "$n"; then
+        echo "product-absent: the product image $img carries $n ($LIST)" >&2; bad=1
+      fi
+    done
+    [ $bad = 0 ] && echo "product-absent: $img carries none of the $(echo $listed | wc -w) listed elements"
+  done
+  return $bad
+}
+
+self_test() {
+  local t; t=$(mktemp -d); trap 'rm -rf "$t"' RETURN
+  printf 'a/listed.bst  # why\n' > "$t/list"
+  # The stand-in: `show --deps none|all --format %{name} ELEMENT`; what it
+  # knows is set per case by files in $t.
+  cat > "$t/bst" <<'STUB'
+#!/bin/bash
+d=$(dirname "$0"); el="${@: -1}"; deps=none
+for a in "$@"; do case "$a" in --deps) shift_next=1 ;; none|all) [ "${shift_next:-}" = 1 ] && deps=$a; shift_next= ;; esac; done
+[ -e "$d/fail" ] && { echo "stand-in: show failed" >&2; exit 1; }
+echo "[--:--] START Loading elements"
+if [ "$deps" = none ]; then
+  grep -qx "$el" "$d/exists" || { echo "Could not find element '$el'" >&2; exit 255; }
+  echo "$el"
+else
+  cat "$d/deps-$(echo "$el" | tr / _)"
+fi
+STUB
+  chmod +x "$t/bst"
+  local ok=1 rc
+  run() { LIST="$t/list" BST_SHOW="$t/bst" check oci/image.bst >/dev/null 2>&1; }
+  # 1. clean: the listed element exists and the image does not carry it.
+  printf 'a/listed.bst\noci/image.bst\n' > "$t/exists"; printf 'x/other.bst\noci/image.bst\n' > "$t/deps-oci_image.bst"; rm -f "$t/fail"
+  run; rc=$?; [ $rc = 0 ] && echo "self-test: clean image passes: ok" || { echo "self-test: clean image passes: FAILED (exit $rc)"; ok=0; }
+  # 2. the image carries a listed element.
+  printf 'x/other.bst\na/listed.bst\noci/image.bst\n' > "$t/deps-oci_image.bst"
+  run; rc=$?; [ $rc != 0 ] && echo "self-test: a listed element in the image fails: ok" || { echo "self-test: a listed element in the image fails: FAILED (it passed)"; ok=0; }
+  # 3. bst show fails.
+  printf 'x/other.bst\noci/image.bst\n' > "$t/deps-oci_image.bst"; : > "$t/fail"
+  run; rc=$?; [ $rc != 0 ] && echo "self-test: bst show failing fails: ok" || { echo "self-test: bst show failing fails: FAILED (it passed)"; ok=0; }
+  rm -f "$t/fail"
+  # 4. the list names an element that does not exist.
+  printf 'oci/image.bst\n' > "$t/exists"
+  run; rc=$?; [ $rc != 0 ] && echo "self-test: a listed element that does not exist fails: ok" || { echo "self-test: a listed element that does not exist fails: FAILED (it passed)"; ok=0; }
+  [ $ok = 1 ] && echo "self-test: passed" || { echo "self-test: FAILED"; return 1; }
+}
+
+case "${1:-}" in
+  check) shift; [ $# -gt 0 ] || { echo "product-absent: check IMAGE_ELEMENT..." >&2; exit 2; }; check "$@" ;;
+  self-test) self_test ;;
+  *) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

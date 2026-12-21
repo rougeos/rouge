@@ -11,3 +11,5 @@ aliases:
   # Nvidia's driver releases (the userspace files and GSP firmware of the
   # lab's Nvidia proof; spec 28).
   nvidia: https://download.nvidia.com/
+  # Node's release source tarballs (rouge/nodejs.bst).
+  nodejs: https://nodejs.org/dist/

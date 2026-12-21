@@ -5,7 +5,7 @@ status: done
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T03:32Z
+updated: 2026-12-19T07:52Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The lab's update tool never cuts power to a machine that is running: a changed S
 - 2026-12-19T03:32Z checked: lab/update.sh and lab/ssh.sh tell 'host key changed' from 'no SSH', say which, and never power-cycle for the first; the expected change (the first start of a dev image, before its key is on the disk) is handled without a person
 - 2026-12-19T03:32Z checked: Rehearsed in QEMU as the tool's header describes, with the result in the task's log
 - 2026-12-19T03:32Z done
+- 2026-12-19T07:52Z First real use, 2026-12-19 07:50 UTC: lab/update.sh took the lab desktop to main's image in 43 s (restart 35 s), said the host key is kept in the machine area, and the key was the same after the restart; nothing was typed and no power cut

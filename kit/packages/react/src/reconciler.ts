@@ -9,7 +9,7 @@ import type { ScrollPlace } from "./elements.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", image: "image" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -160,6 +160,10 @@ function flush(force = false) {
   const tEncoded = performance.now();
   notifyNext = false;
   host.apply(batch);
+  if (bytesToDrop.length) {
+    for (const id of bytesToDrop) host.dropBytes?.(id);
+    bytesToDrop = [];
+  }
   const dt = performance.now() - t0;
   if (traced?.event) {
     const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
@@ -197,6 +201,7 @@ const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
+  ["onLoad", 32768], ["onLoadFailed", 65536],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -206,7 +211,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
   if (ev) w.ev = ev;
   if (p.tw) {
-    if (share && typeof p.tw === "object") w.tws = styleId(p.tw);
+    if (share && isSharing && typeof p.tw === "object") w.tws = styleId(p.tw);
     else w.tw = p.tw;
   }
   if (p.style) w.style = p.style;
@@ -260,13 +265,14 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (type === "icon") {
     if (p.glyph) {
-      if (share && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
+      if (share && isSharing && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
       else w.glyph = p.glyph;
     }
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
@@ -313,6 +319,10 @@ function sharer(op: string): (value: object) => number {
 }
 const styleId = sharer("st");
 const glyphId = sharer("gl");
+
+/** False while a batch that is read and never sent is made (batchOf's `isRead`): its styles and
+ *  glyphs stay inline, so that no id is given out that the backend never learns. */
+let isSharing = true;
 
 // One `src` object per pair of places, so an update compares it by identity, not as JSON.
 const srcs = new Map<unknown, Map<unknown, Props>>();
@@ -498,6 +508,8 @@ function handle(m: any, traced = false) {
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;
+      case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
+      case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
@@ -544,8 +556,47 @@ function handle(m: any, traced = false) {
 
 // ------------------------------------------------------------------ host config
 
+// ------------------------------------------------------------------ an image's bytes
+
+// An image's bytes cross to the native module once, beside the batches (`putBytes`), and are
+// named by a number in its `image` prop; they are dropped once no element uses them, after the
+// batch that stopped using them (docs/images.md).
+const bytesHeld = new WeakMap<Uint8Array, { id: number; refs: number }>();
+let nextBytes = 1;
+let bytesToDrop: number[] = [];
+
+function bytesOf(p: Props): Uint8Array | undefined {
+  const b = p.image?.source?.bytes;
+  return b instanceof Uint8Array ? b : undefined;
+}
+
+function holdBytes(b: Uint8Array | undefined) {
+  if (!b) return;
+  let e = bytesHeld.get(b);
+  if (!e) {
+    e = { id: nextBytes++, refs: 0 };
+    bytesHeld.set(b, e);
+    host.putBytes?.(e.id, b);
+  }
+  e.refs++;
+}
+
+function releaseBytes(b: Uint8Array | undefined) {
+  const e = b && bytesHeld.get(b);
+  if (!e || --e.refs > 0) return;
+  bytesHeld.delete(b);
+  bytesToDrop.push(e.id);
+}
+
+function wireImage(image: Props): Props {
+  const b = image.source?.bytes;
+  if (!(b instanceof Uint8Array)) return image;
+  return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
+}
+
 function create(type: string, props: Props): HostNode {
   const kind = KINDS[type];
+  if (type === "image") holdBytes(bytesOf(props));
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(nextId++, type, props);
   nodes.set(node.id, node);
@@ -643,21 +694,26 @@ const hostConfig: any = {
     forget(child);
     ops.push(["d", 0, child.id]);
   },
-  detachDeletedInstance: () => {},
+  detachDeletedInstance(node: Instance) {
+    if (node instanceof HostNode && node.type === "image") releaseBytes(bytesOf(node.props));
+  },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {
     node.text = text;
     ops.push(["t", node.id, text]);
   },
   commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+    if (type === "image") holdBytes(bytesOf(next));
     const wire = toWire(type, next, true);
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
     const prevItems = node.props.items;
+    const prevImage = node.props.image;
     node.props = next;
     if (patch) ops.push(["u", node.id, patch]);
     if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
     if (type === "input") syncInput(node, next.value);
+    if (type === "image") releaseBytes(bytesOf({ image: prevImage }));
   },
   hideInstance(node: HostNode) {
     ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);
@@ -722,6 +778,40 @@ export function render(element: ReactNode) {
       (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
   }
   reconciler.updateContainer(element, g.__kitReactRoot, null, null);
+}
+
+/**
+ * A tree rendered once, apart from the window, for an off-screen picture (picture.ts): its
+ * operations as one batch (the tree's top-level elements appended to the root of its own),
+ * then unmounted. Rendered and committed synchronously; the window's pending operations are set
+ * aside meanwhile and are not part of it. `isRead`: the batch is only read, never sent to the
+ * backend (the painter's shadow reach): its styles and glyphs are inline, not shared ids.
+ */
+export function batchOf(element: ReactNode, options: { readonly isRead?: boolean } = {}): string {
+  // Inside another root's render or commit (an effect), React defers this root's work, and the
+  // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
+  if (reconciler.isAlreadyRendering()) {
+    throw new Error("a picture's tree cannot be rendered while React is rendering or committing (in a render or an effect): ask after it");
+  }
+  const kept = ops;
+  ops = [];
+  isSharing = !options.isRead;
+  try {
+    const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
+      (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
+    reconciler.updateContainerSync(element, root, null, null);
+    reconciler.flushSyncWork();
+    const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
+    // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the
+    // operations of the unmount go nowhere (the picture's tree lives only for its render).
+    ops = [];
+    reconciler.updateContainerSync(null, root, null, null);
+    reconciler.flushSyncWork();
+    return batch;
+  } finally {
+    ops = kept;
+    isSharing = true;
+  }
 }
 
 /**

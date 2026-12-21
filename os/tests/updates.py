@@ -70,7 +70,14 @@ def record(tid, title, criterion, result, evidence, **extra):
     RESULTS.append(r)
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=1)
+    # The root's free space right before each update (task T257): recorded,
+    # with no threshold yet; the smallest seen leads the summary.
+    free = [(b, x["id"]) for x in RESULTS for b in [x.get("root_free_bytes_before")] if isinstance(b, int)]
     with open(os.path.join(A.out, "results.md"), "w") as f:
+        if free:
+            b, where = min(free)
+            f.write(f"Smallest free space on the root right before an update: {b} B ({b / 2**30:.2f} GiB), in {where} "
+                    f"(df on /sysroot, {len(free)} cases)\n\n")
         f.write("| Test | Result | What |\n| --- | --- | --- |\n")
         for x in RESULTS:
             f.write(f"| {x['id']} | **{x['result']}** | {x['title']} |\n")
@@ -160,6 +167,21 @@ def booted_digest(v):
     return verity_in(out)
 
 
+def root_free(v):
+    """The free space of the root file system in bytes, as `df` reports it for
+    /sysroot from the VM's console, right before an update: bootc refuses a
+    switch it has no room for (task T257: refused with 2.0 GB available
+    against 2.0 GB required on a 16G disk). None when it cannot be read."""
+    _, out = v.run("df -B1 --output=avail /sysroot | tail -1")
+    found = re.findall(r"^\s*(\d+)\s*$", out or "", re.M)
+    return int(found[-1]) if found else None
+
+
+def free_line(b):
+    return f"free on the root before the update: {b} B ({b / 2**30:.2f} GiB)" if b is not None else \
+        "free on the root before the update: not read"
+
+
 def t_measure(tag):
     tid = f"M-{tag}"
     m = Machine(tid, overlay(tid))
@@ -170,6 +192,8 @@ def t_measure(tag):
         a = booted_digest(v)
         ev.append(f"A: {a}")
         v.run(INSECURE)
+        free = root_free(v)
+        ev.append(free_line(free))
         off = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
         _, rx0 = v.run(rx_bytes_cmd())
         t0 = time.time()
@@ -188,7 +212,7 @@ def t_measure(tag):
             rows.append(f"layer {i} {l['digest'][7:19]} {l['size']:>12} B compressed  fetched {got:>12} B")
         total = sum(layer_sizes.values())
         extra = {"tag": tag, "rx_bytes": rx, "registry_bytes": sent, "seconds": round(secs),
-                 "image_compressed_bytes": total, "layers": len(man["layers"]),
+                 "root_free_bytes_before": free, "image_compressed_bytes": total, "layers": len(man["layers"]),
                  "layers_fetched": sum(1 for d in layer_sizes if fetched.get(d)),
                  "layer_table": [{"digest": l["digest"], "size": l["size"], "fetched": fetched.get(l["digest"], 0)}
                                  for l in man["layers"]]}
@@ -257,12 +281,16 @@ def t_sequence(spec):
             tag = step.rstrip("?")
             before = booted_digest(v)
             v.run(INSECURE)
+            free = root_free(v)
+            if free is not None:
+                low = extra.get("root_free_bytes_before")
+                extra["root_free_bytes_before"] = free if low is None else min(low, free)
             rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -15; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
             took = "rc=0" in sw
             line, rows = state_deploy(v, names)
-            ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}\n{sw}\n{line}")
+            ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}; {free_line(free)}\n{sw}\n{line}")
             rec = {"tag": tag, "observe_only": observe, "switch_ok": took, "switch_output": sw,
-                   "state_after_switch": rows}
+                   "root_free_bytes_before": free, "state_after_switch": rows}
             if not took:
                 extra["steps"].append(rec)
                 if not observe:
@@ -355,6 +383,9 @@ def t_fail(tag):
         a = booted_digest(v)
         ev.append(f"A (running before the update): {a}")
         v.run(INSECURE)
+        free = root_free(v)
+        ev.append(free_line(free))
+        extra["root_free_bytes_before"] = free
         th = threading.Thread(target=control, args=(m, ctl, stop), daemon=True)
         th.start()
         env = dict(os.environ, LAB_HOST="127.0.0.1", LAB_SSH_PORT=str(SSH_PORT),
@@ -377,6 +408,7 @@ def t_fail(tag):
         ev.append(f"after: booted {b}\n{st}")
         power_cycled = m.starts > 1
         extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a,
+                 "root_free_bytes_before": free,
                  "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
         ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
                   f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")

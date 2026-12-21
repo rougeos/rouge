@@ -75,6 +75,49 @@ The four test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
 the run until it is proven.
 
+## Unjudged by speed
+
+A check that counts frames (`canvas.switch`; its assistive variant is a REPORT line already)
+cannot tell slow code from a slow machine. On 2026-12-19 the same code's React render of the
+canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 31 to 53 ms on
+later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
+failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
+first times a fixed workload of ours (`tests/lib/speed.mjs`: a JavaScript loop and one React render
+of a fixed tree, each the median of seven) and prints it as `REPORT runner.speed`, with `ratio`:
+its React render time over the figure stored for that architecture's runners in
+`tests/conformance/speed-reference.json`. Every frame-count check prints the ratio beside its
+figures (`speed_ratio`). The check is judged first: a pass prints `PASS`, whatever the ratio (a
+slower machine only makes it a stronger pass). A result that would fail prints `UNJUDGED`, with
+the figures and why, when the ratio is over 1.3 (`tests/conformance/speed.py`) or the machine was
+loaded by others (the older guards, `others_cores` and the wait for a core, follow the same order);
+at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
+lines are REPORT lines and carry the ratio beside their figures.
+
+- **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
+  loaded to say whether the code did; the figures are in the line, and nobody judged them.
+  The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
+- **A change that touches the canvas's switching or an entry's first frames**, landing on a run
+  where these checks were unjudged by speed, is judged on the remote machine before it lands
+  (`kit/tests/tools/remote`: `tests/conformance/run.py --only switch` in a session, or the A/B of
+  `tests/bench/images_ab.py`, as T252 did), and the numbers go in the task's log.
+- **The margin** comes from the day's runs replayed with Panning's own render as the gauge (the
+  morning's job on each architecture as 1.0): judged and passing at 1.00 (worst switch 4.06 and
+  3.87), 1.24 (4.72) and 1.26 (4.02); at 1.41 to 2.11 the same code passed (4.61 to 5.55) and
+  failed (6.15, 6.56). With the rule, nine of that day's eleven conformance jobs are judged, all
+  passes, from 1.00 to 1.78; the two that would have failed (2.11 on x86_64 and 1.45 on arm64, both
+  on 4e4231d0) print UNJUDGED. Main's run 50490891602 (ratios 1.33 and 1.48, worst switches 3.91
+  and 5.12) passes on both.
+- **The reference figures** are each architecture's runners at the fixed workload on a normal
+  day: 12.2 ms on arm64 and 10.2 ms on x86_64, derived from run 50484093883 (its workload figures,
+  19.89 and 13.36 ms, scaled by Panning's render that morning over its render in that run: 27.09
+  against 44.09 ms, 25.02 against 32.74 ms). One run each, so they are refined at the weekly
+  performance review. Without a figure for an architecture, `ratio` is null and the checks are
+  judged as before.
+  `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
+- `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
+  show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
+  is not under this rule yet.
+
 ## What runs where
 
 | Run | arm64 | macOS | x86_64 |
@@ -103,7 +146,18 @@ workflow's own token, not the agents' shared budget). Its lists:
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
 
-If the comparison cannot be read, or lists 300 files or more, both run. The run's summary page
+- **painter** (T258; the job `compositor (arm64)`, which builds our compositor, `desktop/compositor`,
+  on the hosted image in about two minutes beside the build, and hands the binary to
+  `behaviour-2`, where the part `painter` starts it with the test painter and the desktop's painter app; without it that part
+  prints UNJUDGED, and on `main` fails): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
+  `packages/react/src/painter.ts`, the check (`packages/components/test/painter.py` and
+  `test/app/painter.tsx`), the desktop's painter app (`apps/shell-painter`) and the frame's parts
+  it shares (`packages/components/src/windowControl.tsx`, `windowTitle.tsx`),
+  `desktop/compositor/protocols/rouge-painter-v1.xml` and
+  `.github/workflows/kit.yml`. On `main` it runs always. `[painter]` in a commit message, or
+  `kit/tests/tools/ci painter`, asks for it.
+
+If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
 
 To ask for them on a branch whose change matters in a way the lists miss (code under

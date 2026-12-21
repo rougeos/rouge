@@ -1,12 +1,11 @@
 ---
 id: T211
 title: Hardware variants of the image: what the Mac hardware work builds on
-status: in-progress
+status: done
 owner: pages16k agent
 area: os
 created: 2026-12-18
-updated: 2026-12-19T05:18Z
-waiting: the owner
+updated: 2026-12-19T08:14Z
 ---
 
 ## Goal
@@ -25,7 +24,7 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 ## Done when
 
 - [x] The owner has said which Mac hardware comes first and where that work lives
-- [ ] A guide in os/docs: how a hardware variant is added, with the Nvidia image as the worked example and a skeleton that builds
+- [x] A guide in os/docs: how a hardware variant is added, with the Nvidia image as the worked example and a skeleton that builds
 - [x] If Apple Silicon: the aarch64 image boots with a 16 KiB page kernel in a VM, or each thing that breaks is listed
 
 ## Log
@@ -73,3 +72,6 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 - 2026-12-19T04:59Z checked: If Apple Silicon: the aarch64 image boots with a 16 KiB page kernel in a VM, or each thing that breaks is listed
 - 2026-12-19T04:59Z The guide to adding a variant (item 2) continues as its own task, T243, starting with a proposal for the coordinator to choose from; this task stays open until it lands
 - 2026-12-19T05:18Z From the Mac project's coordinator, run by itself with main's tools (319e9b28) on the arm64 dev image of run 50425448809, not rerun by us: its kernel rev 5d passes kernel-check with nothing missing (need or want), starts in our image with no failed unit, and both remaining gaps are closed: systemd's file-system restriction attaches and is enforced, and podman's default network works. So the swap tool, the check and the guide are usable without the OS coordinator, which was the point
+- 2026-12-19T08:14Z Coordinator: the guide and the worked example are on main (T243 stage one, D177): os/docs/hardware-variant.md with the variant pages16k as the skeleton that builds. The worked example is not the Nvidia image, as this item first said: Nvidia adds files and replaces none, so it shows nothing of the hard part (a kernel of one's own); it stays in its own form for now, said in the guide
+- 2026-12-19T08:14Z checked: A guide in os/docs: how a hardware variant is added, with the Nvidia image as the worked example and a skeleton that builds
+- 2026-12-19T08:14Z done

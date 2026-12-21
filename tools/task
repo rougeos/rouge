@@ -421,6 +421,29 @@ def one_line(text, what):
     return text
 
 
+def question_lines(text):
+    """A question as the lines of its '## Choice' section: each line with its spaces folded, an
+    empty string for a break between paragraphs. A question may have several lines; the app shows
+    them as written. A line may not look like an option ('1. ...'), a lean ('Lean: 2') or a
+    heading ('#'), which the section's readers would take for one."""
+    out = []
+    for raw in text.splitlines():
+        line = " ".join(raw.split())
+        if not line:
+            if out and out[-1]:
+                out.append("")
+            continue
+        if OPTION_RE.match(line) or LEAN_RE.match(line) or line.startswith("#"):
+            raise TaskError(f"a line of the question reads as an option, a lean or a heading: {line!r} "
+                            "(write '(1) ...' or 'a) ...' for a list inside the question)")
+        out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    if not out:
+        raise TaskError("the question is empty")
+    return out
+
+
 # ---------------------------------------------------------------- commands
 
 
@@ -671,7 +694,8 @@ def answered(t):
 
 
 def cmd_ask(folder, args):
-    question = one_line(args.question, "the question")
+    asked = question_lines(args.question)
+    question = " ".join(l for l in asked if l)
     options = [one_line(o, "an --option") for o in (args.option or [])]
     if len(options) == 1:
         raise TaskError("a choice needs at least two --option (or none, for an open question)")
@@ -686,11 +710,16 @@ def cmd_ask(folder, args):
             # A task may wait on the owner more than once. The sections hold the latest question;
             # an answered one is replaced, and the log keeps it ('asked:' with its options, then
             # 'answered:'). An unanswered one stays until it is answered.
-            if not answered(t):
-                raise TaskError(f"{t.name}: its question is not answered yet")
+            # --reword writes an unanswered question again (its wording, its lines, its options).
+            if not answered(t) and not args.reword:
+                raise TaskError(f"{t.name}: its question is not answered yet (--reword writes it again)")
+            if answered(t) and args.reword:
+                raise TaskError(f"{t.name}: its question is answered; ask the new one without --reword")
             t.remove_section("Answer")
             t.remove_section("Choice")
-        content = [question]
+        elif args.reword:
+            raise TaskError(f"{t.name}: it has no question to reword")
+        content = list(asked)
         if options:
             content += [""] + [f"{i}. {o}" for i, o in enumerate(options, 1)]
         if args.lean is not None:
@@ -699,7 +728,7 @@ def cmd_ask(folder, args):
         t.set("waiting", OWNER)
         t.set("blocked", ASK_BLOCKED)
         listed = "; ".join(f"{i}: {o}" for i, o in enumerate(options, 1))
-        t.append_to_section("Log", [log_line(f"asked: {question}" + (f" ({listed})" if listed else ""))])
+        t.append_to_section("Log", [log_line(f"{'reworded' if args.reword else 'asked'}: {question}" + (f" ({listed})" if listed else ""))])
     t = update(folder, args.id, change)
     print(f"{t.get('id')} waiting")
     return 0
@@ -1117,6 +1146,7 @@ def main(argv=None):
         s.add_argument("question")
         s.add_argument("--option", action="append", metavar="TEXT", help="an option (repeat, at least two; none for an open question)")
         s.add_argument("--lean", type=int, metavar="N", help="the option the coordinator leans to")
+        s.add_argument("--reword", action="store_true", help="write an unanswered question again: its wording, its lines, its options")
 
     s = sub.add_parser("answer", help="record the owner's answer; out of the inbox, back to whoever asked")
     s.add_argument("id")
