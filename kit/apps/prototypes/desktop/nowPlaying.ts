@@ -104,3 +104,14 @@ export const nowPlayingSpectrum = (track: NowPlayingTrack, t: number): number[] 
  *  owner's to find. */
 export const NOW_PLAYING_RATE = 20;
 export const NOW_PLAYING_RATES = [10, 15, 20, 30] as const;
+
+/** How the panel grows out of the item and back (the owner, 2026-12-21: "more snapping (shorter
+ *  total time, and strong curve to ease in and out)"): its time in milliseconds, and how strongly
+ *  it eases in and out. Proposals, with the choices to try. */
+export interface NowPlayingGrow {
+  readonly duration: (typeof NOW_PLAYING_GROW_DURATIONS)[number];
+  readonly curve: (typeof NOW_PLAYING_GROW_CURVES)[number];
+}
+export const NOW_PLAYING_GROW_DURATIONS = [200, 300, 400] as const;
+export const NOW_PLAYING_GROW_CURVES = ["medium", "strong", "strongest"] as const;
+export const NOW_PLAYING_GROW: NowPlayingGrow = { duration: 300, curve: "strong" };

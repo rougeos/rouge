@@ -11,11 +11,12 @@ import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable } from "@rouge-kit/components";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
-import { NOW_PLAYING_GROW, NowPlayingExpanded, nowPlayingGrown, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
+import { NowPlayingExpanded, nowPlayingFades, nowPlayingGrown, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
+import { NowPlayingMover } from "./nowPlayingMover.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
-import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
+import type { NowPlayingGrow, NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -50,6 +51,8 @@ interface NowPlayingIndicatorProps {
   readonly isAnimated: boolean;
   /** How many times a second the level reads the spectrum. */
   readonly rate: number;
+  /** How the panel grows out of the item: its time and its curve. */
+  readonly grow: NowPlayingGrow;
   /** A picture of a track change at a share of it (NowPlayingTitle). */
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
   /** A picture of the panel coming out or going back, at a share of it. */
@@ -92,6 +95,12 @@ const Place = tiwi.view`
   blur-fade
 `;
 
+const Fade = tiwi.view`
+  transition
+  duration-100
+  ease-out
+`;
+
 const Item = tiwi(Pressable)`
   flex
   flex-row
@@ -109,8 +118,8 @@ const Item = tiwi(Pressable)`
 //
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
-  const { state, track, elapsed, screenWidth, isAnimated, rate, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
+  const { isHovered, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow);
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
@@ -130,15 +139,14 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   const from = { x: (screenWidth - size[0]) / 2, y: (BAR - size[1]) / 2, w: size[0], h: size[1] };
   const to = nowPlayingPanelBox(screenWidth);
 
-  // How far it has grown, 0 the item to 1 the panel: live, its end, which the spring moves it to;
-  // in a picture, the held moment. The item grows toward the panel's middle and size as it fades
-  // out with a blur, the panel's content fading in as it does.
+  // How far it has grown, 0 the item to 1 the panel: live, its end, which its curve moves it to;
+  // in a picture, the held moment. The item grows toward the panel's middle and size; it fades
+  // out with a blur at the start of the way out and back in only from halfway back.
   const p = hold ? nowPlayingGrown(hold) : isExpanded ? 1 : 0;
-  const itemStyle = {
-    off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p] as [number, number],
+  const shown = hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0;
+  const moveStyle = {
+    off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p],
     scale: 1 + (to.w / from.w - 1) * p,
-    opacity: 1 - p,
-    blur: AWAY_BLUR * p,
   };
 
   return (
@@ -149,6 +157,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           isPlaying={isPlaying}
           elapsed={elapsed}
           from={from}
+          grow={grow}
           isShown={isExpanded}
           hold={hold}
           screenWidth={screenWidth}
@@ -164,12 +173,16 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       ) : null}
       <Middle role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
         {isShown ? (
-          <Place ref={place} measure role="none" spring={hold ? undefined : NOW_PLAYING_GROW} style={itemStyle} onHoverChange={onPlaceHover}>
-            <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
-              <NowPlayingArtwork track={track} size={16} flip={change} />
-              <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
-              <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
-            </Item>
+          <Place ref={place} measure role="none" onHoverChange={onPlaceHover}>
+            <NowPlayingMover grow={grow} style={moveStyle}>
+              <Fade role="none" style={{ opacity: shown, blur: AWAY_BLUR * (1 - shown) }}>
+                <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
+                  <NowPlayingArtwork track={track} size={16} flip={change} />
+                  <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
+                  <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
+                </Item>
+              </Fade>
+            </NowPlayingMover>
           </Place>
         ) : null}
       </Middle>

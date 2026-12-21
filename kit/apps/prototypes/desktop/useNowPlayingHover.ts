@@ -6,6 +6,7 @@
 // hover trigger in addition to the pill"). The panel goes back a moment after the pointer has left
 // them all (the owner: "it takes too long to trigger when removing cursor").
 import { useEffect, useRef, useState } from "react";
+import type { NowPlayingGrow } from "./nowPlaying.ts";
 
 //
 // Constants.
@@ -18,12 +19,24 @@ const LEAVE_MS = 90;
 // Hook.
 //
 
-export const useNowPlayingHover = () => {
+export const useNowPlayingHover = (grow: NowPlayingGrow) => {
   const [isOverItem, setOverItem] = useState(false);
   const [isOverGap, setOverGap] = useState(false);
   const [isOverPanel, setOverPanel] = useState(false);
   const [isHovered, setHovered] = useState(false);
+  const [isItemShown, setItemShown] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // The item fades out as soon as the panel starts out, and back in only from halfway back, once
+  // the panel's content has faded: a fade to black between the two.
+  useEffect(() => {
+    if (isHovered) {
+      setItemShown(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setItemShown(true), grow.duration / 2);
+    return () => clearTimeout(t);
+  }, [isHovered, grow.duration]);
 
   const isOver = isOverItem || isOverGap || isOverPanel;
   useEffect(() => {
@@ -39,5 +52,5 @@ export const useNowPlayingHover = () => {
   // A press brings it out as the pointer does (a keyboard, a touch); it goes back the same way.
   const onPress = () => setHovered(true);
 
-  return { isHovered, onItemHover: setOverItem, onGapHover: setOverGap, onPanelHover: setOverPanel, onPress };
+  return { isHovered, isItemShown, onItemHover: setOverItem, onGapHover: setOverGap, onPanelHover: setOverPanel, onPress };
 };
