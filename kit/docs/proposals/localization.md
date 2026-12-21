@@ -401,7 +401,8 @@ message formats as expected **(M)**.
 <IconButton icon={trash} label={t`Move to Trash`} onPress={remove} />   // accessible name and tooltip
 <SearchField placeholder={t`Search tasks`} />                           // placeholder
 <WindowFrame title={t`${doc.name} — Edited`}>…</WindowFrame>            // window title
-<Dialog title={t`Delete ${count} ${plural(count, { one: "task", other: "tasks" })}?`} />
+<Dialog title={t`Delete Tasks?`}                                         // a fixed title (T286);
+  description={t`${count} ${plural(count, { one: "task", other: "tasks" })} will be deleted.`} />  // the count in the description
 
 const ENTRIES: MenuEntry[] = [                                           // menu items, as data
   { value: "duplicate", label: t`Duplicate`, shortcut: "Mod+D" },

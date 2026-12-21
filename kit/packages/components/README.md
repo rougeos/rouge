@@ -17,7 +17,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `searchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
 | Menu, MenuBar, ContextMenu, Select | `menu.tsx`, `menuBar.tsx`, `contextMenu.tsx`, `select.tsx` (their list: `menuList.tsx`) | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
-| Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |
+| Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`). Controls in a dialog are large, in a popover regular; a dialog's title is a fixed phrase on one line, the variable part in its description (T286) |
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
 | Toolbar, ToolbarTitle, ToolbarSpace | `toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
@@ -29,8 +29,8 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | CommandMenu, CommandContextMenu, CommandMenuBar | `commandMenu.tsx`, `commandContextMenu.tsx`, `commandMenuBar.tsx` | Menu, ContextMenu and MenuBar drawn from a tree of commands (`command-menu.ts`); an item that cannot run is disabled, never hidden |
 | CodeView | `codeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
 
-Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and
-their metrics), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
+Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
+their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
 keys and type-select a list and a table share), `strings.ts` (the library's text, for
 localization, D75). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
 (T041), not a control.

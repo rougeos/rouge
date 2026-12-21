@@ -19,6 +19,7 @@ import { Dialog } from "./dialog.tsx";
 import { Popover } from "./popover.tsx";
 import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
+import { Checkbox } from "./checkbox.tsx";
 import { Preview, useForced } from "./preview.tsx";
 
 
@@ -69,6 +70,12 @@ const BAR: { title: string; entries: MenuEntry[] }[] = [
     { value: "cut", label: "Cut", shortcut: "Mod+X" }, { value: "copy", label: "Copy", shortcut: "Mod+C" }, { value: "paste", label: "Paste", shortcut: "Mod+V" },
   ] },
   { title: "Arrange", entries: ARRANGE },
+];
+
+const FORMATS = [
+  { value: "pdf", label: "PDF" },
+  { value: "png", label: "PNG" },
+  { value: "md", label: "Markdown" },
 ];
 
 const SIZES = [
@@ -127,6 +134,11 @@ interface BarTitleButtonProps {
 
 interface DialogDemoProps {
   readonly isDestructive?: boolean;
+}
+
+interface ExportFieldsProps {
+  /** Prefixes the test ids. */
+  readonly id: string;
 }
 
 //
@@ -256,6 +268,38 @@ const DialogStage = tiwi.view`
 `;
 
 
+// The entry that judges the dialog's two guidelines (T286): three stages side by side.
+const JudgeRow = tiwi(Row)`
+  items-start
+  gap-4
+`;
+
+const JudgeDialogStage = tiwi.view`
+  relative
+  w-[440px]
+  h-[320px]
+`;
+
+const JudgePopoverStage = tiwi(Column)`
+  items-start
+  gap-2
+  w-72
+  h-[320px]
+`;
+
+// The popover's form: as wide as the dialog's body would leave it room for.
+const PopoverForm = tiwi(Column)`
+  gap-2
+  w-64
+`;
+
+const PopoverActions = tiwi(Row)`
+  justify-end
+  gap-2
+  mt-2
+`;
+
+
 //
 // Component.
 //
@@ -300,7 +344,7 @@ const DialogDemo: FC<DialogDemoProps> = props => {
       <Button onPress={() => setOpen(true)}>Open</Button>
       {open ? (
         isDestructive ? (
-          <Dialog title="Move “Quarterly report” to the Trash?" description="You can restore it from the Trash until it is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
+          <Dialog title="Move to Trash?" description="“Quarterly report” will be moved to the Trash. You can restore it until the Trash is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
         ) : (
           <Dialog title="Rename" description="Names may use any character but a slash." confirmLabel="Rename" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog">
             <TextInput label="Name" defaultValue="Quarterly report" />
@@ -308,6 +352,18 @@ const DialogDemo: FC<DialogDemoProps> = props => {
         )
       ) : null}
     </DialogStage></Preview>
+  );
+};
+
+// A field, a select and a checkbox, given no size: large in a dialog, regular in a popover.
+const ExportFields: FC<ExportFieldsProps> = props => {
+  const { id } = props;
+  return (
+    <>
+      <TextInput label="File Name" defaultValue="Quarterly Report" testID={`${id}-name`} />
+      <Select label="Format" options={FORMATS} defaultValue="pdf" testID={`${id}-format`} />
+      <Checkbox testID={`${id}-comments`}>Include comments</Checkbox>
+    </>
   );
 };
 
@@ -411,3 +467,31 @@ export const PopoverOpen = entry("Popover", () => <PopoverDemo />, { group: "Com
 
 export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Components/Dialog", size: [640, 400] });
 export const DialogDestructive = entry("Dialog: destructive", () => <DialogDemo isDestructive />, { group: "Components/Dialog", size: [640, 400] });
+
+export const DialogGuidelines = entry("Dialog: large controls, a fixed title", () => (
+  <Stage>
+    <Note>The owner, 2026-12-21: “in dialogs (not small popovers), let's use the large controls. Also, let's have the title stay on one line (fixed), and let's have the variable part (e.g. file name) be in the description.” A control in a dialog that is given no size is large (28 pt, 14 pt text), the dialog's own buttons too; the same form in a popover keeps the regular size (24 pt). The title is a short fixed phrase on one line, cut at its end if an app passes one too long; the file's name is in the description.</Note>
+    <JudgeRow>
+      <JudgeDialogStage>
+        <Dialog title="Delete File?" description="“Quarterly Report, Final Version, Reviewed by Finance and Legal.pdf” will be deleted. You can't undo this." confirmLabel="Delete" isDestructive onConfirm={() => {}} onCancel={() => {}} testID="guide-delete" />
+      </JudgeDialogStage>
+      <JudgeDialogStage>
+        <Dialog title="Export" description="“Quarterly Report” will be saved as a copy." confirmLabel="Export" onConfirm={() => {}} onCancel={() => {}} testID="guide-export">
+          <ExportFields id="guide-dialog" />
+        </Dialog>
+      </JudgeDialogStage>
+      <JudgePopoverStage>
+        <Button isOpen popup="dialog" testID="guide-pop-trigger">Export…</Button>
+        <Popover anchor="guide-pop-trigger" label="Export" align="start" onClose={() => {}} testID="guide-pop">
+          <PopoverForm>
+            <ExportFields id="guide-popover" />
+            <PopoverActions>
+              <Button isCancel>Cancel</Button>
+              <Button variant="primary">Export</Button>
+            </PopoverActions>
+          </PopoverForm>
+        </Popover>
+      </JudgePopoverStage>
+    </JudgeRow>
+  </Stage>
+), { group: "Components/Dialog", size: [1300, 540] });
