@@ -1,0 +1,294 @@
+# The Flatpak permission ceiling
+
+Task T277; decisions D184 ("start from block everything") and D190 (the
+owner's first rulings on what an app may have). Our Flatpak
+carries a third patch, `os/patches/flatpak/0003-permission-ceiling.patch`,
+that caps what any app may be granted to a list in the image. This page
+is the list's format, where the cap applies, and what it does not do.
+
+## Why a ceiling, and not overrides
+
+Flatpak builds an app's permissions in layers: the runtime's, the app's
+own metadata, the system's global and per-app overrides, the user's
+global and per-app overrides, then the `flatpak run` command line. Each
+later layer may widen what an earlier one gave, and some kinds have no
+form that removes every value an app could list (D-Bus names above all:
+an app that lists `org.freedesktop.*=talk` keeps it under any override).
+Measured on our image during the audit of T277: an app reached a host
+process through a name the global override could not remove; a per-user
+override and plain `flatpak run` flags gave an app the session bus and
+every device; `FLATPAK_SYSTEM_DIR` moved the system's overrides away; an
+update added a name before any override could be regenerated; a
+sub-sandbox asked of the Flatpak portal from a `--sandbox` start came
+back with the app's full permissions; an app could own a portal's name;
+`--devel` and `--runtime=` widened a start.
+
+The ceiling is a last step that only narrows. After every layer above,
+in `flatpak_run_app` and in `flatpak_context_load_for_deploy` (what
+`flatpak info --show-permissions` prints), the merged permissions are
+intersected with the ceiling and the app's grant file. Every start that
+goes through `flatpak run` is capped, the Flatpak portal's sub-sandboxes
+included (the portal starts them with `flatpak run`).
+
+## The files
+
+The image's ceiling is `/usr/share/rouge/flatpak/ceiling`, in the image
+and read-only. An app's grant file is
+`/var/lib/rouge/flatpak/grants/<app id>`: what the system has granted to
+that one app beyond the ceiling. Both paths are compiled into Flatpak; no
+environment variable or option moves them.
+
+Both are read strictly, and a file that fails any rule makes the ceiling
+grant **nothing** to the app being started (it still starts, with
+Flatpak's baseline sandbox and no permission), and the start prints
+`Nothing is granted to <app>: <path>: <reason>`:
+
+- opened with `openat2` and `RESOLVE_NO_SYMLINKS`: no symlink anywhere in
+  the path (the grant file also with `RESOLVE_BENEATH` under its folder),
+  without blocking (a FIFO in the file's place is refused at once, not
+  waited on);
+- a regular file owned by root, with no group or other write bit; the
+  grants folder likewise owned by root and not writable by others;
+- at most 1 MiB;
+- the first line is the header, exactly `rouge-flatpak-ceiling 1` for the
+  ceiling and `rouge-flatpak-grant 1` for a grant file;
+- the file ends with a newline and holds no NUL byte;
+- every other line is empty, a comment starting with `#`, or exactly
+  `KIND VALUE`: printable ASCII, one space, no space at either end;
+- the kind is one of the list below and the value is valid for it.
+
+A missing ceiling grants nothing. A missing grant file, or a missing
+grants folder, is normal and adds nothing. The grants folder and the one
+above it are made root's, 0755, at every boot (`rouge-flatpak.conf` in
+tmpfiles), and the lint checks that the folders above the ceiling are
+root's and not writable by others.
+
+What a start does when the files cannot be read: an ordinary start goes
+on with nothing granted; a start that needs `run devel` (`--devel`) or
+`run runtime` (another runtime) fails, since an unreadable ceiling holds
+neither. A product image with no ceiling file prints the line at every
+start of every app.
+
+The line is printed on standard error, as the code writes it:
+
+```
+Nothing is granted to <app id>: <path>: <reason>
+```
+
+where the path is the ceiling's
+(`/usr/share/rouge/flatpak/ceiling`) or the grants folder followed by
+the grant file's name, and the reason is one of: the system's error
+(`No such file or directory`, `Too many levels of symbolic links`, ...),
+`is not a regular file`, `is not a directory`, `is not owned by root`,
+`is writable by others than root`, `larger than 1048576 bytes`,
+`does not end with a newline`, `holds a NUL byte`,
+`line 1 is not "<header>"`, or `line N: ` and what is wrong with that
+line (`not "KIND VALUE"`, `unknown kind "..."`, `a character other than
+printable ASCII`, `OPEN-ANY is not allowed here`, or why the value is
+refused). `flatpak info --show-permissions` prints the same line.
+
+## Kinds
+
+| Kind | Value | Caps |
+| --- | --- | --- |
+| `shared` | `network`, `ipc` | `--share` |
+| `socket` | a Flatpak socket name (`wayland`, `pulseaudio`, `session-bus`, ...) | `--socket` |
+| `device` | a Flatpak device name (`dri`, `all`, `input`, `usb`, `kvm`, `shm`) | `--device` |
+| `feature` | `devel`, `multiarch`, `bluetooth`, `canbus`, `per-app-dev-shm` | `--allow` |
+| `filesystem` | a Flatpak filesystem entry with its mode (`~/user`, `~/Downloads:ro`) | `--filesystem` |
+| `see`, `talk`, `own` | a D-Bus name | the session bus's names |
+| `system-see`, `system-talk`, `system-own` | a D-Bus name | the system bus's names |
+| `a11y-own` | a D-Bus name | names owned on the accessibility bus |
+| `policy` | `SUBSYSTEM.KEY=VALUE` | `--add-policy` |
+| `usb` | a USB query as Flatpak prints it (`vnd:1234+dev:5678`) | `--usb` (enumerable devices) |
+| `portal` | an interface name of the desktop portal (`org.freedesktop.portal.FileChooser`) | which of `org.freedesktop.portal.Desktop`'s interfaces the app may call |
+| `portal-service` | a portal's own bus name (`org.freedesktop.portal.Documents`, `org.freedesktop.portal.Flatpak`) | which other portal services the app may call |
+| `run` | `devel`, `runtime` | `flatpak run --devel`; a runtime other than the app's own |
+
+How each is applied:
+
+- Named permissions (`shared`, `socket`, `device`, `feature`): a name not
+  in the ceiling is turned off, conditions and all.
+- `filesystem`: an entry not in the ceiling is removed; an entry in it is
+  capped to its mode (`:ro` stays read-only). Negated entries pass, since
+  they only take away. The match is exact: a ceiling's `~/user` does not
+  cover an app's `~/user/Music`, which is removed, and an app's `:create`
+  on a `:rw` line becomes `:rw`. The user-dirs names (`xdg-desktop`,
+  `xdg-documents`, `xdg-download`, `xdg-music`, `xdg-pictures`,
+  `xdg-public-share`, `xdg-templates`, `xdg-videos`) are refused in a
+  ceiling or a grant file: they resolve through `~/.config/user-dirs.dirs`,
+  which any program of the person can point at `/` or the home. A
+  folder is written as a literal `~/` path. `xdg-config`, `xdg-data` and
+  `xdg-cache` are allowed but follow the environment
+  (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
+- `device`: an app that asks for `all` is given `dri` instead when the
+  ceiling has `dri` and not `all` (D190: "all devices" becomes the
+  graphics card). An explicit no to `dri` (`--nodevice=dri`, the
+  person's override) stays no, and `dri`'s own conditions are kept, with
+  `all`'s added to them.
+- `usb`: the match is exact, as for filesystems: a narrower query than a
+  listed one is refused.
+- D-Bus names: a name is capped to the highest level the ceiling lists
+  for it (`own` above `talk` above `see`), and dropped when it lists
+  none. A wildcard in the ceiling (`org.example.*`) covers every name
+  under it, and an app's own wildcard entry only if it falls under one
+  of the ceiling's. A policy (`[Policy ...]`) the ceiling does not give is
+  removed, not left empty.
+- The app's own names: Flatpak lets every app own its id and the names
+  under it, and `org.mpris.MediaPlayer2.<id>` and the names under that,
+  with no line anywhere. The patch keeps that, except when the id is, or
+  is above or under, a name some other program answers on this OS: the
+  portals (`org.freedesktop.portal.`, `org.freedesktop.impl.portal.`),
+  `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
+  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`, and
+  every name the ceiling lists as `see`, `talk`, `portal` or
+  `portal-service`. Such an app does not own its id unless an `own` line
+  of the ceiling or of its grant file covers it; it keeps its own MPRIS
+  name. None of the 4,224 apps of Flathub's metadata read for the audit
+  has such an id. No line gives one app another app's MPRIS name: the
+  126 Flathub apps that ask to own an MPRIS name outside their id (an
+  older player name such as `org.mpris.MediaPlayer2.rhythmbox`) lose it
+  and appear to media controls under their id's name only.
+- Portals: Flatpak's proxy normally lets every app call and receive
+  signals from every `org.freedesktop.portal.*` name. With the patch, a
+  `portal-service` line gives that one service (calls, and signals from
+  objects under `/org/freedesktop/portal/`); `portal` lines give the
+  desktop portal one interface at a time, calls and signals on its
+  object `/org/freedesktop/portal/desktop` only, plus what every portal
+  call needs once any is listed: `Properties.Get` and `GetAll` on that
+  object, `Request.Close` on `/org/freedesktop/portal/desktop/request/*`,
+  `Session.Close` on `.../session/*`, and the `Request.Response` and
+  `Session.Closed` signals on the same objects. No portal rule at all
+  when no ceiling was applied. Owning a portal's name needs an `own`
+  line for it.
+- `Properties.Get` and `GetAll` read every property of every portal
+  interface on the desktop object, not only versions: which portals
+  exist, whether a camera is present, the screen-cast source types and
+  the like. The proxy cannot filter a call's arguments, so this is
+  accepted as a read-only leak.
+- `run devel` allows `flatpak run --devel`; `run runtime` allows
+  `--runtime=` naming a runtime other than the app's own. Without them
+  the start fails with "The permission ceiling does not allow ...".
+
+`OPEN-ANY` as a value leaves a whole kind as broad as Flatpak makes it.
+It is accepted only in the image's ceiling, never in a grant file, and
+only for the TEST image (below). `portal OPEN-ANY` opens every interface
+of the desktop portal and nothing else; `portal-service` takes no
+`OPEN-ANY` (the proxy cannot say "every portal service but the
+desktop's"), and the line makes the file unreadable.
+
+Two kinds of block, marked by comment lines that Flatpak skips, are for
+the lint: lines between `#open` and `#end` were asked again and are not
+ruled; lines between `#yes` and `#end` are given only on the person's
+yes. Both are allowed on the TEST image and refused on a product image.
+They are marks for the lint, nothing more: to Flatpak they are comments,
+and every line in a block is in force like any other (on the TEST image,
+41 lines). "Given only on a yes" is what a product image will do,
+through grant files; it is not what the TEST image does.
+
+The lint also refuses, on a product image, `socket session-bus` and
+`socket system-bus` (the raw bus socket passes every name and portal
+rule), and on any image `socket fallback-x11` without `socket x11`: an
+app that does not ask for Wayland gets X11 through it, even in a
+Wayland session, so it is X11.
+
+## What each image carries
+
+- **TEST image**: `os/files/test-flatpak/ceiling`, installed by
+  `os/elements/test/flatpak-ceiling.bst` (listed in
+  `os/files/product-absent`). It follows D190: given are the network,
+  Wayland, sound (the PulseAudio socket), the graphics card, a private
+  `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
+  network monitor. In a `#yes` block, because no dialog can say yes
+  yet: the user's folder and notifications. In an `#open` block, asked
+  again: a short list of session bus names (the app menu registrar,
+  StatusNotifierWatcher, the screensaver's inhibit, FileManager1) and the other desktop-portal interfaces (Secret,
+  Settings and Trash among them). Everything else is refused: the whole
+  session and system buses, host commands (`org.freedesktop.Flatpak`),
+  other programs' names and portal names, the raw PipeWire socket, the
+  ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
+  KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
+- **Product image**: no ceiling file, so no app is granted anything,
+  and every start prints the "Nothing is granted" line. This changes
+  when D184's rulings give a product list.
+
+`os/tools/flatpak-ceiling-lint` reads an image's ceiling with the same
+rules (`self-test` runs its cases). In the lint job of `base.yml` it
+reports each `OPEN-ANY`, `#open` and `#yes` line of the TEST image and
+passes; on a product image any of them fails the run, and an absent
+file passes. Test F9 of `os/tests/accounts.py` puts a
+strict ceiling in place in the TEST image and checks that each widening
+measured in the audit is capped; on a Flatpak without the patch, each of
+them escapes and F9 fails.
+
+## The ceiling and the first-launch dialog
+
+The ceiling is the most any app can ever get; it is in the image and
+the same for every app. What one app gets beyond it is that app's grant
+file, `/var/lib/rouge/flatpak/grants/<app id>`, which only root can
+write: the dialog of D143 (not built) shows what the app asks for, and a
+service of the system's, running as root and reached only from that
+dialog, writes the person's yes answers there (the user's folder as
+`filesystem ~/user`, notifications as
+`portal org.freedesktop.portal.Notification`). Flatpak reads the grant
+file at every start of that app, through no symlink, and a no is simply
+no line. Neither the app nor another program of the person can widen it:
+the file is root's, and the user's own overrides are capped like
+everything else. Two of D190's yes items cannot be one line yet: sound
+recording shares the PulseAudio socket with playback (PipeWire's rules,
+below), and a grant file is per app, not per person (a machine with
+several people needs one per person and app: open).
+
+## What the ceiling does not do
+
+These are other pieces of D184's work, not done by the ceiling:
+
+- the service behind the first-launch dialog (D143) that would write
+  grant files;
+- PipeWire's rules (what an app with the PipeWire socket may capture);
+- a network for apps without the host's loopback;
+- the compositor's security context for Wayland clients;
+- anything about the portals themselves: a listed portal answers as it
+  does today, with or without asking the person.
+
+And, inside Flatpak, what it leaves as Flatpak has it:
+
+- `persistent` folders and environment variables (`--env`,
+  `--unset-env`) are not capped;
+- `--app-path`, `--usr-path`, `--runtime-commit`, `--commit` and
+  `--parent-pid` are not capped;
+- a condition (`if:`, `!has-...`) on an allowed name keeps its
+  condition;
+- `fallback-x11` is a separate name to Flatpak (the lint treats it as
+  X11, above);
+- values hold no space, so a path with a space cannot be listed;
+  comments are not held to printable ASCII;
+- the Documents portal's FUSE mount under `/run/flatpak/doc` and the
+  forwarding of files (`--file-forwarding`, the `@@` arguments) are
+  given whatever the `portal-service` lines say: the ceiling only decides
+  whether the app may call the Documents portal on the bus;
+- the accessibility bus's proxy keeps its built-in rules (the
+  `org.a11y.atspi` calls every app makes); only `a11y-own` is capped;
+- `run devel` allows `--devel`, and `--devel` relaxes the seccomp filter
+  to allow ptrace whatever `feature devel` says;
+- an app started with `--sandbox` or `--unshare=network` can ask the
+  Flatpak portal to start itself again without them, up to the ceiling
+  (the portal's `Spawn` starts it with `flatpak run`, which caps it to
+  the ceiling and the app's grants, not to how it was first started);
+- grants are per app for the whole machine until the per-person design
+  exists;
+- starts that do not go through `flatpak run` and
+  `flatpak_context_load_for_deploy` (`flatpak build`, for one) get no
+  ceiling, and so no portal rules on their bus;
+- the baseline sandbox every app gets with no permission at all. D190
+  rules that what it shows about the machine is hidden; none of it is a
+  permission, so none of it is the ceiling's to hide. Each needs work in
+  how Flatpak builds the sandbox (a later patch) or elsewhere: the
+  network card's address (`/sys/class/net` and netlink: a network
+  namespace of the app's own, with the network work above), the
+  machine's model and firmware (`/sys/class/dmi`, `/sys/firmware`: not
+  binding them), the disks (`/sys/block`, `/proc/partitions`,
+  `/sys/dev/block`: the same), the machine ID (`/etc/machine-id`, which
+  Flatpak hands in on purpose: one made per app), and journal lines under
+  any name (`/run/systemd/journal/socket`: not binding it, or a journal
+  namespace per app).

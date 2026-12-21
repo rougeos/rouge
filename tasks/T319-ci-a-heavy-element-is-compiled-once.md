@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:15Z
+updated: 2026-12-21T10:35Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Two forms: a run of main that finds a heavy entry missing waits, with a limit, f
   - measured since 2026-12-19 (two working days): 31 runs of the build workflow on main and 69 on work branches; of main's, 22 started while an earlier run of main was still going, 17 were followed by a newer one within 45 minutes, and 6 changed only tests, tools or the workflow
   - proposed to the owner: on main one run at a time and at most one waiting, a newer push replacing the waiting one (what the framework's workflow does), which also ends the repeated cold compiles this task is about; documentation under os/ starting no run; on work branches, a push naming the jobs it wants and a full run once before the merge
   - waiting for the owner's word between that and starting main's runs by hand
+- 2026-12-21T10:35Z Coordinator: landed with T277's merge: main's runs go one at a time with at most one waiting, and a change of Markdown alone under os/ starts no run. The third rule (a branch push names its jobs) is T327, in work
