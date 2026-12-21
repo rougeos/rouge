@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:51Z
+updated: 2026-12-21T16:06Z
 ---
 
 ## Goal
@@ -56,3 +56,11 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
 - 2026-12-21T15:51Z Item 1, the agent's finding: not the fade. Frame 1 draws the entry's Hebrew row as missing-glyph boxes and frame 2 in the Hebrew font. In a live window the renderer loads a system fallback font it has not used yet on a background thread, draws at once without it and lays out again when it arrives; headless runs and snapshots load it at once, so pictures never show it. Reproduced on the remote machine: 0 bad starts of 120 unloaded, 3 of 34 with the canvas held to 2 busy cores, the same box and 3,064 pixels as on CI. The same code is at upstream's head.
   - Ruling by the coordinator: a fork option that makes a live window load a needed fallback before drawing (kit sets it), since D70 says the first frame is the final one; with its cost measured before it lands (the frame that first needs a new script, cold and warm, and in the middle of a scroll).
   - Item 3, the agent's finding: inline-text.mjs is not slow; Node locks up after process.exit in 2 of 300 runs of the script alone, every check already printed, three threads waiting.
+- 2026-12-21T16:06Z 1, the fallback font fault: the fork patch is written, as the coordinator asked (a proposed file, for both tips), on kit/t356-flaky-checks.
+  - The patch: App::fallback_fonts_before_drawing, a process-wide switch set at run start. Under it, a live window loads an uncached fallback on the laying-out thread instead of in the background, and does so at every path that starts the background load.
+  - The same patch is written for today's pin and for patched-2026-12-21. The port copy is not compiled yet.
+  - A behaviour part, fallback-fonts (shard 2), is written: fresh starts of a small test app held to two loaded cores, showing Hebrew and then Arabic lines, sampled as first-frame samples. It is UNJUDGED without a Hebrew and an Arabic font.
+  - First cost numbers, 2 starts per configuration: the frame that lays out the new script takes 1 to 2 ms more with the option (a 3.0 ms frame becomes 3.4 ms; on 2 busy cores, 10 ms becomes 10.6 ms).
+  - With the option the switch draws 2 frames instead of 3: the frame of boxes and the later relayout are gone.
+  - Font files really do leave the page cache between starts: reading them takes 36.7 ms after eviction against 3.2 ms warm.
+  - Now on the remote machine: the check's own rate (60 starts without the option, 60 with it), then 30 starts for each cost configuration (remote 20261261-160608-211d).
