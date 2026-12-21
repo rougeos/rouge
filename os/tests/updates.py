@@ -652,19 +652,23 @@ def t_room_cut(tag):
         v.run(INSECURE)
         sp = space(v)
         dfree = dev_of(sp).get("free", 0)
-        # Files of 512 MiB until 600 MiB is left, then all but the last two
-        # deleted: 1 GiB of data at the top of the folder.
-        n = max(2, (dfree - (600 << 20)) // (512 << 20))
+        # 1 GiB of data at the top of the folder: a file allocated over all
+        # but 1.2 GiB of its free space takes the lower chunks, the data is
+        # written above it, then the first file is deleted. The take-back
+        # must then move the data (measured on the Mac: one shrink moving
+        # data takes 1 to 3 s; without data at the top it takes milliseconds
+        # and no cut can land in it).
+        n = dfree - (1200 << 20)
         _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/user/r3 && "
-                      f"for i in $(seq 1 {n}); do head -c 512M /dev/urandom > /home/dev/user/r3/p$i || break; done; "
-                      f"sync -f /home/dev/user; for i in $(seq 1 {n - 2}); do rm -f /home/dev/user/r3/p$i; done; sync -f /home/dev/user' && "
-                      f"sha256sum /home/dev/user/r3/p{n - 1} /home/dev/user/r3/p{n} > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
+                      f"fallocate -l {n} /home/dev/user/r3/below && head -c 1G /dev/urandom > /home/dev/user/r3/data && "
+                      "sync -f /home/dev/user && rm /home/dev/user/r3/below && sync -f /home/dev/user' && "
+                      "sha256sum /home/dev/user/r3/data > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
                       timeout=1800)
         time.sleep(8)
         free = root_free(v)
         extra["root_free_bytes_before"] = free
         sp1 = space(v)
-        ev.append(f"{n} files of 512 MiB written, the last two kept ({'ok' if 'PREPARED' in fo else fo})\n{free_line(free)}\n"
+        ev.append(f"1 GiB written above {n} bytes allocated then freed ({'ok' if 'PREPARED' in fo else fo})\n{free_line(free)}\n"
                   f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
                   f"with {dev_of(sp1).get('free')} free")
         mk = v.mark()
@@ -690,7 +694,7 @@ def t_room_cut(tag):
             staged = staged_image(v)
             ev.append(f"after the restart:\n{chk}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
                       f"rule_gap {dev_of(sp2).get('rule_gap')}, held {sp2.get('held_for_update')}")
-            intact = chk.count(": OK") == 2 and "no errors found" in chk and "_errs" not in chk
+            intact = chk.count(": OK") == 1 and "no errors found" in chk and "_errs" not in chk
             ok &= intact and dev_of(sp2).get("rule_gap") == 0 and sp2.get("held_for_update") == 0
             _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -6; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
             staged = staged_image(v)
@@ -704,7 +708,7 @@ def t_room_cut(tag):
         m.stop()
     record(tid, f"A power cut while room is taken back for an update ({tag})",
            "dev's folder holds 1 GiB at its top; the power is cut while rouge-update's take-back is resizing it; after the "
-           "restart dev is signed in, both files read back identical, scrub and the device counters are clean, the rule "
+           "restart dev is signed in, the data reads back identical, scrub and the device counters are clean, the rule "
            "holds (rule_gap 0), nothing is held; rouge-update then stages the image", "pass" if ok else "fail",
            "\n".join(ev), **extra)
 
