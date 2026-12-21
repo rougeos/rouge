@@ -2665,14 +2665,15 @@ def t_play():
 
         # The pieces of the shell: the strip and the painter.
         strip, painter = piece("dev-strip"), piece("painter")
-        _, cj = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'switched to set rouge-1'; "
+        _, cj = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'painter: switched to set '; "
+                      f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'painter: switched to set ' | cut -c1-200 | tail -2; "
                       f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'could not paint' | cut -c1-200 | tail -5")
         cjl = cj.splitlines()
         checks["the strip and the painter, pieces of the shell"] = (
             bool(strip.get("pid")) and strip.get("parent_is_ours") == "yes"
             and bool(painter.get("pid")) and painter.get("parent_is_ours") == "yes"
             and bool(cjl) and cjl[0].strip().isdigit() and int(cjl[0]) >= 1)
-        ev.append(f"--- strip {strip}; painter {painter}\n--- 'switched to set rouge-1' lines, then "
+        ev.append(f"--- strip {strip}; painter {painter}\n--- the count of 'painter: switched to set' lines and the last of them, then "
                   f"'could not paint' (recorded):\n{cj}")
         time.sleep(5)
         screendump(qsock, "G7-play")
