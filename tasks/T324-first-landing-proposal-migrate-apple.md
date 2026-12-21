@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T22:31Z
+updated: 2026-12-21T22:36Z
 ---
 
 ## Goal
@@ -89,3 +89,8 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - Sealed initramfs (seal-variant.log, UKI 7.3.9-rouge-apple.efi 111.6 MB = .linux 23.0 MB + .initrd 88.4 MB stored, 1264 files, 3027 signed modules, initramfs_sha256=86b59d5e87cfcc0bd30f90d479a0ea8e85f78e3f9f334224345d56e08524b425): rebuilt inside image root with 50-rouge-apple.conf (other: 58 files, modules/drivers/thunderbolt: 2 files), 832/832 module deps present, all 11 required modules present, Apple kargs + lockdown=integrity + module.sig_enforce=1 + composefs digest signed into UKI.
   - Ready for OS coordinator merge of base/variant-apple onto main.
 - 2026-12-21T22:31Z OS coordinator: the merge run 50854677304 (base/variant-apple at 78ed739b, variant=apple, other inputs at their defaults) read: 25 jobs passed, 66.5 min; the variant job's checks (variant check, kernel options, both initramfs images, sealing with TEST keys) and every generic job. Main had moved by three commits since, none under os/ or the workflows. Stage A merged into main
+- 2026-12-21T22:33Z Mac coordinator: Stage A merged onto main as c44922df (merge run 50854677304, 25/25 green).
+  - Stage B prepared on base/variant-apple (kept same branch name to preserve the 0.14 GB own-aarch64-vkernel-apple Actions cache): fast-forwarded to origin/main eb7e7904 and cherry-picked signed Commit 1 696f33cd9aeab2377411b17c44486797b8f79c3c (hardware/apple/sep/, 17 files, 10783 lines, 100% MIT, zero external crates, 28/28 tests pass offline with -D warnings).
+  - Unpushed; handed to OS coordinator for pre-push public-repo reading before pushing Commit 1 and adding the BuildStream element (Commit 2).
+- 2026-12-21T22:36Z OS coordinator: stage B's first commit (696f33cd, unpushed; 17 files, 10,783 lines under hardware/apple/sep/) not cleared as it is. By its own imports the keeper's program uses four of the crate's ten modules; the others (passkeys, Touch ID, disk encryption through the enclave, a control program) are features nobody has decided and are later stages. Asked: the commit cut to the keeper.
+  - Its cryptography is written by hand. Accepted for this stage on three conditions: published test vectors for each primitive kept (SHA-256, HMAC, HKDF, hash-to-curve on P-256), the whole derivation against one fixed answer, and both outside readings asked about it; a fault found there moves the keeper to the published crates
