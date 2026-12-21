@@ -85,8 +85,8 @@ How it was proven, in order of preference:
 - **Revert**: the patch was taken off the pinned fork (`git revert` on `patched`, or a part of
   it edited out), or kit's one use of it was removed, and the full suites were run on the
   workflow (arm64) or the named groups on the remote machine. The check is the one that failed.
-  Batches A, B, D and G ran on the workflow (runs 50782851073, 50782799180, 50788566341, and
-  G's); C and F on the remote machine. The probe branches (`kit/t042-probe-*`) were deleted
+  Batches A, B, D and G ran on the workflow (runs 50782851073, 50782799180, 50788566341 and
+  50789520412); C and F on the remote machine. The probe branches (`kit/t042-probe-*`) were deleted
   once this landed.
 - **Build**: kit uses an interface the patch adds, so without it kit does not compile. That is
   a regression signal too, the loudest one.
@@ -111,8 +111,11 @@ Two things to know when reading a probe:
 | Metal libraries for the corners (`5c1ddd2d`) | precompiled shaders on macOS's GPU | none: a stale library is compiled from WGSL at run time, so nothing draws wrong | argued; macOS step 5 |
 | Premultiplied surfaces (`86aa4cdd`) | the web view's translucent pixels not darkened twice | none on Linux (no surface producer, GPU only) | argued; macOS step 5 |
 | Caret blink cycle and its share of the line (`58feeadb`) | macOS's blink with stepped fades | behaviour `caret`: `caret.follows-cycle`, `caret.fades` | revert of kit's use, B |
-| Overlay scroll bar setters and follow-ups (`6534f078`, `1c2be860`, `fd7c1945`, `84843923`) | the macOS overlay scroller | conformance `scroll-bar`: `scroll-bar.*` | PENDING (C, second batch) |
-| Presence opt-in (`a95c6675`) | elements without a transition appear and leave at once | PENDING | PENDING (C, second batch) |
+| Overlay scroll bar setters (`6534f078`) | the macOS overlay scroller: overlay, strip, edge, widening, groove | conformance `scroll-bar`: `scroll-bar.pointer-alone-shows-nothing`, `.place-near-top`, `.place-mid`, `.widens-under-pointer`, `.horizontal`, `.corner.mat-bar-scroller` | revert of kit's use, C |
+| Scroll bar holds, track page, whole points (`1c2be860`) | the bar's timing after a glide and a pointer, a page per track press | `scroll-bar.fades-after-pointer-leaves`, `.track-click`, `.holds-from-lift`, `.place-near-top`, `.shrinks-past-an-end.*` | revert of kit's use, C |
+| Scroll bar shrinks past the ends (`fd7c1945`) | the knob shortens as a list stretches | `scroll-bar.shrinks-past-an-end.bar-long.*`, `.bar-short.*` | revert of kit's use, C |
+| Scroll bar track ends (`84843923`) | the track leaves room for a header and a corner | `scroll-bar.inset.bar-round`, `.inset.bar-under`, `.corner.*`; prototypes `messages.thread-bar-*`, `list.bar-*-with-*-row` | revert of kit's use, C |
+| Presence opt-in (`a95c6675`) | elements without a transition appear and leave at once | conformance `first-frame`: `first-frame.entries` (all 193 entries), `.popover`, `.menu-under-pointer`; behaviour `settled.*` (menus, selects, dialogs, tooltips, the menu bar, the sidebar, the files list) and `landed.sidebar.collapses` | revert of kit's use, C |
 | A row that leaves at once gives its space back (`5ebad690`) | lists and sidebars that close their gap at once | behaviour `lists`: `lists.*.remove*`, `lists.*.add-mid*`; `settled.files.search-typing*`, `settled.sidebar.collapses`, `landed.files.search-filters`, `landed.sidebar.collapses`; most likely also the Tasks app's `choice.open-question-shown` (a press landed on the row above) | revert, A (B, which shares `65f15ce8`, has none of these) |
 | Always bounce (`97a83b24`) | a list that fits still stretches under a pull | conformance `scroll-bar`: `bounce.always`, `bounce.always.lists` | revert of kit's use, C |
 | Release gain (`6b310427`) | nothing: 1.0 in every preset; only `scroll_trace`'s environment variable set it | none | unused; probe D. Dropped at the next rebase |
@@ -131,7 +134,7 @@ Two things to know when reading a probe:
 | Selection as tall as the caret (`30d8d9a9`) | nothing: kit never sets `selection_follows` | none | unused; probe D. Dropped at the next rebase |
 | Backdrop blur through fading layers, GPU (`752c5e70`) | a window's chrome keeps its blur while it opens and closes | none on Linux (GPU only) | argued; macOS step 5 |
 | Free panning at the edges (`ecae9f02`) | a two-way view stretches at its edges and glides on | conformance `pan-both`: `pan.edge.*`, `pan.corner.*`, `pan.fits.wide`, `scroll.same.drag-past-top`, `.edge-pull`, `.edge-reverse`, `.regrab-bounce` | revert, B (with `65f15ce8`; these are the failures A did not have) |
-| A layer surface or nothing (`ec0203aa`) | a desktop piece is never shown as an ordinary window | behaviour `patches`: `patches.layer-only` (written in T042; needs our compositor, so it runs on `main` and with `[painter]`). `shell.unavailable-exits-69` does not see it: with no display at all, the fallback fails too | PENDING (G) |
+| A layer surface or nothing (`ec0203aa`) | a desktop piece is never shown as an ordinary window | behaviour `patches`: `patches.layer-only` (written in T042; needs our compositor, so it runs on `main` and with `[painter]`). `shell.unavailable-exits-69` does not see it: with no display at all, the fallback fails too | revert of kit's use, G: the background stays up as a window ("still running after 30 s", its first frame drawn) |
 | A view tree painted off screen on the CPU (`e997ebc3`) | the canvas's snapshots and the picture suites | every picture check | build (`picture.rs`) |
 | A scope for a windowless runtime (`51400f37`) | pictures that leave the process's headless state alone | none: kit uses none of the services that read that state | build only (`picture.rs`) |
 | Selection over several lines as one shape (`64c5dbfc`) | a text view's selection as AppKit draws it | behaviour: `selection-shape.*` | revert of kit's use, B |
