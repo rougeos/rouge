@@ -4,7 +4,9 @@ Research for task T275. The owner asked: "whether windows that are unfocused acc
 right away, or is the first click only to focus, and doesn't actually perform an action. I have a
 feeling macOS is a little all over the place for this." This document lays out what other systems
 do, what ours does today, what each way of doing it would cost, and the choice. It decides nothing.
-Section 8 holds the recommendation and section 9 the question for the owner.
+Section 8 holds the recommendation and section 9 the question for the owner. Before choosing, the
+owner asked for macOS to be tried in the macOS test VM; section 10 holds that trial (macOS 27.0.1,
+2026-12-21), and the sentences it confirms or contradicts are marked below.
 
 Two words used throughout. **Click-through** (Apple's term; also "first mouse"): the click on an
 inactive window brings it forward *and* acts on what is under the pointer. **Swallowing**: the click
@@ -13,8 +15,10 @@ only brings the window forward; the app never sees it, or sees it and ignores it
 Sources were read in December 2026. Each claim is marked:
 **(P)** primary: the vendor's own documentation, guidelines or source code;
 **(S)** secondary: a reputable blog, bug report or code review by others;
-**(U)** not verified: from memory, or a source we could not open. Nothing was tried on a Mac or on
-any other system for this document.
+**(U)** not verified: from memory, or a source we could not open;
+**(T)** tried on macOS 27.0.1 in the macOS test VM on 2026-12-21 (section 10). Until that trial,
+nothing was tried on a Mac or on any other system for this document; nothing was tried on the other
+systems since.
 
 ## 1. In short
 
@@ -27,6 +31,13 @@ any other system for this document.
   toolbar buttons, pop-up menus), do nothing for harmful ones or ones that change what the window
   shows (Mail's Delete and Send, a Finder column's selection). Apple's own apps then disagreed with
   each other, and cross-platform toolkits pick their own defaults. The owner's feeling is right.
+- **What macOS 27 does today (T)** is more regular than the old reports suggest, but it is not the
+  guidelines' rule either. In Apple's native apps almost every first click acts: toolbars, tabs,
+  sidebars, list rows and icons (a new selection), checkboxes, push buttons, a sheet's Cancel and
+  Done. It does not act in three places: a click in text does not move the caret, web content and
+  the terminal get nothing, and a destructive button (Delete in TextEdit's save sheet) only brings
+  the window forward. Close and minimize act without bringing the window forward. With Command held
+  nearly everything acts and the window stays behind. Section 10 has the table.
 - **Classic Mac OS swallowed** the first click everywhere except the Finder.
 - **Our compositor passes the first click today**, like Windows and GNOME. Our framework does not
   know which press brought its window forward, on Linux or on macOS.
@@ -55,6 +66,9 @@ any other system for this document.
 - No primary source says which other AppKit classes (table, outline, text view, toolbar item)
   accept the first click. A developer reports that overriding it on an outline view did not give
   click-through **(S)** [Apple forums](https://developer.apple.com/forums/thread/104462).
+  Tried in Apple's apps **(T)**: tables, outlines and icon views (Finder's list and icons, Notes'
+  note list, System Settings' sidebar) and toolbar items act on the first click; a text view does
+  not, except on its selection. What a third-party subclass gets by default was not tried.
 
 **The guidelines (Aqua, 2002, "Click-Through", pp. 82 to 85)** **(P)**
 [archived PDF](https://dn721903.ca.archive.org/0/items/apple-hig/MacOSX_HIG_2002_06_01.pdf):
@@ -73,6 +87,11 @@ any other system for this document.
   [Moving a Window](https://discmaster.textfiles.com/file/31918/Apple%20Developer%20Reference%20Library%20(December%201999)%20(Disk%202).iso/pc/technical%20publications/mac/higuidelines/higuidelines-119.html?html=true).
 - The same edition contradicts itself: scroll bars are on the click-through list, yet p. 85 says
   "Only the active window can be scrolled".
+- Against today's apps **(T)**: harmful buttons still wait (TextEdit's Delete in its save sheet);
+  a sheet's Cancel and Done act, as the guidelines allow; a new selection now acts (Finder's list
+  and icon views; its column view was not tried), against the guidelines; Command-drag of the title
+  bar moves an inactive window without activating it, as written. Whether controls that wait are
+  drawn as disabled was not checked.
 - The 2004 and 2005 editions were not read (the file was too large to fetch). A search summary says
   they made click-through off by default in Carbon and on by default in Cocoa **(U)**.
 
@@ -80,39 +99,55 @@ any other system for this document.
 - [Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop): let
   people drag selected content from an inactive window without making it active first; an
   unselected file can be dragged from an inactive Finder window without changing its selection.
+  Tried **(T)**: a file out of Finder and selected text out of TextEdit can be dragged from an
+  inactive window, which stays behind while the drag lasts; but at the release (the drop done) the
+  source app comes forward and becomes active, and in Finder the dragged file is then selected.
+  With Command held, nothing comes forward.
 - [Windows](https://developer.apple.com/design/human-interface-guidelines/windows): main, key and
   inactive states; the window buttons are grey in an inactive window.
 
 **Scrolling.** "Beginning with OS X v10.5, NSScrollWheel events are sent to the window under the
 mouse, whether the window is active or inactive." Before, only the key window scrolled **(P)**
 [Event Objects and Types](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/EventObjectsTypes/EventObjectsTypes.html).
+Tried **(T)**: Safari's page, TextEdit's text and Finder's sidebar scroll under the pointer in an
+inactive window, and nothing comes forward.
 
 **Command-click.** In a background Cocoa window, Command-click works a control without bringing the
 window forward, but "doesn't work uniformly", and not on toolbar items, where Command-drag
 rearranges them **(S)** [Daring Fireball, 2003](https://daringfireball.net/2003/05/much_ado_about_click-through).
+Tried **(T)**: today it works on toolbar items too (Finder's view switch and Back, Safari's Reload
+and sidebar button, Notes' sidebar button, System Settings' Back), on sidebars, lists, push buttons,
+sheet buttons, checkboxes, Safari's page and Terminal's mouse reporting; the window stays behind
+every time. It does nothing on a tab (Finder, Safari) or in text, and where Command already has a
+meaning it does that instead: a link or Safari's Back opens a new background tab, a Finder sidebar
+item opens in a new tab, a list row is added to the selection.
 
 **Hover.** AppKit makes each view choose whether its pointer tracking works only in the key window,
 only in the active app, or always ("You must specify one of the following options") **(P)**
 [Tracking-Area Objects](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/TrackingAreaObjects/TrackingAreaObjects.html).
-The window buttons show their symbols when the pointer is over them in an inactive window **(U)**.
+The window buttons show their symbols when the pointer is over them in an inactive window **(T)**:
+all three take their colors and symbols when the pointer is over any of them.
 
-**Apple's own apps, and where they disagree.** Most reports are from 2003 to 2010; current
-versions were not checked.
+**Apple's own apps, and where they disagree.** Most reports are from 2003 to 2010. Current
+versions of Safari, Finder, TextEdit, Notes, Reminders, System Settings and Terminal were tried
+(section 10); Mail and Address Book (now Contacts) were not.
 
 | App | What the first click does | Source |
 |---|---|---|
-| Safari | Toolbar and bookmarks bar act; page content does not (a link is not followed). The Downloads window's Clear button acts, though it cannot be undone. | **(S)** [Daring Fireball, 2003](https://daringfireball.net/2003/05/the_problems_with_click-through) |
+| Safari | Toolbar and bookmarks bar act; page content does not (a link is not followed). The Downloads window's Clear button acts, though it cannot be undone. Tried: toolbar and tab bar act; the page gets no event at all from the first click (link, button, field, checkbox, text) **(T)**. The bookmarks bar and Downloads were not tried. | **(S)** [Daring Fireball, 2003](https://daringfireball.net/2003/05/the_problems_with_click-through) |
 | WebKit (Safari's engine) | Accepts the first click only on the current selection, so a selection can be dragged out of a background window | **(S)** [WebKit test, source](https://chromium.googlesource.com/external/Webkit/+/master/Tools/TestWebKitAPI/Tests/mac/AcceptsFirstMouse.mm) |
-| Mail | Compose and Reply act; Delete does not (as the guidelines ask) | **(S)** Daring Fireball, 2003 |
-| Finder | Toolbar buttons do not act; a click on an icon selects it; icons can be dragged out of a background window | **(S)** Daring Fireball, 2003 |
+| Mail | Compose and Reply act; Delete does not (as the guidelines ask). Not tried (it needs an account). The same split was seen in TextEdit's save sheet: Cancel acts, Delete does not **(T)**. | **(S)** Daring Fireball, 2003 |
+| Finder | Toolbar buttons do not act; a click on an icon selects it; icons can be dragged out of a background window. Tried: the toolbar now acts (view switch, Back, tab bar) **(T)**, contradicting the report; an icon or list row is selected and a sidebar item opens **(T)**; a file can be dragged out **(T)**. | **(S)** Daring Fireball, 2003 |
 | Address Book | A control drawn as active that only brought the window forward | **(S)** [Daring Fireball follow-up](https://daringfireball.net/2003/05/much_ado_about_click-through) |
 | Pages | A click meant to bring the window forward pressed the toolbar's Text Box button | **(S)** [ignorethecode, 2008](https://ignorethecode.net/blog/2008/12/04/the-dreaded-click-through/) |
 | Carbon apps (Finder, iTunes) vs Cocoa apps | "Native Carbon applications usually don't allow click-through on anything"; Cocoa apps do on controls | **(S)** [Mozilla bug 392188](https://bugzilla.mozilla.org/show_bug.cgi?id=392188) |
-| Lists and trees in native apps | Do not act (a click does not change the selection) | **(S)** Mozilla bug 392188 |
-| Text views (does a click move the caret?) | No source found | **(U)** |
-| Terminal | No source found | **(U)** |
+| Lists and trees in native apps | Do not act (a click does not change the selection). Contradicted today: Finder's list, Notes' note list and System Settings' sidebar change their selection on the first click **(T)**. | **(S)** Mozilla bug 392188 |
+| Text views (does a click move the caret?) | No: in TextEdit and Notes the caret stays and a selection is kept; but a click on the selected text collapses the selection to a caret there **(T)** | **(T)** |
+| Terminal | The first click is not passed to a program that asked for mouse reports; with Command it is **(T)** | **(T)** |
 
-**Terminals.** iTerm2 does not pass the first click to the program running in it; Ghostty changed
+**Terminals.** Apple's Terminal does not pass the first click to a program that asked for mouse
+reports, and does pass a Command-click without bringing the window forward **(T)**. iTerm2 does not
+pass the first click to the program running in it; Ghostty changed
 in 2025 to match, calling the old behavior "atypical for macOS applications" **(S)**
 [Ghostty #6998](https://github.com/ghostty-org/ghostty/pull/6998). Alacritty passes it, and has an
 open issue because clicking a link to bring the window forward opens the link **(S)**
@@ -138,6 +173,8 @@ the expected behavior of Mac apps" **(S)**
 **Where macOS disagrees with itself**, in short:
 1. Inside one app: Safari's toolbar acts and its page does not, but an irreversible Clear does;
    Mail's Compose acts and Delete does not; the Finder's toolbar does not act but its icons select.
+   Tried **(T)**: Safari's split holds; the Finder's toolbar now acts; TextEdit's save sheet splits
+   the way Mail did (Cancel acts, Delete waits).
 2. Between Apple's frameworks: Carbon swallowed, Cocoa acted on controls and toolbars, SwiftUI
    depended on a button's style until macOS 15.
 3. Between guidance and practice: controls that do not act were to look disabled, but Apple shipped
@@ -145,7 +182,12 @@ the expected behavior of Mac apps" **(S)**
    only the active window scrolls.
 4. Between toolkits: Qt and winit act everywhere; Chromium, Firefox, WebKit and Electron (by
    default) do not act in their content; terminals split.
-5. Command-click acts without bringing forward on most controls, but not on toolbars.
+5. Command-click acts without bringing forward on most controls, but not on toolbars. Tried
+   **(T)**: it now works on toolbars too, but not on tabs, and where Command has a meaning of its
+   own (links, list selection, Finder's sidebar) it does that instead.
+6. Between Apple's native views and the rest **(T)**: in Finder, Notes, Reminders and System
+   Settings nearly every first click acts, a new selection included; in Safari's page and in
+   Terminal nothing does; in text only a click on the selection does.
 
 Commentators said so at the time: John Gruber argued for "off by default, on by exception" and
 called the result inconsistent **(S)**
@@ -259,26 +301,27 @@ When the first click acts, it hurts where the person meant only "bring this forw
 
 | Case | Harm | Who protects against it |
 |---|---|---|
-| A destructive or final button (Delete, Send, Save in a dialog, Clear) | Done without meaning to | macOS guidelines (by hand, per control); nobody else |
-| Text | The caret moves; a selection is lost | macOS by default (views refuse); nobody else |
-| A list, table, sidebar or icon view | The selection changes, and with it what the window shows | macOS by default, classic Mac OS (except the Finder); Firefox and Chromium on macOS |
-| A press that starts a drag | The window jumps forward over the drop target | KWin 6.3 (raise on release); macOS (drag without activating) |
-| A terminal program reading the mouse | The program gets a click (moves a cursor, selects a pane) | iTerm2 and Ghostty on macOS; nobody on Linux |
-| A link in a reference window | The page changes | Chromium, Firefox and Safari on macOS; nobody else |
-| A toolbar button next to where the pointer happened to be | A command runs (the Pages case) | Only where toolbars swallow (the Finder) |
+| A destructive or final button (Delete, Send, Save in a dialog, Clear) | Done without meaning to | macOS guidelines (by hand, per control; TextEdit's Delete waits, its Cancel acts **(T)**); nobody else |
+| Text | The caret moves; a selection is lost | macOS by default (views refuse; a click on the selection still collapses it **(T)**); nobody else |
+| A list, table, sidebar or icon view | The selection changes, and with it what the window shows | Classic Mac OS (except the Finder); Firefox and Chromium on macOS. Not Apple's native apps today: Finder, Notes and System Settings change the selection on the first click **(T)** |
+| A press that starts a drag | The window jumps forward over the drop target | KWin 6.3 (raise on release); macOS keeps the source behind during the drag, then brings it forward at the drop **(T)** |
+| A terminal program reading the mouse | The program gets a click (moves a cursor, selects a pane) | Terminal **(T)**, iTerm2 and Ghostty on macOS; nobody on Linux |
+| A link in a reference window | The page changes | Chromium, Firefox and Safari **(T)** on macOS; nobody else |
+| A toolbar button next to where the pointer happened to be | A command runs (the Pages case) | Nobody among the Apple apps tried: every toolbar acts, the Finder's included **(T)** |
 
 When the first click is swallowed, it hurts where the intent was obvious:
 
 | Case | Harm | Who acts anyway |
 |---|---|---|
-| A plain, harmless button (Reply, Play, Next) | Two clicks for one action | macOS (buttons accept); everyone but classic Mac OS |
-| A toolbar or media control of a window beside the one in use | The person must activate, then click again, then come back | macOS toolbars (mostly); everyone else |
-| The window's own close, minimize and zoom buttons | Closing a background window takes two clicks | macOS, and every system found |
+| A plain, harmless button (Reply, Play, Next) | Two clicks for one action | macOS (buttons accept; System Settings' push buttons and Reminders' checkbox act **(T)**); everyone but classic Mac OS |
+| A toolbar or media control of a window beside the one in use | The person must activate, then click again, then come back | macOS toolbars (every one tried **(T)**); everyone else |
+| The window's own close, minimize and zoom buttons | Closing a background window takes two clicks | macOS **(T)**, and every system found |
 | A link in a reference window, followed on purpose | Two clicks | Everyone but macOS browsers |
 | Dragging a file or text out of a background window | Impossible without activating first | macOS allows it as a stated exception |
 
 Scrolling is not part of the dilemma: every current system sends the wheel to the window under the
-pointer without activating it (macOS since 10.5, Windows by default, KWin by default).
+pointer without activating it (macOS since 10.5, tried on 27 **(T)**; Windows by default, KWin by
+default).
 
 ## 4. What we have today
 
@@ -398,7 +441,9 @@ by accident, because the components apply it:
 - An app may opt a specific control in (a Play button in a media window's content), never out of the
   frame's buttons.
 - For: none of the content harms; the common "obvious" clicks (toolbar, window buttons) still act;
-  matches what the stricter macOS apps do (Safari, Chromium, Firefox: chrome acts, content waits);
+  matches what the stricter macOS apps do (Safari, Chromium, Firefox: chrome acts, content waits;
+  Safari and Terminal tried **(T)**), though not Apple's native apps, which act in their content
+  too (section 10);
   the same on our desktop and on macOS; other toolkits unchanged from any Linux desktop.
 - Against: a content button (Reply in a message body, a form's Submit) takes two clicks; two
   behaviors on one desktop (our apps and the others); the protocol and the per-control rule are
@@ -409,7 +454,9 @@ by accident, because the components apply it:
 
 **D. Everything acts except what would change what you are looking at (our apps). Other apps:
 every click acts.** Closer to what AppKit's controls do in practice (buttons and sliders accept;
-tables and text do not):
+tables and text do not). Tried **(T)**: in Apple's apps today tables do accept, so what they do is
+this option without two of its exclusions: a new selection acts, and so do a sheet's Cancel and
+Done (section 10):
 - Only brings forward: a click that would change a selection, move the caret, follow a link, or
   press a button marked destructive or one that dismisses a dialog.
 - Acts: everything else, in the toolbar and in the content.
@@ -448,22 +495,28 @@ Each can be answered with any option above.
 1. **The window's own buttons on an inactive window.** Every system found makes them act on the
    first click; Apple's guide names them as its example of click-through **(P)**. Today ours act but
    bring the window forward first. **Recommended: always act; close and minimize do not bring the
-   window forward first (a window about to go away need not flash to the front); zoom does.** Whether
-   macOS brings the window forward before closing it is **(U)**.
+   window forward first (a window about to go away need not flash to the front); zoom does.** macOS
+   does exactly this **(T)**: close and minimize act and nothing comes forward, the app is not
+   activated; the green button (a plain click on it means full screen) and Option-click on it
+   (zoom) act and bring the window forward.
 2. **A modifier that acts without bringing forward, and one that moves without raising.** macOS:
    Command-drag of an inactive window's title bar moves it without activating it **(P)**, a rule
    since classic Mac OS; Command-click works a control in a background window without activating it,
-   unevenly **(S)**. KWin offers "Move" without activation as a choice **(P)**. **Recommended:
+   unevenly **(S)**. Both tried **(T)**: Command-drag of the title bar moves the window, which stays
+   behind and inactive; Command-click acts behind on nearly every control (section 2, "Command-click").
+   KWin offers "Move" without activation as a choice **(P)**. **Recommended:
    Command held at the press of a move (the title bar, the app's drag region, or the Control-Command
    drag anywhere) moves the window without raising or activating it. Command-click on an inactive
    window's content goes to the app without activating the window, for our apps only, later, since
    apps use Command-click to extend a selection and the use is rare.**
-3. **Scrolling the window under the pointer, active or not.** As macOS since 10.5, Windows and KWin
-   by default, and ours today. **Recommended: keep: the window under the pointer scrolls, and is
+3. **Scrolling the window under the pointer, active or not.** As macOS since 10.5 (tried on 27
+   **(T)**), Windows and KWin by default, and ours today. **Recommended: keep: the window under the pointer scrolls, and is
    neither raised nor activated.**
 4. **A press that starts a drag from an inactive window: raise at the press or the release?** KWin
    6.3 raises on release so the source window does not cover the drop target **(P)**; Apple asks that
-   dragging from an inactive window not activate it **(P)**. **Recommended: an inactive window
+   dragging from an inactive window not activate it **(P)**. macOS keeps the source window behind
+   while the drag lasts, but brings it forward and activates it at the drop **(T)**, unless Command
+   is held. The title bar raises at the press **(T)**. **Recommended: an inactive window
    comes forward at the release, and not at all if the press became a drag; at once if the press
    opened a menu (avoiding KWin's bug 503669). The title bar and the window buttons are the
    exception: the bar raises at the press (unless Command is held), so a window being moved is in
@@ -472,8 +525,10 @@ Each can be answered with any option above.
    controls (D62), with the window buttons' symbols on pointer-over kept (Q80). AppKit lets each view
    choose whether hover works in an inactive window **(P)**. **Recommended: in an inactive window,
    nothing changes on hover except the pointer's shape (an I-beam over text, which tells the person
-   where they are) and the window buttons' symbols; tooltips only in the active window.** Whether
-   macOS shows tooltips in inactive windows is **(U)**.
+   where they are) and the window buttons' symbols; tooltips only in the active window.** macOS
+   does the same with tooltips **(T)**: a toolbar button's tooltip in Safari and in Finder shows
+   when the window is active and not when it is inactive; the window buttons show their symbols in
+   an inactive window **(T)**.
 
 ## 8. Recommendation
 
@@ -481,7 +536,10 @@ Each can be answered with any option above.
 where it matters most: the content, where a stray click changes a selection, moves a caret, follows a
 link or deletes, waits; the frame and toolbar, where the person's aim is usually obvious, act. It is
 the rule the better-behaved macOS apps follow (Safari, Chromium and Firefox: chrome acts, content
-waits) and the intent of the classic guidelines the desktop follows (D63), without macOS's flaw:
+waits; Safari and Terminal tried **(T)**) and the intent of the classic guidelines the desktop
+follows (D63). It is not what Apple's native apps do today: Finder, Notes, Reminders and System
+Settings act in their content too, selections included (section 10, which also gives a view on
+whether this should change the recommendation). It avoids macOS's flaw:
 there, every view decides alone, so apps disagree; here, the rule is stated once and applied by our
 components, so our apps cannot disagree with each other or with themselves on macOS. Apps of other
 toolkits keep the click, as they get it on every other Linux desktop; swallowing for them would be a
@@ -493,8 +551,9 @@ app matters more than one wasted click on a toolbar.
 Draft for the inbox (`tools/task ask T275 ...`):
 
 > When you click in a window that is not the active one, should that click also act?
-> Today every click acts, as on Windows and GNOME. Classic Mac OS never acted; macOS leaves it to
-> each control, which is why its apps disagree.
+> Today every click acts, as on Windows and GNOME. Classic Mac OS never acted. macOS 27, tried:
+> in Apple's own apps almost every first click acts (toolbars, sidebars, lists, buttons,
+> checkboxes), except in text, web pages and the terminal, and on a destructive button.
 > Whatever you pick: scrolling works in any window; close and minimize act without bringing the
 > window forward; Command-drag moves a window without raising it; a drag out of a background window
 > leaves it where it is.
@@ -507,3 +566,142 @@ Options:
 3. **B:** the first click only brings the window forward, in every app (classic Mac OS).
 4. **D:** in our apps, everything acts except selecting, placing the caret, links and destructive
    buttons. Other apps: every click acts.
+
+## 10. Tried on macOS 27.0.1, 2026-12-21
+
+**How.** In the macOS test VM: macOS 27.0.1 (build 26A434), one display of 1472 × 920 at scale 1.
+Apps: Finder 27.0, Safari 27.0.1, TextEdit 1.21, Notes 4.13, Reminders 7.0, System Settings 1.0,
+Terminal 2.15; Calculator 12.0 was the active app while each target window was inactive. Each
+click was a real mouse press and release posted at the system's input level, at a point found in
+the accessibility tree (not guessed), after checking that the topmost window at that point
+belonged to the target app. "Acts" was read from the app's own state after the click: a selection,
+a pane, a window's title, a checkbox's value, a page's own log of its mouse events, the bytes a
+program in Terminal received. "Comes forward" was read from the frontmost app and the window order.
+Where a click that did nothing could also be a failed measurement, the same click was made in the
+active window as a control, and it acted. Every case ran three times with the same result unless
+the table says otherwise. Only scratch windows, files, notes and a reminder made for the trial were
+clicked; the page in Safari came from a local server of the trial's own. The target window did not
+overlap the active one at the click point; the partly covered case is at the end.
+
+Command: whether the same click with Command held acts, and whether the window then stays behind.
+
+| App | Control | Acts on first click | Comes forward | With Command held |
+|---|---|---|---|---|
+| TextEdit | Close button (scratch window) | yes | no, the app is not activated | not tried |
+| TextEdit | Minimize button | yes | no | not tried |
+| TextEdit | Green button (full screen) | yes | yes | not tried |
+| TextEdit | Option-click on the green button (zoom) | yes | yes | not tried |
+| TextEdit | Hover over the three window buttons | colors and symbols show | no | |
+| Finder | Toolbar view switch (to icon view) | yes | yes | acts, stays behind |
+| Finder | Toolbar Back | yes | yes | acts, stays behind |
+| Finder | Tab bar (the other tab) | yes | yes | nothing, stays behind |
+| Finder | Sidebar item (Applications) | yes, navigates | yes | opens it in a new tab, stays behind |
+| Finder | List row | yes, selects | yes | adds it to the selection, stays behind |
+| Finder | Icon (icon view) | yes, selects | yes | selects, stays behind |
+| Finder | Double click on a folder icon | yes, opens it | yes | not tried |
+| Safari | Toolbar Back | yes | yes | opens the previous page in a new background tab, stays behind |
+| Safari | Toolbar Reload | yes | yes | reloads, stays behind |
+| Safari | Toolbar sidebar button | yes | yes | acts, stays behind |
+| Safari | Tab bar (the other tab) | yes | yes | nothing, stays behind |
+| Safari | Page: link | no, the page gets no event | yes | the page gets the click; the link opens in a new background tab, stays behind |
+| Safari | Page: button | no, no event | yes | acts, stays behind |
+| Safari | Page: text field | no, no event, no focus | yes | takes focus, stays behind |
+| Safari | Page: checkbox | no, no event | yes | toggles, stays behind |
+| Safari | Page: plain text | no, no event | yes | the page gets the click, stays behind |
+| TextEdit | Text, away from the selection | no: the caret stays, the selection is kept | yes | nothing, stays behind |
+| TextEdit | Text, on the selected words | yes: the selection collapses to a caret there | yes | not tried |
+| TextEdit | Save sheet ("keep this new document?"): Cancel | yes | yes | acts, stays behind |
+| TextEdit | Same sheet: Delete (destructive) | no: the sheet stays | yes | acts (the scratch document is discarded), stays behind |
+| Notes | Note list row | yes, selects | yes | adds it to the selection, stays behind |
+| Notes | Toolbar sidebar button | yes | yes | acts, stays behind |
+| Notes | Text, away from the selection | no | yes | nothing, stays behind |
+| Notes | Text, on the selected words | yes: the selection collapses | yes | not tried |
+| Notes | Welcome sheet: Continue (one run; it shows once) | yes | yes | not tried |
+| Notes | Alert sheet: Cancel (one run; it shows once) | yes | yes | not tried |
+| Reminders | Checkbox of a reminder | yes, toggles | yes | toggles, stays behind |
+| Reminders | Welcome screen: Continue (one run) | yes | yes | not tried |
+| System Settings | Sidebar item (Appearance) | yes | yes | acts, stays behind |
+| System Settings | Toolbar Back | yes | yes | acts, stays behind |
+| System Settings | Content row that opens a page (General, About) | yes | yes | acts, stays behind |
+| System Settings | Push button that opens a sheet (About, Details…) | yes | yes | acts, stays behind |
+| System Settings | That sheet's default button, Done | yes | yes | acts, stays behind |
+| Terminal | Click over a program that asked for mouse reports | no, the program gets nothing | yes | the program gets the press and release, stays behind |
+
+The same trial for scrolling, drags, menus and covered windows:
+
+| Case | What happens |
+|---|---|
+| Scroll wheel over an inactive window (Safari's page, TextEdit's text, Finder's sidebar) | It scrolls; nothing comes forward, no app is activated. |
+| Drag an inactive window by its title bar | The window comes forward at the press, before it moves. |
+| The same with Command held | The window moves and stays behind; its app is not activated. |
+| Drag a file out of an inactive Finder window (icon view) onto another app's window | The drag works (the file's path arrived in the target). Finder stays behind while the drag lasts, then comes forward and is activated at the release, with the dragged file selected. With Command held, the drag works (Terminal, the target, took a Command-drop as "change to that folder") and Finder stays behind; the file still ends up selected. |
+| Drag selected text out of an inactive TextEdit window onto another app's window | The drag works (the text arrived). TextEdit stays behind during the drag and comes forward at the release; with Command held it stays behind. |
+| Click on an inactive Finder icon while another app's menu is open | The menu closes, and the click also reaches the icon: it is selected and Finder comes forward. |
+| Pointer resting three seconds on a toolbar button of an inactive window (Safari's Reload, Finder's view switch) | No tooltip; the same in the active window shows one. |
+| Target window partly covered by the active one, click on its visible part (Finder icon, Safari page button, TextEdit text) | The same as uncovered: Finder selects, Safari's page gets nothing, the caret stays; each window comes forward. Command: the Finder icon is selected behind. |
+
+**The pattern that holds.** In Apple's native apps nearly every first click acts and brings the
+window forward: toolbars, tabs, sidebars, lists, icons, checkboxes, push buttons, a sheet's Cancel,
+Done and Continue. Three places do not act: text (the caret does not move), web content and the
+terminal (the content gets no event at all), and a destructive button (TextEdit's Delete). Close and
+minimize act without bringing the window forward; full screen and zoom bring it forward. Command
+held makes nearly every click act behind, the window staying where it is, except on tabs and where
+Command has a meaning of its own. Scrolling never brings anything forward. A drag out of an inactive
+window does not raise it while the drag lasts, but the source comes forward at the drop.
+
+**Where Apple's apps disagree, with each other and with the guidelines.**
+- Native views and web views split: a button in System Settings acts on the first click, a button
+  in a page in Safari does not. A checkbox in Reminders toggles, a checkbox in a page does not.
+- A new selection acts in Finder, Notes and System Settings, against the 2002 guidelines (they
+  name a Finder column's selection as a click that should not act) and against the old reports
+  that native lists do not act.
+- Text refuses the first click except on its selection (presumably so that the selection can be
+  dragged out), where the click collapses the selection when no drag follows. So the one place
+  where a first click in text acts is the place where it loses the most.
+- A sheet's Cancel acts and its Delete does not, inside the same sheet: the guidelines' rule for
+  harmful buttons is applied per button, as written. The guidelines also list Save as a button that
+  should not act; it was not tried (it would write a file).
+- Command-click no longer fails on toolbars, as the 2003 report said; it does nothing on tabs.
+- Drag and drop: Apple's guidelines ask that a drag from an inactive window not activate it. It
+  does not during the drag, but it does at the drop.
+
+**Surprises.** That the Finder's toolbar and lists act (the reports said the reverse); that close
+and minimize do not even activate the app; that the click on the selected words collapses them;
+that a drag ends with the source app active, the drop target not.
+
+**Not tried, and why.**
+- Mail: it needs an account to show a mailbox (no account may be added). So Mail's Delete and Send
+  are still the 2003 report.
+- A toggle in System Settings: each one changes a system setting. A push button and a sheet's
+  default button were tried instead.
+- TextEdit's Save in the save sheet: it would write a file outside the scratch folder.
+- Notes' Checklist toolbar button (a toolbar button that changes the note): the readings of its
+  state disagreed between runs, so it is not recorded.
+- Finder's column view, Safari's bookmarks bar and Downloads window, Calendar, Maps, Music:
+  not reached in the time.
+- Xcode is not installed; no Qt or GTK app is installed. Copies of Electron exist only inside other
+  projects' folders on the machine, so none was run.
+- Our own framework's app: the only one running on the machine was another agent's canvas, in use
+  for its own measurements; it was not touched, and nothing was rebuilt.
+- A synthetic drag out of Finder's list view selected every row instead of dragging the file (three
+  of three); not understood, so the drag cases above are from the icon view.
+- Whether controls that wait are drawn differently in an inactive window (the 2002 guidelines say
+  they should look disabled): not compared.
+
+**What this changes in the recommendation and the side answers (the trial agent's view; the choice
+stays the owner's).** The side answers hold, and macOS now backs three of them exactly: scrolling
+under the pointer without raising; close and minimize acting without bringing the window forward
+(and zoom bringing it forward); Command-drag moving a window without raising or activating it. So
+does the hover answer of section 7 (no tooltip in an inactive window, the window buttons' symbols
+shown). The fourth differs in one point: macOS keeps a dragged-from window behind during the drag
+but brings it forward at the drop; our answer (not at all) is stricter, and I would keep it, since
+bringing the source forward at the drop leaves the drop target, where the person is looking, behind.
+On the main choice, the trial removes one of option C's arguments: C matches Safari and Terminal,
+but not the macOS most people know from Finder, Notes and System Settings, where lists select and
+content buttons act on the first click. What those apps do is close to option D with two exclusions
+dropped: everything acts except placing the caret, web content and the terminal, and a destructive
+button. If the aim is "behave like the Mac", that variant of D is the one the trial supports, and it
+is simpler than D as written (fewer exclusions, and our components would mark only text, web views
+and destructive buttons). If the aim is "never lose a selection or a caret to a stray click", C
+stays the better rule and departs from today's macOS on purpose. I would put that variant of D to
+the owner next to C, and would no longer describe C as macOS's own behavior.
