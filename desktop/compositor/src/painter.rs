@@ -747,8 +747,11 @@ impl Comp {
         }
         let first = self.painter.issued.wrapping_add(1);
         self.painter.link = Some(Link { res, client: client.id(), proc_, set: None, hellos: VecDeque::new(), first });
-        // The painter has no surface of its own: binding is how it is in.
-        if let Some(i) = proc_ {
+        // The painter has no surface of its own: binding is how it is in
+        // (one declared to reserve space is in by its zone only).
+        if let Some(i) = proc_
+            && !self.shell[i].reserves
+        {
             crate::shell::ready_in(self, i, "it bound the painter's global");
         }
     }
