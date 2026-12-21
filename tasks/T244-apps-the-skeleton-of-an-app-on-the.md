@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T23:30Z
+updated: 2026-12-21T23:32Z
 ---
 
 ## Goal
@@ -197,3 +197,13 @@ Lean: 1
 - 2026-12-21T23:30Z checked: A proposal read by the coordinator: where an app lives (in this repository or its own), its layout and declaration (id, name, icon, windows), the commands to create, run, check and build it;
 - 2026-12-21T23:30Z assigned: app skeleton agent (the prototype windows agent)
 - 2026-12-21T23:30Z The owner's choices are made (D203, D204; Q212 stays open and does not block the build). The build starts 2026-12-21: the template app, the command that creates one and the doc for the apps' coordinator first, on kit/t244-skeleton; the Tasks app's move onto it is a second stage, landed on its own between other work, because it moves a folder that branches in flight and the workflow's paths depend on.
+- 2026-12-21T23:30Z started
+- 2026-12-21T23:31Z Stage 1 started on kit/t244-skeleton from main (eeda391a). Proposed to the coordinator before building:
+  - template at kit/apps/template (the note list of app-structure.md made whole);
+  - command kit-react create <folder> --id --name;
+  - a top-level apps/ needs the root workspace first (stage 2's change), so create works under kit's workspace until then;
+  - check as a Python behaviour part; doc kit/docs/making-an-app.md.
+  - Waiting for the ruling.
+- 2026-12-21T23:32Z The agent's plan for stage 1, ruled by the coordinator: the template is a real app in kit's workspace (kit/apps/template), so the workflow builds and checks it and it cannot drift; the command is kit-react create FOLDER --id ID --name NAME; an app in the top-level apps folder cannot find the framework's packages until the repository has one workspace at its root, which moves kit's lock file, the workflow's install step and the prepared image's inputs, so that move is stage 2, scheduled with the OS coordinator; the template's check is a behaviour part; the doc is kit/docs/making-an-app.md.
+- 2026-12-21T23:32Z The coordinator's ruling: build all five as proposed. No workspace move in stage 1; the doc lists what the move touches.
+  - Also: the template's canvas entries in a group of their own; create's output checked by building and starting it; the doc opens with the five commands.

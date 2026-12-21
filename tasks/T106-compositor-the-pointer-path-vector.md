@@ -5,9 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:29Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T23:38Z
 parent: T101
 ---
 
@@ -41,6 +39,10 @@ Which way?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-21T23:36Z option 2: Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews)
+
 ## Done when
 
 - [x] A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
@@ -69,3 +71,5 @@ Lean: 1
 - 2026-12-21T23:26Z Item 1 was ticked early: its measurement is done, but Q98 is not yet put to the owner. The coordinator puts it (the recommendation is in the report), so read the tick as half true until then.
 - 2026-12-21T23:29Z asked: Cursors for programs that send pixels instead of naming a cursor (older toolkits, GTK3's old cursor names, every X11 program). You proposed a theme of colored squares that the compositor recognizes and replaces with our vector cursor. Measured (GTK3, GTK4, Qt 6 and SDL3 against our compositor at 1, 1.5 and 2): - Current toolkits name their cursor, and already get our vector set. Nothing to do there. - A program that sends pixels shows, on today's image, a tiny blocky two-color arrow (10 by 16 pixels, half size on a 2x screen), because the image has no cursor theme. - Nothing rescales a theme's pictures on the way: they arrive exact. So recognizing them works with real pictures too, and squares are not needed for it. - With squares, any miss (an app container with its own theme copy, a size we did not ship) shows the person a colored square instead of a cursor. Which way? (1: Our real cursors as a bitmap theme on the image (24, 36, 48, 72 px). No compositor change. Recognizing them to draw the vector one is added later, only if the blur at 1.5 or the spinner's rate bothers you; 2: Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews); 3: Colored squares as first proposed, recognized and replaced)
 - 2026-12-21T23:29Z The compositor agent's measurement and recommendation, read by the coordinator with its pictures (today's case is a 10 by 16 two-colour arrow, blocky at scale 2). Q98 put to the owner with the recommendation: our real cursors as a bitmap theme on the image, recognition later if needed. The theme's files are installed by an image element, the base system's; its coordinator is told when the owner has answered. The three small gaps of the second item are on kit/t106-cursors (11a69472) and land on its desktop run.
+- 2026-12-21T23:36Z answered: option 2 (Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews))
+- 2026-12-21T23:38Z Owner, 2026-12-21, answering Q98: option 2, 'Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews)'. Recorded as D218 (main b9a6c486); Q98 is settled. The compositor agent builds the theme from our vector set and the recognition, checks first; both outside readers read the recognition before it merges; the theme's files reach the image through an element of the base system's.

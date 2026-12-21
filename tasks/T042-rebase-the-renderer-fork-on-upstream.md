@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T23:30Z
+updated: 2026-12-21T23:34Z
 ---
 
 ## Goal
@@ -361,3 +361,10 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Candidate causes: upstream's new main-thread guard on the system spell checker, or a reply later than the picture.
   - Right-click suggestions: none at either pin, as the entry's note says.
   - VoiceOver was turned off afterwards and the session ended.
+- 2026-12-21T23:32Z Gate, the two macOS items (the port agent on the macOS test VM, then the coordinator on the owner's Mac):
+  - VoiceOver, the demo's three screens walked at both pins in one session, captions compared one by one: every caption at the port says at least what main's pin says. Three differ, each more exact at the port (typing into an empty field no longer announces a replaced selection; extending a selection speaks the selected letter). The accessibility trees read from another process are identical in role, id, title, value and frame (49, 50 and 128 elements), but for one field that now reports its selected range. Not covered: a slider, and the canvas's components.
+  - Spelling marks: not lost. On the test VM both pins mark both words in a real window, in the off-screen host and in the canvas's snapshot, alone and in the whole folder. On the owner's Mac the coordinator ran the entry's snapshot three times at the port (669deb60's module) and once at main: marks in all, and the four pictures identical in pixels. So the port's missing marks in the coordinator's first whole-folder run were timing: the system's spell service answers after the picture when it is cold, and a snapshot's idle does not wait for that answer. That holds at main's pin too; it is a property of the picture tool, noted for the picture comparison, not a fault of the port.
+  - A right-click on a marked word offers no suggestions at either pin, as the entry's note says.
+- 2026-12-21T23:34Z Port branch 669deb60 (main with T360 merged): run 50922943450 passed, all 18 jobs, x86_64, macOS and the painter's job included.
+  - The test VM's folder of this work is deleted (20 GB), at the coordinator's request.
+  - The animated-number pictures wait for main's first finished run with T360 (50924181045).

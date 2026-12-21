@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:30Z
+updated: 2026-12-21T23:33Z
 parent: T165
 ---
 
@@ -26,3 +26,7 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 - 2026-12-21T23:30Z assigned: localization build agent (the checks agent)
 - 2026-12-21T23:30Z started
 - 2026-12-21T23:30Z Unblocked by the owner's four choices (D217, 2026-12-21). Started; branch kit/t170-intl.
+- 2026-12-21T23:33Z Picked up from the coordinator's brief.
+  - Read: D217, the proposal's sections 3, 6 and 9, kit/docs/component-style.md, the style build pass (packages/style/src/transform.mjs, plugins.mjs), and the reconciler's text and label paths.
+  - Worktree on kit/t170-intl, from main eeda391a.
+  - Stage 1 of the coordinator's order is next: the package @rouge-kit/intl with unit tests, and the MF2 subset written as a list.
