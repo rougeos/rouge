@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:08Z
+updated: 2026-12-21T05:15Z
 ---
 
 ## Goal
@@ -74,3 +74,10 @@ To find, with measurements and not guesses: where the delay between a key and th
   - busy-long (235 files read again meanwhile): 10.2 / 12.5 / 12.7 (was 10.2 / 12.9 / 21.0); work per key 5.2 (was 8.3)
   - quiet: 5.3 / 5.9 / 6.0, work 1.6
   - the key-to-frame time on Linux is bounded by the compositor's frame clock at that point, not the work
+- 2026-12-21T05:13Z Long case after the fix, macOS test VM (1x, 60 Hz, real window, 40 keys a case; screen slot 05:12 to 05:13 UTC; median / p95 / worst ms):
+  - long: 7.7 / 8.3 / 31.1 (was 14.6 / 21.6 / 30.3); work per key 4.7 ms (was 10.9), our view 0.8 (was 2.2)
+  - busy-long (232 files read again meanwhile): 7.5 / 8.4 / 30.4 (was 12.2 / 21.5 / 34.3); work 4.5 (was 9.4)
+  - quiet: 4.7 / 5.6 / 45.5; fast (12 keys a second): 4.8 / 18.4 / 26.2
+  - the worst of each case is its first key; a key now fits half a 60 Hz frame with a long task shown
+  - the renderer's own split of a frame did not post in this run, so there is no node count after the fix on macOS
+- 2026-12-21T05:15Z Workflow run of kit/t293-typing started by hand at 05:16 UTC with the macOS job (the head commit changes no path, so the push started none).

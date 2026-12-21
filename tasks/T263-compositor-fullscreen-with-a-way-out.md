@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:58Z
+updated: 2026-12-21T05:13Z
 ---
 
 ## Goal
@@ -230,3 +230,9 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - The change follows: one take_out action (mode.rs), called first by every modifier press; serials recorded at presses only, and forgotten at the action.
 - 2026-12-21T04:58Z Workflow run 50729427723 (rulings 3 to 5, at 12c47f59) passed.
   - A correction to an earlier entry: the far-corner check was not re-run on the old binary. The data of the first failing run, (499,399) with a 300x200 crop, shows that the rewritten check fails on the old code.
+- 2026-12-21T05:13Z The way out is now one action (the narrow reading's N1 to N3). Pushed 6cdda527 (checks) and 9b5f5985 (the change); workflow run 50733560061, one waiter.
+  - On the build machine: all 9 new checks pass on both renderers.
+  - Full pixman suite: 0 failed.
+  - Full GLES suite: every functional check passes; 4 frame-time checks failed while the Mac host's load average was over 40 from other work (the VM still reported 9 free cores). Frame time is judged on the workflow's runner: rulings 3 to 5's run gave GLES 5.70, 7.10 and 6.42 ms, the same as step 1.
+  - Unit tests: 9 passed. Clippy: clean.
+  - The probe now keeps a press's serial for grabs, as toolkits do. The security check 'a menu opened with the serial of the click just made' had been passing a release's serial.

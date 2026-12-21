@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:53Z
+updated: 2026-12-21T05:15Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ To do:
   - Not fixed in the reconciler (out of this task's scope); recorded in the note's limits. Pushed 6cdb247f; workflow run started.
 - 2026-12-21T04:53Z checked: A research note with the references' published values and an inventory of every curve and duration we use today
 - 2026-12-21T04:53Z checked: A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
+- 2026-12-21T05:15Z Coordinator relayed the owner's blur-fade request: added to the note (in every set where a fade is, radius an eighth of the smaller side, 2 to 12 pt, a choice for the owner); canvas will show it once T283's branch lands. Workflow run 50731240791 (6cdb247f): build, unit-pictures, conformance and behaviour-1 green; behaviour-2 still running after about 25 minutes, past the expected end; waiting on it.

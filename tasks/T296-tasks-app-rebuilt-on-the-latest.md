@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:57Z
+updated: 2026-12-21T05:16Z
 ---
 
 ## Goal
@@ -31,3 +31,18 @@ Given to the agent already working in this app on the typing lag (T293), after i
 - [ ] The app's checks and pictures pass; pictures that change are listed with why
 - [ ] The owner's Tasks app is restarted on the new build by the coordinator
 - [ ] The owner has looked
+
+## Log
+
+- 2026-12-21T05:14Z started
+- 2026-12-21T05:14Z Started on branch kit/t296-tasks-components (from main at 09de33a9, with kit/t293-typing merged in until T293 lands). First: reading the app against the library on main and the three guides.
+- 2026-12-21T05:16Z What in the app differs from the library on main, and what I do with it:
+  - replaced: the task list's selected row hard-codes the accent while focused with text-on-accent; the library's lists draw a neutral selection by default, follow SelectionLookContext, and use accent-ink for the accent look
+  - replaced: the parent link in the details is the app's own (accent, no underline); the library has Link
+  - replaced: every arranging element is tiwi.view with flex-row or flex-col; the style guide says it starts from Row or Column (review checklist 25); choice.tsx's local Row shadows the library's
+  - kept, the toolbar: built as the Files prototype builds its own (IconButton, a SearchField in a 180 pt box, SegmentedControl)
+  - kept, the task list itself: the library's List has no group headers, one accessory, and no tint per row's icon (gap)
+  - kept, empty states, the notices (blocked, unassigned) and the inline error line: the library has none (gap; the error line is written twice, in choice.tsx and newTaskDialog.tsx)
+  - kept, the checklist marks in a task's body: the library's Checkbox is a control that is pressed and focused, and these are drawn only
+  - kept, code blocks: the library's CodeView scrolls sideways under a header; the app's wrap
+  - kept, the labels above the New Task fields: the library has no labelled field, and its dialog entries show fields with no visible label

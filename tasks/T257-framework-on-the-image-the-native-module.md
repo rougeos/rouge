@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:43Z
+updated: 2026-12-21T05:15Z
 ---
 
 ## Goal
@@ -406,3 +406,4 @@ Lean: 1
   - search path: $DICPATH, $XDG_DATA_HOME/hunspell (or ~/.local/share/hunspell), each $XDG_DATA_DIRS/hunspell, /usr/local/share/hunspell, /usr/share/hunspell, /usr/share/myspell/dicts, /usr/share/myspell. On the TEST image only /usr/share/hunspell holds any: 160 .aff/.dic pairs (cap 256), mostly links into /usr/share/locale/<language>/hunspell/; en_US's are files there; /usr/share/myspell links to it.
   - languages opened: one per language named by LANGUAGE, then LC_ALL, LC_MESSAGES, LANG (C and POSIX skipped), best match exact, then bare language, then any regional one; en_US is added when none is English. The image's locale is en_US.UTF-8, so today it opens en_US only. At most 8 dictionaries, 64 MB, at once.
   - So removing /usr/share/hunspell, its links, the locale folders they point into, or en_US takes spell checking away.
+- 2026-12-21T05:15Z Base run 50729951239 on the merged branch: the aarch64 image job passed 33 minutes after the push, the module rebuilt cold with its spell checker; x86_64 exporting at 05:15Z; lint and the tests running. The fallback restore-key on main removed the 110 minutes of freedesktop-sdk compiles.

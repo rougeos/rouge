@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T05:12Z
+updated: 2026-12-21T05:17Z
 ---
 
 ## Goal
@@ -420,3 +420,13 @@ Lean: 1
 - 2026-12-21T04:41Z The stage 1 push started no workflow run (its last commit only touched a README, and the earlier ones were marked [skip ci]); started the arm64 run by hand (workflow_dispatch, no x86_64 or macOS).
 - 2026-12-21T05:12Z Stage 1 workflow run 50729842899 (34ce3dbd) passed on arm64: build, unit-pictures, conformance, both behaviour shards.
   - Pictures: all 922 arm64 pictures byte-identical to main's run 50728856256 (527f969b, the same kit tree as this branch's base).
+- 2026-12-21T05:13Z Stage 1 of the pressable context is green on its branch (34ce3dbd, run 50729842899, arm64; every picture identical to main's): the context and usePressable, with Button, IconButton, the joined member and Checkbox calling it, and Menu taking an ordinary button as its trigger.
+  - Merge rule: the control's own handler first, then the parent's; disabled by either side fires neither; open by either side shows as open; the parent's popup relation wins; name and role stay the control's.
+  - Coordinator's ruling for app code on its own elements: a library element, Pressable, holds the one spread and takes a look like Row and Column do, so app code neither spreads nor lists props. Stage 2 carries it; both stages land together.
+- 2026-12-21T05:17Z Stage 2 and the docs pushed on kit/t161-pressable (head 82e65533); workflow run 50734049375 started by hand.
+  - Switch, the radio group's options, the segmented control's segments and Select's trigger call usePressable; the two groups give nothing to their options. Link takes the hook's result by name.
+  - MenuBar and CommandMenuBar give each title what it needs through the context: title={(m) => <Button>{m.title}</Button>}. MenuTriggerProps and pressable() are removed.
+  - A Pressable element (pressable.tsx; the hook moved to usePressable.ts; the shared props are now PressableControlProps). The six app sites start from tiwi(Pressable): the desktop's menu titles, clock, dock and task buttons, the notification card, and the lock screen's tiles. The menu title's open look became open: classes.
+  - The structure check accepts only the spread of usePressable's result, in packages/.
+  - Draft D212, and updates to component-style, the review checklist, the commands doc, the examples note and the components README.
+  - Remote machine: type check clean; pressable.test.mjs 11 of 11 and structure 5 of 5. The group check and the menu bar check each seen failing when their rule is broken.
