@@ -326,8 +326,8 @@ const DropdownColumn = tiwi(Column)`
   ${{
     width: {
       short: "w-[180px]",
-      menu: "w-[250px]",
-      submenu: "w-[440px]",
+      menu: "w-[300px]",
+      submenu: "w-[400px]",
       bar: "w-[330px]",
       context: "w-[400px]",
     },
@@ -522,7 +522,7 @@ export const Dropdowns = entry("Dropdowns", () => (
     </DropdownLine>
     <DropdownRoom $height="bottom" />
   </Stage>
-), { group: "Components/Menu", size: [1580, 720], keywords: ["dropdown"] });
+), { group: "Components/Menu", size: [1680, 720], keywords: ["dropdown"] });
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
