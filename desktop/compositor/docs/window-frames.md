@@ -161,7 +161,7 @@ instead of doing nothing.
    in it takes the whole desktop down; (d) a desktop process paints the frame's parts and the
    compositor assembles them: exact, never waits, and if that process dies nothing on screen
    changes. **Recommended: (d).**
-2. **Which keys move or resize any window by dragging?** (a) Control and Command, as macOS does;
+2. **Which keys move or resize any window by dragging?** (a) Control and Command (macOS has the same keys only behind a hidden setting that is off by default, so it is not a habit anyone brings);
    (b) Command alone (takes Command-click from apps, which use it to add to a selection); (c) none.
    **Recommended: (a).**
 3. **What does minimize do until the dock exists?** (a) the window collapses to its title bar, as
