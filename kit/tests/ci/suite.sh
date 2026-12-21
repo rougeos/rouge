@@ -20,6 +20,9 @@ setup() {
 suite() {
 case "$1" in
 build)
+  # T042 probe, never merged: the renderer with a batch of the fork's patches taken away
+  # (t042-probe/batch.txt), patched in for this build.
+  stage t042-probe "bash t042-probe/apply.sh" || exit 1
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).

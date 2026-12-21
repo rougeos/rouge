@@ -1,0 +1,13 @@
+diff --git a/kit/crates/backend-rune/src/shell.rs b/kit/crates/backend-rune/src/shell.rs
+index c7f3f41a..89b33244 100644
+--- a/kit/crates/backend-rune/src/shell.rs
++++ b/kit/crates/backend-rune/src/shell.rs
+@@ -246,7 +246,7 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
+         // A layer surface, never an ordinary window in its place: where none is offered the
+         // overlay fails, and the process exits 69 (patches/rune/README.md, "Overlays: a layer
+         // surface or nothing").
+-        .wayland(WaylandSurface::LayerOnly)
++        .wayland(WaylandSurface::Layer)
+         .on_availability(on_availability)
+         .options(options)
+         .sizing(sizing(s))

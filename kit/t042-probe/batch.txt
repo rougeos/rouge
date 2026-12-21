@@ -1,0 +1,3 @@
+batch G: kit's shell surfaces take WaylandSurface::Layer (which falls back to a window) in place of LayerOnly (ec0203aa); the fork unchanged. Run with our compositor (`ci painter`).
+
+expect: patches.layer-only (the shell background under our compositor, as an ordinary client, does not exit 69)
