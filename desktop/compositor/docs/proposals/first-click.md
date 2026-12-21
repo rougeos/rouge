@@ -3,10 +3,16 @@
 Research for task T275. The owner asked: "whether windows that are unfocused accept the first click
 right away, or is the first click only to focus, and doesn't actually perform an action. I have a
 feeling macOS is a little all over the place for this." This document lays out what other systems
-do, what ours does today, what each way of doing it would cost, and the choice. It decides nothing.
-Section 8 holds the recommendation and section 9 the question for the owner. Before choosing, the
-owner asked for macOS to be tried in the macOS test VM; section 10 holds that trial (macOS 27.0.1,
-2026-12-21), and the sentences it confirms or contradicts are marked below.
+do, what ours does today, what each way of doing it would cost, and the choice. Section 8 holds the
+recommendation and section 9 the question for the owner. Before choosing, the owner asked for
+macOS to be tried in the macOS test VM; section 10 holds that trial (macOS 27.0.1, 2026-12-21), and
+the sentences it confirms or contradicts are marked below.
+
+**Status: decided, 2026-12-21 ([D213](../../../../decisions/D213-the-first-click-acts-as-macos-does-today.md)).**
+The owner chose "as macOS does today": in our apps the first click acts, except placing the caret
+in text, web content, terminals and destructive buttons, which only bring the window forward. The
+side answers of section 7 come with it, as proposed. Section 11 is the build plan. Sections 1 to 9
+are kept as they were written before the choice, with the trial's corrections.
 
 Two words used throughout. **Click-through** (Apple's term; also "first mouse"): the click on an
 inactive window brings it forward *and* acts on what is under the pointer. **Swallowing**: the click
@@ -41,9 +47,12 @@ systems since.
 - **Classic Mac OS swallowed** the first click everywhere except the Finder.
 - **Our compositor passes the first click today**, like Windows and GNOME. Our framework does not
   know which press brought its window forward, on Linux or on macOS.
-- **Recommendation: option C**: for our own apps, the window's buttons, title bar and toolbar act on
-  the first click; a click in the content only brings the window forward, except that a drag can
-  start from it. Apps of other toolkits keep getting every click, as on any Linux desktop.
+- **Recommendation (before the trial): option C**: for our own apps, the window's buttons, title bar
+  and toolbar act on the first click; a click in the content only brings the window forward, except
+  that a drag can start from it. Apps of other toolkits keep getting every click, as on any Linux
+  desktop.
+- **Chosen (D213):** not C, but what macOS does today. Everything acts, except placing the caret in
+  text, web content, terminals and destructive buttons. Apps of other toolkits get every click.
 
 ## 2. What other systems do
 
@@ -532,6 +541,13 @@ Each can be answered with any option above.
 
 ## 8. Recommendation
 
+**What was chosen (D213, 2026-12-21).** After the macOS trial, the question was put again with a
+new first option, "as macOS does today", recommended in place of C (section 9). The owner chose it:
+in our apps everything acts, except placing the caret in text, web content, terminals and
+destructive buttons, which only bring the window forward. The side answers of section 7 hold as
+proposed, items 1 to 4, with the drop kept stricter than macOS. Item 5 (hover) was not asked and
+is not decided. The recommendation below is the one written before the trial; it is kept as it was.
+
 **Option C, with the side answers above.** It is the only option that avoids both lists of harms
 where it matters most: the content, where a stray click changes a selection, moves a caret, follows a
 link or deletes, waits; the frame and toolbar, where the person's aim is usually obvious, act. It is
@@ -548,7 +564,20 @@ app matters more than one wasted click on a toolbar.
 
 ## 9. The question for the owner
 
-Draft for the inbox (`tools/task ask T275 ...`):
+**Asked twice, answered on 2026-12-21.** The draft below was asked first. The owner asked for the
+macOS trial before choosing. After the trial (section 10), the question was asked again with these
+options: (1) as macOS does today (recommended): everything acts, except placing the caret in text,
+web content, terminals and destructive buttons, which only bring the window forward; (2) every
+click acts, in every app; (3) only the window's buttons and toolbar act (C); (4) the first click
+never acts (B). The owner's answer:
+
+> option 1: As macOS does today (recommended): everything acts, except placing the caret in text,
+> web content, terminals and destructive buttons, which only bring the window forward; Ok for this.
+> But I guess then that means some of it will be in framework (text and destructive button) and
+> some will be up to the apps (terminal/browser).
+
+Recorded as [D213](../../../../decisions/D213-the-first-click-acts-as-macos-does-today.md). The
+first draft, with the trial's correction to its macOS sentence:
 
 > When you click in a window that is not the active one, should that click also act?
 > Today every click acts, as on Windows and GNOME. Classic Mac OS never acted. macOS 27, tried:
@@ -705,3 +734,158 @@ is simpler than D as written (fewer exclusions, and our components would mark on
 and destructive buttons). If the aim is "never lose a selection or a caret to a stray click", C
 stays the better rule and departs from today's macOS on purpose. I would put that variant of D to
 the owner next to C, and would no longer describe C as macOS's own behavior.
+
+## 11. The build plan (D213)
+
+The plan follows the owner's split: text and destructive buttons in the framework; web content and
+terminals up to the apps, through the framework where it can be; the window's buttons, scrolling,
+Command and drags in our compositor. It was written by the trial's agent from the code as read on
+2026-12-21. Nothing was run for it, and the sizes are rough.
+
+### How a control knows that its window was not active
+
+One rule: **a press that arrives while the window is inactive is the activating press.** Its
+motion and its release belong to it. The next press is an ordinary one. The rule lives in the
+framework's core, at the place where a press is dispatched, so that no app writes it.
+
+What reaches the framework today:
+- **The window's state reaches the core only as a style flag.** `Host.window_inactive` is set from
+  the windowing library's focus event and drives the `inactive:` variant. No press carries it, and
+  no JavaScript sees it.
+- **On our compositor, the flag is already wrong at the press.** The compositor activates the
+  window (keyboard enter, then the `activated` configure) before it sends the press, so the window
+  reads as active when the press arrives.
+- **On macOS,** the windowing library accepts every first click, and nothing marks the one that
+  activated the window.
+
+So the framework cannot apply the rule until each platform gives it the activating press:
+- **Our compositor (stage C1):** it sends the press, and its release, before it activates the
+  window. A client reads its events in the order they were sent, so the press arrives while the
+  window is still inactive. No new protocol is needed for the rule itself. Other compositors send
+  the keyboard enter first; there our apps would act on every click. We only ship on ours.
+- **macOS, for development builds (stage F1):** AppKit asks a view `acceptsFirstMouse(for:)` for a
+  mouse down in a window that is not the key window. The windowing layer of our renderer's fork
+  answers yes, as it does today, and marks the mouse down that follows as activating. Whether
+  AppKit asks it for a Command-click is to be tried in the macOS test VM.
+
+### Framework (kit)
+
+**F1. The activating press in the core.** About two days.
+- A press carries an `activating` mark into the core, from the order above on Linux and from the
+  macOS patch.
+- JavaScript sees it on press and track events (`isActivating`), for an app's own controls.
+- Touches: the backend's view (`kit/crates/backend-rune/src/view.rs`), the core's press, the
+  React package's event types, and a patch on the renderer's fork for macOS.
+- Check: unit tests in the core (a press while inactive is marked; its motion and release too; the
+  next press is not). On Linux the check needs the press to come before the focus event, as from
+  our compositor; the behavior checks either run against our compositor, as the painter's check
+  already does, or marks a press through a test hook in the backend.
+- Waits on: C1 for Linux. Nothing for macOS.
+
+**F2. Text waits.** About a day.
+- In a text input, text area or selectable text, the activating press does not move the caret,
+  does not change the selection, and does not move keyboard focus to the field. Focus goes back to
+  what had it when the window was last active.
+- **The odd case:** a press on an existing selection keeps it. macOS collapses it to a caret; we do
+  not. If the press becomes a drag, it drags the selection, once the framework can drag text out.
+- A double press counts on: the activating press is the first of its run, so a double press
+  selects a word (and opens a folder in a list, as the Finder does). What macOS does with a double
+  press in an inactive text view was not tried.
+- Touches: the core's text editing (Rune's editor for each input, `host.rs`), and the focus move on
+  a press.
+- Check: a behavior check (a part `first-click` of `behaviour.sh`), with the window made
+  inactive: a press in a field leaves the caret, the selection and the focused element as they
+  were; a press on the selection keeps it.
+
+**F3. A destructive button waits.** Half a day.
+- A pressable control marked destructive (`isDestructive` on the pressable props, which menus'
+  items already have) does not arm on the activating press. Every other control is unchanged: it
+  acts.
+- Touches: `kit/packages/components/src/pressable.ts` and the core's press for an element marked
+  this way. T161 is reshaping the pressable props now, so this lands after it.
+- Check: in the same part, a press on a plain button runs its `onPress`, a press on a
+  destructive one does not, and a press on a list row selects it.
+
+### Up to the apps, through the framework where it can be
+
+**A1. Web content: the web view component.** Half a day.
+- The page gets no event for the activating press: not the press, its motion or its release. This
+  is in one place, the framework's web view (`kit/crates/web-cef/src/view.rs`, where pointer input
+  is passed to the page), for every app that embeds a page.
+- Check: a page with its own event log, as in the macOS trial; the activating press logs nothing,
+  the next press logs a mousedown.
+- Waits on: F1.
+
+**A2. A terminal: its app's own rule.** One line in the app.
+- A terminal built on the framework drops the activating press before it writes a mouse report:
+  `if (press.isActivating) return`. The helper is F1's mark; nothing more is needed.
+- A terminal of another toolkit (foot, Ghostty, a GTK terminal) gets every click; nothing can be
+  done there.
+- Waits on: F1 and a terminal app of ours.
+
+### Compositor (ours)
+
+**C1. The press first, the window forward at the release.** About two days.
+- A press on an inactive window's surface is sent to the app before the window is activated.
+- The window comes forward and is activated at the release.
+- It comes forward at once if the app grabs a popup with that press's serial (a menu opened by the
+  first click).
+- It never comes forward if the app starts a drag with that serial: the source stays behind during
+  the drag and at the drop. This is stricter than macOS, as decided.
+- The title bar, the app's drag region and the Control-Command drag still raise at the press.
+- Touches: `button_input` and `focus_window` in `src/state.rs`, and the drag and popup-grab
+  handlers.
+- Check: new steps in `test/headless-check.py`. The probe client logs the press before its keyboard
+  enter and its `activated` configure; a popup grab with the press serial is accepted and
+  activates; a drag with the press serial leaves the source behind and inactive at the drop.
+- Waits on: T263 and T120 landing, since both change `button_input` now.
+
+**C2. Close and minimize act without raising or activating.** Half a day.
+- A press on an inactive window's close or minimize button raises nothing. Close asks the app to
+  close at the release; minimize minimizes. Zoom still brings the window forward.
+- Touches: `frame_press` in `src/decorations.rs`.
+- Check: a step that closes an inactive window and finds the stacking order and the focus as they
+  were.
+- Waits on: T120 (the frames). Minimize does nothing yet, so its half waits for minimize to exist.
+
+**C3. Scrolling under the pointer.** Nothing to build: it is already so.
+- Check: a step that scrolls over an inactive window, the window receives it, and nothing is raised
+  or activated (if no step checks this today).
+
+**C4. Command makes a click act without raising.** About a day.
+- **Command is the logo key** (Super, `logo` in xkb's terms), as on a Mac keyboard.
+- **Command alone, without Control,** at a press on an inactive window: the press goes to the app,
+  and the window is neither raised nor activated. On the title bar or the app's drag region,
+  Command-drag moves the window and leaves it behind.
+- **Control and Command together** keep their meaning: the move or resize from anywhere
+  (`window_modifiers`), and T263's way out of fullscreen, which starts from that chord and a drag.
+  Both raise and activate at the press, as today. So the two do not overlap: one needs Control, the
+  other must not have it.
+- In an active window, Command-click still goes to the app as before (to extend a selection).
+- Touches: `button_input` and `window_drag` in `src/state.rs`.
+- Check: steps for a Command-press behind (delivered, nothing raised or activated), a Command-drag
+  by the drag region (moved, still behind), and T263's existing steps unchanged.
+- Waits on: C1.
+
+**C5, later: Command's meaning for our apps behind a window.** About three days, both sides.
+- Under C1's rule, our apps take a press while inactive for the activating press, so in our apps a
+  Command-click behind waits. Other toolkits act on it.
+- On Wayland an app gets the modifier keys only with the keyboard, which a window behind does not
+  have. So the app cannot see Command at all (to extend a selection, or to open a link in a
+  background tab).
+- The fix is one event in a protocol of ours, sent before such a press: "this press is delivered
+  behind, with these modifiers". The framework then lets it act, with Command's own meaning.
+- Waits on: the framework speaking our compositor's protocols, the same channel that
+  `rouge_window_shape_v1` needs (section 4).
+
+### Other toolkits' apps
+
+Every click acts; nothing to build. They see C1's new order (the press before the keyboard enter)
+and the window coming forward at the release. One GTK app and one Chromium-based app are to be
+checked once C1 is in an image: a button acts on the first click, and a menu opened by it works.
+
+### Order
+
+C1, then F1, F2, F3 and A1, which are what the owner chose. C2 and C4 can go beside them. C5 and
+A2 come later. F1 alone, on macOS, does not wait on anything; it could be built and tried in the
+macOS test VM first.
