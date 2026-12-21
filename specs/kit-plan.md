@@ -38,6 +38,14 @@ Text inputs with caret, selection and line at one height (T207); macOS's line he
 
 Controls, in the order the owner's answer to the inventory implies (D201, 2026-12-21): the animated number (T283), then the form controls a settings app needs with the standard settings and about panels (T279), then data display, lists and search (T282), then the pickers for dates and colors (T280); beside them, suggestions for the core navigation components our first apps need (T281, a proposal for the owner). One at a time, started as agents free up, so that the bricks keep their reviews.
 
+Placed on 2026-12-21, in this order after what is already in work:
+
+- **For the first image, before anything else:** windows on the image have no shadow (T329: the painter's piece is refused by the compositor's own limit, and its fallback draws nothing), and the appearance does not reach shell surfaces (T330: the strip draws dark beside light apps). Both decide what the owner sees on the first image (T299), so they go ahead of the cursors (T312).
+- **The renderer's fork (T042), overdue:** upstream is 2,561 commits past our base and has restructured its crates. First a table of what proves each patch we carry (the owner: "We need to make sure we have a strong anti-regression test suite for our changes"), then the rebase as a port, then a critical reading of upstream's direction for the owner ("If it goes in directions that conflict with the project, we might decide to fork at some point"), repeated at every weekly rebase. It is placed high because every week it waits makes it larger, and every renderer patch written meanwhile lands on the old base.
+- **Asked for directly by the owner (better bricks):** the stretch at a scroll edge against a native Mac list (T331); the standard blur cross-fade, `CrossFade` (T318, done, D214); fade truncation and the edge fade on any element (T315; stage 1 on main); spell checking turned on in text fields, which had never checked (T317), and autocorrect at high confidence, proposed with numbers (T314, waiting for the owner's five choices; T317's prop takes its shape from that answer).
+- **Measured, not yet acted on:** what a shell piece costs in memory (T323). On the lab PC a further piece costs about 165 to 180 MB, about 120 MB of it private, so five pieces come to about 1 GB: the shape of the shell (one process a piece, or pieces sharing one) goes to the owner with the ranked cuts.
+- **Queued behind the session's bar, dock and settings:** input methods through the compositor's text-input protocol (T332; the base system keeps the IBus portal off its Flatpak ceiling on that ground).
+
 ## Waiting
 
 On the owner: T193 and T194 (which design), T165 (localization's choices), T161 (three open points), T041, T061, T135, and the verdicts on looks already shown (T146, T155, T185). On the base system: T209's VM, spec 34 landing, T210's quick loop.
@@ -52,4 +60,4 @@ Not started on purpose, because nothing builds on them yet: scrolling refinement
 
 ## Standing
 
-The weekly reviews of performance and of the repository's organization (T123 is the first; its remaining stages are small), the weekly rebase of the renderer's fork (T042, due), the board watch, and answers to the base system's coordinator.
+The weekly reviews of performance and of the repository's organization (T123 is the first; its remaining stages are small), the weekly rebase of the renderer's fork (T042, in work since 2026-12-21), the board watch, and answers to the base system's coordinator.
