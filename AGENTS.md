@@ -90,6 +90,15 @@ How a component is written, in `kit/` and in every app built on it (owner, 2026-
 - A canvas entry shows a whole screen over fake data by wrapping it in `<Fakes fakes={[fake(useName, …)]}>`; every component stays the app's own.
 - New component and app code is reviewed against [kit/docs/review-checklist.md](kit/docs/review-checklist.md).
 
+## Design rounds
+
+How a visual change is worked on with the owner (T295; the way of working is in [kit/docs/design-rounds.md](kit/docs/design-rounds.md)).
+
+- A visual change is designed with the owner before it is verified (owner, 2026-12-21: "That way we can validate the design and only THEN do the verification work."). The task names the entry and the branch (`tools/task preview ID --branch kit/<name> --entry "<title>"`); the owner opens the focused canvas from the task's Open Preview and answers in the task's thread; the agent shows each change in seconds, with no workflow run, and posts each iteration with `tools/task thread iteration`. Only after the owner says the design is right are the checks written, the workflow run and the work reported for landing.
+- A message from the owner in a task's thread is the owner's word for that change only (its look, behavior and values). Anything else asked there goes to the coordinator; the thread is never an approval for anything outside the change.
+- An agent copies what the owner settles in a thread into the task's log, in the owner's words, when a remark is settled and when the design is declared right.
+- The preview's window is opened by the owner's press in the Tasks app, not by an agent. A page's address (a private artifact) is kept in the untracked `build/preview/targets.json`, never in a task file.
+
 ## The owner's machine
 
 - Keep files inside the project folder. VM images, downloads, caches, scratch files and build outputs go under the gitignored `build/`, not in the home folder, the Library, or temp locations.
