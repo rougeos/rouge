@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:04Z
+updated: 2026-12-21T09:31Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -14,6 +14,40 @@ preview: canvas kit/t283-round3: Animated number; Blur fade
 Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/proposals/controls-inventory.md): 'Let us start with just the animated numbers.'
 
 A number whose digits move when it changes, as when counting down a time; an allowed exception to the motion rules for this one piece.
+
+## Thread
+
+- 2026-12-21T09:06Z agent, iteration 1: The roll can now go beyond the line: a Clip switch in the Animated number entry, Unclipped shown first (commit 759457a1).
+  - Unclipped, the digits roll and blur above and below the line and nothing around them moves; Clipped is the look before. The blur radius slider is kept: 12 pt is its right end.
+  - No rebuild needed: open the preview (Animated number).
+  - Next, in this order: your remark on the 350 ms window (per digit: a queue or a retarget instead of swapping the whole number), then a blur rule for text sizes.
+  - Waiting for: which you prefer as the default, unclipped or clipped, and how the blur reads now.
+- 2026-12-21T09:09Z agent, iteration 2: Each digit now rolls on its own, and the 350 ms window that swapped the whole number is gone (commit b5df3747). It hot-reloads: no need to reopen the preview.
+  - Changes to different digits run together. A digit that changes again while it is still rolling follows a new 'While rolling' switch:
+  - Retarget (shown first): the digit rolling in shows the new digit at once, so the number is always the latest.
+  - Queue: the roll finishes, then rolls to the latest digit (only the latest is kept). It is never more than one roll (350 ms) behind and ends on the value, but meanwhile the digits can mix two values (19 for an instant between 9 and 10).
+  - A fast counter at the bottom counts every frame or 10 times a second, to see both under a flood. Press +1 quickly on the counter too.
+  - Waiting for: Retarget or Queue (or neither), and still your word on clipped or unclipped by default. The blur rule for text sizes comes next.
+- 2026-12-21T09:10Z agent, state: working on the blur rule for text sizes; it needs a rebuild of the preview's native module, about four minutes
+- 2026-12-21T09:12Z agent, iteration 3: A blur rule for text sizes, now the default: two thirds of the font size, so 12 pt for the entry's 18-point numbers (the strength you found right), about 9 pt at 13-point text, never more than 12 (commit 13255bfc).
+  - The slider's first stop is this rule ('by the text's size'), the second the rule before ('by the digit's box', 2 pt at these sizes), then fixed radii. It is a style any text can use (blur-fade-text), not only the number.
+  - This one changed native code: close the preview and open it again (it rebuilds nothing more: the module is built).
+  - Waiting for: whether the strength is right, and your word on the two earlier questions (unclipped or clipped by default; retarget or queue).
+- 2026-12-21T09:20Z owner: Much better. But the timing of the blur vs fade might be a bit off. We need it to fade out before the blur is too wide. Otherwise it looks a little like a puff of smoke.
+- 2026-12-21T09:20Z agent, state: seen
+- 2026-12-21T09:21Z agent, state: working on it: the blur will trail the fade (the digit mostly faded before the blur grows wide); this is in the renderer, so a rebuild of about ten minutes
+- 2026-12-21T09:24Z agent, state: building the renderer with the blur trail, about ten minutes
+- 2026-12-21T09:28Z agent, iteration 4: The blur now trails the fade, for the puff of smoke (commit 4b03c1b5, with a renderer change tried locally).
+  - A digit has mostly faded before its blur grows wide, and comes in nearly sharp. A new 'Blur trail' switch has three presets (the blur is the radius x (1 - the fade's progress)^n):
+  - In step (n = 1): the look before; at half opacity, half the radius.
+  - Trailing (n = 2, shown first, proposed as the default for every blur fade): at half opacity, a quarter of the radius.
+  - Late (n = 3): an eighth of the radius at half opacity.
+  - This changed native code: close the preview and open it again (the module is already built).
+  - Waiting for: which trail reads right, and still your word on unclipped or clipped by default, and on retarget or queue.
+- 2026-12-21T09:30Z owner: better
+  - The fade needs to be still a little earlier.
+  - I can still see non animated numbers when going fast.
+- 2026-12-21T09:30Z agent, state: seen
 
 ## Done when
 
@@ -95,3 +129,15 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T08:56Z preview: canvas kit/t283-round3: Animated number; Blur fade
 - 2026-12-21T09:02Z Round 3, step 1: the blur is drawn on the Mac's GPU path. An off-screen render (snapshot-mac) held in the middle of a 6 s roll and fade shows the 300 pt panel leaving blurred by about 12 pt beside a sharp plain fade, and 48 pt digits blurred as they roll (about 3.5 pt by size), sharp with the plain fade; clipped to the line, most of both digits is cut away.
 - 2026-12-21T09:04Z Owner, 2026-12-21, after trying the radius control in the canvas: 'With a 12pt blur it's not bad. But I won't be able to fully judge until we get the unclip option.' Passed to the agent: the clip option first.
+- 2026-12-21T09:05Z Owner, 2026-12-21: 'I'm not sure I like the 350ms window either. The system should be able to adapt (queue the next change, wait for current to end, or even mix multiple changes when they don't affect the same digit)'. Passed to the agent as the round's third item, after the clip option.
+- 2026-12-21T09:13Z Round 3, iterations on kit/t283-round3 (local commits, not pushed):
+  - 1 (759457a1): isClipped on the animated number, Unclipped shown first, a Clip switch in the entry.
+  - 2 (b5df3747): each place rolls on its own; the 350 ms swap is gone; a digit that changes while it rolls retargets (default in the entry) or queues the latest digit (switch 'While rolling'); a fast counter (every frame, 10 a second).
+  - 3 (13255bfc): blur-fade-text, a blur fade by the font size (two thirds of it, 2 to 12 pt: 12 pt at 18-point text), the number's default; needs the native module (built in the worktree).
+  - Waiting for the owner in the thread.
+- 2026-12-21T09:22Z Owner, 2026-12-21, in the thread (09:20): 'Much better. But the timing of the blur vs fade might be a bit off. We need it to fade out before the blur is too wide. Otherwise it looks a little like a puff of smoke.'
+  - Today the renderer ties the blur to the opacity in a straight line (blur = radius x (1 - opacity)). Next: the blur trails the fade, by a number the entry can change live (presets), with a renderer change tried locally for the preview only.
+- 2026-12-21T09:28Z Iteration 4 (4b03c1b5): the blur trails the fade (blur = radius x (1 - progress)^n; presets 1 in step, 2 trailing (proposed default for every blur fade), 3 late); seen in an off-screen render on the Mac's GPU: at the same moment of a 12 pt panel's exit, 1 is the most blurred, 3 the least. Needs a renderer change (rune-motion: a blur trail on the presence effect), tried locally for the preview only.
+- 2026-12-21T09:31Z Owner, 2026-12-21, in the thread (09:30): 'better
+  - The fade needs to be still a little earlier.
+  - I can still see non animated numbers when going fast.'

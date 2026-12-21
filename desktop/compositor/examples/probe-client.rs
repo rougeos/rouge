@@ -45,7 +45,9 @@
 //!   toggle-maximize N                            N requests, maximize and unmaximize in turn, then the configures that came
 //!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
 //!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
-//!   retoplevel                                   a new xdg_toplevel on the same surface, mapped
+//!   retoplevel [mapped]                          a new xdg_toplevel on the same surface, mapped (mapped:
+//!                                                the old one destroyed while still shown)
+//!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer)
 //!   shape drag ... sub X Y W H ...               rectangles to subtract after `sub`
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
@@ -531,12 +533,15 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["retoplevel"] => {
-                // A new toplevel on the same surface: unmapped, the role's
-                // objects destroyed, new ones made, mapped again.
+            ["retoplevel", how @ ..] => {
+                // A new toplevel on the same surface: unmapped (unless
+                // `mapped`: the role's objects destroyed while shown), the
+                // role's objects destroyed, new ones made, mapped again.
                 let wn = win.as_mut().unwrap();
-                wn.surface.attach(None, 0, 0);
-                wn.surface.commit();
+                if how != ["mapped"] {
+                    wn.surface.attach(None, 0, 0);
+                    wn.surface.commit();
+                }
                 wn.shape = None;
                 wn.decoration = None;
                 wn.toplevel.destroy();
@@ -1028,13 +1033,23 @@ impl Ctx {
         assert!(fd >= 0, "memfd_create");
         // SAFETY: a fresh fd we own.
         let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        // RRGGBB: opaque (XRGB); AARRGGBB with AA set: translucent ARGB,
+        // premultiplied.
+        let a = rgb >> 24;
+        let px = if a == 0 {
+            rgb | 0xff00_0000
+        } else {
+            let pm = |shift: u32| (((rgb >> shift) & 0xff) * a / 255) << shift;
+            (a << 24) | pm(16) | pm(8) | pm(0)
+        };
         let mut data = Vec::with_capacity(len);
         for _ in 0..(w * h) {
-            data.extend_from_slice(&(rgb | 0xff00_0000).to_le_bytes());
+            data.extend_from_slice(&px.to_le_bytes());
         }
         std::io::Write::write_all(&mut &file, &data).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
-        pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
+        let format = if a == 0 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
+        pool.create_buffer(0, w, h, stride, format, &self.qh, ())
     }
 
     /// The initial commit, its configure, then a buffer of the configured

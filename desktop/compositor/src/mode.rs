@@ -275,6 +275,16 @@ pub const OUTSTANDING_MAX: usize = 64;
 #[derive(Default)]
 struct ConfigureOwed(std::cell::Cell<bool>);
 
+/// A toplevel's mapping or role is over (an unmap, the role's objects
+/// destroyed): a configure held back for it is owed to nobody (Astra 13).
+pub fn owed_forget(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
+    with_states(surface, |s| {
+        if let Some(o) = s.data_map.get::<ConfigureOwed>() {
+            o.0.set(false);
+        }
+    });
+}
+
 fn owed(tl: &ToplevelSurface, f: impl FnOnce(&std::cell::Cell<bool>) -> bool) -> bool {
     with_states(tl.wl_surface(), |s| {
         s.data_map.insert_if_missing(ConfigureOwed::default);
@@ -660,6 +670,7 @@ impl Comp {
     pub fn mode_unmapped(&mut self, w: &Window) {
         with(w, |m| *m = WinMode::default());
         if let Some(tl) = w.toplevel() {
+            owed_forget(tl.wl_surface());
             tl.with_pending_state(|s| {
                 s.states.unset(xdg_toplevel::State::Maximized);
                 s.states.unset(xdg_toplevel::State::Fullscreen);
@@ -685,6 +696,15 @@ impl Comp {
     /// and its surfaces' bounding box within it and `SHADOW_ROOM` around.
     pub fn mode_commit(&mut self, w: &Window) {
         let Some(tl) = w.toplevel() else { return };
+        // A maximized window's committed frame may have changed (Astra 11).
+        if mode_of(w) == Mode::Maximized
+            && let Some(at) = self.mode_place(w)
+            && self.space.element_location(w).is_some_and(|l| l != at)
+        {
+            self.space.relocate_element(w, at);
+            self.pointer_moved = true;
+            self.schedule_redraw();
+        }
         let Some(mut crop) = with(w, |m| if m.mode == Mode::Normal { m.crop } else { None }) else { return };
         let reached = crop.until.reached(tl);
         with(w, |m| {
@@ -712,7 +732,8 @@ impl Comp {
     /// The output or the usable area changed: maximized and fullscreen
     /// windows, mapped or waiting to map, fill theirs again. A configure is
     /// sent only when the size or states it carries change.
-    pub fn mode_refit(&mut self) {
+    pub fn mode_refit(&mut self) -> Vec<ToplevelSurface> {
+        let mut sent = Vec::new();
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).filter(|w| mode_of(w) != Mode::Normal).cloned().collect();
         for w in windows {
             let Some(tl) = w.toplevel().cloned() else { continue };
@@ -724,10 +745,11 @@ impl Comp {
                 self.pointer_moved = true;
                 self.schedule_redraw();
             }
-            if tl.is_initial_configure_sent() {
-                configure(&tl, true);
+            if tl.is_initial_configure_sent() && configure(&tl, true).is_some() {
+                sent.push(tl);
             }
         }
+        sent
     }
 
     /// The offset (logical) at which a window's surfaces are drawn and hit
@@ -794,7 +816,14 @@ impl Comp {
     fn mode_place(&self, w: &Window) -> Option<Point<i32, Logical>> {
         match mode_of(w) {
             Mode::Normal => None,
-            Mode::Maximized => Some(self.zoomed_rect(w.toplevel()?).loc),
+            // Placed by the frame it has committed, which is what is drawn
+            // and hit (Astra 11); its size is configured from the frame it
+            // asked for (`zoomed_rect`).
+            Mode::Maximized => {
+                let u = self.usable_rect();
+                let bar = if crate::decorations::decorated(w.toplevel()?) { crate::decorations::BAR } else { 0 };
+                Some(Point::from((u.loc.x, u.loc.y.saturating_add(bar))))
+            }
             Mode::Fullscreen { .. } => Some(self.output_rect().loc),
         }
     }
@@ -805,7 +834,7 @@ impl Comp {
             with(w, |m| m.saved = None);
             return;
         };
-        let r = self.on_usable(Rectangle::new(loc, crate::shape::geometry(w).size));
+        let r = self.on_usable(Rectangle::new(loc, crate::shape::geometry(w).size), bar_of(w));
         with(w, |m| m.saved = Some(r));
     }
 
@@ -815,7 +844,7 @@ impl Comp {
     fn mode_restore(&mut self, w: &Window) -> Option<Size<i32, Logical>> {
         let saved = with(w, |m| m.saved.take());
         let r = match saved {
-            Some(r) => self.on_usable(r),
+            Some(r) => self.on_usable(r, bar_of(w)),
             // It never was Normal on the output (it mapped maximized or
             // fullscreen): two thirds of the usable area, centered.
             None => {
@@ -825,7 +854,7 @@ impl Comp {
                 self.on_usable(Rectangle::new(
                     (clamp_to(u.loc.x as i64 + (uw - s.w as i64) / 2, i32::MIN as i64, i32::MAX as i64), clamp_to(u.loc.y as i64 + (uh - s.h as i64) / 2, i32::MIN as i64, i32::MAX as i64)).into(),
                     s,
-                ))
+                ), bar_of(w))
             }
         };
         // The restore's configure is not sent yet: `mode_apply` notes it.
@@ -852,12 +881,14 @@ impl Comp {
         ))
     }
 
-    /// A rectangle kept on the usable area: its size at most the area's
-    /// (at least one point), its place such that it is inside. An empty
-    /// area gives its corner.
-    fn on_usable(&self, r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    /// A content rectangle kept on the usable area with `bar` points above
+    /// it for a server frame's bar (Astra 16): its size at most the area's
+    /// less the bar (at least one point), its place such that it and its
+    /// bar are inside. An empty area gives its corner.
+    fn on_usable(&self, r: Rectangle<i32, Logical>, bar: i32) -> Rectangle<i32, Logical> {
         let u = self.usable_rect();
-        let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64, u.size.w.max(1) as i64, u.size.h.max(1) as i64);
+        let bar = bar.clamp(0, (u.size.h - 1).max(0)) as i64;
+        let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64 + bar, u.size.w.max(1) as i64, (u.size.h as i64 - bar).max(1));
         let w = clamp_to(r.size.w as i64, 1, uw);
         let h = clamp_to(r.size.h as i64, 1, uh);
         let x = clamp_to(r.loc.x as i64, ux, ux + uw - w as i64);
@@ -928,4 +959,11 @@ impl Comp {
         self.pointer_moved = true;
         self.schedule_redraw();
     }
+}
+
+/// The bar a window has or has asked for (a server frame's), in points: the
+/// room kept above its content when it is put back on the usable area.
+fn bar_of(w: &Window) -> i32 {
+    let Some(tl) = w.toplevel() else { return 0 };
+    if crate::decorations::decorated(tl) || crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 }
 }

@@ -46,7 +46,11 @@ if up: print("uploading:", up)' ;;
       zstd -dc "$file" | api POST "/api/msd/write?image=$name&remove_incomplete=1" -T - \
         -H 'Content-Type: application/octet-stream' -H "Content-Length: $size" -H 'Transfer-Encoding:' | ok
     else
-      api POST "/api/msd/write?image=$name&remove_incomplete=1" --data-binary @"$file" -H 'Content-Type: application/octet-stream' | ok
+      # Streamed (-T): --data-binary reads the whole file into memory first,
+      # and a 12 GB disk then fails at once with an empty answer (seen
+      # 2026-12-21).
+      api POST "/api/msd/write?image=$name&remove_incomplete=1" -T "$file" \
+        -H 'Content-Type: application/octet-stream' -H 'Transfer-Encoding:' | ok
     fi ;;
   attach)
     api POST /api/msd/set_connected?connected=0 --max-time 30 >/dev/null || true

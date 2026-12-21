@@ -185,6 +185,10 @@ pub struct Comp {
     /// answering if it is still the pointer's or the keyboard's grab (the
     /// grab's serial says so; `release_input`).
     pub client_grab: Option<ClientGrab>,
+    /// Buttons whose press went to no client and started nothing of ours
+    /// that ends at the release (`press_kept`): their release goes to no
+    /// client either.
+    pub kept_presses: Vec<u32>,
     /// A press on an inactive window's own surface, sent to its app before
     /// the window is activated (`button_input`; T275, C1; D213): the window
     /// is raised and activated at that button's release, at once if the
@@ -347,6 +351,7 @@ impl Comp {
             pointer_moved: false,
             grab_window: None,
             client_grab: None,
+            kept_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
@@ -932,10 +937,20 @@ impl Comp {
             if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
                 self.buttons_down.push(button);
             }
+            // A new press decides its own release (`press_kept`).
+            self.kept_presses.retain(|b| *b != button);
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
         if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
+            return;
+        }
+        // A release whose press went to no client goes to none either
+        // (Astra 14).
+        if state == smithay::backend::input::ButtonState::Released
+            && let Some(i) = self.kept_presses.iter().position(|b| *b == button)
+        {
+            self.kept_presses.remove(i);
             return;
         }
         // The modifier press is the person's way out (mode.rs, `take_out`),
@@ -964,6 +979,7 @@ impl Comp {
                     self.window_grab(&w, button, time, 0);
                 }
             }
+            self.press_kept(button);
             return;
         }
         let mut first_click = None;
@@ -976,6 +992,7 @@ impl Comp {
                 && (!others_held || (part != crate::decorations::Part::Stuck && w.toplevel().is_some_and(crate::decorations::decorated)))
             {
                 self.frame_press(&w, part, button, time);
+                self.press_kept(button);
                 return;
             }
             if let Some((s, _)) = self.surface_under(pos) {
@@ -993,6 +1010,7 @@ impl Comp {
                     {
                         self.focus_window(&w);
                         self.frame_press(&w, crate::decorations::Part::Bar, button, time);
+                        self.press_kept(button);
                         return;
                     }
                     // The first click (D213): a press on an inactive window
@@ -1068,6 +1086,18 @@ impl Comp {
             if self.space.element_location(&a.window).is_some() {
                 self.focus_window(&a.window);
             }
+        }
+    }
+
+    /// A press went to no client: unless a grab of ours started with it (its
+    /// release ends that grab) or a frame button holds it (`frame_release`),
+    /// its release is kept from clients too.
+    fn press_kept(&mut self, button: u32) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let grab_of_it = pointer.is_grabbed() && pointer.grab_start_data().is_some_and(|d| d.button == button);
+        let framed = self.bar_held.is_some_and(|h| h.button == button);
+        if !grab_of_it && !framed && !self.kept_presses.contains(&button) && self.kept_presses.len() < 32 {
+            self.kept_presses.push(button);
         }
     }
 
@@ -1617,8 +1647,13 @@ impl XdgShellHandler for Comp {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         // Its shape goes with the role (a new toplevel on the surface starts
-        // without one).
+        // without one), and so do a configure held back for it and a
+        // resize's last commit, shown or not (the task's state list). The
+        // way-out flag stays on the surface: a new toplevel does not lift
+        // it (mode.rs).
         crate::shape::forget(surface.wl_surface());
+        crate::mode::owed_forget(surface.wl_surface());
+        grabs::resize_forget(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         self.space.unmap_elem(&window);
@@ -1629,6 +1664,8 @@ impl XdgShellHandler for Comp {
     }
 
     fn popup_destroyed(&mut self, _surface: PopupSurface) {
+        // What was under it may be under the pointer now.
+        self.pointer_recheck = true;
         self.schedule_redraw();
     }
 
@@ -1698,10 +1735,11 @@ impl XdgShellHandler for Comp {
             tracing::debug!("window {}: move request refused (its client is not answering)", win_id(&window));
             return;
         }
-        // A move exists only while the window is `Normal` (a maximized
-        // window dragged out by its app's own title bar is a later piece).
-        if crate::mode::mode_of(&window) != crate::mode::Mode::Normal {
-            tracing::debug!("window {}: move request refused (not in normal mode)", win_id(&window));
+        // A maximized window dragged by its app's own title bar comes out
+        // at the first motion, as by our bar (grabs.rs, `take_out_first`);
+        // a fullscreen one is not moved.
+        if matches!(crate::mode::mode_of(&window), crate::mode::Mode::Fullscreen { .. }) {
+            tracing::debug!("window {}: move request refused (fullscreen)", win_id(&window));
             return;
         }
         self.activate_for(serial);
@@ -1802,8 +1840,9 @@ impl XdgDecorationHandler for Comp {
             // changes: a second request for server side gets the
             // toplevel's configure alone.
             toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ServerSide));
-            self.decoration_changed(&toplevel);
-            if toplevel.is_initial_configure_sent() {
+            // One configure answers it: the mode's, if the change sent one
+            // (Astra 12).
+            if !self.decoration_changed(&toplevel) && toplevel.is_initial_configure_sent() {
                 crate::mode::configure(&toplevel, false);
             }
             return;
@@ -1819,8 +1858,7 @@ impl XdgDecorationHandler for Comp {
                 None => Some(DecorationMode::ClientSide),
             }
         });
-        self.decoration_changed(&toplevel);
-        if toplevel.is_initial_configure_sent() {
+        if !self.decoration_changed(&toplevel) && toplevel.is_initial_configure_sent() {
             crate::mode::configure(&toplevel, false);
         }
     }

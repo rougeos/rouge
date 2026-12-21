@@ -335,6 +335,11 @@ shares no build with the renderer.
     the seat is released, and the Wayland socket, its lock and the control socket are removed.
   - After a kill, `wayland-N` and its lock stay behind. At start the compositor says so in its log
     and takes the same name back, since no one holds the lock.
+  - The control socket's file goes on every way out but SIGKILL: at a clean exit, at a panic's
+    unwinding, and at a death by a fault, an abort or a signal whose default ends the process
+    (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGQUIT, SIGHUP, SIGSYS; the file is removed if it is
+    still ours, then the process dies of the same signal). After a SIGKILL the next start takes the
+    file over when no one listens there, and the session's stop hook removes it (T303).
   - The unit's `ExecStopPost=` takes `WAYLAND_DISPLAY` out again; spec 34 (section 3, item 3)
     gives that to the unit, not to the compositor, so that it happens after a crash too.
   - It leaves, exiting 0 with its sockets removed, when logind removes its session or starts
@@ -771,6 +776,17 @@ as placed; a configure sent, or held back, before the client acknowledges the fi
 it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
+
+Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
+asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
+by the frame it has committed; one configure for a decoration request; a configure held back is not
+sent after an unmap or a destroyed toplevel; a press that reached no client keeps its release from
+clients; a window back from fullscreen keeps its bar on the output; a fullscreen window has no
+frame; a covered window's callback asks no further wake-up; the pointer's focus after a popup under
+it goes and at the end of a move; a client's move on a maximized window takes it out; and the
+control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
+SIGABRT and SIGBUS. In `stuck`, a translucent rounded window's corners and a rounded window smaller
+than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
 app before the window's keyboard enter and activation, and nothing is raised while it is held; at
