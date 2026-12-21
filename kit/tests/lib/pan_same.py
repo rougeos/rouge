@@ -14,7 +14,8 @@ the same offsets on that axis, frame by frame, whatever the view.
   glide into the top), the edge gestures of the two-way view turned onto the vertical axis
   (tests/data/scroll-edges: a pull, a turn back, a catch during the return, a flick back out of a
   stretch), three of the owner's real flicks (tests/data/scroll/native-flicks.json: the slowest,
-  the median and the fastest), a touch that catches a glide, and a second flick during a glide.
+  the median and the fastest; the median again after fingers rested 40 ms), a touch that catches
+  a glide, and a second flick during a glide.
 - pan.fits.*: content that fits, the macOS rule (AppKit's default elasticity: vertical allowed,
   horizontal automatic). A two-way view whose content is smaller than the view on both axes
   stretches vertically when pulled and never moves horizontally; content wider than the view
@@ -82,6 +83,10 @@ def gestures(kit):
     start = flicks["start"]
     for label, f in (("flick-slow", by_speed[0]), ("flick-median", by_speed[len(by_speed) // 2]), ("flick-fast", by_speed[-1])):
         out[label] = (start, only_y(f["events"]))
+    # The median flick by fingers that rested on the trackpad 40 ms first (a may-begin event, then
+    # the first movement's began): the speed is measured from the movement's began in both.
+    med = by_speed[len(by_speed) // 2]["events"]
+    out["flick-median-rested"] = (start, [{"t": 0.0, "dx": 0, "dy": 0, "phase": 128, "momentum": 0}] + shifted(only_y(med), 0.04))
     a, b = by_speed[len(by_speed) // 2], by_speed[-2]
     lift = a["lift"]
     # Fingers touch 0.25 s into the glide, rest 0.2 s and lift without moving.
