@@ -146,4 +146,17 @@ export const strings = {
     batteryTitle: "Battery",
     batterySettings: "Battery Settings…",
   },
+  /** The now-playing indicator in the middle of the black bar (T313; nowPlaying.ts). */
+  nowPlaying: {
+    nowPlaying: "Now Playing",
+    playing: (title: string, artist: string) => `Now Playing: ${title}, ${artist}`,
+    paused: (title: string, artist: string) => `Paused: ${title}, ${artist}`,
+    artwork: (album: string) => `Artwork: ${album}`,
+    previous: "Previous",
+    next: "Next",
+    play: "Play",
+    pause: "Pause",
+    position: "Position",
+    from: (app: string) => `From ${app}`,
+  },
 };
