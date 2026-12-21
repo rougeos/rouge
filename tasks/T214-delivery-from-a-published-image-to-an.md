@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:06Z
+updated: 2026-12-21T04:16Z
 ---
 
 ## Goal
@@ -264,3 +264,4 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - It went on to the end (223 s) and exited 129, the held SIGHUP. No process was left, and the journal holds 'Installed on /dev/nvme1n1 ... Composefs digest' equal to the installer's.
   - I3 then started that disk with Secure Boot off and passed. Integrity machine (U3, re-quieted after each restart) passed.
   - Done; reporting to the coordinator. Kept: VM A's disk (5.9 GB, stopped); the trial disk of this round is deleted.
+- 2026-12-21T04:16Z Coordinator: publishing is decided by the owner (D189, T254): the TEST/dev image as ghcr.io/rougeos/rouge-dev for both architectures and the installer disk in a rolling Release. It is this task's third piece, after the install command's merge

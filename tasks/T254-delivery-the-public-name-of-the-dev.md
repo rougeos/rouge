@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:15Z
+updated: 2026-12-21T04:16Z
 ---
 
 ## Goal
@@ -61,7 +61,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner's answer recorded, and the publishing part of T214 built on it
+- [x] The owner's answer recorded, and the publishing part of T214 built on it
 
 ## Log
 
@@ -96,3 +96,5 @@ Lean: 1
   - Then x86_64 machines keep following the public lab image, and arm64 machines (the Mac work) have nothing to update from and are reinstalled from a run's files, which need a GitHub login and expire.
   - Which one? (1: Public, as first proposed: the package rouge-dev for both architectures, and the installer disk in a rolling Release; 2: Publish nothing new for now; come back to it when the first Mac needs to update or someone outside our account wants to try it; 3: A private package rouge-dev: our CI and the Mac project's CI can read it, each machine that updates carries a token)
 - 2026-12-21T04:15Z answered: option 1 (Public, as first proposed: the package rouge-dev for both architectures, and the installer disk in a rolling Release)
+- 2026-12-21T04:16Z checked: The owner's answer recorded, and the publishing part of T214 built on it
+- 2026-12-21T04:16Z Coordinator: the owner's choice recorded as D189 (public: the package rouge-dev for both architectures, the installer disk in a rolling Release). The publishing is built under T214, next after the install command's merge; this task is closed when that part is on main
