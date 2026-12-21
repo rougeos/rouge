@@ -2542,7 +2542,7 @@ while not d.endswith(b"\\n"):
     d += c
 r = json.loads(d)
 ws = r.get("windows", []) if isinstance(r, dict) else r
-print(json.dumps([{k: w.get(k) for k in ("app_id", "title", "x", "y", "width", "height")} for w in ws]))
+print(json.dumps([{k: w.get(k) for k in ("app_id", "title", "x", "y", "width", "height", "frame")} for w in ws]))
 """
 
 # An app's inspect interface (kit/docs/backend.md, "The inspect interface"):
@@ -2584,7 +2584,9 @@ def t_play():
     app-<id>@<random>.service in app.slice; a window taller than the screen
     is fitted above the strip (the compositor's placement, T120), with a
     shadow (T329); the strip is light beside light windows (T330); a
-    misspelled word typed in a text field is marked (T317). Then the
+    misspelled word typed in a text field is marked (T317); the pointer
+    shows our resize shape over a window's edge and the arrow over nothing
+    (T312). Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
     resizing, maximizing and fullscreen are looked at by hand (T299's log),
@@ -2602,13 +2604,16 @@ def t_play():
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
             "inspect interface, 'the wrnog word' typed on the VM's keyboard: within 20 s its tree has one field whose "
-            "misspelled words are exactly ['wrnog'], with en_US. The opener run as the user "
+            "misspelled words are exactly ['wrnog'], with en_US. With the pointer moved by the VM's USB tablet, the pixels "
+            "that differ around it from a dump with the pointer far away read as the arrow (its hot spot near the top "
+            "left) over the empty desktop, and as a resize shape of the edge's direction 4 points outside Demo's frame, "
+            "with still no 'could not paint' line. The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
             "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
             "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
             "app-org.gnome.Zenity@... in app.slice. With the opener replaced by one that fails, `rouge-session start` "
             "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png and G7-opened.png, and the journal's 'could not paint' lines")
+            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-cursor-*.png and G7-opened.png, and the journal's 'could not paint' lines")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2616,6 +2621,7 @@ def t_play():
     qsock = os.path.join(tempfile.mkdtemp(prefix="g7-"), "qmp.sock")
     d = overlay("G7")
     v = vm(d, "G7", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
     ev, checks = [], {}
     uid = mgr = ""
@@ -2791,7 +2797,9 @@ def t_play():
         # with the image's en_US dictionary. Messages opens on a conversation
         # with its field focused; the words are typed on the VM's keyboard
         # (QMP) and the field's marks read from its inspect interface.
-        def type_keys(text):
+        def qmp_input(steps):
+            """Sends input events to the VM (its USB keyboard and tablet):
+            each step a list of events, then a pause of 40 ms."""
             import socket
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             s.settimeout(30)
@@ -2807,12 +2815,19 @@ def t_play():
                     if "return" in r or "error" in r:
                         return r
             qmp("qmp_capabilities")
-            for ch in text:
-                code = "spc" if ch == " " else ch
-                for down in (True, False):
-                    qmp("input-send-event", {"events": [{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": code}}}]})
-                    time.sleep(0.04)
+            for events in steps:
+                qmp("input-send-event", {"events": events})
+                time.sleep(0.04)
             s.close()
+
+        def type_keys(text):
+            qmp_input([[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": "spc" if ch == " " else ch}}}]
+                       for ch in text for down in (True, False)])
+
+        def point_at(x, y):
+            qmp_input([[{"type": "abs", "data": {"axis": "x", "value": round(x * 32767 / (pw - 1))}},
+                        {"type": "abs", "data": {"axis": "y", "value": round(y * 32767 / (ph - 1))}}]])
+
         sp_sock = f"/run/user/{uid}/g7-inspect.sock"
         sp_unit = "app-io.rouge.prototypes.Messages@5be11.service"
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={sp_unit} "
@@ -2842,6 +2857,87 @@ def t_play():
         end = time.time() + 30
         while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
             time.sleep(2)
+
+        # The pointer's cursor (T312): our set, drawn by the painter. Over a
+        # frame's edge (4 points outside a framed window, in the band that
+        # resizes, at a spot no other window covers, as far from the side's
+        # ends as there is) a resize shape, over nothing the arrow. Each is
+        # read from two screen dumps, the pointer at the spot and then far
+        # away: what differs in 64 by 64 pixels around the spot is the
+        # cursor. The arrow's hot spot is near its top left corner, a resize
+        # shape's at its centre.
+        ws = windows()
+        rects = []
+        for w in ws:
+            r = w.get("frame") or w
+            if all(isinstance(r.get(k), int) for k in ("x", "y", "width", "height")):
+                rects.append((r["x"], r["y"], r["width"], r["height"]))
+
+        def clear(x, y, margin, skip=None):
+            return not any(rx - margin <= x < rx + rw + margin and ry - margin <= y < ry + rh + margin
+                           for rx, ry, rw, rh in rects if (rx, ry, rw, rh) != skip)
+        spots = []
+        for w in ws:
+            fr = w.get("frame") or {}
+            if not all(isinstance(fr.get(k), int) for k in ("x", "y", "width", "height")):
+                continue
+            fx, fy, fw_, fh_ = fr["x"], fr["y"], fr["width"], fr["height"]
+            me = (fx, fy, fw_, fh_)
+            for side, n in (("left", fh_), ("right", fh_), ("bottom", fw_), ("top", fw_)):
+                for t in range(4, n - 4, 4):
+                    sx, sy = {"left": (fx - 4, fy + t), "right": (fx + fw_ + 3, fy + t),
+                              "bottom": (fx + t, fy + fh_ + 3), "top": (fx + t, fy - 4)}[side]
+                    if 16 <= sx < pw - 16 and 16 <= sy < strip_top - 16 and clear(sx, sy, 12, me):
+                        spots.append((min(t, n - t), w.get("app_id"), side, sx, sy))
+        spots.sort(reverse=True)
+        empty = next(((x, y) for y in range(60, max(61, strip_top - 60), 40) for x in range(60, pw - 60, 40)
+                      if clear(x, y, 40)), None)
+
+        def away_from(x0, y0):
+            return next(((x, y) for y in range(strip_top - 60, 40, -40) for x in range(pw - 60, 40, -40)
+                         if clear(x, y, 40) and abs(x - x0) + abs(y - y0) > 200), None)
+
+        def cursor_box(name, x, y):
+            far = away_from(x, y)
+            if far is None:
+                return None
+            point_at(x, y)
+            time.sleep(1.5)
+            _, _, a = screendump(qsock, f"G7-cursor-{name}")
+            point_at(*far)
+            time.sleep(1.5)
+            _, _, b = screendump(qsock, f"G7-cursor-{name}-away")
+            xs, ys = [], []
+            for yy in range(max(0, y - 32), min(ph, y + 32)):
+                for xx in range(max(0, x - 32), min(pw, x + 32)):
+                    i = (yy * pw + xx) * 3
+                    if max(abs(a[i + k] - b[i + k]) for k in range(3)) > 40:
+                        xs.append(xx - x)
+                        ys.append(yy - y)
+            return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+        def shape(box):
+            if box is None:
+                return "none"
+            x0, y0, x1, y1 = box
+            if x0 >= -8 and y0 >= -6 and y1 >= 10 and x1 >= 6:
+                return "arrow"
+            if (x0 <= -6 and x1 >= 6) or (y0 <= -6 and y1 >= 6):
+                return "resize"
+            return "other"
+        seen = {}
+        if empty is not None:
+            box = cursor_box("empty", *empty)
+            seen["empty"] = (empty, box, shape(box))
+        for _, app, side, sx, sy in spots[:1]:
+            box = cursor_box("edge", sx, sy)
+            seen["edge"] = (app, side, (sx, sy), box, shape(box))
+        _, refused = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'could not paint'")
+        checks["the pointer shows a resize shape over a window's edge and the arrow over nothing"] = (
+            seen.get("empty", ("",))[-1] == "arrow" and seen.get("edge", ("",))[-1] == "resize"
+            and refused.strip() == "0")
+        ev.append(f"--- cursors (the changed box from the hot spot, and its shape): {seen}; "
+                  f"{len(spots)} edge spots; 'could not paint' lines {refused.strip()}")
 
         # What the strip's buttons run: the opener, as the user.
         rcs = {}
