@@ -49,6 +49,9 @@ export interface NativeHost {
   /** Dev setting (T343): the autocorrect rule's form in this process, while the owner chooses
    *  (absent from older modules). Set by the canvas only. */
   devAutocorrectVariant?(name: string): void;
+  /** Dev setting (T343): the word lists stand in for the dictionary where the platform's checker
+   *  cannot be asked (macOS). Set by the canvas only. */
+  devAutocorrectStandIn?(on: boolean): void;
 }
 
 export function loadHost(): NativeHost {

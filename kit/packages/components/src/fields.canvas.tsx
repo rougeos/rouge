@@ -1,6 +1,6 @@
 // Text fields and key shortcuts.
 import { useEffect } from "react";
-import { entry, setAutocorrectVariant, setKnobs, useKnobs, variants, type AutocorrectVariant } from "@rouge-kit/canvas";
+import { entry, setAutocorrectStandIn, setAutocorrectVariant, setKnobs, useKnobs, variants, type AutocorrectVariant } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
@@ -458,10 +458,15 @@ export const TextAutocorrect = entry("Text fields: autocorrect", () => {
     return () => setAutocorrectVariant("measured");
   }, [k.variant]);
 
+  useEffect(() => {
+    setAutocorrectStandIn(true);
+    return () => setAutocorrectStandIn(false);
+  }, []);
+
   return (
     <Preview>
       <SpellingStack>
-        <GrowNote>Type in both: a slip, then a space or a punctuation mark (try "becasue ", "whcih ", "abotu ", "peopel "). The text area on the left corrects, as a text area does by default (D216, T343): a slip is corrected when its word ends, only when one correction is near certain. Backspace right after gives back what was typed, and that word is then left alone in that place; Undo takes the correction back too. The one on the right is set to check: it only marks. A word the dictionary knows and a name are left alone. Which misspellings common in print are corrected is for you to choose, with the control: as measured leaves them all ("teh", "thier", "untill", "goverment" stay); common slips also corrects those that swap two letters or double or undouble one ("teh", "thier", "beleive", "untill", "adress", "begining", but not "goverment"); common typos corrects any of them whose word is among the thousand most frequent ("goverment" too), and with them some words people type on purpose ("wifi" becomes "wife", "util" becomes "until"). None corrects "recieve" or "wich". On our OS the rule asks the framework's checker which words it accepts. On macOS the system's checker cannot be asked that way yet, so nothing is corrected there: both fields behave like the right one.</GrowNote>
+        <GrowNote>Type in both: a slip, then a space or a punctuation mark (try "becasue ", "whcih ", "abotu ", "peopel "). The text area on the left corrects, as a text area does by default (D216, T343): a slip is corrected when its word ends, only when one correction is near certain. Backspace right after gives back what was typed, and that word is then left alone in that place; Undo takes the correction back too. The one on the right is set to check: it only marks. A word the dictionary knows and a name are left alone. Which misspellings common in print are corrected is for you to choose, with the control: as measured leaves them all ("teh", "thier", "untill", "goverment" stay); common slips also corrects those that swap two letters or double or undouble one ("teh", "thier", "beleive", "untill", "adress", "begining", but not "goverment"); common typos corrects any of them whose word is among the thousand most frequent ("goverment" too), and with them some words people type on purpose ("wifi" becomes "wife", "util" becomes "until"). None corrects "recieve" or "wich". On our OS the rule asks the framework's checker which words it accepts; on this Mac the dictionary is stood in for by the word list, which refuses some real words a dictionary knows, so it may correct a little more than our OS would (outside this entry, nothing is corrected on a Mac).</GrowNote>
         <VariantChoice><SegmentedControl label="Corrects" options={AUTOCORRECT_VARIANTS} value={k.variant} size="small" testID="autocorrect-variant" onChange={(v) => setKnobs({ variant: v })} /></VariantChoice>
         <SpellingRow>
           <SpellingCell>

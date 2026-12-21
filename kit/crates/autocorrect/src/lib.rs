@@ -62,6 +62,20 @@ pub fn set_variant(variant: Variant) {
     VARIANT.store(variant as u8, Ordering::Relaxed);
 }
 
+static DEV_STAND_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Dev setting (T343): where the platform's checker cannot be asked which words it accepts
+/// (macOS), let the word lists stand in for the dictionary ([`Words::dev_stand_in_accepts`]), so
+/// that the owner can type into the canvas there. Never on our OS, whose dictionary is real.
+pub fn set_dev_stand_in(on: bool) {
+    DEV_STAND_IN.store(on, Ordering::Relaxed);
+}
+
+/// Whether the dev stand-in is on.
+pub fn dev_stand_in() -> bool {
+    DEV_STAND_IN.load(Ordering::Relaxed)
+}
+
 /// The variant that corrects in this process ([`Variant::Measured`] unless set).
 pub fn variant() -> Variant {
     match VARIANT.load(Ordering::Relaxed) {
@@ -244,6 +258,15 @@ impl Words {
     pub fn is_correctable(&self, word: &str) -> bool {
         let n = word.chars().count();
         n > 0 && n <= MAX_LETTERS && word.chars().all(|c| self.alphabet.contains(&c))
+    }
+
+    /// Dev (T343): what the stand-in for a dictionary accepts: a word of the top, and a known
+    /// word that is not one edit from one of the first [`COMMON_TOP`] words (so `teh` and `wifi`
+    /// are refused, as a dictionary refuses them, and `renderer` is accepted). It refuses every
+    /// word the list does not know, where a real dictionary accepts many.
+    pub fn dev_stand_in_accepts(&self, word: &str) -> bool {
+        self.top.contains_key(word)
+            || (self.is_known(word) && !self.candidates(word).iter().any(|c| self.common.contains(c.as_str())))
     }
 
     /// Whether the rule never corrects into `word`.

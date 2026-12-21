@@ -259,3 +259,15 @@ fn spell(mut n: usize) -> String {
         }
     }
 }
+
+/// The dev stand-in for a dictionary (T343): the top, and known words that are not one edit from
+/// one of the first words; nothing the list does not know.
+#[test]
+fn the_dev_stand_in_refuses_known_slips_of_the_first_words() {
+    let w = words(&[("the", 900_000), ("wife", 800_000)], &["teh", "wifi", "renderer", "rendered"], "");
+    assert!(w.dev_stand_in_accepts("the"), "a word of the top");
+    assert!(w.dev_stand_in_accepts("renderer"), "known, and no first word one edit away");
+    assert!(!w.dev_stand_in_accepts("teh"), "known, one edit from a first word");
+    assert!(!w.dev_stand_in_accepts("wifi"), "the same");
+    assert!(!w.dev_stand_in_accepts("becasue"), "unknown to the list");
+}

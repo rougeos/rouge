@@ -11,6 +11,8 @@ test/app/autocorrect.tsx and read from each field's value in the accessibility t
     again either;
   - a word given back is remembered by its place: after an edit earlier in the text it is
     corrected again (a known limit, shown so that a change to it is seen);
+  - the first word, typed right after the first focus of a field that corrects, is corrected
+    (the loads start at that focus and take tens of milliseconds);
   - a right word, and a slip common enough to be among the list's known words ("teh"), are left
     alone;
   - nothing is corrected in a text area asked only to check, one turned off, a text input as it is
@@ -73,10 +75,8 @@ def main():
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
-        # The lists and the dictionary load off the interface thread once a field corrects; give
-        # them a moment before the first word.
-        time.sleep(2)
-
+        # The lists and the dictionary start loading at the first focus of a field that corrects;
+        # the first word is typed at once after the click, as a person would.
         click(a, "area")
         typed("becasue ")
         v = settled(lambda: value(a, "area"), "because ")

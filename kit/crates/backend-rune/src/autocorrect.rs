@@ -6,10 +6,13 @@
 //! Everything here answers at once on the thread that handles the key: the word lists load on
 //! their own thread (`kit_autocorrect::Library`), the checker's languages are read once on
 //! another, and the checker is asked without waiting for its lock (`rune::spell::accepted_in`).
-//! Until each is ready, nothing is corrected. So that the first word typed is corrected, the
-//! thread that reads the languages also has the checker load its dictionaries (one check of a
-//! word) and, on Linux, the library its lists, as soon as the first field that corrects is drawn. Where the checker cannot answer that way (macOS,
-//! which asks the system's checker), nothing is corrected at all.
+//! Until each is ready, nothing is corrected, and a word left alone then is never corrected
+//! later. So that the first word typed is corrected, the first keyboard focus of a field that
+//! corrects starts that thread, which also has the checker load its dictionaries (one check of a
+//! word) and, on Linux, the library its lists: a window whose fields are never used pays nothing.
+//! Where the checker cannot answer that way (macOS, which asks the system's checker), nothing is
+//! corrected, unless the canvas's dev stand-in is on (`kit_autocorrect::set_dev_stand_in`, T343):
+//! then the word lists stand in for the dictionary there.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, Once, OnceLock};
@@ -22,12 +25,13 @@ static CORRECTING: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
 static LANGUAGES: OnceLock<Vec<String>> = OnceLock::new();
 
 static INSTALL: Once = Once::new();
+static WARM: Once = Once::new();
 
 /// Whether the field whose edit model is `model` corrects. Called by the view for each field it
 /// draws; the corrector is installed with the first field that corrects.
 pub fn set_correcting(model: u64, is_correcting: bool) {
     if is_correcting {
-        install();
+        INSTALL.call_once(|| rune::edit::set_spelling_corrector(Some(Arc::new(correct))));
     }
     let Ok(mut set) = CORRECTING.lock() else { return };
     let set = set.get_or_insert_with(HashSet::new);
@@ -38,16 +42,17 @@ pub fn set_correcting(model: u64, is_correcting: bool) {
     }
 }
 
-fn install() {
-    INSTALL.call_once(|| {
+/// A field that corrects has the keyboard focus: the languages, the checker's dictionaries and
+/// the lists start loading, once, on a thread of their own.
+pub fn focused() {
+    WARM.call_once(|| {
         let _ = std::thread::Builder::new().name("kit-autocorrect-languages".into()).spawn(|| {
             let languages = rune::spell::languages();
             // The checker loads the active languages' dictionaries on its first check.
             let _ = rune::spell::misspelled_at("the", 0);
             // The lists only where the checker can be asked which words it accepts (Linux; on
-            // macOS `accepted_in` answers nothing, so the rule never reads them there).
-            #[cfg(target_os = "linux")]
-            {
+            // macOS `accepted_in` answers nothing, so the rule reads them only for the stand-in).
+            if cfg!(target_os = "linux") || kit_autocorrect::dev_stand_in() {
                 let library = kit_autocorrect::Library::global();
                 for l in &languages {
                     let _ = library.words(l);
@@ -55,7 +60,6 @@ fn install() {
             }
             let _ = LANGUAGES.set(languages);
         });
-        rune::edit::set_spelling_corrector(Some(Arc::new(correct)));
     });
 }
 
@@ -66,5 +70,12 @@ fn correct(model: u64, word: &str) -> Option<String> {
     }
     let languages: Vec<&str> = LANGUAGES.get()?.iter().map(String::as_str).collect();
     let library = kit_autocorrect::Library::global();
-    kit_autocorrect::correction_in(&languages, word, kit_autocorrect::variant(), |l| library.words(l), rune::spell::accepted_in)
+    let variant = kit_autocorrect::variant();
+    // Dev (T343): on a platform whose checker cannot be asked, the canvas may stand the lists in
+    // for the dictionary; on our OS the dictionary is always the real one.
+    if !cfg!(target_os = "linux") && kit_autocorrect::dev_stand_in() {
+        let stand_in = |l: &str, asked: &[&str]| library.words(l).map(|w| asked.iter().map(|a| w.dev_stand_in_accepts(a)).collect());
+        return kit_autocorrect::correction_in(&languages, word, variant, |l| library.words(l), stand_in);
+    }
+    kit_autocorrect::correction_in(&languages, word, variant, |l| library.words(l), rune::spell::accepted_in)
 }

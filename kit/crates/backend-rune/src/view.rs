@@ -553,8 +553,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::FOCUS) {
-        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
+    let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
+    let listens_focus = p.listens(listen::FOCUS);
+    if listens_focus || is_correcting {
+        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| {
+            if on && is_correcting {
+                crate::autocorrect::focused();
+            }
+            if listens_focus {
+                emit(Event::Focus { id, on })
+            }
+        });
     }
     if p.listens(listen::FOCUS_WITHIN) {
         e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
