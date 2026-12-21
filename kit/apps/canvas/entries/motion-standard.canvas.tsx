@@ -432,12 +432,21 @@ function usePlayed(key: CellKey, isOn: boolean, s: Settings, channels: Channels)
       instantly(() => setTick((n) => n + 1));
       return isDone;
     };
-    const timer = setInterval(() => {
-      if (step()) {
-        clearInterval(timer);
-      }
-    }, 8);
-    return () => clearInterval(timer);
+    // The first stepped frame waits for the renderer to have taken the animated batch that
+    // started the springs beside it: an instant batch landing in the same frame would land them
+    // too (seen in the check: C's panel jumped). The values are timed from t0 all the same.
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const wait = setTimeout(() => {
+      timer = setInterval(() => {
+        if (step()) {
+          clearInterval(timer);
+        }
+      }, 8);
+    }, 50);
+    return () => {
+      clearTimeout(wait);
+      clearInterval(timer);
+    };
   }, [isOn, signature]);
 
   const play = (isIn: boolean) => {
