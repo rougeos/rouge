@@ -1,11 +1,11 @@
 ---
 id: T287
 title: App logic in controller hooks that can be mocked; guidelines a reviewer can check against
-status: in-progress
+status: done
 owner: guidelines agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:19Z
+updated: 2026-12-21T04:25Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ The pattern written as a guideline with a worked example in our own code, a way 
 
 ## Done when
 
-- [ ] A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks;
+- [x] A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks;
   - the names settled in T161 (defaultValue, isInitiallyOpen) and the code view's exception recorded as decided
-- [ ] The canvas can show a whole app screen with a controller hook replaced by a fake one; the Tasks app (or one screen of it) converted as the worked example, its real behavior unchanged; a check holds it
-- [ ] One review checklist that gathers the rules for components and apps, each rule pointing to its section; read by the coordinator and on main
+- [x] The canvas can show a whole app screen with a controller hook replaced by a fake one; the Tasks app (or one screen of it) converted as the worked example, its real behavior unchanged; a check holds it
+- [x] One review checklist that gathers the rules for components and apps, each rule pointing to its section; read by the coordinator and on main
 
 ## Log
 
@@ -43,3 +43,20 @@ The pattern written as a guideline with a worked example in our own code, a way 
 - 2026-12-21T04:17Z Landed on main (signed) from 44f262fe; run 50724492897 read by the coordinator: green on arm64. The coordinator read fakes.tsx whole: one context read per controller call, a remount only when the set of faked controllers changes. Main's own run is to be read; the decision record and the AGENTS.md lines follow.
 - 2026-12-21T04:18Z Second request from the coordinator: merged main, wrote decision record D209 (logic in controller hooks; the direction is the owner's, the mechanism the implementing agent's design accepted by the coordinator), added its rows in the decisions index and the open-questions list, a decided note in spec 13 section 4, three lines in AGENTS.md's Components, and fixed the style and canvas READMEs, which still offered className for styling. Docs only, [skip ci]; head f1ccf37d.
 - 2026-12-21T04:19Z D209, the AGENTS.md lines and the two README fixes landed on main (signed). The coordinator read the AGENTS.md lines and the record's statement: the direction is the owner's, the mechanism is labeled as not put to the owner.
+- 2026-12-21T04:25Z checked: A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks;
+- 2026-12-21T04:25Z checked: The canvas can show a whole app screen with a controller hook replaced by a fake one; the Tasks app (or one screen of it) converted as the worked example, its real behavior unchanged; a check holds it
+- 2026-12-21T04:25Z checked: One review checklist that gathers the rules for components and apps, each rule pointing to its section; read by the coordinator and on main
+- 2026-12-21T04:25Z done
+
+## Result
+
+An app's logic lives in controller hooks that the canvas can replace with fakes (D209).
+
+- The rule and a template: kit/docs/app-structure.md; three lines in AGENTS.md, Components.
+- The mechanism: controller(), fake() and Fakes in the React package; one context read per controller call in a shipped app.
+- The Tasks app is converted (five controllers) and has five canvas entries for states a fixture cannot reach.
+- One review checklist of 63 rules: kit/docs/review-checklist.md.
+
+Checked by the coordinator: the branch's run green on arm64; the entry 'An answer that failed' rendered from main shows the real window over fake data with the writer's refusal under the form.
+
+Left: the older apps that read live queries from components (the demo, the files and messages prototypes) are named in the doc and not converted; the owner's running Tasks app is the older build until it is restarted.
