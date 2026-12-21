@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:52Z
+updated: 2026-12-21T04:58Z
 ---
 
 ## Goal
@@ -56,3 +56,11 @@ To find, with measurements and not guesses: where the delay between a key and th
   - next: the app draws a paragraph as one text with inline runs (built since T169); the per-key cost that follows the window's size is the renderer's, proposed as a follow-up
 - 2026-12-21T04:52Z checked: Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
 - 2026-12-21T04:52Z checked: The cause named, with the measurement that shows it
+- 2026-12-21T04:58Z For T297 (the renderer's side), what the code shows:
+  - a memo hit walks every memo nested inside it (memo.rs keep_nested_rows: a string-keyed lookup per nested entry, recursively), and we make a memo of every element, so a hit on a long Markdown body costs 2 to 4 ms of our view per key
+  - the commit then walks every reused node: 10 ms for 13,524 nodes (13,454 reused) in the macOS test VM, about 0.7 microseconds a node
+  - layout and text are reused already (0.2 and 0.1 ms); paint 3.9 ms, apply 1.5 ms
+  - view.rs's rule is right: the field's element holds the editor's text, caret and selection, so the path from the root to the field must be built again on each key
+- 2026-12-21T04:58Z Fix (a), check first: tasks.body-line-one-text in apps/tasks/test/behaviour.py (a log line's time must not be a text of its own).
+  - before the fix, on the remote machine: FAIL (times alone: '3:30 ', '5:57 '); the other 95 checks pass
+  - the fix: markdown.tsx draws a paragraph or item as one text with its styled runs inside (inline runs), commit df1e9a48 on kit/t293-typing
