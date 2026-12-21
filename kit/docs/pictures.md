@@ -50,15 +50,16 @@ and, as REPORT lines, which of the window frame's pieces the CPU painter draws
 (`pictures.cpu.NAME`) and the bench (`pictures.bench`, `packages/components/test/app/picturesBench.tsx`:
 a node process that opens no window and only renders pictures; a 2048 by 128 title and a 512 by
 512 shadow, first, median and worst time; the resident size before the first picture, after it,
-and every 100 pictures over 1,000 more, each after a full garbage collection, with `kbPerPicture`
-over the last 900; and `pictures.first-steps`, the first picture's steps from
+and every 100 pictures over 1,000 more, each after a full garbage collection, with
+`kbPerPictureLastHalf` over the last 500; and `pictures.first-steps`, the first picture's steps from
 `KIT_PICTURE_TRACE`). Every picture is saved as a PNG under `tests/results/pictures`.
 
 ## Memory
 
 The pictures thread keeps one windowless runtime and one CPU painter, made with the first picture:
 each picture gives the runtime its tree, size, scale and appearance, and the tree is dropped once
-painted. A runtime and a painter made per picture cost a pool of threads each time that was never
+painted. A picture whose rendering panics fails as `failed`, and both are dropped with it, so the
+next picture starts from a fresh runtime (checked with `KIT_PICTURE_PANIC_AT`). A runtime and a painter made per picture cost a pool of threads each time that was never
 given back, about 76 KB a picture (T258's bench).
 
 Measured on 2026-12-21 (arm64 Linux, the bench, each figure after a full garbage collection with
@@ -73,4 +74,6 @@ the native buffers given back):
   stays there from the 700th picture on: glibc keeps the arena that the pictures' freed 1 MB
   buffers came from (they are made on the pictures thread and freed on the JavaScript thread).
   With `MALLOC_MMAP_THRESHOLD_=131072`, which makes glibc map and unmap each such buffer, the same
-  run stays between 101 and 109 MB.
+  run stays between 101 and 109 MB. Past that step, over the last 500 pictures, the slope is
+  within the noise (-2.8 and +1.1 KB a picture in two runs; the second gave every picture's
+  elements the same numbers, to rule out the renderer keeping state by element).

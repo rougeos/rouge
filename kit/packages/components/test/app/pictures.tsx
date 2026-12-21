@@ -3,6 +3,7 @@
 // picture (NAME.bgra, premultiplied B, G, R, A) and results.json, written last, with each
 // picture's size or failure. The window itself only says that it ran.
 //
+// - panic: the first picture panics on purpose (KIT_PICTURE_PANIC_AT=1), and the next is whole;
 // - block: 40 by 20 points of blue (#2060c0) with a 1 point red (#e03030) border, at scale 1 and 2;
 // - text: "Pictures" in black on white, 80 by 20 points, at scale 1 and 2;
 // - the window frame's pieces, to learn which of them the CPU painter draws: the window's shadow
@@ -106,6 +107,8 @@ interface Case {
 }
 
 const CASES: readonly Case[] = [
+  // The first picture panics (KIT_PICTURE_PANIC_AT=1, set by the check): the next must be whole.
+  { name: "panic", tree: <Block />, spec: { width: 40, height: 20, scale: 1 } },
   { name: "block-1", tree: <Block />, spec: { width: 40, height: 20, scale: 1 } },
   { name: "block-2", tree: <Block />, spec: { width: 40, height: 20, scale: 2 } },
   { name: "text-1", tree: <Paper><Words>Pictures</Words></Paper>, spec: { width: 80, height: 20, scale: 1 } },

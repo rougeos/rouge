@@ -5,6 +5,8 @@ test/app/pictures.tsx, which writes what came back to a folder; this reads it:
   on its edge one pixel deep at scale 1 and two at scale 2, nothing see-through;
 - a line of black text on white at scale 1 and 2: ink drawn, about four times as many inked pixels
   at scale 2 as at 1;
+- the first picture panics on purpose (KIT_PICTURE_PANIC_AT=1): it fails as `failed`, the kept
+  runtime is dropped, and the next picture is made by a fresh one and is whole;
 - a picture over 8192 pixels a side fails as `tooLarge`;
 - one slow picture, then 70 small ones asked while it renders: the 64 that may wait render, the
   rest fail as `busy`;
@@ -75,7 +77,7 @@ def main():
     for f in os.listdir(out):
         os.remove(os.path.join(out, f))
     os.makedirs(SAVED, exist_ok=True)
-    a = App(bundle=BUNDLE, size="400x200", painter="cpu", n=0, env={"PICTURES_OUT": out})
+    a = App(bundle=BUNDLE, size="400x200", painter="cpu", n=0, env={"PICTURES_OUT": out, "KIT_PICTURE_PANIC_AT": "1", "KIT_PICTURE_TRACE": "1"})
     try:
         done = os.path.join(out, "results.json")
         end = time.time() + 60
@@ -92,6 +94,14 @@ def main():
             if "width" in r:
                 pics[name] = load(out, name, r["width"], r["height"])
                 save_png(os.path.join(SAVED, name + ".png"), pics[name])
+
+        # The first picture panicked on purpose: it fails, the runtime it left half-way is dropped,
+        # and the next picture (block-1, checked below) is made by a fresh one.
+        r = res.get("panic", {})
+        log = open(a.err_path, errors="replace").read()
+        made, dropped = log.count("kit: picture runtime made"), log.count("kit: picture runtime dropped")
+        check("pictures.after-a-panic", r.get("kind") == "failed" and "panicked" in r.get("detail", "") and dropped == 1 and made == 2,
+              {"panic": r, "runtimes made": made, "dropped": dropped})
 
         # The block: size, inside, border depth by scale, opaque.
         for scale in (1, 2):

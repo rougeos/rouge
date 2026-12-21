@@ -25,6 +25,14 @@ hunspell = ["rune/hunspell"]
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]
 
+# The desktop's painter on Linux (src/painter.rs): our compositor's painter protocol, generated
+# from its XML, and memfd for the pieces' buffers. All three are in the lock already (the
+# renderer's windowing uses the first two).
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-scanner = "0.31"
+libc = "0.2"
+
 # Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

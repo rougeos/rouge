@@ -19,6 +19,7 @@ pub mod liquid;
 pub mod motion;
 pub mod overlay;
 pub mod overrides;
+pub mod painter;
 pub mod paragraph;
 pub mod picture;
 pub mod props;

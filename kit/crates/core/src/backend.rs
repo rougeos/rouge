@@ -241,6 +241,25 @@ pub trait Backend: Sync {
         done(Err(crate::picture::Failure::new(crate::picture::FailKind::Failed, "this backend cannot render pictures")))
     }
 
+    /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
+    /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
+    /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if
+    /// this process was not started as the shell's painter, or already serves.
+    fn painter_serve(&self, _set: &str, _sink: crate::painter::Sink) -> Result<(), String> {
+        Err("this backend cannot paint for the desktop".into())
+    }
+
+    /// Names another set while serving: the questions still open are dropped, and the pieces of
+    /// the new set are asked for. At most four sets in ten seconds, the first included.
+    fn painter_set(&self, _set: &str) -> Result<(), String> {
+        Err("this backend cannot paint for the desktop".into())
+    }
+
+    /// The answer to the request numbered `serial`: rendered at the size asked and handed over,
+    /// or the reason it could not be, given to the compositor. A failure on the way is told to
+    /// the sink as [`crate::painter::Event::Failed`].
+    fn painter_answer(&self, _serial: u32, _answer: Result<crate::painter::Answer, String>) {}
+
     /// The app's JavaScript thread has ended while the window is open (a worker that exited,
     /// whatever the reason): nothing will answer events again. The window says so in the log and
     /// is drawn busy from now on, rather than drawing normally and ignoring input

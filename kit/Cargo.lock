@@ -1631,6 +1631,7 @@ name = "kit-backend-rune"
 version = "0.0.1"
 dependencies = [
  "kit-core",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-metal",
@@ -1640,6 +1641,8 @@ dependencies = [
  "rune-render",
  "rune-transfer",
  "serde_json",
+ "wayland-client",
+ "wayland-scanner",
 ]
 
 [[package]]

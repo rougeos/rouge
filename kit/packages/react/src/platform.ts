@@ -40,6 +40,12 @@ export interface NativeHost {
   dropBytes?(id: number): void;
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
+  /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
+   *  event as JSON to `onEvent`; name another set; answer a piece with a batch and two numbers in
+   *  points, or with the reason it cannot be painted. */
+  painterServe?(set: string, onEvent: (json: string) => void): void;
+  painterSet?(set: string): void;
+  painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
 }
 
 export function loadHost(): NativeHost {

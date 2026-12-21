@@ -4,7 +4,7 @@
 // median and worst of the 50 in milliseconds from the call to the pixels, and the process's
 // resident size before the first picture, after each piece's first, and after the last. Then
 // 1,000 more of the first piece, the resident size every 100: a size that still grows there is a
-// leak, not a cache (`kbPerPicture`, over the last 900).
+// leak, not a cache (`kbPerPictureLastHalf`, over the last 500).
 import { readFileSync } from "node:fs";
 import type { ReactElement } from "react";
 import { renderPicture, type PictureSpec } from "@rouge-kit/react";
@@ -105,7 +105,9 @@ async function main() {
     if (i % 100 === 0) curve.push(await settledRssKb());
   }
   out.rssKbEvery100 = curve;
-  out.kbPerPicture = +((curve[curve.length - 1] - curve[0]) / 900).toFixed(2);
+  // The slope over the last half: past the step glibc's allocator takes as it keeps the freed
+  // pixel buffers' arena (docs/pictures.md, "Memory"), what still grows.
+  out.kbPerPictureLastHalf = +((curve[curve.length - 1] - curve[4]) / 500).toFixed(2);
   // Where it is: JavaScript's heap and its buffers, the rest is native.
   const m = process.memoryUsage();
   out.jsHeapKb = Math.round(m.heapUsed / 1024);

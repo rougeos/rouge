@@ -28,6 +28,8 @@ mod motion;
 mod multiline;
 mod overlay;
 mod paint;
+#[cfg(target_os = "linux")]
+mod painter;
 mod paragraph;
 mod picture;
 mod platform;
@@ -319,6 +321,21 @@ impl Backend for RuneBackend {
 
     fn render_picture(&self, spec: kit_core::picture::Spec, batch: Batch, done: kit_core::picture::Done) {
         picture::render(spec, batch, done)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_serve(&self, set: &str, sink: kit_core::painter::Sink) -> Result<(), String> {
+        painter::serve(set, sink)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_set(&self, set: &str) -> Result<(), String> {
+        painter::set(set)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_answer(&self, serial: u32, answer: Result<kit_core::painter::Answer, String>) {
+        painter::answer(serial, answer)
     }
 
     fn set_sink(&self, sink: EventSink) {
