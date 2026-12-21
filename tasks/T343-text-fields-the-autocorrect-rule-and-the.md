@@ -5,7 +5,9 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:59Z
+updated: 2026-12-21T14:59Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,10 +22,31 @@ Before anything ships: a permissive source for the frequency list and the list o
 
 Later, each its own task: the mark and the bubble (a design round with the owner first), learned words and the switches (with the Settings app), macOS (Apple's correction).
 
+## Choice
+
+The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in?
+
+Shipped with the framework (about 1.4 MB):
+
+- Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike.
+- A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice.
+
+Test data only, never shipped (about 0.7 MB):
+
+- 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France.
+
+Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only.
+
+1. Yes to all three, with the notices as written
+2. Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only)
+3. Not yet: I want to read the notices and the licences first
+
+Lean: 1
+
 ## Done when
 
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
-- [ ] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
 
@@ -88,3 +111,15 @@ Later, each its own task: the mark and the bubble (a design round with the owner
   - The docs count needs the dictionary, so it is in the floors job, not the offline unit tests.
   - A correction takes 50 to 75 µs a word in a release build; a language loaded takes about 4 to 5 MB.
 - 2026-12-21T13:59Z Pushed kit/t343-autocorrect-rule at 39edec22 (the first push, 12f7a546, was replaced 3 minutes in by a tidy-up). Waiting for the run: arm64, x86_64, macOS, the painter's compositor and the new autocorrect floors job all run, since the branch changes Cargo.toml, the lock and the workflow.
+- 2026-12-21T14:27Z Run 50816744256 (39edec22): every job green but unit-pictures on both architectures, from one check. The canvas's examples test looks for the exact text 'cargo test -p kit-core -p kit-style-resolve -p kit-macros' in docs/ci.md, and I had put kit-autocorrect in the middle of it.
+  - The floors job passed in 57 s; cargo test of the crate (16 tests) and the hashes passed in the unit job.
+  - Fixed by putting the crate last in that command; pushed.
+- 2026-12-21T14:58Z Run 50822288846 on 3ce3864d: green, every job on arm64, x86_64 and macOS.
+  - autocorrect floors (arm64), 59 s: the four dictionaries fetched and matched; English 49.3% fixed, 98.6% right, 0.24 changes per 10,000; German 51.2%, 98.2%, 0.64; our docs 4.25 per 10,000. Same as in the build machine.
+  - The unit job: 16 tests of the crate and the data hashes passed.
+  - Stage 2 done on the branch; the fork patch is for the coordinator to read and push. Stage 3 waits for the coordinator's word.
+- 2026-12-21T14:58Z checked: The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
+- 2026-12-21T14:59Z Stage 2 read by the coordinator: head 3ce3864d, run 50822288846 green on arm64, x86_64 and macOS, with the floors job (English 49.3% of slips fixed, 98.6% of corrections right, 0.24 wrong changes per 10,000 words; German 51.2%, 98.2%, 0.64).
+  - The renderer patch (one added function that asks loaded dictionaries whether they accept words, never loading and never waiting) applies to the fork's head and matches its types; it is pushed with stage 3, which is the first thing to call it.
+  - Not landed: the branch holds the first files in the repository under a licence other than MIT, which is the owner's call (D122). The question is put to the owner with both notices.
+- 2026-12-21T14:59Z asked: The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in? Shipped with the framework (about 1.4 MB): - Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike. - A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice. Test data only, never shipped (about 0.7 MB): - 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France. Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only. (1: Yes to all three, with the notices as written; 2: Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only); 3: Not yet: I want to read the notices and the licences first)

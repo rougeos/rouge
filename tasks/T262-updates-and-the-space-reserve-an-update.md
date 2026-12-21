@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T13:59Z
+updated: 2026-12-21T14:55Z
 ---
 
 ## Goal
@@ -149,3 +149,12 @@ D155 already says a system update that needs more than the reserve gets it when 
   - The 'own elements' cache entry restored was own-x86_64-rouge-own-10e594cd (by prefix), which did not hold bootc as main patched it for T270 (e7d151f4, merged in with origin/main).
   - So the first run of a branch after merging a main that changed bootc pays for bootc once; the next run of this branch should restore its own entry.
   - Not mine to change; noted for the coordinator's list of bottlenecks.
+- 2026-12-21T14:06Z Run 50805086923 (selective: updates, accounts, lint; x86_64) passed, 70.8 min, 45 of them the image (bootc rebuilt, logged above).
+  - R1 pass: rouge-update staged ours (taken back dev 8084 to 7728 MiB once); the folder's four samples while held were all 7728 MiB, never shrunk again (F2); after the restart, rouge-update with nothing new: 'This computer already runs this version', RC 0, no room asked, dev's folder 8293187584 B before and after (F1).
+  - R2 and R3 pass as before.
+  - R4 pass (F3): r4's folder full (6.7 MB free) and signed out; a hold from the guest of 5.12 GB (dev taken back 4065 to 1072 MiB); r4 signed in during it in 1.3 s, 224 MB free, taking 'dev: 1150 -> 888 MiB'; deleted a file; the hold released.
+  - R4 printed the test account's recovery key from create (a throwaway VM's): now filtered out, 750cb441.
+  - Final push for the merge: origin/main merged again (08835a9f), no job named, so a full run.
+- 2026-12-21T14:55Z Full run 50818047838 at 08835a9f (no job named) passed every job in 48.5 min: image x86_64 21.8 min (its own cache entry this time), aarch64 44.0, lint both, integrity 7 groups, accounts 4 parts, updates F, I, MS, P.
+  - R1 to R4 pass; R4's log no longer holds a recovery key.
+  - Round 1 is ready for the coordinator's review and the two outside reviews. The spec 31 and D155 text is proposed in the report, not written.

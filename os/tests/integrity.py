@@ -769,6 +769,140 @@ def t_transient():
 EMERGENCY = r"(?i)You are in emergency mode|Press Enter for maintenance|password for maintenance|root account is locked|Entering emergency mode"
 
 
+# The check of the EFI system partition (task T308). systemd-gpt-auto-
+# generator mounts the ESP at /boot through an automount whose mount requires
+# systemd-fsck@<device>.service, and systemd-fsck runs `fsck` found in its
+# PATH. A unit drop-in given as a credential (SMBIOS type 11, which the TEST
+# image imports; systemd-debug-generator installs it) puts a fake `fsck` in
+# front of the real one, so nothing on the disk changes.
+ESP_FAKE_FSCK = {
+    # Never ends, and lives through SIGTERM, as a check stuck on a disk that
+    # stopped answering would (only SIGKILL ends it).
+    "hang": "trap : TERM; while :; do sleep 1; done",
+    # fsck's exit status 4: errors left uncorrected.
+    "error": "echo rouge-test fake fsck: errors left uncorrected >&2; exit 4",
+}
+# A start whose ESP check hangs must reach the login within this. A healthy
+# start reaches it in well under a minute here; the bound in
+# 50-rouge-fsck-limit.conf adds 30 s, and 10 s more for a check that has to be
+# killed.
+ESP_HANG_LOGIN = 150
+ESP_CRIT = "did not succeed"
+ESP_STATE = (
+    "u=$(systemctl list-units --all --no-legend --plain 'systemd-fsck@*' | awk '{print $1}' | head -1); "
+    "echo \"check-unit $u\"; "
+    "echo \"check $(systemctl show -P ActiveState \"$u\") $(systemctl show -P Result \"$u\")\"; "
+    "echo \"check-starts $(journalctl -b -o cat --no-pager -u \"$u\" | grep -c '^Starting File System Check')\"; "
+    "echo \"crit-lines $(journalctl -b -p crit -o cat --no-pager | grep -c '" + ESP_CRIT + "')\"; "
+    "for x in boot.mount systemd-boot-update.service systemd-boot-random-seed.service; do "
+    "echo \"unit $x $(systemctl show -P ActiveState $x) $(systemctl show -P Result $x)\"; done; "
+    "echo \"vfat-at-boot $(findmnt -nro SOURCE -t vfat /boot | head -1)\"; "
+    "echo \"fake-fsck-processes $(pgrep -fc rouge-test-fsck)\"; "
+    "echo \"emergency $(systemctl is-active emergency.target)\"")
+
+
+def esp_fake_fsck(kind):
+    """QEMU arguments that make the ESP's check run a fake fsck of `kind`."""
+    body = ESP_FAKE_FSCK[kind]
+    dropin = ("[Service]\nEnvironment=PATH=/run/rouge-test-fsck:/usr/bin\n"
+              "ExecStartPre=/bin/sh -c 'mkdir -p /run/rouge-test-fsck; "
+              "printf \"%%s\\n\" \"#!/bin/sh\" \"" + body + "\" > /run/rouge-test-fsck/fsck; "
+              "chmod 755 /run/rouge-test-fsck/fsck'\n")
+    return smbios_cred("systemd.unit-dropin.systemd-fsck@.service~70-rouge-test-fake-fsck", dropin)
+
+
+def esp_fields(out):
+    f = {}
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if parts:
+            f[parts[0]] = parts[1].strip() if len(parts) > 1 else ""
+    return f
+
+
+def t_esp_check():
+    """S2, S3, S4: a check of the EFI system partition that hangs, that ends
+    in an error, and a partition left dirty by a power cut (task T308)."""
+    ESP_LOG = ("journalctl -b -o short-monotonic --no-pager -u boot.automount -u boot.mount -u 'systemd-fsck@*' "
+               "-u systemd-boot-update.service -u systemd-boot-random-seed.service | tail -30; "
+               "echo '[critical]'; journalctl -b -p crit -o cat --no-pager | tail -3; "
+               "echo '[failed units]'; systemctl --failed --no-legend --plain")
+    # A read of /boot after the start: the mount is refused at once (the check
+    # is not tried again in this start) and nothing is mounted.
+    READ = ("s=$(date +%s%N); ls /boot >/dev/null 2>/tmp/esp-ls; rc=$?; e=$(date +%s%N); "
+            "echo \"read rc=$rc ms=$(( (e - s) / 1000000 )) $(cat /tmp/esp-ls)\"")
+    for tid, kind, title, crit in (
+            ("S2", "hang", "Start-up: a check of the EFI system partition that never ends",
+             f"With the ESP's check made to hang (a fake fsck that never ends and lives through SIGTERM), the "
+             f"automatic login appears within {ESP_HANG_LOGIN} s (main before T308: no login in 300 s); the check's "
+             "unit has failed (timeout, then start-limit-hit), was started once, and none of its processes is left; "
+             "a critical journal line says it did not succeed; /boot has no file system mounted and a read of it "
+             "fails within 5 s; no emergency mode"),
+            ("S3", "error", "Start-up: a check of the EFI system partition that ends in an error (exit 4)",
+             f"With the ESP's check ending in exit status 4 (errors left uncorrected), the automatic login appears "
+             f"within {ESP_HANG_LOGIN} s; the check's unit has failed and was started once; a critical journal line "
+             "says it did not succeed; /boot has no file system mounted and a read of it fails within 5 s; no "
+             "emergency mode")):
+        d = overlay(tid)
+        with vm(d, tid, extra_args=esp_fake_fsck(kind)) as v:
+            p, _ = v.wait([LOGIN], ESP_HANG_LOGIN)
+            if p is None:
+                record(tid, title, crit, False, f"no login within {ESP_HANG_LOGIN} s\n"
+                       f"start jobs on the console:\n{grep(v, r'A start job is running', 6)}\n{tail(v)}")
+                continue
+            secs = time.time() - v.start_time
+            v.login(30)
+            _, st = v.run(ESP_STATE)
+            _, rd = v.run(READ, timeout=60)
+            _, logs = v.run(ESP_LOG)
+            _, bootc = v.run("timeout 60 bootc status 2>&1 | tail -3; echo rc=$?", timeout=90)
+            v.poweroff()
+        f = esp_fields(st)
+        m = re.search(r"read rc=(\d+) ms=(\d+)", rd)
+        read_ok = bool(m) and m.group(1) != "0" and int(m.group(2)) < 5000
+        check = f.get("check", "").split()
+        ok = (check[:1] == ["failed"] and f.get("check-starts") == "1" and f.get("crit-lines", "0") not in ("", "0")
+              and not f.get("vfat-at-boot") and f.get("fake-fsck-processes") == "0" and read_ok
+              and f.get("emergency") != "active")
+        record(tid, title, crit, ok,
+               f"login after {secs:.0f} s\n{st}\n{rd}\n[bootc status, recorded]\n{bootc}\n{logs}",
+               login_seconds=round(secs, 1))
+
+    # S4: the common case, a power cut while the ESP is mounted. An
+    # immediate reset (sysrq b: no sync, no unmount) leaves the disk as a
+    # power cut does, in the same QEMU.
+    title = "Start-up: the EFI system partition left dirty by a power cut is repaired and mounted"
+    crit = ("After an immediate reset (as a power cut) while the ESP was mounted and written (its dirty bit set), the "
+            "next start reaches the login; the check reports the dirty bit and removes it, and its unit succeeds; "
+            "/boot is the ESP (vfat) with the file written before the reset; the boot loader's update and random seed "
+            "succeed; no critical line about the check")
+    d = overlay("S4")
+    with vm(d, "S4") as v:
+        v.login(300)
+        _, before = v.run("ls /boot >/dev/null; echo rouge-s4 > /boot/rouge-s4-marker && sync; "
+                          "dev=$(findmnt -nro SOURCE -t vfat /boot); echo \"esp $dev\"; "
+                          "echo \"state byte (FAT32 offset 65) $(dd if=$dev bs=1 skip=65 count=1 2>/dev/null | od -An -tx1)\"")
+        mark = v.mark()
+        v.send("\necho b > /proc/sysrq-trigger\n")
+        if not relogin(v, mark):
+            record("S4", title, crit, False, f"before the reset:\n{before}\nno login after the reset\n{tail(v)}")
+            return
+        _, marker = v.run("cat /boot/rouge-s4-marker")
+        _, st = v.run(ESP_STATE)
+        _, fsck = v.run("journalctl -b -o cat --no-pager -t systemd-fsck | tail -12")
+        _, logs = v.run(ESP_LOG)
+        v.poweroff()
+    f = esp_fields(st)
+    units = [l.split() for l in st.splitlines() if l.startswith("unit ")]
+    ok = ("Dirty bit is set" in fsck and "removing dirty bit" in fsck and f.get("check", "").split()[:2] == ["active", "success"]
+          and f.get("vfat-at-boot", "").startswith("/dev/") and marker.strip() == "rouge-s4"
+          and all(u[2:4] == ["active", "success"] for u in units) and len(units) == 3
+          and f.get("crit-lines") == "0")
+    record("S4", title, crit, ok,
+           f"before the reset:\n{before}\nmarker after the reset: {marker}\n{st}\n"
+           f"[the check's output]\n{fsck}\n{logs}")
+
+
 def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True, expect_reboot=False):
     """Apply `change(top, osroot, esp)` to a fresh overlay, boot, judge."""
     d = overlay(tid)
@@ -3735,6 +3869,7 @@ TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area an
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
+TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 
 def main():

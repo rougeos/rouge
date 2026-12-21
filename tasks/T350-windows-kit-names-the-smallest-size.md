@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:56Z
+updated: 2026-12-21T14:26Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ The coordinator's design: kit always passes a minimum of its own. The app's decl
 - 2026-12-21T13:56Z At the port's pin 43560130 (the port agent, remote 20261221-135255-8b9e): - the check alone (e4ed9f3c): small FAILS on both halves (opens 420x400 and stays there); default and declared PASS; - with the kit change (1ea120ad): all three PASS.
 - 2026-12-21T13:56Z checked: A behaviour check, written first: a window asking for less than the default minimum, with none declared, opens at the size it asked for and is not made smaller by a resize; a window with a declared smallest size keeps it; seen to pass on today's pin, and at the port's pin by the port agent
 - 2026-12-21T13:56Z checked: The rule is in kit's backend with the default named in kit, and in the docs where minSize is described
+- 2026-12-21T14:26Z Workflow run 50815610157 on 07255a49 passed: arm64 build, unit-pictures, conformance, both behaviour shards (min-size in shard 2), the partition check, and the macOS compile. x86_64 was not planned for this branch (nothing architecture-specific changed).
+- 2026-12-21T14:26Z Landed on main as dd3531ac (branch head 07255a49, run 50815610157 green on arm64 with the macOS compile; code read by the coordinator). The check resizes as a person does (a held key and a drag), since a compositor's own resize command is held by no window's minimum; kit has no call by which an app resizes its own window, so there was nothing to clamp. At the port's pin the check fails without the change and passes with it.

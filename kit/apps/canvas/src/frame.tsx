@@ -6,7 +6,7 @@ import { Backdrop } from "./backdrop.tsx";
 import { Checker } from "./checker.tsx";
 import type { Item } from "./entries.ts";
 import { EntryHost } from "./entryHost.tsx";
-import { frameBackground, frameSize } from "./frame-size.ts";
+import { frameBackground, frameSize, isContentFit } from "./frame-size.ts";
 import type { Settings } from "./state.ts";
 
 //
@@ -88,7 +88,7 @@ export const Frame: FC<FrameProps> = props => {
   const pad = item.entry.padding ?? (big ? 0 : 24);
   const center = item.entry.center ?? (free || item.entry.size === "popup" || settings.size === "popup");
   const [pw, ph] = size ?? FREE_PATTERN;
-  const fit = (settings.size === "preferred" ? item.entry.size : settings.size) === "content";
+  const fit = isContentFit(item, settings);
   const body = (
     <>
       {bg === "checker" ? <Checker w={pw} h={ph} /> : null}

@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:52Z
+updated: 2026-12-21T14:50Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -413,3 +413,16 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - overflow.test.mjs: a viewport and a scroll view clip what they hold; an ordinary clipping box declares nothing, so what it cuts off is still reported; a cut label is reported; a viewport that reaches outside the stage is reported. Documented in the components README.
   - The notch entry and the 1280 pt strip use shownHeight. Their pictures, and the other two now-playing entries', are byte for byte as before.
   - 2d5fcb4e pushed; run started 13:52Z.
+- 2026-12-21T14:18Z Run 50815585549 (2d5fcb4e): everything green but two picture failures, the viewport and the groups having cleared the rest.
+  - Left: the item in the 150 ms still, scaled and moved by its mover while it fades, read 2.09 pt off centre against its box at rest (light and dark).
+  - Fix 19efeb50: the held stills have their own test id (np-still-held), and that item is on checks.mjs's measured-not-held list with the reason; the item at rest stays held.
+  - Run started 14:18Z.
+- 2026-12-21T14:19Z Fifth run green but for two picture failures: an item held part way through the panel's growth read off centre against its box at rest; such a still is now named apart and not judged for centring, with the reason (the item at rest stays judged).
+  - For the overlays (T344), ruled by the coordinator: the per-control measurement skips a control wholly hidden by a declared viewport, by the same helper as the overflow rule, with unit cases and the count of skipped controls printed.
+- 2026-12-21T14:22Z Coordinator's ruling on controls a viewport hides (asked for T344's strips, put in T313 since its run was not yet green): the same narrow rule for the measurement of controls.
+  - One helper, hiddenByViewport, decides it for both overflow() and nodes(): wholly outside the viewport's box, nothing of it drawn. overflow() judges what a viewport cuts by its drawn part; the measurement skips a control it hides and counts it, and measures one it cuts as any control. The summary line prints the count.
+  - overflow.test.mjs, 6 cases, all pass on the remote machine: hidden is skipped and counted, cut is measured, an ordinary clipping box hides nothing.
+  - np-still-held accepted as done.
+  - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
+- 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
+  - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.

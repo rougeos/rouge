@@ -46,6 +46,12 @@
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
+#
+# And a bound on the check of the EFI system partition (T308): systemd ships
+# systemd-fsck@.service with no time limit, and a check that never ended
+# stopped the start before any login. With the drop-in it is stopped after
+# 30 s and not tried again in that start; /boot is then absent for that start
+# and the journal says so. Integrity tests S2, S3 and S4.
 kind: manual
 
 sources:
@@ -79,4 +85,5 @@ config:
     done
   - install -Dm644 50-rouge-sysext-no-images.conf "%{install-root}%{indep-libdir}/systemd/sysext.conf.d/50-rouge-no-images.conf"
   - install -Dm644 50-rouge-confext-no-images.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-no-images.conf"
+  - install -Dm644 50-rouge-fsck-limit.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-fsck@.service.d/50-rouge-fsck-limit.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"

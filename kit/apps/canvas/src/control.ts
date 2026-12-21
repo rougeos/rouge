@@ -15,6 +15,9 @@ export interface Bridge {
   settings: Settings;
   current: Item | undefined;
   frameSize: readonly [number, number] | null;
+  /** The frame takes the entry's laid-out size (size `content`): the agent canvas's window is
+   *  fitted to the frame as drawn, not to `frameSize`. */
+  isContentFit?: boolean;
   set: (p: Partial<Settings>) => void;
   /** The canvas's own zoom, about the stage's centre (canvas.tsx); without it, the setting. */
   zoomTo?: (s: number) => void;
@@ -51,6 +54,7 @@ export function useControl(b: Bridge) {
           settings: c.settings,
           current: c.current?.id ?? null,
           frameSize: c.frameSize,
+          isContentFit: c.isContentFit ?? false,
           knobs: { schema: k.schema, values: k.values },
           // The reconciler's counters: batches sent, their size, commit time.
           stats: { ...stats },
