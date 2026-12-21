@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Typing in the Tasks app's answer field (T293): from each key sent to the first drawn frame that
-shows it, and to the first frame whose tree holds the app's answer to it, over a copy of the real
+shows it, and to its arrival on the app's JavaScript thread, over a copy of the real
 tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (typing.sh starts one).
 
     apps/tasks/test/typing.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
@@ -8,10 +8,9 @@ tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (typing.
 The keys go through one virtual keyboard that stays (`wtype -` fed a key at a time), so each key's
 time is taken when it is handed to the compositor and no keyboard map is sent again per key. Each
 drawn frame is recorded by the inspect interface (`lists` with `record`; KIT_WATCH_NODES names the
-field, so every frame carries the field's text as the user's edits left it, `edited`, and the
-field's node as the last batch left it, `watched`). A key is drawn by the first frame whose field
-text holds it; the app has answered it when the tree holds the field's value with it (the `v` op
-the controlled field sends back).
+field, so every frame carries the field's text as the user's edits left it, `edited`). A key is
+drawn by the first frame whose field text holds it. KIT_TRACE logs each event as it reaches the
+app's thread (`trace-in`, with the edited text's length): a key's wait for the app.
 
 Cases:
 - quiet: a task with a short question selected, no file changing;
@@ -22,7 +21,7 @@ Cases:
 - fast: the short question, keys 40 ms apart (25 a second) instead of 80 ms;
 - repeat: a key held for 2 s (the client's own repeat): the gaps between the characters drawn.
 
-Prints one JSON object: per case, the key-to-frame and key-to-answer spread (median, p95, worst),
+Prints one JSON object: per case, the key-to-frame and key-to-app spread (median, p95, worst),
 the frames' update and encode times, and the app's log lines about files read.
 """
 import argparse, json, os, random, re, shutil, subprocess, sys, threading, time
@@ -148,30 +147,33 @@ def field_text(fr):
     return next(iter(ed.values()))["v"] if ed else None
 
 
-def app_value(fr):
-    w = (fr.get("watched") or {}).get(FIELD)
-    if not isinstance(w, dict):
-        return None
-    v = w.get("value")
-    return v if isinstance(v, str) else None
+def app_inputs(a, since):
+    """The field's edits as they reached the app's thread (KIT_TRACE's `trace-in`): (time, length)."""
+    out = []
+    for line in open(a.err_path, errors="replace"):
+        for m in re.finditer(r'\{"event":"trace-in","t":"input"[^{}]*\}', line):
+            e = json.loads(m.group(0))
+            if e["at"] >= since:
+                out.append((e["at"], e.get("n", 0)))
+    return out
 
 
-def analyse(rec, sent, base):
+def analyse(rec, sent, base, inputs):
     frames = sorted(rec["frames"], key=lambda f: f["at"])
     drawn, answered, updates, encodes, misses = [], [], [], [], 0
     for i, (t, _) in enumerate(sent):
         n = len(base) + i + 1
         f = next((f for f in frames if f["at"] >= t - 1 and (field_text(f) or "") and len(field_text(f)) >= n), None)
-        a = next((f for f in frames if f["at"] >= t - 1 and app_value(f) is not None and len(app_value(f)) >= n), None)
+        a = next((at for at, k in inputs if at >= t - 1 and k >= n), None)
         if f is None:
             misses += 1
         else:
             drawn.append(f["at"] - t)
             updates.append(f.get("update"))
             encodes.append(f.get("encode"))
-        answered.append(a["at"] - t if a else None)
+        answered.append(a - t if a else None)
     gaps = [b["at"] - a["at"] for a, b in zip(frames, frames[1:])]
-    return {"keys": len(sent), "not_drawn": misses, "key_to_frame_ms": spread(drawn), "key_to_answer_ms": spread(answered),
+    return {"keys": len(sent), "not_drawn": misses, "key_to_frame_ms": spread(drawn), "key_to_app_ms": spread(answered),
             "frame_update_ms": spread(updates), "frame_encode_ms": spread(encodes), "frames": len(frames),
             "frame_gap_ms": spread(gaps)}
 
@@ -216,6 +218,7 @@ def type_case(a, kb, keys, gap_ms):
     clear_field(kb)
     time.sleep(0.3)
     a.inspect.call("lists", record=True)
+    since = now()
     sent = []
     for i in range(keys):
         ch = TEXT[i % len(TEXT)]
@@ -223,7 +226,7 @@ def type_case(a, kb, keys, gap_ms):
         time.sleep(gap_ms / 1000)
     time.sleep(1.5)
     rec = a.inspect.call("lists", record=False)
-    return analyse(rec, sent, "")
+    return analyse(rec, sent, "", app_inputs(a, since))
 
 
 def repeat_case(a, kb):
@@ -253,7 +256,7 @@ def main():
     short, long_ = prepare(folder)
     out = {"load_before": loadavg(), "board_files": len(os.listdir(folder))}
     a = App(bundle=BUNDLE, size="1100x760", n=7, cwd=os.path.join(HERE, ".."),
-            env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), "KIT_WATCH_NODES": FIELD})
+            env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), "KIT_WATCH_NODES": FIELD, "KIT_TRACE": "1"})
     kb = None
     try:
         a.wait_first_frame()
