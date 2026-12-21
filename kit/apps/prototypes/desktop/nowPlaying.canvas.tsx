@@ -249,7 +249,7 @@ const StillCell: FC<StillProps> = props => {
           grow={NOW_PLAYING_GROW}
           change={still.change}
           hold={still.hold}
-          testID="np-still"
+          testID={still.hold ? "np-still-held" : "np-still"}
           onPrevious={noop}
           onPlayPause={noop}
           onNext={noop}
