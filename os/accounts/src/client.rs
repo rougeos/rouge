@@ -32,6 +32,10 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
   wipe USER                    remove the account and all its data (D128)
   space                        the partition, its reserve, and per open folder: its size, free
                                space, what the service could still add, and its level (D155)
+  room BYTES                   (root) take back from the open folders until BYTES of the partition
+                               are free, and hold that while the caller keeps its connection open;
+                               this command closes it at once, so it only shows the answer (an
+                               update holds it through rouge-update; task T262)
   reconcile                    finish interrupted changes, lock signed-in folders, take folders back in
   ping                         check that the service answers
   pam                          for pam_exec: PAM_TYPE auth (password on standard input) or account
@@ -52,6 +56,10 @@ fn build(args: &[String]) -> Result<Value, String> {
     Ok(match cmd {
         "list" | "reconcile" | "ping" | "signout-all" | "space" => json!({"op": cmd}),
         "status" | "signout" | "wipe" => json!({"op": cmd, "user": user()?}),
+        "room" => {
+            let b = args.get(1).ok_or_else(|| format!("room: BYTES missing\n\n{USAGE}"))?;
+            json!({"op": "room", "bytes": b.parse::<u64>().map_err(|_| format!("room: not a number of bytes: {b:?}"))?})
+        }
         "signin" => json!({"op": "signin", "user": user()?, "password": pw()?}),
         "passwd" => {
             let mut v = json!({"op": "passwd", "user": user()?, "password": pw()?, "new_password": newpw()?});

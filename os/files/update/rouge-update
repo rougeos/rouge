@@ -1,0 +1,265 @@
+#!/usr/bin/python3 -I
+"""rouge-update: the system's one update command (tasks T262 and T265, D185).
+
+    rouge-update [--to IMAGE]       stage the next version of the system; it
+                                    runs after the next restart. --to: the
+                                    version at IMAGE, which the machine then
+                                    follows (without it: the image it follows)
+    rouge-update self-test
+
+People, Settings and the automatic updates (rouge-update.timer) all use this
+command; nobody is asked to type the updater's (bootc's) own commands.
+
+It runs its steps in order, each a function of STEPS below, and stops at the
+first that says so. Today:
+
+  1. need   what the update needs free on the disk: exactly what bootc
+            checks before it fetches anything (bootc v1.17.6,
+            bootc_composefs/update.rs do_upgrade, then deploy.rs
+            check_disk_space_composefs: the free space of the composefs
+            store, f_bavail times f_bsize, must be at least the sum of the
+            sizes of all the layers of the target's manifest), read from the
+            same manifest with skopeo, plus MARGIN.
+  2. room   ask the account service to keep that much free (its `room`
+            request): it takes the space back from the folders of the people
+            signed in, never leaving one with less than its headroom, and
+            gives it back when this command ends (the request lasts as long
+            as its connection). If their files leave too little, it says so
+            and nothing is staged (exit 3).
+  3. stage  hand over to bootc: `bootc upgrade`, or `bootc switch IMAGE`.
+
+Exit status: 0 staged (or nothing new), 1 failed, 2 usage, 3 not enough space.
+Must run as root. One at a time (a lock in /run/rouge).
+"""
+import fcntl
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+
+SOCKET = "/run/rouge/accounts/socket"
+LOCK = "/run/rouge/update.lock"
+# What is kept above bootc's own number: bootc reads the free space a few
+# seconds after the account service has made it, and in between the system
+# keeps writing (the journal), and btrfs may take a new metadata chunk (256
+# MiB on a partition under 50 GiB, stored twice). The account service also
+# keeps a piece of 64 MiB more than asked for its own rounding.
+MARGIN = 256 << 20
+# Where bootc looks for registry credentials, in its order (ostree-ext).
+AUTH = ("/etc/ostree/auth.json", "/run/ostree/auth.json", "/usr/lib/ostree/auth.json")
+# bootc's transports, as skopeo names them.
+TRANSPORTS = {"registry": "docker://", "oci": "oci:", "oci-archive": "oci-archive:",
+              "containers-storage": "containers-storage:", "dir": "dir:"}
+
+
+class Stop(Exception):
+    """A step ends the command: `code` is the exit status, `message` for a person."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def gb(n):
+    return f"{n / 1e9:.1f} GB"
+
+
+# -- step 1: what the update needs --------------------------------------------
+
+def followed():
+    """The image the machine follows, as bootc records it: (transport, name)."""
+    r = subprocess.run(["bootc", "status", "--format", "json"], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop(1, f"Cannot read the system's state: {r.stderr.strip() or r.stdout.strip()}")
+    spec = (json.loads(r.stdout).get("spec") or {}).get("image") or {}
+    if not spec.get("image"):
+        raise Stop(1, "This system follows no published version, so there is nothing to update from.")
+    return spec.get("transport") or "registry", spec["image"]
+
+
+def skopeo_ref(transport, name):
+    if transport not in TRANSPORTS:
+        raise Stop(1, f"Cannot read an update from {transport}:{name}.")
+    return TRANSPORTS[transport] + name
+
+
+def layers_total(inspect):
+    """The sum of the layer sizes in skopeo inspect's answer (the manifest of
+    this machine's architecture), as bootc adds them up."""
+    layers = inspect.get("LayersData")
+    if not isinstance(layers, list) or not layers:
+        raise ValueError("no layers in the image's description")
+    total = 0
+    for layer in layers:
+        size = layer.get("Size") if isinstance(layer, dict) else None
+        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+            raise ValueError(f"a layer without a valid size: {layer!r}")
+        total += size
+    return total
+
+
+def step_need(c):
+    ref = skopeo_ref(*c["target"])
+    cmd = ["skopeo", "inspect", "--retry-times", "2"]
+    auth = next((a for a in AUTH if os.path.exists(a)), None)
+    if auth:
+        cmd += ["--authfile", auth]
+    r = subprocess.run(cmd + ["--", ref], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop(1, f"Cannot reach the update ({ref}): {r.stderr.strip()[-400:]}")
+    try:
+        c["layers"] = layers_total(json.loads(r.stdout))
+    except ValueError as e:
+        raise Stop(1, f"Cannot read the update's size ({ref}): {e}")
+    c["need"] = c["layers"] + MARGIN
+    print(f"rouge-update: the update needs {c['need']} bytes free ({c['layers']} for its layers, "
+          f"{MARGIN} more kept)", flush=True)
+
+
+# -- step 2: the room ---------------------------------------------------------
+
+def no_room_message(error):
+    """The account service's refusal, said for a person."""
+    m = re.search(r"\{.*\}\s*$", error)
+    try:
+        n = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        n = {}
+    if not n:
+        return f"There is not enough free space on this computer for the update.\n({error})"
+    people = n.get("open_count", 0)
+    who = "the person signed in" if people == 1 else f"the {people} people signed in" if people else "nobody signed in"
+    can = n.get("partition_free", 0) + n.get("folders_can_give", 0)
+    return (f"There is not enough free space on this computer for the update.\n"
+            f"It needs {gb(n.get('needed', 0))} free. With the files of {who} ({gb(n.get('folders_used', 0))}), "
+            f"only {gb(can)} can be made free.\n"
+            f"Delete files you no longer need (and empty the Trash), then try the update again.")
+
+
+def step_room(c):
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(SOCKET)
+    except OSError as e:
+        # No account service: no folder of anyone's is open, so nothing holds
+        # free space (and bootc checks for itself).
+        print(f"rouge-update: the account service does not answer ({e}); going on without it", flush=True)
+        return
+    s.sendall((json.dumps({"op": "room", "bytes": c["need"]}) + "\n").encode())
+    line = s.makefile("rb").readline().decode(errors="replace").strip()
+    try:
+        answer = json.loads(line)
+    except ValueError:
+        s.close()
+        raise Stop(1, f"The account service gave no answer about free space ({line[:200]!r}).")
+    if answer.get("ok") is True:
+        # Kept open until the command ends: the room is held as long.
+        c["room"] = s
+        print(f"rouge-update: {answer.get('partition_free')} bytes free and held for the update"
+              f"{'; taken back: ' + ', '.join(answer['taken_back']) if answer.get('taken_back') else ''}", flush=True)
+        return
+    s.close()
+    error = str(answer.get("error", ""))
+    if error.startswith("NoRoom"):
+        raise Stop(3, no_room_message(error))
+    raise Stop(1, f"The account service could not make room for the update: {error}")
+
+
+# -- step 3: stage ------------------------------------------------------------
+
+def step_stage(c):
+    cmd = ["bootc", "switch", c["to"]] if c["to"] else ["bootc", "upgrade"]
+    r = subprocess.run(cmd)
+    if r.returncode:
+        raise Stop(1, "The update did not complete (see above).")
+
+
+STEPS = [step_need, step_room, step_stage]
+
+
+def run(to):
+    c = {"to": to, "room": None}
+    c["target"] = ("registry", to) if to else followed()
+    try:
+        for step in STEPS:
+            step(c)
+    finally:
+        if c["room"] is not None:
+            c["room"].close()
+
+
+# -- self-test ----------------------------------------------------------------
+
+def self_test():
+    failed = 0
+
+    def check(name, cond):
+        nonlocal failed
+        print(f"{'ok' if cond else 'FAILED'}: {name}")
+        failed += 0 if cond else 1
+
+    def raises(f):
+        try:
+            f()
+        except (ValueError, Stop):
+            return True
+        return False
+
+    # What bootc adds up: every layer's size (the 2.1 GB of 2026-12-21).
+    check("the sum of every layer", layers_total({"LayersData": [{"Size": 2137320344 - 5}, {"Size": 5}]}) == 2137320344)
+    check("no layers is an error", raises(lambda: layers_total({"LayersData": []})))
+    check("a layer without a size is an error", raises(lambda: layers_total({"LayersData": [{"Size": 1}, {}]})))
+    check("a size that is not a whole number is an error", raises(lambda: layers_total({"LayersData": [{"Size": "1"}]})))
+    check("a negative size is an error", raises(lambda: layers_total({"LayersData": [{"Size": -1}]})))
+    check("true is not a size", raises(lambda: layers_total({"LayersData": [{"Size": True}]})))
+    check("a registry name", skopeo_ref("registry", "ghcr.io/rougeos/rouge-dev:latest") == "docker://ghcr.io/rougeos/rouge-dev:latest")
+    check("local storage", skopeo_ref("containers-storage", "localhost/x:y") == "containers-storage:localhost/x:y")
+    check("an unknown transport stops", raises(lambda: skopeo_ref("ftp", "x")))
+    check("the margin is above bootc's number", MARGIN >= 256 << 20)
+    err = ('NoRoom: 2393320344 bytes must be free; the partition has 2016522240 free, and the open folders can give back '
+           '100000000 while each keeps 804257792 free: {"folders_can_give":100000000,"folders_used":9000000000,'
+           '"headroom":804257792,"needed":2393320344,"open_count":1,"partition_free":2016522240}')
+    msg = no_room_message(err)
+    check("the refusal says what it needs", "It needs 2.4 GB free" in msg)
+    check("the refusal says what can be made free", "only 2.1 GB can be made free" in msg)
+    check("the refusal says what to do", "Delete files you no longer need" in msg)
+    check("the refusal names no updater command", "bootc" not in msg)
+    check("one person", "the person signed in (9.0 GB)" in msg)
+    check("a refusal without numbers is still said", "not enough free space" in no_room_message("NoRoom: odd"))
+    check("the steps, in order", [s.__name__ for s in STEPS] == ["step_need", "step_room", "step_stage"])
+    print(f"self-test: {failed} failed")
+    return 1 if failed else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        return self_test()
+    to = None
+    if args[:1] == ["--to"] and len(args) == 2:
+        to = args[1]
+    elif args:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        print("rouge-update must be run as root.", file=sys.stderr)
+        return 1
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    lock = open(LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("An update is already running.", file=sys.stderr)
+        return 1
+    try:
+        run(to)
+    except Stop as e:
+        print(e, file=sys.stderr)
+        return e.code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

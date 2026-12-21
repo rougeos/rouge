@@ -824,6 +824,60 @@ fn dispatch(req: &Value) -> R {
     }
 }
 
+/// How long a floor asked for by `room` is held at most: a fetch of a whole
+/// image on a slow line (2 GB at 2 Mbit/s takes 2.2 h) fits.
+const ROOM_CEILING: Duration = Duration::from_secs(4 * 3600);
+
+/// The user ID of the process at the other end, as the kernel recorded it
+/// when it connected (`SO_PEERCRED`); None if it cannot be read.
+fn peer_uid(s: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: getsockopt into a ucred of the size given.
+    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let r = unsafe {
+        libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut c as *mut libc::ucred as *mut libc::c_void, &mut len)
+    };
+    (r == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(c.uid)
+}
+
+/// `room BYTES` (task T262): keep BYTES of the partition free for an update
+/// while the caller keeps this connection open. Root only: the socket is
+/// already root's alone (0600 in a 0700 folder); the caller's user ID is
+/// read from the socket all the same, so that a change of the socket's mode
+/// cannot open this request to others. Where a root caller runs is not
+/// checked: root can be anywhere and claim anything (os/peer, "What it
+/// cannot tell").
+fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), String> {
+    match peer_uid(stream) {
+        Some(0) => {}
+        Some(u) => return Err(format!("NotAllowed: room is for root only (the caller is user {u})")),
+        None => return Err("NotAllowed: the caller could not be identified".into()),
+    }
+    let bytes = req.get("bytes").and_then(Value::as_u64).ok_or("missing \"bytes\" (a number)")?;
+    space::hold_room(bytes)
+}
+
+/// Wait until the caller closes its end, or the ceiling. Anything it sends
+/// meanwhile is read and dropped.
+fn wait_closed(s: &mut UnixStream, until: Instant) -> &'static str {
+    use std::io::Read;
+    let mut b = [0u8; 256];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return "ceiling";
+        }
+        let _ = s.set_read_timeout(Some(left.min(Duration::from_secs(60))));
+        match s.read(&mut b) {
+            Ok(0) => return "closed",
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+            Err(_) => return "closed",
+        }
+    }
+}
+
 /// The longest request read (a real one is a few hundred bytes).
 const REQUEST_MAX: usize = 64 << 10;
 
@@ -863,13 +917,22 @@ fn serve_one(mut stream: UnixStream) {
     let started = util::now_ns();
     let end = line.iter().position(|&c| c == b'\n').unwrap_or(line.len());
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
+    let mut hold: Option<space::Hold> = None;
     util::zero_bytes(&mut line);
     let (mut resp, op, user) = match parsed {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
             util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
-            let r = match dispatch(&req) {
+            let r = if op == "room" {
+                op_room(&stream, &req).map(|(h, v)| {
+                    hold = Some(h);
+                    v
+                })
+            } else {
+                dispatch(&req)
+            };
+            let r = match r {
                 Ok(mut v) => {
                     v["ok"] = json!(true);
                     v
@@ -894,6 +957,15 @@ fn serve_one(mut stream: UnixStream) {
     let _ = w.write_all(text.as_bytes());
     util::zero(&mut text);
     util::scrub(&mut resp);
+    // A floor held for an update lasts as long as the caller's connection.
+    if let Some(h) = hold {
+        let t = Instant::now();
+        let how = wait_closed(&mut w, t + ROOM_CEILING);
+        drop(h);
+        eprintln!("space: the floor held for an update is released ({how}, after {:.0} s)", t.elapsed().as_secs_f64());
+        util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "room_released", "how": how,
+                                          "seconds": t.elapsed().as_secs_f64()}).to_string());
+    }
 }
 
 pub fn run() {

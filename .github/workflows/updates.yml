@@ -178,11 +178,14 @@ jobs:
         sudo chown -R "$(id -u)" out
     - name: Install A; the registry's images
       run: |
-        # 24G, not 16G: on 16G bootc refused to stage an update once the TEST
-        # image had grown by 49 MB ("Insufficient free space ... available:
-        # 2.0 GB required: 2.0 GB", run 50485232792). Where an installed
-        # disk's space goes is being measured (task T214); the file is sparse.
-        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 24G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
+        # 16G (task T262): the disk on which every update with someone signed
+        # in needs room taken back from their folder, since the reserve (an
+        # eighth of the partition, 1.9 GiB) is smaller than what bootc asks
+        # for (the compressed image, 2.1 GB). So every update case with dev
+        # signed in (F, R) goes through rouge-update's room; bootc alone was
+        # refused here (run 50485232792, and R1 checks it still is). The
+        # file is sparse.
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
         sudo chown "$(id -u)" out/a.raw
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.
@@ -227,6 +230,8 @@ jobs:
           # on hardware); the same with A's own manifest; and A, B, then A's
           # files again while A is still the rollback (observed only).
           args+=(--sequence ABCA=ours,kernel,a2 --sequence ABCA-same-manifest=ours,kernel,a --sequence 'ABA=ours,a2?,a?')
+          # R1 to R3: room for an update with dev signed in (task T262).
+          args+=(--room ours,kernel,kernel)
         fi
         sudo env PATH="$PATH" python3 os/tests/updates.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
           --layout /var/tmp/registry --out out/results "${args[@]}" 2>&1 | tee out/updates.log && rc=0 || rc=$?

@@ -32,13 +32,22 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                Secure Boot off (the installer's composefs digest); both of
                24 GiB, the smallest the command accepts. Needs the tags ours,
                two and follow (= two) in the layout.
+  R (room)     with --room T1,T2,T3 (task T262), on A's disk with the test
+               account dev signed in: R1 `bootc switch` to T1 alone is
+               refused for space, `rouge-update --to T1` stages it and it runs
+               after a restart, and dev's folder shrinks while the room is held
+               and grows again after; R2 dev's files leave too little and
+               `rouge-update --to T2` stops with the plain message, nothing
+               fetched or staged; R3 a power cut while the room is being taken
+               back (dev's data at the top of the folder), then the files
+               intact and `rouge-update --to T3` stages.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
 
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
-        [--sequence NAME=TAG[?][,TAG[?]...]]... [--install]
+        [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--room T1,T2,T3]
 """
 import argparse
 import base64
@@ -437,6 +446,269 @@ def t_fail(tag):
            "pass" if ok else "fail", "\n".join(ev), **extra)
 
 
+# -- room for an update (task T262) --------------------------------------------
+
+def dev_machine(tid):
+    """A fresh copy of A on which the test account dev signs in: its key given
+    through SMBIOS, as for F (the dev image signs dev in once it has a key)."""
+    keydir = tempfile.mkdtemp(prefix="room-key-", dir=A.work)
+    key = os.path.join(keydir, "id_ed25519")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "rouge-updates-test", "-f", key)
+    pub = open(key + ".pub").read().strip()
+    smbios = ["-smbios", "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root="
+              + base64.b64encode((pub + "\n").encode()).decode()]
+    return Machine(tid, overlay(tid), extra_args=smbios)
+
+
+def space(v):
+    """The account service's numbers (rouge-accounts space), or {}."""
+    _, out = v.run("rouge-accounts space")
+    for line in reversed(out.splitlines()):
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                return {}
+    return {}
+
+
+def dev_of(sp):
+    return (sp.get("open") or {}).get("dev") or {}
+
+
+def staged_image(v):
+    """The manifest digest of the staged deployment, "" when none."""
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; "
+                   "print(\"STAGED\", s[\"image\"][\"imageDigest\"] if s else \"none\")'")
+    m = re.findall(r"STAGED (\S+)", out)
+    return "" if not m or m[-1] == "none" else m[-1]
+
+
+def headroom(psize):
+    """What a take-back for an update leaves each folder (the account
+    service's space::headroom): min(5 %, 2 GiB) of the partition, at least
+    256 MiB."""
+    return max(256 << 20, min(psize // 20, 2 << 30)) & ~((1 << 20) - 1)
+
+
+def needed(tag):
+    """What rouge-update asks for: the sum of the layers of TAG's manifest,
+    as the registry serves it, plus its 256 MiB."""
+    _, man = layout_blobs(tag)
+    return sum(l["size"] for l in man["layers"]) + (256 << 20)
+
+
+def signed_in(v, ev):
+    from integrity import DEV_USER_CHECK, dev_user_ok
+    _, du = v.run(DEV_USER_CHECK, timeout=300)
+    ok = dev_user_ok(du)
+    ev.append(f"dev signed in: {ok}")
+    return ok
+
+
+def t_room(r1, r2, r3):
+    """R1 to R3 (task T262), on A's 16 GiB disk with dev signed in."""
+    t_room_update(r1)
+    t_room_full(r2)
+    t_room_cut(r3)
+
+
+def t_room_update(tag):
+    """R1: bootc alone is refused (the form seen failing on main's image);
+    rouge-update makes the room, stages, and the folder's space comes back."""
+    tid = "R1"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    want = layout_blobs(tag)[0]
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        v.run(INSECURE)
+        free = root_free(v)
+        extra["root_free_bytes_before"] = free
+        sp0 = space(v)
+        ev.append(f"{free_line(free)}\nbefore: partition free {sp0.get('partition_free')}, reserve {sp0.get('reserve')}, "
+                  f"dev's folder {dev_of(sp0).get('fs_size')} with {dev_of(sp0).get('free')} free")
+        _, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+        refused = "Insufficient free space" in sw and "rc=0" not in sw and not staged_image(v)
+        ev.append(f"--- bootc switch alone (the updater's own command, which asks nobody for room):\n{sw}")
+        extra["bootc_alone_refused"] = refused
+        # The folder's numbers every 2 s while rouge-update runs, and after.
+        v.run("rm -f /run/r1-space.jsonl; ( while :; do rouge-accounts space >> /run/r1-space.jsonl; sleep 2; done ) "
+              ">/dev/null 2>&1 & echo $! > /run/r1-sampler")
+        t0 = time.time()
+        _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -12; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
+        secs = time.time() - t0
+        time.sleep(15)
+        v.run("kill $(cat /run/r1-sampler)")
+        _, raw = v.run("cat /run/r1-space.jsonl", timeout=120)
+        samples = []
+        for line in raw.splitlines():
+            try:
+                samples.append(json.loads(line))
+            except ValueError:
+                pass
+        during = [dev_of(x).get("fs_size") for x in samples if x.get("held_for_update")]
+        during = [x for x in during if isinstance(x, int)]
+        last = samples[-1] if samples else {}
+        staged = staged_image(v)
+        ev.append(f"--- rouge-update --to {tag} ({secs:.0f} s):\n{up}")
+        ev.append(f"dev's folder while the room was held: {min(during) if during else None} at least "
+                  f"({len(during)} samples of {len(samples)}); 15 s after the command ended: "
+                  f"held {last.get('held_for_update')}, folder {dev_of(last).get('fs_size')} with {dev_of(last).get('free')} free")
+        back = bool(during) and last.get("held_for_update") == 0 and isinstance(dev_of(last).get("fs_size"), int) \
+            and dev_of(last)["fs_size"] > min(during)
+        extra.update(seconds=round(secs), folder_before=dev_of(sp0).get("fs_size"), folder_held_min=min(during) if during else None,
+                     folder_after=dev_of(last).get("fs_size"), staged=staged)
+        took = "RC=0" in up and staged == want
+        ev.append(f"staged {staged or 'nothing'} (the layout's digest for {tag}: {want})")
+        booted = None
+        if took:
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            if p:
+                v.login(60)
+                booted = image_digest(v)
+            ev.append(f"after the restart: runs {booted}")
+        ok &= refused and took and back and booted == want
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"An update with a person signed in, on a 16 GiB disk ({tag})",
+           "dev signed in; `bootc switch` alone is refused for space (as on main's image before T262); `rouge-update --to` "
+           "then stages the image (the layout's digest), which runs after a restart; while the room was held dev's folder "
+           "was smaller, and 15 s after the command ended nothing is held and the folder has grown again",
+           "pass" if ok else "fail", "\n".join(ev), **extra)
+
+
+def t_room_full(tag):
+    """R2: the folders really are full: the plain refusal, nothing fetched or staged."""
+    tid = "R2"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        v.run(INSECURE)
+        sp = space(v)
+        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp).get("free", 0)
+        need = needed(tag)
+        # Files that leave the folder 256 MiB less free than the room needs.
+        keep = need - pfree + headroom(psize) - (256 << 20)
+        fill = dfree - max(keep, 64 << 20)
+        _, fo = v.run(f"setpriv --reuid=dev --regid=dev --init-groups fallocate -l {fill} /home/dev/user/r2-files && "
+                      "sync -f /home/dev/user && echo FILLED", timeout=600)
+        time.sleep(8)
+        free = root_free(v)
+        extra["root_free_bytes_before"] = free
+        sp1 = space(v)
+        _, rx0 = v.run(rx_bytes_cmd())
+        _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -8; echo RC=${{PIPESTATUS[0]}}", timeout=1800)
+        _, rx1 = v.run(rx_bytes_cmd())
+        time.sleep(3)
+        sp2 = space(v)
+        staged = staged_image(v)
+        got = int(re.findall(r"\d+", rx1)[-1]) - int(re.findall(r"\d+", rx0)[-1])
+        ev.append(f"need {need}; dev's files fill {fill} more ({'ok' if 'FILLED' in fo else fo})\n{free_line(free)}\n"
+                  f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
+                  f"with {dev_of(sp1).get('free')} free")
+        ev.append(f"--- rouge-update --to {tag}:\n{up}")
+        ev.append(f"after: staged {staged or 'nothing'}; held {sp2.get('held_for_update')}; dev's folder "
+                  f"{dev_of(sp2).get('fs_size')}; received on the network card {got} bytes")
+        size_kept = abs(dev_of(sp2).get("fs_size", 0) - dev_of(sp1).get("fs_size", -1)) <= (128 << 20)
+        ok &= ("RC=3" in up and "not enough free space" in up and "bootc" not in up.split("RC=")[0].lower()
+               and not staged and sp2.get("held_for_update") == 0 and size_kept and got < (16 << 20))
+        extra.update(need=need, received=got, staged=staged)
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"No room: the folder's files leave too little ({tag})",
+           "dev's folder filled so that it cannot give the room needed while keeping its headroom; `rouge-update` exits 3 "
+           "with the plain message (naming no updater command), nothing is staged or held, the folder keeps its size and "
+           "nothing but the image's description is fetched (under 16 MiB received)", "pass" if ok else "fail",
+           "\n".join(ev), **extra)
+
+
+def t_room_cut(tag):
+    """R3: a power cut while the room is being taken back from dev's folder,
+    which has its data in its highest chunks so the take-back moves it."""
+    tid = "R3"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    want = layout_blobs(tag)[0]
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        v.run(INSECURE)
+        sp = space(v)
+        dfree = dev_of(sp).get("free", 0)
+        # Files of 512 MiB until 600 MiB is left, then all but the last two
+        # deleted: 1 GiB of data at the top of the folder.
+        n = max(2, (dfree - (600 << 20)) // (512 << 20))
+        _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/user/r3 && "
+                      f"for i in $(seq 1 {n}); do head -c 512M /dev/urandom > /home/dev/user/r3/p$i || break; done; "
+                      f"sync -f /home/dev/user; for i in $(seq 1 {n - 2}); do rm -f /home/dev/user/r3/p$i; done; sync -f /home/dev/user' && "
+                      f"sha256sum /home/dev/user/r3/p{n - 1} /home/dev/user/r3/p{n} > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
+                      timeout=1800)
+        time.sleep(8)
+        free = root_free(v)
+        extra["root_free_bytes_before"] = free
+        sp1 = space(v)
+        ev.append(f"{n} files of 512 MiB written, the last two kept ({'ok' if 'PREPARED' in fo else fo})\n{free_line(free)}\n"
+                  f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
+                  f"with {dev_of(sp1).get('free')} free")
+        mk = v.mark()
+        v.send(f"\n( for i in $(seq 1 3000); do pgrep -f 'filesystem resize' >/dev/null && {{ echo T262-SHRINKING; break; }}; "
+               f"sleep 0.02; done ) & rouge-update --to {REGISTRY}/rouge-test:{tag} > /run/r3.out 2>&1 &\n")
+        p, _ = v.wait(r"T262-SHRINKING", 120, since=mk)
+        if p is None:
+            ev.append("the take-back's resize was not seen within 120 s: no cut made")
+            ok = False
+        else:
+            time.sleep(0.3)
+            m.vm.power_cut()
+            ev.append("power cut 0.3 s after the take-back's resize was seen")
+            time.sleep(3)
+            v = m.start()
+            v.login(300)
+            ok &= signed_in(v, ev)
+            v.run(INSECURE)
+            _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; btrfs scrub start -B /home/dev/user 2>&1 | tail -2; "
+                           "btrfs device stats /home/dev/user | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
+                           "| grep -E 'shrunk|grown|signed in' | tail -4", timeout=600)
+            sp2 = space(v)
+            staged = staged_image(v)
+            ev.append(f"after the restart:\n{chk}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
+                      f"rule_gap {dev_of(sp2).get('rule_gap')}, held {sp2.get('held_for_update')}")
+            intact = chk.count(": OK") == 2 and "no errors found" in chk and "_errs" not in chk
+            ok &= intact and dev_of(sp2).get("rule_gap") == 0 and sp2.get("held_for_update") == 0
+            _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -6; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
+            staged = staged_image(v)
+            ev.append(f"--- rouge-update again:\n{up}\nstaged {staged or 'nothing'} (the layout's digest: {want})")
+            ok &= "RC=0" in up and staged == want
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"A power cut while room is taken back for an update ({tag})",
+           "dev's folder holds 1 GiB at its top; the power is cut while rouge-update's take-back is resizing it; after the "
+           "restart dev is signed in, both files read back identical, scrub and the device counters are clean, the rule "
+           "holds (rule_gap 0), nothing is held; rouge-update then stages the image", "pass" if ok else "fail",
+           "\n".join(ev), **extra)
+
+
 # -- rouge-install (task T214) --------------------------------------------------
 
 def file_hash(path):
@@ -804,7 +1076,7 @@ def t_install():
             free = root_free(v)
             extra["root_free_bytes_before"] = free
             V.note("I2", "upgrade", free is not None, free_line(free))
-            _, up = v.run("bootc upgrade 2>&1 | tail -6; echo RC=${PIPESTATUS[0]}", timeout=3600)
+            _, up = v.run("rouge-update 2>&1 | tail -6; echo RC=${PIPESTATUS[0]}", timeout=3600)
             _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
             staged = verity_in(st)
             mk = v.mark()
@@ -815,7 +1087,7 @@ def t_install():
                 img2, dig2, ver2 = install_marker(v), image_digest(v), booted_digest(v)
             V.note("I2", "upgrade", "RC=0" in up and bool(staged) and ver2 == staged and staged != ver and img2 == "two"
                    and dig2 == want_two,
-                   f"bootc upgrade:\n{up}\nstaged {staged}; after the restart: image {img2}, manifest digest {dig2} "
+                   f"rouge-update:\n{up}\nstaged {staged}; after the restart: image {img2}, manifest digest {dig2} "
                    f"(the layout's follow: {want_two}), composefs {ver2} (installed {ver})")
             _, rb = v.run("bootc rollback 2>&1 | tail -3; echo RC=${PIPESTATUS[0]}")
             mk = v.mark()
@@ -836,7 +1108,7 @@ def t_install():
            "It runs image ours, with the manifest digest the registry's layout gives for ours; follows the name given; "
            "Secure Boot is on; the root partition fills the disk; the machine area opens; the ESP's key file holds "
            "exactly the key given and SSH as root with only that key succeeds; dev is signed in with its folder open "
-           "and the root's free space is recorded; then `bootc upgrade` stages two (the layout's digest for follow) and "
+           "and the root's free space is recorded; then `rouge-update` stages two (the layout's digest for follow) and "
            "it runs after a restart; `bootc rollback` brings ours back",
            "pass" if V.passed("I2") else "fail", "\n".join(V.ev["I2"]), **extra)
     try:
@@ -870,6 +1142,7 @@ def main():
     ap.add_argument("--fail", default="")
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
+    ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
@@ -887,6 +1160,8 @@ def main():
             t_sequence(spec)
         if A.install:
             t_install()
+        if A.room:
+            t_room(*A.room.split(","))
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)

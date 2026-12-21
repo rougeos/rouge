@@ -1332,7 +1332,7 @@ impl Images for Disk {
         // smallest folder (that much may come out of the reserve, as for a
         // sign-in; the folder grows at its first sign-in when there is room).
         if let Ok((psize, pfree)) = crate::space::partition() {
-            let above = pfree.saturating_sub(crate::space::reserve(psize) + HEADER_BYTES as u64);
+            let above = pfree.saturating_sub(crate::space::kept(psize) + HEADER_BYTES as u64);
             fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
         }
         crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;

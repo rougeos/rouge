@@ -18,7 +18,7 @@ The TEST/dev image ([dev-image.md](dev-image.md)): root logged in on every conso
 - An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one. Without one the TEST/dev image still works, its account included, but the machine's own area is then opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
 - A USB stick to hold the installer: at least 12 GiB once decompressed, so a stick sold as 16 GB, all of it erased.
 - Wired network, unless you install the stick's own image (section 6).
-- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). Below that, once someone has signed in, an update is refused for want of space (section 7). Installing beside another system is not supported: the disk is erased whole.
+- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) Installing beside another system is not supported: the disk is erased whole.
 
 A disk image written straight onto a disk (`dd`) is not a supported install: its root stays the size of the image, and a root that small has no room for an update. Install with `rouge-install`, which makes the root the size of the disk.
 
@@ -98,14 +98,16 @@ Then `poweroff`, remove the stick, and start the machine.
 
 Updates are not automatic. As root:
 
-- `bootc upgrade`, then `systemctl reboot`: fetches the image the machine follows and runs it after the restart; the previous one is kept.
+- `rouge-update`, then `systemctl reboot`: fetches the image the machine follows and runs it after the restart; the previous one is kept.
+- `rouge-update --to NAME`, then a restart: follow another name (a branch's or a commit's tag) and run its image. A name whose image the machine already runs or holds stages nothing; give the name at install instead.
 - `bootc status`: what runs, what is staged, and the name followed.
 - `bootc rollback`, then a restart: back to the previous image.
-- `bootc switch NAME`: follow another name (a branch's or a commit's tag). bootc refuses a name whose image the machine already runs; give the name at install instead.
+
+`rouge-update` first finds how much free space the update will be refused without: the updater asks for the whole compressed image free (2.1 GB today), however little it fetches (on 2026-12-21 an update that fetched 214 MB and wrote 485 MB on the disk asked for 2.1 GB). It adds 256 MiB to that and asks the account service for the room: if someone is signed in, the service takes that space back from their folder for as long as the update runs, never leaving the folder less than 5 % of the disk free (2 GiB at most), and gives it back when the update ends. While the update runs, a signed-in person sees their free space drop by up to that amount, and come back a few seconds after. If their files leave too little, `rouge-update` stops before fetching anything and says how much is needed and what can be made free; delete files and try again. Nothing is staged then. There is an automatic form (`rouge-update.timer`, which stages and does not restart), off until the update policy is decided.
 
 Not covered yet:
 
-- On any disk: bootc asks for the whole compressed image free before it stages an update (2.0 GB today), however little it fetches, and a signed-in account's folder is given all the free space above a reserve of min(4 GiB, an eighth of the partition). When the compressed image grows past that reserve, the update is refused with "Insufficient free space" until task T262 lets the update ask the account service for room. On a 24 GiB disk the root partition is 23 GiB and the reserve an eighth of it, about 2.87 GiB.
+- An update started with the updater's own commands (`bootc upgrade`, `bootc switch`) does not ask for room: once someone is signed in it is refused with "Insufficient free space" on any disk whose reserve (min(4 GiB, an eighth of the partition)) is smaller than the compressed image. Use `rouge-update`.
 - Going back to the previous image and forward again by hand is being redone (task T265).
 - Disks with 4096-byte logical sectors are refused (a later task); so are RAID, LVM and other device-mapper volumes as targets.
 - A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
@@ -123,7 +125,8 @@ The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, 
 - `rouge-install` says the image cannot be read: no network, or the name does not exist; nothing was written. `--from-self` needs no network.
 - `rouge-install` says the signatures on a partition cannot be read: an earlier run may have been stopped while erasing. Check the disk's serial, then run the command it names and start again.
 - `rouge-install` calls a partition a member of a storage set (LVM, RAID, or a LUKS encrypted volume, even a closed one): it does not erase such a disk. If you mean to erase it, check the disk's serial, clear that partition by hand with `wipefs --all` on it, and start again.
-- `bootc upgrade` cannot find the image: the name the machine follows was removed; `bootc switch` to another.
+- `rouge-update` cannot reach the update: no network, or the name the machine follows was removed; `rouge-update --to` another.
+- `rouge-update` says there is not enough free space: the files of the people signed in leave too little; delete some, or sign them out, and try again.
 
 ## 10. What "every test passed" means
 

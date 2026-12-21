@@ -113,6 +113,121 @@ pub fn band(partition: u64) -> u64 {
     (partition / 200).clamp(64 << 20, 1 << 30) & !(PIECE - 1)
 }
 
+// --- room held for an update (task T262) ------------------------------------
+
+/// Floors of free space held for callers of the `room` request, each while
+/// its caller keeps its connection open. In memory only: nothing is written,
+/// and a restart of the service drops them (the caller's update then meets
+/// the plain reserve, which is today's behaviour).
+static HOLDS: Mutex<BTreeMap<u64, u64>> = Mutex::new(BTreeMap::new());
+
+fn holds() -> MutexGuard<'static, BTreeMap<u64, u64>> {
+    HOLDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The largest floor held now, 0 when none.
+pub fn held() -> u64 {
+    holds().values().copied().max().unwrap_or(0)
+}
+
+/// What the partition keeps free from the folders: the reserve, or a floor
+/// held for an update when that is larger. Every plan that gives folders
+/// space uses it, so an open folder never grows into a held floor.
+pub fn kept(partition: u64) -> u64 {
+    reserve(partition).max(held())
+}
+
+/// The least free space a folder keeps when space is taken back from it for
+/// an update: never into the `warning` level (spec 31 section 3: min(5 %,
+/// 2 GiB) of the partition), and never less than `min_free`. An update must
+/// not leave a person signed in with a nearly full folder (the coordinator,
+/// 2026-12-21, after the measurement in which a take-back to `min_free` left
+/// a writer's folder full 10 s later).
+pub fn headroom(partition: u64) -> u64 {
+    settings().min_free.max((partition / 20).min(2 << 30)) & !(PIECE - 1)
+}
+
+/// The least free space a plan leaves a folder: `headroom` while a floor is
+/// held, `min_free` otherwise.
+fn keep_now(partition: u64) -> u64 {
+    if held() > 0 {
+        headroom(partition)
+    } else {
+        settings().min_free
+    }
+}
+
+/// Whether the open folders, each kept at `head` free at least, can give
+/// back enough for `bytes` to be free on a partition with `pfree` free now.
+/// `extra` is what the take-back loses to rounding (the image is punched
+/// only from a multiple of `STEP` beyond each folder's new end).
+pub fn room_possible(bytes: u64, pfree: u64, have: &[Have], head: u64, extra: u64) -> (bool, u64) {
+    let give: u64 = have.iter().map(|h| h.free.saturating_sub(head) & !(PIECE - 1)).sum();
+    let short = have.iter().filter(|h| h.free > head).count() as u64 * extra;
+    (pfree.saturating_add(give.saturating_sub(short)) >= bytes, give)
+}
+
+/// A floor held while this lives.
+pub struct Hold(u64);
+
+#[cfg(test)]
+fn hold_for_test(bytes: u64) -> Hold {
+    let id = u64::MAX - bytes;
+    holds().insert(id, bytes);
+    Hold(id)
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        holds().remove(&self.0);
+    }
+}
+
+/// The `room` request (task T262): from now until the returned `Hold` is
+/// dropped, keep at least `bytes` of the partition free, taking it back from
+/// the open folders now, down to `headroom` free in each, and giving them
+/// none of it while held. Refused, with the numbers and nothing held, when
+/// the folders cannot give that much (their files take the space), or when
+/// the take-back did not reach it.
+pub fn hold_room(bytes: u64) -> Result<(Hold, serde_json::Value), String> {
+    use serde_json::json;
+    let t0 = Instant::now();
+    let _g = lock_within(FOLDER_WAIT).ok_or("Busy: the space of the partition is being rearranged; try again")?;
+    let (psize, pfree) = partition()?;
+    if bytes > psize {
+        return Err(format!("NoRoom: {bytes} bytes asked for, on a partition of {psize} bytes"));
+    }
+    let head = headroom(psize);
+    let open = listed(None);
+    let have: Vec<Have> = open.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
+    let (possible, give) = room_possible(bytes, pfree, &have, head, STEP);
+    let numbers = json!({"needed": bytes, "partition_free": pfree, "folders_can_give": give, "headroom": head,
+                         "open_count": open.len(), "folders_used": have.iter().map(|h| h.size.saturating_sub(h.free)).sum::<u64>()});
+    if !possible {
+        return Err(format!("NoRoom: {bytes} bytes must be free; the partition has {pfree} free, and the open folders \
+                            can give back {give} while each keeps {head} free: {numbers}"));
+    }
+    let id = {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        holds().insert(id, bytes);
+        id
+    };
+    let hold = Hold(id);
+    // One pass with no band, asking a piece of STEP more than the floor so
+    // that the punch's rounding does not leave it short.
+    let taken = if pfree >= bytes { Vec::new() } else { rebalance_pass(STEP, Some(0)) };
+    let (_, now) = partition()?;
+    if now < bytes {
+        // `hold` is dropped on return: nothing stays held.
+        return Err(format!("NoRoom: {bytes} bytes must be free and the open folders gave back only enough for {now}: \
+                            {taken:?}; {numbers}"));
+    }
+    eprintln!("space: {bytes} bytes held free for an update ({now} free; {taken:?})");
+    Ok((hold, json!({"held": bytes, "partition_free": now, "taken_back": taken, "headroom": head,
+                     "seconds": t0.elapsed().as_secs_f64()})))
+}
+
 fn round_down(x: u64) -> u64 {
     x & !(PIECE - 1)
 }
@@ -1128,6 +1243,10 @@ pub fn make_room_locked(need: u64) -> Vec<String> {
     rebalance_with(need)
 }
 
+fn rebalance_with(need: u64) -> Vec<String> {
+    rebalance_pass(need, None)
+}
+
 /// What the plan needs to know of each open folder (ioctls only, read
 /// without the state mutex, under the folder's lock, tried: a busy folder
 /// counts as nothing this pass).
@@ -1149,15 +1268,20 @@ fn shrink_watched(u: &str, o: &Open, to: u64) -> Res<u64> {
     r
 }
 
-fn rebalance_with(need: u64) -> Vec<String> {
+/// One rebalance with the space lock held by the caller: `need` bytes
+/// counted as taken, folders within `band` of their share left alone (the
+/// partition's `band` when None). What
+/// the partition keeps free is `kept` (the reserve, or a floor held for an
+/// update), and each folder keeps `keep_now` free.
+fn rebalance_pass(need: u64, within: Option<u64>) -> Vec<String> {
     let mut done = Vec::new();
     let Ok((psize, pfree)) = partition() else { return done };
     let pfree = pfree.saturating_sub(need);
-    let r = reserve(psize);
+    let r = kept(psize);
     let open = listed(None);
     let have: Vec<Have> = open.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
     let avail = pfree as i64 - r as i64;
-    let d = plan(avail, &have, band(psize), settings().min_free);
+    let d = plan(avail, &have, within.unwrap_or_else(|| band(psize)), keep_now(psize));
     for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
         let to = have[i].size.saturating_sub(d[i].unsigned_abs());
         match with_folder(u, *id, |o| shrink_watched(u, o, to)) {
@@ -1231,7 +1355,8 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
                            sb.size, file_len(image)? >> 20));
     }
     let (psize, pfree) = partition()?;
-    let (r, set) = (reserve(psize), settings());
+    // Growth leaves `kept` free (the reserve, or a floor held for an update).
+    let r = kept(psize);
     // Decided (T227): written back if anything is pending. Nothing is
     // mounted, so nothing should write the image now: what is still pending
     // after the write-backs is an anomaly, refused rather than planned
@@ -1254,7 +1379,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         let mut have: Vec<Have> = others.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
         have.push(Have { size: sb.size, free: my_free, max });
         let avail = pfree as i64 - r as i64 - holes_now as i64;
-        let d = plan(avail, &have, band(psize), set.min_free);
+        let d = plan(avail, &have, band(psize), keep_now(psize));
         for (i, (u, id)) in others.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
             let to = have[i].size.saturating_sub(d[i].unsigned_abs());
             match with_folder(u, *id, |o| shrink_watched(u, o, to)) {
@@ -1275,7 +1400,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     // sign-out, may draw on up to half the reserve: a user whose folder is
     // full must still be able to sign in and delete files. Growth comes only
     // from above the reserve. (Our choice; spec 26 section 15.)
-    if holes_now == 0 || pfree as i64 - (r / 2) as i64 >= holes_now as i64 {
+    if holes_now == 0 || pfree as i64 - (reserve(psize) / 2) as i64 >= holes_now as i64 {
         let grow = round_down(want.min((room - holes_now as i64).max(0) as u64).min(max.saturating_sub(sb.size)));
         if my_free.saturating_add(grow) < min_free {
             eprintln!("{user:?}: signed in with {} MiB free, less than {} MiB: the partition has no more above its reserve",
@@ -1650,7 +1775,9 @@ pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
     let r = reserve(psize);
     let open = listed(None);
     let n = open.len().max(1) as u64;
-    let above = pfree.saturating_sub(r);
+    // What folders could still be given: above the reserve, or above a floor
+    // held for an update.
+    let above = pfree.saturating_sub(kept(psize));
     let mut users = serde_json::Map::new();
     // One measurement per image, used for both its own number and the
     // others' total (review 6, item 8).
@@ -1699,7 +1826,7 @@ pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
     }
     json!({"partition_size": psize, "partition_free": pfree, "reserve": r, "free_above_reserve": above,
            "band": band(psize), "min_free": settings().min_free, "open": users, "open_count": open.len(),
-           "held_by_open_folders": held, "machine_level": if pfree < r { "below_reserve" } else { "ok" }})
+           "held_by_open_folders": held, "held_for_update": self::held(), "machine_level": if pfree < r { "below_reserve" } else { "ok" }})
 }
 
 /// Logs (service log and operations log) every change of level since the
@@ -1782,6 +1909,54 @@ mod tests {
 
     fn h(size: u64, free: u64) -> Have {
         Have { size, free, max: 1000 * G }
+    }
+
+    #[test]
+    fn room_for_an_update_leaves_each_folder_its_headroom() {
+        let p = 16 * G;
+        let head = headroom(p);
+        // 5 % of a 16 GiB partition, above min_free; 2 GiB at most.
+        assert_eq!(head, (p / 20) & !(M - 1));
+        assert_eq!(headroom(1000 * G), 2 * G);
+        assert_eq!(headroom(2 * G), settings().min_free);
+        // A folder of 8 GiB with 6 GiB free gives 6 GiB less its headroom.
+        let (ok, give) = room_possible(2 * G + 100 * M, 2 * G, &[h(8 * G, 6 * G)], head, 64 * M);
+        assert!(ok);
+        assert_eq!(give, 6 * G - head);
+        // A folder whose files leave it only its headroom gives nothing:
+        // the plain refusal.
+        let (ok, give) = room_possible(2 * G + 100 * M, 2 * G, &[h(8 * G, head)], head, 64 * M);
+        assert!(!ok);
+        assert_eq!(give, 0);
+        // The punch's rounding (up to a STEP per folder) counts against it.
+        assert!(!room_possible(2 * G + 64 * M, 2 * G, &[h(8 * G, head + 64 * M)], head, 64 * M).0);
+        // Enough free already: nothing to give.
+        assert!(room_possible(G, 2 * G, &[], head, 64 * M).0);
+    }
+
+    #[test]
+    fn a_held_floor_is_kept_from_the_folders_until_it_is_dropped() {
+        let p = 16 * G;
+        let r = reserve(p);
+        assert_eq!(kept(p), r);
+        assert_eq!(keep_now(p), settings().min_free);
+        {
+            let _h = hold_for_test(3 * G);
+            assert_eq!(kept(p), 3 * G);
+            assert_eq!(keep_now(p), headroom(p));
+            // The plan of the loop while held: the partition has the
+            // reserve free; the folder gives back down to the floor, and
+            // keeps its headroom.
+            let avail = r as i64 - kept(p) as i64;
+            let d = plan(avail, &[h(8 * G, 6 * G)], 0, keep_now(p));
+            assert_eq!(d, vec![avail]);
+            let d = plan(avail, &[h(8 * G, G)], 0, keep_now(p));
+            assert_eq!(d, vec![-((G - headroom(p)) as i64)]);
+            // And nothing grows into it.
+            assert_eq!(plan(0, &[h(8 * G, G)], 0, keep_now(p)), vec![0]);
+        }
+        assert_eq!(kept(p), r);
+        assert_eq!(keep_now(p), settings().min_free);
     }
 
     #[test]
