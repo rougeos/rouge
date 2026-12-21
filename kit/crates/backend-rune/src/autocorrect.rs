@@ -6,7 +6,9 @@
 //! Everything here answers at once on the thread that handles the key: the word lists load on
 //! their own thread (`kit_autocorrect::Library`), the checker's languages are read once on
 //! another, and the checker is asked without waiting for its lock (`rune::spell::accepted_in`).
-//! Until each is ready, nothing is corrected. Where the checker cannot answer that way (macOS,
+//! Until each is ready, nothing is corrected. So that the first word typed is corrected, the
+//! thread that reads the languages also has the checker load its dictionaries (one check of a
+//! word) and the library its lists, as soon as the first field that corrects is drawn. Where the checker cannot answer that way (macOS,
 //! which asks the system's checker), nothing is corrected at all.
 
 use std::collections::HashSet;
@@ -15,7 +17,8 @@ use std::sync::{Arc, Mutex, Once, OnceLock};
 /// The edit models of the fields that correct, by `TextEdit::model_id`.
 static CORRECTING: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
 
-/// The checker's languages (tags such as `en-US`), read once off the key's thread.
+/// The checker's languages (tags such as `en-US`), read once off the key's thread, with their
+/// dictionaries and lists loaded there.
 static LANGUAGES: OnceLock<Vec<String>> = OnceLock::new();
 
 static INSTALL: Once = Once::new();
@@ -38,7 +41,14 @@ pub fn set_correcting(model: u64, is_correcting: bool) {
 fn install() {
     INSTALL.call_once(|| {
         let _ = std::thread::Builder::new().name("kit-autocorrect-languages".into()).spawn(|| {
-            let _ = LANGUAGES.set(rune::spell::languages());
+            let languages = rune::spell::languages();
+            // The checker loads the active languages' dictionaries on its first check.
+            let _ = rune::spell::misspelled_at("the", 0);
+            let library = kit_autocorrect::Library::global();
+            for l in &languages {
+                let _ = library.words(l);
+            }
+            let _ = LANGUAGES.set(languages);
         });
         rune::edit::set_spelling_corrector(Some(Arc::new(correct)));
     });
