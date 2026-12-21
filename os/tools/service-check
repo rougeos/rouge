@@ -16,7 +16,8 @@ merges. So it keeps what a service may install small, and reads little.
         set-uid or set-gid bit, no file capability, never world-writable;
         each file must be inside the outer bound below, which is ours, AND
         in os/files/services/NAME/allowed-paths, which the service keeps as
-        narrow as it can; each folder must lead to such a path. A link must
+        narrow as it can; each folder must lead to such a path (BuildStream's
+        debug domain, usr/lib/debug, keeps folders of its own). A link must
         stay in the checkout and point at a path the service may install; a
         link in a .wants/ folder is exactly ../UNIT, UNIT its own name, and
         a .wants/ folder holds only links. No link under usr/lib/debug. The
@@ -437,6 +438,11 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
         return
     is_link = os.path.islink(full)
     if os.path.isdir(full) and not is_link:
+        # BuildStream's debug domain has folders of its own (dwz/ and
+        # source/, named after the element, often empty); it is never in an
+        # image, and every file in it is judged below.
+        if p == "usr/lib/debug" or p.startswith("usr/lib/debug/"):
+            return
         if not rules.leads_somewhere(p, files):
             bad.append(f"{p}: a folder no allowed path is in")
         return

@@ -61,6 +61,13 @@ class Fixture:
         self.write(self.out, f"{USER_UNIT}/rouge-example-user.service", USER_SERVICE)
         self.link(f"{UNIT}/sockets.target.wants/rouge-example.socket", "../rouge-example.socket")
         self.write(self.out, "usr/lib/sysusers.d/rouge-example.conf", SYSUSERS)
+        # BuildStream's debug domain, as the element's checkout has it (seen
+        # on run 50703118345): split debugging information, and the empty
+        # dwz and source folders named after the element.
+        for f in ("rouge-example", "rouge-example-user"):
+            self.write(self.out, f"usr/lib/debug/usr/libexec/rouge-example/{f}.debug", "x\n")
+        for d in ("dwz", "source"):
+            os.makedirs(os.path.join(self.out, f"usr/lib/debug/{d}/services/example/example.bst"))
         # An image root for `users`.
         self.write(self.root, "usr/lib/sysusers.d/rouge-example.conf", SYSUSERS)
         self.write(self.root, "usr/lib/sysusers.d/basic.conf", "g wheel -\nu nobody 65534 \"Nobody\" -\n")
@@ -192,6 +199,12 @@ CASES = [
     ("paths: a D-Bus policy, even listed", "",
      lambda fx: (fx.write(fx.out, "usr/share/dbus-1/system.d/rouge-example.conf", "x\n"), allow(fx, "usr/share/dbus-1/system.d/rouge-example.conf"), fx.paths())[2],
      1, "outside the paths a service may use"),
+    ("paths: a file under usr/lib/debug that is no program's debugging information", "",
+     lambda fx: (fx.write(fx.out, "usr/lib/debug/source/services/example/example.bst/main.rs", "x\n"), fx.paths())[1],
+     1, "outside the paths a service may use"),
+    ("paths: debugging information for a path outside the bound", "",
+     lambda fx: (fx.write(fx.out, "usr/lib/debug/usr/bin/sudo.debug", "x\n"), fx.paths())[1],
+     1, "usr/bin/sudo: outside the paths a service may use"),
     ("paths: an empty folder under /etc", "",
      lambda fx: (os.makedirs(os.path.join(fx.out, "etc/polkit-1/rules.d")), fx.paths())[1], 1, "a folder no allowed path is in"),
     ("paths: a folder writable by everyone", "",
@@ -229,7 +242,7 @@ CASES = [
     ("links: the sysusers file as a link", "",
      lambda fx: (os.remove(os.path.join(fx.out, SU)), link(fx, SU, "../../libexec/rouge-example/rouge-example", False))[1], 1, "it must be a regular file"),
     ("links: a link under usr/lib/debug", "",
-     lambda fx: link(fx, f"usr/lib/debug/{LIBEXEC}/rouge-example.debug", "../../../../../lib/systemd/system/rouge-example.service", False),
+     lambda fx: link(fx, f"usr/lib/debug/{LIBEXEC}/linked.debug", "../../../../../lib/systemd/system/rouge-example.service", False),
      1, "a link under usr/lib/debug"),
     # The sysusers file.
     ("sysusers: u with another group number", "", lambda fx: su(fx, "u rouge-example 850:851 - / -\n"), 1, "the registry says 850"),
