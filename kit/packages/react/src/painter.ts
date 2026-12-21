@@ -1,13 +1,13 @@
 // The desktop's painter (docs/painter.md): a process of the shell that draws the pieces of the
 // desktop's look the compositor puts together for every window (the title bar's parts, its
-// buttons and title, the shadow, the corner's mask, the cursor). The compositor asks for a piece;
+// buttons and title, the shadow, the corner's mask, the cursor, the spinner). The compositor asks for a piece;
 // `paint` answers with a tree, rendered off screen (docs/pictures.md) at exactly the size asked.
 // Linux only, and only in a process the shell started as its painter.
 import type { ReactElement, ReactNode } from "react";
 import { batchOf } from "./reconciler.ts";
 import { loadHost } from "./platform.ts";
 
-export type PieceKind = "barStart" | "barMiddle" | "barEnd" | "button" | "shadow" | "cornerMask" | "title" | "cursor";
+export type PieceKind = "barStart" | "barMiddle" | "barEnd" | "button" | "shadow" | "cornerMask" | "title" | "cursor" | "spinner";
 
 /** A piece asked for. Sizes in points; the fields after `appearance` only for the pieces they
  *  describe. */
@@ -31,6 +31,10 @@ export interface PieceRequest {
   /** Cursors: its name and the frame of its animation. */
   readonly cursor?: string;
   readonly frame?: number;
+  /** The spinner: a square sheet of `columns` cells a row, the first `phases` of them one
+   *  clockwise turn from twelve o'clock, left to right then top to bottom (the rest are not read). */
+  readonly phases?: number;
+  readonly columns?: number;
 }
 
 /** A piece with its numbers, in points. A shadow: `corner`, the nine-slice corner (at most half
