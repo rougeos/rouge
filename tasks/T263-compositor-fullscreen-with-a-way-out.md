@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:22Z
+updated: 2026-12-21T03:25Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ A window can be fullscreen in our compositor, and a person can always leave it w
 - 2026-12-21T03:17Z Run 50718405818 (630a1f3c) passed. Head for the second reading: 630a1f3c. Locally only the timing bounds failed, all at 2 to 6 free cores (load average 27 to 56 from other builds). E touches no per-frame path.
 - 2026-12-21T03:18Z Second reading started (delegated reviewer agent): building the two outside prompts from 630a1f3c.
 - 2026-12-21T03:22Z Second reading: both prompts built (mode.rs and grabs.rs whole, the callers' diff, excerpts, the design, the 30 first-round findings with rulings; scrubbed, greps 0 for the project name, user name, /Users/, host names, ids). Astra (correctness) and Neon (security) started from a neutral scratch folder.
+- 2026-12-21T03:25Z Second reading: the first launch was stopped after two minutes: run from a folder inside the repository, the correctness harness loaded the repository's agent-instructions file and sent it, with the folder's path, as project instructions (seen in its output). Both relaunched from a neutral temporary folder outside the repository that holds only the prompt; the relaunch loads no project file. Reported to the coordinator.
