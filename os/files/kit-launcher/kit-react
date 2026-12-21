@@ -48,8 +48,13 @@ case "$real" in
 esac
 [ -d "$real" ] || die "--app $app: not a folder"
 if [ -n "$bundle" ]; then
+  # Relative to the app's folder, or absolute and in it: a shell piece's
+  # command names its bundle in full (kit-react shell-piece), as given in
+  # --app or as that folder resolves.
   case "/$bundle/" in
-    //*|*/../*) die "--bundle $bundle: must be a path inside the app's folder, without '..'" ;;
+    */../*) die "--bundle $bundle: must be a path inside the app's folder, without '..'" ;;
+    "/${app%/}/"?*|"/$real/"?*) ;;
+    //*) die "--bundle $bundle: must be a path inside the app's folder, without '..'" ;;
   esac
 fi
 

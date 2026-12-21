@@ -2235,7 +2235,10 @@ def t_session_ours():
             "user's runtime folder, and keeps Upholds=graphical-session.target and both ExecStopPost lines; "
             "nothing is under /run/systemd/user; the choice file is root's, mode 644. Ours runs with the user's ID "
             "in session.slice, with XDG_SESSION_ID naming the session, holding the screen's DRM device and an input "
-            "device; graphical-session.target is active and the manager holds WAYLAND_DISPLAY. Our client draws "
+            "device; graphical-session.target is active and the manager holds WAYLAND_DISPLAY. The background's "
+            "piece (/usr/share/rouge/shell.d/background.shell, root's, 644) is started by ours as the user, and the "
+            "screen shows its gradient (#3d4a5c at the top left, #8a6a52 at the bottom right, within 14 a channel). "
+            "Our client draws "
             "90 to 101 % of its 280x176 window in its colour, 10 frames or more. A second signed-in user's unit runs "
             "the TEST wrapper with no drop-in of ours. Ours killed is restarted (NRestarts 1) in the same session "
             "and the target is active again. `rouge-session stop` leaves the unit inactive (success), no Wayland "
@@ -2346,6 +2349,39 @@ def t_session_ours():
             and f.get("ours_session") == sid and int(f.get("ours_drm") or 0) >= 1 and int(f.get("ours_input") or 0) >= 1
             and f.get("target") == "active" and bool(f.get("manager_wayland")))
         ev.append(f"--- rouge-session start {u} --compositor rouge (rc {rc})\n{out}\n{f}")
+
+        # The desktop's background (T257 stage 4): a piece of the shell from
+        # /usr/share/rouge/shell.d, started by ours, drawing its gradient
+        # (kit/apps/shell-background: #3d4a5c at the top left to #8a6a52 at
+        # the bottom right) under everything, with nothing copied by hand.
+        bg_app = "/usr/lib/rouge/apps/background"
+        end, bg = time.time() + 90, {}
+        while time.time() < end:
+            _, _, bg = facts(
+                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/background.shell 2>/dev/null); "
+                f"pid=$(pgrep -u {ids[u]} -f 'kit-react.mjs start --app {bg_app} ' | head -1); echo bg_pid=$pid; "
+                f"[ -n \"$pid\" ] && echo bg_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
+                f"\"$(pgrep -u {ids[u]} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
+                f"echo bg_drawn=$(journalctl -b _UID={ids[u]} --no-pager -o cat 2>/dev/null | grep -c 'first-frame'); "
+                f"echo bg_log=\"$(journalctl -b _UID={ids[u]} --no-pager -o cat 2>/dev/null | grep -i -e 'background' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
+            if bg.get("bg_pid") and bg.get("bg_ppid_is_ours"):
+                break
+            time.sleep(2)
+        time.sleep(5)
+        w, h, px = screendump(qsock, "G6-background")
+
+        def at(x, y):
+            i = (y * w + x) * 3
+            return tuple(px[i:i + 3])
+
+        def near(c, want, tol=14):
+            return all(abs(a - b) <= tol for a, b in zip(c, want))
+        tl, br = at(4, 4), at(w - 5, h - 5)
+        checks["the background, a piece of the shell, drawn by ours"] = (
+            bg.get("piece") == "root:644" and bool(bg.get("bg_pid")) and bg.get("bg_ppid_is_ours") == "yes"
+            and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
+        ev.append(f"--- the background: top left {bytes(tl).hex()}, bottom right {bytes(br).hex()} "
+                  f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G6-background.png\n{bg}")
 
         # A client, started as a service of the user's manager.
         log = "/run/g6/client.log"
