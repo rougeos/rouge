@@ -52,8 +52,11 @@
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
 //!                                                "configures N modes M"
-//!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
-//!                                                grab: answers "ok done D" (D: popup_done seen)
+//!   popup W H RRGGBB [grab SERIAL] [fractional]  a popup at (10, 10) of the window, with a
+//!                                                grab: answers "ok done D" (D: popup_done seen);
+//!                                                fractional: with a wp_fractional_scale_v1 object
+//!   popup-told                                   "fractional F": the fractional scale (120ths) last
+//!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
@@ -65,6 +68,8 @@
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
+//!   cursor-shape NAME                            a standard cursor by its CSS name (cursor-shape-v1), now and
+//!                                                at each pointer enter
 //!   order                                        "order E1 E2 ...": the press, release, keyboard enter and
 //!                                                leave, and activated changes since the last `order`, in
 //!                                                the order they came ("-": none)
@@ -90,6 +95,32 @@
 //!   pid                                          "pid N"
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
+//!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
+//!                                                at wl_surface.preferred_buffer_scale (set_buffer_scale);
+//!                                                fractional, at wp_fractional_scale_v1's (a buffer of
+//!                                                round(size x scale), wp_viewporter to the size). Either
+//!                                                draws a pattern, not a color: the pixel at (x, y) of the
+//!                                                buffer is (x & 255, y & 255, RR), so that a picture shows
+//!                                                whether it is shown one for one. Without either, the
+//!                                                window draws at 1 whatever it is told (`pattern`: the
+//!                                                same pattern, at 1).
+//!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
+//!                                                and fractional scale (in 120ths) told, 0 when none came
+//!   redraw                                       draw the window again at its size and the scale told now
+//!   layer-size                                   "size W H": the last layer surface configure's size
+//!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
+//!   viewport W H                                 a `fractional` window's viewport destination, committed: "ok" or "dead ..."
+//!   scale-order                                  "scale configure ...": the scale events (preferred buffer scale,
+//!                                                fractional scale) and toplevel configures since the last `scale-order`
+//!   cursor-told / icon-told                      "buffer N": the preferred buffer scale last told to the
+//!                                                `cursor` surface / the drag icon (0: none)
+//!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
+//!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
+//!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
+//!                                                with the last button serial: "ok"
+//!   paced N MS                                   N frames, each drawn when the last one's callback came, each
+//!                                                asking presentation feedback: "done D presented P ms T"
+//!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
 use std::{
@@ -123,12 +154,15 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
 };
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer::WlBuffer,
         wl_callback::{self, WlCallback},
         wl_compositor::WlCompositor,
+        wl_data_device::WlDataDevice,
+        wl_data_device_manager::WlDataDeviceManager,
+        wl_data_source::WlDataSource,
         wl_keyboard::{self, WlKeyboard},
         wl_pointer::{self, WlPointer},
         wl_registry::WlRegistry,
@@ -139,6 +173,15 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    wp::cursor_shape::v1::client::{
+        wp_cursor_shape_device_v1::{self, WpCursorShapeDeviceV1},
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
+    wp::fractional_scale::v1::client::{
+        wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+    },
+    wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
     wp::presentation_time::client::{
         wp_presentation::WpPresentation,
         wp_presentation_feedback::{self, WpPresentationFeedback},
@@ -178,6 +221,9 @@ struct State {
     last_states: (bool, bool),
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
+    /// A standard shape asked by name (`cursor-shape`), set at each pointer
+    /// enter, with the device it is set through.
+    cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
@@ -210,6 +256,21 @@ struct State {
     kb_on: Option<wayland_client::backend::ObjectId>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
+    /// The last wl_surface.preferred_buffer_scale and fractional scale
+    /// (120ths) told; 0: none.
+    told_buffer: i32,
+    told_fractional: u32,
+    /// The preferred buffer scale last told to each surface.
+    told_each: std::collections::HashMap<wayland_client::backend::ObjectId, i32>,
+    /// The fractional scale last told to each wp_fractional_scale_v1, and
+    /// the popup's (not the window's `told_fractional`).
+    told_fractional_each: std::collections::HashMap<wayland_client::backend::ObjectId, u32>,
+    popup_fractional: Option<wayland_client::backend::ObjectId>,
+    /// Scale events and toplevel configures, in order (`order`).
+    events: Vec<&'static str>,
+    /// The drag icon and what keeps its drag alive (`drag-icon`).
+    icon: Option<WlSurface>,
+    drag: Option<(WlDataSource, WlDataDevice, WlDataDeviceManager)>,
     /// Do not answer pings (`nopong on`), even while reading.
     nopong: bool,
     /// The last xdg_toplevel.configure_bounds, and whether a new window
@@ -232,6 +293,19 @@ impl State {
     }
 }
 
+/// How a window draws (`toplevel ... whole | fractional`).
+#[derive(Clone, Copy, PartialEq)]
+enum Draw {
+    /// At 1, whatever it is told: one color.
+    One,
+    /// At 1, whatever it is told: the pattern.
+    OnePattern,
+    /// At the preferred buffer scale, a pattern.
+    Whole,
+    /// At the fractional scale, a pattern, through a viewport.
+    Fractional,
+}
+
 struct Win {
     surface: WlSurface,
     xdg: XdgSurface,
@@ -244,12 +318,17 @@ struct Win {
     kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
     /// A child surface (`subsurface`), desynchronized.
     child: Option<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
+    draw: Draw,
+    /// For `fractional`: the objects that tell its scale and size it.
+    fractional: Option<(WpFractionalScaleV1, WpViewport)>,
 }
 
 struct Popup {
     surface: WlSurface,
     xdg: XdgSurface,
     popup: XdgPopup,
+    /// `popup ... fractional`: its fractional scale object.
+    fractional: Option<WpFractionalScaleV1>,
 }
 
 struct Ctx {
@@ -310,7 +389,21 @@ fn main() {
                 if flags.contains(&"fullscreen") {
                     toplevel.set_fullscreen(None);
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
+                let draw = if flags.contains(&"whole") {
+                    Draw::Whole
+                } else if flags.contains(&"fractional") {
+                    Draw::Fractional
+                } else if flags.contains(&"pattern") {
+                    Draw::OnePattern
+                } else {
+                    Draw::One
+                };
+                let fractional = (draw == Draw::Fractional).then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
+                    (m.get_fractional_scale(&surface, &cx.qh, ()), v.get_viewport(&surface, &cx.qh, ()))
+                });
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
@@ -341,7 +434,7 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
-                    let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
+                    let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw: Draw::One, fractional: None };
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
@@ -445,6 +538,29 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["cursor-shape", name] => {
+                // A standard shape by its CSS name (cursor-shape-v1), set now
+                // and at each enter.
+                const NAMES: [&str; 34] = [
+                    "default", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias",
+                    "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "e-resize", "n-resize", "ne-resize", "nw-resize",
+                    "s-resize", "se-resize", "sw-resize", "w-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize",
+                    "col-resize", "row-resize", "all-scroll", "zoom-in", "zoom-out",
+                ];
+                let i = NAMES.iter().position(|n| n == name).expect("a cursor-shape name");
+                let shape = wp_cursor_shape_device_v1::Shape::try_from(i as u32 + 1).unwrap();
+                if cx.state.cursor_shape.is_none() {
+                    let m: WpCursorShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("cursor shape manager");
+                    let d = m.get_pointer(cx.state.pointer.as_ref().unwrap(), &cx.qh, ());
+                    cx.state.cursor_shape = Some((d, shape));
+                }
+                let d = cx.state.cursor_shape.as_ref().unwrap().0.clone();
+                cx.state.cursor_shape = Some((d.clone(), shape));
+                cx.state.cursor = None;
+                d.set_shape(cx.state.enter_serial, shape);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["cursor", rgb] => {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let buf = cx.buffer(16, 16, u32::from_str_radix(rgb, 16).unwrap());
@@ -453,6 +569,35 @@ fn main() {
                 surface.commit();
                 if let Some(p) = &cx.state.pointer {
                     p.set_cursor(cx.state.enter_serial, Some(&surface), 0, 0);
+                }
+                cx.state.cursor = Some(surface);
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-tree", rgb, hx, hy, rest @ ..] => {
+                let rgb = u32::from_str_radix(rgb, 16).unwrap();
+                let (hx, hy): (i32, i32) = (hx.parse().unwrap(), hy.parse().unwrap());
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                for at in rest.chunks(2) {
+                    let (x, y): (i32, i32) = (at[0].parse().unwrap(), at[1].parse().unwrap());
+                    let child = cx.compositor.create_surface(&cx.qh, ());
+                    let ss = sc.get_subsurface(&child, &surface, &cx.qh, ());
+                    ss.set_position(x, y);
+                    let buf = cx.buffer(16, 16, rgb);
+                    child.attach(Some(&buf), 0, 0);
+                    child.damage_buffer(0, 0, 16, 16);
+                    child.commit();
+                }
+                let buf = cx.buffer(16, 16, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, 16, 16);
+                surface.commit();
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&surface), hx, hy);
                 }
                 cx.state.cursor = Some(surface);
                 cx.roundtrip();
@@ -642,8 +787,17 @@ fn main() {
                 } else {
                     ((0, 0), &a[1..])
                 };
+                let fractional = rest.last() == Some(&"fractional");
+                let rest = if fractional { &rest[..rest.len() - 1] } else { rest };
                 let [w, h, rgb, grab @ ..] = rest else { panic!("popup W H RGB") };
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                if !grab.is_empty() {
+                    // The input the check just gave through the control
+                    // socket is answered there before the compositor flushes
+                    // its events to this client: a roundtrip first, so that
+                    // `last` is that input's serial and not an older one.
+                    cx.roundtrip();
+                }
                 let done_before = cx.state.popup_done;
                 let parent = &win.as_ref().unwrap().xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
@@ -653,6 +807,11 @@ fn main() {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let fs = fractional.then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    m.get_fractional_scale(&surface, &cx.qh, ())
+                });
+                cx.state.popup_fractional = fs.as_ref().map(|f| f.id());
                 if let ["grab", serial] = grab {
                     let serial = match *serial {
                         "last" => cx.state.input_serial,
@@ -671,7 +830,7 @@ fn main() {
                 surface.damage_buffer(0, 0, w, h);
                 surface.commit();
                 cx.roundtrip();
-                popup = Some(Popup { surface, xdg, popup: p });
+                popup = Some(Popup { surface, xdg, popup: p, fractional: fs });
                 if grab.is_empty() {
                     "ok".into()
                 } else {
@@ -745,9 +904,7 @@ fn main() {
                 let (cw, ch) = cx.state.size;
                 if cw > 0 && ch > 0 && (cw, ch) != (wn.w, wn.h) {
                     (wn.w, wn.h) = (cw, ch);
-                    let buf = cx.buffer(wn.w, wn.h, wn.rgb);
-                    wn.surface.attach(Some(&buf), 0, 0);
-                    wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+                    cx.draw(wn);
                 }
                 wn.surface.damage_buffer(0, 0, 1, 1);
                 wn.surface.commit();
@@ -765,6 +922,107 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
+            }
+            ["scale-told"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
+            }
+            ["buffer-scale", n] => {
+                let wn = win.as_ref().unwrap();
+                wn.surface.set_buffer_scale(n.parse().unwrap());
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["viewport", w, h] => {
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_destination(w.parse().unwrap(), h.parse().unwrap());
+                }
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["layer-size"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let (w, h) = cx.state.layer_size.unwrap_or((0, 0));
+                format!("size {w} {h}")
+            }
+            ["redraw"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["scale-order"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let s = cx.state.events.join(" ");
+                cx.state.events.clear();
+                if s.is_empty() { "none".into() } else { s }
+            }
+            ["popup-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let f = popup.as_ref().and_then(|p| p.fractional.as_ref()).and_then(|f| cx.state.told_fractional_each.get(&f.id())).copied().unwrap_or(0);
+                format!("fractional {f}")
+            }
+            ["cursor-told"] | ["icon-told"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let which = if line.trim() == "cursor-told" { &cx.state.cursor } else { &cx.state.icon };
+                let n = which.as_ref().and_then(|c| cx.state.told_each.get(&c.id())).copied().unwrap_or(0);
+                format!("buffer {n}")
+            }
+            ["drag-icon"] => {
+                let icon = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer(8, 8, 0x00ffff);
+                icon.attach(Some(&buf), 0, 0);
+                icon.damage_buffer(0, 0, 8, 8);
+                icon.commit();
+                let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("wl_data_device_manager");
+                let src = mgr.create_data_source(&cx.qh, ());
+                src.offer("text/plain".into());
+                let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                let wn = win.as_ref().unwrap();
+                dev.start_drag(Some(&src), &wn.surface, Some(&icon), cx.state.input_serial);
+                cx.state.icon = Some(icon);
+                cx.state.drag = Some((src, dev, mgr));
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["paced", n, ms] => {
+                let n: u32 = n.parse().unwrap();
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let (d0, p0) = (cx.state.done, cx.state.presented);
+                let start = Instant::now();
+                let end = start + Duration::from_millis(ms.parse().unwrap());
+                let mut sent = 0;
+                while cx.state.done - d0 < n && Instant::now() < end {
+                    if cx.state.done - d0 == sent {
+                        let wn = win.as_mut().unwrap();
+                        cx.draw(wn);
+                        wn.surface.frame(&cx.qh, ());
+                        p.feedback(&wn.surface, &cx.qh, ());
+                        wn.surface.commit();
+                        sent += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                let took = start.elapsed().as_millis();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
+            }
+            ["still", n] => {
+                let wn = win.as_ref().unwrap();
+                for _ in 0..n.parse::<u32>().unwrap() {
+                    wn.surface.commit();
+                }
+                cx.roundtrip();
+                "ok".into()
             }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
@@ -903,7 +1161,6 @@ fn main() {
             ["drag"] => {
                 // wl_data_device.start_drag from the window, with the last
                 // press's serial (the press still held).
-                use wayland_client::protocol::{wl_data_device::WlDataDevice, wl_data_device_manager::WlDataDeviceManager, wl_data_source::WlDataSource};
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
@@ -1052,6 +1309,59 @@ impl Ctx {
         pool.create_buffer(0, w, h, stride, format, &self.qh, ())
     }
 
+    /// The window's buffer attached, as it draws (`Draw`), at its size and
+    /// the scale told now; not committed.
+    fn draw(&mut self, wn: &mut Win) {
+        let (w, h) = (wn.w, wn.h);
+        let (buf, bw, bh) = match wn.draw {
+            Draw::One => {
+                wn.surface.set_buffer_scale(1);
+                (self.buffer(w, h, wn.rgb), w, h)
+            }
+            Draw::OnePattern => {
+                wn.surface.set_buffer_scale(1);
+                (self.pattern(w, h, wn.rgb), w, h)
+            }
+            Draw::Whole => {
+                let s = self.state.told_buffer.max(1);
+                wn.surface.set_buffer_scale(s);
+                (self.pattern(w * s, h * s, wn.rgb), w * s, h * s)
+            }
+            Draw::Fractional => {
+                let f = if self.state.told_fractional == 0 { 120 } else { self.state.told_fractional } as f64 / 120.0;
+                let (bw, bh) = ((w as f64 * f).round() as i32, (h as f64 * f).round() as i32);
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_destination(w, h);
+                }
+                (self.pattern(bw, bh, wn.rgb), bw, bh)
+            }
+        };
+        wn.surface.attach(Some(&buf), 0, 0);
+        wn.surface.damage_buffer(0, 0, bw, bh);
+    }
+
+    /// A buffer whose pixel at (x, y) is (x & 255, y & 255, the color's
+    /// red as blue).
+    fn pattern(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
+        let stride = w * 4;
+        let len = (stride * h) as usize;
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        let mut data = Vec::with_capacity(len);
+        for y in 0..h {
+            for x in 0..w {
+                let px = 0xff00_0000 | ((x as u32 & 0xff) << 16) | ((y as u32 & 0xff) << 8) | (rgb >> 16 & 0xff);
+                data.extend_from_slice(&px.to_le_bytes());
+            }
+        }
+        std::io::Write::write_all(&mut &file, &data).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
+        pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
+    }
+
     /// The initial commit, its configure, then a buffer of the configured
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
@@ -1069,9 +1379,7 @@ impl Ctx {
             // As a toolkit does: its own size, within the bounds.
             (wn.w, wn.h) = (wn.w.min(bw), wn.h.min(bh));
         }
-        let buf = self.buffer(wn.w, wn.h, wn.rgb);
-        wn.surface.attach(Some(&buf), 0, 0);
-        wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+        self.draw(wn);
         if feedback {
             let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
             p.feedback(&wn.surface, &self.qh, ());
@@ -1086,9 +1394,36 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: WpCursorShapeManagerV1);
+delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
 delegate_noop!(State: wayland_client::protocol::wl_subsurface::WlSubsurface);
-delegate_noop!(State: ignore WlSurface);
+delegate_noop!(State: WpFractionalScaleManagerV1);
+delegate_noop!(State: WpViewporter);
+delegate_noop!(State: WpViewport);
+
+impl Dispatch<WlSurface, ()> for State {
+    fn event(st: &mut Self, s: &WlSurface, ev: wayland_client::protocol::wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_surface::Event::PreferredBufferScale { factor } = ev {
+            st.told_buffer = factor;
+            st.told_each.insert(s.id(), factor);
+            st.events.push("scale");
+        }
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, ()> for State {
+    fn event(st: &mut Self, f: &WpFractionalScaleV1, ev: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = ev {
+            st.told_fractional_each.insert(f.id(), scale);
+            if st.popup_fractional.as_ref() == Some(&f.id()) {
+                return;
+            }
+            st.told_fractional = scale;
+            st.events.push("scale");
+        }
+    }
+}
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);
 delegate_noop!(State: ignore WlBuffer);
@@ -1176,6 +1511,9 @@ impl Dispatch<WlPointer, ()> for State {
                 if let (Some(c), Some(p)) = (&st.cursor, &st.pointer) {
                     p.set_cursor(serial, Some(c), 0, 0);
                 }
+                if let Some((d, shape)) = &st.cursor_shape {
+                    d.set_shape(serial, *shape);
+                }
             }
             wl_pointer::Event::Button { serial, state, .. } => {
                 st.buttons += 1;
@@ -1239,6 +1577,7 @@ impl Dispatch<XdgSurface, ()> for State {
             } else {
                 st.configured = true;
                 st.configures += 1;
+                st.events.push("configure");
             }
         }
     }

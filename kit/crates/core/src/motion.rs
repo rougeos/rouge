@@ -54,6 +54,8 @@ pub struct Presence {
     /// The blur that goes with its fade (`blur_fade`; for `blur`, by size unless the style says
     /// otherwise); `None` fades alone.
     pub blur: Option<BlurFade>,
+    /// How that blur trails the fade (`blur_trail`, else [`theme::BLUR_TRAIL`]): 1 is in step.
+    pub blur_trail: f32,
 }
 
 /// How one element moves in an animated batch.
@@ -74,6 +76,17 @@ pub struct Plan {
     pub child_exit: Option<Presence>,
 }
 
+impl Plan {
+    /// The plan with the element's font size known (inherited, in points): a blur fade by the
+    /// text's size becomes its radius.
+    pub fn with_text_size(mut self, size: f32) -> Self {
+        for p in [&mut self.enter, &mut self.exit, &mut self.child_exit].into_iter().flatten() {
+            p.blur = p.blur.map(|b| b.for_text(size));
+        }
+        self
+    }
+}
+
 /// The plan for an element with these props and resolved style. `flow` is the curve it
 /// follows when it has none of its own (from [`flow`]).
 pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
@@ -91,7 +104,7 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
                 (None, Transition::Blur) => Some(BlurFade::BySize),
                 (None, _) => None,
             };
-            Presence { effect, curve, blur: blur.filter(|b| b.blurs()) }
+            Presence { effect, curve, blur: blur.filter(|b| b.blurs()), blur_trail: style.blur_trail.unwrap_or(theme::BLUR_TRAIL) }
         })
     };
     let enter = presence(style.enter, own.unwrap_or(theme::ENTER_CURVE));

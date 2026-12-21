@@ -444,6 +444,13 @@ impl Painter {
         Some(p)
     }
 
+    /// A cursor's picture and its hot spot (pixels), from the shown set;
+    /// None while it is asked or without a painter (the built-in arrow).
+    pub fn cursor(&mut self, key: &Key) -> Option<(MemoryRenderBuffer, i32, i32)> {
+        let p = self.current(key)?;
+        Some((p.buf.clone()?, p.a, p.b))
+    }
+
     /// The buffer to draw for a key: the shown set's, else the fallback
     /// made in code (None: nothing is drawn).
     fn drawn(&mut self, key: &Key) -> Option<MemoryRenderBuffer> {

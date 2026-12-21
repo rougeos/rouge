@@ -381,7 +381,8 @@ export const PROPS = {
   "--ui-enter": (v) => r({ enter: v.trim() }),
   "--ui-exit": (v) => r({ exit: v.trim() }),
   "--ui-child-exit": (v) => r({ child_exit: v.trim() }),
-  "--ui-blur-fade": (v) => { const a = v.trim(); return r({ blur_fade: a === "auto" || a === "none" ? a : parseFloat(a) }); },
+  "--ui-blur-fade": (v) => { const a = v.trim(); return r({ blur_fade: a === "auto" || a === "none" || a === "text" ? a : parseFloat(a) }); },
+  "--ui-blur-trail": (v) => r({ blur_trail: parseFloat(v) }),
   "--ui-loop": (v) => {
     const [k, p = "3", tx = "0.5", ty = "0"] = splitSpace(v);
     return r({ loop: k === "slide" ? { k, p: parseFloat(p), to: [parseFloat(tx), parseFloat(ty)] } : { k, p: parseFloat(p) } });

@@ -25,10 +25,13 @@ const EDIT: MenuEntry[] = [
   { value: "find", label: "Find", submenu: [{ value: "find-next", label: "Find Next" }, { value: "find-prev", label: "Find Previous" }, { value: "find-sel", label: "Use Selection for Find" }] },
   { value: "spelling", label: "Spelling" },
 ];
+// Rows that can be checked, given shortcuts they must not draw, and a submenu: the check sits at
+// the row's end, in the one end column it shares with the chevron (T337).
 const VIEW: MenuEntry[] = [
   { group: "Show" },
-  { value: "list", label: "As List", isChecked: true },
-  { value: "icons", label: "As Icons", isChecked: false },
+  { value: "list", label: "As List", shortcut: "Mod+1", isChecked: true },
+  { value: "icons", label: "As Icons", shortcut: "Mod+2", isChecked: false },
+  { value: "sort", label: "Sort By", submenu: [{ value: "name", label: "Name" }, { value: "date", label: "Date" }] },
 ];
 const BAR = [{ title: "File", entries: FILE }, { title: "Edit", entries: EDIT }, { title: "View", entries: VIEW }];
 const CTX: MenuEntry[] = [

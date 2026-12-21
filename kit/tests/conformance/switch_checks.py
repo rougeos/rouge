@@ -5,7 +5,7 @@ from kitapp import NODE, RESULTS, RUN, Others, loadavg  # noqa: E402
 from verdicts import check, not_judged, report
 from helpers import set_assistive
 from speed import runner_speed, too_slow
-from demo_checks import t_accessibility
+from demo_checks import t_accessibility, t_accessibility_tree
 
 
 SWITCH_BUDGET_FRAMES = 6    # any one switch, press to the frame that shows the entry (100 ms at 60 Hz)
@@ -158,12 +158,13 @@ def switch_run(suffix=""):
 def t_assistive():
     """With an assistive client reading (tests/lib/session.sh assistive on), for the windows of
     this group only: the renderer's accessibility path runs in every run. The accessibility
-    checks; then the canvas's switches measured again, as REPORT lines named `.assistive` (not
-    judged: what an assistive client's reading costs a first visit is followed in T075), with the
+    checks, and the tree an assistive client reads against the stored one; then the canvas's
+    switches measured again, as REPORT lines named `.assistive` (not judged: what an assistive client's reading costs a first visit is followed in T075), with the
     canvas's `health` saying an assistive client reads."""
     set_assistive(True)
     try:
         t_accessibility()
+        t_accessibility_tree()
         switch_run(".assistive")
     finally:
         set_assistive(False)
