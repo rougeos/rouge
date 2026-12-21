@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:25Z
+updated: 2026-12-21T03:28Z
 ---
 
 ## Goal
@@ -64,3 +64,6 @@ Lean: 1
 - 2026-12-21T03:23Z Preparing the landing of the owner's answers on kit/t244 (merged main): marking the proposal, drafting the decision records (next free ids from D203) and the spec changes
 - 2026-12-21T03:25Z Landing prepared on kit/t244 at 6da04b76 (main merged): D203 (our apps in this repository; one framework Flatpak for installed apps; the desktop and Settings in the image, pure Rust as the direction; refines D21, D73) and D204 (a reason per permission when given; refines D143, answers Q141 (e)); specs 03, 13, 17 and both indexes; Q212 (Files and the store) and Q213 (the order for pure Rust) added as open; the proposal marked with the owner's words. For the coordinator to read
 - 2026-12-21T03:25Z answered: 1. Files yes. Store I'm not sure. We will be bundling some flatpaks in the image anyway. I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck. 2. I think we'll move the core components to Rust anyway, so that shouldn't be a problem. And Node will end up in the image as the flatpak shared layer, but if we can avoid having 2 copies of it it's probably for the better. But yes, let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence.
+- 2026-12-21T03:26Z The owner's second answer, 2026-12-21: Files in the image: yes. The store: not sure ('I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck.'); the base system's coordinator is asked whether bundled, non-removable Flatpaks can be provided. Rust: 'let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence.' No Rust interface track is started now. The agent folds both into D203 and the specs on kit/t244 for the coordinator to read and land.
+- 2026-12-21T03:27Z Second answer folded in on kit/t244 at 70abb3e7 (main merged again): D203 now has Files in the image and the order for Rust (TSX for now with Node in the image, Rust later; one copy of Node the aim; the core components to Rust as the owner's expectation); Q213 answered by D203; Q212 narrowed to the store (a bundled, non-removable Flatpak?), waiting on the base system; specs 03, 13, 17, both indexes, one line in the kit plan's later work, the proposal's notes
+- 2026-12-21T03:28Z Recorded at 6ce0c982 on kit/t244 the base system's first answer for the store (Q212, D203's not-decided part, spec 03): bundled, offline and not removable very likely through a second installation in the read-only image (T288, a trial not yet run); the update interplay, read-only Flatpak, graphics extension, size and permission default not yet known
