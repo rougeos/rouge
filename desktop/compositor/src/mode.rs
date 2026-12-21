@@ -63,7 +63,7 @@ use smithay::{
     desktop::Window,
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
-        wayland_server::protocol::wl_surface::WlSurface,
+        wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Point, Rectangle, Serial, Size},
     wayland::{
@@ -471,7 +471,6 @@ impl Comp {
     /// several, "every fullscreen window" becomes those on the output where
     /// it happened.
     pub fn take_out(&mut self) {
-        use smithay::desktop::PopupManager;
         let pointer = self.seat.get_pointer().unwrap();
         let keyboard = self.seat.get_keyboard().unwrap();
         let at = pointer.current_location();
@@ -490,22 +489,7 @@ impl Comp {
                 touched.push(w);
             }
         }
-        for w in &touched {
-            if let Some(tl) = w.toplevel() {
-                let root = tl.wl_surface().clone();
-                let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
-                for p in popups {
-                    let _ = PopupManager::dismiss_popup(&root, &p);
-                }
-            }
-        }
-        if pointer.is_grabbed() {
-            let time = smithay::backend::input::InputTime::now();
-            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
-        }
-        if keyboard.is_grabbed() {
-            keyboard.unset_grab(self);
-        }
+        self.release_input(&touched, None);
         self.recent_input.clear();
         for w in &full {
             if under.as_ref() == Some(w) {
@@ -519,6 +503,60 @@ impl Comp {
             if let Some(tl) = w.toplevel() {
                 escape(tl, |e| e.taken_out = true);
                 tracing::info!("window {}: taken out by the person", crate::state::win_id(w));
+            }
+        }
+    }
+
+    /// The person's input taken back from windows (the take-out; a client
+    /// marked not answering, state.rs): their popups dismissed, then the
+    /// pointer's and the keyboard's grabs ended: every grab (`client`
+    /// None), or only those of that client (one it holds the keyboard's
+    /// focus in, or a pointer grab started on one of its surfaces: a popup
+    /// grab, a drag and drop, a move or resize it asked for; the
+    /// compositor's own moves start on no surface and are kept). A drag and
+    /// drop ended this way is cancelled. Never from inside a grab.
+    pub fn release_input(&mut self, windows: &[Window], client: Option<&ClientId>) {
+        use smithay::desktop::PopupManager;
+        let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        for w in windows {
+            if let Some(tl) = w.toplevel() {
+                let root = tl.wl_surface().clone();
+                let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
+                for p in popups {
+                    let _ = PopupManager::dismiss_popup(&root, &p);
+                }
+            }
+        }
+        // Which grabs end: at the take-out, any; for a client, the one it
+        // was given (`client_grab`), if it is still the pointer's or the
+        // keyboard's (its serial says so). A grab's start data is not read:
+        // a popup grab's has no focus, nor often a drag's.
+        let (end_pointer, end_keyboard, root) = match client {
+            None => (pointer.is_grabbed(), keyboard.is_grabbed(), None),
+            Some(id) => match self.client_grab.as_ref().filter(|g| &g.client == id) {
+                Some(g) => (pointer.with_grab(|s, _| s) == Some(g.serial), keyboard.with_grab(|s, _| s) == Some(g.serial), g.popup_root.clone()),
+                None => (false, false, None),
+            },
+        };
+        if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
+            self.client_grab = None;
+        }
+        if end_pointer {
+            let time = smithay::backend::input::InputTime::now();
+            // A move or resize grab clears `grab_window` itself as it ends
+            // (grabs.rs, `unset`).
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
+        }
+        if end_keyboard {
+            keyboard.unset_grab(self);
+            // The keyboard was on the popup: back to its toplevel (keys
+            // still reach the client, as designed).
+            if let Some(root) = root.filter(|r| r.is_alive()) {
+                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && f.client().map(|c| c.id()).as_ref() == client);
+                if on_popup {
+                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
             }
         }
     }

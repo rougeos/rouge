@@ -23,9 +23,9 @@
 //!   `TOP_GRIP` points) resize it, a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
-//!   answering it is only logged: Force Quit is stage 5); minimize does
-//!   nothing yet (what it does before a dock exists is the owner's open
-//!   question).
+//!   answering it is only logged: Force Quit is stage 5). Minimize waits
+//!   for the dock (D202): it is drawn disabled (its inactive piece, on an
+//!   active window too) and takes no press.
 
 use std::{cell::RefCell, time::Duration};
 
@@ -93,6 +93,9 @@ pub enum Part {
     Button(u32),
     /// The edges to resize from (xdg_toplevel's resize_edge bits).
     Edges(u32),
+    /// The content or a popup of a window whose app is not answering
+    /// (D202): the compositor's, as a bar is.
+    Stuck,
 }
 
 /// What is under a point among the windows, front to back.
@@ -344,9 +347,17 @@ impl Comp {
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
             let off = self.mode_offset(w);
             let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
+            // A window whose app is not answering: its content and popups
+            // are no client's (D202), and its frame (bar, buttons, edges) is
+            // hit before any of them (S6: a popup it left over the bar does
+            // not take the close button's press).
+            let stuck = !self.answering(w);
+            if stuck && let Some(part) = self.frame_part(w, pos) {
+                return WinHit::Frame(w.clone(), part);
+            }
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
-                return WinHit::Surface(s, p.to_f64() + render_loc);
+                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
@@ -359,7 +370,7 @@ impl Comp {
             if clip.is_none_or(|c| inside(c, pos))
                 && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
             {
-                return WinHit::Surface(s, p.to_f64() + render_loc);
+                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
             }
             if let Some(part) = self.frame_part(w, pos) {
                 return WinHit::Frame(w.clone(), part);
@@ -384,6 +395,14 @@ impl Comp {
                 }
             }
             Part::Edges(edges) => self.window_grab(w, button, time, edges),
+            // A window whose app is not answering moves from anywhere in
+            // it, by the bar's rule when maximized (taken out at the first
+            // motion); fullscreen, nothing (D202).
+            Part::Stuck => {
+                if !matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
+                    self.window_grab(w, button, time, 0);
+                }
+            }
             Part::Bar => {
                 let now = std::time::Instant::now();
                 let id = win_id(w);
@@ -395,6 +414,8 @@ impl Comp {
                     self.window_grab(w, button, time, 0);
                 }
             }
+            // Minimize is disabled (D202): its press does nothing.
+            Part::Button(MINIMIZE) => {}
             Part::Button(i) => {
                 self.bar_held = Some(Held { window: win_id(w), part: i, button });
                 self.schedule_redraw();
@@ -422,8 +443,6 @@ impl Comp {
                 tl.send_close();
             }
             ZOOM => self.mode_zoom(&w),
-            // Minimize: to come (what it does before a dock exists is open).
-            MINIMIZE => {}
             _ => {}
         }
         true
@@ -484,7 +503,11 @@ impl Comp {
         }
         for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
-            let look = if held {
+            // Minimize waits for the dock (D202): drawn disabled, as an
+            // inactive window's is, and it takes no press.
+            let look = if i == MINIMIZE {
+                INACTIVE
+            } else if held {
                 PRESSED
             } else if active {
                 NORMAL
