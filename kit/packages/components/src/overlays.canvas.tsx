@@ -122,8 +122,15 @@ const EDIT: MenuEntry[] = [
   ] },
 ];
 
-// The Dropdowns page's menus (T337): every row with an icon, some rows with one, a check column
-// with icons, and a menu bar of the three.
+// The Dropdowns page's menus (T337): icons with short labels and nothing else, every row with an
+// icon, some rows with one, a check column with icons, and a menu bar of three.
+const SHORT: MenuEntry[] = [
+  { value: "file", label: "File", icon: icons.filePlus },
+  { value: "folder", label: "Folder", icon: icons.folder },
+  { value: "image", label: "Image", icon: icons.image },
+  { value: "link", label: "Link", icon: icons.link },
+];
+
 const DOC: MenuEntry[] = [
   { value: "new", label: "New Folder", icon: icons.folderPlus, shortcut: "Mod+Shift+N" },
   { value: "open", label: "Open", icon: icons.folderOpen, shortcut: "Mod+O" },
@@ -353,6 +360,7 @@ const DropdownColumn = tiwi(Column)`
 
   ${{
     width: {
+      short: "w-[180px]",
       menu: "w-[250px]",
       submenu: "w-[440px]",
       bar: "w-[330px]",
@@ -539,6 +547,10 @@ const DropdownsPage: FC = () => {
       </KnobLine>
       <MenuRowTuningContext.Provider value={tuning}>
         <DropdownLine>
+          <DropdownColumn $width="short">
+            <Caption>Icons, short labels</Caption>
+            <Menu label="New" entries={SHORT} onAction={() => {}} isInitiallyOpen testID="dd-short" trigger={<Button>New</Button>} />
+          </DropdownColumn>
           <DropdownColumn $width="menu">
             <Caption>An icon on every row</Caption>
             <Menu label="File" entries={DOC} onAction={() => {}} isInitiallyOpen testID="dd-all" trigger={<Button>File</Button>} />
@@ -590,7 +602,7 @@ const DropdownsPage: FC = () => {
 
 // The one page for every dropdown (T337; the owner, 2026-12-21: "I want one page for dropdowns,
 // as I'm going to want to tweak the icon spacing.").
-export const Dropdowns = entry("Dropdowns", () => <DropdownsPage />, { group: "Components/Menu", size: [1300, 800] });
+export const Dropdowns = entry("Dropdowns", () => <DropdownsPage />, { group: "Components/Menu", size: [1580, 800] });
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
