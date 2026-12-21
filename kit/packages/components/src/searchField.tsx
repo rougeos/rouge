@@ -49,6 +49,8 @@ export const SearchField: FC<SearchFieldProps> = props => {
       shouldClearOnCancel
       leading={search}
       isClearable
+      // A query is names and fragments: never marked or corrected (D216).
+      spelling="off"
       variant={variant}
       size={size}
       isDisabled={isDisabled}

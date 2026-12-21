@@ -1,5 +1,6 @@
 //! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
 
+use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Tree};
 use serde_json::{Map, Value, json};
@@ -105,6 +106,26 @@ fn input_configuration_changes_are_reported() {
     assert!(t.take_effects().is_empty());
     t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})) }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
+// What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure
+// field never anything, whatever it is given: its text is never handed to a spell checker (T317,
+// D216).
+#[test]
+fn spelling_is_asked_for_and_never_for_a_secure_field() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{}],["c",2,"input",{"spelling":"check"}],["c",3,"input",{"spelling":"correct","secure":true}],["c",4,"input",{"spelling":"correct","multiline":true}],["c",5,"input",{"spelling":"off"}]]"#);
+    let spelling = |t: &Tree, id: u32| t.nodes[&id].props.effective_spelling();
+    assert_eq!(spelling(&t, 1), Spelling::Off, "off unless asked");
+    assert_eq!(spelling(&t, 2), Spelling::Check);
+    assert_eq!(spelling(&t, 3), Spelling::Off, "a secure field is never checked");
+    assert_eq!(spelling(&t, 4), Spelling::Correct);
+    assert_eq!(spelling(&t, 5), Spelling::Off);
+    // Taken away, and a checked field made secure.
+    t.apply(Op::Patch { id: 2, changes: props(json!({"spelling": null})) }).unwrap();
+    assert_eq!(spelling(&t, 2), Spelling::Off);
+    t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})) }).unwrap();
+    assert_eq!(spelling(&t, 4), Spelling::Off);
 }
 
 #[test]

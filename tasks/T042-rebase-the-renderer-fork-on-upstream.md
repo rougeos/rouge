@@ -1,11 +1,11 @@
 ---
 id: T042
 title: Rebase the renderer fork on upstream (first weekly rebase)
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:37Z
+updated: 2026-12-21T12:15Z
 ---
 
 ## Goal
@@ -29,3 +29,109 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 
 - 2026-12-17T22:37Z coordinator: for the rebase: the fork's vendored accessibility crates (the three adapters and, since 2026-12-17, the consumer) are carried as published, which is without licence files;
   - add AccessKit's licence texts (MIT OR Apache-2.0) to them in the fork.
+- 2026-12-21T10:23Z Owner, 2026-12-21, asked whether 'I'd rather not depend on other repos for our build' (said about the Mac kernel, D193) also means bringing the renderer's source into this repository: 'No that's still good for now.' The renderer stays a fork of our own, pinned by commit, with our changes as commits on it (D67).
+- 2026-12-21T10:24Z Started 2026-12-21, on the owner's question ('Have we pulled new changes from rune by the way? Their repo moves fast.'). Measured: our fork's base is an upstream commit of 2026-12-14; upstream's head is 2,561 commits past it today. Nothing has been pulled since the fork was made: the first weekly rebase was left queued behind renderer changes in flight, which is the coordinator's miss.
+  - The owner, the same minute: 'We need to make sure we have a strong anti-regression test suite for our changes by the way, as they may break some of them as they make changes.'
+  - So the rebase has a second part: for each patch we carry, the check of ours that fails when the patch's behavior is gone, in a table beside the patch notes; a patch with no such check gets one before the rebase is trusted.
+- 2026-12-21T10:24Z started
+- 2026-12-21T10:25Z Fork cloned. Upstream head at the start of the rebase: 3df7625150d05d5b8a1f9b7b5abf056893e9d7f5 (2026-12-21, 2,563 commits past our base 2276b3de).
+  - Our fork's patched (3c837460) carries 42 commits on the base.
+  - Part 1 first: the table of which check of ours proves each patch.
+- 2026-12-21T10:26Z Owner, 2026-12-21: 'Let's also be critical of what they've changed. If it goes in directions that conflict with the project, we might decide to fork at some point.'
+  - So each rebase carries a third part: a reading of where upstream went since our base, judged against this project's needs, with a plain verdict (follow, follow with care, or the case for a hard fork and what it would cost). It becomes a step of the rebase in the patches' README, so that every weekly rebase does it.
+- 2026-12-21T10:27Z Owner, 2026-12-21: 'You can bring the results in a blocked task so that it's in my inbox.' So when the reading of upstream's direction is done, the coordinator puts it in the owner's inbox as a question on a task (the verdict, the evidence in short lines, and the choices: follow, follow with care, or look at a hard fork), whatever the verdict is.
+- 2026-12-21T10:31Z First reading of the rebase's size (git merge-tree, our 42 commits replayed in order, nothing pushed):
+  - Upstream head 3df76251: 7 commits apply cleanly, 36 conflict, about 205 conflict blocks.
+  - Upstream split its main crate into many (rune-el, rune-runtime, rune-runtime-paint, rune-host, rune-cpu-boot, rune-render-core and -fx; 2026-12-17 and 18), removed every vendored crate (wgpu, winit, naga, parley, accesskit: replaced by its own rune-gpu, rune-window, rune-a11y and others) and dropped rune-render, which kit depends on by name.
+  - Intermediate points do not shrink the work: 129 commits past our base (before the move to rune-gpu) 15 conflict (99 blocks); end of 2026-12-16 (484 commits) 25 conflict (168 blocks); from 2026-12-17 on 35 to 36 (about 205).
+  - Part 1 (the table of checks) goes on first; the rebase plan goes to the coordinator.
+- 2026-12-21T10:31Z Early numbers from the rebase agent (2026-12-21T10:31Z), before any decision: replaying our 42 fork commits on upstream's head, 7 apply cleanly and 36 conflict (about 205 conflict blocks).
+  - Upstream reworked its structure on 12-17 and 12-18: its main crate split into about ten; all the vendored crates removed in favor of its own (GPU, windowing, accessibility); the render crate our Cargo file names removed.
+  - Rebasing onto an earlier point does not shrink it much: 129 commits past our base, 15 patches conflict; at the end of 12-16, 25; from 12-17 on, 35 to 36.
+  - So this is a port of each patch onto a reworked interface, not a replay. The agent finishes the regression table first, then brings a plan patch by patch; the reading of upstream's direction runs alongside.
+- 2026-12-21T10:38Z Part 1 method (the coordinator agreed, with four conditions): throwaway branches kit/t042-probe-*, never merged, change only kit/tests/ci/suite.sh's build stage and kit/t042-probe/.
+  - Each builds kit against the pinned fork checkout with a batch of patches reverted (git revert) or neutralized, or with kit's call of a patch's option removed, patched in through an uncommitted .cargo/config.toml; then reads which checks fail.
+  - A probe never uploads a renderer another branch can use: the build job uploads only when it found no artifact, and renderer.sh find takes artifacts of main or the run's own branch only.
+  - Probe B pushed (209ea975, [skip ci]); its build is being checked on the remote machine before a workflow run. It takes away: fork 65f15ce8, ecae9f02, 4ea55727, 7d2a0b9a + 2743f23a (reverted), 3c837460's travel rule (edited back); kit's selection_one_shape, caret cycle, keep_end_in_view, LayerOnly, reveal fade, premultiplied surfaces.
+- 2026-12-21T10:42Z Probe runs started (arm64 only, by hand):
+  - Probe B, run 50782799180: its build was first checked on the remote machine (compiles, 162 s).
+  - Probe A, run 50782851073 (kit/t042-probe-a, on the new checks' commit 2debe776): fork reverts 950b7f0a, da7da3d4, e969bf63, e9b38704, 247f801a, 5ebad690, a1be6a52, 65f15ce8; kit without the corner gradient, the caret's baseline, the blur by size.
+  - Probe C on the remote machine (kit-side only, warm builds, one ablation at a time): the scroll physics and its preset's fields, cross_axis_inert, min_lift_speed, free_pan, always_bounce, the four scroll bar commits, presence opt-in.
+  - New checks on kit/t042-patch-checks: the conformance suite now runs its single group (the single-context variant, a1be6a52) by default; it was left out since the skeleton. A behaviour part patches (shard 2) checks that present is confirmed by the compositor (950b7f0a).
+- 2026-12-21T10:43Z Part 1, first result from the rebase agent: of about 33 patches (42 commits), three had no check of ours (the event loop off the main thread, whose check was written and excluded from every run; the software painter's presentation feedback; a headless scope), four cannot be checked on Linux CI (macOS or GPU only) and get a named check in the macOS test VM as a step of every rebase, and three are unused by the framework and are dropped at the rebase once a run proves it. The rest are being proven by reverting each.
+- 2026-12-21T10:51Z accesskit filter: its equivalence test runs nowhere (vendored crate = the renderer's own suite).
+  - The renderer never sets AccessKit's hidden flag (only vendored tests do), so on our trees the patched and published filters agree by construction; a mutation probe would prove nothing. Not run.
+  - Proposed to the coordinator: an AT-SPI dump comparison (tests/tools/a11y-dump.py) and the assistive group's timings, as a numbered rebase step.
+- 2026-12-21T10:53Z port: started on the port.
+  - The fork branch patched-2026-12-21 is pushed to rougeos/rune at upstream's head, 3df7625150 (2026-12-21). Our patches go on top of it as new commits, so every push is a fast-forward.
+  - Kit branch kit/t042-rebase is pushed early, as [skip ci] commits, because the remote machine builds only pushed branches. kit/t042-patch-checks will be merged into it, not rebased, so nothing is ever force-pushed.
+  - First probe: our backend against bare upstream head (none of our patches). cargo check of kit-backend-rune gives 31 errors, and every one of them names an interface that one of our patches adds: ScrollPhysics, set_scroll_physics, Release, CaretCycle, selection_one_shape, sized_blur, linear_gradient_to_corner, presence_opt_in, paint_on_cpu, scoped_headless, wayland_toplevel, overlay and track_ends, ScrollFade::reveal, set_premultiplied, LayerOnly, keep_end_in_view, free_pan.
+  - The rest of the backend compiles unchanged against head: wgpu (now rune-gpu, under the same names), the scene shaders, text, images and windows. So upstream's interface has not moved under kit beyond our own patches.
+  - Upstream's always_bounce_x/y keeps our patch's names; kit compiles against upstream's version.
+  - Every file our patches touch has moved. crates/rune/src/X now lives at crates/rune-{el,runtime,runtime-paint,host}/src/X, at the same inner path. The port remaps the paths and applies each patch with a 3-way merge.
+  - a1be6a52 (RUNE_ANY_THREAD) is dropped. Upstream's rune-window no longer enforces the main thread on Unix: unix.any_thread is set but never read outside tests, and only win32 checks it. The conformance group single will prove the drop.
+- 2026-12-21T10:59Z Probes so far.
+  - Probe D (the three unused patches reverted: release_gain, system_momentum, selection_follows) builds on the remote; its workflow run waits for a probe slot (A and B running).
+  - Probe B unit-pictures: checks.button--button fails without the superellipse (ring uneven 1.97 / 1.7), so the continuous corners are proven by a picture check.
+  - Probe C (remote, kit-side ablations): the physics preset and its parts fail scroll.replay.*, scroll.mac-list.* and scroll.launch.default as expected; more batches running.
+  - New check on kit/t042-patch-checks: a11y.tree-unchanged in the conformance group assistive (the AT-SPI tree of the demo's basics tab against a stored one), asked by the coordinator; the stored tree is being recorded on the remote.
+  - Proposed for the board: the upstream Wayland dead-display fix (f61b535cf4) backported to today's base as kit/patches/rune/proposed/wayland-dead-display.patch (the renderer's test files left out).
+- 2026-12-21T11:06Z Waiting: the remote machine's two slots are taken (probe C's ablations, about 30 minutes, and another task's job). The recording of the stored accessibility tree has been queued there since 10:53. Probe runs A and B are in their test jobs on the workflow.
+- 2026-12-21T11:13Z port: state at fork tip b3806dcfa2 (branch patched-2026-12-21, pushed).
+  - Ported: 23 of the 43 patches on 3c837460 (24 commits; one is a fix-up of the presence blur for upstream's transition cache). Ported by hand where upstream moved the code: presence opt-in, Space press, pointer place, caret cycle and baseline, CPU layer blur and blur keep, continuous corners.
+  - Dropped: a1be6a52 (any-thread flag; upstream never reads it on Linux).
+  - Held: 5c1ddd2d, the Metal libraries, cannot be regenerated here; macOS compiles the WGSL at run time (metal-wgsl-compiler), to be checked on a Mac. The accesskit pair, d68e238b and bb1be371, waits on the drop measurement.
+  - Still to port: 94b58ee9, 752c5e70, 64c5dbfc and 30d8d9a9, the scroll family of 12 (78297903 and 6b310427 are drop candidates), then c1e61dbb last.
+  - Nothing stuck so far. Space press note: upstream added an opt-in Space-release activation that also reports the press; ours is kept because it presses on key-down.
+  - Compile against kit: a remote run on the tip from before the presence fix-up stopped at one rune-el error (sized_blur in the transition cache), now fixed; the next run is queued.
+- 2026-12-21T11:16Z port: 752c5e70 (backdrop blur through fading layers, about 800 lines in rune-render) is parked, not ported: upstream split rune-render into rune-render-core and rune-render-fx, and the patch wires into both (14 conflicts, items now across a crate boundary). Nothing of kit's Linux checks or interfaces depends on it (only a doc line in El); it is proven by hand on macOS only. Proposal: port it as its own step once the rest compiles, checked in the macOS VM. Its diff is kept under the gitignored build folder.
+- 2026-12-21T11:17Z Probe C (remote, kit-side ablations), first batch: every ablation fails its checks.
+  - Physics preset (1a2b6c35, c10f12dc, 6e3aa6d1) off: 38 of 103 scroll checks fail (scroll.replay.*, scroll.mac-list.*, scroll.launch.default, scroll.lift.stays, pan.free).
+  - 6e3aa6d1's parts: cubic glide, rubber length, release average and the 20,000 pt/s limit each fail scroll.mac-list.* (flick, pull, past-the-limit).
+  - d210d68b off: pan.list-diagonal.locked and .free. 65f15ce8's minimum lift off: scroll.lift.stays. 5132c7ee off: pan.free-curve*, pan.live.free, pan.margin-diagonal. 97a83b24 off: bounce.always, bounce.always.lists.
+  - Baseline at the pin: 102 PASS, one KNOWN (T098).
+  - Second batch started: the four scroll bar patches and presence opt-in.
+- 2026-12-21T11:20Z Ruled on two findings of the patch probes: the caret hung from the baseline is unused since the caret matches the line box (a fourth drop candidate, with the core's 'font' value, at the port); the layer-only start gets a check of its own against our compositor (the existing one passed without the patch).
+- 2026-12-21T11:21Z Probes, more results.
+  - Probe F (remote): without da7da3d4 the window-edge outline fails at scale 1, 2 and 3; without e969bf63 blur.self.* and blur.cases.layer fail. Both proven.
+  - Method note: the picture suite stops at its first failing script (set -e), so a probe that breaks an early picture check hides the later ones; F reran the two scripts batch A never reached.
+  - Caret hung from the baseline (fe37b7e2): no check fails without it; since T207 nothing sets --caret-extent: font. Coordinator: a fourth drop candidate, dropped at the port with the core's font value. tokens.md's stale line corrected on Part 1.
+  - LayerOnly (ec0203aa): shell.unavailable-exits-69 passes without it. New check patches.layer-only (our compositor, ordinary client, exit 69); probe G runs it with the patch taken away (workflow, with the compositor). Workflow probe runs: A, B, D, G = 4 of 6.
+- 2026-12-21T11:31Z port: fork tip 2538886d35 (patched-2026-12-21, pushed). Since b3806dcfa2:
+  - ported by hand onto upstream's scroll rework: scroll physics (1a2b6c35), release timestamps (e1d0b2a4), cross_axis_inert (d210d68b), glide helpers (c10f12dc), APPKIT_NATIVE with rubber length and Release::Average (6e3aa6d1), keep_end_in_view (8816a847), selection_one_shape without selection_follows (64c5dbfc)
+  - always_bounce (97a83b24): upstream now has El::always_bounce_x/y for touch drags; its API is kept, only our precise trackpad pan part is carried
+  - free pan (5132c7ee, ecae9f02, 65f15ce8) as one commit: upstream already steps a pan's coast through the fling's function, so that part of 65f15ce8 is upstream's own; min_lift_speed carried without release_gain
+  - dropped by the coordinator's ruling: the caret hung from the baseline (fe37b7e2), reverted on the branch (0c1d5b3e06, no rewrite of a published branch); kit/t042-rebase drops --caret-extent: font from the core with it (3c8345e8)
+  - not ported, waiting on probe D: 78297903, 6b310427, 30d8d9a9; held: the accesskit pair, 5c1ddd2d (Metal); parked: 752c5e70
+  - next: c1e61dbb (T315 edge fade), then the first full compile; the remote compile check queued at 11:19 is still waiting for a slot (two kit jobs running there)
+- 2026-12-21T11:31Z Part 1: the table 'What proves each patch' is written (kit/patches/rune/README.md), with rebase steps 4 to 6 (the accessibility tree, the macOS checks by hand, the reading of upstream).
+  - First full run of kit/t042-patch-checks started (arm64, x86_64, macOS, our compositor). It cannot be green yet: the stored accessibility tree is not recorded, because the remote machine's queue has held that job for 25 minutes. The run prints the tree, so it can be stored from its log.
+  - Still open: probe C's second batch (scroll bar, presence opt-in), probes D and G on the workflow.
+- 2026-12-21T11:33Z port: c1e61dbb (T315 edge fade) ported last (91a388c56d, pushed). All patches up to 3c837460 plus c1e61dbb are now on the fork branch except the held, parked and probe-D ones.
+  - waiting on the remote machine: my compile check (queued 11:19) is behind five other kit runs, with two running (one since 11:06); 14 minutes so far. Meanwhile the kit side of the branch (pins, features) goes on without a compile.
+- 2026-12-21T11:37Z port: the remote queue, for the bottleneck list:
+  - my compile check 20261221-111917-2398 was queued at 11:19 UTC and stopped unrun at 11:34 (15 minutes), on the coordinator's word
+  - ahead of it, on two slots: kit/t283-round3 (running since 11:06), kit/t042-probe-c (running since 11:16), kit/t042-patch-checks (queued 11:16), kit/t315-edge-fade (queued 11:17); behind it, by 11:32, five more (t336, t283, three of t292)
+  - moved to the workflow: kit/t042-rebase 27869692 pins the fork tip 91a388c5; the lock was moved with cargo update -p rune in an OrbStack machine under the light lock (about 2 minutes), and the run was started by hand (kit/tests/tools/ci macos: arm64 and the macOS compile, no x86_64, which the lock change would otherwise have added)
+  - finding: at the new base the lock holds 280 packages, 482 before (upstream carries its own Vulkan, D-Bus and Wayland crates in place of outside ones), which the image's vendored set will follow
+- 2026-12-21T11:51Z port: compile rounds on the workflow (kit/t042-rebase, arm64 and the macOS compile):
+  - run 50792101900 (fork 91a388c5): rune-runtime, one private method across the crate split (the caret cycle's timing); fixed in bc11faec
+  - run 50793121599 (fork bc11faec): rune-runtime compiles; rune-runtime-paint 4 errors (the edge fade's inset, its motion gate and band path; the glide step's decay) and rune-host 1 (wayland_toplevel, now through upstream's wayland_display_ptr); fixed in 7b25bdb0
+  - probe D passed with system_momentum, release_gain and selection_follows reverted: the three are dropped (never ported); scroll_trace loses its RELEASE_GAIN line (6d618798)
+- 2026-12-21T11:57Z Probes read.
+  - D (run 50788566341) passed with system_momentum, release_gain and selection_follows all reverted: the three are unused and are dropped at the port.
+  - G (run 50789520412): patches.layer-only FAILS with LayerOnly unused (the background stays up as a window), so ec0203aa is proven.
+  - C, second batch, on the remote: each of the four scroll bar patches fails its own scroll-bar checks, and the presence opt-in fails first-frame.entries (all 193 entries) and the settled.* checks.
+  - The README's table now has no PENDING row.
+  - The Part 1 branch merged main (pin d4eb1a3f) and runs all jobs; the a11y tree's walk now goes on past a method the application's root does not answer (seen on G).
+- 2026-12-21T12:04Z The port's first full compile: kit/t042-rebase builds on arm64 and x86_64 Linux (run 50794459437, tests running); the macOS compile fails on one missing feature name, fix ready. 40 of our commits ported in 38, 5 dropped, 2 partly given by upstream, 3 held, 1 parked.
+  - Ruled by the coordinator: the four unused features (web browser, web video, PDF preview, the JS bridge) are turned off; three others ride along with features we use. One remote slot for the size, time and memory measurement, only when nobody is queued.
+  - The Metal libraries (held patch): without regenerated libraries a changed shader is compiled at run time from the same translator (same picture, slower start; from upstream's source, not yet run). So the gate does not wait for them: the coordinator measures the start time on the Mac before and after, and the regeneration tool is written only if the cost is over about 100 ms. The renderer's own tests are not compiled for this, as everywhere.
+- 2026-12-21T12:11Z Waiting, not on my own work:
+  - Part 1's run 50794172791 (all jobs, pushed 11:50) has had test jobs queued for a runner since about 12:05; the organization's runners look full.
+  - The compile of the proposed Wayland drag-source fix (probe H) is queued on the remote machine behind other kit jobs since 12:04.
+  - Added to Part 1 meanwhile: D215's tripwires at the end of the reading, which patches are worth offering upstream, and the Metal libraries' row as the coordinator ruled.
+- 2026-12-21T12:14Z The proposed Wayland drag-source fix (kit/patches/rune/proposed/wayland-dead-display.patch, upstream f61b535cf4 taken onto the base) compiles with kit's native module on Linux at the old pin 3c837460 (remote, 168 s warm, peak 6.7 GB). It also applies unchanged to d4eb1a3f and fa381538. Not yet run: it is for the coordinator to carry on patched.
+- 2026-12-21T12:15Z port: patched gained fa381538 (blur trail, T283) and b928a1ff (shell appearance, T330): both ported onto patched-2026-12-21, now db06518f (the trail into upstream's finite_or clamps, with the shared transition cache comparing it; the appearance into rune-host). d4eb1a3f and 7a0aeb0b stay unported, as ruled.
+  - Features: web-browser, web-video, pdf-preview and jspi off (coordinator's ruling); devtools, terminal-grid and memory-inspect stay on with tooling and desktop-shell, which imply them. The cost is being measured on the remote: run 20261221-121501-f446, two cold builds of the native module (all on, then four off), T042's only remote job.
+  - Metal libraries (5c1ddd2d): from the source, a changed shader source never matches a stale library, so macOS compiles it from WGSL at run time (same picture, slower start); the gate does not wait for them (the coordinator's #662).

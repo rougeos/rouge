@@ -590,7 +590,9 @@ APP = "org.rouge.Test.Hy-Phen"
 def sv9(V, user, uid):
     """SV9: a real Flatpak sandbox, of an app whose id holds a '-' (Flatpak
     writes it \\x2d in the scope's name). By default it cannot see the
-    socket. Given the socket's folder, it makes a real Count() call (the
+    socket. Given the socket's folder (asked for on the command line and
+    allowed by a grant file of that app's: since the Flatpak ceiling, T277,
+    a command-line flag alone widens nothing), it makes a real Count() call (the
     service's own per-user client, shipped in the app) and is refused as a
     sandbox of that app: the reply and the service's log line. Given the
     whole host, it reaches the socket under /run/host/root and is seen as a
@@ -628,6 +630,12 @@ $U flatpak --user install -y --noninteractive sv {APP}""", 300)
     rc, out, err = sh(f"{run} {APP} -c 'for p in /run/rouge-example /run/host/root/run/rouge-example; do [ -e $p ] && echo seen: $p; done; echo looked'")
     V.note("SV9", "default", rc == 0 and out == "looked", out or err)
     # The real call, from inside the sandbox granted the socket's folder.
+    # The grant is what lets the flag through (os/docs/flatpak-ceiling.md):
+    # root's file for this one app id, removed after.
+    grant = f"/var/lib/rouge/flatpak/grants/{APP}"
+    with open(grant, "w") as f:
+        f.write("rouge-flatpak-grant 1\nfilesystem /run/rouge-example\nfilesystem host\n")
+    os.chmod(grant, 0o644)
     mark = journal_mark()
     client = "STATE_DIRECTORY=/tmp /app/lib/ld.so --library-path /app/lib /app/bin/rouge-example-user"
     rc, out, err = sh(f"{run} --filesystem=/run/rouge-example {APP} -c '[ -S {SOCKET} ] && echo seen; {client}; echo rc=$?' 2>&1")
@@ -640,6 +648,7 @@ $U flatpak --user install -y --noninteractive sv {APP}""", 300)
     rc, out, err = sh(f"{run} --filesystem=host {APP} -c '[ -S {path} ] && echo seen; busctl --address=unix:path={path} status >/dev/null 2>&1; echo rc=$?'")
     V.note("SV9", "host", rc == 0 and out.splitlines() == ["seen", "rc=1"], out or err)
     V.note("SV9", "host-log", *logged(mark, f"rouge-example: uid {uid} (sandbox {APP}): bad request"))
+    os.unlink(grant)
     U = f"systemd-run -M {user}@ --user --wait -q -P"
     rc, _, err = sh(f"{U} flatpak --user uninstall -y --noninteractive {APP} && {U} flatpak --user remote-delete --force sv", 120)
     V.note("SV9", "removed", rc == 0, f"the app and the remote removed: rc={rc} {err[-200:]}")

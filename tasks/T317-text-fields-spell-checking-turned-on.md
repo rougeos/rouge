@@ -5,7 +5,7 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:52Z
+updated: 2026-12-21T11:58Z
 ---
 
 ## Goal
@@ -57,3 +57,19 @@ A field says whether it is checked with a prop; the default follows the kind of 
   - It needs no new feature, dictionary or setting: os/elements/kit/node-host.bst already builds the module with --features hunspell (D211), the image carries freedesktop-sdk's dictionaries under /usr/share/hunspell (en_US among them), and its locale is en_US.UTF-8 (in a C locale the checker adds en_US by itself).
   - What it needs: the element's kit source moved to a main commit that holds T317 (os/tools/bst source track kit/node-host.bst); its ref is cfbc1682 today. T317 changes no Cargo.lock, so the cargo-vendor ref should not move.
   - Not verified on the image: the spelling check runs only in the kit container, with its own eight-word dictionary. On the image, a TEST/dev boot with a text area holding a misspelled word would show it (or the check, run there with DICPATH unset).
+- 2026-12-21T10:19Z Workflow run 50774142937 (d116ddb5): the spelling part passed in behaviour-2 on arm64, 13 PASS (read from the job's logs); behaviour-1, conformance and macOS (compile) passed.
+  - One FAIL, in the pictures' checks: the new canvas entry's filled password field. Its dots are not text the centring check can read (1.14 pt off), so the entry's password field is now empty. Pushed as 17119027, with the entry's switch made as wide as a field. Run 50778918035 started.
+- 2026-12-21T10:19Z checked: Checks: a misspelled word is marked and a right one is not, in a prose field; no mark in a password, search or code field; the mark is in the inspect tree or a picture; on the image's module too (the dictionaries the image carries)
+- 2026-12-21T10:19Z unchecked: Checks: a misspelled word is marked and a right one is not, in a prose field; no mark in a password, search or code field; the mark is in the inspect tree or a picture; on the image's module too (the dictionaries the image carries)
+- 2026-12-21T10:19Z Item 2 left open: the checks are true in the kit container (with the check's own dictionary), but nothing was run on the image's module with the image's dictionaries; that is for the coordinator with the OS coordinator, after the element's kit source moves past this change.
+- 2026-12-21T10:28Z The prop's final shape waits for the owner's answer on T314 (one prop, spelling off, check or correct, against two booleans; and whether a single-line input checks by default). The agent builds as agreed and keeps the shape in one place; the coordinator holds the landing until that answer.
+- 2026-12-21T10:46Z Run 50778918035 (17119027): every job passed but the pictures' checks, which now read the entry's search and email fields 0.9 pt off centre: the check finds a field's text by its cap height, and both values were lower case. Both now begin with a capital (31ad7dbd, run 50783468270). The spelling part passed again in behaviour-2.
+  - The coordinator's note (T314 has put one prop, spelling = off, check or correct, to the owner against two booleans): the boolean stays in the two components' props and one mapping each; the docs lines no longer name it.
+- 2026-12-21T11:12Z Green: workflow run 50783468270 on kit/t317-spell-check at 31ad7dbd, every arm64 job and the macOS compile passed (x86_64 not run: nothing architecture-specific changed). Ready for the coordinator's reading; landing held, by the coordinator, for the owner's answer on T314's prop shape.
+  - Not verified: macOS at run time (the system's checker; only compiled in CI), and the image's module with the image's dictionaries.
+  - A note for D70: the marks come from the checker's own thread, a frame or a few after a field is first drawn. In CI there is no dictionary, so no entry's first frame changes; on macOS and on the image, an entry whose text area holds a word the checker rejects will draw its mark shortly after its first frame.
+- 2026-12-21T11:52Z The owner answered T314 (D216): the prop is one prop, spelling, with off, check or correct (TextArea correct, TextInput check, search off, a secure field always off). The agent reworks the boolean into it, checks first, merges main, one push; landed on that run.
+- 2026-12-21T11:58Z D216 (the owner's answer on T314): one prop, spelling = off, check or correct, replaces isSpellChecked. Main merged first (renderer pin d4eb1a3f).
+  - Checks changed first and seen to fail on the old code (remote run 20261221-115330-9630, one slot, allowed by the coordinator): kit-core's test does not compile without the Spelling enum; the spelling part gave 4 FAIL: a text input as it is and one asked to correct are not marked, a text area given off and the toggled one still marked.
+  - The defaults now: TextArea correct, TextInput check, SearchField off, a secure field always off (in the core). Until the rule exists (T343), correct marks exactly as check does.
+- 2026-12-21T11:58Z Pushed b38079f8, then merged main again (it had moved: the painter's check and a doc; the pin is still d4eb1a3f) and pushed 156569c0, which replaced the first run. Workflow run 50795510331; x86_64 jobs come with it, as the root Cargo.toml's comment changed.
