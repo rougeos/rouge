@@ -5,7 +5,7 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:38Z
+updated: 2026-12-21T09:39Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ A field says whether it is checked with a prop; the default follows the kind of 
 - [ ] Checks: a misspelled word is marked and a right one is not, in a prose field; no mark in a password, search or code field; the mark is in the inspect tree or a picture; on the image's module too (the dictionaries the image carries)
 - [ ] What a person can do with a marked word today (suggestions, learn a word) stated, and what is missing proposed as a next stage
 - [ ] Checked by the coordinator on main, in the canvas on macOS and on the image
+
+## Log
+
+- 2026-12-21T09:39Z started

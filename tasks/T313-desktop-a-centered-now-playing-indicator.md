@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:34Z
-waiting: the owner
+updated: 2026-12-21T09:40Z
 preview: canvas kit/t313-now-playing: Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -36,6 +35,13 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - Long text: the title or the artist fades out over its last 16 pt instead of an ellipsis. The title takes up to 62% of the width, the artist the rest.
   - To see it: press Next in the first entry; Long title shows the fade. The second entry holds a moment of the flip. All three candidates share this, A included.
   - Waiting for: what to change next, or which direction.
+- 2026-12-21T09:39Z owner: Ok, multiple things:
+  - 1. For the spec: the flip should only be when the art changes.
+  - 2. The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.
+  - 3. The option I like is A, and we can go with this for now, but we'll need a special case for macbooks with notches. Can you prototype that case? Maybe more a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title or something?
+  - We'll need the visualizer to be real, not just a stack animation.
+- 2026-12-21T09:39Z agent, state: seen
+- 2026-12-21T09:39Z agent, state: working on it: the flip only when the artwork changes, then the notch case (a new entry)
 
 ## Done when
 
@@ -59,3 +65,13 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - the text blur-fades in place (0.3 s)
   - a long title or artist fades out over its last 16 pt
   - the fade is a stand-in: an end-only, sideways scroller fade, since the framework has no fade for truncated text (listed in kit/design/gaps.md)
+- 2026-12-21T09:39Z The owner, 2026-12-21T09:39Z, in the thread:
+  - "Ok, multiple things:
+  - 1. For the spec: the flip should only be when the art changes.
+  - 2. The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.
+  - 3. The option I like is A, and we can go with this for now, but we'll need a special case for macbooks with notches. Can you prototype that case? Maybe more a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title or something?
+  - We'll need the visualizer to be real, not just a stack animation."
+  - Settled: A (in the bar) is the direction for now. The artwork flips only when the artwork changes. Point 2, a standard blur cross-fade control, is framework work and was passed to the coordinator. Next: the notch case, as a new entry.
+- 2026-12-21T09:40Z Owner, 2026-12-21T09:39Z, in the thread: chose A ('in the bar') for now. Two points outside the prototype, passed to the coordinator:
+  - 'The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.' Becomes a framework task of its own (T318).
+  - 'We'll need the visualizer to be real, not just a stack animation.' In the shell that needs the audio output's levels from the system (only levels reach the shell, never the audio), and what is playing and its controls from the players: a service piece, told to the base system's coordinator as a coming need. The prototype uses a made-up signal meanwhile and says so.

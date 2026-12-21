@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:02Z
+updated: 2026-12-21T09:40Z
 ---
 
 ## Goal
@@ -119,3 +119,5 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - The probe: main's and this branch's fields and commands kept; duplicate data-device dispatches removed (main's kept).
   - Merged tree on the remote machine: build, 18 unit tests, clippy -D warnings, the whole headless check 1005 passes, 0 failures on both renderers; then the committed merge's placement and scale steps again (203 passes, 0 failures).
   - Main moved since (86c74d7d, the spinner drawn by the painter, in the compositor); it merges into dc6af8c2 without conflict (git merge-tree). Not merged, as one merge was asked.
+- 2026-12-21T09:40Z dc6af8c2's desktop run 50765731606 failed once on one GLES check of main's stuck step (S1, pass 2 fault 1): the popup was refused at its creation ('ok done 1'), before its client was made stuck. The same tree passed that step 3 of 3 on the remote machine (GLES), and the re-run of the failed job (attempt 2) passed. Read as intermittent in that check, not in this branch; the compositor's log does not reach the CI output, so the refusal's reason was not seen.
+  - Then the coordinator asked for main at 2f9b9209 or later (T303): merged a06b80c6 (7b313021). Conflicts: decoration_changed (main's new shape kept: it returns whether a configure went, and fits modes of windows not yet shown; the untouched window's re-place fitted inside it) and the check's step list (both kept).
