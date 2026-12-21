@@ -6,7 +6,7 @@
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
 //   kit-react shell-piece --name NAME --installed DIR [--bundle dist/app.mjs] [--launcher PATH]
-//                         [--order N] [--out FILE]
+//                         [--order N] [--reserves] [--out FILE]
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
 //
@@ -46,7 +46,7 @@ switch (cmd) {
     const { shellPieceOf } = await import("./piece.mjs");
     let text;
     try {
-      text = shellPieceOf(process.cwd(), { name: opt("--name"), installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher"), order: opt("--order") });
+      text = shellPieceOf(process.cwd(), { name: opt("--name"), installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher"), order: opt("--order"), reserves: flag("--reserves") });
     } catch (e) {
       process.stderr.write(`kit-react shell-piece: ${e.message}\n`);
       process.exit(1);

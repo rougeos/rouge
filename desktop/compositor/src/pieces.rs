@@ -67,13 +67,23 @@ fn is_blank(c: char) -> bool {
     c == ' ' || c == '\t'
 }
 
+/// What a piece's file declares.
+#[derive(Debug, PartialEq)]
+pub struct Decl {
+    pub order: u32,
+    pub argv: Vec<String>,
+    /// `reserves = yes`: the piece keeps space from windows (an exclusive
+    /// zone), so READY=1 waits for that zone (shell.rs; T351).
+    pub reserves: bool,
+}
+
 /// A piece's file, parsed: `None` if it is empty (only blanks and line
 /// ends), which removes the piece. The program is not checked here.
-pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
+pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order) = (None, None);
+    let (mut command, mut order, mut reserves) = (None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -86,6 +96,7 @@ pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
         let slot = match key {
             "command" => &mut command,
             "order" => &mut order,
+            "reserves" => &mut reserves,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -105,7 +116,12 @@ pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
             _ => return Err(format!("`order` must be digits, 0 to {MAX_ORDER}, not `{o}`")),
         },
     };
-    Ok(Some((order, argv)))
+    let reserves = match reserves.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(r) => return Err(format!("`reserves` must be `yes` or `no`, not `{r}`")),
+    };
+    Ok(Some(Decl { order, argv, reserves }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -197,7 +213,7 @@ fn list(dir: &OwnedFd) -> (Vec<Vec<u8>>, Option<std::io::Error>) {
 }
 
 /// One file, from its folder's descriptor: `None` if it removes the piece.
-fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<(u32, Vec<String>)>, String> {
+fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, String> {
     let fd = open_at(Some(dir), name, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .map_err(|e| if is_loop(&e) { "a symbolic link".to_string() } else { e.to_string() })?;
     let st = fstat(&fd).map_err(|e| e.to_string())?;
@@ -213,16 +229,16 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<(u32, Ve
         return Err(format!("larger than {MAX_FILE} bytes"));
     }
     let text = String::from_utf8(bytes).map_err(|_| "not UTF-8".to_string())?;
-    let Some((order, mut argv)) = parse_text(&text)? else { return Ok(None) };
-    argv[0] = check_program(&argv[0], strict)?;
-    Ok(Some((order, argv)))
+    let Some(mut decl) = parse_text(&text)? else { return Ok(None) };
+    decl.argv[0] = check_program(&decl.argv[0], strict)?;
+    Ok(Some(decl))
 }
 
 /// The pieces the folders declare, in the order they start. `strict`: the
 /// default folders, whose folders, files and programs must be root's.
 pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     // By name, the good file of the latest folder that has one.
-    let mut pieces: BTreeMap<String, (u32, Vec<String>)> = BTreeMap::new();
+    let mut pieces: BTreeMap<String, Decl> = BTreeMap::new();
     for folder in folders {
         let shown = folder.display();
         let dir = match open_at(None, folder.as_os_str().as_bytes(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) {
@@ -279,9 +295,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
             }
         }
     }
-    let mut list: Vec<(u32, String, Vec<String>)> = pieces.into_iter().map(|(n, (o, a))| (o, n, a)).collect();
-    list.sort();
-    list.into_iter().map(|(_, name, argv)| ShellProc::piece(name, argv)).collect()
+    let mut list: Vec<(u32, String, Decl)> = pieces.into_iter().map(|(n, d)| (d.order, n, d)).collect();
+    list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves)).collect()
 }
 
 #[cfg(test)]
@@ -314,17 +330,33 @@ mod tests {
         assert_eq!(program_verdict(true, 1000, 0o100644, false, false), Err("not executable by this user"));
     }
 
+    fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false })
+    }
+
+    #[test]
+    fn reserves_is_yes_or_no() {
+        // T351.
+        assert!(parse_text("command = /a\nreserves = yes\n").unwrap().unwrap().reserves);
+        assert!(!parse_text("command = /a\nreserves = no\n").unwrap().unwrap().reserves);
+        assert!(!parse_text("command = /a\n").unwrap().unwrap().reserves);
+        for bad in ["Yes", "true", "1", ""] {
+            assert!(parse_text(&format!("command = /a\nreserves = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nreserves = yes\nreserves = yes\n").unwrap_err(), "line 3: `reserves` given twice");
+    }
+
     #[test]
     fn blanks_are_spaces_and_tabs_and_order_is_digits() {
         // A4.
-        assert_eq!(parse_text("command =\t/a/b  x\ty\n"), Ok(Some((500, vec!["/a/b".into(), "x".into(), "y".into()]))));
-        assert_eq!(parse_text("command = /a/b\u{a0}x\n"), Ok(Some((500, vec!["/a/b\u{a0}x".into()]))));
+        assert_eq!(parse_text("command =\t/a/b  x\ty\n"), Ok(decl(500, &["/a/b", "x", "y"])));
+        assert_eq!(parse_text("command = /a/b\u{a0}x\n"), Ok(decl(500, &["/a/b\u{a0}x"])));
         assert_eq!(parse_text("\u{a0}command = /a\n").unwrap_err(), "line 1: unknown key `\u{a0}command`");
-        assert_eq!(parse_text("command = /a\norder = 10\n"), Ok(Some((10, vec!["/a".into()]))));
+        assert_eq!(parse_text("command = /a\norder = 10\n"), Ok(decl(10, &["/a"])));
         for bad in ["+10", "-1", "1000", " ", "0x1", "1_0", "0010"] {
             assert!(parse_text(&format!("command = /a\norder = {bad}\n")).is_err(), "{bad}");
         }
-        assert_eq!(parse_text("command = /a\norder = 007\n"), Ok(Some((7, vec!["/a".into()]))));
+        assert_eq!(parse_text("command = /a\norder = 007\n"), Ok(decl(7, &["/a"])));
         // Empty (blanks and line ends only) removes; comments only is bad.
         assert_eq!(parse_text(" \t\n\n"), Ok(None));
         assert_eq!(parse_text(""), Ok(None));

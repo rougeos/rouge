@@ -1,6 +1,6 @@
 """The session's first windows against our compositor (T351): the desktop's painter and the
 development strip started the way the session starts them (pieces from a folder, written by
-`kit-react shell-piece`, the strip's as the image writes it), under systemd's readiness protocol
+`kit-react shell-piece`, the strip's as the image writes it, with `--reserves`), under systemd's readiness protocol
 (NOTIFY_SOCKET, a socket of the check's), and an app window opened as soon as READY=1 comes, as
 the session's first windows are. On each renderer (pixman, gles):
 
@@ -37,7 +37,7 @@ WINDOW = (900, 760)
 # extra flags of `kit-react shell-piece`.
 PIECES = [
     ("painter", "shell-painter", 5, []),
-    ("dev-strip", "dev-strip", 90, []),
+    ("dev-strip", "dev-strip", 90, ["--reserves"]),
 ]
 
 
