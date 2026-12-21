@@ -663,7 +663,7 @@ had.
 Then a layer surface's first frame (`layer_first`): a background's first buffer gets its frame
 callback and `presented` within three frames; a commit without damage still gets its frame
 callback; a background under a fullscreen window gets its frame callback within a second, the
-screen idle.
+screen idle, at its own deadline (a second after its last), not a fresh second later.
 Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
 request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
 and back to the saved place; two requests before one commit; the person's drag out of maximized and
@@ -674,6 +674,19 @@ destroyed and the client gone in each mode, nothing left behind, the mark outliv
 going with the client; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
 one, the overlay keeping the pointer; the backdrop (no client's press, the default pointer, the drag
 from it); a popup above a fullscreen window; and the frame time with six windows, one fullscreen.
+Then the second outside reading's corrections, each check tagged with its class and the findings it
+holds: a geometry or a subsurface after the take-out lifts nothing, and nothing beyond the saved
+rectangle is drawn or hit; a 20-point shadow around a fitting geometry lifts the crop; maximize and
+back, or fullscreen twice, before a commit save the effective rectangle; a server frame and a resize
+follow the saved rectangle; a popup past the crop is drawn and hit; a second window granted
+fullscreen and waiting to map, and a mapped fullscreen sibling, are demoted by the mark; the client
+leaving or entering fullscreen between the press and the motion; a modifier key, a press on the bar
+and a press kept by the drag leave the mark, a key delivered lifts it; three refused requests, one
+reply each and one log line; a fullscreen window at the output's origin, its smaller buffer centered
+by an offset that hits agree with; a decoration change on it; a take-out from a far corner of the
+backdrop staying on the output; the default pointer over a frame; the usable area shrinking under a
+maximized window waiting to map, moving without changing size, and shrinking under a saved place;
+and an empty usable area.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

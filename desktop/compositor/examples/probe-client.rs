@@ -39,13 +39,16 @@
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit (drawn again at the
 //!                                                last configure's size if it changed): "done N"
-//!   pointer                                      "enter E buttons B" seen so far
+//!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
+//!                                                enter or motion, surface-local)
+//!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
 //!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first]
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
+//!   layer-anchor NAME tblr                       its anchors changed, committed
 //!   layer-commit NAME [damage]                   commit it again asking both, with or without damage
 //!   layer-first MS D N                           wait until D frame callbacks and N feedbacks have come in
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
@@ -145,6 +148,8 @@ struct State {
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
     enter_serial: u32,
+    /// Where the pointer last entered or moved, surface-local.
+    pointer_at: (f64, f64),
     pings: u32,
     closes: u32,
     presented: u32,
@@ -306,6 +311,10 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["configures"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("configures {}", cx.state.configures)
             }
             ["states"] => {
                 cx.dispatch_for(Duration::from_millis(50));
@@ -562,7 +571,8 @@ fn main() {
             }
             ["pointer"] => {
                 cx.dispatch_for(Duration::from_millis(100));
-                format!("enter {} buttons {}", cx.state.enters, cx.state.buttons)
+                let (x, y) = cx.state.pointer_at;
+                format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
@@ -636,6 +646,23 @@ fn main() {
                 cx.roundtrip();
                 layers.insert(name.to_string(), (surface, ls));
                 format!("configured {cw} {ch}")
+            }
+            ["layer-anchor", name, a] => {
+                use zwlr_layer_surface_v1::Anchor;
+                let (s, l) = &layers[*name];
+                let mut an = Anchor::empty();
+                for c in a.chars() {
+                    an |= match c {
+                        't' => Anchor::Top,
+                        'b' => Anchor::Bottom,
+                        'l' => Anchor::Left,
+                        _ => Anchor::Right,
+                    };
+                }
+                l.set_anchor(an);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["layer-commit", name, rest @ ..] => {
                 let (s, _) = &layers[*name];
@@ -864,9 +891,10 @@ impl Dispatch<WlKeyboard, ()> for State {
 impl Dispatch<WlPointer, ()> for State {
     fn event(st: &mut Self, _: &WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            wl_pointer::Event::Enter { serial, .. } => {
+            wl_pointer::Event::Enter { serial, surface_x, surface_y, .. } => {
                 st.enters += 1;
                 st.enter_serial = serial;
+                st.pointer_at = (surface_x, surface_y);
                 if let (Some(c), Some(p)) = (&st.cursor, &st.pointer) {
                     p.set_cursor(serial, Some(c), 0, 0);
                 }
@@ -875,6 +903,7 @@ impl Dispatch<WlPointer, ()> for State {
                 st.buttons += 1;
                 st.input_serial = serial;
             }
+            wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
             _ => {}
         }
     }
