@@ -18,6 +18,7 @@ import importlib.util
 import hashlib
 import hmac
 import os
+import resource
 import shutil
 import stat
 import subprocess
@@ -585,6 +586,83 @@ class Backends(unittest.TestCase):
         self.use("tpm2")
         got = self.legacy()
         self.assertEqual(got, (b"%032d" % 5).hex().encode())
+
+    # No core dumps (T362): every keeper the dispatcher starts sees its core
+    # limit at zero, soft and hard, whichever verb it runs, so a keeper that
+    # crashes while it holds an answer leaves no dump of it; and the program
+    # lowers its own limit before it does anything else.
+    def core_limit_raised(self):
+        self.seen = os.path.join(self.tmp.name, "seen")
+        # The tester's own soft limit raised to its hard one, as far as an
+        # unprivileged process may: a keeper that merely inherited it would
+        # show something other than 0/0. Put back afterwards. (The soft limit
+        # is 0 by default on many machines; the hard one is what a keeper
+        # could raise its soft limit to.)
+        before = resource.getrlimit(resource.RLIMIT_CORE)
+        if before[1] == 0:
+            self.skipTest("this machine's hard core limit is 0 already: a keeper's inherited limit proves nothing")
+        resource.setrlimit(resource.RLIMIT_CORE, (before[1], before[1]))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_CORE, before)
+
+    def limits_keeper(self, name):
+        """A keeper (python, so that it reads its limit as the kernel holds
+        it) that writes its verb and its core limit to seen, then answers."""
+        p = os.path.join(self.dir, name)
+        with open(p, "w") as f:
+            f.write(f"#!{sys.executable} -I\n"
+                    "import resource, sys\n"
+                    f"with open({self.seen!r}, 'a') as f:\n"
+                    "    f.write('%s %d %d\\n' % ((sys.argv[1],) + resource.getrlimit(resource.RLIMIT_CORE)))\n"
+                    f"v = sys.argv[1]\n"
+                    f"if v == 'probe': print({name!r})\n"
+                    "elif v == 'derive': sys.stdout.buffer.write(b'%032d' % 7)\n"
+                    "elif v == 'describe': print('boot-state=none')\n")
+        os.chmod(p, 0o755)
+        return p
+
+    def limits(self):
+        with open(self.seen) as f:
+            return [tuple(l.split()) for l in f]
+
+    def test_every_verb_runs_with_no_core_dump(self):
+        self.core_limit_raised()
+        p = self.limits_keeper("tpm2")
+        self.use("tpm2")
+        self.key()                                    # probe, derive
+        self.legacy()                                 # probe, derive
+        state = ms.state_dir("tpm2", self.state)
+        ms.call(p, "describe", state=state, name="tpm2")
+        ms.call(p, "clear", state=state, name="tpm2")
+        seen = self.limits()
+        self.assertEqual([v for v, *_ in seen], ["probe", "derive", "probe", "derive", "describe", "clear"])
+        for verb, soft, hard in seen:
+            self.assertEqual((soft, hard), ("0", "0"), f"{verb}: core limit {soft}/{hard}, not 0/0")
+
+    def test_variant_keeper_runs_with_no_core_dump(self):
+        self.core_limit_raised()
+        self.backend("tpm2", "printf '%032d' 1")
+        self.use("tpm2")
+        path = os.path.join(self.vexec, "apple-m1", "machine-secret")
+        os.makedirs(os.path.dirname(path))
+        os.rename(self.limits_keeper("apple-m1"), path)
+        self.variant("apple-m1", "", exe=False)
+        self.assertEqual(len(self.key()), 32)
+        self.assertEqual(self.limits(), [("probe", "0", "0"), ("derive", "0", "0")])
+
+    def test_the_program_lowers_its_own_limit_first(self):
+        # A separate process, so that this one keeps its limits: it raises
+        # its soft limit to its hard one, runs main (refused, as it is not
+        # root here, or for another reason as root), and prints its limit.
+        code = ("import importlib.machinery, importlib.util, resource, sys\n"
+                "h = resource.getrlimit(resource.RLIMIT_CORE)[1]\n"
+                "resource.setrlimit(resource.RLIMIT_CORE, (h, h))\n"
+                f"l = importlib.machinery.SourceFileLoader('ms', {PATH!r})\n"
+                "m = importlib.util.module_from_spec(importlib.util.spec_from_loader('ms', l))\n"
+                "l.exec_module(m)\n"
+                "m.main(['machine-secret', 'frobnicate'])\n"
+                "print('%d %d' % resource.getrlimit(resource.RLIMIT_CORE))\n")
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.split(), ["0", "0"], r.stderr)
 
 
 class TestList(unittest.TestCase):
