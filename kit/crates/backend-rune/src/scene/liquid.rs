@@ -150,15 +150,19 @@ fn linear(c: f32) -> f32 {
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
 
-/// The box around this frame's instances that carry [`SHAPE_MARK`] and whose middle is across the
-/// slot `rect` (device pixels): one liquid's pill, told from another's by where it is.
+/// The box around this frame's instances that carry [`SHAPE_MARK`], whose middle is across the
+/// slot `rect` (device pixels) and which reach into it from above or below: one liquid's pill,
+/// told from another's by where it is (another liquid straight above or below is not this one's,
+/// as in the stills, where a column of them stands one under the other).
 fn marked_in(f: &PaintFrame<'_>, rect: [f32; 4]) -> Option<[f32; 4]> {
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     let mut any = false;
     for (i, m) in f.instances().iter().zip(f.marks()) {
         let r = i.rect;
         let mid = r[0] + r[2] / 2.0;
-        if *m != SHAPE_MARK || r[2] <= 0.0 || r[3] <= 0.0 || mid < rect[0] || mid > rect[0] + rect[2] {
+        let across = mid >= rect[0] && mid <= rect[0] + rect[2];
+        let within = r[1] < rect[1] + rect[3] && r[1] + r[3] > rect[1];
+        if *m != SHAPE_MARK || r[2] <= 0.0 || r[3] <= 0.0 || !across || !within {
             continue;
         }
         any = true;
