@@ -2185,7 +2185,10 @@ def on_black_checks(a):
           {"column gone": bool(closed), "Messages' cover": bool(node(a, "ob-messages-cover")), "app": [app_was, node(a, "ob-app-name").get("label")]})
 
     # The motion, frame by frame: the edge leaves and eases into rest (its steps shrink, the last
-    # under a point, no stop to see), and the content fades in from 96%, behind the edge.
+    # under a point, no stop to see), and the content fades in from 96%, behind the edge. The
+    # column has just closed: its own motion is let finish first.
+    time.sleep(1.5)
+    a.inspect.idle(5)
     a.inspect.call("lists", record=True)
     click(a, "ob-clock")
     time.sleep(1.2)
@@ -2245,7 +2248,7 @@ def control_center_checks(a):
     wait_for(lambda: node(a, "ob-cc-tiles"), tries=20)
     time.sleep(0.8)
     on = focused(a)
-    check("cc.item-opens-on-the-controls", any(str(i).startswith("ob-cc-wifi") for i in on) and bool(node(a, "ob-panel-list")), on)
+    check("cc.item-opens-on-the-controls", any(str(i) == "ob-cc-wifi" for i in on) and bool(node(a, "ob-panel")), on)
     check("cc.item-expanded", "expanded" in states("ob-control-center") and "expanded" not in states("ob-clock"),
           {"item": states("ob-control-center"), "clock": states("ob-clock")})
     was = states("ob-cc-focus")
@@ -2345,8 +2348,8 @@ def appearance():
 def focus_within_checks(a):
     """The focus entering and leaving a part of a window (the `onFocusWithin` prop, T203): one
     "+" when the keyboard enters the group, nothing while it moves between the group's buttons,
-    one "-" when it leaves; "-" when the window loses the keyboard and "+" when it gets it back;
-    and "-" when the focused button is removed."""
+    one "-" when it leaves; nothing when the window loses the keyboard (the focus stays the
+    window's, on the same button); and "-" when the focused button is removed."""
     def log():
         return node(a, "fw-log").get("label")
 
@@ -2364,17 +2367,21 @@ def focus_within_checks(a):
     check("focuswithin.leaves-once", left and any(str(i) == "fw-outside" for i in focused(a)), [log(), focused(a)])
     a.inspect.act("fw-one", "focus")
     settle("+-+")
+    # The window losing the keyboard is not the focus leaving the group: the button stays the
+    # window's focused element and has the focus again when the window does, so nothing is sent
+    # (as the focus event itself does).
     with blurred():
-        lost = settle("+-+-")
-    back = settle("+-+-+")
-    check("focuswithin.window-loses-the-keyboard", lost and back, {"log": log(), "the window blurred": lost, "back": back})
+        time.sleep(0.6)
+        during = log()
+    time.sleep(0.6)
+    check("focuswithin.window-blur-sends-nothing", during == "+-+" and log() == "+-+" and "fw-one" in focused(a), {"during": during, "after": log(), "focused": focused(a)})
     a.inspect.act("fw-gone", "focus")
     time.sleep(0.2)
     before = log()
-    key(" ")
+    key("space")
     gone = wait_for(lambda: not node(a, "fw-gone"))
     time.sleep(0.4)
-    check("focuswithin.focused-child-removed", bool(gone) and before == "+-+-+" and log() == "+-+-+-", {"before": before, "after": log(), "focused": focused(a)})
+    check("focuswithin.focused-child-removed", bool(gone) and before == "+-+" and log() == "+-+-", {"before": before, "after": log(), "focused": focused(a)})
 
 
 def focus_within():

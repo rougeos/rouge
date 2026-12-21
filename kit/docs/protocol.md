@@ -307,7 +307,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `dpress` | `id` |
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
-| `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere, the window lost the keyboard, or the focused descendant was removed; a move between two descendants sends nothing. With the focuswithin bit only; the node does not become focusable |
+| `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them |

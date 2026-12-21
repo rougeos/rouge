@@ -366,8 +366,9 @@ pub enum Event {
     #[serde(rename = "focus")]
     Focus { id: NodeId, on: bool },
     /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
-    /// elsewhere, the window lost the keyboard, or the focused descendant was removed. A move
-    /// between two descendants sends nothing ([`listen::FOCUS_WITHIN`]).
+    /// elsewhere in the window, or the focused descendant was removed. A move between two
+    /// descendants sends nothing, nor does the window losing the keyboard (the focus stays where
+    /// it is in the window) ([`listen::FOCUS_WITHIN`]).
     #[serde(rename = "focuswithin")]
     FocusWithin { id: NodeId, on: bool },
     #[serde(rename = "hover")]

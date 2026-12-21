@@ -146,8 +146,9 @@ export interface BaseProps {
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
-   *  elsewhere, the window lost the keyboard, or the focused descendant went away. A move between
-   *  two descendants sends nothing. The element does not become focusable. */
+   *  elsewhere in the window, or the focused descendant went away. A move between two
+   *  descendants sends nothing, nor does the window losing the keyboard (the focus stays where it
+   *  is in the window). The element does not become focusable. */
   onFocusWithin?: (isWithin: boolean) => void;
   onHoverChange?: (hovered: boolean) => void;
   onHoverIn?: () => void;
