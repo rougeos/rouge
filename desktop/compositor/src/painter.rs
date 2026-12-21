@@ -747,6 +747,10 @@ impl Comp {
         }
         let first = self.painter.issued.wrapping_add(1);
         self.painter.link = Some(Link { res, client: client.id(), proc_, set: None, hellos: VecDeque::new(), first });
+        // The painter has no surface of its own: binding is how it is in.
+        if let Some(i) = proc_ {
+            crate::shell::ready_in(self, i, "it bound the painter's global");
+        }
     }
 
     fn painter_hello(&mut self, res: &RougePainterManagerV1, set: String) {
