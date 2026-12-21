@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:21Z
+updated: 2026-12-21T13:50Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -402,3 +402,9 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - conformance, first-frame: the every-state and 1280 pt entries drew the bar's item fading in on a switch to them; its place entered with a blur fade on mount. It now enters only when something starts playing after nothing was (as CrossFade's first layer is drawn at rest).
   - unit-pictures: the picture checks measured the desktop's windows under the 1280 pt strip's clip, outside its 200 pt picture (it failed the same way in the first run, hidden behind the structure failure). The strip shows only the bar, so its desktop draws no windows: a previews-only hasWindows on Desktop, as hasDock. Rendered off-screen: the bar, the menus, the item and the status as before, the wallpaper under it.
   - aa7042e2 pushed; run 50809748309 started 13:20Z.
+- 2026-12-21T13:50Z Run 50809748309 (aa7042e2): all green but unit-pictures. Its picture checks reached T313's entries for the first time (earlier runs stopped before them): 60 failures in three kinds.
+  - Captions and the panel's times read as labels of the buttons beside them: each still is now a group named by its caption, the panel's position row a group (Position) holding the times. 7e84a2cf.
+  - The notch entry's notes ran 36 pt past its 1000 pt size: the entry is 1064 pt tall. 7e84a2cf.
+  - Screens shown as a strip (the notch entry, the 1280 pt strip) draw a whole desktop inside a clipping box, which the check's overflow rule does not honor (it honors a scroll view's clip only). Asked the coordinator whether the check should honor such a clip or the screens be made as short as what is shown (which changes the wallpaper's colors in the strip).
+- 2026-12-21T13:50Z Fourth verification run: everything green but the picture checks, which reached this task's entries for the first time: captions read as labels of neighbouring controls and a notes column past its size (the agent's, being fixed), and screens shown as a strip, whose desktop is taller than the strip and cut by its mask.
+  - Ruled by the coordinator on the third: not a shorter mask (it changes colors in entries the owner settled) and not every clipping box honoured (content cut by a box is usually a fault the check should catch), but a declared viewport: the screen's mask is a named group the check treats as a clip, as it does a scroll view, with a case proving an ordinary cut label still fails.
