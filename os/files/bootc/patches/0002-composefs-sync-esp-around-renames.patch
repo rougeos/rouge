@@ -1,0 +1,93 @@
+composefs: sync the EFI partition around boot entry renames and exchanges
+
+On FAT (the EFI system partition), a rename's new directory entry reaches
+the disk only when the renamed inode is written back; an fsync of the
+folder does not write it. Freeing clusters, on the other hand, reaches
+the FAT at once. So:
+
+- after `bootc switch` or `bootc upgrade` returns, a power cut within
+  seconds leaves loader/entries.staged/<entry>.conf empty, and every later
+  bootc command fails with "Parsing bls config: Missing 'version' value";
+- after `bootc rollback` returns (and at the finalize of a staged
+  deployment), a power cut within seconds can leave loader/entries naming
+  clusters that the removal of the old folder freed: the boot loader finds
+  no entry and the machine does not start.
+
+Sync the whole file system (syncfs) once the staged entries are written,
+before the exchange of entries and entries.staged, and after the exchange
+before the old entries are removed; the same around the exchange of staged
+global UKI add-ons at finalize (not exercised: no add-ons were staged in
+the tests).
+---
+--- a/crates/lib/src/bootc_composefs/boot.rs
++++ b/crates/lib/src/bootc_composefs/boot.rs
+@@ -1860,6 +1860,9 @@ fn write_type1_entries(
+     }
+ 
+     rustix::fs::fsync(entries_dir.reopen_as_ownedfd()?).context("fsync")?;
++    // The fsync of the folder does not reach the renamed entries on FAT (nor
++    // the UKI written before them): sync the whole file system.
++    rustix::fs::syncfs(entries_dir.reopen_as_ownedfd()?).context("syncfs")?;
+ 
+     Ok(())
+ }
+--- a/crates/lib/src/bootc_composefs/finalize.rs
++++ b/crates/lib/src/bootc_composefs/finalize.rs
+@@ -167,6 +167,12 @@ pub(crate) async fn composefs_backend_finalize(
+ 
+     // Un-stage Global UKI Addons (if present) as the penultimate step
+     if boot_mount.fd.exists(STAGED_GLOBAL_UKI_ADDONS_DIR) {
++        // The same pattern as the entries' exchange (rollback.rs,
++        // rename_exchange_bls_entries), for staged global UKI add-ons. Not
++        // exercised by our tests: our images stage no add-ons. Everything
++        // staged (the add-ons and the entries) on the disk first.
++        rustix::fs::syncfs(boot_mount.fd.reopen_as_ownedfd()?)
++            .context("syncfs before exchanging Global UKI Addons")?;
+         if boot_mount.fd.exists(GLOBAL_UKI_ADDONS_DIR) {
+             tracing::debug!(
+                 "Atomically exchanging {STAGED_GLOBAL_UKI_ADDONS_DIR} and {GLOBAL_UKI_ADDONS_DIR}"
+@@ -181,6 +187,12 @@ pub(crate) async fn composefs_backend_finalize(
+             )
+             .context("Atomically exchanging staged Global UKI Addons")?;
+ 
++            // On FAT the exchange reaches the disk only with the inodes,
++            // while freeing the old add-ons reaches the FAT at once: sync
++            // before removing them.
++            rustix::fs::syncfs(boot_mount.fd.reopen_as_ownedfd()?)
++                .context("syncfs after exchanging Global UKI Addons")?;
++
+             boot_mount
+                 .fd
+                 .remove_dir_all(STAGED_GLOBAL_UKI_ADDONS_DIR)
+--- a/crates/lib/src/bootc_composefs/rollback.rs
++++ b/crates/lib/src/bootc_composefs/rollback.rs
+@@ -5,7 +5,7 @@ use cap_std_ext::cap_std::fs::Dir;
+ use cap_std_ext::dirext::CapStdExtDirExt;
+ use fn_error_context::context;
+ use ocidir::cap_std::ambient_authority;
+-use rustix::fs::{AtFlags, RenameFlags, fsync, renameat_with};
++use rustix::fs::{AtFlags, RenameFlags, fsync, renameat_with, syncfs};
+ 
+ use crate::bootc_composefs::aboot;
+ use crate::bootc_composefs::boot::{
+@@ -61,6 +61,11 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
+ /// Ex: entries_dir = ESP/loader or boot/loader
+ #[context("Atomically exchanging BLS entries")]
+ pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
++    // On FAT a rename reaches the disk only with the renamed inode: sync the
++    // whole file system so that the staged entries are on the disk before
++    // the exchange, and the exchange before the old entries are freed.
++    syncfs(entries_dir.reopen_as_ownedfd()?).context("syncfs before exchange")?;
++
+     tracing::debug!("Atomically exchanging {STAGED_BOOT_LOADER_ENTRIES} and {BOOT_LOADER_ENTRIES}");
+     renameat_with(
+         &entries_dir,
+@@ -71,6 +76,8 @@ pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
+     )
+     .context("renameat")?;
+ 
++    syncfs(entries_dir.reopen_as_ownedfd()?).context("syncfs after exchange")?;
++
+     tracing::debug!("Removing {STAGED_BOOT_LOADER_ENTRIES}");
+     entries_dir
+         .remove_dir_all(STAGED_BOOT_LOADER_ENTRIES)
