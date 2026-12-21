@@ -24,6 +24,8 @@ Missing for others to build on: nothing of ours runs on our own OS; there is no 
 
 Display scale belongs to brick 3 and to the framework both: full support of high-density displays (owner, 2026-12-21), with the ways to do it (apps drawing at a fractional scale, or everything drawn at 2x and scaled down as macOS does, or a mix by kind of app) laid out for the owner to choose from before anything is built (T268). It is placed now, as research beside the rest, because the choice shapes the compositor's outputs, the painter's pieces, cursors and how our renderer fits things to pixels; building it follows the owner's choice.
 
+The first click on a window that is not the active one (owner, 2026-12-21) belongs to brick 3 too: whether it acts or only brings the window forward, for our apps and for others, is researched across systems and put to the owner as a choice before the compositor's focus handling is taken further (T275). Research only, beside the bricks.
+
 Bricks 1 and 2 run together. Brick 4's command system does not depend on them and starts as soon as an agent is free. Brick 5's candidates are cheap and run beside the rest; building them waits for the owner's choices and for brick 3.
 
 ## Better bricks: only what the owner asked for directly
