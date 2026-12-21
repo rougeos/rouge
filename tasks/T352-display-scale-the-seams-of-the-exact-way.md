@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:31Z
+updated: 2026-12-21T15:23Z
 ---
 
 ## Goal
@@ -46,3 +46,9 @@ What the outside review of the display scale work (T292) left, and what the owne
   - A window opened after a switch to the shrink way was told the screen's scale (1.5) when its fractional object was made, then the right one (2) at its first commit, before its configure; so it never draws at 1.5.
   - The fix (new_fractional_scale tells draw_scale()) removes the wrong first event. Its check passed before the fix and stays as a guard.
   - The goal's line is not changed here: the task tool changes no words of a goal; the coordinator can.
+- 2026-12-21T15:23Z The fixes, checked on the remote machine and pushed to kit/t352-scale-follow-up at ecb5dca1 (main merged, with T351); desktop run 50833197224 started.
+  - Seams and placement (C1, C2 b): every part of a framed window is placed by one rule from its surface origin's pixel, and a bar piece is read for exactly those pixels. At 1, 2, 1.25, 1.5 and 1.75, both renderers: the bar's line sits exactly on the content's ends, and the window is the same picture at four places. Before: faults at 1.25, 1.5 and 1.75.
+  - Filter (C2 a): chosen in each frame from every surface shown. Smooth when any is enlarged by a fraction or through a viewport; sharp only when all are enlarged by whole numbers. Per frame and not per surface because the renderer takes one filter a frame at our pin.
+  - The whole check then found the shrink switch's picture differing from a fresh start (2055 pixels, pixman): parts kept by damage had the other filter. Fixed: a change of filter draws the whole picture again, in that frame only. scale_ways passed three times running after it.
+  - Whole check on that commit: 1162 passed; one gles frame time over its bound while the machine was loaded (12 free cores against 18). Timed against main, alternating, three runs each: p95 8.05 to 8.38 ms on main, 8.13 to 8.66 on the branch, which then drew the repaint every frame (now only on a change). With that: 8.28, 6.62 and 8.00 ms for the three gles timings.
+  - After main's merge: build, 23 unit tests, clippy, session_ready and scale_follow pass on both renderers.

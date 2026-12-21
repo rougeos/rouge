@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T15:05Z
+updated: 2026-12-21T15:21Z
 ---
 
 ## Goal
@@ -243,3 +243,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - G6 one check: our shm client drew 18 frames on a software anvil but the screen read showed none of its colour; nothing of G6 changed on this branch, and it passed on the two previous runs. Reported to the OS coordinator.
   - No merge on this run, as both coordinators decided; the third push's run is the merge's.
 - 2026-12-21T15:05Z Third push, prepared locally: e9c4f001 (T352 scale), 5f79be85 (T351 G7 line), 8916c73b (G7 spelling focus), 64a478fa (the OS coordinator's G6 evidence on failure). Waits for the kit coordinator to name T351's landing for the pins.
+- 2026-12-21T15:21Z Third push prepared: pin commit aca5aaf1 moves the five elements to main 16fe7d76 (T351's landing); vendored inputs unchanged from 3b40a7a0; local source fetch of the five passes. Push waits for the kit coordinator's word on main's desktop run 50832497587.
