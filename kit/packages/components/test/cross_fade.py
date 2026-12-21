@@ -157,8 +157,8 @@ def quick(pre, frames, box):
     every frame, and checks what a reader must see under quick changes:
     `.latest-at-once`: the last content's layer is drawn within 180 ms of the first change's layer
     (the two changes after it come 60 and 120 ms later), not held until a fade ends;
-    `.continues`: a layer that leaves goes on from the opacity it had (no cut, no jump), never
-    brightens while it leaves, and no layer comes back to full opacity once it has faded;
+    `.continues`: a layer that leaves is not cut short (it does not drop below what it showed),
+    never brightens while it leaves, and no layer comes back to full opacity once it has faded;
     `.layers`: no more layers are drawn in a frame than the changes made, plus the one before;
     `.width`: the box ends at the last content's width."""
     k = max((layer_n(i) for i in layers(pre[-1][1], box)), default=0) if pre else 0
@@ -185,7 +185,10 @@ def quick(pre, frames, box):
         series = [(t, f[i]) for t, f in frames if i in f]
         was_full, faded = False, False
         for (t1, p), (t2, n) in zip(series, series[1:]):
-            if n["exiting"] and not p["exiting"] and abs(n["opacity"] - p["opacity"]) > 0.1:
+            # Cut short: a layer that starts to leave drops below what it showed. (It may show more
+            # than in the frame before: its entrance went on until it was taken away, and a loaded
+            # machine draws frames 30 to 40 ms apart, seen 0.02 then 0.25 in T342.)
+            if n["exiting"] and not p["exiting"] and n["opacity"] < p["opacity"] - 0.1:
                 faults.append([i, round(t2 - t0), "cut", round(p["opacity"], 2), round(n["opacity"], 2)])
             # An exit starts from the opacity drawn, and may rise by a hundredth or two in its
             # first frames (measured 0.02, T342): more is a fault.
