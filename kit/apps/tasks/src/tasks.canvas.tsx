@@ -6,7 +6,7 @@
 // task, a very long question, an answer being sent, a writer that fails.
 import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Preview, SegmentedControl } from "@rouge-kit/components";
+import { Preview, SegmentedControl, Column, Row } from "@rouge-kit/components";
 import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { useState, type FC } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
@@ -184,17 +184,13 @@ const Page = tiwi.view`
   gap-3
 `;
 
-const States = tiwi.view`
-  flex
-  flex-row
+const States = tiwi(Row)`
   flex-wrap
   gap-6
   w-[1144px]
 `;
 
-const State = tiwi.view`
-  flex
-  flex-col
+const State = tiwi(Column)`
   gap-2
   w-[560px]
 `;

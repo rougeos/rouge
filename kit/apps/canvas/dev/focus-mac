@@ -71,6 +71,8 @@ mkdir -p "$(dirname "$status")"
 KIT_ADDON_REUSE=1 "$CANVAS_DEV/build-mac" > "$(dirname "$status")/build.log" 2>&1 || fail "the native module did not build (build/preview/$tid/build.log)"
 put starting $$
 
+# What the app that ran this (the Tasks app) has in its environment is not the window's.
+unset RUNE_OPEN_INACTIVE KIT_CANVAS_SESSION_NAME KIT_CANVAS_SWITCH_LOG KIT_CANVAS_ONLY
 export RUNE_CPU_FIRST=off
 $background && export RUNE_OPEN_INACTIVE=1
 mkdir -p "$KIT_MAC_BUILD/home"

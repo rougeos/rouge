@@ -3,6 +3,7 @@
 // useFocusTask, reads a task file; here a fake returns the task.
 import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
+import { Row } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { useThreadReply } from "../../tasks/src/useThreadReply.ts";
 import { ThreadPanel } from "./threadPanel.tsx";
@@ -44,9 +45,7 @@ const noReplying = () => Promise.reject(new Error("The canvas does not write fil
 // Style.
 //
 
-const Panels = tiwi.view`
-  flex
-  flex-row
+const Panels = tiwi(Row)`
   gap-6
   h-[640px]
 `;
