@@ -145,6 +145,24 @@ const Across = tiwi(Column)`
   items-center
 `;
 
+// The chosen person, keyed by who it is (T310): when another is chosen, the one leaving and the one
+// coming cross with a blur fade. Not on the screen's first frame: it fades only once someone has
+// been chosen.
+const Person = tiwi(Column)`
+  absolute
+  items-center
+
+  ${{
+    fades: `
+      enter-fade
+      exit-fade
+      blur-fade
+      duration-300
+      ease-out
+    `,
+  }}
+`;
+
 // B's clock alone: a press anywhere brings the field (a key does too, through the field).
 const Curtain = tiwi.view`
   absolute
@@ -183,6 +201,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const [wait, setWait] = useState(LOCKOUT_S);
   const [attempts, setAttempts] = useState(0);
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [hasChosen, setHasChosen] = useState(false);
   const user = users[chosen]!;
 
   // The made-up check, and the count-down after too many refusals. Started by a submit only, so a
@@ -225,6 +244,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
 
   const choose = (i: number) => {
     setChosen(Math.min(Math.max(0, i), users.length - 1));
+    setHasChosen(true);
     setText("");
     setCheck(c => (c === "locked" ? c : "idle"));
     setIsAtRest(false);
@@ -326,9 +346,9 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </>
       ) : null}
       {showsPerson && !isUnlocked ? (
-        <Across role="none" style={{ abs: [0, bigTop, 0, null] }}>
+        <Person key={user.id} role="none" $fades={hasChosen} style={{ abs: [0, bigTop], w }}>
           <ChosenUser user={user} size={bigAvatar} isSessionShown={isSessionUnderName} />
-        </Across>
+        </Person>
       ) : null}
       {showsRow && !isUnlocked ? (
         <Place role="none" style={{ abs: [slotX(0, win.slots, rowAvatar, w), rowTop] }}>
@@ -351,6 +371,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
             wait={wait}
             isCapsLockOn={isCapsLockOn}
             note={!isSessionUnderName && user.isSignedIn ? strings.signedIn : undefined}
+            isNoteFading={hasChosen}
             isHidden={isFieldHidden}
             onChange={change}
             onSubmit={submit}
