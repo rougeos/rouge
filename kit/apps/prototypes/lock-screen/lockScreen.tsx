@@ -109,6 +109,8 @@ interface LockScreenProps {
   readonly rays?: number;
   readonly light?: GoldLight;
   readonly shine?: number;
+  /** How long the gold takes to change to another person's color, in seconds. */
+  readonly colorLength?: number;
   /** How the gold lights the time (goldBackground.tsx). */
   readonly timeLook?: TimeLook;
   /** Opens at rest: B's clock alone, A's row with nobody chosen. */
@@ -193,7 +195,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, timeLook, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, sessionPlace = "name", minutes = LOCK_MINUTES, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -328,14 +330,14 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={leaving && leaving.at === undefined ? [leaving.length, 0] : undefined}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
+      <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} colorLength={colorLength} />
       {showsClock ? (
         <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
           <LockClock timeID={timeID} minutes={minutes} isLarge={design === "b"} />
         </Across>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       ) : null}
       {design === "b" && isAtRest ? (
         <>

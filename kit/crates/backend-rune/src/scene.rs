@@ -94,6 +94,9 @@ struct Params {
     /// much of the flakes' glow it takes, and the least contrast it is held at against what is
     /// behind it.
     shape_look: ShapeLook,
+    /// How long a change of `color` takes, in seconds (T310): the scene eases from the color it
+    /// shows to the new one; 0 changes at once.
+    color_length: f32,
 }
 
 /// How the gold lights its shape (`timeTint`, `timeShade`, `timeLight`, `timeGlow`,
@@ -146,6 +149,7 @@ impl Params {
                 glow: get("timeGlow", 0.6).clamp(0.0, 4.0),
                 contrast: get("timeContrast", 4.5).clamp(1.0, 7.0),
             },
+            color_length: get("colorLength", 0.6).clamp(0.0, 4.0),
         }
     }
 
@@ -327,6 +331,40 @@ struct Slot {
     drawn: Option<(Params, f32, u32, f32)>,
     /// The uniforms of the last frame, for the compose pass (the dust reads the first half).
     uniform: [f32; 64],
+    /// The color shown and where it is going, on the window's clock (T310).
+    color: Option<ColorMove>,
+}
+
+/// A change of a scene's color, eased from the color shown when it was asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ColorMove {
+    from: [f32; 3],
+    to: [f32; 3],
+    start: f64,
+}
+
+impl ColorMove {
+    /// The color at `clock`, and whether it is still changing.
+    fn at(&self, clock: f64, length: f32) -> ([f32; 3], bool) {
+        if length <= 0.0 {
+            return (self.to, false);
+        }
+        let t = (((clock - self.start) as f32) / length).clamp(0.0, 1.0);
+        (gold::mix(self.from, self.to, t * t * (3.0 - 2.0 * t)), t < 1.0)
+    }
+}
+
+impl Slot {
+    /// The color to draw with at `clock` for the color asked for (`target`): it at once the first
+    /// time, else on the way to it from what was shown when it changed.
+    fn color_at(&mut self, target: [f32; 3], length: f32, clock: f64) -> ([f32; 3], bool) {
+        let m = self.color.get_or_insert(ColorMove { from: target, to: target, start: clock });
+        if m.to != target {
+            let (now, _) = m.at(clock, length);
+            *m = ColorMove { from: now, to: target, start: clock };
+        }
+        m.at(clock, length)
+    }
 }
 
 /// The compositor that draws every scene element.
@@ -460,7 +498,7 @@ impl Pipes {
             },
             Kind::Gold => Own::Gold(Box::new(self.gold.slot(d, size, &view, &grains_uniform, &compose_uniform, None))),
         };
-        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64] }
+        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64], color: None }
     }
 }
 
@@ -531,6 +569,12 @@ impl EffectCompositor for Scenes {
                 self.slots.insert(handle, pipes.slot(p.kind, size));
             }
             let slot = self.slots.get_mut(&handle).unwrap();
+            // A change of color eases on the window's clock (T310).
+            let (color, recoloring) = slot.color_at(p.color, p.color_length, clock);
+            let p = Params { color, ..p };
+            if recoloring {
+                moving = true;
+            }
             // A still: the time asked for, or, on a software adapter, a moment chosen to look
             // like the scene in motion. Moving: the clock since the first moving scene appeared.
             let still = p.still.or(if pipes.software || p.speed == 0.0 { Some(40.0) } else { None });

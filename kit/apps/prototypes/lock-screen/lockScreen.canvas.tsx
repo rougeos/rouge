@@ -102,6 +102,9 @@ type Phase = "locked" | "leaving" | "in";
 
 /** The live entry's clock (T310): still at 10:24, or a minute every three seconds, to see the
  *  digits roll. */
+/** How long the gold takes to change to another person's color, in seconds (T310). */
+const COLOR_LENGTHS = [0, 0.3, 0.6, 1, 1.5, 2];
+
 const CLOCKS: Record<string, number | undefined> = { "a minute every 3 s": 3000, still: undefined };
 
 /** Layout D's "Signed in" (T310): in the line under the field, or under the name with its space
@@ -320,6 +323,7 @@ const Live: FC = () => {
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
     holdAt: knob<string>("off", Object.keys(HOLD_AT)),
     reduceMotion: knob<boolean>(false),
+    colorChange: knob<number>(0.6, COLOR_LENGTHS),
     clock: knob<string>("a minute every 3 s", Object.keys(CLOCKS)),
     timeTint: knob<number>(TIME_LOOK.tint, TIME_TINT),
     timeShade: knob<number>(TIME_LOOK.shade, TIME_SHADE),
@@ -372,6 +376,7 @@ const Live: FC = () => {
       rays={RAYS[k.rays]}
       light={k.light}
       shine={SHINE[k.shine]}
+      colorLength={k.colorChange}
       timeLook={{ tint: k.timeTint, shade: k.timeShade, light: k.timeLight, glow: k.timeGlow, contrast: k.timeContrast }}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}

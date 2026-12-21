@@ -65,6 +65,26 @@ fn lch(l: f32, c: f32, h: f32) -> [f32; 3] {
     at(lo).map(|x| x.clamp(0.0, 1.0))
 }
 
+/// Between two colors (linear sRGB) at `t`, 0 to 1, in Oklch: lightness and chroma straight, the
+/// hue the short way round, so that a change from one person's color to another's never passes
+/// through gray (T310).
+pub(super) fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let (x, y) = (oklab(a), oklab(b));
+    let (ca, cb) = ((x[1] * x[1] + x[2] * x[2]).sqrt(), (y[1] * y[1] + y[2] * y[2]).sqrt());
+    let (mut ha, mut hb) = (x[2].atan2(x[1]), y[2].atan2(y[1]));
+    // A gray has no hue: it takes the other's.
+    if ca < 1.0e-4 {
+        ha = hb;
+    }
+    if cb < 1.0e-4 {
+        hb = ha;
+    }
+    let tau = std::f32::consts::TAU;
+    let dh = (hb - ha + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI;
+    let (l, c, h) = (x[0] + (y[0] - x[0]) * t, ca + (cb - ca) * t, ha + dh * t);
+    from_oklab([l, c * h.cos(), c * h.sin()]).map(|v| v.clamp(0.0, 1.0))
+}
+
 /// The scene's colors, linear sRGB, from one color (the chosen person's).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
