@@ -69,6 +69,7 @@ The icons are drawn once, at 1024, and shown at 256, 128, 64 and 56 (the dock), 
 - **At 64 and up** every detail is meant to be seen.
 - **At 32** the face, the side and the shadow still read as depth; inner highlights and shades are only finish and may vanish. This is what the minimum widths above are for: 56 units are 1.75 px at 32.
 - **At 16** only the silhouette and the tile's color carry the icon: the symbol's outline alone must say what it is, and two icons may not be told apart by detail. Cuts narrower than 64 units close up and must not matter. The folder was redrawn for this: of three folders, only the one whose outline carries the tab and the shoulder read as a folder at 16.
+- **Neighbors must differ in outline, not only in hue.** Two cases from the first set: a to-do symbol drawn as a check in a ring read at 16 as the browser's globe (both a white ring on a blue-green tile), and a package seen from the front read as the folder (both a white rectangle on a blue tile). The to-do list became rows of boxes and bars, and the package a cube seen from a corner, whose outline is a hexagon.
 - **No separate small drawings for now.** If an icon fails at 16 or 32, the first fix is to its master; a hand-tuned small master (`name.16.svg`) is the last resort, not a habit.
 - Every icon is judged with its neighbors, at 64, 32 and 16, on light and dark grounds and in a dock: the family either holds there or it does not.
 
@@ -95,4 +96,4 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 
 - **2026-12-18, three directions** for Files, Settings, Mail and Browser, four rounds each: (a) a glossy dimensional object on a pale tinted tile, (b) paper and glass, flat layers with frosted sheets, (c) the bold symbol with depth. The owner chose (c).
 - **2026-12-18, round 2 of (c):** four greys for Settings (the mid grey chosen), five colors for the browser shown as rows of the four together (sky chosen, with Files one step deeper toward indigo so that the two blues stay apart), three folders (the soft silhouette after the interface's folder glyph chosen), and this palette.
-- **2026-12-20:** the other apps of the first set drawn in the style and judged together.
+- **2026-12-20:** the twelve other apps of the first set drawn in the style, in two rounds (the second redrew the to-do and package symbols, which collided with the browser and the folder at 16, the clapperboard's bar and the calendar's grid), and judged together at 64, 32 and 16 and in a dock. The palette stays proposed; Terminal's dark tile, Calculator's amber beside Notes' yellow, and the four blue-green hues are shown with alternatives.
