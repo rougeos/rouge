@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T13:59Z
+updated: 2026-12-21T00:42Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The Mac hardware coordinator's need beside T-no-TPM (2026-12-19): a variant's bo
 - 2026-12-19T13:44Z The other team's answers received (via the coordinator): one fixed-path piece, m1n1/boot.bin, built from the deployment's device trees, plus a per-machine vendorfw file never touched by updates; UKI device trees ruled out for that family. Read bootc 1.17.6 (no boot counting in the composefs backend; rollback only reorders entries; global UKI addons are not reverted at rollback), systemd 261.5's stub (dtb/dtbauto and addon device trees) and Linux's vfat rename (a rename over a file is three unordered writes without dirsync). VM image downloading
 - 2026-12-19T13:48Z Trial VM disk being sealed and installed (run 50490206019); a second image B (same build, sealed with a stamp) being sealed and pushed to a trial registry in the OrbStack machine, for the update and rollback listings and the cut-off trials
 - 2026-12-19T13:59Z Cut-off trial on the VM's real ESP (stand-in 14 MiB piece): the protocol the other team proposed (write .new, fsync, rename over, fsync the folder) followed by a power cut 1.3 s later left /m1n1/boot.bin EMPTY: the folder fsync wrote the FAT (old chain freed) but not the renamed file's directory entry, and the boot-time fsck.fat then truncated boot.bin to 0 bytes and kept the new piece as /FSCK0000.REC. Repeating it, then trying a protocol that holds the old file open and fsyncs the renamed file
+- 2026-12-21T00:42Z Resumed after an interruption of the harness. Remaining: a check of the VM left running, at most an hour of cut-off trials for a write protocol on FAT that no power cut can leave unstartable, then build/esp-pieces/proposal.md

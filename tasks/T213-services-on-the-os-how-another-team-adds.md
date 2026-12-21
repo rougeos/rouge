@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T13:46Z
+updated: 2026-12-21T00:47Z
 ---
 
 ## Goal
@@ -61,3 +61,6 @@ Brick 5 of the plan (specs/os-plan.md): other teams will ship services on the OS
 - 2026-12-19T13:45Z Coordinator: the agent's own entries stopped at 12:36 UTC and no file of its worktree changed after that; a message at 13:23 asking for a line was not read. Stopped and resumed at 13:45 (68 minutes lost), with: a time limit on every command, a log line at each step, and the wait for a run done in the foreground of its own turn. Its run 50485863098 (the grep fix and the merge of main) had been green meanwhile, 41 min
 - 2026-12-19T13:45Z PAM compose step: also refuses a session include or substack and a numeric jump in the vendor file; dst chmod 644. Check first: the old step passed all four planted files (include, substack, jump of 1, jump of 2), the new fails each; a plain file passes.
 - 2026-12-19T13:46Z Committed part two locally (6112b5a9): check tool, self-test, workflow loop and absence check, PAM compose checks, guide and README. Merging origin/main next, then the suites once, then one push.
+- 2026-12-21T00:43Z Resumed after an interruption. Final list: all items fixed on the branch (local 6b2914b3, 6112b5a9, merge 84ad3cd8), not pushed; left: merge main f8fe1962, run the suites once, one push, wait for the run.
+- 2026-12-21T00:43Z Merged origin/main f8fe1962: conflicts in base.yml (both lint self-tests kept) and oci/test/stack.bst (both elements kept). The branch own product-image absence check is dropped; services/example/example.bst is added to os/files/product-absent instead, docs point there.
+- 2026-12-21T00:47Z Suites on the merged tree: os/peer 39+2 passed, example 5+1 passed, service-check-test 103 (user) and 102 (root) passed, service-check users passes; product-absent self-test passes, oci/image.bst carries none of the 4 listed, oci/test/stack.bst is caught carrying services/example/example.bst. Pushed base/services at 090e2180; run 50703118345.
