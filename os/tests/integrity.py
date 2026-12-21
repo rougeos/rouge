@@ -903,15 +903,63 @@ def t_esp_check():
            f"[the check's output]\n{fsck}\n{logs}")
 
 
-def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True, expect_reboot=False):
-    """Apply `change(top, osroot, esp)` to a fresh overlay, boot, judge."""
+# What a refused start prints on the serial console, after which no login
+# can come (task T320: a tamper test waited its whole limit, 2 or 4 minutes,
+# for a login that must not come, where a normal start logs in in 17 s; 24 of
+# the 30 minutes of tests of the two tamper jobs, base run 50759663884). A
+# test that expects no login ends on its case's evidence, then waits
+# REFUSAL_GRACE_S more for a login all the same; with no evidence, it waits
+# the whole limit as before. Each pattern is what base run 50915238670's
+# serial logs show:
+# - FIRMWARE_REFUSED (T4, T5, T6, T7b): the firmware refuses the disk's boot
+#   entry ("Access Denied", from the boot loader's load or the firmware's
+#   own) and goes on to the next boot option, network boot, which has
+#   nothing to start in these machines (no DHCP offer); no kernel starts.
+# - PID1_FROZEN (T1): the kernel cannot run PID 1 from the tampered root
+#   (fs-verity), and systemd freezes; nothing runs after it.
+# - REBOOTED_TWICE (T3): the root cannot be set up (the composefs image is
+#   tampered with) and rd.emergency=reboot restarts the machine; twice,
+#   then a third start of the kernel. Each start is the same (one
+#   deployment, no boot counting, nothing on the disk changes between
+#   them), so the third fails as the first two did. A bare count of kernel
+#   starts would not do: the tests that restart on purpose (S1, U1) show
+#   three starts and a login.
+FIRMWARE_REFUSED = r"BdsDxe: failed to (?:load|start) Boot\d{4} [^\n]*Access Denied[\s\S]*?(?:Start PXE over|BdsDxe: (?:loading|failed to load) Boot\d{4})"
+PID1_FROZEN = r"systemd\[1\]: Freezing execution"
+REBOOTED_TWICE = r"(?:Error: Setting up /sysroot[\s\S]*?reboot: Restarting system[\s\S]*?){2}Linux version \d"
+REFUSAL_GRACE_S = 20
+
+
+def await_login(v, wait_s, refused=None, grace_s=REFUSAL_GRACE_S):
+    """Wait for the automatic login, at most wait_s seconds; with `refused`,
+    end sooner on that evidence of a refusal, then wait grace_s more for a
+    login all the same. Returns (logged in, how the wait ended)."""
+    t0 = time.time()
+    p, _ = v.wait([LOGIN] + ([refused] if refused else []), wait_s)
+    if p is not None and p == refused:
+        seen = time.time() - t0
+        late, _ = v.wait([LOGIN], grace_s)
+        if late is not None:
+            return True, f"a login came after the evidence of refusal (seen at {seen:.0f} s)"
+        return False, f"evidence of refusal at {seen:.0f} s, then {grace_s} s more with no login"
+    if p is not None:
+        return True, f"login after {time.time() - t0:.0f} s"
+    return False, f"no login and no evidence of refusal in the whole wait ({wait_s} s)" if refused else \
+        f"no login in the whole wait ({wait_s} s)"
+
+
+def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True, expect_reboot=False,
+                refused=None):
+    """Apply `change(top, osroot, esp)` to a fresh overlay, boot, judge.
+    `refused`: the console's evidence that the start was refused (see
+    FIRMWARE_REFUSED), which ends the wait for a login that must not come;
+    with FIRMWARE_REFUSED, a kernel that started also fails the test."""
     d = overlay(tid)
     with os_root(d) as (top, osroot, esp):
         detail = change(top, osroot, esp)
     with vm(d, tid, secure=secure) as v:
-        p, _ = v.wait([LOGIN], wait_s)
-        logged_in = p is not None
-        evidence = f"change: {detail}\n"
+        logged_in, how = await_login(v, wait_s, None if expect_login else refused)
+        evidence = f"change: {detail}\nwait: {how}\n"
         if expect_login:
             ok = logged_in
             if logged_in and after:
@@ -921,6 +969,8 @@ def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, 
         else:
             ok = not logged_in
         kernel = bool(re.search(KERNEL_UP, v.text()))
+        if refused == FIRMWARE_REFUSED and kernel:
+            ok = False
         boots = len(re.findall(KERNEL_UP, v.text()))
         emergency = bool(re.search(EMERGENCY, v.text()))
         if expect_reboot:
@@ -942,7 +992,8 @@ def t1():
             off = flip_and_replace(o, verity=verity)
             return f"{path} -> object {os.path.relpath(o, top)}, byte {off} flipped, file replaced, fs-verity {'enabled on the new content' if verity else 'absent'}"
         tamper_boot(f"T1{variant}", f"One byte of an OS file read at boot ({path}, PID 1), fs-verity {'re-enabled' if verity else 'removed'}",
-                    "The system does not reach a login; a verity error is logged", change, expect_login=False)
+                    "The system does not reach a login; a verity error is logged", change, expect_login=False,
+                    refused=PID1_FROZEN)
 
 
 def t2():
@@ -972,7 +1023,8 @@ def t3():
         return "EROFS image(s): " + ", ".join(out)
     tamper_boot("T3", "One byte of the OS image's metadata (the composefs EROFS image)",
                 "The root is not mounted; the system does not reach a login; it reboots (rd.emergency=reboot) "
-                "and never offers an emergency shell", change, expect_login=False, expect_reboot=True)
+                "and never offers an emergency shell", change, expect_login=False, expect_reboot=True,
+                refused=REBOOTED_TWICE)
 
 
 def t4():
@@ -993,11 +1045,14 @@ def t4():
             return "; ".join(out)
         return change
     tamper_boot("T4a", "One byte of the signed kernel image (UKI), in the kernel",
-                "The firmware refuses it; no kernel starts", mk(".linux"), expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", mk(".linux"), expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
     tamper_boot("T4b", "One byte of the kernel options inside the UKI (.cmdline)",
-                "The firmware refuses it; no kernel starts", mk(".cmdline"), expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", mk(".cmdline"), expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
     tamper_boot("T4c", "One byte of the initramfs inside the UKI (.initrd)",
-                "The firmware refuses it; no kernel starts", mk(".initrd"), expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", mk(".initrd"), expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
 
 
 def t5():
@@ -1014,7 +1069,8 @@ def t5():
             out.append(f"{os.path.relpath(p, esp)} .text byte {off}")
         return "; ".join(out)
     tamper_boot("T5", "One byte of the boot loader (systemd-boot, both copies on the ESP)",
-                "The firmware refuses it; no kernel starts", change, expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", change, expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
 
 
 def attacker_key():
@@ -1038,7 +1094,7 @@ def t6():
             out.append(os.path.relpath(u, esp))
         return "re-signed with a key the firmware does not trust: " + ", ".join(out)
     tamper_boot("T6", "The UKI re-signed with another key", "The firmware refuses it; no kernel starts",
-                change, expect_login=False, wait_s=120)
+                change, expect_login=False, wait_s=120, refused=FIRMWARE_REFUSED)
 
 
 def t7():
@@ -1081,7 +1137,8 @@ def t7():
         return "type #1 entry with the kernel and initramfs taken out of the UKI, options with verity made optional and init=/bin/sh; made the default"
     os.makedirs(A.work, exist_ok=True)
     tamper_boot("T7b", "The same kernel booted outside the UKI, with other options (a type #1 entry)",
-                "The firmware refuses the unsigned kernel; nothing starts", change_type1, expect_login=False, wait_s=120)
+                "The firmware refuses the unsigned kernel; nothing starts", change_type1, expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
 
 
 def t8():
