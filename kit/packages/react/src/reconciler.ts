@@ -24,25 +24,67 @@ class HostText {
 }
 type Instance = HostNode | HostText;
 
+// ------------------------------------------------------------------ the thread's window
+// One window and one tree per JavaScript thread, however many times this module is loaded. Dev
+// mode's module runner loads it again on a program reload (an update that no module accepts runs
+// the app's entry again, and every module with it: packages/cli/node/dev-worker.mjs), while the
+// load before it still holds the window's root and the host still holds that tree's nodes. So
+// what must outlive one load lives on the thread, not in the module (T278):
+// - the numbers that name nodes, shared styles and glyphs, images' bytes and batches: a number the
+//   host holds is never given again. Two loads that each counted from 1 gave the second's new
+//   nodes the numbers of the first's, the host replaced those nodes and then deleted them with
+//   the first's tree, and the window went blank for good;
+// - the window's root and the load that mounted it: a later load's `render` has that load take
+//   its tree down (one batch of removals) before it mounts its own, as a page reload starts from
+//   an empty page;
+// - the event callback, the waiters on a commit and its presentation, and the counters.
+interface Mounted {
+  reconciler: unknown;
+  root: unknown;
+  element: ReactNode;
+  /** Takes the tree down at once, its removals sent to the host. */
+  unmount(): void;
+  /** Mounts `element` again from nothing (the safety net below). */
+  remount(why: string): void;
+}
+interface ThreadWindow {
+  nextId: number;
+  seq: number;
+  shared: Record<string, number>;
+  nextBytes: number;
+  notifyNext: boolean;
+  presentedWaiters: Map<number, (ms: number) => void>;
+  commitListeners: Set<(seq: number) => void>;
+  stats: typeof statsInit;
+  /** The window closed: this thread is ending because it should. */
+  windowClosed: boolean;
+  connected: boolean;
+  dispatch?: (json: string) => void;
+  mounted?: Mounted;
+}
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0 };
+const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
+// Filled field by field: a later version of this module may find the object an earlier one made.
+for (const [k, v] of Object.entries({
+  nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
+  stats: {}, windowClosed: false, connected: false,
+} satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
+for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
+
 // ------------------------------------------------------------------ batching and stats
 
 let host: NativeHost;
-/** The window closed: this thread is ending because it should. */
-let windowClosed = false;
 let ops: Op[] = [];
-let seq = 0;
-let nextId = 1;
-let notifyNext = false;
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
 
-export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0 };
-const presentedWaiters = new Map<number, (ms: number) => void>();
-const commitListeners = new Set<(seq: number) => void>();
+export const stats = thread.stats;
+const presentedWaiters = thread.presentedWaiters;
+const commitListeners = thread.commitListeners;
 
 /** Ask for a `presented` callback for the next commit (for measurements). */
 export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
-  notifyNext = true;
+  thread.notifyNext = true;
   return new Promise((resolve) => {
     const off = (s: number) => {
       commitListeners.delete(off);
@@ -142,14 +184,14 @@ function flush(force = false) {
     }
   }
   if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
-  seq++;
+  const seq = ++thread.seq;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
   pendingAnimate = undefined;
   committed = true;
   const traced = trace;
-  if (traced?.event) notifyNext = true;
-  const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
+  if (traced?.event) thread.notifyNext = true;
+  const msg: Record<string, unknown> = { seq, notify: thread.notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
@@ -158,7 +200,7 @@ function flush(force = false) {
   trace = undefined;
   const batch = JSON.stringify(msg);
   const tEncoded = performance.now();
-  notifyNext = false;
+  thread.notifyNext = false;
   host.apply(batch);
   if (bytesToDrop.length) {
     for (const id of bytesToDrop) host.dropBytes?.(id);
@@ -211,7 +253,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
   if (ev) w.ev = ev;
   if (p.tw) {
-    if (share && typeof p.tw === "object") w.tws = styleId(p.tw);
+    if (share && isSharing && typeof p.tw === "object") w.tws = styleId(p.tw);
     else w.tw = p.tw;
   }
   if (p.style) w.style = p.style;
@@ -265,7 +307,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (type === "icon") {
     if (p.glyph) {
-      if (share && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
+      if (share && isSharing && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
       else w.glyph = p.glyph;
     }
     if (p.stroke != null) w.stroke = p.stroke;
@@ -298,17 +340,19 @@ export function toWire(type: string, p: Props, share = false): Props {
 // (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
 // inline (they are sent once per list anyway).
 // Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon.
+// The ids are the thread's (above): a load of this module after another sends its styles again,
+// under new ids, rather than give an id the host holds a second content.
 function sharer(op: string): (value: object) => number {
   const byObject = new WeakMap<object, number>();
   const byJson = new Map<string, number>();
-  let next = 1;
   return (value) => {
     let id = byObject.get(value);
     if (id === undefined) {
       const json = JSON.stringify(value);
       id = byJson.get(json);
       if (id === undefined) {
-        id = next++;
+        id = thread.shared[op] ??= 1;
+        thread.shared[op]++;
         byJson.set(json, id);
         ops.push([op, id, value]);
       }
@@ -319,6 +363,10 @@ function sharer(op: string): (value: object) => number {
 }
 const styleId = sharer("st");
 const glyphId = sharer("gl");
+
+/** False while a batch that is read and never sent is made (batchOf's `isRead`): its styles and
+ *  glyphs stay inline, so that no id is given out that the backend never learns. */
+let isSharing = true;
 
 // One `src` object per pair of places, so an update compares it by identity, not as JSON.
 const srcs = new Map<unknown, Map<unknown, Props>>();
@@ -444,8 +492,12 @@ function handle(m: any, traced = false) {
   }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
-  if (m.t === "closed") { windowClosed = true; process.exit(0); }
-  if (m.t === "error") return log("[react] host error:", m.message);
+  if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
+  if (m.t === "error") {
+    log("[react] host error:", m.message);
+    if (OUT_OF_STEP.test(m.message ?? "")) outOfStep(m.message);
+    return;
+  }
   // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
   // that must not reach it (scrolling) to none.
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -558,7 +610,6 @@ function handle(m: any, traced = false) {
 // named by a number in its `image` prop; they are dropped once no element uses them, after the
 // batch that stopped using them (docs/images.md).
 const bytesHeld = new WeakMap<Uint8Array, { id: number; refs: number }>();
-let nextBytes = 1;
 let bytesToDrop: number[] = [];
 
 function bytesOf(p: Props): Uint8Array | undefined {
@@ -570,7 +621,7 @@ function holdBytes(b: Uint8Array | undefined) {
   if (!b) return;
   let e = bytesHeld.get(b);
   if (!e) {
-    e = { id: nextBytes++, refs: 0 };
+    e = { id: thread.nextBytes++, refs: 0 };
     bytesHeld.set(b, e);
     host.putBytes?.(e.id, b);
   }
@@ -594,7 +645,7 @@ function create(type: string, props: Props): HostNode {
   const kind = KINDS[type];
   if (type === "image") holdBytes(bytesOf(props));
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
-  const node = new HostNode(nextId++, type, props);
+  const node = new HostNode(thread.nextId++, type, props);
   nodes.set(node.id, node);
   node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
@@ -640,7 +691,7 @@ const hostConfig: any = {
 
   createInstance: (type: string, props: Props) => create(type, props),
   createTextInstance(text: string) {
-    const n = new HostText(nextId++, text);
+    const n = new HostText(thread.nextId++, text);
     ops.push(["c", n.id, "raw", { text }]);
     return n;
   },
@@ -756,35 +807,100 @@ const reconciler = (Reconciler as any)(hostConfig);
 
 /** Render into the window (from the JavaScript thread). Re-rendering reuses the root. */
 export function render(element: ReactNode) {
-  const g = globalThis as any;
   host = loadHost();
-  if (!g.__kitReactRoot) {
+  if (!thread.connected) {
+    thread.connected = true;
     useSyncConsole();
     reportThreadEnd();
-    host.connect(dispatch);
+    // Events go to the load of this module that holds the window (the thread's, above).
+    host.connect((json) => thread.dispatch?.(json));
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
       const cpu = process.cpuUsage();
       log(JSON.stringify({ event: "first-frame", ms: Math.round(ms), sinceLaunchMs: launched ? Math.round(ms - launched) : null, processCpuMs: Math.round((cpu.user + cpu.system) / 1000) }));
     });
-    reconciler.injectIntoDevTools();
-    const container = { id: 0 };
-    g.__kitReactRoot = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "",
-      (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
   }
-  reconciler.updateContainer(element, g.__kitReactRoot, null, null);
+  const before = thread.mounted;
+  if (before && before.reconciler !== reconciler) {
+    // This module was loaded again (dev mode's program reload): the earlier load takes its tree
+    // down, and this one mounts the app from nothing, with ids the host has never held.
+    thread.mounted = undefined;
+    before.unmount();
+    log(JSON.stringify({ event: "remount", reason: "the renderer was loaded again (a program reload)" }));
+  }
+  if (!thread.mounted) {
+    thread.dispatch = dispatch;
+    reconciler.injectIntoDevTools();
+    const root = reconciler.createContainer({ id: 0 }, ConcurrentRoot, null, false, null, "",
+      (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
+    const unmount = () => {
+      reconciler.updateContainerSync(null, root, null, null);
+      reconciler.flushSyncWork();
+      flush();
+    };
+    thread.mounted = {
+      reconciler, root, element, unmount,
+      remount(why) {
+        log(JSON.stringify({ event: "remount", reason: `the host and the renderer disagree on the tree (${why})` }));
+        unmount();
+        instantly(() => reconciler.updateContainer(this.element, root, null, null));
+      },
+    };
+  }
+  thread.mounted.element = element;
+  reconciler.updateContainer(element, thread.mounted.root, null, null);
+}
+
+// ------------------------------------------------------------------ out of step
+// The host reports a node this renderer named and it does not hold (`unknown node`, `unknown
+// parent`, `unknown child`): the two no longer agree on the tree, and every later batch is
+// suspect. With the ids the thread's (above) nothing known reaches this (the program reload of
+// T278 did). Each such report is counted (`stats.hostFaults`) and logged (`handle`). In dev mode
+// (the dev worker sets `__kitDevMode`) the app is then mounted again from nothing, once: its tree
+// taken down and mounted anew, with new ids, logged as {"event":"remount"}. A report again within
+// 10 s of a remount is left as it is, logged once ({"event":"host-fault"}): a remount that does
+// not cure it would loop. A built app only logs: mounting it again would lose what its user has
+// in hand (a half-typed field, a scroll position, a selection), for a tree that may be mostly
+// right.
+const OUT_OF_STEP = /unknown (node|parent|child) \d+/;
+let remountQueued = false;
+let lastRemount = -Infinity;
+let gaveUp = false;
+function outOfStep(message: string) {
+  stats.hostFaults++;
+  if (!(globalThis as any).__kitDevMode || remountQueued) return;
+  if (performance.now() - lastRemount < 10000) {
+    if (!gaveUp) log(JSON.stringify({ event: "host-fault", remount: false, reason: "again within 10 s of a remount", message }));
+    gaveUp = true;
+    return;
+  }
+  // The reports of one batch come together: one remount for all of them, once they are in.
+  remountQueued = true;
+  setTimeout(() => {
+    remountQueued = false;
+    lastRemount = performance.now();
+    gaveUp = false;
+    thread.mounted?.remount(message);
+  }, 100);
 }
 
 /**
  * A tree rendered once, apart from the window, for an off-screen picture (picture.ts): its
  * operations as one batch (the tree's top-level elements appended to the root of its own),
  * then unmounted. Rendered and committed synchronously; the window's pending operations are set
- * aside meanwhile and are not part of it.
+ * aside meanwhile and are not part of it. `isRead`: the batch is only read, never sent to the
+ * backend (the painter's shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode): string {
+export function batchOf(element: ReactNode, options: { readonly isRead?: boolean } = {}): string {
+  // Inside another root's render or commit (an effect), React defers this root's work, and the
+  // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
+  if (reconciler.isAlreadyRendering()) {
+    throw new Error("a picture's tree cannot be rendered while React is rendering or committing (in a render or an effect): ask after it");
+  }
   const kept = ops;
   ops = [];
+  isSharing = !options.isRead;
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
@@ -799,6 +915,7 @@ export function batchOf(element: ReactNode): string {
     return batch;
   } finally {
     ops = kept;
+    isSharing = true;
   }
 }
 
@@ -815,7 +932,7 @@ function reportThreadEnd() {
     log(JSON.stringify({ event: "app-error", origin, error: String((e as Error)?.stack ?? e) }));
   });
   process.on("exit", (code) => {
-    if (!windowClosed) log(JSON.stringify({ event: "app-exit", code }));
+    if (!thread.windowClosed) log(JSON.stringify({ event: "app-exit", code }));
   });
 }
 

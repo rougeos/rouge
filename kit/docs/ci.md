@@ -148,10 +148,12 @@ workflow's own token, not the agents' shared budget). Its lists:
 
 - **painter** (T258; the job `compositor (arm64)`, which builds our compositor, `desktop/compositor`,
   on the hosted image in about two minutes beside the build, and hands the binary to
-  `behaviour-2`, where the part `painter` starts it with the test painter; without it that part
+  `behaviour-2`, where the part `painter` starts it with the test painter and the desktop's painter app; without it that part
   prints UNJUDGED, and on `main` fails): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
   `packages/react/src/painter.ts`, the check (`packages/components/test/painter.py` and
-  `test/app/painter.tsx`), `desktop/compositor/protocols/rouge-painter-v1.xml` and
+  `test/app/painter.tsx`), the desktop's painter app (`apps/shell-painter`) and the frame's parts
+  it shares (`packages/components/src/windowControl.tsx`, `windowTitle.tsx`),
+  `desktop/compositor/protocols/rouge-painter-v1.xml` and
   `.github/workflows/kit.yml`. On `main` it runs always. `[painter]` in a commit message, or
   `kit/tests/tools/ci painter`, asks for it.
 

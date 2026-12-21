@@ -1,0 +1,34 @@
+---
+id: T290
+title: Task board: goals, results and questions in lines and lists instead of one block
+status: in-progress
+owner: board agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T03:53Z
+---
+
+## Goal
+
+The owner, 2026-12-21: "I see some tasks that have big blobs of text with no new lines. Can you update them so that they're more readable?"
+
+What was found: about 125 goals, 40 results and 15 questions of the desktop's tasks are one paragraph of 450 to 1,300 characters. The Tasks app already draws paragraphs and lists; the text was simply written as one block, and a result is folded to one line by the tool.
+
+To do:
+- Give the tool a way to lay a section out again in lines, paragraphs and lists, that refuses any change of words.
+- Lay out the goals, results and questions of the desktop's and the apps' tasks with it, those in the owner's inbox and in progress first.
+- Let a result keep its lines.
+- Write the rule down for whoever writes a task next.
+
+## Done when
+
+- [x] The tool lays a section out again and refuses a change of words, with tests
+- [ ] Every goal, result and question of the kit and apps tasks longer than a few lines is in short paragraphs or lists, words unchanged
+- [ ] A result keeps its lines, and the spec and AGENTS.md say how a task's text is written
+- [ ] The coordinator has looked at the board in the running Tasks app
+
+## Log
+
+- 2026-12-21T03:50Z started: reading the tool, the app's Markdown and Choice parsing
+- 2026-12-21T03:53Z tools/task reflow ID --section Goal|Result|Choice (text on standard input, --dry-run): same words in the same order or refused; a bullet '- ' is the one marker a goal or a result may gain, a question none; no log line, updated kept; done keeps a result's lines. 27 tool tests pass (5 new)
+- 2026-12-21T03:53Z checked: The tool lays a section out again and refuses a change of words, with tests

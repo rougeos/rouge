@@ -213,6 +213,7 @@ jobs:
           case "$1" in
             kit/crates/backend-rune/src/painter.rs|kit/crates/backend-rune/src/picture.rs|kit/crates/core/src/painter.rs|\
             kit/packages/react/src/painter.ts|kit/packages/components/test/painter.py|kit/packages/components/test/app/painter.tsx|\
+            kit/apps/shell-painter/*|kit/packages/components/src/windowControl.tsx|kit/packages/components/src/windowTitle.tsx|\
             desktop/compositor/protocols/rouge-painter-v1.xml|.github/workflows/kit.yml) return 0 ;;
           esac
           return 1

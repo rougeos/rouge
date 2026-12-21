@@ -13,7 +13,16 @@ parent: T034
 
 ## Goal
 
-The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a display at scale 1 an icon's stems and edges land on whole pixels; displays at scale 2 and above are not changed. First step: measure today's icons at 1x at the sizes the components use, set out the ways to fit them (fitted drawings for the small sizes; fitting when the icon is drawn; others) with what each costs, and show them side by side in a canvas compare entry. Nothing becomes the default before the coordinator has looked and the owner has seen the entry (D68, refinement).
+The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference".
+
+On a display at scale 1 an icon's stems and edges land on whole pixels; displays at scale 2 and above are not changed.
+
+First step:
+- measure today's icons at 1x at the sizes the components use,
+- set out the ways to fit them (fitted drawings for the small sizes; fitting when the icon is drawn; others) with what each costs,
+- and show them side by side in a canvas compare entry.
+
+Nothing becomes the default before the coordinator has looked and the owner has seen the entry (D68, refinement).
 
 ## Choice
 

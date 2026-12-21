@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T02:36Z
+updated: 2026-12-21T03:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,12 +16,11 @@ The Mac hardware coordinator's first need (2026-12-19, its message after stage 1
 
 ## Choice
 
-On a machine with no security chip the OS can use (an old PC without a TPM 2.0, a VM without one, a Mac before its Secure Enclave support exists), what does a PRODUCT image of Rouge do? Today it starts and nobody can have an account, because the machine's own encrypted area (saved Wi-Fi passwords, paired devices, the list of accounts) needs the chip. Nothing waits on this now: the test and dev images will get a plainly labelled key-on-the-disk mode so that VMs can be used. My lean is the first option: it is one honest rule, no weak mode to keep safe, and it can be relaxed later; Windows 11 made the same requirement. Two related points, each with my lean, say if you disagree: (a) a chip that ties secrets to this machine but not to which system was started (the Secure Enclave as its team describes it, and our own TPM code as it is built today, until the binding of task T248 exists) is accepted on a product image, and Settings says so truthfully; (b) a machine that had a chip and no longer shows one (switched off in the firmware) stops with a clear message and never falls back to the weak mode, otherwise someone with the machine could switch the chip off and plant their own area.
+Yes, we can, and the piece it needs is already on main: a variant image may bring its own keeper of the machine's secret, and a passphrase asked at start is one such keeper. So: the main product image refuses to install without a TPM 2.0 or a supported security chip, and a second variant, which we make harder to find, installs on such a machine and asks for a machine passphrase at every start. What it costs: a prompt at every power-on, before anyone can sign in, and no unattended restart (an update that restarts at night waits at the prompt); a forgotten passphrase loses the machine's own area (saved Wi-Fi passwords, paired devices, the list of accounts; each account's files have their own key and are not lost with it, which I will check before promising); one more image to build and test, though it differs from the product by a few files. Not started: it is not a brick, so it is queued behind them unless you say otherwise. With it I take my two leans as agreed unless you object: (a) a chip that ties the secret to the machine but not to which system was started is accepted, and Settings says so truthfully; (b) a machine installed with a chip that later shows none stops with a clear message and never falls back to the passphrase or to a key on the disk. Is that the decision?
 
-1. Refuse to install: a product image needs a TPM 2.0 or a supported security chip
-2. Install with the key on the disk, shown as 'Reduced protection': works everywhere; anyone who takes the disk can read saved Wi-Fi passwords and plant a device
-3. Install and ask for a machine passphrase at every start: protected, but a prompt at every power-on and no unattended restart
-4. Let the person choose between the last two at setup
+1. Yes: the product refuses without a chip; a separate passphrase variant, harder to find; (a) and (b) as you lean
+2. The product refuses without a chip; no passphrase variant for now
+3. Something else, or let us discuss
 
 Lean: 1
 
@@ -80,3 +79,5 @@ Lean: 1
 - 2026-12-21T01:44Z Run of the push: 50709333933 (ccc1df8a)
 - 2026-12-21T02:35Z Run 50709333933 (ccc1df8a: stage 4 and the ruled fixes) green in 47 min, every job. Read in the logs: MS2 PASS with all 10 results yes, MS1 PASS (13 yes), U3 PASS, the memory group (D3) green; lint: keepers-check self-test passes every case, and on the images: both products 'pass (tpm2 alone)', rouge-test 'pass (tpm2, then none)'. Stages 3 and 4 are ready for the coordinator's reading; base.yml's branch list (base/no-tpm-keepers) is to be removed at merge
 - 2026-12-21T02:36Z Coordinator: stages three and four merged into main with the fix round (run 50709333933 green, 47 min; I read the fix round's code and, in the run's logs, U3, MS1 and MS2 passing with the three stops and the planted link, and the product check on both product images and the TEST image). Left on this task: the owner's three questions
+- 2026-12-21T03:43Z answered: Could we have a different image variant that offers the boot passphrase option? (That we'll make harder to find on the website).
+- 2026-12-21T03:44Z asked: Yes, we can, and the piece it needs is already on main: a variant image may bring its own keeper of the machine's secret, and a passphrase asked at start is one such keeper. So: the main product image refuses to install without a TPM 2.0 or a supported security chip, and a second variant, which we make harder to find, installs on such a machine and asks for a machine passphrase at every start. What it costs: a prompt at every power-on, before anyone can sign in, and no unattended restart (an update that restarts at night waits at the prompt); a forgotten passphrase loses the machine's own area (saved Wi-Fi passwords, paired devices, the list of accounts; each account's files have their own key and are not lost with it, which I will check before promising); one more image to build and test, though it differs from the product by a few files. Not started: it is not a brick, so it is queued behind them unless you say otherwise. With it I take my two leans as agreed unless you object: (a) a chip that ties the secret to the machine but not to which system was started is accepted, and Settings says so truthfully; (b) a machine installed with a chip that later shows none stops with a clear message and never falls back to the passphrase or to a key on the disk. Is that the decision? (1: Yes: the product refuses without a chip; a separate passphrase variant, harder to find; (a) and (b) as you lean; 2: The product refuses without a chip; no passphrase variant for now; 3: Something else, or let us discuss)
