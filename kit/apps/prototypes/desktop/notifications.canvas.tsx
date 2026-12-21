@@ -373,7 +373,7 @@ const Compare: FC = () => {
                 notices={notices}
                 openSources={openSources}
                 isDoNotDisturb={isDoNotDisturb}
-                controls={controls}
+                noticeControls={controls}
                 height={CENTER_H[design]}
                 testID="notify-center"
                 onOpen={id => { const n = byId(id); if (n) open(n); }}
@@ -470,7 +470,7 @@ const CenterCase: FC<CenterCaseProps> = props => {
         notices={notices}
         openSources={openSources}
         isDoNotDisturb={isDoNotDisturb}
-        controls="hover"
+        noticeControls="hover"
         height={design === "middle" ? 560 : 860}
         testID={testID}
         onOpen={noop}

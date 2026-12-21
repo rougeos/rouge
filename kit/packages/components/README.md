@@ -44,6 +44,15 @@ No control changes on hover (D63). A press changes the fill (and the ink where t
 so), never the size or the position. Keyboard focus shows a 2 px ring that follows the control's
 corners; open looks pressed; disabled fades to 40%.
 
+## A part of a window in the other appearance
+
+Every component follows the window's light or dark appearance. A part of a window can take the
+other one: `appearance="dark"` (or `"light"`) on any element draws it and everything in it, the
+popovers and menus opened from inside included, as in that appearance (`kit/docs/protocol.md`,
+the `appearance` prop; the innermost that says wins). It is for content on a surface that does
+not change with the appearance, such as the desktop's column on black, where switches, sliders
+and buttons keep their dark look in a light window (T225).
+
 ## Forced states, for previews
 
 Pressed, keyboard focus and open come from input. A preview may force them: wrap it in

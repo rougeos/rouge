@@ -279,7 +279,7 @@ const Scene: FC<SceneProps> = props => {
       notices={notices}
       openSources={openSources}
       isDoNotDisturb={isDoNotDisturb}
-      controls={controls}
+      noticeControls={controls}
       noticeLook={noticeLook}
       height={screenH - frame.h}
       testID={`${testID}-panel`}

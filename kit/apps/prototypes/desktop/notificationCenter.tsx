@@ -63,7 +63,8 @@ interface NotificationCenterProps {
   /** The apps whose group is open (all its notices shown). */
   readonly openSources: readonly NoticeSource[];
   readonly isDoNotDisturb: boolean;
-  readonly controls: NotificationCardControls;
+  /** When a notice's controls (its close control and its actions) show. */
+  readonly noticeControls: NotificationCardControls;
   /** The column only (T225); the other designs have tiles. */
   readonly noticeLook?: NotificationNoticeLook;
   /** The panel's height, in points (the list scrolls inside it). */
@@ -432,7 +433,7 @@ const EventTitle = tiwi.text`
 //
 
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, controls, noticeLook = "tiles", height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeLook = "tiles", height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
   const isBlack = design === "column";
   const isUnderApp = isBlack && noticeLook === "under-app";
@@ -442,7 +443,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       key={n.id}
       notice={n}
       place={isBlack ? "column" : "center"}
-      controls={controls}
+      controls={noticeControls}
       isSourceHidden={isUnderApp}
       isAnnounced={false}
       testID={`${testID}-${n.id}`}
@@ -533,7 +534,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       ref={focusRef}
       role="dialog"
       aria-label={isBlack ? S.centerAndControls : S.center}
-      dark={isBlack ? true : undefined}
+      appearance={isBlack ? "dark" : undefined}
       focusable={focusRef ? true : undefined}
       keys={onEscape ? ["Escape"] : undefined}
       onKeyDown={onEscape ? () => onEscape() : undefined}

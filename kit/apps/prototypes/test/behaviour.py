@@ -2231,6 +2231,51 @@ def on_black():
         a.stop()
 
 
+def appearance_checks(a):
+    """A part of a window in the other appearance (the `appearance` prop, T225): a box marked
+    `appearance="dark"` in a light window is drawn as the same box in a dark window, its switch and
+    button included; and a select's list opened from inside it is a dark menu in a light window."""
+    shots = os.path.join(KIT, "tests", "results", "appearance")
+    os.makedirs(shots, exist_ok=True)
+
+    def picture(id, name):
+        path = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=path, id=id)
+        return list(Image.open(path).convert("RGB").getdata())
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    island = picture("appearance-island", "island-in-light")
+    a.inspect.call("appearance", dark=True)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    plain = picture("appearance-plain", "plain-in-dark")
+    differ = [max(abs(p[k] - q[k]) for k in range(3)) for p, q in zip(island, plain)]
+    check("appearance.dark-island-is-the-dark-window", len(island) == len(plain) and len(island) > 0 and max(differ) <= 2,
+          {"pixels": [len(island), len(plain)], "largest difference": max(differ) if differ else None})
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    click(a, "appearance-island-select")
+    lst = wait_for(lambda: node(a, "appearance-island-select-list"))
+    px = picture("appearance-island-select-list", "island-menu-in-light") if lst else []
+    mean = sum(sum(p) / 3 for p in px) / len(px) if px else None
+    check("appearance.menu-from-the-island-is-dark", bool(lst) and mean is not None and mean < 110, {"mean": round(mean) if mean else None})
+    key("Escape")
+
+
+def appearance():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "appearance.mjs"), size="560x360")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        appearance_checks(a)
+    finally:
+        a.stop()
+
+
 def lock_checks(a):
     """The lock screen (lock-screen/lockScreen.tsx, T205), candidate A with three people: the
     keyboard alone chooses a person, types, submits and goes back; the field is a secure field
@@ -2550,6 +2595,7 @@ def main():
     launcher()
     notifications()
     on_black()
+    appearance()
     lock()
     combined()
     print(f"{len(failures)} failures", flush=True)

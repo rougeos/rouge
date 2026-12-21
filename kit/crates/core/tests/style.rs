@@ -232,3 +232,26 @@ fn component_states_merge_in_order_and_disabled_last() {
     let p: Props = serde_json::from_value(json!({"expanded":true,"checked":true,"invalid":true})).unwrap();
     assert_eq!(p.states(), States { open: true, checked: true, invalid: true, ..Default::default() });
 }
+
+#[test]
+fn an_element_may_name_its_appearance() {
+    use kit_core::props::{Appearance, Props};
+    let window = |dark| Env { dark, inactive: false, width: 800.0, height: 600.0 };
+    let named = |a: Option<Appearance>, inactive: bool| Props { appearance: a, inactive, ..Props::default() };
+    // Absent: the window's appearance.
+    assert!(!window(false).within(&named(None, false)).dark);
+    assert!(window(true).within(&named(None, false)).dark);
+    // Named: that appearance, in a window of either.
+    assert!(window(false).within(&named(Some(Appearance::Dark), false)).dark);
+    assert!(!window(true).within(&named(Some(Appearance::Light), false)).dark);
+    // Nested: the innermost wins; and `inactive` is kept through it.
+    let outer = window(false).within(&named(Some(Appearance::Dark), true));
+    let inner = outer.within(&named(Some(Appearance::Light), false));
+    assert!(outer.dark && outer.inactive && !inner.dark && inner.inactive);
+    // A colour and a `dark:` variant resolve as in the named appearance.
+    let s = style(json!({"fill":{"l":"#ffffff","d":"#121212"},"dark":{"opacity":0.5}}));
+    let r = s.resolve(&outer, States::default());
+    assert_eq!((r.fill.unwrap().resolve(outer.dark), r.opacity), (Color::rgb(0x121212), Some(0.5)));
+    // The appearance is part of the cache's bucket, so a named subtree is rebuilt, not reused.
+    assert_ne!(window(false).bucket(), outer.bucket());
+}

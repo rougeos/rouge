@@ -57,7 +57,7 @@ const App: FC = () => {
       notices={notices}
       openSources={openSources}
       isDoNotDisturb={false}
-      controls="always"
+      noticeControls="always"
       noticeLook="under-app"
       height={H - FRAME.h}
       testID="ob-panel"

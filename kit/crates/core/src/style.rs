@@ -362,6 +362,19 @@ pub struct Env {
 }
 
 impl Env {
+    /// The environment an element and its subtree resolve in, inside `self`: as in an inactive
+    /// window when the element is marked `inactive`, and in the appearance it names, if any (the
+    /// innermost that names one wins).
+    pub fn within(self, p: &crate::props::Props) -> Env {
+        use crate::props::Appearance;
+        let dark = match p.appearance {
+            Some(Appearance::Dark) => true,
+            Some(Appearance::Light) => false,
+            None => self.dark,
+        };
+        Env { dark, inactive: self.inactive || p.inactive, ..self }
+    }
+
     /// A number that changes only when a resolved style could: the breakpoint, the
     /// appearance and whether the window is active. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {

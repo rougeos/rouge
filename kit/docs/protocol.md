@@ -163,7 +163,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
-| `dark` | Draw the node and its subtree in the dark appearance, whatever the window's (`dark` styles and the dark value of every colour apply): content on a surface that is black in both appearances, such as the desktop's column on black (T225). |
+| `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
 | `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
 | `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
@@ -244,8 +244,8 @@ The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the f
 is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
 `{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
-conditionally and are resolved by the core: `dark`, in the dark appearance or inside a node
-marked `dark`; `inactive`, while the window is not the
+conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
+one the nearest node with an `appearance` names); `inactive`, while the window is not the
 active one (the backend follows the platform's window activation) or inside a node marked
 `inactive`; the breakpoints `sm` (640), `md` (768),
 `lg` (1024), `xl` (1280), `xxl` (1536) by window width; `disabled`. The states `hover`, `press`

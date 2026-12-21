@@ -92,7 +92,7 @@ const App: FC = () => {
             notices={notices}
             openSources={openSources}
             isDoNotDisturb={false}
-            controls="always"
+            noticeControls="always"
             height={600}
             testID="notify-center"
             onOpen={id => setNotices(ns => ns.filter(n => n.id !== id))}
