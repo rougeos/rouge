@@ -104,6 +104,12 @@ tools/task thread say T232 "the rays are a constant in the shader; I've made the
   owner, 2026-12-21: "When you say 'waiting for', are you waiting for me, or waiting for
   something to compile?"). It puts the task in the owner's
   inbox ("Iteration 2 to look at"), and the owner's next message takes it out.
+- **A message** (`thread say`) puts the task back in the inbox too: the agent has answered, so it
+  is the owner's turn. A state does not, and neither does a message sent with `--fyi` (a
+  thank-you, a note that needs no answer). The rule in one line: whenever the agent is waiting on
+  the owner, the task is in the inbox. (Before 2026-12-21 only an iteration did this: the owner
+  asked a question in a thread, which took the task out, the agent answered, and an iteration
+  sat unseen for 25 minutes.)
 - **`thread wait`** is the loop's other half: it returns as soon as the owner has written, with
   their messages since the agent last wrote, and posts the state "seen" so the owner knows it was
   read. Run it as a background task, like `agentcom listen`; `--timeout` gives it an end.
