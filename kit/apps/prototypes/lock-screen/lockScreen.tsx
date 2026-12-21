@@ -399,7 +399,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={spring}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} colorLength={colorLength} />
+      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} cornerRadius={cornerRadius} colorLength={colorLength} />
       {showsClock ? (
         <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
           <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
@@ -408,7 +408,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </Zoom>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} timeBlur={blur * TIME_BLUR} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} />
       ) : null}
       <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
         {design === "b" && isAtRest ? (

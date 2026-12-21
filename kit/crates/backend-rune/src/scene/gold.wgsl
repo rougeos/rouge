@@ -50,7 +50,8 @@ struct U {
     shape: vec4f,
     // x: how much a flake streaks as the camera passes it at sign-in (1 as designed, 0 none: the
     // flakes keep their shape, T310); y: 1 when the move's progress is already eased (on the
-    // interface's curve), 0 to ease it here; w: 1 when there is a shape.
+    // interface's curve), 0 to ease it here; z: the screen's corner radius in points (0 square);
+    // w: 1 when there is a shape.
     field: vec4f,
     // x: the layer (0 whole, 1 behind, 2 in front); y: the shape's depth; z: the opacity; w: how
     // much of the flakes' glow the shape takes.
@@ -555,6 +556,19 @@ fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
 }
 
+// How much of a pixel lies inside the element's rounded corners (T310: a rounded screen; the
+// renderer clips a scene to its rectangle only). The circle is a quarter larger than the radius,
+// so that it lies inside the screen's continuous corner of that radius.
+fn corner_cover(local: vec2f) -> f32 {
+    let r = u.field.z * u.look.z * 1.25;
+    if (r <= 0.0) {
+        return 1.0;
+    }
+    let q = abs(local - u.size * 0.5) - (u.size * 0.5 - vec2f(r));
+    let d = length(max(q, vec2f(0.0))) - r;
+    return clamp(0.5 - d, 0.0, 1.0);
+}
+
 @fragment
 fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     if (fc.x < u.clip.x || fc.y < u.clip.y || fc.x >= u.clip.z || fc.y >= u.clip.w) {
@@ -579,7 +593,7 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let e = clamp(encode(c) + vec3f(n / 255.0), vec3f(0.0), vec3f(1.0));
     let out = select(decode(e), e, u.cam.w > 0.5);
     // Premultiplied by the opacity of a fading ancestor: what is behind shows through.
-    let op = u.layer.z;
+    let op = u.layer.z * corner_cover(local);
     return vec4f(out * op, op);
 }
 
@@ -679,6 +693,6 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
         out = select(y, encode(y), encoded) * m + out;
         alpha = m;
     }
-    let op = u.layer.z;
+    let op = u.layer.z * corner_cover(local);
     return vec4f(out * op, alpha * op);
 }

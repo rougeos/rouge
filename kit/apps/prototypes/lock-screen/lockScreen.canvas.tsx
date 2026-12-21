@@ -274,28 +274,6 @@ const Behind = tiwi.view`
   absolute
 `;
 
-// The screen's corners drawn over everything (T310: "the lock screen should be rounded too (the
-// flakes are showing under the rounded corners)"): the gold is drawn on the GPU and clipped to its
-// element's rectangle, not to the screen's rounded panel. Each corner is a clip the size of the
-// radius holding a black ring whose inner edge is the screen's corner; nothing is pressed there.
-const CornerClip = tiwi.view`
-  absolute
-  overflow-hidden
-`;
-
-const CornerRing = tiwi.view`
-  absolute
-  border-black
-  corner-continuous
-
-  ${{
-    r: {
-      r16: "rounded-[32px] border-[16px]",
-      r22: "rounded-[44px] border-[22px]",
-    },
-  }}
-`;
-
 const Box = tiwi.view`
   relative
   overflow-hidden
@@ -441,8 +419,15 @@ const Live: FC = () => {
   // what is over it moves (T310: "The enter animation will also be different when it's the same
   // background"). Blurred, it comes into focus as the desktop.
   const isOwn = isOwnWallpaper(background);
-  const from = k.reduceMotion || isOwn ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
-  const desktopScale = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
+  // Over the gold the whole desktop zooms in, its bar with it (T310, 12:19Z: "When it's the gold
+  // animation, no need for the menu bar to be animated differently. just the zoom with the rest.").
+  // Over the person's own wallpaper the wallpaper and the bar stay; the windows zoom as over the
+  // gold, and the bar comes down as a crop (12:19Z: "the windows should have the same zoom
+  // animation as in the gold case (and without moving down with the bar appearing").
+  const from = k.reduceMotion ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
+  const zoomed = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
+  const desktopScale = isOwn ? 1 : zoomed;
+  const windowsScale = zoomed;
   const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
   const desktopBlur = background === "own" ? 0 : background === "ownBlurred" ? 40 : leaveBlur;
   const screen = (
@@ -482,15 +467,10 @@ const Live: FC = () => {
     <Stage style={{ w: W, h: H }}>
       {phase === "locked" ? null : (
         <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={desktopBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}>
-          <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={holdAt === undefined && !hasArrived && !k.reduceMotion} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
+          <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
         </Behind>
       )}
       {phase === "in" ? null : screen}
-      {corner === "square" ? null : ([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([x, y]) => (
-        <CornerClip key={`${x}${y}`} role="none" style={{ abs: [x * (W - k.corners), y * (H - k.corners)], w: k.corners, h: k.corners }}>
-          <CornerRing role="none" $r={corner} style={{ abs: [x ? -2 * k.corners : -k.corners, y ? -2 * k.corners : -k.corners], w: 4 * k.corners, h: 4 * k.corners }} />
-        </CornerClip>
-      ))}
     </Stage>
   );
 

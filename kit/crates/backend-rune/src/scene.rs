@@ -101,6 +101,9 @@ struct Params {
     /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
     /// (`timeBlur`; T310: the time blurs with the rest of the interface).
     time_blur: f32,
+    /// Gold only: the screen's corner radius in points (`cornerRadius`; T310: the scene is clipped to
+    /// its element's rectangle by the renderer, so a rounded screen rounds it here; 0 square).
+    corner_radius: f32,
     /// Gold only: how the shape (the clock's time) is lit (T310): how far its face is tinted from
     /// the light toward the metal, its light where no shaft reaches it, how much a shaft adds, how
     /// much of the flakes' glow it takes, and the least contrast it is held at against what is
@@ -156,6 +159,7 @@ impl Params {
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
             enter_reverse: get("enterReverse", 0.0) >= 0.5,
             time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
+            corner_radius: get("cornerRadius", 0.0).clamp(0.0, 64.0),
             streak: get("streak", 1.0).clamp(0.0, 2.0),
             enter_curve: match (p.and_then(|m| m.get("enterX1")), p.and_then(|m| m.get("enterY1")), p.and_then(|m| m.get("enterX2")), p.and_then(|m| m.get("enterY2"))) {
                 (Some(&x1), Some(&y1), Some(&x2), Some(&y2)) if [x1, y1, x2, y2].iter().all(|v| v.is_finite()) => Some([x1.clamp(0.0, 1.0), y1, x2.clamp(0.0, 1.0), y2]),

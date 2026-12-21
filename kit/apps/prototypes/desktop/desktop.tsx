@@ -178,7 +178,10 @@ export interface DesktopProps {
    *  screen is the whole screen, and at sign-in "the black bar and rounded corner come down as a
    *  crop on the wallpaper"). A change moves the area's top edge on `barMotion`; the wallpaper stays. */
   readonly isBarHidden?: boolean;
-  /** The move of `isBarHidden`: a length in seconds and a cubic Bézier. */
+  /** The windows' scale (T310: at sign-in over the person's own wallpaper the windows zoom as the
+   *  whole desktop does over the gold, while the wallpaper and the bar stay). It moves on `barMotion`. */
+  readonly windowsScale?: number;
+  /** The move of `isBarHidden` and `windowsScale`: a length in seconds and a cubic Bézier. */
   readonly barMotion?: { readonly d: number; readonly e: readonly [number, number, number, number] };
   readonly testID?: string;
 }
@@ -638,7 +641,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -680,7 +683,7 @@ export const Desktop: FC<DesktopProps> = props => {
   const c = isBlack ? crop : undefined;
   // Cropped (T225): the area's end edge moves in by the crop, its two corners at the edge's
   // radius; its contents keep the screen's width and place.
-  // The area's top edge over the bar (T310), the wallpaper held in place against it.
+  // The area's top edge over the bar (T310), the wallpaper and the windows held in place against it.
   const barHidden = isBlack && isBarHidden ? -(f?.h ?? 0) : 0;
   const moveStyle = barMotion ? { motion: { d: barMotion.d, e: [...barMotion.e] } } : {};
   const areaStyle = c
@@ -715,7 +718,7 @@ export const Desktop: FC<DesktopProps> = props => {
         </OnBlack.Provider>
       ) : null}
       {below(<>
-      <Area role="none">
+      <Area role="none" style={{ mt: -barHidden, scale: windowsScale, ...moveStyle }}>
         <Background role="none" onPress={pressBackground} testID={`${testID}-background`} />
         {(showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
       </Area>

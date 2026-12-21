@@ -420,6 +420,7 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[44] = progress.unwrap_or(0.0);
     u[45] = p.travel;
     u[47] = p.time_blur;
+    u[38] = p.corner_radius;
     u[36] = p.streak;
     // The progress is already on the interface's curve: the shader takes it as it is.
     u[37] = if p.enter_curve.is_some() { 1.0 } else { 0.0 };
