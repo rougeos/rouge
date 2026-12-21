@@ -12,8 +12,8 @@
   ],
   "forms": [
     {"key": "none", "name": "no language", "text": "直骨角"},
-    {"key": "ja", "name": "with kana (ja)", "text": "直骨角の"},
-    {"key": "zh-TW", "name": "with bopomofo (zh-TW)", "text": "直骨角ㄅ"},
-    {"key": "ko", "name": "with Hangul (ko)", "text": "直骨角한"}
+    {"key": "ja", "name": "kana (ja)", "text": "直骨角の"},
+    {"key": "zh-TW", "name": "bopomofo (zh-TW)", "text": "直骨角ㄅ"},
+    {"key": "ko", "name": "Hangul (ko)", "text": "直骨角한"}
   ]
 }
