@@ -83,7 +83,7 @@ use smithay::{
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{IsAlive, Logical, Point, Rectangle},
     wayland::{
-        compositor::{SurfaceData, send_surface_state, with_states},
+        compositor::{SurfaceData, get_parent, send_surface_state, with_states},
         fractional_scale::with_fractional_scale,
     },
 };
@@ -313,24 +313,27 @@ pub fn whole(scale: f64) -> i32 {
     (scale.ceil() as i32).max(1)
 }
 
-/// Every surface the compositor knows of, with its data: windows (shown or
-/// waiting for their first buffer, their subsurfaces and popups), layer
-/// surfaces and their popups, the cursor's surface, a drag's icon (those
-/// two to `CURSOR_NODES` surfaces).
-fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData)) {
+/// Every surface the compositor knows of, with its data and the scale it
+/// is drawn at (`Comp::scale_for`): windows (shown or waiting for their
+/// first buffer, their subsurfaces and popups), layer surfaces and their
+/// popups, the cursor's surface, a drag's icon (those two to
+/// `CURSOR_NODES` surfaces).
+fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // Smithay's `with_surfaces` of a window and of a layer surface walks
     // its subsurfaces and its popups.
+    let drawn = c.draw_scale();
     for w in c.space.elements().chain(c.unmapped.iter()) {
-        w.with_surfaces(&mut f);
+        w.with_surfaces(|s, d| f(s, d, drawn));
     }
     for l in layer_map_for_output(&c.output).layers() {
-        l.with_surfaces(&mut f);
+        l.with_surfaces(|s, d| f(s, d, drawn));
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
-        crate::render::each_in_cursor_tree(s, &mut f);
+        let own = c.scale();
+        crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
     }
     if let Some(icon) = c.drag_icon.as_ref().filter(|i| i.alive()) {
-        crate::render::each_in_cursor_tree(icon, &mut f);
+        crate::render::each_in_cursor_tree(icon, |s, d| f(s, d, drawn));
     }
 }
 
@@ -409,28 +412,51 @@ impl Comp {
         if let Some(w) = self.output.user_data().get::<WayCell>() {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
-        each_surface(self, |s, d| self.tell_scale(s, d));
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         self.backend.redraw_all();
     }
 
-    /// A surface told the scale it is to draw at: its preferred buffer
-    /// scale (the next whole number) and its fractional scale. Each is sent
-    /// only when it changes, so this is cheap at every commit.
-    pub fn tell_scale(&self, surface: &WlSurface, data: &SurfaceData) {
-        let scale = self.draw_scale();
+    /// A surface told the scale it is to draw at (`scale_for`): its
+    /// preferred buffer scale (the next whole number) and its fractional
+    /// scale. Each is sent only when it changes, so this is cheap at every
+    /// commit.
+    pub fn tell_scale(&self, surface: &WlSurface, data: &SurfaceData, scale: f64) {
         send_surface_state(surface, data, whole(scale), smithay::utils::Transform::Normal);
         with_fractional_scale(data, |fs| fs.set_preferred_scale(scale));
     }
 
-    /// `tell_scale` for one surface.
+    /// The scale a surface is drawn at: the cursor's (its surface and its
+    /// subsurfaces), in the output's pass, at the output's scale; any other
+    /// at `draw_scale` (in the shrink way, the whole number the picture is
+    /// composed at). 9 of the outside reading of T352. The surface's
+    /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
+    /// that is drawn: `render::cursor_surface_ok`).
+    pub fn scale_for(&self, surface: &WlSurface) -> f64 {
+        if let CursorImageStatus::Surface(c) = &self.cursor_status {
+            let mut s = surface.clone();
+            for _ in 0..=crate::render::CURSOR_NODES {
+                if &s == c {
+                    return self.scale();
+                }
+                match get_parent(&s) {
+                    Some(p) => s = p,
+                    None => break,
+                }
+            }
+        }
+        self.draw_scale()
+    }
+
+    /// `tell_scale` for one surface, at its scale.
     pub fn tell_scale_one(&self, surface: &WlSurface) {
-        with_states(surface, |data| self.tell_scale(surface, data));
+        let scale = self.scale_for(surface);
+        with_states(surface, |data| self.tell_scale(surface, data, scale));
     }
 
     /// `tell_scale` for a surface and its subsurfaces (a cursor, an icon),
-    /// to `CURSOR_NODES` of them.
-    pub fn tell_scale_tree(&self, surface: &WlSurface) {
-        crate::render::each_in_cursor_tree(surface, |s, d| self.tell_scale(s, d));
+    /// to `CURSOR_NODES` of them, at `scale`.
+    pub fn tell_scale_tree(&self, surface: &WlSurface, scale: f64) {
+        crate::render::each_in_cursor_tree(surface, |s, d| self.tell_scale(s, d, scale));
     }
 
     /// Change the output's scale at run time (the control socket's
@@ -497,7 +523,7 @@ impl Comp {
         self.cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
         // Every surface told its scale before any configure.
-        each_surface(self, |s, d| self.tell_scale(s, d));
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
 
         // The shell's layer surfaces laid out on the new size (each told its
         // new size); every toplevel's bounds; then the usable area, and
@@ -559,7 +585,7 @@ impl Comp {
         if let Some(w) = self.output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
-        each_surface(self, |s, d| self.tell_scale(s, d));
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
         self.backend.redraw_all();
         self.schedule_redraw();

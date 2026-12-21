@@ -63,10 +63,19 @@ shares no build with the renderer.
     ways. Smithay's layer map rounds the same size to the nearest (638), so a layer anchored to all
     edges leaves a strip of 1 to 3 pixels at the right at such a scale; to fix with the layer map, not
     here (the check prints it).
-  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: at a whole
-    scale by repeating its pixels (each becomes an exact block: sharp-edged, and nothing is gained
-    by smoothing a pixel that maps to a whole block), at a fractional one smoothed (linear). A
-    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
+  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: by repeating
+    its pixels when every surface shown is enlarged by a whole number (each pixel becomes an exact
+    block: sharp-edged, and nothing is gained by smoothing a pixel that maps to a whole block),
+    else smoothed (linear): at a fractional scale, a buffer at 2 on a screen at 3, a viewport that
+    enlarges (a video). The renderer takes one filter a frame at our pin, so it is chosen from the
+    surfaces each pass draws, smoothed if any needs it: every window and layer with its
+    subsurfaces and popups (a covered one too: the safe side), and a client's cursor only where it
+    is drawn (in the output's pass, when ours is not drawn instead). A surface's enlargement is
+    what it samples of its buffer (a viewport's source) against the pixels it covers. When the
+    choice changes, the output is drawn whole with no damage history (a buffer age of 0; on a
+    screen, its buffers made again), and so is the shrink way's picture, so that no part kept from
+    an earlier frame has the other filter's pixels. A buffer drawn for the exact scale (its buffer
+    scale, or a viewport) is shown one for one.
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the
@@ -76,14 +85,23 @@ shares no build with the renderer.
     - *Exact* (the default; the proposal's (d) with (e1)): every surface is told the exact scale
       (`wp_fractional_scale_v1`) and the scene is composed at it. A client that draws at it is shown
       one for one; one that knows only whole scales is told the next whole number and shrunk. Our
-      frame's pieces are asked at the exact scale. A window's place and size are rounded to pixels
-      each on its own (Smithay's rule), so at 1.5 neighbours never leave a gap (at most they overlap
-      by a pixel); at 1.25 and 1.75 the check looks for gaps in the frame.
+      frame's pieces are asked at the exact scale. A window's content is placed at its surface
+      origin rounded to a pixel, and is as many pixels as its buffer (Smithay's rule). Every part of
+      the window's frame (its bar's pieces, the line, its shadow, its corners, the cuts of its
+      surfaces, its dark layer) and its popups are placed by one rule from that same pixel, each
+      edge from its distance in points to the origin rounded half up (`frames::snap`), so the bar
+      meets the content and its pieces meet each other, a popup meets the window where it does in
+      points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
+      Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
+      pixel off a part of the frame at a fractional scale. Two
+      windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
+      pixels would close that, and needs the client to be told a place in fractions of a point.
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
       compositor), and that picture is drawn shrunk to the screen with the renderer's linear
-      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution. The
+      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution (a client's
+      cursor surface is told the screen's scale, not the whole number). The
       picture and its damage are kept between frames: a commit that changes nothing, or of a
       surface that is covered, draws nothing, and the picture is drawn into the screen only where
       it changed. Frame callbacks and presentation feedback go to the surfaces composed into it as
@@ -485,7 +503,7 @@ shares no build with the renderer.
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
+  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
   buffer of its own. The screen's buffers belong to KMS. Headless, it is the buffer the frames
@@ -1023,7 +1041,19 @@ limit, and exact for real when its picture cannot be made when drawing, the clie
 in the shrink way over the bound is drawn exact and says why; popups dismissed at a change; the
 pointer at the far corner keeps its pixel; a framed popup at 1.375 starts at the pixel of its
 place; at 361/120 a fullscreen window reaches the right and bottom edges in the shrink way (a
-background layer's strip is printed as NOTE). Then `scale_cost` prints, without judging it,
+background layer's strip is printed as NOTE). Then what that reading left (`scale_follow`, T352):
+in the shrink way at 1.5 a window opened after the switch is told 2; a framed window moved a point
+at a time at 1.25, 1.5 and 1.75 (and at 1 and 2, the control) is the same picture shifted by whole
+pixels, its bar's line exactly over its content's columns and the content's first row and column
+shown; a buffer at 2 on a screen at 3 is enlarged smoothed, and one at 1 alone at 3 sharp, each
+pixel a 3x3 block. Then the two outside readings of that work (`scale_follow_review`, T352):
+a still window keeps the right filter when the filter changes on frames running, and behind an
+opaque fullscreen window; a viewport's sampled part decides its enlargement (60x60 shown at
+100x100, and 100 at 101, smoothed); a popup at 2 on a screen at 3 makes the frame smoothed; a
+client's cursor decides only where it is drawn; in the shrink way a cursor surface is told the
+screen's scale; a fullscreen window's backdrop reaches the last row and column (1366x768 at
+1.25, 1440x900 at 1.75); a popup on its window's edge meets the content at 1.25 and 1.5. Then
+`scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile

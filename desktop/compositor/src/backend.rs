@@ -223,9 +223,10 @@ impl Comp {
         let mut failed = None;
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
-                let mut c = compose_gles(renderer, &input, &mut h.shrink);
+                let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
+                let age = if c.whole { 0 } else { age };
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
                     h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
@@ -236,9 +237,10 @@ impl Comp {
                 // frame's `render_output`, which keeps no texture (the damage
                 // tracker keeps ids and commits), and it is dropped before
                 // `h.shrink` is used again.
-                let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink) };
+                let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, true) };
                 failed = c.failed.take();
                 let inner = c.inner.take();
+                let age = if c.whole { 0 } else { age };
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
                     h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
@@ -247,6 +249,7 @@ impl Comp {
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
+        self.frames.sharp = h.shrink.sharp_seen();
         h.last_frame = Some(Instant::now());
         if matches!(result, Ok((true, _))) {
             h.seq += 1;
@@ -294,7 +297,7 @@ impl Comp {
                 let t = Instant::now();
                 match &mut h.gfx {
                     HeadlessGfx::Gles { renderer, fb } => {
-                        let mut c = compose_gles(renderer, &input, &mut h.shrink);
+                        let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
                         failed = c.failed.take();
                         let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                         let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
@@ -304,7 +307,7 @@ impl Comp {
                         // SAFETY: `c` lives only in this arm: its elements go
                         // to this pass's `render_output` (keeping no texture)
                         // and it is dropped before `h.shrink` is used again.
-                        let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink) };
+                        let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, false) };
                         failed = c.failed.take();
                         let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                         let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
@@ -359,7 +362,7 @@ impl Comp {
                 let failed;
                 let data = match &mut u.renderer {
                     ScreenRenderer::Gles(r) => {
-                        let mut c = compose_gles(r, &input, &mut u.shrink);
+                        let mut c = compose_gles(r, &input, &mut u.shrink, false);
                         failed = c.failed.take();
                         snapshot::<_, GlesRenderbuffer>(r, size, scale, &c.elems)
                     }
@@ -367,7 +370,7 @@ impl Comp {
                         // SAFETY: `c` lives only in this arm: its elements go
                         // to `snapshot` (keeping no texture), and it is
                         // dropped before `u.shrink` is used again.
-                        let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink) };
+                        let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink, false) };
                         failed = c.failed.take();
                         snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &c.elems)
                     }

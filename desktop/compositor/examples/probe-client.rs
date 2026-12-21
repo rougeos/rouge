@@ -936,6 +936,90 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["view", sx, sy, sw, sh, dw, dh, bw, bh] => {
+                // A viewport's source and destination, with a new buffer of
+                // BWxBH at buffer scale 1 (T352: the filter is chosen from
+                // what is sampled; a renderer reads the view of a commit
+                // that attaches a buffer).
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_source(sx.parse().unwrap(), sy.parse().unwrap(), sw.parse().unwrap(), sh.parse().unwrap());
+                    vp.set_destination(dw.parse().unwrap(), dh.parse().unwrap());
+                }
+                let (bw, bh): (i32, i32) = (bw.parse().unwrap(), bh.parse().unwrap());
+                let buf = cx.buffer(bw, bh, wn.rgb);
+                wn.surface.set_buffer_scale(1);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, bw, bh);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["rescale", n] => {
+                // The window drawn at buffer scale N, the same size in
+                // points: a new buffer N times its size.
+                let n: i32 = n.parse().unwrap();
+                let wn = win.as_ref().unwrap();
+                let buf = cx.buffer(wn.w * n, wn.h * n, wn.rgb);
+                wn.surface.set_buffer_scale(n);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, wn.w * n, wn.h * n);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["opaque"] => {
+                // The window's surface declared opaque, whole.
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, wn.w, wn.h);
+                wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-rescale", n, w, h, rgb] => {
+                // The popup (WxH points) drawn at buffer scale N.
+                let (n, w, h, rgb): (i32, i32, i32, u32) = (n.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let p = popup.as_ref().unwrap();
+                let buf = cx.buffer(w * n, h * n, rgb);
+                p.surface.set_buffer_scale(n);
+                p.surface.attach(Some(&buf), 0, 0);
+                p.surface.damage_buffer(0, 0, w * n, h * n);
+                p.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-rescale", n] => {
+                // The cursor (16x16 points) drawn at buffer scale N.
+                let n: i32 = n.parse().unwrap();
+                let c = cx.state.cursor.clone().unwrap();
+                let buf = cx.buffer(16 * n, 16 * n, 0xff00ff);
+                c.set_buffer_scale(n);
+                c.attach(Some(&buf), 0, 0);
+                c.damage_buffer(0, 0, 16 * n, 16 * n);
+                c.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-fractional"] => {
+                // A fractional scale object made for the cursor surface after
+                // it became the cursor: the scale it is told.
+                let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                let c = cx.state.cursor.clone().unwrap();
+                let f = m.get_fractional_scale(&c, &cx.qh, ());
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("fractional {}", cx.state.told_fractional_each.get(&f.id()).copied().unwrap_or(0))
+            }
             ["viewport", w, h] => {
                 let wn = win.as_ref().unwrap();
                 if let Some((_, vp)) = &wn.fractional {
