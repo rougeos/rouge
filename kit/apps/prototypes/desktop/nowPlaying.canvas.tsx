@@ -75,9 +75,9 @@ const TITLES: { value: Title; label: string }[] = [
 const ROWS: StillRow[] = [
   { caption: "Playing", state: "playing", track: SALT, h: 72 },
   { caption: "Paused", state: "paused", track: SALT, h: 72 },
-  { caption: "The track changing, a moment of it (the old title leaves up, the new one comes in from below, each with a blur fade)", state: "playing", track: FERRY, change: { from: SALT, at: 0.6 }, h: 72 },
+  { caption: "The track changing, a moment of it (the artwork flipping over, the old text leaving and the new one coming in, each with a blur fade)", state: "playing", track: FERRY, change: { from: SALT, at: 0.65 }, h: 72 },
   { caption: "Nothing playing: nothing in the middle of the bar", state: "none", track: SALT, h: 72 },
-  { caption: "A long title: it stops at the indicator's widest and ends in an ellipsis", state: "playing", track: NOW_PLAYING_LONG, h: 72 },
+  { caption: "A long title: the title and the artist each fade out at the end of their place", state: "playing", track: NOW_PLAYING_LONG, h: 72 },
   { caption: "Pressed: the panel, with the artwork, the title, the artist, the position, previous, play or pause, next", state: "playing", track: SALT, isOpen: true, h: 250 },
 ];
 
@@ -86,7 +86,8 @@ const NOTES = [
   "A. In the bar: an item like a menu title, in the bar's own height: the artwork small, the title, the artist in the quieter ink, and a tiny live level (three bars). Borrows from a menu bar's status items; differs by sitting in the middle and saying what plays without a press. Pressed, a black panel drops from the bar, joined to it by inside curves, as the bay of the notifications.",
   "B. A tab from the bar: the black of the bar comes down in the middle as a tab 12 pt deeper, with the artwork, the title and the level, and the position as a thin line along its lower edge. Borrows from the phones' live activity in the display's cut-out and from the overlay's pill (one material with the bar); differs because there is no cut-out to hide and there is a pointer: it narrows to the artwork and a pause glyph when paused, goes back into the bar when nothing plays, and grows into the panel when pressed, on a spring with no bounce.",
   "C. A line on the edge: the quietest. The title alone in the bar, dimmer when paused, and the position as a 2 pt line along the bar's lower edge, in the artwork's color. Borrows from a progress bar; differs by using the edge between the black and the desktop as its place. Pressed, a black pill drops 8 pt under the bar, apart from it, as the volume overlay.",
-  "Motion, where motion is the point: the indicator comes and goes with a blur fade; a new track's artwork and title come in with a blur fade and a little travel up as the old ones leave the same way (0.3 s); the tab's size moves on a spring with no bounce (0.5 s). Nothing changes on hover. The panel's controls work: previous, play or pause, next. A press on the indicator again closes the panel.",
+  "Changed after your note of December 21 (A is \"not bad\"): when the track changes, the artwork flips over on its vertical axis, as a card turned over (the old one turns away to its edge in 160 ms, the new one turns in from the other edge in 160 ms, drawn with perspective), and the text changes with a blur fade in place, the new title and artist coming in as the old ones leave (0.3 s), with no travel. A title or an artist too long for its place fades out over its last 16 pt instead of ending in an ellipsis; the title takes up to 62% of the item's width and the artist the rest. These apply to all three candidates, since they share the artwork and the text. Press Next to see the flip and the blur fade; the long title is in the second entry and behind the Long title switch.",
+  "Motion, where motion is the point: the indicator comes and goes with a blur fade; the track change as above; the tab's size moves on a spring with no bounce (0.5 s). Nothing changes on hover. The panel's controls work: previous, play or pause, next. A press on the indicator again closes the panel.",
   "Rough on purpose, to choose a direction: the sizes, the inks and the times are first guesses. The inside curves where a shape meets the bar are circles for now; the overlay's liquid shape (continuous curves, the neck) can draw them once a direction is chosen.",
 ];
 

@@ -1,10 +1,19 @@
-// The title and the artist of what is playing (T313), on one line ("Title · Artist") or two (the
-// title over the artist), on black. When the track changes the new one comes in with a blur fade
-// and a little travel up, as the old one leaves up the same way. A picture can hold a moment of
-// that change (`change`): the old one going and the new one coming, each at its share.
+// The title and the artist of what is playing (T313), on one line (the title, then the artist in
+// the quieter ink) or two (the title over the artist), on black. A text too long for its place
+// fades out at its end instead of ending in an ellipsis (the owner, 2026-12-21: "we need to
+// fade-truncate the end of the title/band name if too long"). When the track changes the new
+// text comes in with a blur fade where the old one leaves with one ("We need to blurfade when the
+// text changes"). A picture can hold a moment of that change (`change`).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { NowPlayingTrack } from "./nowPlaying.ts";
+
+//
+// Constants.
+//
+
+/** The share of a one-line place the title may take when the artist needs the rest. */
+const TITLE_SHARE = 0.62;
 
 //
 // Props.
@@ -14,7 +23,7 @@ interface NowPlayingTitleProps {
   readonly track: NowPlayingTrack;
   /** One line, or the title over the artist. */
   readonly lines: "one" | "two";
-  /** The widest it is drawn; a longer title ends in an ellipsis. */
+  /** The widest it is drawn; a longer text fades out at its end. */
   readonly maxWidth: number;
   /** Paused: drawn in the secondary ink. */
   readonly isDim?: boolean;
@@ -33,8 +42,8 @@ const Frame = tiwi.view`
 const Block = tiwi.view`
   flex
   flex-col
-  enter-slide-up
-  exit-slide-up
+  enter-fade
+  exit-fade
   blur-fade
   duration-300
   ease-out
@@ -58,12 +67,21 @@ const Line = tiwi.view`
   gap-2
 `;
 
-const LineTitle = tiwi.text`
+// A text's place: as wide as the text up to its widest, the text's end fading out over 16 pt when
+// it does not fit (the edge fade of a sideways scroller, none at its start and none at rest when
+// the text fits: a stand-in for a fade on truncated text, which the framework does not have yet).
+const Fade = tiwi.scroll`
   shrink
+  min-w-0
+  scroll-fade-e-4
+  scroll-fade-min-0
+`;
+
+const LineTitle = tiwi.text`
+  shrink-0
   text-[13px]
   leading-4
   font-medium
-  truncate
 
   ${{
     dim: {
@@ -78,14 +96,13 @@ const LineArtist = tiwi.text`
   text-[13px]
   leading-4
   text-white/45
-  truncate
 `;
 
 const Title = tiwi.text`
+  shrink-0
   text-[13px]
   leading-4
   font-semibold
-  truncate
 
   ${{
     dim: {
@@ -96,10 +113,10 @@ const Title = tiwi.text`
 `;
 
 const Artist = tiwi.text`
+  shrink-0
   text-[11px]
   leading-[14px]
   text-white/55
-  truncate
 `;
 
 //
@@ -109,16 +126,17 @@ const Artist = tiwi.text`
 export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   const { track, lines, maxWidth, isDim, change } = props;
   const h = lines === "one" ? 16 : 30;
+  const dim = isDim ? "yes" : "no";
   const text = (t: NowPlayingTrack) =>
     lines === "one" ? (
       <Line role="none" style={{ max_w: maxWidth }}>
-        <LineTitle $dim={isDim ? "yes" : "no"}>{t.title}</LineTitle>
-        <LineArtist style={{ max_w: Math.round(maxWidth * 0.4) }}>{t.artist}</LineArtist>
+        <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * TITLE_SHARE) }}><LineTitle $dim={dim}>{t.title}</LineTitle></Fade>
+        <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 }}><LineArtist>{t.artist}</LineArtist></Fade>
       </Line>
     ) : (
       <>
-        <Title $dim={isDim ? "yes" : "no"} style={{ max_w: maxWidth }}>{t.title}</Title>
-        <Artist style={{ max_w: maxWidth }}>{t.artist}</Artist>
+        <Fade horizontal role="none" style={{ max_w: maxWidth }}><Title $dim={dim}>{t.title}</Title></Fade>
+        <Fade horizontal role="none" style={{ max_w: maxWidth }}><Artist>{t.artist}</Artist></Fade>
       </>
     );
 
@@ -126,8 +144,8 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
     const { from, at } = change;
     return (
       <Frame role="none" style={{ h }}>
-        <Coming role="none" style={{ off: [0, 6 * (1 - at)], opacity: at, blur: 3 * (1 - at) }}>{text(track)}</Coming>
-        <Still role="none" style={{ abs: [0, -6 * at], opacity: 1 - at, blur: 3 * at }}>{text(from)}</Still>
+        <Coming role="none" style={{ opacity: at, blur: 3 * (1 - at) }}>{text(track)}</Coming>
+        <Still role="none" style={{ abs: [0, 0], opacity: 1 - at, blur: 3 * at }}>{text(from)}</Still>
       </Frame>
     );
   }

@@ -192,7 +192,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
             <TabPress label={label} popup="dialog" isOpen={isOpen} testID={`${testID}-press`} style={{ abs: [0, 0], w: size.w, h: isOpen ? BAR : size.h }} onPress={onToggle}>
               {!isOpen ? (
                 <TabRow key={isPlaying ? "playing" : "paused"} role="none" style={{ abs: [10, (size.h - rowH) / 2], h: rowH }}>
-                  <NowPlayingArtwork track={track} size={24} />
+                  <NowPlayingArtwork track={track} size={24} flip={change} />
                   {isPlaying ? (
                     <>
                       <NowPlayingTitle track={track} lines="one" maxWidth={size.w - 10 - 24 - 10 - 10 - 10 - 12} change={change} />
@@ -241,7 +241,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       <Middle role="none" style={{ abs: [mid - ITEM_MAX / 2, 0], w: ITEM_MAX, h: BAR }}>
         {isShown ? (
           <Item label={label} popup="dialog" isOpen={isOpen} testID={`${testID}-item`} onPress={onToggle}>
-            <NowPlayingArtwork track={track} size={16} />
+            <NowPlayingArtwork track={track} size={16} flip={change} />
             <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
             <NowPlayingLevel isPlaying={isPlaying} isAnimated={isAnimated} />
           </Item>
