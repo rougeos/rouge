@@ -217,6 +217,11 @@ italic
 not-italic
 truncate
 text-ellipsis
+truncate-fade
+truncate-fade-6
+truncate-fade-[20px]
+truncate truncate-fade
+truncate-fade text-ellipsis
 line-clamp-2
 line-clamp-none
 select-none
