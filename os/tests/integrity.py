@@ -2574,6 +2574,10 @@ G7_SPELLING = """import json, socket, sys
 s = socket.socket(socket.AF_UNIX)
 s.settimeout(10)
 s.connect(sys.argv[1])
+if sys.argv[2:3] == ["focus"]:
+    s.sendall(json.dumps({"op": "act", "id": sys.argv[3], "action": "focus"}).encode() + b"\\n")
+    print(s.makefile("r").readline().strip())
+    sys.exit(0)
 s.sendall(b'{"op":"tree"}\\n')
 d = b""
 while not d.endswith(b"\\n"):
@@ -2629,7 +2633,7 @@ def t_play():
             "just right of its edge at 40% of its height are darker by at least 6 (mean of RGB) than in G7-play.png, and "
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
-            "inspect interface, 'the wrnog word' typed on the VM's keyboard: within 20 s its tree has one field whose "
+            "inspect interface, its field focused through that interface and 'the wrnog word' typed on the VM's keyboard: within 20 s its tree has one field whose "
             "misspelled words are exactly ['wrnog'], with en_US. With the pointer moved by the VM's USB tablet, the pixels "
             "that differ around it from a dump with the pointer far away read as the arrow (its hot spot near the top "
             "left) over the empty desktop, and as a resize shape of the edge's direction 4 points outside Demo's frame, "
@@ -2832,9 +2836,10 @@ def t_play():
             time.sleep(2)
 
         # Spelling (T317): a misspelled word typed in a text field is marked,
-        # with the image's en_US dictionary. Messages opens on a conversation
-        # with its field focused; the words are typed on the VM's keyboard
-        # (QMP) and the field's marks read from its inspect interface.
+        # with the image's en_US dictionary. Messages' field (messages-field)
+        # is focused through its inspect interface, the words are typed on
+        # the VM's keyboard (QMP) and the field's marks read from that
+        # interface.
         def qmp_input(steps):
             """Sends input events to the VM (its USB keyboard and tablet):
             each step a list of events, then a pause of 40 ms."""
@@ -2874,6 +2879,11 @@ def t_play():
                         timeout=60, lines=3)
         found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages"}, seconds=60)
         time.sleep(3)
+        # Its field takes the keys once focused (through the inspect
+        # interface's focus action, as a click would): Messages opens with
+        # no text field focused (seen in the VM, 2026-12-21).
+        _, foc = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} focus messages-field 2>&1 | tail -1", timeout=60)
+        time.sleep(1)
         type_keys("the wrnog word")
         marked, end = [], time.time() + 20
         while time.time() < end:
@@ -2888,7 +2898,7 @@ def t_play():
         checks["a misspelled word typed in a text field is marked"] = (
             rc == 0 and found["messages"]
             and any(isinstance(m, dict) and m.get("misspelled") == ["wrnog"] for m in marked))
-        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- 'the wrnog word' typed; "
+        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- its field focused: {foc.strip()}; 'the wrnog word' typed; "
                   f"fields with marks: {marked}")
         screendump(qsock, "G7-spelling")
         v.run(f"{mgr} systemctl --user stop {sp_unit}", timeout=60)
