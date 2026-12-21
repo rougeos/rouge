@@ -14,8 +14,8 @@
 // (proportional figures) or the count of digits does, the digits slide to their new places and
 // the row's width follows on the same spring, and so does whatever sits beside it in the same
 // row (the core's layout flow). The first render, and a hot reload, draw the value at rest: a
-// digit enters on a roll only when a change made it. Under reduced motion the renderer drops the
-// travel and keeps a short fade (kit/docs/backend.md). A change that comes less than 350 ms after
+// digit enters on a roll only when a change made it. Under reduced motion the roll drops its travel
+// and keeps a short fade (kit/docs/backend.md). A change that comes less than 350 ms after
 // the last one swaps at once, so that a number changing faster than it can roll is read in every
 // frame (the latest value wins, shown in the frame it arrives); rolling resumes when changes slow.
 //

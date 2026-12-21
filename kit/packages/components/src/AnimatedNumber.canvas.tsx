@@ -46,6 +46,10 @@ const Note = tiwi.text`
   w-[720px]
 `;
 
+const Notes = tiwi(Column)`
+  gap-2
+`;
+
 const Section = tiwi(Column)`
   gap-3
 `;
@@ -220,7 +224,14 @@ const AtEachSize: FC = () => {
 
 export const AnimatedNumbers = entry("Animated number", () => (
   <Page>
-    <Note>What to look at: a digit that changes rolls out and its replacement rolls in, upward when the value grows and downward when it shrinks (the countdown always rolls down); digits that do not change stay still; a change in the count of digits (9 to 10, 1,000 to 999) slides the rest without a jump. Steady width off: the text's width follows each digit's own width, and the words after it slide. Steady width on (tabular figures): only a change in the count of digits moves anything. Nothing rolls when the number first appears. Proposals to judge: the spring, the design's spring-settle (0.35 s, overshoot under 1%); the roll, one line high, the old digit faded out by 70% of its travel and the new one hidden until 45% of its own (so the two never overlap); steady width off by default; a change that comes less than 350 ms after the last one swaps the whole number at once, so that a number changing faster than it can roll is readable in every frame (press +1 quickly to see it), and rolling resumes when changes slow down. With reduced motion, the renderer drops the travel and keeps a short fade.</Note>
+    <Notes>
+      <Note>What to look at: a digit that changes rolls out and its replacement rolls in, upward when the value grows and downward when it shrinks (the countdown always rolls down); digits that do not change stay still; a change in the count of digits (9 to 10, 1,000 to 999) slides the rest without a jump. Steady width off: the text's width follows each digit's own width, and the words after it slide. Steady width on (tabular figures): only a change in the count of digits moves anything. Nothing rolls when the number first appears. With reduced motion, nothing travels and the digits keep a short fade.</Note>
+      <Note>Proposals to judge, one a line:</Note>
+      <Note>1. The spring: the design's spring-settle, 0.35 s, overshoot under 1%.</Note>
+      <Note>2. The roll's fade points: the old digit faded out by 70% of its travel, the new one hidden until 45% of its own, so the two never overlap.</Note>
+      <Note>3. Steady width off by default.</Note>
+      <Note>4. The 350 ms window: a change less than 350 ms after the last one swaps the whole number at once, so a number changing faster than it can roll is readable in every frame (press +1 quickly to see it); rolling resumes when changes slow down.</Note>
+    </Notes>
     <SideBySide title="A counter" demo={Counter} />
     <SideBySide title="A countdown (mm:ss)" demo={Countdown} />
     <SideBySide title="A price" demo={Price} />
