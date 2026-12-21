@@ -18,3 +18,5 @@ export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, Adjus
 export { TemplateList } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
 export { log, runtimeName, heapBytes } from "./platform.ts";
+export { controller, fake, realOf, Fakes } from "./fakes.tsx";
+export type { Fake } from "./fakes.tsx";

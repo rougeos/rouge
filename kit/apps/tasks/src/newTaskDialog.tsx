@@ -3,17 +3,20 @@
 // `--owner unassigned` (folder.ts), and the area's coordinator picks it up. Nothing is drawn ahead
 // of the file: from the press, the controls are disabled until the watch brings the new file in;
 // then the dialog closes with the task selected. A failure shows the tool's one-line reason, and
-// the form can be sent again.
+// the form can be sent again. The creating is its controller's, useNewTask
+// (kit/docs/app-structure.md); the fields, and closing once the task is in, are the dialog's.
 //
 // A gap for the component library: Dialog cannot disable its Cancel button (or Escape) while a
 // request runs; here Cancel does nothing until the task is in or the request failed.
 import { tiwi } from "@rouge-kit/style";
 import { Dialog, Icon, Select, TextArea, TextInput } from "@rouge-kit/components";
 import { triangleExclamationPoint } from "@rouge-kit/icons";
-import { useEffect, useRef, useState, type FC } from "react";
+import { useEffect, useState, type FC } from "react";
 import type { Creator } from "./folder.ts";
 import type { AreaRow } from "./store.ts";
 import { strings } from "./strings.ts";
+import { useNewTask } from "./useNewTask.ts";
+import type { TaskFile } from "./useTaskFolder.ts";
 
 //
 // Props.
@@ -24,7 +27,7 @@ interface NewTaskDialogProps {
   /** The area preset: the list shown, when it is an area; else the first area. */
   readonly area: string | null;
   /** Every file of the folder with its task id: the dialog closes when the new one is in. */
-  readonly files: readonly { file: string; tid: string | null }[];
+  readonly files: readonly TaskFile[];
   readonly testID: string;
   readonly onCreate?: Creator;
   /** The new task is in the folder (its file and area). */
@@ -81,28 +84,15 @@ export const NewTaskDialog: FC<NewTaskDialogProps> = props => {
   const [title, setTitle] = useState("");
   const [area, setArea] = useState(() => (preset && areas.some((a) => a.aid === preset) ? preset : areas[0]?.aid ?? ""));
   const [goal, setGoal] = useState("");
-  // Running: the tool has not answered yet; then the id it gave, until the watch brings it in.
-  const [isRunning, setRunning] = useState(false);
-  const [waitFor, setWaitFor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const isBusy = isRunning || waitFor != null;
-  // Return in the title field and the dialog's default button may both press Create in one tick.
-  const sent = useRef(false);
+  const { canCreate, isBusy, arrived, error, create: createTask } = useNewTask(files, onCreate);
 
-  const arrived = waitFor != null ? files.find((f) => f.tid === waitFor)?.file ?? null : null;
   useEffect(() => {
-    if (arrived != null) onDone(arrived, area);
+    if (arrived !== undefined) onDone(arrived, area);
   }, [arrived]);
 
   const create = () => {
-    if (isBusy || sent.current || !onCreate || !title.trim() || !area) return;
-    sent.current = true;
-    setError(null);
-    setRunning(true);
-    onCreate({ title: title.trim(), area, goal }).then(
-      (tid) => { setRunning(false); setWaitFor(tid); },
-      (e: unknown) => { sent.current = false; setRunning(false); setError(e instanceof Error ? e.message : String(e)); },
-    );
+    if (!title.trim() || !area) return;
+    createTask({ title: title.trim(), area, goal });
   };
 
   return (
@@ -110,7 +100,7 @@ export const NewTaskDialog: FC<NewTaskDialogProps> = props => {
       title={strings.newTask}
       description={strings.newTaskHint}
       confirmLabel={strings.create}
-      isConfirmDisabled={isBusy || !onCreate || !title.trim() || !area}
+      isConfirmDisabled={isBusy || !canCreate || !title.trim() || !area}
       onConfirm={create}
       onCancel={() => { if (!isBusy) onCancel(); }}
       isWide
@@ -132,7 +122,7 @@ export const NewTaskDialog: FC<NewTaskDialogProps> = props => {
           <TextArea label={strings.goal} placeholder={strings.goalHint} value={goal} onChange={setGoal} minLines={3} maxLines={8}
             isDisabled={isBusy} testID={`${testID}-goal`} />
         </Field>
-        {error != null ? (
+        {error !== undefined ? (
           <Problem role="status" testID={`${testID}-error`}>
             <Icon icon={triangleExclamationPoint} size={14} />
             <ProblemText>{error}</ProblemText>

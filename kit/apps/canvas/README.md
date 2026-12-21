@@ -192,6 +192,7 @@ Style entries with `className`, as in an app. The classes are compiled at build 
 | `fakeRequest(value, opts)` | The same as a promise |
 | `useTicker(ms)` | A counter that goes up every `ms`, to drive live updates (frozen at 0 in snapshots) |
 | `isSnapshot()` | Whether the entry is being rendered by `kit-canvas snapshot` |
+| `<Fakes fakes={[fake(useX, …)]}>`, `realOf(useX)` (from `@rouge-kit/react`) | An app's controller hooks replaced by fakes for what it wraps, every component kept as it is: a whole screen in a state its data cannot reach (an operation in flight, a failure, an extreme). How controllers are written and faked: [docs/app-structure.md](../../docs/app-structure.md) |
 
 In snapshots, fake requests with a finite delay settle at once, so they show their "done" or "error" state.
 
