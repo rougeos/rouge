@@ -121,6 +121,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **States:** rest, hover (no change), focus (border darkens; no ring), disabled (faded), invalid, secret (password).
 - **Behaviour:** Enter submits; Escape cancels if a cancel handler is given, otherwise leaves the field, and in both cases stops there (a dialog around it does not also close); optional select-all on focus; optional autofocus; maximum length; a validation message can be attached as a controlled tooltip that describes the field.
 - **Accessibility:** text field role, name from the label, described by the attached message, invalid state, protected for secrets.
+- **Spelling (ours, T317):** misspelled words are marked by the platform's checker only when the field is given `isSpellChecked`, for a field of prose (a title, a subject); off by default, for a field of one token (a name, an address, a number); never in a secret field, whatever it is given. A search field is never checked.
 - **Leans on:** the browser's text field for everything about editing (caret, selection, input methods, clipboard, undo, spell check). Our core provides text editing (spec 02 and D53: Rune's field on our OS, a hosted native field on macOS).
 
 ## 8. Text area
@@ -134,6 +135,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Behaviour:** submit on Enter with Shift+Enter for a new line, or on Mod+Enter, by a user setting; paste can be intercepted (for pasted files and images); maximum length; autofocus.
 - **States:** rest, focus (frame darkens), disabled.
 - **Accessibility:** multi-line text field, name from the label.
+- **Spelling (ours, T317):** misspelled words are marked by the platform's checker by default; `isSpellChecked={false}` for a text area that does not hold prose.
 - **Leans on:** the browser's text area and its content-sized field (`field-sizing`), line-height units for the bounds.
 
 ## 9. Switch
