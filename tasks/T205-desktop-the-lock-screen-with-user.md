@@ -5,9 +5,7 @@ status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:52Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:17Z
 ---
 
 ## Goal
@@ -39,6 +37,10 @@ Pick a layout here and say the background in a note (light bands, dunes, both as
 1. C: the last person's field ready at once, the others small below; rests as the clock alone after a minute (the agent's pick)
 2. A: everyone in a row under the clock, the field under the chosen person
 3. B: the clock alone first; any key or press brings the person and the field
+
+## Answer
+
+- 2026-12-21T04:16Z wrote: I already provided some feedback elsewhere. Let's see the next turn before you ask more questions.
 
 ## Done when
 
@@ -108,3 +110,6 @@ Pick a layout here and say the background in a note (light bands, dunes, both as
   - And also let's try having all the indicators and controls in the same bar [...] and actually move that bar to the top right.
   - So instead of having the controls at the bottom right, let's have [...] all the controls and the indicators at the top right. And let's have the small avatars to the left of that.'
   - Being built as a layout the live entry opens on, by the agent working on the scene (T232), since it is in the same files; the layouts already shown stay one click away.
+- 2026-12-21T04:16Z answered: I already provided some feedback elsewhere. Let's see the next turn before you ask more questions.
+- 2026-12-21T04:16Z Layout D (one person in the middle, one bar at the top right with the other people as small pictures) is built as a trial under T232 on kit/t232-scene; the live lock screen entry opens on it. Notes in kit/design/lock-screen.md, section 4, D.
+- 2026-12-21T04:17Z Owner, 2026-12-21: 'I already provided some feedback elsewhere. Let's see the next turn before you ask more questions.' So nothing more is asked on the lock screen until the round in progress (T232) is shown.

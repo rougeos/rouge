@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:04Z
+updated: 2026-12-21T04:16Z
 parent: T223
 ---
 
@@ -169,3 +169,4 @@ Tell me what to change in a note, or pick.
   - encode 0.32 ms median; 0.09 cores. High 1920x1080: 60 fps, longest 36.0 ms once.
   - Medium 2560x1440: 60 fps, longest 20.4. Live entry (both layers, the time drawn by the scene, 1440x900): 60 fps, longest 22.7 ms, encode 0.27 ms, 0.08 cores.
   - Still: one frame, then nothing. Unit tests of the scene (7) pass on the remote machine; typecheck passes.
+- 2026-12-21T04:16Z Layout D (the owner's trial on T205, built as a separate commit on kit/t232-scene): one person in the middle with the field, no row; one bar at the top right named System holding the other people (28 pt pictures, chosen person not among them, up to five, beyond five four and a +n menu of the rest), the network, the battery, accessibility, the keyboard layout and power; nothing at the bottom. The live entry opens on D; A, B, C unchanged on the switch. New still entry 'Lock screen: one person, a bar at the top right' (1, 3, 8 people). New behaviour check lock_bar_checks (8 people): all 8 checks pass on the remote machine, and the existing lock checks (14) still pass. Gold: dust stills byte-identical to main at scale 2; scene unit tests (7) pass; typecheck passes. Workflow run 50726853495 started (dispatched by hand: the head commit is docs only).

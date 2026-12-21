@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:11Z
+updated: 2026-12-21T04:17Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ To do:
   - no way to hand a gesture's speed to a spring from app code;
   - no delay;
   - reduced motion is the renderer's own and not visible to apps.
+- 2026-12-21T04:17Z Pushed a first cut to kit/t291-motion (90a4facb, [skip ci]): apps/canvas/entries/motion-set.ts (the purposes, the candidate sets A, B and C, today's values and nine reference sets, the curve arithmetic), motion-standard.canvas.tsx (two entries in Foundations/Motion), a unit test and a behaviour part 'motion-set' in shard 2 that reads each motion frame by frame. Remote run 20261221-041728-7343 building and checking it; writing the note meanwhile.

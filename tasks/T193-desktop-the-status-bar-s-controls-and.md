@@ -5,9 +5,7 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T04:17Z
 ---
 
 ## Goal
@@ -34,6 +32,10 @@ In every option the camera, microphone, screen and location indicator, the backg
 2. Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.
 3. One gathered panel, as Windows 11 and GNOME: network, sound and battery are one button that opens a panel of toggles and sliders, with the power commands in it. The clock opens the calendar and notifications.
 4. Build the first two in the canvas with made-up state, and choose by looking.
+
+## Answer
+
+- 2026-12-21T04:17Z option 2: Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.; Some icons that need quick access are directly in the menu bar, but they'll also get larger controls in the control center (another task tracks the control center I believe).
 
 ## Done when
 
@@ -85,3 +87,4 @@ In every option the camera, microphone, screen and location indicator, the backg
   - 2: Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.;
   - 3: One gathered panel, as Windows 11 and GNOME: network, sound and battery are one button that opens a panel of toggles and sliders, with the power commands in it. The clock opens the calendar and notifications.;
   - 4: Build the first two in the canvas with made-up state, and choose by looking.)
+- 2026-12-21T04:17Z answered: option 2 (Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.); Some icons that need quick access are directly in the menu bar, but they'll also get larger controls in the control center (another task tracks the control center I believe).

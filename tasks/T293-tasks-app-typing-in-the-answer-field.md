@@ -1,0 +1,33 @@
+---
+id: T293
+title: Tasks app: typing in the answer field lags
+status: in-progress
+owner: typing agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T04:19Z
+---
+
+## Goal
+
+The owner, 2026-12-21, using the Tasks app to answer questions: "typing in the field is a little laggy. Is that a controlled field?"
+
+What is known:
+
+- The fields are controlled in React (value and onChange): the answer's text area in choice.tsx, the New Task dialog's fields, the search field.
+- The framework is meant to draw a typed key in the frame of the key, before the app has answered (the accepted exception for typed keys), so a controlled field should not by itself be late.
+- The text's state is local to the answer form, so a key does not re-render the details' log.
+- On that day the board's files were being rewritten by the hundreds (a layout pass) and about fifteen agents were logging; the app reads each changed file again (2,100 such lines in its log).
+
+To find, with measurements and not guesses: where the delay between a key and the frame that shows it comes from, in the Tasks app, on a quiet board and on a busy one; then the fix.
+
+## Done when
+
+- [ ] Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
+- [ ] The cause named, with the measurement that shows it
+- [ ] Fixed, with a check that fails before and passes after
+- [ ] The owner has typed in the rebuilt app
+
+## Log
+
+- 2026-12-21T04:19Z started

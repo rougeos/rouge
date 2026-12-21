@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:55Z
+updated: 2026-12-21T04:19Z
 ---
 
 ## Goal
@@ -39,3 +39,7 @@ The pattern written as a guideline with a worked example in our own code, a way 
 - 2026-12-21T03:55Z Workflow run 50722279992 on 6322ddc9 passed (arm64: build, unit-pictures, conformance, both behaviour shards).
   - Read the new entries' pictures from it (light and dark): the long question wraps, the sending form is disabled, both failures show their reason.
   - Then a last commit (comments on the fakes; New Task's made-up reason no longer names another area) for a final run.
+- 2026-12-21T04:15Z Workflow run 50724492897 on 44f262fe (branch head) passed: arm64 build, unit-pictures, conformance, both behaviour shards. Finished; report sent to the coordinator. Not marked done.
+- 2026-12-21T04:17Z Landed on main (signed) from 44f262fe; run 50724492897 read by the coordinator: green on arm64. The coordinator read fakes.tsx whole: one context read per controller call, a remount only when the set of faked controllers changes. Main's own run is to be read; the decision record and the AGENTS.md lines follow.
+- 2026-12-21T04:18Z Second request from the coordinator: merged main, wrote decision record D209 (logic in controller hooks; the direction is the owner's, the mechanism the implementing agent's design accepted by the coordinator), added its rows in the decisions index and the open-questions list, a decided note in spec 13 section 4, three lines in AGENTS.md's Components, and fixed the style and canvas READMEs, which still offered className for styling. Docs only, [skip ci]; head f1ccf37d.
+- 2026-12-21T04:19Z D209, the AGENTS.md lines and the two README fixes landed on main (signed). The coordinator read the AGENTS.md lines and the record's statement: the direction is the owner's, the mechanism is labeled as not put to the owner.
