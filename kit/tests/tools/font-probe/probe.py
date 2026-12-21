@@ -129,7 +129,8 @@ def find(node, id):
 
 
 def pictures(app, ids, out_dir):
-    """Each line's picture: its box widened for overhanging ink, as (width, height, bpp, rows)."""
+    """Each line's picture, as (width, height, bpp, rows): its own box, widened sideways for ink
+    that overhangs it (nothing else is beside a line), not up or down (the next line is there)."""
     tree = app.call("tree")
     out = {}
     for id in ids:
@@ -138,7 +139,7 @@ def pictures(app, ids, out_dir):
             continue
         x, y, w, h = n["bounds"]
         path = os.path.join(out_dir, f"{id}.png")
-        app.call("snapshot", path=path, rect=[max(0, x - 4), max(0, y - 8), w + 48, h + 16])
+        app.call("snapshot", path=path, rect=[max(0, x - 6), y, w + 60, h])
         out[id] = read_png(path)
     return out
 
@@ -199,14 +200,40 @@ def ink(pic):
             b"".join(rows[y][x0 * bpp:(x1 + 1) * bpp] for y in range(ys[0], ys[-1] + 1)))
 
 
-def difference(a, b):
-    """0 when the two inks are the same pixels; the mean channel difference (0 to 1) when they are
-    the same size; 1 when they are not."""
-    if a[:2] != b[:2] or not a[2]:
+def difference(a, b, bpp):
+    """0 when the two inks are the same pixels. Otherwise the mean channel difference (0 to 1) at
+    the best placement of one on the other, when their sizes are within a pixel: the same face put
+    on another baseline (a line whose first font is the candidate, not Inter) lands a fraction of a
+    pixel lower or higher, and is drawn a little differently. 1 when the sizes differ more."""
+    (aw, ah, ap), (bw, bh, bp) = a, b
+    if not ap or not bp or abs(aw - bw) > 1 or abs(ah - bh) > 1:
         return 1.0
-    if a[2] == b[2]:
+    if a == b:
         return 0.0
-    return sum(abs(p - q) for p, q in zip(a[2], b[2])) / (255 * len(a[2]))
+    w, h = max(aw, bw) + 1, max(ah, bh) + 1
+
+    def canvas(iw, ih, px, dx, dy):
+        c = [bytearray(w * bpp) for _ in range(h)]
+        for y in range(ih):
+            c[y + dy][dx * bpp:(dx + iw) * bpp] = px[y * iw * bpp:(y + 1) * iw * bpp]
+        return c
+
+    base = canvas(aw, ah, ap, 0, 0)
+    best = 1.0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            other = canvas(bw, bh, bp, dx, dy)
+            d = sum(sum(abs(p - q) for p, q in zip(r, s)) for r, s in zip(base, other)) / (255 * w * h * bpp)
+            best = min(best, d)
+    # The other way round too: a shifted by one against b.
+    other = canvas(bw, bh, bp, 0, 0)
+    for dx in (0, 1):
+        for dy in (0, 1):
+            if dx or dy:
+                shifted = canvas(aw, ah, ap, dx, dy)
+                d = sum(sum(abs(p - q) for p, q in zip(r, s)) for r, s in zip(shifted, other)) / (255 * w * h * bpp)
+                best = min(best, d)
+    return max(best, 1e-6)
 
 
 # ---- Faces: what covers a line, and what fontconfig would give.
@@ -244,32 +271,54 @@ def fontconfig_says(key, text):
     return pat, first, families
 
 
+def key(face):
+    # A variable font's named instances are listed as faces of their own (index + instance << 16):
+    # one file, drawn at any weight, so one candidate.
+    return face["file"], face["index"] & 0xFFFF
+
+
 def upright(face):
-    # fontconfig's scale: slant 0 roman, width 100 normal, spacing 100 or 90 mono or dual.
-    return face["slant"] in ("", "0") and face["width"] in ("", "100") and face["spacing"] not in ("90", "100")
+    # fontconfig's scale: slant 0 roman, width 100 normal. A family made for code is left out
+    # unless it is the one fontconfig or we name (the filter on families is the caller's).
+    return face["slant"] in ("", "0") and face["width"] in ("", "100") and " Mono" not in face["family"]
 
 
-def face_file(face, dir):
-    """A file holding just this face: the file itself, or the face copied out of a collection."""
-    path, index = face["file"], face["index"]
+def name_table(family, style):
+    """A `name` table naming only this family and style (Windows, Unicode, English)."""
+    names = [(1, family), (2, style), (4, f"{family} {style}"), (6, (family + "-" + style).replace(" ", "")),
+             (16, family), (17, style)]
+    strings, records = b"", b""
+    for id, s in names:
+        e = s.encode("utf-16-be")
+        records += struct.pack(">HHHHHH", 3, 1, 0x409, id, len(e), len(strings))
+        strings += e
+    return struct.pack(">HHH", 0, len(names), 6 + 12 * len(names)) + records + strings
+
+
+def face_file(face, family, dir):
+    """This face alone, in a file of its own whose family is `family`: copied out of a collection
+    when it is in one, and renamed so that the renderer cannot add the faces that the system
+    installs under its own family name (it would pick among them by weight, as it does for a
+    fallback, and two faces of one family could not be told apart)."""
+    path, index = face["file"], face["index"] & 0xFFFF
     with open(path, "rb") as f:
         data = f.read()
-    if data[:4] != b"ttcf":
-        return path
-    off = struct.unpack(">I", data[12 + 4 * index:16 + 4 * index])[0]
+    off = struct.unpack(">I", data[12 + 4 * index:16 + 4 * index])[0] if data[:4] == b"ttcf" else 0
     version, count = struct.unpack(">IH", data[off:off + 6])
     recs = [struct.unpack(">4sIII", data[off + 12 + 16 * i:off + 28 + 16 * i]) for i in range(count)]
+    tables = {tag: data[o:o + n] for tag, _, o, n in recs}
+    tables[b"name"] = name_table(family, "Regular")
     p = 1
-    while p * 2 <= count:
+    while p * 2 <= len(tables):
         p *= 2
-    head = struct.pack(">IHHHH", version, count, p * 16, p.bit_length() - 1, count * 16 - p * 16)
-    at = 12 + 16 * count
+    head = struct.pack(">IHHHH", version, len(tables), p * 16, p.bit_length() - 1, len(tables) * 16 - p * 16)
+    at = 12 + 16 * len(tables)
     table_dir, body = b"", b""
-    for tag, check, o, n in recs:
-        table_dir += struct.pack(">4sIII", tag, check, at + len(body), n)
-        body += data[o:o + n] + b"\0" * (-n % 4)
-    name = f"{os.path.basename(path)}-{index}.otf"
-    out = os.path.join(dir, name)
+    for tag in sorted(tables):
+        t = tables[tag]
+        table_dir += struct.pack(">4sIII", tag, 0, at + len(body), len(t))
+        body += t + b"\0" * (-len(t) % 4)
+    out = os.path.join(dir, family.replace(" ", "-") + ".otf")
     with open(out, "wb") as f:
         f.write(head + table_dir + body)
     return out
@@ -310,7 +359,10 @@ def main():
         mine = [f for f in covering if f["file"] in files]
         by_line[l["key"]] = mine
         for f in mine:
-            candidates.setdefault((f["file"], f["index"]), f)
+            k = key(f)
+            if k in candidates and candidates[k]["index"] != f["index"]:
+                candidates[k] = dict(candidates[k], style="variable", weight="variable")
+            candidates.setdefault(k, f)
 
     print(f"font-probe: {len(candidates)} candidate faces for {len(LINES)} lines", flush=True)
     # Which run drew which face (runs/face-<n>/<line>.png).
@@ -328,10 +380,10 @@ def main():
 
     # Each candidate face as the interface font.
     def try_face(item):
-        n, ((path, index), face) = item
-        lines = [l["key"] for l in LINES if any((f["file"], f["index"]) == (path, index) for f in by_line[l["key"]])]
+        n, (k, face) = item
+        lines = [l["key"] for l in LINES if any(key(f) == k for f in by_line[l["key"]])]
         mine = [f"fp-{k}-{w}" for k in lines for w in WEIGHTS]
-        file = face_file(face, faces_dir)
+        file = face_file(face, f"Font Probe {n}", faces_dir)
         app = App(args, appdir, runs, f"face-{n}", file)
         try:
             app.ready()
@@ -343,7 +395,7 @@ def main():
             return face, {}
         finally:
             app.stop()
-        return face, {id: difference(drawn_ink[id], ink(p)) for id, p in pics.items() if id in drawn_ink}
+        return face, {id: difference(drawn_ink[id], ink(p), p[2]) for id, p in pics.items() if id in drawn_ink}
 
     scores = {id: [] for id in ids}
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
@@ -351,30 +403,42 @@ def main():
             for id, s in got.items():
                 scores[id].append((s, face))
 
-    # The report.
+    # The report. A line is named when one face is the same pixels, or when the nearest face is
+    # less than half as far as the next one (the same face on another baseline). Faces that tie
+    # (the same glyphs in two families, as CJK families share many) are named together.
     rows, report, named = [], [], 0
     for l in LINES:
         for w in WEIGHTS:
             id = f"fp-{l['key']}-{w}"
             ranked = sorted(scores[id], key=lambda t: t[0])
-            best = ranked[0] if ranked else None
-            exact = bool(best) and best[0] == 0.0
-            named += exact
-            face = best[1] if best else None
-            drawn_in = f"{face['family']} {face['style']} ({face['weight']})" if face else "nothing tried"
-            report.append({"line": l["key"], "weight": w, "drawn": face, "exact": exact,
-                           "difference": best[0] if best else None, "intended": l["intended"],
-                           "fontconfig": said[l["key"]],
+            if not ranked:
+                rows.append((l["name"], str(w), "no face here covers the line", "", "", said[l["key"]]["first"].split("\t")[0], l["intended"], "no"))
+                report.append({"line": l["key"], "weight": w, "drawn": None, "intended": l["intended"], "fontconfig": said[l["key"]]})
+                continue
+            best = ranked[0][0]
+            ties = [f for s, f in ranked if s == best]
+            rest = [s for s, f in ranked if s != best]
+            sure = best == 0.0 or (best < 0.5 * rest[0] if rest else best < 0.05)
+            named += sure
+            how = "same pixels" if best == 0.0 else f"nearest, {best:.3f} against {rest[0]:.3f}" if rest else f"nearest, {best:.3f}"
+            if not sure:
+                how += " (unsure)"
+            face = ties[0]
+            families = sorted({f["family"] for f in ties})
+            drawn_in = " = ".join(families) + f" {face['style']} ({face['weight']})"
+            is_intended = "yes" if l["intended"] in families else "no"
+            report.append({"line": l["key"], "weight": w, "drawn": ties, "how": how, "sure": sure,
+                           "intended": l["intended"], "is_intended": is_intended, "fontconfig": said[l["key"]],
                            "closest": [[f["family"] + " " + f["style"], os.path.basename(f["file"]), f["index"], round(s, 4)]
-                                       for s, f in ranked[:4]]})
-            rows.append((l["name"], str(w), drawn_in + ("" if exact else f" [closest, {best[0]:.3f}]" if best else ""),
-                         os.path.basename(face["file"]) + (f"#{face['index']}" if face and face["index"] else "") if face else "",
-                         said[l["key"]]["first"].split("\t")[0], l["intended"]))
-    head = ("line", "weight", "drawn in", "file", "fontconfig's first", "intended")
+                                       for s, f in ranked[:6]]})
+            rows.append((l["name"], str(w), drawn_in, how,
+                         os.path.basename(face["file"]) + (f"#{face['index']}" if face["index"] else ""),
+                         said[l["key"]]["first"].split("\t")[0], l["intended"], is_intended))
+    head = ("line", "weight", "drawn in", "how sure", "file", "fontconfig's first", "intended", "as intended")
     widths = [max(len(r[i]) for r in rows + [head]) for i in range(len(head))]
     text = "\n".join("  ".join(c.ljust(widths[i]) for i, c in enumerate(r)) for r in [head] + rows)
     fcv = fc(["fc-match", "--version"]).strip() or fc(["fc-list", "--version"]).strip()
-    text += f"\n\n{named} of {len(rows)} lines named exactly; {len(candidates)} faces tried; {fcv}\n"
+    text += f"\n\n{named} of {len(rows)} lines named; {len(candidates)} faces tried; {fcv}\n"
     for l in LINES:
         s = said[l["key"]]
         text += f"fontconfig, {l['key']} ({s['pattern'][:60]}...): {s['first']}; sorted: {', '.join(s['sorted'][:6])}\n"
