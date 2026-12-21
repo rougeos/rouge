@@ -26,6 +26,13 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## How they are built and delivered (D203, owner, 2026-12-21)
+
+- They live in this repository, in a top-level `apps` folder.
+- Settings and the desktop's own pieces ship in the OS image ("OS + Settings + DE to be shipped with the desktop"); every other app here is installed from the store as a Flatpak, on one shared framework Flatpak.
+- What ships in the image is meant to be written in pure Rust ("so that we don't need a copy of Node outside of flatpak deps").
+- Not decided: whether Files and the app store ship in the image too (Q212), and the order for pure Rust (Q213).
+
 ## Not decided (the owner's words)
 
 - **Music:** "I haven't decided yet between one app with adapters vs. ports of Spotify and Apple music based on our UI framework. We'll see." (Q207)
@@ -37,4 +44,6 @@ Across the apps:
 - **Q208:** which settings of an app live in Settings and which in the app; the accounts section.
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
+- **Q212:** Files and the app store: in the OS image or installed.
+- **Q213:** the order for writing the image's pieces in pure Rust.
 - To confirm: the video player meant by "INAA"; which other apps go to other platforms; which adapters for closed services are possible at all.
