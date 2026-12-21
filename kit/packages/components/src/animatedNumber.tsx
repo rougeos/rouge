@@ -177,9 +177,15 @@ const Digit = tiwi.text`
 `;
 
 // A separator, a sign, a unit: never rolls in; slides with the row. (One at the front that goes
-// with a digit, as the comma of 1,000 going to 999, leaves on the roll with it.)
+// with a digit, as the comma of 1,000 going to 999, leaves on the roll with it.) An empty prefix
+// or suffix keeps its element, so that a sign that comes or goes only changes its text, but takes
+// no width: an empty text element is otherwise laid out a space wide (T360).
 const Mark = tiwi.text`
   shrink-0
+
+  ${{
+    empty: `w-0`,
+  }}
 `;
 
 //
@@ -252,7 +258,7 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
         const place = places.get(c.key);
         return place
           ? <Digit key={`${c.key}-r${place.id}`} $enter={place.enter} $blur={blur} role="none" testID={testID && `${testID}-${c.key}-r${place.id}`}>{place.digit}</Digit>
-          : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>;
+          : <Mark key={c.key} $empty={c.text === ""} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>;
       })}
     </Layout>
   );
