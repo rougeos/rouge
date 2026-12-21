@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:41Z
+updated: 2026-12-21T05:12Z
 ---
 
 ## Goal
@@ -418,3 +418,5 @@ Lean: 1
   - Remote machine: type check clean; pressable.test.mjs 7 of 7 pass, and each case seen failing when its rule is broken (no reset in Button; parent's press first; a disabled control still pressing; own popup and key winning; a menu that gives nothing); structure tests 5 of 5.
   - Pushed for the workflow run.
 - 2026-12-21T04:41Z The stage 1 push started no workflow run (its last commit only touched a README, and the earlier ones were marked [skip ci]); started the arm64 run by hand (workflow_dispatch, no x86_64 or macOS).
+- 2026-12-21T05:12Z Stage 1 workflow run 50729842899 (34ce3dbd) passed on arm64: build, unit-pictures, conformance, both behaviour shards.
+  - Pictures: all 922 arm64 pictures byte-identical to main's run 50728856256 (527f969b, the same kit tree as this branch's base).
