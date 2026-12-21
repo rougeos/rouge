@@ -243,7 +243,7 @@ const Notch: FC = () => {
     growCurve: knob<(typeof NOW_PLAYING_GROW_CURVES)[number]>("strong", [...NOW_PLAYING_GROW_CURVES]),
     motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
     blur: knob<string>("off", ["off", "on"]),
-    textChange: knob<TextChange>("before", ["before", "library", "interrupt"]),
+    textChange: knob<TextChange>("interrupt", ["before", "library", "interrupt"]),
   });
   // A fade to black: the panel's content comes in from halfway.
   const fades = { out: 100, in: 100, inAt: Number(k.growTime) / 2 };

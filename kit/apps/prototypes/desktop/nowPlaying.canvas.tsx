@@ -107,25 +107,25 @@ const BAR_STILLS: Still[] = [
   { caption: "A long title: the title and the artist each fade out at the end of their place", state: "playing", track: NOW_PLAYING_LONG },
 ];
 
-/** The item growing into the panel and back (a spring of 0.4 s), at moments of it. */
+/** The item growing into the panel and back (a spring of 0.3 s), at moments of it. */
 const PANEL_STILLS: Still[] = [
-  { caption: "The pointer over the item, 40 ms in: the item starts to grow and to fade out with a blur", state: "playing", track: SALT, hold: { at: 0.1, isReturning: false } },
-  { caption: "100 ms: half grown, the item half faded; the panel's content starts to come in", state: "playing", track: SALT, hold: { at: 0.25, isReturning: false } },
-  { caption: "160 ms: nearly grown, the item's last and the panel's first over each other", state: "playing", track: SALT, hold: { at: 0.4, isReturning: false } },
-  { caption: "At rest, 8 pt under the bar: the artwork, the title and the artist, previous, play or pause, next, and the position", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
-  { caption: "The pointer gone, 160 ms back: the panel's content leaving as the item comes back", state: "playing", track: SALT, hold: { at: 0.4, isReturning: true } },
+  { caption: "The pointer over the item, 30 ms in: the item starts to grow and to fade out with a blur", state: "playing", track: SALT, hold: { at: 0.1, isReturning: false } },
+  { caption: "75 ms: half grown, the item fading; the panel's content not in yet", state: "playing", track: SALT, hold: { at: 0.25, isReturning: false } },
+  { caption: "150 ms: nearly grown, the item's last and the panel's first over each other", state: "playing", track: SALT, hold: { at: 0.5, isReturning: false } },
+  { caption: "At rest, 8 pt under the bar: the artwork, the title and the artist in one size of text, previous, play or pause, next, and the position with its times 16 pt in", state: "playing", track: SALT, hold: { at: 1, isReturning: false } },
+  { caption: "The pointer gone, 150 ms back: the panel's content leaving as the item comes back", state: "playing", track: SALT, hold: { at: 0.5, isReturning: true } },
   { caption: "Nothing playing: nothing in the middle of the bar", state: "none", track: SALT },
 ];
 
 
 const NOTES = [
   "For the owner (T313): what is playing, in the middle of the black bar, as you chose (A): an item like a menu title in the bar's own height, with the artwork small, the title, the artist in the quieter ink, and a tiny live level. The bar keeps its own things: the app's menus at the start, the status, the Control Center and the clock at the end; the item is never wider than what is free in the middle, also at 1280 pt (the third entry). B and C are gone.",
-  "Current, after your ninth note: a spring, as the island's motion is (Apple publishes no values for it; its springs are given by a time and a bounce, as ours are): 0.4 s with a bounce of 0.15, a guess that overshoots by about 2 pt. It keeps its speed when the pointer turns it around. The item and the panel's content each fade over 0.2 s, half over each other. Its switches try other times, bounces and overlaps.",
-  "Reference app's, as you asked: that app's timings for its pill. The shape moves in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), drawn as its spring equivalent, 0.3 s with no bounce. Out, the item fades out over 100 ms and the content in over 180 ms from 100 ms; back, 120 ms out and 140 ms in from 100 ms. Plain fades; With blur adds ours. Current stays the default, and the pictures show it.",
+  "Current, after your ninth note: a spring, as the island's motion is (Apple publishes no values for it; its springs are given by a time and a bounce, as ours are): 0.3 s since your twelfth note, with a bounce of 0.15, a guess that overshoots by about 2 pt. It keeps its speed when the pointer turns it around. The item and the panel's content each fade over 0.2 s, half over each other. Its switches try other times, bounces and overlaps.",
+  "Reference app's, as you asked: that app's timings for its pill. The shape moves in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), drawn as its spring equivalent, 0.3 s with no bounce. Out, the item fades out over 100 ms and the content in over 180 ms from 100 ms; back, 120 ms out and 140 ms in from 100 ms. Plain fades; With blur adds ours.",
   "From your seventh and eighth notes, as the island: the item in the bar grows into the panel, a black shape from a pill around the item (the bar's height, 6 pt each side, after your tenth note) to the panel's place 8 pt under the bar, the item staying inside it; let go, it shrinks back into the item.",
-  "Kept from your fifth note: while the panel is out, the bar above it and the 8 pt between the bar and it keep it out too, besides the item and the panel; it goes back 90 ms after the pointer has left them. In the panel, what is in its corners sits on the corners' 22 pt circles: the artwork 14 pt in, next and the two times centered on their corners' circles; 320 by 90 pt.",
+  "Kept from your fifth note: while the panel is out, the bar above it and the 8 pt between the bar and it keep it out too, besides the item and the panel; it goes back 90 ms after the pointer has left them. In the panel, what is in its corners sits on the corners' 22 pt circles: the artwork 14 pt in, next centered on its corner's circle, the times 16 pt in; 320 by 90 pt.",
   "From your third note: the pointer over the item brings the panel out, and a press does the same, for a keyboard or a touch. The panel is tighter: one row with the artwork, the title over the artist and previous, play or pause, next, then the position with the times on either side; the app's name is gone. Its icons are filled (a filled previous was added to the icon set for it).",
-  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with a blur fade in place (0.3 s), as first written here again (see the Title change switch). A title or an artist too long for its place fades out over its last 16 pt.",
+  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with the library's CrossFade (0.3 s, each change starting at once), as you asked; the Title change switch keeps the first version and CrossFade as it ships. A title or an artist too long for its place fades out over its last 16 pt.",
   "The level reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each of its three bars shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo. It is read 20 times a second (a proposal; the switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce.",
   "The notch case is its own entry: Desktop: now playing around a notch (compare). The sizes, the inks and the times are proposals.",
 ];
@@ -269,7 +269,7 @@ const Compare: FC = () => {
     bounce: knob<string>(String(NOW_PLAYING_GROW.bounce), NOW_PLAYING_SPRING_BOUNCES.map(String)),
     overlap: knob<string>("0.5", NOW_PLAYING_OVERLAPS.map(String)),
     motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
-    textChange: knob<TextChange>("before", ["before", "library", "interrupt"]),
+    textChange: knob<TextChange>("interrupt", ["before", "library", "interrupt"]),
     blur: knob<string>("off", ["off", "on"]),
   });
   // Ours: the one coming in starts to fade in this far into the other's fade.

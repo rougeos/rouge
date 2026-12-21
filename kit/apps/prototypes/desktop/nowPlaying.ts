@@ -49,7 +49,9 @@ export const NOW_PLAYING_LONG: NowPlayingTrack = {
 /** m:ss, and -m:ss for what is left. */
 export const nowPlayingTime = (seconds: number, isLeft?: boolean) => {
   const s = Math.max(0, Math.round(seconds));
-  return `${isLeft ? "-" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  // The time left starts with a minus sign, not a hyphen: with figures of one width the hyphen
+  // stood apart from the digits.
+  return `${isLeft ? "\u2212" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 /** A number from 0 to 1 that looks random but is the same for the same inputs. */
@@ -153,12 +155,13 @@ export const nowPlayingReferenceGrow = (hasBlur: boolean): NowPlayingGrow => ({
  *  "the curves are still not good. Look up the dynamic island curves online (and timing)"). Apple
  *  publishes no values for the island; its springs are given, as ours are, by a time and a bounce,
  *  and these are our guesses at it. The item and the content cross-fade half over each other (the
- *  owner: "a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap"). */
+ *  owner: "a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap").
+ *  Its time is 0.3 s since the owner tried it ("Transition feels good now (0.3s timing)"). */
 export const NOW_PLAYING_SPRING_DURATIONS = [300, 400, 500] as const;
 export const NOW_PLAYING_SPRING_BOUNCES = [0, 0.15, 0.3] as const;
 export const NOW_PLAYING_OVERLAPS = [0, 0.25, 0.5, 0.75] as const;
 export const NOW_PLAYING_GROW: NowPlayingGrow = {
-  duration: 400,
+  duration: 300,
   curve: "spring",
   bounce: 0.15,
   opening: { out: 200, in: 200, inAt: 100 },

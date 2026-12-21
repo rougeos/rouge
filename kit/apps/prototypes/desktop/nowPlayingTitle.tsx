@@ -3,10 +3,12 @@
 // fades out at its end instead of ending in an ellipsis (the owner, 2026-12-21: "we need to
 // fade-truncate the end of the title/band name if too long"). When the track changes the new
 // text comes in with a blur fade where the old one leaves with one ("We need to blurfade when the
-// text changes"): by default as it was first written here, the old text's layer leaving and the
-// new one's entering at once, each with a blur fade, which the owner found better (2026-12-21: "The
+// text changes"): by default with the library's CrossFade, each change starting at once (the
+// owner, 2026-12-21: "We need to be able to use the standard crossfade control"); or, to compare
+// (NowPlayingTextChangeContext), CrossFade as it ships, or as first written here, the old text's
+// layer leaving and the new one's entering at once, which the owner had found better ("The
 // next/previous crossblurfade is more glitchy than it was before [...] It was way better
-// before."); or with the library's CrossFade, to compare (NowPlayingTextChangeContext). A picture
+// before."). A picture
 // can hold a moment of that change (`change`), drawn here since a cross-fade cannot be held.
 import { createContext, useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -17,10 +19,11 @@ import type { NowPlayingTrack } from "./nowPlaying.ts";
 // Context.
 //
 
-/** How the text changes on a new track, for the entries' switch: as first written here
- *  (`before`), with the library's CrossFade as it ships (`library`: a change that arrives while
- *  one plays waits for it), or with CrossFade told to start each change at once (`interrupt`). */
-export const NowPlayingTextChangeContext = createContext<"before" | "library" | "interrupt">("before");
+/** How the text changes on a new track, for the entries' switch: with CrossFade told to start
+ *  each change at once (`interrupt`, the default), with the library's CrossFade as it ships
+ *  (`library`: a change that arrives while one plays waits for it), or as first written here
+ *  (`before`). */
+export const NowPlayingTextChangeContext = createContext<"before" | "library" | "interrupt">("interrupt");
 
 //
 // Constants.
@@ -114,10 +117,12 @@ const LineArtist = tiwi.text`
   text-white/45
 `;
 
+// On two lines, in the panel: one size of text for all of it (the owner, 2026-12-21: "Let's try
+// having only one font size"), the title told apart by its weight and ink.
 const Title = tiwi.text`
   shrink-0
-  text-[13px]
-  leading-4
+  text-[12px]
+  leading-[15px]
   font-semibold
 
   ${{
@@ -130,8 +135,8 @@ const Title = tiwi.text`
 
 const Artist = tiwi.text`
   shrink-0
-  text-[11px]
-  leading-[14px]
+  text-[12px]
+  leading-[15px]
   text-white/55
 `;
 

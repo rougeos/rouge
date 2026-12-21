@@ -24,12 +24,16 @@ export const NOW_PLAYING_PANEL = { w: 320, h: 90 } as const;
 // What is in its corners sits on the corner's circles (22 pt; the owner, 2026-12-21: "The margins
 // in the pill need to be reworked a little so that the elements appear to be more in the center of
 // the corner radius circles"): the artwork's corner turns around the same middle as the panel's
-// (14 pt in, as its own corner is 8 pt), and next, and the times, are centered on their corners'
-// circles across (8 pt from the side), the times also down (16 pt from the bottom).
+// (14 pt in, as its own corner is 8 pt), and next is centered on its corner's circle across (8 pt
+// from the side). The times sit 16 pt in from the sides (the owner, the same
+// day: "the tiiming texts are too close to the edges (I already said that)"), the one before the
+// position from its start, the one after it to its end, at the panel's one size of text ("Let's try
+// having only one font size", NowPlayingTitle).
 const ART = 40;
 const ART_IN = 14;
 const SIDE_IN = 8;
-const TIME_W = 28;
+const TIME_IN = 16;
+const TIME_W = 32;
 /** The three buttons' width, with their gaps. */
 const BUTTONS_W = 28 + 32 + 28 + 2 * 2;
 
@@ -100,7 +104,7 @@ const Control = tiwi(Pressable)`
 const Position = tiwi(Row)`
   items-center
   gap-2
-  px-2
+  px-4
 `;
 
 const Track = tiwi.view`
@@ -119,12 +123,18 @@ const Played = tiwi.view`
 `;
 
 const Time = tiwi.text`
-  w-7
-  text-[10px]
-  leading-[12px]
+  w-8
+  text-[12px]
+  leading-[15px]
   text-white/50
-  text-center
   tabular-nums
+
+  ${{
+    side: {
+      start: `text-start`,
+      end: `text-end`,
+    },
+  }}
 `;
 
 //
@@ -133,7 +143,7 @@ const Time = tiwi.text`
 
 export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
   const { track, isPlaying, elapsed, testID, onPrevious, onPlayPause, onNext } = props;
-  const trackW = NOW_PLAYING_PANEL.w - 2 * SIDE_IN - 2 * TIME_W - 2 * 8;
+  const trackW = NOW_PLAYING_PANEL.w - 2 * TIME_IN - 2 * TIME_W - 2 * 8;
   const share = Math.min(1, elapsed / track.length);
 
   return (
@@ -156,11 +166,11 @@ export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
         </Buttons>
       </Head>
       <Position role="none">
-        <Time>{nowPlayingTime(elapsed)}</Time>
+        <Time $side="start">{nowPlayingTime(elapsed)}</Time>
         <Track role="image" aria-label={S.position}>
           <Played role="none" style={{ abs: [0, 0], w: Math.max(4, trackW * share) }} />
         </Track>
-        <Time>{nowPlayingTime(track.length - elapsed, true)}</Time>
+        <Time $side="end">{nowPlayingTime(track.length - elapsed, true)}</Time>
       </Position>
     </Layout>
   );
