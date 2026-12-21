@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""The animated number (src/animatedNumber.tsx; T283), read from drawn frames of
+test/app/animatedNumber.tsx: two numbers on one value, between two words each.
+
+Every frame the window draws records the digits, the number's row and its neighbors (the
+backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). The checks:
+
+- `animated-number.first-render`: a number mounted after the app's first frame, in an animated
+  batch, is drawn at rest from its first frame: no digit moves, fades or leaves.
+- `animated-number.roll-up`, `.roll-down`: a change rolls the changed digits (up as the value
+  grows: the old digit leaves upward while the new one comes from below; down the other way), and
+  a digit that did not change does not move.
+- `animated-number.clipped`: in every frame of a roll, what is drawn of each digit lies inside the
+  number's row (its line box); and a picture taken mid-roll has no ink above or below it.
+- `animated-number.settled`: after a change has settled, the number's picture is byte for byte the
+  picture of the same value drawn from nothing (9 to 10, 10 to 9, a jump of 1000, after the
+  bursts).
+- `animated-number.steady`: with steady width, the word after the number does not move while
+  digits roll (and they did roll); `animated-number.slide`: without it, a change of width moves the word after it
+  through frames between its two places (it slides, it does not jump).
+- `animated-number.burst`, `.every-frame`: 200 changes in a second (one every 5 ms), and a count
+  by one every 16 ms for a second: the last value is the one shown, the label says it, and once
+  settled the same elements are drawn as before the burst, none of them leaving (nothing left
+  behind). `.readable`: from the frame that shows the second value on (a change that comes while
+  the last one rolls swaps at once), every place shows a digit at more than half its ink in every
+  frame, and no place has more than two glyphs with ink (opacity above 0.05). `.resumes`: a
+  change half a second after the stream rolls again. Also printed: the largest step a digit takes
+  between two frames.
+- `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
+  `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the digits fade
+  (what the product does: a short fade, no travel).
+- `animated-number.label`: assistive technology sees the number as one element named by its
+  text, and no digit of it.
+
+Timing: the mid-roll picture is taken about 60 ms after the change; on a loaded machine it may
+come after the roll has settled, and then that part prints UNJUDGED (not a pass).
+
+    python3 animated_number.py   # in the headless session (tests/lib/session.sh). Linux only."""
+import json, os, re, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from kitapp import App, find  # noqa: E402
+from caret import read_png  # noqa: E402
+
+OUT = os.path.join(KIT, "tests", "results", "animated-number")
+# The units digit of each stream's second value (test/app/animatedNumber.tsx): 1000 + 7919 % 9000
+# = 8919 for the burst, 1176 for the count.
+SECOND = {"burst": "an-0-9", "every-frame": "an-0-6"}
+failures = []
+
+
+def check(name, ok, seen):
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f": {json.dumps(seen)[:1500]}"), flush=True)
+    if not ok:
+        failures.append(name)
+
+
+def unjudged(name, why):
+    print(f"UNJUDGED {name}: {why}", flush=True)
+
+
+def record(a, act, settle=0.9):
+    """The frames drawn while `act` runs and the motion settles: a list of {id: node} per frame."""
+    a.inspect.idle(5)
+    time.sleep(0.2)
+    a.inspect.call("lists", record=True)
+    time.sleep(0.05)
+    act()
+    time.sleep(settle)
+    a.inspect.idle(5)
+    # One more frame, drawn even with nothing changed: the last frame is the settled one (an idle
+    # window draws nothing of its own).
+    a.inspect.present()
+    run = a.inspect.call("lists", record=False)
+    return [f["nodes"] for f in run.get("drawn") or []]
+
+
+def press(a, id):
+    a.action(id, "press")
+
+
+def digits(frame, prefix):
+    """The digits of number `prefix` in a frame: {id: node}."""
+    return {k: v for k, v in frame.items() if k.startswith(prefix + "-") and k.split("-")[1].isdigit()}
+
+
+def bare(k):
+    """A digit's id without the count of swaps at once (`an-0-4-s12` is `an-0-4`)."""
+    return re.sub(r"-s\d+$", "", k)
+
+
+def set_to(a, button):
+    """Sets the value and waits until a next change rolls: a change less than 350 ms after the
+    last swaps at once (animatedNumber.tsx)."""
+    press(a, button)
+    a.inspect.idle(5)
+    time.sleep(0.45)
+
+
+def snapshot(a, id, name):
+    path = os.path.join(OUT, name)
+    a.inspect.call("snapshot", path=path, id=id)
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def settled_equals_fresh(a, name):
+    """The number's picture now, and after it is drawn again from nothing at its value."""
+    a.inspect.idle(5)
+    time.sleep(0.4)
+    before = {n: snapshot(a, n, f"{name}-{n}-changed.png") for n in ("an", "as")}
+    press(a, "b-fresh")
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    after = {n: snapshot(a, n, f"{name}-{n}-fresh.png") for n in ("an", "as")}
+    check(f"animated-number.settled.{name}", before == after, {n: [len(before[n]), len(after[n])] for n in before if before[n] != after[n]})
+
+
+def label_of(a, id):
+    n = find(a.tree(), id)
+    return n and n.get("label")
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    bundle = os.path.join(HERE, "app", "dist", "animatedNumber.mjs")
+    a = App(bundle=bundle, size="720x420", env={"KIT_WATCH_DRAWN": "an,as,am,an-*,as-*,am-*"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.4)
+
+        # The first render: mounted in an animated batch, drawn at rest.
+        frames = record(a, lambda: press(a, "am-show"), 0.6)
+        am = [digits(f, "am") for f in frames if digits(f, "am")]
+        ys = {k: {round(v["rect"][1], 2) for f in am for kk, v in f.items() if kk == k} for k in (am[-1] if am else {})}
+        moved = {k: sorted(v) for k, v in ys.items() if len(v) > 1}
+        faded = [v["opacity"] for f in am for v in f.values() if v["opacity"] < 0.999 or v["exiting"]]
+        check("animated-number.first-render", bool(am) and not moved and not faded, {"frames": len(am), "moved": moved, "faded": faded[:10]})
+
+        # 9 to 10: the units roll up, the tens come in from below; the label is the text.
+        frames = record(a, lambda: press(a, "b-inc"))
+        row = [f["an"]["rect"] for f in frames if "an" in f]
+        rest = row[-1] if row else None
+        old = [f["an-0-9"] for f in frames if "an-0-9" in f and f["an-0-9"]["exiting"]]
+        new = [f["an-0-0"] for f in frames if "an-0-0" in f]
+        up = rest and any(o["rect"][1] < rest[1] - 1 for o in old) and any(n["rect"][1] > rest[1] + 1 for n in new)
+        check("animated-number.roll-up", bool(up), {"rest": rest, "old": [o["rect"] for o in old][:6], "new": [n["rect"] for n in new][:6]})
+        # Clipped: what is drawn of each digit lies inside the row, in every frame.
+        outside = []
+        for f in frames:
+            r = f.get("an", {}).get("rect")
+            for k, v in digits(f, "an").items():
+                vis = v.get("visible")
+                if r and vis and vis[3] > 0 and (vis[1] < r[1] - 0.5 or vis[1] + vis[3] > r[1] + r[3] + 0.5):
+                    outside.append([k, vis, r])
+        check("animated-number.clipped.frames", bool(frames) and not outside, outside[:6])
+        check("animated-number.label", label_of(a, "an") == "10" and not any(
+            find(a.tree(), f"an-{p}-{d}") for p in (0, 1) for d in "01"), {"label": label_of(a, "an")})
+        settled_equals_fresh(a, "9-to-10")
+
+        # 10 to 9: down; the tens leave.
+        frames = record(a, lambda: press(a, "b-dec"))
+        rest = next((f["an"]["rect"] for f in reversed(frames) if "an" in f), None)
+        old = [f["an-0-0"] for f in frames if "an-0-0" in f and f["an-0-0"]["exiting"]]
+        new = [f["an-0-9"] for f in frames if "an-0-9" in f and not f["an-0-9"]["exiting"]]
+        down = rest and any(o["rect"][1] > rest[1] + 1 for o in old) and any(n["rect"][1] < rest[1] - 1 for n in new)
+        check("animated-number.roll-down", bool(down), {"rest": rest, "old": [o["rect"] for o in old][:6], "new": [n["rect"] for n in new][:6]})
+        settled_equals_fresh(a, "10-to-9")
+
+        # A picture mid-roll: no ink above or below the row.
+        set_to(a, "b-thousand")
+        r = find(a.tree(), "an")["bounds"]
+        area = [r[0] - 4, r[1] - 12, r[2] + 8, r[3] + 24]
+        still = os.path.join(OUT, "still.png")
+        a.inspect.call("snapshot", path=still, rect=area)
+        press(a, "b-inc")
+        time.sleep(0.06)
+        mid = os.path.join(OUT, "mid-roll.png")
+        a.inspect.call("snapshot", path=mid, rect=area)
+        a.inspect.idle(5)
+        time.sleep(0.4)
+        after = os.path.join(OUT, "after-roll.png")
+        a.inspect.call("snapshot", path=after, rect=area)
+        w, h, mpx = read_png(mid)
+        _, _, spx = read_png(still)
+        _, _, apx = read_png(after)
+        scale = h / area[3]
+        top, bottom = int(12 * scale), int((12 + r[3]) * scale)
+        if mpx == spx or mpx == apx:
+            unjudged("animated-number.clipped.picture", "the picture was not taken mid-roll (a loaded machine)")
+        else:
+            inked = [(x, y) for y in list(range(0, top)) + list(range(bottom, h)) for x in range(w) if mpx[y][x][:3] != (255, 255, 255)]
+            check("animated-number.clipped.picture", not inked, {"inked": inked[:10], "line": [top, bottom], "size": [w, h]})
+
+        # Steady width: the word after does not move; without it, a change of width slides it.
+        set_to(a, "b-thousand")
+        frames = record(a, lambda: press(a, "b-inc"))
+        xs = sorted({round(f["as-after"]["rect"][0], 2) for f in frames if "as-after" in f})
+        rest = next((f["as"]["rect"] for f in reversed(frames) if "as" in f), None)
+        rolled = rest and any(abs(v["rect"][1] - rest[1]) > 1 for f in frames for v in digits(f, "as").values())
+        check("animated-number.steady", len(xs) == 1 and bool(rolled), {"after": xs, "rolled": bool(rolled)})
+        set_to(a, "b-nine")
+        frames = record(a, lambda: press(a, "b-jump"))
+        xs = [f["an-after"]["rect"][0] for f in frames if "an-after" in f]
+        lo, hi = (xs[0], xs[-1]) if xs else (0, 0)
+        between = [x for x in xs if min(lo, hi) + 0.5 < x < max(lo, hi) - 0.5]
+        check("animated-number.slide", abs(hi - lo) > 4 and len(between) >= 2, {"from": lo, "to": hi, "between": len(between), "frames": len(xs)})
+        settled_equals_fresh(a, "jump")
+
+        # Bursts: the latest value wins, nothing is left behind.
+        for name, button in (("burst", "b-burst"), ("every-frame", "b-frames")):
+            press(a, "b-thousand")
+            a.inspect.idle(5)
+            time.sleep(0.4)
+            before = record(a, lambda: None, 0.1)
+            frames = record(a, lambda: press(a, button), 1.8)
+            ids_before = sorted(bare(k) for k in (before[-1] if before else {}) if not before[-1][k]["exiting"])
+            last = frames[-1] if frames else {}
+            ids_after = sorted(bare(k) for k in last)
+            leaving = [k for k, v in last.items() if v["exiting"]]
+            # The most glyphs with ink in one place in one frame, and the largest step of a digit.
+            # And the frames in which a place shows no digit at more than half its ink: a place
+            # whose digit changes again before its roll has shown it.
+            # Counted from the first frame that shows the second value: the first change of a
+            # stream is an ordinary roll, whose old and new digits are never both at full ink.
+            second = SECOND[name]
+            start = next((i for i, f in enumerate(frames) if any(bare(k) == second and not v["exiting"] and v["opacity"] > 0.5 for k, v in f.items())), len(frames))
+            most, step, blank, seen = 0, 0.0, 0, []
+            prev = {}
+            for n, f in enumerate(frames[start:]):
+                places, shown = {}, set()
+                for k, v in digits(f, "an").items():
+                    place = k.split("-")[1]
+                    places.setdefault(place, 0)
+                    if v["opacity"] > 0.05:
+                        places[place] += 1
+                    if v["opacity"] > 0.5:
+                        shown.add(place)
+                    if k in prev and not v["exiting"]:
+                        step = max(step, abs(v["rect"][1] - prev[k]["rect"][1]))
+                most = max([most] + list(places.values()))
+                if any(p not in shown for p in places):
+                    blank += 1
+                    seen.append([start + n, {k: [round(v["opacity"], 2), v["exiting"], round(v["rect"][1], 1)] for k, v in digits(f, "an").items()}])
+                prev = digits(f, "an")
+            print(f"MEASURE animated-number.{name}: frames {len(frames)} ({len(frames) - start} from the second value on), most glyphs with ink in one place {most}, frames with a place at under half its ink {blank}, largest vertical step {step:.2f} pt", flush=True)
+            check(f"animated-number.{name}", label_of(a, "an") == "1,234" and ids_after == ids_before and not leaving,
+                  {"label": label_of(a, "an"), "before": ids_before, "after": ids_after, "leaving": leaving})
+            # Every value readable in the frame it arrives: no place without a digit at full ink.
+            check(f"animated-number.{name}.readable", start < len(frames) and blank == 0 and most <= 2, {"from": start, "frames": len(frames), "blank": blank, "most": most, "seen": seen[:4]})
+            settled_equals_fresh(a, name)
+            # Rolling resumes once changes slow down.
+            time.sleep(0.5)
+            frames = record(a, lambda: press(a, "b-inc"))
+            rest = next((f["an"]["rect"] for f in reversed(frames) if "an" in f), None)
+            new = [f["an-0-5"] for f in frames if "an-0-5" in f and not f["an-0-5"]["exiting"]]
+            check(f"animated-number.{name}.resumes", bool(rest) and any(n["rect"][1] > rest[1] + 1 for n in new), [n["rect"] for n in new][:6])
+
+        # Reduced motion: no travel.
+        a.inspect.call("reduced_motion", on=True)
+        try:
+            set_to(a, "b-thousand")
+            frames = record(a, lambda: press(a, "b-inc"))
+            rest = next((f["an"]["rect"] for f in reversed(frames) if "an" in f), None)
+            travel = [[k, v["rect"][1]] for f in frames for k, v in digits(f, "an").items() if rest and abs(v["rect"][1] - rest[1]) > 0.5]
+            fades = sorted({round(v["opacity"], 2) for f in frames for v in digits(f, "an").values() if v["opacity"] < 0.999})
+            print(f"MEASURE animated-number.reduced-motion: frames {len(frames)}, opacities seen {fades[:12]}", flush=True)
+            # What the product does: a short fade, and no travel.
+            check("animated-number.reduced-motion", bool(frames) and not travel and any(0.05 < o < 0.95 for o in fades), {"travel": travel[:8], "fades": fades[:12]})
+        finally:
+            a.inspect.call("reduced_motion", on=None)
+    finally:
+        a.stop()
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

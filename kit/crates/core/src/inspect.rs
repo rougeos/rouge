@@ -115,6 +115,12 @@ pub trait Inspector: Send + Sync {
     fn appearance(&self, _dark: Option<bool>) -> Result<(), String> {
         Err("this backend cannot switch the appearance".into())
     }
+    /// Test only: draws the window as if the system asked for reduced motion (`Some(true)`) or
+    /// did not (`Some(false)`), or follows the system again (`None`). Stands in for the
+    /// accessibility setting, which a test cannot change.
+    fn reduced_motion(&self, _on: Option<bool>) -> Result<(), String> {
+        Err("this backend cannot override reduced motion".into())
+    }
     /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
     /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
     fn drawn(&self, _ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
@@ -225,6 +231,15 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 ins.appearance(dark)?;
                 Ok(json!(true))
             }
+            "reduced_motion" => {
+                let on = match v.get("on") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(*b),
+                    Some(o) => return Err(format!("reduced_motion: on is true, false or null, not {o}")),
+                };
+                ins.reduced_motion(on)?;
+                Ok(json!(true))
+            }
             "idle" => {
                 ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0))?;
                 Ok(json!(true))
@@ -254,6 +269,8 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
             }
             "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
             "busy" => ins.busy(),
+            // Off-screen pictures (crate::picture): kept by the core, whichever backend renders.
+            "pictures" => crate::picture::report(s("path").as_deref()),
             "drags" => ins.drags(),
             "scroll" => {
                 let id = s("id").ok_or("scroll needs an id")?;

@@ -36,7 +36,7 @@ const BigCard = tiwi(Card)`rounded-2xl ${{ size: { huge: "p-8" } }}`; // extensi
   So `shadow-red-200` in a variant recolours the base's `shadow-md` (Tailwind ties shadows, rings
   and gradient stops to their colours through shared variables), and `left-4` in a variant places
   an element the base made `absolute`.
-- Plain `className="…"` strings and the `tw\`…\`` tag still work for one-off styles.
+- Plain `className="…"` strings and the `tw\`…\`` tag still compile, but in components and apps an element's look is a Tiwi component, and `className` is only for one adjustment at the call site of another module's component (D94, `kit/docs/component-style.md`).
 
 ## What a class means here
 
@@ -88,8 +88,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   content fits still stretches under a trackpad or touch drag and springs back, with the curve of
   an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
   scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
-  element around it. On `<scroll>` and on the lists (List and Table take a `shouldBounce`
-  prop for it, Sidebar a `bounce` prop). Off by default.
+  element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a
+  `shouldBounce` prop for it). Off by default, except in Sidebar.
 - **Scroll fade** (ours, `utilities.css`; T149): `scroll-fade` on `<scroll>` or a list makes its
   content fade to transparent toward each end along the scroll axis, in place of a hard edge.
   It is an alpha fade of the content (not a color laid over it), so it is right over a
@@ -120,7 +120,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
   every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
-  `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
+  `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
+  removes leave (a counter's roll), `loop-*` repeats (the last five are ours,
   `utilities.css`). Property-scoped transitions are errors.
 - 3D turns, one-axis scales and the transform origin are inline style properties for now, not
   classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`

@@ -362,6 +362,31 @@ pub mod tooltip {
     }
 }
 
+pub mod animated_number {
+    use kit_core::style::Style;
+    use kit_macros::tiwi;
+    use super::layout::{Column, Row};
+    tiwi! {
+    Layout = Row "
+        items-center
+        gap-1.5
+        text-lg
+        text-primary
+    "
+
+    Label = text "
+        text-lg
+        text-primary
+    "
+    }
+    pub fn cases() -> Vec<(String, Style)> {
+        vec![
+            ("animated_number.Layout.default".into(), Layout::new().style()),
+            ("animated_number.Label.default".into(), Label::new().style()),
+        ]
+    }
+}
+
 pub mod styling {
     use kit_core::style::Style;
     use kit_macros::tiwi;
@@ -540,5 +565,5 @@ pub mod app {
 
 /** Every case: the layout's and each example's. */
 pub fn cases() -> Vec<(String, Style)> {
-    [layout::cases(), button::cases(), text_field::cases(), select::cases(), menus::cases(), commands::cases(), toggles::cases(), table::cases(), template_list::cases(), sidebar::cases(), window::cases(), dialog::cases(), tooltip::cases(), styling::cases(), setting_row::cases(), icon::cases(), app::cases()].concat()
+    [layout::cases(), button::cases(), text_field::cases(), select::cases(), menus::cases(), commands::cases(), toggles::cases(), table::cases(), template_list::cases(), sidebar::cases(), window::cases(), dialog::cases(), tooltip::cases(), animated_number::cases(), styling::cases(), setting_row::cases(), icon::cases(), app::cases()].concat()
 }

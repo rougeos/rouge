@@ -11,8 +11,11 @@ process for now), from test/app/shell.tsx:
   window again;
 - the window's app id (KIT_APP_ID) read back from the compositor;
 - the inspect interface's `tree` of a shell app: a surface with its name, level and size;
+- a shell app's `first-frame` line, once its surface is shown: the first batch's frame presented by
+  the surface that shows it, with a time since launch that makes sense;
 - the desktop's background (apps/shell-background), started as it ships, from its own declaration:
-  shown, the size of the display, its wallpaper's colors at two corners, and a window over it.
+  shown, the size of the display, its wallpaper's colors at two corners, and a window over it;
+- the same app started with no display, 20 times: it exits 69 each time, with its one line.
 
 Linux, in the headless session:
 
@@ -25,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, RUN, centre, find, pointer, window_rect  # noqa: E402
+from kitapp import App, CLI, NODE, RUN, centre, find, pointer, window_rect  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -169,6 +172,13 @@ def background_check(w):
         check("shell.inspect-tree", surf.get("role") == "shellSurface" and surf.get("label") == "background"
               and surf.get("value") == "background" and surf["bounds"][2:] == [ow, oh],
               {"surface": surf, "output": [ow, oh]})
+        # Shown means presented: the app's first-frame line follows within moments.
+        try:
+            first = s.wait_first_frame(5)
+        except RuntimeError as e:
+            first = {"error": str(e)[-300:]}
+        since = first.get("sinceLaunchMs")
+        check("shell.first-frame", isinstance(since, (int, float)) and 0 < since < 60000, first)
         r = window_rect(w.p.pid)
         # Outside the window: the background; inside it: the window's white page.
         print("shell: read at %.0f" % (time.time() * 1000), flush=True)
@@ -302,6 +312,30 @@ def overlay_check(w):
         log_tail(s)
 
 
+def unavailable_check(w):
+    """The desktop's background started where no shell surface can be had (no Wayland display),
+    as an app is really started (`kit-react start`, its app in a worker), many times over: each
+    time it exits 69, which a compositor reads as "do not start me again", and its standard error
+    is the one line that says why. It once ended most of those times in an abort, a fault or a
+    std::bad_alloc instead (T257): its exit ran the runtime's process-wide teardown while the
+    app's worker was still starting."""
+    env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY")}
+    runs, exits, wrong, after = 20, [], 0, []
+    for _ in range(runs):
+        p = subprocess.run([NODE, CLI, "start"], cwd=BACKGROUND, env=env, capture_output=True, text=True, timeout=60)
+        lines = [l for l in p.stderr.splitlines() if l.strip()]
+        exits.append(p.returncode)
+        if not (p.returncode == 69 and len(lines) == 1 and lines[0].startswith("kit: no shell surface: ") and p.stdout == ""):
+            wrong += 1
+            # What came after the one line, or instead of it: the first words of each, once.
+            said = bool(lines) and lines[0].startswith("kit: no shell surface: ")
+            for l in (lines[1:] if said else lines) or ["(nothing more)"]:
+                s = l.strip()[:70]
+                if s not in after and len(after) < 4:
+                    after.append(s)
+    check("shell.unavailable-exits-69", wrong == 0, {"runs": runs, "wrong": wrong, "exits": exits, "after_the_line": after})
+
+
 def panel_check(w):
     state = os.path.join(RUN, "shell-panel.json")
     with open(state, "w") as f:
@@ -336,7 +370,8 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, overlay_check, panel_check, delayed_check):
+        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, overlay_check, panel_check, delayed_check,
+                  unavailable_check):
             try:
                 f(w)
             except Exception as e:

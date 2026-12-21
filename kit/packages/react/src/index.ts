@@ -7,6 +7,10 @@ export { SceneView } from "./sceneView.tsx";
 export type { SceneViewProps } from "./sceneView.tsx";
 export { ShellSurface } from "./shellSurface.tsx";
 export { Image } from "./image.tsx";
+export { renderPicture, PictureError } from "./picture.ts";
+export type { Picture, PictureSpec, PictureErrorKind } from "./picture.ts";
+export { painter } from "./painter.ts";
+export type { Paint, PieceAnswer, PieceFailure, PieceKind, PieceRequest, ServeOptions } from "./painter.ts";
 export type { ImageProps, ImageSource, ImageFit, ImageAlign, ImageErrorKind } from "./image.tsx";
 export type { ShellSurfaceProps } from "./shellSurface.tsx";
 export type { WebViewHandle, WebViewProps, WebViewState } from "./webView.tsx";
@@ -14,3 +18,5 @@ export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, Adjus
 export { TemplateList } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
 export { log, runtimeName, heapBytes } from "./platform.ts";
+export { controller, fake, realOf, Fakes } from "./fakes.tsx";
+export type { Fake } from "./fakes.tsx";

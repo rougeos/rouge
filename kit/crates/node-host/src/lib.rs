@@ -121,15 +121,17 @@ pub fn pong(seq: f64) {
     backend().pong(seq as u64)
 }
 
+// The shared styles of the interface on this thread (kit_core::styles): one table per
+// JavaScript thread, so a worker started again begins with an empty one. A picture's batch
+// shares the window's table: both are decoded on the thread that encoded them.
+thread_local! {
+    static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
+}
+
 /// JavaScript thread: one commit. Decoded here, applied before the next frame. Returns the
 /// number of ops.
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
-    // The shared styles of the interface on this thread (kit_core::styles): one table per
-    // JavaScript thread, so a worker started again begins with an empty one.
-    thread_local! {
-        static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
-    }
     let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
     let n = b.ops.len() as u32;
     backend().submit(b).map_err(Error::from_reason)?;
@@ -174,6 +176,76 @@ fn interactive_thread() {
             pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
         }
     }
+}
+
+/// A picture rendered off screen (`kit_core::picture`): premultiplied B, G, R, A bytes.
+#[napi(object)]
+pub struct RenderedPicture {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Buffer,
+}
+
+/// JavaScript thread: renders a tree off screen (docs/pictures.md). `batch` holds the whole
+/// tree's operations, decoded here with this thread's shared styles; the picture renders on the
+/// backend's own thread, and the promise settles with it or is rejected with `"KIND: DETAIL"`.
+/// Nothing of Node's own thread pool waits for it.
+#[napi(ts_return_type = "Promise<RenderedPicture>")]
+pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<RenderedPicture, _>()?;
+    // The batch first, always: the styles it shares are then known to the window's later batches
+    // whatever becomes of the picture.
+    let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(|e| format!("failed: {e}"));
+    let decoded = b.and_then(|b| kit_core::picture::Spec::decode(&spec).map(|spec| (spec, b)).map_err(|f| f.message()));
+    match decoded {
+        Err(message) => deferred.reject(Error::from_reason(message)),
+        Ok((spec, b)) => backend().render_picture(
+            spec,
+            b,
+            Box::new(move |r| match r {
+                Ok(p) => deferred.resolve(move |_env| Ok(RenderedPicture { width: p.width, height: p.height, pixels: p.pixels.into() })),
+                Err(f) => deferred.reject(Error::from_reason(f.message())),
+            }),
+        ),
+    }
+    Ok(promise)
+}
+
+/// JavaScript thread: serve as the desktop's painter under `set` (`kit_core::painter`,
+/// docs/painter.md). Each event (a piece asked for, a piece that failed, the link's end) is
+/// handed to `on_event` as JSON. The callback keeps Node's loop alive while the link lasts.
+#[napi]
+pub fn painter_serve(set: String, on_event: Function<String, ()>) -> Result<()> {
+    let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
+    backend()
+        .painter_serve(
+            &set,
+            Arc::new(move |e: kit_core::painter::Event| {
+                tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
+            }),
+        )
+        .map_err(Error::from_reason)
+}
+
+/// JavaScript thread: name another set while serving.
+#[napi]
+pub fn painter_set(set: String) -> Result<()> {
+    backend().painter_set(&set).map_err(Error::from_reason)
+}
+
+/// JavaScript thread: the answer to the piece numbered `serial`: its tree's batch (decoded here
+/// with this thread's shared styles, as a picture's is) and its two numbers in points, or, with
+/// `batch` undefined, the reason it cannot be painted.
+#[napi]
+pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason: Option<String>) {
+    let answer = match batch {
+        Some(batch) => STYLES
+            .with(|t| decode_batch_with(&mut t.borrow_mut(), &batch))
+            .map(|batch| kit_core::painter::Answer { batch, a: a as f32, b: b as f32 })
+            .map_err(|e| format!("the piece's tree: {e}")),
+        None => Err(reason.unwrap_or_else(|| "the painter gave no tree".into())),
+    };
+    backend().painter_answer(serial, answer)
 }
 
 /// Close the window (the launcher then exits the process).

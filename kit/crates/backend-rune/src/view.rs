@@ -336,6 +336,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else {
         e = motion::apply(e, &plan, p.matched.is_some());
     }
+    // How the children this batch removes leave, whatever their own exit (a counter's digits).
+    if let Some(t) = st.child_exit.and_then(paint::transition) {
+        e = e.child_exit(t)
+    }
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -659,6 +663,11 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.built.set(0);
     let (width, height) = cx.window_size();
     let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.reduced_motion_override {
+        cx.reduced_motion(on);
+    }
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
@@ -696,6 +705,21 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     root
 }
 
+
+/// The view of an off-screen picture (picture.rs): the tree alone, on a transparent root, with
+/// none of the window's own layers or bookkeeping (no window background, overlay or busy layer,
+/// no window hooks, no pruning of the window's pictures, no stats).
+pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
+    let (width, height) = cx.window_size();
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, width, height };
+    let inh = Inherited::default();
+    let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
+    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    for &c in &h.tree.root {
+        root = child(h, root, c, &inh, env, flow)
+    }
+    root
+}
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     false

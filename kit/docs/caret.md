@@ -178,6 +178,47 @@ caret drawn from the line box); at scale 2 the caret is 10.75 to 44.75 px.
 
 Selectable text that is not a field (`select-text`) always highlighted its line box: unchanged.
 
+### Over several lines: one shape (T207, 2026-12-21)
+
+The owner, asked about the two differences from macOS that were left (rounded corners on every
+line, and a line's highlight ending at its last character): "Round only at first and last line.
+Extend hightlights to end of line." So in every field, on every platform, a selection over
+several lines is one shape, as AppKit draws it in a text view:
+
+- every line the selection runs past the end of is highlighted to the text's edge on the side the
+  line ends: the right for a left-to-right paragraph, the left for a right-to-left one; every line
+  after the first from the edge it starts on. So a line in the middle, blank or not, spans the
+  text's whole width (the content box: the field less its padding and hairline), the first line
+  starts at the selection's start, and the last line stops at its last selected character;
+- the rows of a paragraph that wraps are lines in this sense;
+- only the shape's outer corners are rounded (2 pt, as before): the first line's top corners and
+  the last line's bottom ones. The joins are square, a step between two lines of different
+  extent too. The lines' boxes are the line boxes on whole device pixels, so they touch with no
+  gap and no row painted twice;
+- a selection within one line is unchanged: its four rounded corners, ending at its characters.
+
+A line whose line break is selected runs to the edge too, whether or not it is the last line of
+the selection, as on macOS: the selection goes on past its end. So Select All over text that ends
+in a line break ("H one\nH two\n") runs the last line of text to the edge and rounds it at the
+bottom; the empty line after the final break holds no character and shows nothing (the caret
+would stand there). The same holds for one line selected with its break (from its start to the
+next line's start): it reaches the edge, with its four corners rounded (not pictured in the check).
+
+The renderer draws it (`CaretStyle::selection_one_shape`, kit/patches/rune/README.md, "Text
+selection: a field's selection over several lines as one shape"); the backend asks for it on every
+field's caret (`paint::caret_style`). Selectable text that is not a field (`select-text`, inline
+text) is drawn by a different function of the renderer, which joins words flowed as separate texts,
+and is unchanged: each line its own rounded box. The code view is not selectable.
+
+Measured from pictures on Linux (`test/selection_shape.py`, the `caret` behaviour part), scale 1
+and 2, light and dark, in 240 pt text areas: three lines from mid-line to mid-line, the same over a
+blank line, one line, right-to-left paragraphs, one paragraph wrapping onto three rows, and Select
+All over a trailing break. Each line's ends are within a device pixel of the caret's place or the
+text's edge (9 pt in from each side of a regular text area), the outer corner pixels show under 60%
+of the highlight and the joins' over 90%, and every pixel of the two rows either side of each join
+is the highlight's colour within 3 levels. A selection within one line draws the same picture,
+byte for byte, as before the change.
+
 ### T181: the highlight as tall as a shorter caret (history)
 
 The owner (2026-12-18): "I see that we've decreased the caret size, but not the text selection
@@ -206,9 +247,9 @@ So AppKit draws the highlight as tall as the caret on every line, and continuous
 lines, which is what kit drew from T181 to T207. Our caret stays at the font's height in a text area whose line is
 taller (T048 compared the text area with a text view at the font's own line height), so on our
 18 pt lines the 2 pt between two lines' carets belongs to the lower line's highlight. One
-difference remains (still, after T207): AppKit highlights a line whose selection runs past its
-end out to the text area's right edge; kit's highlight ends at the line's last selected character
-(a line break shows as a space's width).
+difference remained until T207's second step: AppKit highlights a line whose selection runs past
+its end out to the text area's right edge, where kit's highlight ended at the line's last selected
+character (a line break showed as a space's width); see "Over several lines: one shape".
 
 Selectable text that is not a field (`select-text`) has no caret, and its highlight is the line
 box; under a pointer drag or a double click in the headless session it showed no selection at all

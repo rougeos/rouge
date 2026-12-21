@@ -64,7 +64,9 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 | `waiting` | no | `the owner`, while the task waits for the owner's answer in the inbox; removed by the answer |
 | `parent` | no | The id of the task this one is part of |
 
-The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated line per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
+The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated entry per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
+
+**How a task's text is written** (owner, 2026-12-21: "I see some tasks that have big blobs of text with no new lines. Can you update them so that they're more readable?", and the same day: "I just need more newlines in the .md files."). A goal, a question and a result are written in short paragraphs and lists, never as one block: one or two sentences a paragraph, about 200 characters at most; the owner's words as their own paragraph, with who said them and when (a long quote split at its sentences); what is known, what is to be done (a list when it is one: "three steps", "to do") and what is left out, each apart. In a goal or a result a paragraph is separated by an empty line (a single newline is joined into the paragraph by the app). In a question each line is shown as its own line, an empty line between points; no line of a question may read as an option (`1. ...`), a `Lean:` or a heading, and a dash at the start of a line is shown as a dash. A log entry or a `Done when` item that is longer than a sentence or two goes on over several lines: its first line as always (`- <time> text`, `- [ ] text`), then each further sentence as an item indented under it (`  - text`), which the app draws as a list under the entry; every reader of the first line (the last log line, the items `check` counts, the inbox's time) is unchanged. An `Answer` line stays one line: the app reads any other line in that section as a broken choice.
 
 A task that waits on the owner's choice has two more sections, after `Goal`:
 
@@ -97,7 +99,7 @@ Decided by the owner (D78); the mechanisms were chosen by the orchestrator.
 
 **A new task from the owner.** The app's New Task asks for a title, an area and, if wanted, a goal; it runs `tools/task new` with `--owner unassigned`. The area's coordinator picks it up: `tools/task assign T040 --owner "components agent"`, then the agent starts it as today.
 
-**The inbox** is the list of tasks waiting on the owner, across all areas. An agent or a coordinator puts a task there with a question: `tools/task ask T040 "question" [--option "..." ...] [--lean N]`. That writes the question in the task (the `## Choice` section; with no options it is an open question), sets `waiting: the owner` and leaves `owner` as it is, so the answer goes back to whoever asked. The owner answers in the app, by picking an option, by writing, or both; the app runs `tools/task answer`, which records the answer, removes `waiting` and `blocked`, and the area's watch prints the task for its coordinator.
+**The inbox** is the list of tasks waiting on the owner, across all areas. An agent or a coordinator puts a task there with a question: `tools/task ask T040 "question" [--option "..." ...] [--lean N]`. That writes the question in the task (the `## Choice` section; with no options it is an open question; a question may have several lines and paragraphs, which the tool keeps and the app shows as written, as long as no line reads as an option, a `Lean:` or a heading), sets `waiting: the owner` and leaves `owner` as it is, so the answer goes back to whoever asked. The owner answers in the app, by picking an option, by writing, or both; the app runs `tools/task answer`, which records the answer, removes `waiting` and `blocked`, and the area's watch prints the task for its coordinator.
 
 **The app** has a sidebar: Inbox, with the number waiting; All Tasks; then one row per area. Beside it, the selected list, grouped as before (in progress, queued, done), and the selected task's details. New Task is in the toolbar.
 
@@ -110,17 +112,20 @@ Not decided: starting a coordinator when none is running (see Open).
 ```
 tools/task new "Scroll bar insets" --owner "scrolling agent" --area kit [--parent T009] [--status queued]
 tools/task start T012 [--owner "..."]            # status in-progress, a log line
-tools/task log T012 "measured on macOS: ..."     # a log line, updated
+tools/task log T012 "measured on macOS: ..."     # a log entry, updated; text of several lines: the first, then the others under it
 tools/task block T012 "waiting for the owner"    # sets blocked, a log line
 tools/task unblock T012
 tools/task check T012 2                          # ticks the second item of "Done when"
-tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result
+tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result (its lines and paragraphs kept)
 tools/task assign T012 --owner "scrolling agent" # gives an unassigned task to an agent, a log line
 tools/task ask T026 "How tall is a sidebar row?" [--option "24 pt" --option "28 pt"] [--lean 2]
                                                  # writes Choice; waiting: the owner, blocked on the answer
                                                  # (choose is the same command)
+tools/task ask T026 "..." [--option ...] --reword # writes an unanswered question again (wording, lines, options)
 tools/task answer T026 (--option 2 | --text "..." | --option 2 --text "note")
                                                  # appends to Answer; removes waiting and blocked
+tools/task reflow T012 --section Goal < text     # lays a Goal, Result, Choice's question, Log or Done when out again;
+                                                 # refused unless the words are the same, in the same order
 tools/task watch --area kit [--once]             # a line per task that needs the area's coordinator
 tools/task list [--status in-progress] [--waiting]
 tools/task show T012                             # the file as it is
@@ -133,6 +138,8 @@ tools/task validate                              # every file in the folder agai
 `ask` leaves `owner` as it is and logs `asked: <question>` with its options; with no options it is an open question, answered only in writing. It is refused on a done task and while the task's question is unanswered. Asked again after an answer, it replaces `Choice` and `Answer` with the new question: the earlier question and its answer stay in the log. `answer` leaves the status and the owner as they are and logs `answered: ...`, so the task leaves the inbox at once with its answer in the details; it is refused on a done task and on a task with no valid question. `validate` checks `Choice` and `Answer` too.
 
 `watch` prints `T040 new <title>` for a task of the area whose owner is `unassigned`, and `T041 answered <title>` for one whose last log line is an `answered:` line. Any later log line (an `assigned`, a `started`, a note) ends that, which is how a coordinator acknowledges an answer. It prints a task once each time it newly needs the coordinator, never a repeat, and prints the current ones when it starts. While nothing changes it costs one stat of the folder a second, plus one for each file that could not be read; it never stops on a file caught half written. `tools/task` replaces a file by renaming, which changes the folder, so its own writes are never missed; an editor that saves a file in place is seen only when the folder next changes.
+
+`reflow` takes the new text of one section on standard input and refuses it unless it holds the same words in the same order as the old: it lays a text out, it cannot change it. A goal or a result may gain bullets (`- `) and lose them, paragraph breaks and line breaks; a line may not newly start with anything else the app would draw as Markdown (a heading, a numbered item, a code fence, a rule), and a paragraph or an item may not split inline code or bold. A question gains or loses only line and paragraph breaks; its options and its `Lean:` line stay byte for byte. A Log or a `Done when` is laid out entry by entry: each entry keeps its time or its check mark, its place and its words, and entries written since the text was read are kept. A reflow changes no fact: it writes no log line and leaves `updated` as it is, so the order of the lists does not move. `done` keeps a result's lines and paragraphs, as `ask` keeps a question's; a result added under an earlier one is a paragraph of its own.
 
 `list --waiting` is the inbox as text, oldest question first.
 

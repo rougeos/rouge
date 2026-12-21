@@ -10,7 +10,11 @@ updated: 2026-12-19T04:44Z
 
 ## Goal
 
-Seen by our compositor's first stage (T236): the canvas's window arrives with an empty app id on Wayland. A compositor, the dock and the window switcher identify an app's windows by it, and the desktop file is found through it. An app built on the framework should set it from its own id, with nothing written by the app's author beyond that id.
+Seen by our compositor's first stage (T236): the canvas's window arrives with an empty app id on Wayland.
+
+A compositor, the dock and the window switcher identify an app's windows by it, and the desktop file is found through it.
+
+An app built on the framework should set it from its own id, with nothing written by the app's author beyond that id.
 
 ## Done when
 

@@ -29,6 +29,8 @@ on:
       - tools/task
       - tools/task_test.py
       - .github/workflows/kit.yml
+      # The painter's protocol, which the Linux backend is generated from (T258).
+      - desktop/compositor/protocols/rouge-painter-v1.xml
   workflow_dispatch:
     inputs:
       fresh:
@@ -41,6 +43,10 @@ on:
         default: false
       macos:
         description: Run the macOS job too (a kit/ branch runs it only when it touches Rust or the native module's build)
+        type: boolean
+        default: false
+      painter:
+        description: Build our compositor for the painter's check (a kit/ branch does only when it touches the painter)
         type: boolean
         default: false
 
@@ -175,12 +181,14 @@ jobs:
     outputs:
       x86_64: ${{ steps.plan.outputs.x86_64 }}
       macos: ${{ steps.plan.outputs.macos }}
+      painter: ${{ steps.plan.outputs.painter }}
     steps:
     - id: plan
       env:
         GH_TOKEN: ${{ github.token }}
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
+        ASK_PAINTER: ${{ inputs.painter || false }}
         MESSAGE: ${{ github.event.head_commit.message }}
       run: |
         files=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '(.files | length | tostring), .files[].filename') \
@@ -198,6 +206,15 @@ jobs:
           case "$1" in
             kit/*.rs|kit/*Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|kit/.cargo/*|\
             kit/crates/node-host/build-addon.sh|kit/tests/ci/renderer.sh|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
+        painter() {
+          case "$1" in
+            kit/crates/backend-rune/src/painter.rs|kit/crates/backend-rune/src/picture.rs|kit/crates/core/src/painter.rs|\
+            kit/packages/react/src/painter.ts|kit/packages/components/test/painter.py|kit/packages/components/test/app/painter.tsx|\
+            kit/apps/shell-painter/*|kit/packages/components/src/windowControl.tsx|kit/packages/components/src/windowTitle.tsx|\
+            desktop/compositor/protocols/rouge-painter-v1.xml|.github/workflows/kit.yml) return 0 ;;
           esac
           return 1
         }
@@ -221,6 +238,48 @@ jobs:
         }
         decide x86_64 "$ASK_X86_64"
         decide macos "$ASK_MACOS"
+        decide painter "$ASK_PAINTER"
+
+  # Our compositor (desktop/compositor), for the painter's check (kit/packages/components/test/
+  # painter.py; T258): built beside the build job on the hosted image (as the desktop workflow
+  # does; about two minutes) and handed to behaviour-2 as an artifact, whose container has its
+  # libraries (sway's). On main always; on a branch when the plan says so: the painter's code, its
+  # protocol or this workflow changed, [painter] in the head commit, or asked by hand.
+  compositor-arm64:
+    name: compositor (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.painter == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install the development packages
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends \
+          pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+          libxkbcommon-dev libpixman-1-dev libwayland-dev
+    - name: Install the toolchain (desktop/compositor/rust-toolchain.toml)
+      working-directory: desktop/compositor
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+    - name: Build
+      working-directory: desktop/compositor
+      run: cargo build --locked --profile checked --bin rouge-compositor
+    - name: Hand it to the behaviour job
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-compositor-${{ runner.arch }}
+        path: desktop/compositor/target/checked/rouge-compositor
+        retention-days: 1
+        if-no-files-found: error
 
   build-x86_64:
     name: build (x86_64)
@@ -262,10 +321,20 @@ jobs:
       with:
         name: kit-cargo-${{ runner.arch }}
         path: kit/target
+    - name: Get our compositor (the painter's check)
+      if: ${{ matrix.suite == 'behaviour-2' && env.KIT_COMPOSITOR_BUILT == 'success' }}
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kit-compositor-${{ runner.arch }}
+        path: kit/target/compositor
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
         chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace
+        if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
+        # On main the compositor job (arm64 only) always runs: there arm64's painter check must not be skipped.
+        if [ "$GITHUB_REF" = refs/heads/main ] && [ "$RUNNER_ARCH" = ARM64 ]; then mkdir -p kit/target/compositor && touch kit/target/compositor/required; fi
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
@@ -307,9 +376,15 @@ jobs:
   # entry here per line there, which the check below enforces).
   behaviour-arm64:
     name: ${{ matrix.suite }} (arm64)
-    needs: build-arm64
+    # The compositor job finishes long before the build; when it is skipped, the behaviour jobs
+    # still run, and the painter part prints UNJUDGED (on main the job always runs).
+    needs: [build-arm64, compositor-arm64]
+    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    env:
+      # Read by the shared steps: whether there is a compositor to fetch.
+      KIT_COMPOSITOR_BUILT: ${{ needs.compositor-arm64.result }}
     strategy:
       fail-fast: false
       matrix:

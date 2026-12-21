@@ -307,6 +307,19 @@ def power_landed(text, opid):
     return re.search(rb"OP END " + re.escape(opid.encode()) + rb" ", text) is None
 
 
+def expect_after_random_cut(seen, text, opid):
+    """Which password must open after a power cut at a random moment: "new"
+    only when the guest saw the change answered "done" before the cut (a
+    change that was reported done must survive it); otherwise "either". A
+    cut that did not land (the freeze failed, the request was not in flight)
+    does not say that the change had finished: with a failed freeze the
+    service ran on until the cut, and a request not in flight may not have
+    reached the service yet."""
+    if seen and re.search(rb"OP END " + re.escape(opid.encode()) + rb" ok ", text):
+        return "new"
+    return "either"
+
+
 def verdict(evs, crashes, extra_fail=False):
     bad = [e for e in evs if e["kind"] not in INFO_EVENTS]
     if any(e["kind"].startswith("harness") for e in bad):
@@ -1227,6 +1240,8 @@ def part_p(kind, name):
                 b.state["events"].append({"t": time.time(), "kind": "harness-step-not-reached", "op": opid,
                                           "step": step})
                 b.guest_fresh = False
+        elif kind == "power":
+            expect = expect_after_random_cut(seen, text, opid)
         elif not was_landed:
             expect = "new"  # the change finished before the interruption
         pc = b.ag("pwcheck", user, old, newpw, expect, timeout=600)["result"]

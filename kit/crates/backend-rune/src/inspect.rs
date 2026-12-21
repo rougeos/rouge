@@ -152,6 +152,17 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
+    fn reduced_motion(&self, on: Option<bool>) -> Result<(), String> {
+        // Read by the view, which hands it to the renderer for each build it makes.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
+            s.reduced_motion_override = on;
+            tx.instant();
+            true
+        });
+        Ok(())
+    }
+
     fn lists(&self, record: Option<bool>) -> Result<Value, String> {
         Ok(crate::rows::report(record))
     }

@@ -188,7 +188,8 @@ export interface SidebarProps {
    *  A SelectionLookContext above sets it for every sidebar inside. */
   readonly look?: SelectionLook;
   /** When its rows fit, a drag still stretches the sidebar and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a sidebar with nothing to scroll does not move. */
+   *  its rows). On by default: a sidebar answers a drag whether or not it has more rows than fit,
+   *  as a source list does on macOS. */
   readonly shouldBounce?: boolean;
   /** Where a row that expands shows its chevron, when the row is hovered or the keyboard's: at
    *  the row's end (the default), or in the icon's place. */
@@ -280,7 +281,9 @@ const Pill = tiwi.view`
 
   ${{
     tone: {
-      rest: "text-secondary",
+      // A resting row is the primary ink, as a selected one: the fill alone marks the selection
+      // (owner, T285: fewer shades of gray in the sidebar).
+      rest: "text-primary",
       // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
       // except in the accent, which shows the focus by itself (selection-look.ts,
       // selectionShowsFocus).
@@ -431,7 +434,7 @@ const HeaderText = tiwi.text`
 export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
-    actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = false, chevron: chevronAt = "end",
+    actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     scrollFade, initialScroll, strings: strs = defaultStrings, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;

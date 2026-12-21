@@ -170,6 +170,19 @@ export const Radios = entry("Radio group", () => (
   </Preview>
 ), { group: "Components/Radio group", size: "content" });
 
+export const RadiosLong = entry("Radio group: long labels", () => (
+  <Preview>
+    <List>
+      <RadioGroup label="Where the dock sits" defaultValue="b" options={[
+        { value: "a", label: "At the bottom edge" },
+        { value: "b", label: "At the bottom edge, centered, and hidden until the pointer reaches the edge of the screen or a window stops covering it (Recommended)" },
+        { value: "c", label: "At the left edge, as a strip as tall as the screen, with the running apps at its top and the folders at its bottom" },
+      ]} />
+    </List>
+    <Note520>A label that does not fit wraps and its row grows; an option is never cut. The circle stays on the first line.</Note520>
+  </Preview>
+), { group: "Components/Radio group", size: "content" });
+
 export const Segmented = entry("Segmented control", () => (
   <Preview>
     <Segments>

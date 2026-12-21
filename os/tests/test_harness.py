@@ -124,6 +124,30 @@ class Landing(unittest.TestCase):
         self.assertEqual(host.cut_events(True, self.cut(1, 1), "Ppower-1"), [])
         self.assertEqual([e["kind"] for e in host.cut_events(False, b"", "Ppower-1")], ["harness-no-cut-mark"])
 
+    def test_what_a_random_cut_says_about_the_password(self):
+        ended = b"AGMARK 3 OP END Ppower-1 ok 4.8\n"
+        # The change was answered "done" before the cut: the new password
+        # must open, whatever the mark says.
+        for mark in (self.cut(1, 1), self.cut(0, 1), self.cut(0, 0)):
+            self.assertEqual(host.expect_after_random_cut(True, mark + ended, "Ppower-1"), "new")
+        # In flight and frozen: either password may be the one that opens.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(1, 1), "Ppower-1"), "either")
+        # Frozen and not in flight, with no answer seen: the request had
+        # ended, or had not reached the service yet. Not known which.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1), "Ppower-1"), "either")
+        # The freeze failed: the service went on running until the cut, so
+        # nothing is known about where the change was (base run 50715503741
+        # expected the new password here, and the old one opened).
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(1, 0), "Ppower-1"), "either")
+        # No mark, or a mark that cannot be read: nothing is known.
+        self.assertEqual(host.expect_after_random_cut(False, b"", "Ppower-1"), "either")
+        self.assertEqual(host.expect_after_random_cut(True, b"", "Ppower-1"), "either")
+        # A change answered "failed", and another request's answer, say nothing.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1) + b"AGMARK 3 OP END Ppower-1 fail 4.8\n",
+                                                      "Ppower-1"), "either")
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1) + b"AGMARK 3 OP END Ppower-10 ok 1\n",
+                                                      "Ppower-1"), "either")
+
     def test_another_requests_cut_mark_is_not_this_ones(self):
         self.assertFalse(host.power_landed(self.cut(1, 1, "Ppower-10"), "Ppower-1"))
         self.assertIsNone(host.cut_mark(self.cut(1, 1, "Ppower-10"), "Ppower-1"))

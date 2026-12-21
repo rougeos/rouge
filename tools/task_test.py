@@ -448,6 +448,35 @@ class TaskToolTest(unittest.TestCase):
         r = run(self.tasks, "validate")
         self.assertIn("areas.md: line 8 is not '- id: Name; coordinator: role'", r.stdout)
 
+    def test_a_question_of_several_lines_and_reword(self):
+        self.areas()
+        r = self.ok("new", "Display scale", "--owner", "an agent", "--area", "kit", "--goal", "g")
+        tid, path = r.stdout.split()
+        # a line that would be read as an option, a lean or a heading is refused
+        self.fails("ask", tid, "Which way?\n1. Apps: exact or shrunk", "--option", "a", "--option", "b")
+        self.fails("ask", tid, "Which way?\nLean: 2", "--option", "a", "--option", "b")
+        self.fails("ask", tid, "Which way?\n## Answer", "--option", "a", "--option", "b")
+        self.fails("ask", tid, " \n\n ")
+        self.fails("ask", tid, "Which way?", "--reword")  # nothing to reword yet
+        self.ok("ask", tid, "Which   way?\nThe proposal is on main.\n\n\n(1) Apps.\n(2) Scales.\n", "--option", "All as recommended", "--option", "Something else")
+        text = self.read(path)
+        self.assertIn("## Choice\n\nWhich way?\nThe proposal is on main.\n\n(1) Apps.\n(2) Scales.\n\n1. All as recommended\n2. Something else\n", text)
+        # the log keeps the question on one line
+        self.assertRegex(text, r"\n- \S+ asked: Which way\? The proposal is on main\. \(1\) Apps\. \(2\) Scales\. \(1: All as recommended; 2: Something else\)\n")
+        self.ok("validate")
+        # an unanswered question is asked again only with --reword, which replaces it whole
+        self.fails("ask", tid, "Another?", "--option", "a", "--option", "b")
+        self.ok("ask", tid, "Which way, then?\n(1) Apps.", "--option", "Yes", "--option", "No", "--reword")
+        text = self.read(path)
+        self.assertIn("## Choice\n\nWhich way, then?\n(1) Apps.\n\n1. Yes\n2. No\n", text)
+        self.assertEqual(text.count("## Choice"), 1)
+        self.assertRegex(text, r"\n- \S+ reworded: Which way, then\? \(1\) Apps\. \(1: Yes; 2: No\)\n")
+        self.assertEqual(dict(self.fields(text))["waiting"], "the owner")
+        self.ok("validate")
+        self.ok("answer", tid, "--option", "1")
+        self.fails("ask", tid, "Again?", "--reword")  # answered: a new question is asked without --reword
+        self.ok("ask", tid, "Again?")
+
     def test_open_question_inbox_and_the_old_form(self):
         self.areas()
         r = self.ok("new", "Name the shell", "--owner", "shell agent", "--area", "apps", "--goal", "g")
@@ -545,6 +574,218 @@ class TaskToolTest(unittest.TestCase):
         finally:
             p.terminate()
             p.wait(5)
+
+    # ---- results in lines, sections laid out again
+
+    def test_a_result_keeps_its_lines(self):
+        tid, path = self.new("Lines")
+        self.fails("done", tid, "Built.\n## Log\nnot a heading", "--by", "coordinator")
+        self.fails("done", tid, "Built.\n```\nopen", "--by", "coordinator")
+        self.ok("done", tid, "Built in commit abc.  \n\n\n\nWhat was checked:\n- the unit tests\n  - nested\n- the pictures\n",
+                "--by", "coordinator")
+        text = self.read(path)
+        self.assertTrue(text.endswith("## Result\n\nBuilt in commit abc.\n\nWhat was checked:\n- the unit tests\n"
+                                      "  - nested\n- the pictures\n"), text)
+        # a second result under the first is a paragraph of its own
+        self.ok("done", tid, "Landed again.", "--by", "coordinator")
+        self.assertTrue(self.read(path).endswith("- the pictures\n\nLanded again.\n"))
+        self.ok("validate")
+
+    REFLOW_GOAL = ("The owner, 2026-12-21: \"I see big blobs of text.\" What is known: the app draws paragraphs. "
+                   "To do: (1) a tool; (2) the texts. Not in this task: the `os` area, **ever**.")
+
+    def reflow_task(self):
+        tid, path = self.new("Reflow", "--goal", self.REFLOW_GOAL, "--done-when", "One.")
+        self.ok("log", tid, "a step")
+        self.ok("ask", tid, "Which way? The first is faster. (1) Apps first. (2) Texts first.",
+                "--option", "Apps", "--option", "Texts", "--lean", "2")
+        return tid, path
+
+    def test_reflow_lays_out_and_changes_no_word(self):
+        tid, path = self.reflow_task()
+        before = self.read(path)
+        new = ("The owner, 2026-12-21: \"I see big blobs of text.\"\n\nWhat is known: the app draws paragraphs.\n\n"
+               "To do:\n- (1) a tool;\n- (2) the texts.\n\nNot in this task: the `os` area, **ever**.\n")
+        r = self.ok("reflow", tid, "--section", "Goal", "--dry-run", stdin=new)
+        self.assertEqual(r.stdout.strip(), f"{tid} Goal would be laid out")
+        self.assertEqual(self.read(path), before)
+        r = self.ok("reflow", tid, "--section", "Goal", stdin=new)
+        self.assertEqual(r.stdout.strip(), f"{tid} Goal laid out")
+        text = self.read(path)
+        self.assertIn("## Goal\n\n" + new + "\n## Choice\n", text)
+        # nothing else changed: not the time of the last change, not the log
+        self.assertEqual(text.replace(new, self.REFLOW_GOAL + "\n"), before)
+        self.ok("validate")
+        # the same again is no change; and back to one block is allowed
+        self.assertEqual(self.ok("reflow", tid, "--section", "Goal", stdin=new).stdout.strip(), f"{tid} Goal unchanged")
+        self.ok("reflow", tid, "--section", "Goal", stdin=self.REFLOW_GOAL)
+        self.assertEqual(self.read(path), before)
+
+    def test_reflow_refuses_a_change_of_words(self):
+        tid, path = self.reflow_task()
+        before = self.read(path)
+        g = self.REFLOW_GOAL
+        for bad in [
+            g.replace("big", "large"),                               # a changed word
+            g.replace("What is known: the app draws paragraphs. ", ""),  # a dropped sentence
+            g.replace("To do: (1) a tool; (2) the texts.", "To do: (2) the texts. (1) a tool;"),  # reordered
+            g + " More.",                                            # an added word
+            g.replace("blobs", "blob s"),                            # a word split in two
+            g.replace("big blobs", "bigblobs"),                      # two words joined
+            g.replace("**ever**", "ever"),                           # bold removed
+            "## Heading\n\n" + g,                                    # a heading added
+            g.replace("To do: ", "To do:\n- - "),                    # a dash added
+            g.replace("the `os` area", "the `os\n\narea`"),          # inline code split between paragraphs
+            g.replace("area, **ever**", "area, **\n\never**"),       # bold split between paragraphs
+            g.replace("To do: ", "To do:\n- ").replace("tool; ", "tool;\n- ").replace("texts. ", "texts.\n"),  # a line under an item
+            "",                                                     # empty
+        ]:
+            r = run(self.tasks, "reflow", tid, "--section", "Goal", stdin=bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+        self.fails("reflow", tid, "--section", "Done when", stdin="One.")
+        self.fails("reflow", tid, "--section", "Result", stdin="x")  # no Result yet
+        self.fails("reflow", "T999", "--section", "Goal", stdin=g)
+        self.assertEqual(self.read(path), before)
+        # a goal with a code block is left to a person
+        os.makedirs(self.tasks, exist_ok=True)
+        fenced = os.path.join(self.tasks, "T050-fenced.md")
+        with open(fenced, "w") as f:
+            f.write("---\nid: T050\ntitle: t\nstatus: queued\nowner: o\narea: kit\ncreated: 2026-12-01\n"
+                    "updated: 2026-12-01T10:00Z\n---\n\n## Goal\n\nRun it:\n\n```\nlab/x --y\n```\n")
+        self.fails("reflow", "50", "--section", "Goal", stdin="Run it:\n```\nlab/x --y\n```\n")
+        # a word that would start a line and be drawn as Markdown, not as text, is left inline
+        marks = os.path.join(self.tasks, "T051-marks.md")
+        goal = "Two steps: 1. read, 2. write; 3 * 4 is twelve; issue # 5; a --- b. Then:\n- one\n- two"
+        with open(marks, "w") as f:
+            f.write("---\nid: T051\ntitle: t\nstatus: queued\nowner: o\narea: kit\ncreated: 2026-12-01\n"
+                    "updated: 2026-12-01T10:00Z\n---\n\n## Goal\n\n" + goal + "\n")
+        for bad in [goal.replace(" 1. read", "\n1. read"), goal.replace(" * 4", "\n* 4"),
+                    goal.replace(" # 5", "\n# 5"), goal.replace(" --- b", "\n---\nb")]:
+            r = run(self.tasks, "reflow", "51", "--section", "Goal", stdin=bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertIn("drawn as Markdown", r.stderr)
+        # the list that was there stays a list, or becomes a paragraph again
+        self.ok("reflow", "51", "--section", "Goal", stdin=goal.replace(" Then:", "\n\nThen:"))
+        self.ok("reflow", "51", "--section", "Goal", stdin=goal.replace("\n- ", " "))
+
+    def test_reflow_lays_out_a_question_and_leaves_the_options(self):
+        tid, path = self.reflow_task()
+        before = self.read(path)
+        q = "Which way?\nThe first is faster.\n\n(1) Apps first.\n(2) Texts first.\n"
+        self.ok("reflow", tid, "--section", "Choice", stdin=q)
+        text = self.read(path)
+        self.assertIn("## Choice\n\n" + q + "\n1. Apps\n2. Texts\n\nLean: 2\n\n## Done when\n", text)
+        self.assertEqual(text.replace(q, "Which way? The first is faster. (1) Apps first. (2) Texts first.\n"), before)
+        self.ok("validate")
+        for bad in [
+            q.replace("faster", "quicker"),                 # a changed word
+            q.replace("(1)", "- (1)"),                      # a bullet: the form shows the dash as text
+            q.replace("(1) Apps", "1. Apps"),               # reads as an option
+            q + "Lean: 2\n",                                # reads as a lean (and adds words)
+            q.replace("(2) Texts first.", "## (2) Texts first."),
+        ]:
+            r = run(self.tasks, "reflow", tid, "--section", "Choice", stdin=bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+        # an answered question is laid out the same way; its answer stays
+        self.ok("answer", tid, "--option", "2")
+        answered = self.read(path)
+        self.ok("reflow", tid, "--section", "Choice", stdin="Which way? The first is faster.\n(1) Apps first.\n(2) Texts first.")
+        text = self.read(path)
+        self.assertIn("## Choice\n\nWhich way? The first is faster.\n(1) Apps first.\n(2) Texts first.\n\n1. Apps\n", text)
+        self.assertEqual(text.split("## Answer", 1)[1], answered.split("## Answer", 1)[1])
+        self.ok("validate")
+        # an open question: the whole section is the question
+        r = self.ok("new", "Open", "--owner", "o", "--area", "kit", "--goal", "g")
+        oid, opath = r.stdout.split()
+        self.ok("ask", oid, "What is it called? It needs a name.")
+        self.ok("reflow", oid, "--section", "Choice", stdin="What is it called?\n\nIt needs a name.")
+        self.assertIn("## Choice\n\nWhat is it called?\n\nIt needs a name.\n\n## Log\n", self.read(opath))
+        self.ok("validate")
+
+    def test_reflow_waits_for_the_lock(self):
+        # Many writers at once, logs and layouts: every log line lands and the layout is kept.
+        tid, path = self.reflow_task()
+        new = self.REFLOW_GOAL.replace(" What is known", "\n\nWhat is known")
+        procs = [subprocess.Popen([sys.executable, TOOL, "--dir", self.tasks, "log", tid, f"line {i}"],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(8)]
+        p = subprocess.run([sys.executable, TOOL, "--dir", self.tasks, "reflow", tid, "--section", "Goal"],
+                           input=new, capture_output=True, text=True)
+        for q in procs:
+            q.communicate()
+            self.assertEqual(q.returncode, 0)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        text = self.read(path)
+        self.assertIn(new, text)
+        self.assertEqual(len(re.findall(r" line \d$", text, re.M)), 8)
+
+    def test_a_log_entry_of_several_lines(self):
+        self.areas()
+        r = self.ok("new", "Entries", "--owner", "an agent", "--area", "kit", "--goal", "g")
+        tid, path = r.stdout.split()
+        self.ok("log", tid, "First sentence.\n\nSecond   sentence.\n- Third, with a dash given.")
+        self.ok("log", tid, "one line")
+        text = self.read(path)
+        self.assertRegex(text, r"## Log\n\n- \S+ First sentence\.\n  - Second sentence\.\n  - Third, with a dash given\.\n- \S+ one line\n$")
+        self.ok("validate")
+        # the last entry is read from its first line, under lines included
+        self.ok("ask", tid, "Which?", "--option", "a", "--option", "b")
+        self.ok("answer", tid, "--option", "1")
+        r = self.ok("reflow", tid, "--section", "Log", stdin="\n".join(self.log_lines(path)))
+        self.assertEqual(r.stdout.strip(), f"{tid} Log unchanged")
+        log = self.log_lines(path)
+        stamp, rest = re.match(r"^- (\S+) (.*)$", log[-1]).groups()
+        self.assertTrue(rest.startswith("answered:"))
+        new = log[:-1] + [f"- {stamp} answered:", f"  - {rest[len('answered: '):]}"]
+        self.ok("reflow", tid, "--section", "Log", stdin="\n".join(new))
+        self.assertEqual(self.ok("watch", "--area", "kit", "--once").stdout, f"{tid} answered Entries\n")
+        self.ok("validate")
+        # a line that is neither an entry nor under one is a problem of validate
+        with open(path, "a") as f:
+            f.write("loose text\n")
+        self.assertIn("log line 'loose text'", run(self.tasks, "validate").stdout)
+
+    def log_lines(self, path):
+        return [l for l in self.read(path).split("## Log\n", 1)[1].splitlines() if l.strip()]
+
+    def test_reflow_of_the_log_and_done_when(self):
+        tid, path = self.new("Log", "--done-when", "Measured on the Mac. And on Linux, twice.", "--done-when", "On main.")
+        self.ok("log", tid, "measured: 12 px. The bar sits inside. Both scales.")
+        self.ok("log", tid, "second entry")
+        self.ok("check", tid, "2")
+        before = self.read(path)
+        log = self.log_lines(path)
+        s1 = re.match(r"^- (\S+) ", log[0]).group(1)
+        good = [f"- {s1} measured: 12 px.", "  - The bar sits inside.", "  - Both scales.", log[1]]
+        for bad in [
+            [f"- {s1} measured: 12 px.", "  - The bar sits outside.", "  - Both scales.", log[1]],      # a word
+            [f"- {s1} measured: 12 px. The bar sits inside.", log[1], "  - Both scales."],              # moved to another entry
+            [log[1], log[0]],                                                                        # order
+            ["- 2026-12-01T10:00Z measured: 12 px. The bar sits inside. Both scales.", log[1]],       # a time
+            [f"- {s1} measured: 12 px.", "The bar sits inside. Both scales.", log[1]],                  # not indented as an item
+            [f"- {s1}", "  - measured: 12 px. The bar sits inside. Both scales.", log[1]],             # nothing left on the entry's line
+            good + ["- 2026-12-01T10:00Z an entry the file does not have"],
+        ]:
+            r = run(self.tasks, "reflow", tid, "--section", "Log", stdin="\n".join(bad))
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+        self.assertEqual(self.read(path), before)
+        # the first entry only: the ones after it, as if written since, are kept
+        self.ok("reflow", tid, "--section", "Log", stdin="\n".join(good[:3]))
+        text = self.read(path)
+        self.assertIn("\n".join(good) + "\n", text)
+        self.assertEqual(text.count("checked: On main."), 1)
+        self.assertEqual(re.sub(r"\n  - ", " ", text), before)  # no log line, no new time, nothing else
+        self.ok("validate")
+        # Done when: an item keeps its mark; check counts items, not the lines under them
+        self.ok("reflow", tid, "--section", "Done when", stdin="- [ ] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.")
+        self.fails("reflow", tid, "--section", "Done when", stdin="- [x] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.")
+        self.fails("reflow", tid, "--section", "Done when", stdin="- [ ] Measured on the Mac.\n  - [ ] And on Linux, twice.\n- [x] On main.")
+        self.ok("check", tid, "1")
+        text = self.read(path)
+        self.assertIn("- [x] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.\n", text)
+        self.fails("check", tid, "3")
+        self.ok("validate")
 
     def test_choice_validation_and_old_files(self):
         head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: the owner\narea: kit\ncreated: 2026-12-01\n" \

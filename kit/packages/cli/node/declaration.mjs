@@ -7,6 +7,9 @@
 //   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
 // - `name`: the app's name as people read it; the window's title unless KIT_TITLE says otherwise.
 // - `hasWindow`: false for a piece of the desktop that draws shell surfaces instead of a window.
+// - `hasSurfaces`: with `hasWindow: false`, false for a piece that draws nothing on screen at all
+//   (the desktop's painter, docs/painter.md): the launcher then runs its script with no drawing
+//   loop, so that the connection the shell hands it stays the script's own.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -49,7 +52,9 @@ export function readDeclaration(dir = process.cwd()) {
   }
   if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
   if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
-  return { id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true };
+  if (kit.hasSurfaces !== undefined && typeof kit.hasSurfaces !== "boolean") throw new Error(`${file}: kit.hasSurfaces must be true or false`);
+  if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
+  return { id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true };
 }
 
 /**

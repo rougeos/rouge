@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D108, D124]
+refined_by: [D108, D124, D203]
 specs:
   - specs/03-app-model.md
   - specs/05-agent-runtime.md

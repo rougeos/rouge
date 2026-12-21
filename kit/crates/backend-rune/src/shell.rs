@@ -97,15 +97,44 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
+/// Batches whose presentation the app asked for (`Batch::notify`) while its tree had no surface
+/// to show it: a shell app's tree lives in the app's own state, which no window presents, until
+/// its first surface is shown. They are answered when that surface's first frame is presented.
+static PRESENTED_PENDING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// For a batch the app wants told of when presented: whether it waits here for the first
+/// surface's first frame (a shell app whose tree has not moved into a surface yet). Otherwise the
+/// caller asks the transaction it applies in, as for a window or for a surface already made.
+pub(crate) fn defer_presented(seq: u64) -> bool {
+    if !active() || OVERLAY.get().is_some() {
+        return false;
+    }
+    PRESENTED_PENDING.lock().unwrap().push(seq);
+    true
+}
+
 /// The overlay the tree lives in, once it has moved there.
 pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
     OVERLAY.get()
 }
 
 /// Says why no shell surface can be had, on one line, and exits with status 69.
+///
+/// It ends the process with `_exit`, not `std::process::exit`. `exit` runs the process's
+/// teardown (the C library's exit handlers, the host runtime's static destructors) on the
+/// calling thread, and in a host whose app runs on another thread (Node's worker), that thread
+/// may still be starting and using what is torn down: the process then aborted, faulted or threw
+/// instead of exiting 69, most of the times it was started with no display (T257), and a
+/// compositor restarted a piece that had asked not to be. `_exit` ends the process at once; the
+/// line is already written (standard error is unbuffered) and nothing else here needs flushing.
 pub fn unavailable(reason: &str) -> ! {
     eprintln!("{}", reason_line(reason));
-    std::process::exit(UNAVAILABLE_EXIT)
+    unsafe extern "C" {
+        fn _exit(status: i32) -> !;
+    }
+    // SAFETY: `_exit` is in every C library this builds against, takes any status, and does not
+    // return.
+    unsafe { _exit(UNAVAILABLE_EXIT) }
 }
 
 /// The one line an app that cannot have a shell surface prints before exiting 69.
@@ -249,6 +278,10 @@ fn show(o: &OverlayHandle<Host>, needs_zone: bool) -> Phase {
         trace_at(&format!("first frame presented after the show: {p:?}"));
         if p.is_presented() {
             phase_event(PhaseEvent::FramePresented { show: n });
+            let ms = crate::now_ms();
+            for seq in std::mem::take(&mut *PRESENTED_PENDING.lock().unwrap()) {
+                crate::emit(kit_core::protocol::Event::Presented { seq, ms });
+            }
         }
     });
     step(Phase::Hidden, PhaseEvent::ShowRequested { show: n, needs_zone })

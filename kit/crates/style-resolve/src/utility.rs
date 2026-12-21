@@ -195,6 +195,7 @@ impl Resolver {
                     "--ui-spring" => out.push(Set("motion", json!({"d": f(0, 0.5), "b": f(1, 0.0)}))),
                     "--ui-enter" => out.push(Set("enter", json!(v))),
                     "--ui-exit" => out.push(Set("exit", json!(v))),
+                    "--ui-child-exit" => out.push(Set("child_exit", json!(v))),
                     "--ui-loop" => out.push(Set("loop", if parts[0] == "slide" {
                         json!({"k": "slide", "p": f(1, 3.0), "to": [f(2, 0.5), f(3, 0.0)]})
                     } else {

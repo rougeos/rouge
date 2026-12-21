@@ -15,7 +15,7 @@ import { check } from "@rouge-kit/icons";
 import { Icon } from "./icon.tsx";
 import { pressable } from "./pressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 
 //
@@ -103,11 +103,11 @@ const Label = tiwi.text`
 //
 
 export const Checkbox: FC<CheckboxProps> = props => {
-  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isMixed, isDisabled, size = "regular", forceState, testID, onChange } = props;
+  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isMixed, isDisabled, size: sizeGiven, forceState, testID, onChange } = props;
   const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
   const forced = useForced(forceState);
   const isFilled = isChecked || !!isMixed;
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(sizeGiven));
   const host = pressable({ isDisabled, forceState, testID, label: label ?? children, role: "checkbox", onPress: () => setIsChecked(isMixed ? true : !isChecked) }, forced);
   const glyph = m.box - 2;
   const stroke = (3 * glyph) / 24;

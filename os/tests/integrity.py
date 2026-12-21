@@ -735,8 +735,7 @@ def t_transient():
                    "no login after reboot\n" + tail(v))
             return
         time.sleep(2)
-        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-        time.sleep(1)
+        quiet(v)
         survived, kept = [], []
         for w in writes:
             rc, _ = v.run(f"test -e {w}")
@@ -1143,8 +1142,7 @@ def t_update():
             ev.append("no login after reboot into B\n" + tail(v))
         else:
             time.sleep(2)
-            v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-            time.sleep(1)
+            quiet(v)
             _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
                           f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
@@ -1159,8 +1157,7 @@ def t_update():
                 ev.append("no login after rollback reboot\n" + tail(v))
             else:
                 time.sleep(2)
-                v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-                time.sleep(1)
+                quiet(v)
                 _, s3 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -30; "
                               f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
                 ev.append(f"after rollback reboot:\n{s3}")
@@ -1256,13 +1253,10 @@ def banner(v):
                 + (f"; upstream name seen: {upstream[:2]}" if upstream else ""))
 
 
-def relogin(v, since, timeout=300):
-    """After a restart in the same QEMU: wait for the automatic login that
-    follows `since`, then make the shell quiet as VM.login does."""
-    p, _ = v.wait([LOGIN], timeout, since=since)
-    if p is None:
-        return False
-    time.sleep(2)
+def quiet(v):
+    """Make the logged-in console shell quiet as VM.login does: no echo, no
+    kernel messages, and no prompt hook (systemd's would print an OSC
+    sequence onto the line a command's result is read from)."""
     for _ in range(20):
         m = v.mark()
         v.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
@@ -1270,6 +1264,16 @@ def relogin(v, since, timeout=300):
         if p:
             return True
     return False
+
+
+def relogin(v, since, timeout=300):
+    """After a restart in the same QEMU: wait for the automatic login that
+    follows `since`, then make the shell quiet."""
+    p, _ = v.wait([LOGIN], timeout, since=since)
+    if p is None:
+        return False
+    time.sleep(2)
+    return quiet(v)
 
 
 def screendump(qsock, name):
@@ -2659,8 +2663,19 @@ NO_TPM_CHECK = (
     "echo \"keep $(systemctl show -P ActiveState rouge-machine-id-keep.service) $(systemctl show -P Result rouge-machine-id-keep.service)\"; "
     "echo \"journals $(ls /var/log/journal 2>/dev/null | grep -c -E '^[0-9a-f]{32}$')\"; "
     "echo \"area $(systemctl show -P ActiveState rouge-machine-area.service) $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+    # The dev user's unit waits for the area; when the area has failed it
+    # never leaves inactive, so it is not waited for then.
+    "for i in $(seq 60); do s=$(systemctl show -P ActiveState rouge-dev-user.service); "
+    "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; "
+    "[ \"$(systemctl show -P ActiveState rouge-machine-area.service)\" = failed ] && break; sleep 1; done; "
+    "echo \"devuser $(systemctl show -P ActiveState rouge-dev-user.service) $(systemctl show -P Result rouge-dev-user.service)\"; "
+    "echo \"account $(journalctl -b -o cat --no-pager -u rouge-dev-user.service | grep -oE 'test account dev (made|signed in)' | tr '\\n' ',')\"; "
+    "echo \"keeper $(journalctl -b -o cat --no-pager -u rouge-machine-area.service | sed -n 's/^rouge-machine-area: keeper: \\([a-z0-9-]*\\)$/\\1/p' | head -1)\"; "
+    "echo \"warning $(journalctl -b -p crit -o cat --no-pager -u rouge-machine-area.service | grep -c 'NOT protected against anyone holding this disk')\"; "
+    "echo \"maker $(cat /var/lib/rouge/machine/machine.area.keeper 2>&1)\"; "
+    "echo \"made-by $(journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep -o 'made by [a-z0-9-]*; [a-z0-9-]* answers now' | head -1)\"; "
     "for u in rouge-machine-id rouge-machine-area rouge-machine-id-keep; do echo \"== $u\"; "
-    "journalctl -b -o short-monotonic --no-pager -u $u.service 2>&1 | grep -v '^-- ' | tail -8; done")
+    "journalctl -b -o short-monotonic --no-pager -u $u.service 2>&1 | grep -v '^-- ' | tail -24; done")
 
 
 def unit_wait(out, unit):
@@ -2685,8 +2700,15 @@ def t_no_tpm():
     ID is made once and kept on @machine, the same at every start of the
     disk and different on another disk; nothing waits for a TPM that the
     firmware says is not there; a kept ID that is not valid is refused with
-    a message and left as it is, not replaced."""
-    title = "Dev image with no TPM at all: a stable machine ID kept on @machine, no wait for a TPM"
+    a message and left as it is, not replaced. With the stand-in keeper
+    `none` (stage 3), the machine area opens there too: the test account is
+    made at the first start and signed in again at the next, the SSH host
+    key kept in the area is the same, and the area says loudly that it is
+    not protected. The same disk later started with a TPM: tpm2 is the
+    keeper, and the area made by none does not open, with a message that
+    names both."""
+    title = ("Dev image with no TPM at all: a stable machine ID kept on @machine, no wait for a TPM; the machine "
+             "area, the test account and the SSH host key kept through the stand-in keeper")
     crit = ("Disk X, two starts with no TPM device: SSH with key A (ESP) answers within 300 s; /etc/machine-id is "
             "the same at both starts and equals /var/lib/rouge/machine/machine-id (mode 600, owner root, a regular "
             "file of 33 bytes); rouge-machine-id-keep.service succeeded; rouge-machine-id (initrd) and "
@@ -2694,7 +2716,13 @@ def t_no_tpm():
             "do not grow from start 1 to start 2. Disk Y (another copy of the same image), start 1 with no TPM: "
             "another machine ID. Disk Y, start 2, after its kept ID was overwritten with text that is not an ID: "
             "the machine still starts (SSH answers), rouge-machine-id-keep.service has failed, the file is left "
-            "as it was, and the ID of that start is not kept")
+            "as it was, and the ID of that start is not kept; disk Y's SSH host key at start 1 is not disk X's. The "
+            "check run over SSH exits 0 at every start. Disk X, both starts (stand-in keeper, T260 stage 3): "
+            "the machine area is open with keeper none, the critical line 'NOT protected against anyone holding "
+            "this disk' is in the journal (counted: at least 1), rouge-dev-user.service succeeded, the test account dev was made at start "
+            "1 and only signed in at start 2, the area's maker file says none, and the SSH host key read with "
+            "ssh-keyscan is the same at both starts. Disk X, start 3, with a TPM: the keeper is tpm2, the machine "
+            "area stays closed, and its message is 'made by none; tpm2 answers now'")
     tmp = tempfile.mkdtemp(prefix="rouge-it-notpm-", dir=A.work)
     ev, ok = [], True
 
@@ -2706,16 +2734,22 @@ def t_no_tpm():
                 ok = False
                 ev.append(f"-- {label}: SSH did not answer in 300 s: {out}\n{tail(v)}")
                 return {}
-            _, st = ssh_try(ka, NO_TPM_CHECK, timeout=150)
+            rc, st = ssh_try(ka, NO_TPM_CHECK, timeout=150)
+            if rc != 0:
+                ok = False
+                ev.append(f"-- {label}: the check over SSH exited {rc}")
+            hk = host_key()
             ssh_try(ka, "systemctl poweroff", timeout=15)
             for _ in range(120):
                 if not v.alive():
                     break
                 time.sleep(1)
         kv_ = dict(l.split(" ", 1) for l in st.splitlines() if " " in l and not l.startswith(("==", "[")))
+        kv_["hostkey"] = hk.split(" ", 1)[-1]
         kv_["wait-id"] = unit_wait(st, "rouge-machine-id")
         kv_["wait-area"] = unit_wait(st, "rouge-machine-area")
-        ev.append(f"-- {label}: SSH after {secs} s\n{st}\nwaits: machine ID {kv_['wait-id']} s, area {kv_['wait-area']} s")
+        ev.append(f"-- {label}: SSH after {secs} s\n{st}\nhost key: {kv_['hostkey'][:90]}\n"
+                  f"waits: machine ID {kv_['wait-id']} s, area {kv_['wait-area']} s")
         return kv_
 
     def no_wait(r):
@@ -2745,12 +2779,24 @@ def t_no_tpm():
         ev.append(f"disk X: same ID at both starts {same}; kept on @machine as root-only file {kept}; keep unit "
                   f"succeeded {keep_ok}; no wait {waits}; journal folders {x1.get('journals')} then {x2.get('journals')}")
         ok &= same and kept and keep_ok and waits and journals
+        # The stand-in keeper (stage 3): the area, the account, the host key.
+        area_ok = all(r.get("area") == "active open" and r.get("keeper") == "none"
+                      and r.get("warning", "").isdigit() and int(r["warning"]) >= 1
+                      and r.get("devuser") == "active success" and r.get("maker") == "none" for r in (x1, x2))
+        account = (x1.get("account", "").startswith("test account dev made")
+                   and x2.get("account") == "test account dev signed in,")
+        hostkey = bool(x1.get("hostkey")) and x1.get("hostkey") == x2.get("hostkey")
+        ev.append(f"disk X, keeper none: area open with the warning at both starts {area_ok}; account made then "
+                  f"signed in again {account}; the same SSH host key {hostkey}")
+        ok &= area_ok and account and hostkey
         vy = vm(disks[1], "D3b", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
         vy.tpm_dir = None
         y1 = start(vy, "disk Y, start 1")
         other = bool(good_id.match(y1.get("id", ""))) and y1.get("id") != x1.get("id") and y1.get("kept") == y1.get("id")
-        ev.append(f"disk Y: another ID, kept {other}")
-        ok &= other
+        # Each disk's host key is its own (made in its own area).
+        other_key = bool(y1.get("hostkey")) and y1.get("hostkey") != x1.get("hostkey")
+        ev.append(f"disk Y: another ID, kept {other}; another SSH host key {other_key}")
+        ok &= other and other_key
         bad = "not a machine ID\n"
         with os_root(disks[1]) as (top, _osroot, _esp):
             kf = os.path.join(top, "@machine", "machine-id")
@@ -2758,6 +2804,14 @@ def t_no_tpm():
                 with open(kf, "w") as f:
                     f.write(bad)
             ev.append(f"disk Y: {kf} overwritten with {bad!r}: {os.path.exists(kf)}")
+        # Disk X once more, now with a TPM: the machine chooses tpm2, and the
+        # area made by none does not open; the message names both.
+        vt = vm(disks[0], "D3c", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        x3 = start(vt, "disk X, start 3, with a TPM")
+        named = (x3.get("keeper") == "tpm2" and x3.get("area", "").endswith("closed")
+                 and x3.get("made-by") == "made by none; tpm2 answers now")
+        ev.append(f"disk X with a TPM: keeper tpm2, area closed, the message names both {named}")
+        ok &= named
         y2 = start(vy, "disk Y, start 2 (kept ID not valid)")
         refused = (bool(y2) and y2.get("keep", "").startswith("failed") and y2.get("kept") == bad.strip()
                    and y2.get("id") != y1.get("id"))
@@ -2791,7 +2845,9 @@ def t_machine_secret():
             "loop holds neither key, and neither key is in the journal. State B: opened, left as it is. Slot 1 "
             "holding a key that is not the keeper's: replaced, authorised by the old key; both keys open after. A "
             "mapping left open by a failed start is closed by the next start, which opens the area; a second start of "
-            "an open area exits 0")
+            "an open area exits 0. The maker's name (machine.area.keeper) says tpm2; none, listed after tpm2 on the "
+            "TEST image, is never reached (its state folder is never made); 'none' planted as the maker's name "
+            "changes nothing: tpm2 is the keeper and the area opens")
     d = overlay("MS1")
     with vm(d, "MS1") as v:
         v.login(300)
@@ -2800,9 +2856,44 @@ def t_machine_secret():
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["probe-tpm2", "describe", "fresh-slot1-only", "previous-image-still-opens", "migrated-from-A",
-            "no-key-seen", "resting-B", "wrong-slot1-replaced", "stale-mapping-closed", "second-start-ok"]
+            "no-key-seen", "resting-B", "wrong-slot1-replaced", "stale-mapping-closed", "second-start-ok",
+            "maker-recorded", "none-never-reached", "maker-chooses-nothing"]
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS1", "The machine area through machine-secret; the migration of an area made before it",
+           crit, ok, f"results: {got}\n{out}")
+
+
+def t_keeper_hook():
+    """MS2: the hook through which a hardware variant brings its keeper of
+    the machine's secret (T260 stage 4), proven with a test keeper put at
+    run time where a variant's element would install it, in /usr (bind
+    mounts from /run, gone at the next start): no image carries it, and
+    nothing on the disk turns it on (os/tests/keeper-hook-guest.sh)."""
+    crit = ("On a TEST disk with a TPM whose area tpm2 made (a marker written inside it): with a keeper at "
+            "/usr/libexec/rouge/variants/hooktest/machine-secret and its one-line conf, machine-secret probe names "
+            "hooktest (the variant's keeper first, before tpm2); the area made by tpm2 stays closed and the unit says "
+            "'made by tpm2; hooktest answers now'; with that area moved aside, a new one is made with hooktest (its "
+            "maker file says hooktest, describe is logged, its key file is in keeper/hooktest/), and the account "
+            "service's main process, started at the same moment, starts only after the area's start finished, though "
+            "the keeper takes 2 s to answer; a second start opens that area with a marker written in it; a keeper "
+            "that answers its probe and then gives no key stops the start with that reason, the key slots the same "
+            "before and after and no 'does not open'; a keeper whose describe fails stops the start; with the "
+            "variant's keeper here but broken (probe exit 2) and a TPM present, the start stops, says why, and tpm2 "
+            "is not asked; with the hook removed and the old area back, tpm2 is the keeper, it opens with its marker, "
+            "and its missing maker's name is recorded as tpm2 without writing through a link planted at the "
+            "temporary name (the link's target unchanged)")
+    d = overlay("MS2")
+    with vm(d, "MS2") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keeper-hook-guest.sh"), "/run/ms2.sh")
+        _, out = v.run("bash /run/ms2.sh 2>&1", timeout=600)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["variant-keeper-first", "other-makers-area-named", "made-with-variant-keeper", "order-holds",
+            "variant-area-reopens", "no-key-stops-unchanged", "describe-failure-stops",
+            "broken-variant-keeper-stops", "back-to-tpm2", "maker-link-not-followed"]
+    ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
+    record("MS2", "A hardware variant's keeper through the hook: first, its own area, the order of the units",
            crit, ok, f"results: {got}\n{out}")
 
 
@@ -2852,8 +2943,7 @@ def t_update_from_old():
             ev.append(f"no login after {what}\n" + tail(v))
             return False
         time.sleep(2)
-        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
-        time.sleep(1)
+        quiet(v)
         return True
 
     ev, ok = [], True
@@ -3494,6 +3584,7 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_ours  # the desktop's compositor in a user's session (task T240, spec 34)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE

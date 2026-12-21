@@ -28,7 +28,10 @@ mod motion;
 mod multiline;
 mod overlay;
 mod paint;
+#[cfg(target_os = "linux")]
+mod painter;
 mod paragraph;
+mod picture;
 mod platform;
 mod present;
 mod pointer;
@@ -244,6 +247,7 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
+    let _ = picture::FAMILIES.set(spec.families);
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
@@ -313,6 +317,25 @@ impl Backend for RuneBackend {
     #[cfg(not(target_os = "linux"))]
     fn run_detached(&'static self, _window: WindowSpec) -> Result<(), String> {
         Err("the drawing loop must run on the main thread on this platform".into())
+    }
+
+    fn render_picture(&self, spec: kit_core::picture::Spec, batch: Batch, done: kit_core::picture::Done) {
+        picture::render(spec, batch, done)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_serve(&self, set: &str, sink: kit_core::painter::Sink) -> Result<(), String> {
+        painter::serve(set, sink)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_set(&self, set: &str) -> Result<(), String> {
+        painter::set(set)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_answer(&self, serial: u32, answer: Result<kit_core::painter::Answer, String>) {
+        painter::answer(serial, answer)
     }
 
     fn set_sink(&self, sink: EventSink) {
