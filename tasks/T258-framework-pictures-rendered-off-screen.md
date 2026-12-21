@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:25Z
+updated: 2026-12-21T03:39Z
 ---
 
 ## Goal
@@ -60,3 +60,5 @@ The compositor's window frames, shadows, corner masks and pointer pictures are p
 - 2026-12-21T03:15Z Stage 3 (the painter as an app, kit/apps/shell-painter; WindowControl and WindowTitle shared with the app frame; kit.hasSurfaces; painter.shadowReach; two faults fixed: unsent style ids from a read-only batch, a blank picture asked from an effect) is on main as a2c42b2a (kit/t258 at c252d178, run 50717547181 green on arm64, x86_64, macOS and the compositor job, read by the coordinator; the reconciler, picture and launcher changes read). Measured by the agent: the largest shadow is the light active one, reach 104 pt (489 px square at scale 2), so a reach limit of 112 covers all and the 512 px bound holds scale 2. Memory: 101 to 102 MB resident for the real painter; the malloc threshold brings nothing.
 - 2026-12-21T03:19Z Stage 4 (the painter's memory) deferred by the coordinator: about 100 MB resident for a painter that stays is accepted for now (CI: test painter 97-98 MB, the app 101-102 MB; MALLOC_MMAP_THRESHOLD_=65536 brings nothing, 102.9 MB); a painter that exits when idle and is started on demand (about 34 MB, 9-18 ms a start) is noted for the weekly performance review, not built, since it only makes an existing brick better.
 - 2026-12-21T03:25Z Shape protocol, framework half (branch kit/t258-shape): plan approved by the coordinator. Renderer patch rune::wayland_toplevel() written (kit/patches/rune/proposed/wayland-toplevel.patch, 17 lines); type-checking it on Linux against the fork's 64c5dbfc before it is pushed. Canvas entries regrouped under Desktop/Window frame.
+- 2026-12-21T03:33Z Shape: renderer pin moved to pin-2026-12-21c (65c4b770, the toplevel patch) on kit/t258-shape; the shape checks (packages/components/test/shape.py, behaviour part 'shape', shard 2) pushed before the implementation, to be seen failing in CI (99b101ff).
+- 2026-12-21T03:39Z Shape: framework side written (crates/backend-rune/src/shape.rs: probe bounded at 300 ms on its own connection, closed before the window opens; borderless window on our compositor; region = moves_window nodes less press-taking nodes inside them, the controls node and overlays; controls from the window_controls node; radius from a new window_radius field, WindowFrame gives the rounded-window token). Type-checks on Linux; tsc and the components' unit tests pass. Waiting for the checks-only run (50721926266) to show the checks failing before pushing it.
