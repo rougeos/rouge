@@ -39,6 +39,9 @@ export interface TextInputProps {
    *  token (an email address, a URL, a user name, a code) passes `off`. A secure field does
    *  nothing, whatever it is given. */
   readonly spelling?: "off" | "check" | "correct";
+  /** The field takes the keyboard focus as it appears, when nothing in its window has the focus:
+   *  in the window's first frame, or mounted later (once its data has loaded). In a dialog, the
+   *  field the dialog focuses as it opens. */
   readonly shouldAutoFocus?: boolean;
   /** An icon inside the field, before the text (a search glass). */
   readonly leading?: IconData;

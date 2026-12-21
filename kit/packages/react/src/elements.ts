@@ -310,6 +310,7 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
+  /** Takes the keyboard focus as it appears when nothing in the window has it (T353). */
   autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;

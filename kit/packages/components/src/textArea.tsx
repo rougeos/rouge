@@ -35,6 +35,9 @@ export interface TextAreaProps {
   readonly spelling?: "off" | "check" | "correct";
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
+  /** The field takes the keyboard focus as it appears, when nothing in its window has the focus:
+   *  in the window's first frame, or mounted later (once its data has loaded). In a dialog, the
+   *  field the dialog focuses as it opens. */
   readonly shouldAutoFocus?: boolean;
   /** Previews only: show the field focused. */
   readonly forceState?: ("focus")[];
