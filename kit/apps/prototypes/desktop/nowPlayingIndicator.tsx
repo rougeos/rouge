@@ -14,7 +14,7 @@ import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
-import { useNowPlayingHover } from "./useNowPlayingHover.ts";
+import { nowPlayingItemAway, useNowPlayingHover } from "./useNowPlayingHover.ts";
 import { LIQUID_MOTION } from "./liquid-motion.ts";
 import { NOW_PLAYING_PANEL } from "./nowPlayingPanel.tsx";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
@@ -35,8 +35,6 @@ const ITEM_MAX = 380;
 /** How far the item moves down while it fades, and how much it blurs, in points. */
 const AWAY_Y = 10;
 const AWAY_BLUR = 6;
-/** How long that takes, in seconds (the item's `duration-200`). */
-const AWAY_S = 0.2;
 
 //
 // Props.
@@ -117,14 +115,14 @@ const Item = tiwi(Pressable)`
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   const { state, track, elapsed, screenWidth, isAnimated, rate, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { isHovered, isItemAway, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover();
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
   // How far the item has gone toward the panel, 0 in the bar to 1 gone: live, its end, which its
-  // curve moves it to; in a picture, the share of its 0.2 s reached at the held moment.
-  const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  const away = hold ? (hold.isReturning ? 1 - clamp((hold.at * LIQUID_MOTION.backDuration) / AWAY_S) : clamp((hold.at * LIQUID_MOTION.duration) / AWAY_S)) : isExpanded ? 1 : 0;
+  // curve moves it to (it comes back as the panel's way back ends); in a picture, the share
+  // reached at the held moment.
+  const away = hold ? nowPlayingItemAway(hold) : isShown && isItemAway ? 1 : 0;
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
   return (
