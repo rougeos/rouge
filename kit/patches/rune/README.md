@@ -879,6 +879,33 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   direction), on c1e61dbb (tag pin-2026-12-21f, T315's edge fade, unused by kit until its stage
   2 lands), on 3c837460. Written against 3c837460 and applied cleanly there.
 
+### Appearance: a shell surface follows the system's on Linux (proposed)
+
+- **What**: an overlay on Linux takes the system's light or dark when it is answered or changed
+  while the overlay is shown, as a window does. Three places, about 30 lines.
+  (1) `platform/portal_appearance.rs`: `follow_wake(wake)`, beside `follow(window)`. The portal
+  worker keeps the overlay's event-loop wake, held weakly, and calls it where it redraws the
+  windows it follows: at the first answer, at the fallback's answer, and at each
+  `SettingChanged`. (2) `overlay/pacing.rs`: an overlay registers its wake when it connects
+  (Linux with `dbus`). (3) `overlay/any_host.rs`: each turn of a shown overlay on Linux rereads
+  `preferences::dark()` and, when it differs, calls `theme_changed`, which macOS and Windows
+  already do on a redraw.
+- **Why**: T330. On the image, the development strip drew dark beside light apps. An overlay on
+  a layer surface has no winit window: it starts dark, reads the appearance once when shown, and
+  on Linux nothing told it of a later answer. On the image, the portal has no Settings backend,
+  so the answer (the renderer's fallback, light) comes after the strip is shown. Windows got it
+  through their redraw; the strip never did, and would not have followed a switch either.
+- **Used by**: every `ShellSurface` (`kit-backend-rune`'s `shell.rs`); nothing in kit changes.
+- **Limit**: the wake is the `dbus` feature's. Without it, an overlay takes a late answer only at
+  its next turn for another reason (kit builds with `dbus`).
+- **Tests**: none in the renderer. In the framework: `shell-appearance.change` and
+  `shell-appearance.late` (`packages/components/test/shell_appearance.py`, under a stand-in
+  Settings portal, `tests/lib/fake_portal.py`) fail with the earlier pin and pass with the patch;
+  `.light`, `.dark` and `.none` hold the cases that already passed.
+- **Upstream**: ours.
+- **Written against** fa381538 (tag pin-2026-12-21i); it applies to d4eb1a3f as well. The file
+  is `proposed/overlay-appearance.patch`.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
