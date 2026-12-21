@@ -68,6 +68,18 @@ The owner gave the three answers above and no reasons with them; none is added h
 - **What does not move:** the kernel's full history, the Mac project's working folders, its raw observations, and its day-to-day bring-up. The old repository had 467 commits; a landing on `main` here costs a run of about an hour, so what lands is the settled state, at milestones.
 - **A service that is not specific to one maker** (the speaker processing of [D192](D192-sound-tuned-per-hardware.md) is the first case) is an OS service under `os/services/`, with each maker's profiles under its hardware folder. This placing is the base system's coordinator's, as part of organizing its part of the repository, and not one of the owner's three answers.
 
+## Added by the owner the same day: no other repository in the build
+
+The Mac work's plan for its first landing named, as the base its patches apply to, a kernel repository of its own project. The coordinator asked whose it was and whether it carried changes. The owner answered before the Mac side did:
+
+> "As much as possible, I'd rather not depend on other repos for our build. We can vendor these changes if possible."
+>
+> "(As long as we make a note to update from time to time)"
+
+So the Mac variant's kernel is the upstream kernel release, fetched and pinned as our own kernel's is, with every change the Mac work carries on top of it vendored as patch files in `hardware/apple/kernel/`. No repository of the Mac project, and no third party's fork, is an input of the build. Bringing the vendored patches up to date with their sources is done from time to time, each time as a task on the board. "If possible" is the owner's: if the changes turn out too large to carry as files, that is reported to the owner with the measurement, and not decided by a coordinator.
+
+The owner's first sentence is wider than the Mac kernel. It is recorded in the working rules in the owner's words; where it bears on another part's existing dependency, that part's coordinator raises it with the owner.
+
 ## What it costs
 
 - **Two licences in one repository.** A reader, and a tool that reads licences, must see that one folder differs. The rule that nothing is copied out of it has to be kept by review.
@@ -79,7 +91,7 @@ The owner gave the three answers above and no reasons with them; none is added h
 ## What it changes in earlier decisions
 
 - [D122](D122-mit-license.md): the repository stays MIT, with one folder under the GPL.
-- [D177](D177-hardware-variants-in-our-tree.md): for the Mac variant, the source work is no longer "in its own project, fetched by pinned ref" for the patches; they are files here, applied to an upstream kernel that is still fetched by a pinned ref.
+- [D177](D177-hardware-variants-in-our-tree.md): for the Mac variant, the source work is no longer "in its own project, fetched by pinned ref" for the patches; they are files here, applied to the upstream kernel release, which is fetched by a pinned ref like our own kernel's; no other repository is an input.
 - [D186](D186-hardware-variants-the-owners-calls.md): "its coordinator owns its folders here" now has its folder, its area and its number range.
 
 ## Links
