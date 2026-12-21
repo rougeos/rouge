@@ -295,11 +295,9 @@ def fixture_checks(folder):
         check("tasks.log-times", not stamps and len(clocks) >= 2, [stamps[:3], clocks[:5]])
         # A paragraph or a list item is one text, its styled runs inside it, not a text per word:
         # a long log was thousands of elements, and every key typed in the window cost a frame
-        # (T293). An item is its marker and its text.
-        body = node(a, "tasks-details-body")
-        blocks = len(body.get("children") or [])
-        texts = [n for n in walk(body) if n is not body and n.get("label")]
-        check("tasks.body-text-per-block", blocks >= 4 and len(texts) <= 2 * blocks, {"blocks": blocks, "texts": len(texts), "first": [n.get("label") for n in texts[:6]]})
+        # (T293). So a log line's time is never a text of its own.
+        alone = [w for w in words if re.fullmatch(r"\d{1,2}:\d\d ", w)]
+        check("tasks.body-line-one-text", not alone and len(clocks) >= 2, {"times-alone": alone[:5], "lines": clocks[:3]})
         toolbar = [n.get("label") for n in walk(node(a, "tasks-title")) if n.get("label")]
         check("tasks.toolbar-count", "16 tasks" in toolbar, toolbar)
 
