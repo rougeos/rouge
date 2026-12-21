@@ -68,8 +68,9 @@ shares no build with the renderer.
     block: sharp-edged, and nothing is gained by smoothing a pixel that maps to a whole block),
     else smoothed (linear): at a fractional scale, a buffer at 2 on a screen at 3, a viewport that
     enlarges (a video). The renderer takes one filter a frame at our pin, so it is chosen from all
-    the surfaces shown, smoothed if any needs it. A buffer drawn for the exact scale (its buffer
-    scale, or a viewport) is shown one for one.
+    the surfaces shown, smoothed if any needs it; when the choice changes, the whole picture is
+    drawn again, so that no part kept from an earlier frame has the other filter's pixels. A
+    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the

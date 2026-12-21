@@ -215,7 +215,6 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    filters(r, sharp(s, s.scale));
     let mut out = cursor(r, s, s.scale);
     out.extend(content(r, s, s.scale));
     out
@@ -236,6 +235,35 @@ fn filters<R: Renderer>(r: &mut R, sharp: bool) {
     if let Err(e) = r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         tracing::warn!("the renderer's filter: {e:?}");
     }
+}
+
+/// The output's pass's filter set, and `repaint` added at the back of its
+/// elements (`Filters`).
+fn outer_filter<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, out: &mut Vec<OutElem<R>>)
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let sh = sharp(s, scale);
+    let f = &mut cache.filters;
+    if f.outer.replace(sh).is_some_and(|was| was != sh) {
+        f.commit.increment();
+    }
+    filters(r, sh);
+    if let Some(mode) = s.output.current_mode() {
+        let whole = Rectangle::from_size(mode.size);
+        out.push(OutElems::Solid(SolidColorRenderElement::new(f.repaint.clone(), whole, f.commit, [0.0, 0.0, 0.0, 0.0], Kind::Unspecified)));
+    }
+}
+
+/// The shrink way's picture's filter set, drawn whole when it changed
+/// (`Filters`).
+fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
+    let sh = sharp(s, s.scale);
+    if cache.filters.inner.replace(sh).is_some_and(|was| was != sh) {
+        cache.age = 0;
+    }
+    filters(r, sh);
 }
 
 /// Whether a scene drawn at `scale` is enlarged sharp: a whole scale, and
@@ -301,6 +329,31 @@ pub struct ShrinkCache {
     age: usize,
     id: Id,
     bag: DamageBag<i32, BufferCoords>,
+    /// The enlarging filter of the last passes, and what redraws the whole
+    /// output when it changes (`Filters`).
+    filters: Filters,
+}
+
+/// The filter a pass was drawn with, for the output's pass and the shrink
+/// way's picture. The filter is the renderer's for a whole frame
+/// (`filters`), but damage redraws only what changed: a part not damaged
+/// since the last change of filter would keep the other filter's pixels.
+/// So a change draws the whole picture again: the picture's by its
+/// tracker's age; the output's by `repaint`, a clear element behind
+/// everything, the output's size, whose commit moves at each change (its
+/// damage is then the whole output; a clear colour drawn over leaves the
+/// pixels as they are). T352.
+struct Filters {
+    outer: Option<bool>,
+    inner: Option<bool>,
+    repaint: Id,
+    commit: CommitCounter,
+}
+
+impl Default for Filters {
+    fn default() -> Self {
+        Filters { outer: None, inner: None, repaint: Id::new(), commit: CommitCounter::default() }
+    }
 }
 
 impl Default for ShrinkCache {
@@ -314,6 +367,7 @@ impl Default for ShrinkCache {
             age: 0,
             id: Id::new(),
             bag: DamageBag::default(),
+            filters: Filters::default(),
         }
     }
 }
@@ -583,7 +637,9 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            return Composed { elems: scene(r, s), inner: None, failed: None };
+            let mut elems = scene(r, s);
+            outer_filter(r, s, cache, s.scale, &mut elems);
+            return Composed { elems, inner: None, failed: None };
         }
         Err(e) => return fallback(r, s, cache, e),
     };
@@ -594,7 +650,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
             cache.age = 0;
         }
         let mut tex = cache.gles.clone().ok_or("no picture")?;
-        filters(r, sharp(s, s.scale));
+        inner_filter(r, s, cache);
         let inner = content(r, s, s.scale);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -607,9 +663,9 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
     })();
     match made {
         Ok((tex, states)) => {
-            filters(r, sharp(s, outer));
             let mut elems = cursor(r, s, outer);
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            outer_filter(r, s, cache, outer, &mut elems);
             Composed { elems, inner: Some(states), failed: None }
         }
         Err(e) => fallback(r, s, cache, e),
@@ -630,7 +686,9 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
-            return Composed { elems: scene(r, s), inner: None, failed: None };
+            let mut elems = scene(r, s);
+            outer_filter(r, s, cache, s.scale, &mut elems);
+            return Composed { elems, inner: None, failed: None };
         }
         Err(e) => return fallback(r, s, cache, e),
     };
@@ -662,7 +720,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         //   again or dropped, so the pixels are neither freed nor drawn
         //   into while it lives.
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
-        filters(r, sharp(s, s.scale));
+        inner_filter(r, s, cache);
         let inner = content(r, s, s.scale);
         let (damage, states) = {
             let mut img = image()?;
@@ -676,9 +734,9 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
     })();
     match made {
         Ok((tex, states)) => {
-            filters(r, sharp(s, outer));
             let mut elems = cursor(r, s, outer);
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            outer_filter(r, s, cache, outer, &mut elems);
             Composed { elems, inner: Some(states), failed: None }
         }
         Err(e) => fallback(r, s, cache, e),
@@ -694,9 +752,9 @@ where
 {
     cache.clear();
     let outer = s.output.current_scale().fractional_scale();
-    filters(r, sharp(s, outer));
     let mut elems = cursor(r, s, outer);
     elems.extend(content(r, s, outer));
+    outer_filter(r, s, cache, outer, &mut elems);
     Composed { elems, inner: None, failed: Some(why) }
 }
 
