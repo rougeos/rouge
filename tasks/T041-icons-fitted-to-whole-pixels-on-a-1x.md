@@ -13,7 +13,16 @@ parent: T034
 
 ## Goal
 
-The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a display at scale 1 an icon's stems and edges land on whole pixels; displays at scale 2 and above are not changed. First step: measure today's icons at 1x at the sizes the components use, set out the ways to fit them (fitted drawings for the small sizes; fitting when the icon is drawn; others) with what each costs, and show them side by side in a canvas compare entry. Nothing becomes the default before the coordinator has looked and the owner has seen the entry (D68, refinement).
+The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference".
+
+On a display at scale 1 an icon's stems and edges land on whole pixels; displays at scale 2 and above are not changed.
+
+First step:
+- measure today's icons at 1x at the sizes the components use,
+- set out the ways to fit them (fitted drawings for the small sizes; fitting when the icon is drawn; others) with what each costs,
+- and show them side by side in a canvas compare entry.
+
+Nothing becomes the default before the coordinator has looked and the owner has seen the entry (D68, refinement).
 
 ## Choice
 
@@ -38,16 +47,33 @@ Lean: 1
 
 - 2026-12-17T01:08Z started
 - 2026-12-17T01:16Z paused by the coordinator: the owner asked for the window design first; the motion agent takes T014, T015 and T013
-- 2026-12-17T01:16Z Measured today's icons at 1x with a model of the drawing (pixel coverage from 8x8 samples; to be checked against the renderer's own pixels). Whole set (2197 outlines, 92 filled twins), median share of touched pixels that are fully opaque: outline 16 px / 1.75 units 0.13, 14 px 0.11, 12 px 0.07; filled 0.63, 0.54, 0.59. No straight stem edge lands on a pixel edge at 14 or 16 px. Candidates: whole-pixel stroke alone (worse: 0.09 / 0.08 / 0.18) and fitted stems (stroke rounded to 1 px, stems moved onto the grid, the rest interpolated per axis): 0.51 / 0.53 / 0.53 outline, 0.81 / 0.80 / 0.77 filled; diagonals and circles barely change. Work saved locally on branch t041-icons (model, measurement script, three canvas entries, a drawn-pixel check); entries not yet seen rendered.
+- 2026-12-17T01:16Z Measured today's icons at 1x with a model of the drawing (pixel coverage from 8x8 samples; to be checked against the renderer's own pixels).
+  - Whole set (2197 outlines, 92 filled twins), median share of touched pixels that are fully opaque: outline 16 px / 1.75 units 0.13, 14 px 0.11, 12 px 0.07; filled 0.63, 0.54, 0.59.
+  - No straight stem edge lands on a pixel edge at 14 or 16 px.
+  - Candidates: whole-pixel stroke alone (worse: 0.09 / 0.08 / 0.18) and fitted stems (stroke rounded to 1 px, stems moved onto the grid, the rest interpolated per axis): 0.51 / 0.53 / 0.53 outline, 0.81 / 0.80 / 0.77 filled;
+  - diagonals and circles barely change. Work saved locally on branch t041-icons (model, measurement script, three canvas entries, a drawn-pixel check); entries not yet seen rendered.
 - 2026-12-17T01:16Z paused by the coordinator: the window design comes first
-- 2026-12-17T01:21Z Note for resuming: the type check passes; the first snapshot of the new entries matched none (the --only pattern 'icons-at-1x' is not the entries' slug form), so the entries and the drawn-pixel check have not run yet.
+- 2026-12-17T01:21Z Note for resuming: the type check passes;
+  - the first snapshot of the new entries matched none (the --only pattern 'icons-at-1x' is not the entries' slug form), so the entries and the drawn-pixel check have not run yet.
 - 2026-12-17T01:26Z started
 - 2026-12-17T01:26Z moved to the scrolling agent, which finished T019; the motion agent stays on the window design
 - 2026-12-17T21:48Z started
-- 2026-12-17T21:49Z Resumed by a new agent. Branch kit/t041 from today's main with the saved work cherry-picked. Rendering the 'Icons at 1x' entries at scale 1 and 2 and running the check of the model against the renderer's own pixels (never run before), and the measurement over the whole set.
-- 2026-12-17T21:56Z Note and compare entry done on local branch kit/t041 (not pushed). Rendered the 'Icons at 1x' entries at scale 1 and 2 and read the renderer's own pixels for the first time (test/icons-at-1x-drawn.mjs): model and renderer agree pixel by pixel (mean difference 0.014), but the renderer draws stroke ends and round corners lighter, so the model's crisp shares for fitted outlines are 0.1 to 0.2 high; the check's tolerances (written before it ever ran) fail on that, recorded in the note, not changed. Drawn, median crisp today -> fitted: 16 px outline 0.25 -> 0.35, filled 0.73 -> 0.91; 14 px 0.06 -> 0.39, 0.67 -> 0.92; 12 px 0.00 -> 0.36, 0.69 -> 0.93. Stems gain (plus 0.00 -> 0.83, calendar 0.05 -> 0.71 at 16 px), round outlines lose (circle 0.27 -> 0.00, star 0.27 -> 0.00), so a fourth candidate was added: mixed (fitted where an outline has a straight stem, 1872 of 2197, and every filled twin; curves as today). Whole-pixel stroke alone is no crisper. Costs of fitting ahead vs at the renderer's icon atlas in docs/icons-at-1x.md. snapshots.sh both scales: 96 entries, 0 failed. Stopped for the coordinator: the choice between candidates is the owner's.
+- 2026-12-17T21:49Z Resumed by a new agent. Branch kit/t041 from today's main with the saved work cherry-picked.
+  - Rendering the 'Icons at 1x' entries at scale 1 and 2 and running the check of the model against the renderer's own pixels (never run before), and the measurement over the whole set.
+- 2026-12-17T21:56Z Note and compare entry done on local branch kit/t041 (not pushed).
+  - Rendered the 'Icons at 1x' entries at scale 1 and 2 and read the renderer's own pixels for the first time (test/icons-at-1x-drawn.mjs): model and renderer agree pixel by pixel (mean difference 0.014), but the renderer draws stroke ends and round corners lighter, so the model's crisp shares for fitted outlines are 0.1 to 0.2 high;
+  - the check's tolerances (written before it ever ran) fail on that, recorded in the note, not changed.
+  - Drawn, median crisp today -> fitted: 16 px outline 0.25 -> 0.35, filled 0.73 -> 0.91; 14 px 0.06 -> 0.39, 0.67 -> 0.92; 12 px 0.00 -> 0.36, 0.69 -> 0.93.
+  - Stems gain (plus 0.00 -> 0.83, calendar 0.05 -> 0.71 at 16 px), round outlines lose (circle 0.27 -> 0.00, star 0.27 -> 0.00), so a fourth candidate was added: mixed (fitted where an outline has a straight stem, 1872 of 2197, and every filled twin; curves as today).
+  - Whole-pixel stroke alone is no crisper. Costs of fitting ahead vs at the renderer's icon atlas in docs/icons-at-1x.md. snapshots.sh both scales: 96 entries, 0 failed.
+  - Stopped for the coordinator: the choice between candidates is the owner's.
 - 2026-12-17T21:56Z checked: A note with the measurement of today's icons at 1x and the options, with their costs.
 - 2026-12-17T21:56Z checked: A canvas compare entry: today's drawing beside each fitted candidate, at 1x, at the sizes in use.
-- 2026-12-17T22:20Z coordinator: the agent's branch (the note, a fourth candidate "mixed", the three compare entries; TSX and docs only) pushed as kit/t041 for a run; once read it lands and the choice between the four candidates goes to the owner's inbox.
-- 2026-12-17T23:47Z asked: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured). Do we fit our icons to whole pixels at scale 1, and how? (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
-- 2026-12-21T02:07Z reworded: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured). Do we fit our icons to whole pixels at scale 1, and how? (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
+- 2026-12-17T22:20Z coordinator: the agent's branch (the note, a fourth candidate "mixed", the three compare entries; TSX and docs only) pushed as kit/t041 for a run;
+  - once read it lands and the choice between the four candidates goes to the owner's inbox.
+- 2026-12-17T23:47Z asked: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured).
+  - Do we fit our icons to whole pixels at scale 1, and how?
+  - (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
+- 2026-12-21T02:07Z reworded: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured).
+  - Do we fit our icons to whole pixels at scale 1, and how?
+  - (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)

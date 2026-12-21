@@ -10,7 +10,17 @@ updated: 2026-12-18T13:43Z
 
 ## Goal
 
-Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small disks of the VM tests: signing in takes 12.7 s, of which 11.3 s is the account service setting the folder's space aside, because it allocates the image in 1 MiB pieces (about 965,000 calls; a single call for 900 GiB takes 0.15 s on that disk). The pieces were chosen because one large allocation left about 256 MiB unusable per sign-in on btrfs (spec 31, experiment E6). Also seen there: right after sign-in the service reports the machine below its reserve (2.1 GiB free against 4 GiB) until the next rebalance; a rebalance that shrinks the folder by 2 GiB and grows it back 10 s later; a sign-out whose deactivate step takes 3.4 s.
+Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small disks of the VM tests:
+- signing in takes 12.7 s,
+- of which 11.3 s is the account service setting the folder's space aside,
+- because it allocates the image in 1 MiB pieces (about 965,000 calls; a single call for 900 GiB takes 0.15 s on that disk).
+
+The pieces were chosen because one large allocation left about 256 MiB unusable per sign-in on btrfs (spec 31, experiment E6).
+
+Also seen there:
+- right after sign-in the service reports the machine below its reserve (2.1 GiB free against 4 GiB) until the next rebalance;
+- a rebalance that shrinks the folder by 2 GiB and grows it back 10 s later;
+- a sign-out whose deactivate step takes 3.4 s.
 
 ## Done when
 

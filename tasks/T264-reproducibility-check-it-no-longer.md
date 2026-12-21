@@ -10,7 +10,15 @@ updated: 2026-12-21T00:47Z
 
 ## Goal
 
-The reproducibility check finishes again. Found on 2026-12-21: the run started by hand on 2026-12-19 (50492051212) was cancelled by its own limit: its second build was stopped at 330 minutes, the first had taken 312. The last good run, on 2026-12-18 and before Node and the framework's module were elements, already took 315 and 198 minutes for the two builds (same work, two hours apart). A hosted job may run 360 minutes at most, so the check as built (everything of ours twice, each in one job, no cache) cannot hold what the image has become. AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
+The reproducibility check finishes again.
+
+Found on 2026-12-21: the run started by hand on 2026-12-19 (50492051212) was cancelled by its own limit: its second build was stopped at 330 minutes, the first had taken 312.
+
+The last good run, on 2026-12-18 and before Node and the framework's module were elements, already took 315 and 198 minutes for the two builds (same work, two hours apart).
+
+A hosted job may run 360 minutes at most, so the check as built (everything of ours twice, each in one job, no cache) cannot hold what the image has become.
+
+AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 
 ## Done when
 

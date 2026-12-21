@@ -10,7 +10,11 @@ updated: 2026-12-17T08:17Z
 
 ## Goal
 
-Every OS change waits about 90 minutes for its build to pass: about 25 minutes to build the images, then 65 minutes for one job that runs the integrity tests one after another (measured on eight recent builds, 2026-12-17). The short account tests take about 50 minutes, also in one job. Run these tests as several jobs side by side, so that a build finishes in about 50 minutes or less, without dropping or weakening any test.
+Every OS change waits about 90 minutes for its build to pass: about 25 minutes to build the images, then 65 minutes for one job that runs the integrity tests one after another (measured on eight recent builds, 2026-12-17).
+
+The short account tests take about 50 minutes, also in one job.
+
+Run these tests as several jobs side by side, so that a build finishes in about 50 minutes or less, without dropping or weakening any test.
 
 ## Done when
 
@@ -39,4 +43,8 @@ Every OS change waits about 90 minutes for its build to pass: about 25 minutes t
 
 ## Result
 
-Merged to main as 13cbb69 after reading the green run (50000046270) and the diff: a base run takes about 53 minutes from push to finish, from 84 to 90. Integrity runs as three groups and a verdict, short accounts as three jobs, updates as two jobs and a verdict; the x86_64 tests no longer wait for the aarch64 image. Not yet exercised on GitHub: a hand rerun with 'only', and a failing test through the verdict (checked locally). Main's own first run on the merge is 50008435163.
+Merged to main as 13cbb69 after reading the green run (50000046270) and the diff: a base run takes about 53 minutes from push to finish, from 84 to 90.
+
+Integrity runs as three groups and a verdict, short accounts as three jobs, updates as two jobs and a verdict; the x86_64 tests no longer wait for the aarch64 image.
+
+Not yet exercised on GitHub: a hand rerun with 'only', and a failing test through the verdict (checked locally). Main's own first run on the merge is 50008435163.

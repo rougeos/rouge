@@ -10,7 +10,13 @@ updated: 2026-12-18T21:02Z
 
 ## Goal
 
-From the kit coordinator's inventory of the menu bar's status items (kit/design/status-items.md section 7, task T193; nothing decided, the owner has a question open on how the items work). It lists what each panel would need from the base system, with four findings read from os/elements/rouge/system.bst and freedesktop-sdk's element list and not checked on a running image: the image runs systemd-networkd and wpa_supplicant while spec 04 designs on NetworkManager; BlueZ and geoclue exist in freedesktop-sdk but are not in our image; there is no power-mode service and no input-method daemon in either; nothing in freedesktop-sdk sets an external display's brightness.
+From the kit coordinator's inventory of the menu bar's status items (kit/design/status-items.md section 7, task T193; nothing decided, the owner has a question open on how the items work).
+
+It lists what each panel would need from the base system, with four findings read from os/elements/rouge/system.bst and freedesktop-sdk's element list and not checked on a running image:
+- the image runs systemd-networkd and wpa_supplicant while spec 04 designs on NetworkManager;
+- BlueZ and geoclue exist in freedesktop-sdk but are not in our image;
+- there is no power-mode service and no input-method daemon in either;
+- nothing in freedesktop-sdk sets an external display's brightness.
 
 ## Done when
 

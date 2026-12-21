@@ -1,0 +1,137 @@
+---
+id: T288
+title: Flatpaks bundled in the image: present at first start, not removable, across update and rollback
+status: in-progress
+owner: coordinator
+area: os
+created: 2026-12-21
+updated: 2026-12-21T03:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+Some Flatpaks come with the installer and are installed as a step after the OS is installed; they are not part of the image and not part of OS updates.
+
+The owner, 2026-12-21, correcting the form first written here (a read-only set inside the image): "For flatpaks: I don't think we should ship them as part of OS updates.
+
+What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)".
+
+The idea it serves, as relayed by the desktop coordinator (their T244, Q212): "Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck."
+
+To propose, with trials in a VM at our Flatpak version:
+- where the installer carries them (beside the image on the installer disk, not in it) and how they are installed with no network;
+- into what they are installed, given that apps are installed per account (D34) and no account exists when the installer runs;
+- what an install from the registry alone (no stick) does;
+- how they update afterwards (as any installed app);
+- what "not removable, only hidden" can mean once they are ordinary installed apps and no longer read-only files of the image, and what the least mechanism is that keeps a person from getting stuck (for example a copy kept on the disk to install again from);
+- what D184's default block means for them;
+- the size added to the installer disk.
+
+## Choice
+
+Where do our core apps live?
+
+Researched (build/core-apps/decision.md: five forms compared on ten questions, and what iOS, macOS, Android, ChromeOS, Windows and nine Linux systems do).
+
+Already decided and not reopened: the desktop's pieces, Settings and Files are in the image (D203).
+
+The choice is for the store and for the other apps of ours (browser, Mail and Calendar, Messages, Photos, Notes, video player, passwords).
+
+What decides it:
+
+(1) An app in the image is not sandboxed, so by D203's own condition it must not handle content from outside in its own process;
+that rules out the browser, Mail, Messages, Photos and the video player unless we build a sandbox for them.
+So 'the iOS way for everything' really fits only apps like the store.
+
+(2) An app in the image gets a fix only with an OS release and a restart (about 62 MiB to download for one small change, measured);
+a browser needs security fixes within days.
+
+(3) A store cannot be usefully sandboxed anyway, because it must install code, and it is the way back for everything else: in the image it cannot be removed or broken by its own update, and it adds a third of a megabyte.
+
+(4) Your idea of copying from the current user: as read in Flatpak's source and not yet run, an install from a local copy checks neither the publisher's signature nor the content, so it is unsafe as it stands;
+a copy kept by the system plus a checking step of ours gives the same result, and it is what Windows does (a staged copy each new account installs from).
+
+(5) Everyone who installed core apps from the network at first start reported failures and moved them onto the installer (Bluefin, elementary, Aeon, Vanilla);
+your installer idea is where they landed, though they install for the whole machine and we would be the first to do it per account.
+
+(6) Read-only Flatpaks inside the image (Android's form) would add about 0.5 GB to every image, half the free-space margin updates have left on a small disk, and put Flatpaks in OS updates, which you turned down.
+
+My lean is the first option: nothing needs to be 'not removable' except the store, which brings anything else back.
+
+The rule for a future app: in the image only if a person cannot use or repair the machine offline without it, it handles no outside content itself, and it can wait for OS releases.
+
+Which one?
+
+1. The mix: the store in the image beside Settings and Files; every other core app an ordinary Flatpak installed into each account at first sign-in, from the network or, offline, from a copy the installer leaves on the disk (built second)
+2. All Flatpaks, the store too, updated on their own; Settings can reinstall the store from the kept copy or the network
+3. The iOS way for all core apps: in the image as plain programs, with a sandbox of our own to build for the ones that handle outside content
+4. Read-only Flatpaks inside the image (Android's form), a newer copy per account taking over
+
+Lean: 1
+
+## Done when
+
+- [ ] A VM trial at our Flatpak version: an app and its runtime carried by the installer are installed with no network and start at first sign-in
+- [ ] Proposed, with what was tried: where they are installed (per account or for the machine) and what that costs in disk and in D34
+- [ ] Proposed, with what was tried: what keeps a person from getting stuck when such an app is removed or broken
+- [ ] The proposal put to the desktop coordinator and, where it is a product choice, to the owner
+
+## Log
+
+- 2026-12-21T03:27Z Coordinator: a first answer sent to the desktop coordinator, marked as not measured: a read-only installation in the image gives 'present offline' and 'not removable' without a new mechanism;
+  - open until tried: Flatpak on a read-only installation, a per-user copy older than a later image's bundled one (precedence is by installation, not version), the graphics driver extension, size against the update's free space (T262), and D184's default for bundled apps.
+  - Queued for the T277 agent after the audit
+- 2026-12-21T03:30Z Coordinator: the form changed by the owner the same hour: Flatpaks are not shipped in the image or with OS updates; some come with the installer and are installed as a post-install step.
+  - The goal above is rewritten to that; my first answer to the desktop coordinator (a read-only installation in /usr) is withdrawn.
+  - What it changes: an OS update or rollback no longer touches these apps; 'not removable' is no longer free and needs its own answer; one copy of Node is no longer given by the image's store
+- 2026-12-21T03:30Z Coordinator: the owner, 2026-12-21, on the point this task must settle: 'The one thing we need to figure out is how things work when a new user is added. Where do we get these base flatpaks from.
+  - Maybe we just copy from the current user.'
+  - Added to what is tried: (a) from the current user: only as an install that checks the publisher's signature (a pull from that user's Flatpak store used as an offline source), never a copy of files, because a person can change the files in their own folder and a plain copy would let one account plant a changed app in another;
+  - (b) from a copy kept on the machine, written by the installer, which the first account needs anyway since no user exists yet, and which also serves installing again after a removal;
+  - (c) from the network;
+  - (d) one installation for the whole machine for these apps only, which answers new users, removal and disk at once but departs from D34 and needs a privileged updater.
+  - For each: does it work offline, is it tamper-proof across accounts, how stale is what the new user gets, disk used.
+  - Coordinator's lean before any trial: (b), with (a) as a later way to hand over a fresher version
+- 2026-12-21T03:31Z Coordinator: the owner, 2026-12-21, widening the choice: 'The other option is to do it the iOS way and just ship all core apps as part of the system.
+  - Weigh the pros and cons, get an agent to do some research, and present the decision in a task.'
+  - So this task now ends in a question to the owner on this task, with the options compared: core apps as part of the system (as plain programs of the image, or as a read-only Flatpak set inside it), with the installer and installed per account, one installation for the machine, or from the network.
+  - A research agent starts now; it is not the permission audit's agent, which stays on T277
+- 2026-12-21T03:31Z started
+- 2026-12-21T03:32Z Research agent: started; reading the vision, spec 03, os-plan, D34, D143, D155, D183, D184, D203, D204 (D203/D204 read from origin/main: the local main checkout is behind)
+- 2026-12-21T03:35Z Research agent: read in the source (Flatpak 1.18.6 at our pin, ostree v2026.7 at freedesktop-sdk 26.08.6's pin), not run: Flatpak's sideload pull into a user installation passes a file:// URL to ostree with neither gpg-verify nor the untrusted flag;
+  - ostree then reads no GPG setting for a file:// source and imports objects as trusted (no checksum check).
+  - So 'install from the current user's store, signature checked' is NOT what stock sideloading does; it needs our own pull (ostree's --untrusted with GPG on) or a source that is already verified.
+  - To confirm with a trial. Also read: 'flatpak preinstall' (preinstall.d) is in 1.18.6 and works per installation, --user included, with --sideload-repo
+- 2026-12-21T03:38Z Research agent: measured from Flathub's API: Freedesktop Platform 26.08 is 283 MB to download, 724 MB installed; its GL.default extension 151 MB / 470 MB.
+  - A store shipped as a Flatpak (Bazaar on Flathub) asks for org.freedesktop.Flatpak and /var/lib/flatpak, which F8 measured as a full way out of the sandbox: a store cannot be meaningfully sandboxed.
+  - Read: bootc 1.17.6 has soft reboots, but on the composefs backend only to a deployment that can take one. Writing the comparison now
+- 2026-12-21T03:41Z Research agent: draft written (gitignored build/core-apps/decision.md): options A to E compared on the ten questions;
+  - leaning to a mix (the store in the image with Settings and Files; the other core apps Flatpaks preinstalled per account at first sign-in, an installer copy as a second stage).
+  - Waiting on the research on Linux distributions to finish section 4
+- 2026-12-21T03:45Z Research agent: finished. build/core-apps/decision.md (gitignored; about 40 KB).
+  - Recommendation, for the owner to decide: the store in the image with Settings and Files (it cannot be usefully sandboxed: it must install code; it is the way back for the rest; it costs about a third of a MB on the framework already there);
+  - every other core app an ordinary Flatpak installed per account at first sign-in by Flatpak's preinstall list, from the network or offline from a copy the installer leaves on disk, through a verifying install step of ours (stock sideloading checks neither signature nor checksums, read in the source, not run).
+  - Second best: the store a Flatpak too, with Settings able to reinstall it. Research: every distribution that installed from the network at first start reported failures;
+  - Bluefin moved its apps onto the installer for that; the common form elsewhere is machine-wide preinstall, nobody does it per account.
+  - Six trials named in section 5, none started
+- 2026-12-21T03:47Z asked: Where do our core apps live? Researched (build/core-apps/decision.md: five forms compared on ten questions, and what iOS, macOS, Android, ChromeOS, Windows and nine Linux systems do).
+  - Already decided and not reopened: the desktop's pieces, Settings and Files are in the image (D203).
+  - The choice is for the store and for the other apps of ours (browser, Mail and Calendar, Messages, Photos, Notes, video player, passwords).
+  - What decides it: (1) An app in the image is not sandboxed, so by D203's own condition it must not handle content from outside in its own process;
+  - that rules out the browser, Mail, Messages, Photos and the video player unless we build a sandbox for them. So 'the iOS way for everything' really fits only apps like the store.
+  - (2) An app in the image gets a fix only with an OS release and a restart (about 62 MiB to download for one small change, measured); a browser needs security fixes within days.
+  - (3) A store cannot be usefully sandboxed anyway, because it must install code, and it is the way back for everything else: in the image it cannot be removed or broken by its own update, and it adds a third of a megabyte.
+  - (4) Your idea of copying from the current user: as read in Flatpak's source and not yet run, an install from a local copy checks neither the publisher's signature nor the content, so it is unsafe as it stands;
+  - a copy kept by the system plus a checking step of ours gives the same result, and it is what Windows does (a staged copy each new account installs from).
+  - (5) Everyone who installed core apps from the network at first start reported failures and moved them onto the installer (Bluefin, elementary, Aeon, Vanilla);
+  - your installer idea is where they landed, though they install for the whole machine and we would be the first to do it per account.
+  - (6) Read-only Flatpaks inside the image (Android's form) would add about 0.5 GB to every image, half the free-space margin updates have left on a small disk, and put Flatpaks in OS updates, which you turned down.
+  - My lean is the first option: nothing needs to be 'not removable' except the store, which brings anything else back.
+  - The rule for a future app: in the image only if a person cannot use or repair the machine offline without it, it handles no outside content itself, and it can wait for OS releases.
+  - Which one? (1: The mix: the store in the image beside Settings and Files; every other core app an ordinary Flatpak installed into each account at first sign-in, from the network or, offline, from a copy the installer leaves on the disk (built second); 2: All Flatpaks, the store too, updated on their own; Settings can reinstall the store from the kept copy or the network; 3: The iOS way for all core apps: in the image as plain programs, with a sandbox of our own to build for the ones that handle outside content; 4: Read-only Flatpaks inside the image (Android's form), a newer copy per account taking over)
+- 2026-12-21T03:47Z Coordinator: read the research document's choice, comparison, recommendation and survey whole.
+  - Put to the owner on this task with four options; lean: the mix (the store in the image, the rest as per-account Flatpaks from the network or a kept copy).
+  - Not run yet and needed before building whichever form has a kept copy: whether a stock install from a local copy really skips the signature and content checks (read in the source only), and whether Flatpak's preinstall list behaves per account.
+  - Both wait for the owner's choice and for memory on the Mac (four test VMs running)

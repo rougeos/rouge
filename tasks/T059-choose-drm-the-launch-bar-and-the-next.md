@@ -10,7 +10,23 @@ updated: 2026-12-17T02:21Z
 
 ## Goal
 
-'Full DRM support' (D145) was researched on 2026-12-15 (specs/30-drm-media.md). What it found: every major streaming service plays today in Chrome or Firefox on Linux, at the quality those browsers get (Netflix up to 1080p, no 4K or HDR). Our own browser needs its own agreement with Google for Widevine, which is free but takes months and needs a company. 4K and HDR need hardware-level DRM: a contract with Google and certification of each laptop model with its maker and chip maker, not something a driver can provide. The coordinator recommends five steps: (1) the launch bar is that every major service plays at the best quality any Linux browser gets, and we say openly that Netflix 4K and HDR are not available; (2) apply for Google's browser agreement once a company and a public browser build exist; (3) do not pursue hardware-level DRM now, and revisit it with the hardware certification program; (4) suggest Chrome or Firefox at first run, not pre-installed in the image; (5) on Windows, our browser uses Windows' built-in DRM, after a technical check.
+'Full DRM support' (D145) was researched on 2026-12-15 (specs/30-drm-media.md).
+
+What it found: every major streaming service plays today in Chrome or Firefox on Linux, at the quality those browsers get (Netflix up to 1080p, no 4K or HDR).
+
+Our own browser needs its own agreement with Google for Widevine, which is free but takes months and needs a company. 4K and HDR need hardware-level DRM: a contract with Google and certification of each laptop model with its maker and chip maker, not something a driver can provide.
+
+The coordinator recommends five steps:
+
+(1) the launch bar is that every major service plays at the best quality any Linux browser gets, and we say openly that Netflix 4K and HDR are not available;
+
+(2) apply for Google's browser agreement once a company and a public browser build exist;
+
+(3) do not pursue hardware-level DRM now, and revisit it with the hardware certification program;
+
+(4) suggest Chrome or Firefox at first run, not pre-installed in the image;
+
+(5) on Windows, our browser uses Windows' built-in DRM, after a technical check.
 
 ## Choice
 
@@ -35,4 +51,6 @@ Lean: 1
 
 ## Result
 
-The owner accepted all five steps. Recorded as decision D159; the tracker and spec 30 are updated. What is left (the application itself, the Windows check, the services' policies, codec patents) stays in tracker Q143 for later.
+The owner accepted all five steps. Recorded as decision D159; the tracker and spec 30 are updated.
+
+What is left (the application itself, the Windows check, the services' policies, codec patents) stays in tracker Q143 for later.

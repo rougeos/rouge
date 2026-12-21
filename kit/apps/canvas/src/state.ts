@@ -68,5 +68,9 @@ export function saveSettings(s: Settings) {
   }, 150);
 }
 
-// A change made just before the canvas quits is written on the way out.
-process.on("exit", () => { if (pending) write(pending); });
+// A change made just before the canvas quits is written on the way out, by the module as last
+// loaded: a program reload in dev mode loads this module again (docs/threads.md), and one
+// listener per load piled up on the process.
+const exiting = globalThis as { __kitCanvasOnExit?: () => void };
+if (!exiting.__kitCanvasOnExit) process.on("exit", () => exiting.__kitCanvasOnExit?.());
+exiting.__kitCanvasOnExit = () => { if (pending) write(pending); };

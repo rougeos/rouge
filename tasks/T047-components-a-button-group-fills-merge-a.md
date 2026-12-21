@@ -11,7 +11,13 @@ parent: T028
 
 ## Goal
 
-The owner (T028, 2026-12-16): "we might also want to support button groups, where the fills merge and a small separator is added." A group of buttons or icon buttons drawn as one filled shape with a thin separator between its members, as the grouped toolbar buttons of classic macOS (back and forward, the view switcher). Built as a component and shown in the canvas beside separate buttons, in a toolbar; the Files prototype's back/forward pair is the first candidate. Queued behind the window design tasks and the sidebar fix.
+The owner (T028, 2026-12-16): "we might also want to support button groups, where the fills merge and a small separator is added."
+
+A group of buttons or icon buttons drawn as one filled shape with a thin separator between its members, as the grouped toolbar buttons of classic macOS (back and forward, the view switcher).
+
+Built as a component and shown in the canvas beside separate buttons, in a toolbar; the Files prototype's back/forward pair is the first candidate.
+
+Queued behind the window design tasks and the sidebar fix.
 
 ## Done when
 

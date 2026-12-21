@@ -733,6 +733,44 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
   `kit-backend-rune`'s `picture.rs` (T258).
 
+### Text selection: a field's selection over several lines as one shape
+
+- **What**: `CaretStyle::selection_one_shape()`, an opt-in setting beside `selection_follows`.
+  With it, a field's selection over several lines is drawn as AppKit draws it in a text view:
+  every line the selection runs past the end of is highlighted to the text's edge on the side the
+  line ends (the right for a left-to-right paragraph, the left for a right-to-left one), every
+  line after the first from the edge it starts on, so a line in the middle, blank or not, spans
+  the text's width, and the last line stops at its last selected character unless its line break
+  is selected. Only the shape's outer corners are rounded: a box's top corners when no box on the
+  line above meets it, its bottom ones when none on the line below does, so the joins are square
+  and a selection within one line keeps its four rounded corners. The lines' boxes are the ones
+  the renderer drew before, on whole device pixels, so they touch without a gap or a doubled row.
+  About 140 lines in `runtime/selection/selectable/runs.rs` (`push_field_selection` and two
+  helpers, `one_shape` and `paragraph_at`), `el/selection_style.rs`,
+  `runtime/paint/content/text/field.rs` (the field's text edges passed in) and
+  `runtime/paint/helpers.rs`, and a changelog entry.
+- **Why**: the owner, on T207's question ("a selection over several lines has rounded corners on
+  every line (macOS squares the joins), and a selected line's highlight stops at its last
+  character (macOS runs it to the field's edge)"): "Round only at first and last line. Extend
+  hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
+  notches and the right side was ragged (kit/docs/caret.md, "Selection").
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
+  whose selection spans lines (text areas, multi-line fields) changes.
+- **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
+  Selectable text that is not a field (`push_selection`, which joins words flowed as separate
+  texts) does not read it.
+- **Tests**: none in the renderer (type-checked by building; its test literals use
+  `..CaretStyle::DEFAULT`, and the one full literal, `highlight_caret_style`, gains the field).
+  Checked on drawn pixels in the framework: `packages/components/test/selection_shape.py` at
+  scale 1 and 2, light and dark (three lines, a blank line, one line, right-to-left paragraphs, a
+  paragraph that wraps, Select All over a trailing line break).
+- **To drop it**: take `.selection_one_shape()` out of `paint::caret_style`; the renderer's
+  default is the earlier drawing.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin** since 2026-12-21: 64c5dbfc (tag pin-2026-12-21b), on 51400f37. The tag
+  pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
+  as pushed): do not use it.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

@@ -10,11 +10,23 @@ updated: 2026-12-17T22:07Z
 
 ## Goal
 
-Sleep works on the lab desktop, but 2 of 102 sleeps hung with no evidence, both on the open-source graphics driver and before the suspend watchdog kernel (specs/22-sleep-and-power.md section 12). Find the cause, or show the hangs are gone, with tests of a few minutes at a time.
+Sleep works on the lab desktop, but 2 of 102 sleeps hung with no evidence, both on the open-source graphics driver and before the suspend watchdog kernel (specs/22-sleep-and-power.md section 12).
+
+Find the cause, or show the hangs are gone, with tests of a few minutes at a time.
 
 ## Choice
 
-Three sleep rules proposed from what the lab desktop showed (spec 22, section 12.3). (1) Only a short list of devices may wake the machine: keyboard, power button, lid, and the network card only where the user asked for it. Everything else loses the right. Why: a USB device woke the lab machine 14 minutes into a sleep with no key pressed. (2) A wake that nobody follows up goes back to sleep after a short time, except while an agent that may keep the machine awake is running. Why: after that stray wake the machine sat awake at 39 W. (3) The OS writes a small 'going to sleep' mark to disk before each sleep and clears it after waking, so that a machine that never came back is counted at the next start-up and can be reported (D138). Cost: one small write per sleep. Adopt them as the design?
+Three sleep rules proposed from what the lab desktop showed (spec 22, section 12.3).
+
+(1) Only a short list of devices may wake the machine: keyboard, power button, lid, and the network card only where the user asked for it. Everything else loses the right.
+
+Why: a USB device woke the lab machine 14 minutes into a sleep with no key pressed.
+
+(2) A wake that nobody follows up goes back to sleep after a short time, except while an agent that may keep the machine awake is running. Why: after that stray wake the machine sat awake at 39 W.
+
+(3) The OS writes a small 'going to sleep' mark to disk before each sleep and clears it after waking, so that a machine that never came back is counted at the next start-up and can be reported (D138).
+
+Cost: one small write per sleep. Adopt them as the design?
 
 1. Yes, all three
 2. Yes to 1 and 3; decide 2 with the agent work

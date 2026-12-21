@@ -113,6 +113,7 @@ Hot reload is the framework's own:
 
 - An edit to a component, an entry file or a shared file is shown in place, and the stage's state is kept (for example, rows added to an entry's fake database stay).
 - New and deleted entry files appear and disappear without a restart.
+- An edit that no module accepts (one of the canvas's own `.ts` modules, the renderer, or a landing that changes many files at once) reloads the program: the canvas is mounted again from nothing, with its selection and settings, and the log says `{"event":"program-reload"}` then `{"event":"remount"}` ([docs/threads.md](../../docs/threads.md), "A program reload in dev mode"). `test/reload.py` (part `canvas-reload` of the components' behaviour suite) puts the canvas through each kind of reload (T278).
 
 ## Write an entry
 

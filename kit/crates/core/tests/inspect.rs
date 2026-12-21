@@ -70,6 +70,9 @@ fn answers_each_op() {
     // The appearance: this stand-in does not implement it, so the default refuses.
     assert!(handle(&f, r#"{"op":"appearance","dark":true}"#)["error"].is_string());
     assert!(handle(&f, r#"{"op":"appearance","dark":"yes"}"#)["error"].is_string());
+    // Reduced motion, the same: refused by the default, and a value that is not a boolean.
+    assert!(handle(&f, r#"{"op":"reduced_motion","on":true}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"reduced_motion","on":"yes"}"#)["error"].as_str().unwrap().contains("true, false or null"));
     let t = f.tree().unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
     // This stand-in reports no drawing: the default refuses.

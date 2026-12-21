@@ -10,11 +10,39 @@ updated: 2026-12-21T02:43Z
 
 ## Goal
 
-Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, installed per user inside the user's own encrypted folder, under its apps directory; nothing is installed system-wide by a user, and an app's data is in its own folder there (spec 03, D21 and the layout decisions it lists). The image has no Flatpak today. Bring it: Flatpak and what it needs as elements of the image, set up so that a signed-in user's installation and app data live in that user's folder, and prove it with real apps from Flathub on both architectures. First step is a short plan for the coordinator: what the image lacks (Flatpak itself, its portals, bubblewrap, a D-Bus session, what freedesktop-sdk already provides), how the per-user location is set and what breaks with it, what needs a desktop and what can be proven without one, and the tests.
+Second in the order the owner chose for the OS work (D167).
+
+Apps are Flatpaks, installed per user inside the user's own encrypted folder, under its apps directory;
+
+nothing is installed system-wide by a user, and an app's data is in its own folder there (spec 03, D21 and the layout decisions it lists).
+
+The image has no Flatpak today.
+
+Bring it: Flatpak and what it needs as elements of the image, set up so that a signed-in user's installation and app data live in that user's folder, and prove it with real apps from Flathub on both architectures.
+
+First step is a short plan for the coordinator: what the image lacks (Flatpak itself, its portals, bubblewrap, a D-Bus session, what freedesktop-sdk already provides), how the per-user location is set and what breaks with it, what needs a desktop and what can be proven without one, and the tests.
 
 ## Choice
 
-Flatpak apps: our policy today covers files only (an app reaches ~/user and its own data, whatever it asks for). For everything else an app still gets what its manifest declares, as on any Linux. Measured on our image (table in spec 03 section 5): an app that declares the whole session bus, or the name org.freedesktop.Flatpak, can run any command as the user outside its sandbox, and so read and write everything the user can, ~/config and other apps' data included (VS Code and other developer tools on Flathub declare the second, to open a host terminal). 'All devices' gives every node in /dev, /dev/kvm included. The ssh and gpg agent sockets let an app sign with the user's keys. The system bus gave no way out in the test. What should the default be for these? My lean is the first: the two that undo the sandbox are removed for every app with no way to grant them (the app runs without them; it fits 'no host terminal'), and the others are off until the user says yes in the permission dialog we already plan (Q141).
+Flatpak apps: our policy today covers files only (an app reaches ~/user and its own data, whatever it asks for). For everything else an app still gets what its manifest declares, as on any Linux.
+
+Measured on our image (table in spec 03 section 5):
+
+an app that declares the whole session bus,
+
+or the name org.freedesktop.Flatpak,
+
+can run any command as the user outside its sandbox,
+
+and so read and write everything the user can,
+
+~/config and other apps' data included (VS Code and other developer tools on Flathub declare the second, to open a host terminal).
+
+'All devices' gives every node in /dev, /dev/kvm included. The ssh and gpg agent sockets let an app sign with the user's keys. The system bus gave no way out in the test.
+
+What should the default be for these?
+
+My lean is the first: the two that undo the sandbox are removed for every app with no way to grant them (the app runs without them; it fits 'no host terminal'), and the others are off until the user says yes in the permission dialog we already plan (Q141).
 
 1. Remove the two that give the whole user (session bus as a whole, host commands) for every app; ask the user for all devices and the key agents
 2. Ask the user for each of them, the two that give the whole user included, with a plain warning

@@ -19,12 +19,22 @@
 @utility enter-slide-left { --ui-enter: slide-left; }
 @utility enter-push { --ui-enter: push; }
 @utility enter-blur { --ui-enter: blur; }
+@utility enter-roll-up { --ui-enter: roll-up; }
+@utility enter-roll-down { --ui-enter: roll-down; }
 @utility exit-fade { --ui-exit: fade; }
 @utility exit-scale { --ui-exit: scale; }
 @utility exit-slide-up { --ui-exit: slide-up; }
 @utility exit-slide-down { --ui-exit: slide-down; }
 @utility exit-push { --ui-exit: push; }
 @utility exit-blur { --ui-exit: blur; }
+@utility exit-roll-up { --ui-exit: roll-up; }
+@utility exit-roll-down { --ui-exit: roll-down; }
+/* A counter's roll (enter-roll-up: in from below by the element's own height; exit-roll-up: out
+   upward by it; the leaving one fades before the entering one shows). The direction of a change
+   is known only by the change that removes the old content, so the parent can say how its
+   removed children leave, overriding their own exit. */
+@utility exit-children-roll-up { --ui-child-exit: roll-up; }
+@utility exit-children-roll-down { --ui-child-exit: roll-down; }
 
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the

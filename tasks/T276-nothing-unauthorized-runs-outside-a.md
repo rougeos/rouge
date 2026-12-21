@@ -10,7 +10,11 @@ updated: 2026-12-21T02:34Z
 
 ## Goal
 
-Make sure no unauthorized program can run outside a sandbox (the owner, 2026-12-21, with D183: 'We will need to ensure that no unauthorized programs can run unsandboxed though. Maybe only allow signed programs outside of the flatpak/podman sandboxes or something?'). D183 makes every unsandboxed program of a person equal to the person, so what may run unsandboxed is now where the security of services rests. First a measurement, then a proposal for the owner (Q170).
+Make sure no unauthorized program can run outside a sandbox (the owner, 2026-12-21, with D183: 'We will need to ensure that no unauthorized programs can run unsandboxed though. Maybe only allow signed programs outside of the flatpak/podman sandboxes or something?').
+
+D183 makes every unsandboxed program of a person equal to the person, so what may run unsandboxed is now where the security of services rests.
+
+First a measurement, then a proposal for the owner (Q170).
 
 ## Done when
 
