@@ -92,10 +92,11 @@ def main():
         check(f"{PART}.add-adds-newest-first", both == ["Call the plumber", "Buy bread"] and not field(), {"notes": notes(), "field": field()})
 
         rows = sorted([n for n in walk(find(a.tree(), f"{tid}-notes") or {}) if n.get("role") == "option"], key=lambda n: n["bounds"][1])
-        click(a, rows[0]["id"])
-        click(a, f"{tid}-remove")
+        if rows:
+            click(a, rows[0]["id"])
+            click(a, f"{tid}-remove")
         left = wait_for(lambda: notes() == ["Buy bread"] and notes())
-        check(f"{PART}.remove-removes-selected", left == ["Buy bread"], {"notes": notes()})
+        check(f"{PART}.remove-removes-selected", len(rows) == 2 and left == ["Buy bread"], {"notes": notes(), "before": len(rows)})
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)
