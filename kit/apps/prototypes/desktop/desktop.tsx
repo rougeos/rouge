@@ -47,10 +47,11 @@ const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messag
  *  the movement, and I want the control under to be revealed with a zoom + fade in", then, T193:
  *  "Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the
  *  content instead of just fade"). PROVISIONAL: the curve stands until the system's standard
- *  curves are set (T291). A critically damped spring of 0.3 s: the edge leaves at once and eases
- *  into rest, its steps shrinking to nothing; the content zooms from 96% on the same spring and
- *  comes in with a blur fade of 0.3 s, 60 ms behind. */
-export const CROP_MOTION: DesktopCropMotion = { edge: [0.3, 0], zoomFrom: 0.96, revealDelay: 60 };
+ *  curves are set (T291). Then: "The animation is good, and the blur fade works. We can even try
+ *  0.25s IMO." A critically damped spring of 0.25 s: the edge leaves at once and eases into rest,
+ *  its steps shrinking to nothing; the content zooms from 96% on the same spring and comes in
+ *  with a blur fade of 0.25 s, 60 ms behind. */
+export const CROP_MOTION: DesktopCropMotion = { edge: [0.25, 0], zoomFrom: 0.96, revealDelay: 60 };
 
 // On the black bar, the menu titles and the status take the dark appearance's inks: primary
 // (white at 90%), the open title on fill-2 (white at 12%).
@@ -237,7 +238,7 @@ const CropPanel = tiwi.view`
 // What the panel shows, revealed by a zoom (the scale in style, on the crop's spring), growing
 // from its top, under the bar; and, inside it, a blur fade as the content comes and goes (the
 // owner, 2026-12-21, T193: "let's try using a blur-fade on the content instead of just fade"),
-// in the 0.3 s they asked for the transition.
+// in the time of the edge's motion (0.25 s, the owner's "We can even try 0.25s IMO").
 const CropReveal = tiwi.view`
   w-full
   h-full
@@ -252,7 +253,7 @@ const CropAppear = tiwi.view`
       enter-fade
       exit-fade
       blur-fade
-      duration-300
+      duration-250
       ease-out
     `,
   }}

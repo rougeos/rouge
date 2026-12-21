@@ -4,8 +4,11 @@
 // look, on the column's black and in the dark appearance.
 //
 // - `wide`: a rounded tile 56 pt tall, its icon in a circle at the start, its name and a state
-//   line ("Home", "Off", "Until 7:00 AM"), and, when it has a detail, a chevron at its end that
-//   is a button of its own: it opens the detail in the column, in place of the tiles.
+//   line ("Home", "Off", "Until 7:00 AM"), and, when it has more to choose, a chevron at its end
+//   that is a button of its own: it opens the setting's menu under it, the same menu its status
+//   item in the bar opens (the owner, 2026-12-21: "For the Wifi/Bluetooth/etc menus, we'll just
+//   use the same dropdowns/popovers that we'll use for the status icons. This way we don't
+//   introduce different UI.").
 // - `round`: a 48 pt circle with its name under it, for a setting with nothing more to say.
 // - `square`: a 56 pt square, the icon alone (its name is its accessible name), for the second
 //   size of a layout with two.
@@ -18,8 +21,8 @@ import type { FC, RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { chevronRight } from "@rouge-kit/icons";
-import { Column, Icon, Pressable, Row } from "@rouge-kit/components";
+import { chevronDown } from "@rouge-kit/icons";
+import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 
 //
 // Types.
@@ -42,15 +45,17 @@ interface QuickTileProps {
   readonly state: QuickTileState;
   /** An action, not a setting (Screenshot): it has no on state. */
   readonly isAction?: boolean;
-  /** The detail's name, when the tile has one ("Wi-Fi Networks"): its chevron's accessible name. */
-  readonly detailLabel?: string;
+  /** The menu's name, when the tile has one ("Wi-Fi Options"): its chevron's accessible name. */
+  readonly menuLabel?: string;
+  /** The setting's menu, opened by the chevron (wide tiles). */
+  readonly menu?: MenuEntry[];
+  /** Previews only: the menu open. */
+  readonly isMenuInitiallyOpen?: boolean;
   /** The tile's toggle, for the focus to go to (the first tile, when the Control Center opens). */
   readonly toggleRef?: RefObject<HostNode | null>;
-  /** The chevron, for the focus to come back to when the detail closes. */
-  readonly detailRef?: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onToggle: () => void;
-  readonly onDetail?: () => void;
+  readonly onMenu?: (value: string) => void;
 }
 
 //
@@ -260,7 +265,7 @@ const Square = tiwi(Pressable)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, shape, state, isAction, detailLabel, toggleRef, detailRef, testID, onToggle, onDetail } = props;
+  const { label, status, icon, shape, state, isAction, menuLabel, menu, isMenuInitiallyOpen, toggleRef, testID, onToggle, onMenu } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
   const name = `${label}, ${status}`;
@@ -294,10 +299,20 @@ export const QuickTile: FC<QuickTileProps> = props => {
           <Status>{status}</Status>
         </Texts>
       </Toggle>
-      {onDetail && detailLabel && !isDisabled ? (
-        <Chevron ref={detailRef} label={detailLabel} testID={`${testID}-detail`} $look={isOn ? "on" : "off"} onPress={onDetail}>
-          <Icon icon={chevronRight} size={14} stroke={2} />
-        </Chevron>
+      {menu && menuLabel && onMenu && !isDisabled ? (
+        <Menu
+          label={menuLabel}
+          entries={menu}
+          align="start"
+          isInitiallyOpen={isMenuInitiallyOpen}
+          testID={`${testID}-menu`}
+          trigger={
+            <Chevron label={menuLabel} testID={`${testID}-detail`} $look={isOn ? "on" : "off"}>
+              <Icon icon={chevronDown} size={14} stroke={2} />
+            </Chevron>
+          }
+          onAction={onMenu}
+        />
       ) : null}
     </Wide>
   );

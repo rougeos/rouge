@@ -8,9 +8,12 @@
 //
 // Tiles toggle a setting in one press (quickTile.tsx); the brightness and the volume are bars the
 // column's width (levelBar.tsx), the output device a button beside the volume. A tile with more to
-// it (Wi-Fi, Bluetooth, accessibility, the battery, the output) opens its detail in place of the
-// tiles, in the column: the setting's switch, a list to choose from, the page in Settings, and a
-// way back. Three layouts are put to the owner:
+// it (Wi-Fi, Bluetooth, accessibility, the battery, the output) opens its menu under its chevron,
+// the same menu as its status item in the bar (the owner, 2026-12-21: "For the Wifi/Bluetooth/etc
+// menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way
+// we don't introduce different UI."): the setting turned on or off, the list to choose from with
+// a check on what is chosen, and the page in Settings (kit/design/status-items.md has each menu).
+// Three layouts were put to the owner; A, `pairs`, is chosen (T193):
 //
 // - `pairs` (proposed): two columns of wide tiles, each with its name and its state line.
 // - `round`: Wi-Fi and Bluetooth as wide tiles over two rows of round toggles with their names.
@@ -18,20 +21,19 @@
 //   detail, squares with the icon alone for the rest.
 //
 // The keyboard: the tiles are one stop of Tab and the arrows move among them (a focus group);
-// Space toggles a tile, and its chevron, the next stop of the arrows, opens its detail. In a
-// detail the focus starts on its way back; Escape or the way back returns to the tiles, the focus
-// on what opened it. The bars are sliders: the arrows move them by 5%. Turning Wi-Fi or Bluetooth
+// Space toggles a tile, and its chevron, the next stop of the arrows, opens its menu, which works
+// as every menu does (the arrows, Return, Escape back to the chevron). The bars are sliders: the arrows move them by 5%. Turning Wi-Fi or Bluetooth
 // on passes through a busy state ("Turning On…") for a moment, as the real thing will. Every value
 // is made up; nothing reaches the system.
-import { useEffect, useRef, useState, type FC, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { native, type HostNode } from "@rouge-kit/react";
+import type { HostNode } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import {
-  accessibility as accessibilityIcon, batteryMedium, bluetooth as bluetoothIcon, check, chevronLeft, circleDot, coffee, contrast, eye, gauge,
-  headphones, keyboard, leaf, lock, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
+  accessibility as accessibilityIcon, batteryMedium, bluetooth as bluetoothIcon, circleDot, coffee, contrast, eye, gauge,
+  headphones, keyboard, leaf, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
 } from "@rouge-kit/icons";
-import { Button, Column, Icon, Pressable, Row, Switch } from "@rouge-kit/components";
+import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 import { LevelBar, type LevelBarLook } from "./levelBar.tsx";
 import { QuickTile, type QuickTileShape, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
@@ -42,7 +44,7 @@ import { strings } from "./strings.ts";
 
 export type QuickControlsLayout = "pairs" | "round" | "sizes";
 
-/** A detail, opened in the column in place of the tiles. */
+/** A setting's menu, opened by a tile's chevron or the output button. */
 export type QuickDetailKind = "wifi" | "bluetooth" | "accessibility" | "battery" | "output";
 
 export type QuickTileId = "wifi" | "bluetooth" | "focus" | "night" | "accessibility" | "dark" | "airplane" | "recording" | "awake" | "battery";
@@ -66,7 +68,7 @@ interface Choice {
 
 interface Detail {
   readonly title: string;
-  /** The setting's switch in the header; none where there is nothing to turn off. */
+  /** The setting turned on or off, the menu's first item; none where there is nothing to turn off. */
   readonly isOn: boolean | undefined;
   readonly choices: readonly Choice[];
   readonly chosen: readonly string[];
@@ -83,13 +85,6 @@ const S = strings.quick;
 
 /** How long turning a radio on stays busy in this prototype (ms). */
 const BUSY = 1200;
-
-/** The height of the tiles and the bars in each layout (pt), which a detail keeps so that the
- *  notices under it do not move (the owner, 2026-12-21: "When click on the wifi arrow (or
- *  bluetooth, or other), don't shift the notifications up. Keep the same space that the control
- *  center occupied."). Measured when a detail opens; these stand in for a detail open from the
- *  start, before anything was drawn. */
-const HEIGHT: Record<QuickControlsLayout, number> = { pairs: 404, round: 396, sizes: 340 };
 
 const NETWORKS: readonly Choice[] = [
   { id: "Home", label: "Home", note: "", icon: wifiHigh, isLocked: true },
@@ -131,8 +126,8 @@ interface QuickControlsProps {
   /** How the brightness and volume bars look (levelBar.tsx). */
   readonly sliderLook: LevelBarLook;
   readonly isDoNotDisturb: boolean;
-  /** Still pictures: a detail open from the start. */
-  readonly initialDetail?: QuickDetailKind;
+  /** Still pictures: a menu open from the start. */
+  readonly initialMenu?: QuickDetailKind;
   /** Still pictures: tiles drawn in a given state (unavailable, busy) whatever their setting. */
   readonly forcedStates?: Partial<Record<QuickTileId, QuickTileState>>;
   /** The first tile, where the focus goes when the column opens on its controls (the Control
@@ -140,15 +135,6 @@ interface QuickControlsProps {
   readonly tilesRef?: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onDoNotDisturb: (isOn: boolean) => void;
-}
-
-interface QuickControlsDetailProps {
-  readonly detail: Detail;
-  /** The space the tiles and the bars took (pt), which the detail keeps. */
-  readonly height: number;
-  readonly backRef: RefObject<HostNode | null>;
-  readonly testID: string;
-  readonly onBack: () => void;
 }
 
 //
@@ -220,169 +206,37 @@ const OutputButton = tiwi(Pressable)`
   ring-focus-ring
 `;
 
-const DetailBox = tiwi(Column)`
-  gap-1
-`;
-
-// The choices scroll when they need more than the space the tiles left.
-const ChoicesScroll = tiwi.scroll`
-  grow
-  min-h-0
-`;
-
-const DetailHeader = tiwi(Row)`
-  items-center
-  gap-1
-  h-9
-  pe-1
-`;
-
-const Back = tiwi(Pressable)`
-  flex
-  items-center
-  justify-center
-  size-8
-  rounded-lg
-  corner-continuous
-  active:bg-fill-2
-
-  focus-visible:ring-2
-  ring-focus-ring
-`;
-
-const DetailTitle = tiwi.text`
-  grow
-  text-sm
-  font-semibold
-`;
-
-const Choices = tiwi(Column)`
-  gap-0.5
-`;
-
-const ChoiceRow = tiwi(Pressable)`
-  flex
-  flex-row
-  min-w-0
-  items-center
-  gap-2.5
-  h-10
-  px-2
-  rounded-xl
-  corner-continuous
-  active:bg-fill-2
-
-  focus-visible:ring-2
-  ring-focus-ring
-`;
-
-const ChoiceIcon = tiwi.view`
-  flex
-  items-center
-  justify-center
-  shrink-0
-  size-7
-  rounded-full
-
-  ${{
-    look: {
-      chosen: `
-        bg-accent
-        text-accent-ink
-      `,
-      plain: `
-        bg-fill-2
-        text-primary
-      `,
-    },
-  }}
-`;
-
-const ChoiceTexts = tiwi(Column)`
-  grow
-  shrink
-  min-w-0
-`;
-
-const ChoiceName = tiwi.text`
-  text-xs
-  truncate
-`;
-
-const ChoiceNote = tiwi.text`
-  text-[11px]
-  leading-[14px]
-  text-secondary
-  truncate
-`;
-
-const Mark = tiwi(Row)`
-  items-center
-  shrink-0
-  gap-1.5
-  text-secondary
-`;
-
-const DetailFooter = tiwi(Row)`
-  pt-1
-  ps-1
-`;
-
 //
 // Component.
 //
 
-/** A detail in place of the tiles: a way back with its title, the setting's switch, the choices,
- *  and the setting's page in Settings. */
-const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
-  const { detail, height, backRef, testID, onBack } = props;
-  const { title, isOn, choices, chosen, settings, onSwitch, onChoose } = detail;
+/** A setting's menu: turning it on or off, its choices with a check on what is chosen, and its
+ *  page in Settings. The choices' second lines (a lock, "Connected") need a richer menu row
+ *  than the kit has (kit/design/status-items.md, M3); they are left out until it exists. */
+const menuOf = (d: Detail): MenuEntry[] => [
+  ...(d.isOn === undefined ? [] : [{ value: "switch", label: d.isOn ? S.turnOff(d.title) : S.turnOn(d.title) }, { separator: true } as const]),
+  ...(d.isOn === false ? [] : d.choices.map(c => ({ value: `choose:${c.id}`, label: c.label, icon: c.icon, isChecked: d.chosen.includes(c.id) }))),
+  ...(d.isOn === false ? [] : [{ separator: true } as const]),
+  { value: "settings", label: d.settings },
+];
 
-  return (
-    <DetailBox role="group" aria-label={title} keys={["Escape"]} style={{ h: height }} onKeyDown={() => onBack()} testID={testID}>
-      <DetailHeader role="none">
-        <Back ref={backRef} label={S.back(title)} testID={`${testID}-back`} onPress={onBack}>
-          <Icon icon={chevronLeft} size={16} stroke={2} />
-        </Back>
-        <DetailTitle role="heading">{title}</DetailTitle>
-        {isOn === undefined ? null : <Switch label={title} isChecked={isOn} size="small" testID={`${testID}-switch`} onChange={onSwitch} />}
-      </DetailHeader>
-      <ChoicesScroll scrollBar testID={`${testID}-choices`}>
-        {isOn === false ? null : (
-          <Choices role="list" aria-label={title}>
-            {choices.map(c => {
-              const isChosen = chosen.includes(c.id);
-              return (
-                <ChoiceRow key={c.id} label={c.note ? `${c.label}, ${c.note}` : c.label} isPressed={isChosen} testID={`${testID}-${c.id}`} onPress={() => onChoose(c.id)}>
-                  <ChoiceIcon role="none" $look={isChosen ? "chosen" : "plain"}><Icon icon={c.icon} size={14} stroke={2} /></ChoiceIcon>
-                  <ChoiceTexts role="none">
-                    <ChoiceName>{c.label}</ChoiceName>
-                    {c.note ? <ChoiceNote>{c.note}</ChoiceNote> : null}
-                  </ChoiceTexts>
-                  <Mark role="none">
-                    {c.isLocked ? <Icon icon={lock} size={12} stroke={2} /> : null}
-                    {isChosen ? <Icon icon={check} size={14} stroke={2.25} /> : null}
-                  </Mark>
-                </ChoiceRow>
-              );
-            })}
-          </Choices>
-        )}
-      </ChoicesScroll>
-      <DetailFooter role="none">
-        <Button size="small" variant="light" testID={`${testID}-settings`}>{settings}</Button>
-      </DetailFooter>
-    </DetailBox>
-  );
+const pick = (d: Detail) => (value: string) => {
+  if (value === "switch") {
+    d.onSwitch(!d.isOn);
+  } else if (value.startsWith("choose:")) {
+    d.onChoose(value.slice("choose:".length));
+  }
 };
 
 export const QuickControls: FC<QuickControlsProps> = props => {
-  const { layout, sliderLook, isDoNotDisturb, initialDetail, forcedStates, tilesRef, testID, onDoNotDisturb } = props;
+  const { layout, sliderLook, isDoNotDisturb, initialMenu, forcedStates, tilesRef, testID, onDoNotDisturb } = props;
   const [wifi, setWifi] = useState<"on" | "off" | "busy">("on");
   const [network, setNetwork] = useState("Home");
   const [bluetooth, setBluetooth] = useState<"on" | "off" | "busy">("on");
   const [devices, setDevices] = useState<string[]>(["headphones", "keyboard"]);
   const [aids, setAids] = useState<string[]>([]);
+  // The aids the accessibility tile turns back on (its press turns them all off, or back on).
+  const [lastAids, setLastAids] = useState<string[]>(["zoom"]);
   const [power, setPower] = useState("automatic");
   const [isDark, setIsDark] = useState(true);
   const [isNightLight, setIsNightLight] = useState(false);
@@ -392,10 +246,6 @@ export const QuickControls: FC<QuickControlsProps> = props => {
   const [brightness, setBrightness] = useState(0.75);
   const [volume, setVolume] = useState(0.56);
   const [output, setOutput] = useState("speakers");
-  const [detail, setDetail] = useState<QuickDetailKind | undefined>(initialDetail);
-  // The space the tiles and the bars take, kept by a detail.
-  const layoutRef = useRef<HostNode | null>(null);
-  const [held, setHeld] = useState(HEIGHT[layout]);
 
   // Turning a radio on: busy for a moment, then on.
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -409,32 +259,6 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     timers.current.push(setTimeout(() => set("on"), BUSY));
   };
 
-  // The focus: into a detail when it opens (its way back), and back to what opened it (a tile's
-  // chevron, the output button) when it closes.
-  const backRef = useRef<HostNode | null>(null);
-  const openers: Record<QuickDetailKind, RefObject<HostNode | null>> = {
-    wifi: useRef<HostNode | null>(null),
-    bluetooth: useRef<HostNode | null>(null),
-    accessibility: useRef<HostNode | null>(null),
-    battery: useRef<HostNode | null>(null),
-    output: useRef<HostNode | null>(null),
-  };
-  const [focusTo, setFocusTo] = useState<"back" | QuickDetailKind | undefined>(undefined);
-  useEffect(() => {
-    const target = focusTo === "back" ? backRef.current : focusTo ? openers[focusTo].current : null;
-    if (target) {
-      native.focus(target);
-      setFocusTo(undefined);
-    }
-  }, [focusTo, detail]);
-  const open = (d: QuickDetailKind) => {
-    const r = layoutRef.current ? native.rect(layoutRef.current) : null;
-    setHeld(r ? r[3] : HEIGHT[layout]);
-    setDetail(d);
-    setFocusTo("back");
-  };
-  const back = () => { setFocusTo(detail); setDetail(undefined); };
-
   const airplane = () => {
     const isOn = !isAirplane;
     setIsAirplane(isOn);
@@ -447,6 +271,37 @@ export const QuickControls: FC<QuickControlsProps> = props => {
   const radio = (s: "on" | "off" | "busy", on: string): [QuickTileState, string] => (s === "busy" ? ["busy", S.turningOn] : [s, s === "on" ? on : S.off]);
   const [wifiState, wifiStatus] = radio(wifi, network);
   const [btState, btStatus] = radio(bluetooth, S.devices(devices.length));
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
+  const details: Record<QuickDetailKind, Detail> = {
+    wifi: {
+      title: S.wifi, isOn: wifi !== "off", choices: NETWORKS, chosen: [network], settings: S.wifiSettings,
+      onSwitch: isOn => turn(setWifi, isOn), onChoose: setNetwork,
+    },
+    bluetooth: {
+      title: S.bluetooth, isOn: bluetooth !== "off", choices: DEVICES, chosen: devices, settings: S.bluetoothSettings,
+      onSwitch: isOn => turn(setBluetooth, isOn), onChoose: id => setDevices(ds => toggle(ds, id)),
+    },
+    accessibility: {
+      title: S.accessibility, isOn: undefined, choices: AIDS, chosen: aids, settings: S.accessibilitySettings,
+      onSwitch: () => undefined, onChoose: id => setAids(as => toggle(as, id)),
+    },
+    battery: {
+      title: S.batteryTitle, isOn: undefined, choices: POWER, chosen: [power], settings: S.batterySettings,
+      onSwitch: () => undefined, onChoose: setPower,
+    },
+    output: {
+      title: S.output, isOn: undefined, choices: OUTPUTS, chosen: [output], settings: S.soundSettings,
+      onSwitch: () => undefined, onChoose: setOutput,
+    },
+  };
+  // The menus' entries, made again only when what they show changes (an open menu keeps its rows).
+  const menus = useMemo(
+    () => ({
+      wifi: menuOf(details.wifi), bluetooth: menuOf(details.bluetooth), accessibility: menuOf(details.accessibility),
+      battery: menuOf(details.battery), output: menuOf(details.output),
+    }),
+    [wifi, network, bluetooth, devices, aids, power, output],
+  );
   const tiles: Record<QuickTileId, Tile> = {
     wifi: { label: S.wifi, status: wifiStatus, icon: wifiIcon, state: wifiState, detail: "wifi", onToggle: () => turn(setWifi, wifi === "off") },
     bluetooth: { label: S.bluetooth, status: btStatus, icon: bluetoothIcon, state: btState, detail: "bluetooth", onToggle: () => turn(setBluetooth, bluetooth === "off") },
@@ -454,7 +309,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     night: { label: S.nightLight, status: onOff(isNightLight, S.untilMorning), icon: sunset, state: isNightLight ? "on" : "off", onToggle: () => setIsNightLight(!isNightLight) },
     accessibility: {
       label: S.accessibility, status: aids.length ? AIDS.filter(a => aids.includes(a.id)).map(a => a.label).join(", ") : S.off, icon: accessibilityIcon,
-      state: aids.length ? "on" : "off", detail: "accessibility", onToggle: () => open("accessibility"),
+      state: aids.length ? "on" : "off", detail: "accessibility", onToggle: () => (aids.length ? (setLastAids(aids), setAids([])) : setAids(lastAids)),
     },
     dark: { label: S.dark, status: onOff(isDark), icon: contrast, state: isDark ? "on" : "off", onToggle: () => setIsDark(!isDark) },
     airplane: { label: S.airplane, status: onOff(isAirplane), icon: plane, state: isAirplane ? "on" : "off", onToggle: airplane },
@@ -476,11 +331,12 @@ export const QuickControls: FC<QuickControlsProps> = props => {
         shape={shape}
         state={forcedStates?.[id] ?? t.state}
         toggleRef={id === "wifi" ? tilesRef : undefined}
-        detailLabel={t.detail ? S.detailOf(t.label) : undefined}
-        detailRef={t.detail ? openers[t.detail] : undefined}
+        menuLabel={t.detail ? S.optionsOf(t.label) : undefined}
+        menu={t.detail ? menus[t.detail] : undefined}
+        isMenuInitiallyOpen={t.detail !== undefined && t.detail === initialMenu}
         testID={`${testID}-${id}`}
         onToggle={t.onToggle}
-        onDetail={t.detail ? () => open(t.detail!) : undefined}
+        onMenu={t.detail ? pick(details[t.detail]) : undefined}
       />
     );
   };
@@ -524,53 +380,34 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     </>
   );
 
-  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
-  const details: Record<QuickDetailKind, Detail> = {
-    wifi: {
-      title: S.wifi, isOn: wifi !== "off", choices: NETWORKS, chosen: [network], settings: S.wifiSettings,
-      onSwitch: isOn => turn(setWifi, isOn), onChoose: setNetwork,
-    },
-    bluetooth: {
-      title: S.bluetooth, isOn: bluetooth !== "off", choices: DEVICES, chosen: devices, settings: S.bluetoothSettings,
-      onSwitch: isOn => turn(setBluetooth, isOn), onChoose: id => setDevices(ds => toggle(ds, id)),
-    },
-    accessibility: {
-      title: S.accessibility, isOn: undefined, choices: AIDS, chosen: aids, settings: S.accessibilitySettings,
-      onSwitch: () => undefined, onChoose: id => setAids(as => toggle(as, id)),
-    },
-    battery: {
-      title: S.batteryTitle, isOn: undefined, choices: POWER, chosen: [power], settings: S.batterySettings,
-      onSwitch: () => undefined, onChoose: setPower,
-    },
-    output: {
-      title: S.output, isOn: undefined, choices: OUTPUTS, chosen: [output], settings: S.soundSettings,
-      onSwitch: () => undefined, onChoose: setOutput,
-    },
-  };
   const out = OUTPUTS.find(o => o.id === output)!;
 
   return (
-    <Layout ref={layoutRef} role="group" aria-label={S.controlCenter} measure testID={testID}>
-      {detail ? (
-        <QuickControlsDetail detail={details[detail]} height={held} backRef={backRef} testID={`${testID}-detail`} onBack={back} />
-      ) : (
-        <>
-          <Tiles role="group" aria-label={S.tiles} focusGroup testID={`${testID}-tiles`}>
-            {grid}
-          </Tiles>
-          <Bars role="none">
-            <LevelBar label={S.brightness} icon={sunDim} value={brightness} look={sliderLook} testID={`${testID}-brightness`} onChange={setBrightness} />
-            <SoundRow role="none">
-              <VolumeBox role="none">
-                <LevelBar label={S.volume} icon={volume2} value={volume} look={sliderLook} testID={`${testID}-volume`} onChange={setVolume} />
-              </VolumeBox>
-              <OutputButton ref={openers.output} label={S.outputOf(out.label)} popup="dialog" testID={`${testID}-output`} onPress={() => open("output")}>
+    <Layout role="group" aria-label={S.controlCenter} testID={testID}>
+      <Tiles role="group" aria-label={S.tiles} focusGroup testID={`${testID}-tiles`}>
+        {grid}
+      </Tiles>
+      <Bars role="none">
+        <LevelBar label={S.brightness} icon={sunDim} value={brightness} look={sliderLook} testID={`${testID}-brightness`} onChange={setBrightness} />
+        <SoundRow role="none">
+          <VolumeBox role="none">
+            <LevelBar label={S.volume} icon={volume2} value={volume} look={sliderLook} testID={`${testID}-volume`} onChange={setVolume} />
+          </VolumeBox>
+          <Menu
+            label={S.output}
+            entries={menus.output}
+            align="end"
+            isInitiallyOpen={initialMenu === "output"}
+            testID={`${testID}-output-menu`}
+            trigger={
+              <OutputButton label={S.outputOf(out.label)} testID={`${testID}-output`}>
                 <Icon icon={out.icon} size={16} stroke={1.75} />
               </OutputButton>
-            </SoundRow>
-          </Bars>
-        </>
-      )}
+            }
+            onAction={pick(details.output)}
+          />
+        </SoundRow>
+      </Bars>
     </Layout>
   );
 };

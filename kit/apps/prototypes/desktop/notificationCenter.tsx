@@ -127,10 +127,7 @@ const Panel = tiwi(Row)`
       `,
       column: `
         w-full
-        pt-1
-        pb-3
-        ps-1
-        pe-4
+        p-0
         rounded-none
         bg-black
       `,
@@ -164,7 +161,7 @@ const Heading = tiwi(Row)`
 
   ${{
     gutter: `
-      ps-3
+      ps-0
     `,
   }}
 `;
@@ -179,6 +176,25 @@ const Scroller = tiwi.scroll`
   min-h-0
 `;
 
+// The column: one scroll the panel's whole height, the controls and the notices in it (the owner,
+// 2026-12-21: "The scroll area is going to be the full height of the black side panel, side just
+// the notifications. With a scrollfade effect, and bounce allowed even when there aren't many
+// notifications.").
+const ColumnScroller = tiwi.scroll`
+  grow
+  min-h-0
+  scroll-fade
+  bounce-always-y
+`;
+
+// Inside it, 16 pt each side: the 360 pt notices, as wide as a banner, and the tiles in line.
+const ColumnStack = tiwi(Column)`
+  gap-3
+  px-4
+  pt-2
+  pb-4
+`;
+
 // On the black, each notice in its own box (the owner, 2026-12-21), the boxes in line with the
 // Control Center's tiles; the sections (the headings, an app's name) have none.
 const Items = tiwi(Column)`
@@ -187,7 +203,6 @@ const Items = tiwi(Column)`
   ${{
     spaced: `
       gap-3
-      ps-3
     `,
   }}
 `;
@@ -264,7 +279,7 @@ const Footer = tiwi(Row)`
 
   ${{
     gutter: `
-      ps-3
+      ps-0
     `,
   }}
 `;
@@ -289,9 +304,7 @@ const Controls = tiwi(Column)`
         border-line-1
       `,
       black: `
-        ps-3
-        pt-2
-        pb-4
+        pb-3
       `,
     },
   }}
@@ -460,6 +473,36 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
     />
   );
 
+  const items = (
+    <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced={isBlack}>
+      {groups.map(g => {
+        const name = SOURCES[g.source].name;
+        const isSingle = g.notices.length === 1;
+        if (isSingle && !isUnderApp) return card(g.notices[0]!);
+        const isOpen = openSources.includes(g.source);
+        return (
+          <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
+            <GroupHeader role="none" $gutter={isBlack}>
+              {isUnderApp ? (
+                <SourceMark role="none" $source={g.source}><Icon icon={SOURCES[g.source].icon} size={12} stroke={2} /></SourceMark>
+              ) : null}
+              <GroupName>{name}</GroupName>
+              {isSingle ? null : (
+                <>
+                  <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
+                    {isOpen ? S.showLess : S.showAll(g.notices.length - 1)}
+                  </Button>
+                  <IconButton label={S.clearGroup(name)} icon={x} size="small" variant="light" isRound testID={`${testID}-group-${g.source}-clear`} onPress={() => onClearGroup(g.source)} />
+                </>
+              )}
+            </GroupHeader>
+            {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
+          </Group>
+        );
+      })}
+    </Items>
+  );
+
   const list = (
     <ListSide role="none" $design={design}>
       <Heading role="group" aria-label={S.notifications} $gutter={isBlack}>
@@ -471,35 +514,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
           <EmptyText>{S.empty}</EmptyText>
         </Empty>
       ) : (
-        <Scroller scrollBar testID={`${testID}-scroll`}>
-          <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced={isBlack}>
-            {groups.map(g => {
-              const name = SOURCES[g.source].name;
-              const isSingle = g.notices.length === 1;
-              if (isSingle && !isUnderApp) return card(g.notices[0]!);
-              const isOpen = openSources.includes(g.source);
-              return (
-                <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
-                  <GroupHeader role="none" $gutter={isBlack}>
-                    {isUnderApp ? (
-                      <SourceMark role="none" $source={g.source}><Icon icon={SOURCES[g.source].icon} size={12} stroke={2} /></SourceMark>
-                    ) : null}
-                    <GroupName>{name}</GroupName>
-                    {isSingle ? null : (
-                      <>
-                        <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
-                          {isOpen ? S.showLess : S.showAll(g.notices.length - 1)}
-                        </Button>
-                        <IconButton label={S.clearGroup(name)} icon={x} size="small" variant="light" isRound testID={`${testID}-group-${g.source}-clear`} onPress={() => onClearGroup(g.source)} />
-                      </>
-                    )}
-                  </GroupHeader>
-                  {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
-                </Group>
-              );
-            })}
-          </Items>
-        </Scroller>
+        isBlack ? items : <Scroller scrollBar testID={`${testID}-scroll`}>{items}</Scroller>
       )}
       <Footer role="group" aria-label={S.settings} $gutter={isBlack}>
         {design === "controls" || design === "column" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
@@ -557,10 +572,12 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
           {list}
         </Stack>
       ) : design === "column" ? (
-        <Stack role="none">
-          {isControlsFirst ? controls : list}
-          {isControlsFirst ? list : controls}
-        </Stack>
+        <ColumnScroller scrollBar testID={`${testID}-scroll`}>
+          <ColumnStack role="none">
+            {isControlsFirst ? controls : list}
+            {isControlsFirst ? list : controls}
+          </ColumnStack>
+        </ColumnScroller>
       ) : list}
       {design === "middle" ? (
         <Calendar role="group" aria-label={S.today}>

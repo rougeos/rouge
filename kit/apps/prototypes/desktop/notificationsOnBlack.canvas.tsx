@@ -51,11 +51,9 @@ const CORNER: CornerChoice = "r16";
 const bar = (w: number): BarMetrics => ({ w, h: 28, pad: 16, firstH: 18, lastH: 18 });
 
 
-const WIDTHS: { value: string; label: string }[] = [
-  { value: "320", label: "320" },
-  { value: "360", label: "360 (proposed)" },
-  { value: "400", label: "400" },
-];
+/** The column's width, fixed: a 360 pt notice, as wide as a banner, and 16 pt each side (the
+ *  owner, 2026-12-21: "we won't allow resizing this panel"). */
+const WIDTH = 392;
 
 const EDGES: { value: Edge; label: string }[] = [
   { value: "same", label: "As the other corners" },
@@ -68,10 +66,6 @@ const MOTIONS: { value: Motion; label: string }[] = [
   { value: "slide", label: "Slide and reveal (proposed)" },
 ];
 
-const LOOKS: { value: NotificationNoticeLook; label: string }[] = [
-  { value: "under-app", label: "Under the app's name (proposed)" },
-  { value: "tiles", label: "Each with its tile" },
-];
 
 const QUICK: { value: QuickControlsLayout; label: string }[] = [
   { value: "pairs", label: "A. Wide tiles (proposed)" },
@@ -116,11 +110,11 @@ const BANNER_TIME = 6000;
 
 const NOTES = [
   "Decided by the owner (2026-12-21, T203 and T225): banners at the top end, under the status items; the clock, with the Control Center's icon before it in one button, opens this column on the black. Opening it crops the rounded area from its end edge: the edge, with its two corners, moves in by the column's width; the wallpaper, the windows and the dock stay exactly where they are and are clipped. That button opens and closes it, and so does Super+N (the button stands in for the key). Escape, or a press anywhere on the desktop (the wallpaper, a window, the dock), closes it, and that press goes to nothing under it: the owner's \"Escape and click anywhere on desktop closes: yes (doesn't give the click to an app)\".",
-  "What changed in the third round (the owner, 2026-12-21: \"The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box.\"): the column stays the bar's own black in both appearances, always in the dark treatment, and the sections sit straight on it with no box (the Control Center, the Notifications heading, each app's name), while each notice has its own box again, a dark gray (#262626) with rounded corners, the width of the tiles, 12 pt between boxes. An accent dot at the box's start for a notice not yet seen. Two ways a notice reads, a switch: under its app's name (proposed) or each with its own tile, as a banner.",
-  "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves: they are laid over the box's end, the close control at its top, the actions (Reply, Mark as Read, Snooze…) at its bottom, over the last line, which fades out under a 32 pt ramp to their left. Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the last line.",
-  "The motion (proposed values; the curve is provisional until the system's standard curves, T291). After the owner's \"Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the content instead of just fade\" (T193): the edge moves on a critically damped spring of 0.3 s, easing into rest with no visible stop. The column's content zooms from 96% on the same spring and comes in with the system's blur fade (blurred as it is invisible, sharp when whole) of 0.3 s, 60 ms behind the edge; closing, it blurs out while the edge returns. The sliders set the edge's duration, the zoom's start and the fade's delay; None makes everything land at once.",
-  "Still the owner's: the width (320, 360, 400), controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
-  "The Control Center (T203; T193's option 2, the owner's choice; layout A chosen on T193): tiles that toggle in one press, after Android's quick settings, a chevron opening a tile's detail in place. A detail keeps the space the tiles and bars took, so the notices under it do not move (the owner: \"don't shift the notifications up. Keep the same space that the control center occupied\"); its choices scroll within it. One way in (the owner: \"Let's have a combined center + clock button\"): the Control Center's icon and the clock are one button, and the column takes the focus at its top, the first tile, as the controls come first; with notifications first, on the notifications. The brightness and volume bars (the owner: \"their style should unify with the overlays. So maybe have an sort of inverted overlay\"): the system overlay's pill turned over, the pill in the accent, its icon and level line in black (proposed); the switch Sliders shows a filled bar instead, mended (its fill now reaches its round end: the notch above and below the end was what looked broken). The tiles alone: \"Desktop: Control Center (compare)\" and the two entries after it.",
+  "The column (the owner, 2026-12-21, round three): the bar's own black in both appearances, always in the dark treatment; the sections straight on it with no box (the Control Center, the Notifications heading), each notice in a box of its own (\"The notifications themselves should have their background and box around\"). Each notice with its app's tile, laid out exactly as a banner, 360 pt wide, only the material differing (\"The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.\"): so the column is fixed at 392 pt, 16 pt each side. A notice not yet seen has an accent dot before its time. The whole column is one scroll, its height, the controls with the notices, its ends fading and bouncing even when everything fits (\"The scroll area is going to be the full height of the black side panel\").",
+  "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\", then \"the overlay buttons alignments/margins are bad\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves. They are laid over the box's end, 12 pt from it as the text is from the start, each centered on the line it covers: the close control on the app's line (over the time), the actions on the last line of the text, which fades out under a 32 pt ramp to their left. Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the last line.",
+  "The motion (proposed values; the curve is provisional until the system's standard curves, T291). The owner: \"The animation is good, and the blur fade works. We can even try 0.25s IMO.\" The edge moves on a critically damped spring of 0.25 s, easing into rest with no visible stop. The column's content zooms from 96% on the same spring and comes in with the system's blur fade of 0.25 s, 60 ms behind the edge; closing, it blurs out while the edge returns. The sliders set the edge's duration, the zoom's start and the fade's delay; None makes everything land at once.",
+  "Still the owner's: controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
+  "The Control Center (T203; T193's option 2, layout A chosen there): tiles that toggle in one press, after Android's quick settings. A tile's chevron, and the round button beside the volume, open the setting's menu under it, the same menu as its item in the bar (the owner: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). One way in (\"Let's have a combined center + clock button\"): the Control Center's icon and the clock are one button, and the column takes the focus at its top, the first tile; with notifications first, on the notifications. The brightness and volume bars are the system overlay turned over (\"The inverted overlays work.\"); the Sliders switch keeps the filled bar for comparison. The tiles alone and their menus: \"Desktop: Control Center (compare)\" and the two entries after it.",
 ];
 
 //
@@ -359,8 +353,6 @@ const Compare: FC = () => {
   const [duration, setDuration] = useState(CROP_MOTION.edge[0]);
   const [zoomFrom, setZoomFrom] = useState(CROP_MOTION.zoomFrom);
   const [revealDelay, setRevealDelay] = useState(CROP_MOTION.revealDelay);
-  const [noticeLook, setNoticeLook] = useState<NotificationNoticeLook>("under-app");
-  const [width, setWidth] = useState("360");
   const [edge, setEdge] = useState<Edge>("same");
   const [order, setOrder] = useState("controls");
   const [quickLayout, setQuickLayout] = useState<QuickControlsLayout>("pairs");
@@ -431,8 +423,6 @@ const Compare: FC = () => {
         <Control>
           <ControlLabel>Motion</ControlLabel>
           <SegmentedControl label="Motion" options={MOTIONS} value={motion} size="small" testID="nb-motion" onChange={setMotion} />
-          <ControlLabel>Width</ControlLabel>
-          <SegmentedControl label="Width" options={WIDTHS} value={width} size="small" testID="nb-width" onChange={setWidth} />
           <ControlLabel>Edge</ControlLabel>
           <SegmentedControl label="Cropped edge's corners" options={EDGES} value={edge} size="small" testID="nb-edge" onChange={setEdge} />
         </Control>
@@ -454,8 +444,6 @@ const Compare: FC = () => {
           <Value>{`${revealDelay} ms`}</Value>
         </Control>
         <Control>
-          <ControlLabel>Notices</ControlLabel>
-          <SegmentedControl label="Notices" options={LOOKS} value={noticeLook} size="small" testID="nb-look" onChange={setNoticeLook} />
           <ControlLabel>Controls</ControlLabel>
           <SegmentedControl label="Control Center layout" options={QUICK} value={quickLayout} size="small" testID="nb-quick" onChange={setQuickLayout} />
           <ControlLabel>Sliders</ControlLabel>
@@ -481,7 +469,7 @@ const Compare: FC = () => {
           screenW={1440}
           screenH={900}
           hasCorners={corners === "on"}
-          width={Number(width)}
+          width={WIDTH}
           isOpen={isOpen}
           isFilesAlone={false}
           edge={edge}
@@ -489,7 +477,7 @@ const Compare: FC = () => {
           isDockRecentered={dock === "centers"}
           isControlsFirst={order === "controls"}
           bannerPlace={bannerPlace}
-          noticeLook={noticeLook}
+          noticeLook="tiles"
           controls="hover"
           quickLayout={quickLayout}
           sliderLook={sliderLook}
@@ -538,8 +526,8 @@ const noop = () => undefined;
 /** One case, still: the scene with fixed state. */
 const Case: FC<CaseProps> = props => {
   const {
-    caption, screenW = 1440, screenH = 900, hasCorners = true, width = 360, isOpen, isControlsFirst = true, bannerPlace = "area",
-    noticeLook = "under-app", controls = "hover", quickLayout = "pairs", sliderLook = "overlay", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
+    caption, screenW = 1440, screenH = 900, hasCorners = true, width = WIDTH, isOpen, isControlsFirst = true, bannerPlace = "area",
+    noticeLook = "tiles", controls = "hover", quickLayout = "pairs", sliderLook = "overlay", banners = [], notices = IN_CENTER, openSources = [], isDoNotDisturb = false,
   } = props;
   return (
     <CaseBox>
@@ -594,10 +582,6 @@ export const OnBlackFew = entry("Desktop: notifications and controls on black, o
   <Case caption="Open, 360 pt, controls first, straight on the black: the area cropped from its end; Messages, partly under the crop, is clipped where it was. The Control Center's wide tiles (A) on top; each app's notices under its name; a dot for the two not yet seen." isOpen />
 ), OPTIONS);
 
-export const OnBlackTiles = entry("Desktop: notifications and controls on black, each notice with its tile (compare)", () => (
-  <Case caption="The other way a notice reads on the black: each with its app's tile and name, as a banner; a group of one app under a line with its name." isOpen noticeLook="tiles" />
-), OPTIONS);
-
 export const OnBlackControlsShown = entry("Desktop: notifications and controls on black, controls shown (compare)", () => (
   <Case caption="The controls as the pointer or the keyboard shows them, on every notice at once for this picture: the close control and the actions as buttons, one press each; and on a banner in the area." isOpen={false} controls="shown" banners={[NOTICES.message]} />
 ), OPTIONS);
@@ -607,15 +591,15 @@ export const OnBlackControlsShownOpen = entry("Desktop: notifications and contro
 ), OPTIONS);
 
 export const OnBlackMany = entry("Desktop: notifications and controls on black, open with many (compare)", () => (
-  <Case caption="Many notices: the controls keep their place; the notices scroll in their own card." isOpen notices={MANY} openSources={["messages", "calendar", "files"]} />
+  <Case caption="Many notices: the column scrolls as one, the controls with the notices, its ends fading." isOpen notices={MANY} openSources={["messages", "calendar", "files"]} />
 ), OPTIONS);
 
 export const OnBlackQuiet = entry("Desktop: notifications and controls on black, notifications first, Do Not Disturb (compare)", () => (
-  <Case caption="Notifications first, Do Not Disturb on: the notices' card on top, the controls under it." isOpen isControlsFirst={false} isDoNotDisturb />
+  <Case caption="Notifications first, Do Not Disturb on: the notices on top, the controls under them." isOpen isControlsFirst={false} isDoNotDisturb />
 ), OPTIONS);
 
 export const OnBlackNarrow = entry("Desktop: notifications and controls on black, a 1280 by 800 screen (compare)", () => (
-  <Case caption="A 1280 by 800 screen with a 400 pt panel, nearly a third of the width: the area keeps 880 pt; Files alone, its end under the crop." screenW={1280} screenH={800} width={400} isOpen />
+  <Case caption="A 1280 by 800 screen: the 392 pt column, nearly a third of the width, leaves the area 888 pt; Files alone, its end under the crop." screenW={1280} screenH={800} isOpen />
 ), { ...OPTIONS, size: [1328, 880] });
 
 export const OnBlackSquare = entry("Desktop: notifications and controls on black, square screen corners (compare)", () => (

@@ -26,7 +26,7 @@ import { FIXTURE as MESSAGES } from "../../messages/fixture.ts";
 
 const W = 1440;
 const H = 900;
-const PANEL = 360;
+const PANEL = 392;
 const BAR: BarMetrics = { w: W, h: 28, pad: 16, firstH: 18, lastH: 18 };
 const FRAME = barFrame("r16", "black", BAR)!;
 const noop = () => undefined;
@@ -75,7 +75,7 @@ const App: FC = () => {
       openSources={openSources}
       isDoNotDisturb={isDoNotDisturb}
       noticeControls="always"
-      noticeLook="under-app"
+      noticeLook="tiles"
       quickControls={<QuickControls layout="pairs" sliderLook="overlay" isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID="ob-cc" onDoNotDisturb={setIsDoNotDisturb} />}
       height={H - FRAME.h}
       testID="ob-panel"

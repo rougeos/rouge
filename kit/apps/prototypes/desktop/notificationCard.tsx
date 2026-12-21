@@ -32,7 +32,10 @@ import { Poster } from "../materials/poster.tsx";
 /** Where the card is drawn: floating over the screen, a row of a center's list on its material,
  *  or a notice in its own box on the black column (T225; the owner, 2026-12-21: "The
  *  notifications themselves should have their background and box around, not directly the black
- *  background. It's the sections that I didn't want to have their own box."). */
+ *  background. It's the sections that I didn't want to have their own box."). A banner and a
+ *  notice of the column are laid out exactly alike, only their material differs (the owner: "The
+ *  goal is that the notification layout is 100% the same in notification center and when showed
+ *  standalone. Which is why we won't allow resizing this panel."). */
 export type NotificationCardPlace = "banner" | "center" | "column";
 
 /** When the controls (the close control and the actions) show: always, under the text; or only
@@ -104,8 +107,7 @@ const Card = tiwi(Column)`
         border-line-0
       `,
       column: `
-        w-full
-        ps-4
+        w-[360px]
         bg-surface-2
       `,
     },
@@ -168,6 +170,9 @@ const Header = tiwi(Row)`
 `;
 
 const AppName = tiwi.text`
+  grow
+  shrink
+  min-w-0
   text-xs
   text-secondary
   truncate
@@ -199,8 +204,8 @@ const Title = tiwi.text`
   }}
 `;
 
-// The body's lines: two in a banner (read at a glance), four in the center (read at leisure);
-// the whole text is in the app.
+// The body's lines: two in a banner and in the column, alike (read at a glance), four in the
+// older center's list; the whole text is in the app.
 const Body = tiwi.text`
   text-xs
   text-primary
@@ -215,18 +220,16 @@ const Body = tiwi.text`
         line-clamp-4
       `,
       column: `
-        line-clamp-4
-        text-secondary
+        line-clamp-2
       `,
     },
   }}
 `;
 
-// Not yet seen (T225's column): a dot in the box's start padding, level with the first line.
+// Not yet seen (the column): a dot before the time, in the header's own line, so that the
+// layout is the banner's.
 const Unread = tiwi.view`
-  absolute
-  top-[17px]
-  start-[3px]
+  shrink-0
   size-1.5
   rounded-full
   bg-accent
@@ -283,21 +286,23 @@ const ReplyField = tiwi.view`
 
 // The controls under the pointer (the owner, 2026-12-21: "The controls on hover shouldn't change
 // the layout. Let's have them be on the right, and have them fade the last line of text to their
-// left."): laid over the card's end, the close control at the top (over the time) and the actions
-// at the bottom (over the last line), each on the card's own color, which a ramp at its start
-// fades the text into. Nothing under them moves.
+// left."): laid over the card's end, in its padding's line (12 pt from the end), each centered
+// on the line it covers: the close control on the header's line (over the time), the actions on
+// the last line of the text. Each sits on the card's own color, which a ramp at its start fades
+// the text into. Nothing under them moves. The controls are 20 pt tall, the lines 16: a control's
+// center is 20 pt from the card's top or bottom edge.
 const OverTop = tiwi(Row)`
   absolute
-  top-2
-  end-2
+  top-2.5
+  end-3
   items-center
 `;
 
 const OverBottom = tiwi(Row)`
   absolute
-  bottom-2
-  end-2
-  items-end
+  bottom-2.5
+  end-3
+  items-center
 `;
 
 const Ramp = tiwi.view`
@@ -328,7 +333,6 @@ const Ramp = tiwi.view`
 const Cover = tiwi(Row)`
   items-center
   gap-1.5
-  ps-1
 
   ${{
     place: {
@@ -390,6 +394,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
           {isSourceHidden ? null : (
             <Header role="none">
               <AppName>{source.name}</AppName>
+              {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} /> : null}
               <Time>{notice.time}</Time>
             </Header>
           )}
@@ -405,7 +410,6 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
           </Picture>
         )}
       </Main>
-      {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} /> : null}
       {isReplying ? (
         <Reply role="none" $flush={isSourceHidden}>
           <ReplyField role="none">
