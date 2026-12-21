@@ -18,6 +18,12 @@ APPS=/usr/lib/rouge/apps
 
 die() { echo "kit-react: $*" >&2; exit 2; }
 
+# First, before any other program runs: the caller's NODE_* and LD_*
+# variables reach neither node nor the tools this script uses.
+for v in $(compgen -e); do
+  case "$v" in NODE_*|LD_*) unset "$v" ;; esac
+done
+
 [ "${1:-}" = start ] || die "only 'start --app $APPS/NAME' runs on the image (got '${1:-}')"
 
 app="" bundle="" i=0
@@ -47,9 +53,6 @@ if [ -n "$bundle" ]; then
   esac
 fi
 
-for v in $(compgen -e); do
-  case "$v" in NODE_*|LD_*) unset "$v" ;; esac
-done
 export KIT_ADDON="$KIT/kit_node_host.node"
 export KIT_FONT_INTERFACE="$KIT/fonts/InterVariable.ttf:$KIT/fonts/InterVariable-Italic.ttf"
 export KIT_FONT_CODE="$KIT/fonts/FiraCode-VF.ttf"

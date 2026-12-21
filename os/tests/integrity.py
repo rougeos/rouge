@@ -2954,6 +2954,10 @@ def t_product_dev_door():
 
 NODE_VERSION = "v26.15.0"   # rouge/nodejs.bst
 NODE_CHECKS = ("esm", "sqlite", "crypto", "zlib", "fs", "child_process", "intl", "addon", "worker_threads", "net")
+# The framework's launcher's refusals (T257): rouge-test-node's case, and what its one line says.
+LAUNCHER_REFUSALS = {"not_start": "only 'start", "no_app": "is required", "app_outside": "not under",
+                     "app_below": "not a folder directly under", "app_dotdot": "not under",
+                     "bundle_absolute": "without '..'", "bundle_dotdot": "without '..'"}
 
 
 def t_node():
@@ -2966,7 +2970,12 @@ def t_node():
             "element's headers loaded through createRequire, node:worker_threads, node:net) and finishes; no npm, npx "
             "or corepack and no Node headers in the image. The framework's native module "
             "(/usr/lib/rouge/kit/kit_node_host.node, kit/node-host.bst, T257) is there and `node` loads it, with at "
-            "least one export. The fonts are recorded, not judged")
+            "least one export. Its launcher (/usr/bin/kit-react, kit/launcher.bst, T257), run as the session's user: a "
+            "command other than start, no --app, an --app outside /usr/lib/rouge/apps, below a folder of it or out of "
+            "it through '..', and a --bundle that is absolute or holds '..' each exit 2 with one line saying why; a "
+            "start of the desktop's background with no display exits 69 with its one line; and the same with "
+            "NODE_OPTIONS and LD_PRELOAD set by the caller exits 69 the same way, neither reaching node. The fonts are "
+            "recorded, not judged")
     d = overlay("N1")
     ev, ok = [], True
     with vm(d, "N1") as v:
@@ -2983,6 +2992,24 @@ def t_node():
         kit_ok = k.get("kit_module") == "present" and (k.get("kit_module_exports") or "").isdigit() \
             and int(k.get("kit_module_exports")) > 0
         n_ok = n_ok and kit_ok
+        # T257: the framework's launcher, as the session's user: each refusal exits 2 with its
+        # one line; the start with no display exits 69 with its one line; and with NODE_OPTIONS
+        # and LD_PRELOAD set by the caller (to files that do not exist), still 69 and only the
+        # launcher's own shell's ld.so line beside it (node given either would show it).
+        def launched(name):
+            code, _, err = (k.get("launcher_" + name) or "").partition("|")
+            return code, [line for line in err.split(" | ") if line.strip()]
+        launcher_ok = k.get("launcher") == "present"
+        for name, reason in LAUNCHER_REFUSALS.items():
+            code, lines = launched(name)
+            launcher_ok &= code == "2" and len(lines) == 1 and lines[0].startswith("kit-react: ") and reason in lines[0]
+        code, lines = launched("no_display")
+        launcher_ok &= code == "69" and len(lines) == 1 and lines[0].startswith("kit: no shell surface: ")
+        code, lines = launched("env_cleared")
+        preload = [line for line in lines if "LD_PRELOAD" in line]
+        rest = [line for line in lines if "LD_PRELOAD" not in line]
+        launcher_ok &= code == "69" and len(preload) == 1 and len(rest) == 1 and rest[0].startswith("kit: no shell surface: ")
+        n_ok = n_ok and launcher_ok
         ok &= n_ok
         ev.append(f"-- node ({'ok' if n_ok else 'NOT OK'}): " + ", ".join(f"{c} {r}" for c, r in checks.items()) + f"\n{out}")
         _, fonts = v.run("echo fc_list=$(fc-list | wc -l); echo fc_list_noto=$(fc-list | grep -ci noto); "
@@ -2993,7 +3020,7 @@ def t_node():
                          "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
         ev.append(f"-- fonts (recorded)\n{fonts}")
         v.poweroff()
-    record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module",
+    record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
 
 
