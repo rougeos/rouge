@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T03:48Z
+updated: 2026-12-21T09:40Z
 ---
 
 ## Goal
@@ -59,3 +59,4 @@ Lean: 1
 - 2026-12-21T03:48Z Coordinator: the owner's answer recorded as D185, with the addition typed afterwards (an error signature reported, and automatic updates only to an image whose list of fixes includes it) as a direction with its open points in Q172:
   - how a signature is made, what it is when a person went back by choice, who writes an image's list of fixes, and what bounds the wait when no image claims the fix.
   - Building: after T262, as one update command of ours used by people, Settings and the timer. The report itself depends on the reporting system (D138, Q129)
+- 2026-12-21T09:40Z Coordinator: two things arrive here from T270. (1) Removing a leftover entries.staged becomes a step of the update command, before it stages (the cleaner written for T270 is parked on base/staged-cleaner with its tests and its open findings). (2) After an updater command that failed, the update command refuses another try until a restart: both outside readers showed that a transient write error on the EFI partition during an exchange, followed by a second command in the same start, frees what the disk still names as the live entries

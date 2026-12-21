@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:27Z
+updated: 2026-12-21T09:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -249,3 +249,11 @@ Lean: 1
   - Nothing of T270 touches the machine area, and the same job passed in run 50748802913 an hour earlier. I read it as runner load.
   - Started a re-run of the failed jobs (attempt 2). Waiting until about 10:15Z.
 - 2026-12-21T09:27Z Coordinator: D3's failure was its own limit (2 s), raised on main at 7097a701; run 50761201774 is taken as read for T270. I have stopped waiting for the re-run (attempt 2, left to finish), merge nothing and start no run. Round three is with the coordinator for reading and merging; head of base/bootc-sync: 4cc1ea05.
+- 2026-12-21T09:40Z Coordinator: round three read by both outside readers (started from an empty folder, the project's name replaced; first lines read: that folder as working directory, no instructions file loaded). Both still find faults of weight, so the rule announced for this round applies: the patch merges alone, the cleaner leaves the branch.
+  - Both, independently, as their first finding: a transient write-back error after an exchange is consumed by the failing command; a later command or the cleaner then syncs successfully and its removal frees what the disk still names. Not covered by the patch and wrongly described in its header. It needs a write error on the EFI partition at that moment and a second command in the same start; main today has that exposure and more
+  - In the patch, small: an exists() guard that can skip the sync before a removal; no sync after one removal; error paths that skip the final sync; descriptors opened after the writes in three places; two overclaims in the header
+  - In the cleaner: it can run again during uptime; it holds the repository lock across the automount; a hung mount leaves the unit failed; an entry naming a file in the staged folder passes its check; unit ordering at shutdown
+  - Ruling: the cleaner is parked on base/staged-cleaner and becomes a step of T265's update command (run before staging, not a unit at start, which removes five of those findings by construction); the patch gets one bounded round of the readers' own smallest fixes and a header that says only what is true; the marker for a failed exchange is placed in T265 (our command refuses a second try after a failed one until a restart). Then one run, my read, merge, with no further outside round
+- 2026-12-21T09:44Z Round four (the bounded one) started; both readers' outputs read.
+  - A, step one: the cleaner parked, whole and as it is, on base/staged-cleaner at 4cc1ea05 (pushed). No workflow runs on that branch: base.yml's push trigger names main and base/bootc-sync only, and updates.yml runs only when called or by hand.
+  - B1 to B4 written in the bootc source; the header (B5) next, then the build, the checks seen to fail first, and the removal of the cleaner from base/bootc-sync.
