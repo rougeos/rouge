@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:58Z
+updated: 2026-12-21T22:59Z
 ---
 
 ## Goal
@@ -136,3 +136,10 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - Main's renderer pin is now 922c13dc (the fork's tag pin-2026-12-21n). The main checkout's Mac module needs a rebuild for the owner's canvas to carry it; it is queued behind the port's Mac build (one build at a time).
   - Item 2 (the Panning entry's own budget) follows as a second small push.
 - 2026-12-21T22:58Z checked: For each: how often it has failed in the last three days of runs, on which architecture
+- 2026-12-21T22:59Z Item 2 is on kit/t356-panning-budget (from main 51f32920), head 69c09266.
+  - Panning (entries/scrolling.canvas.tsx) is judged against 8 frames on both visits; every other entry keeps 6. The switch bench gains --budget ENTRY=FRAMES.
+  - Both visits' frames print as own_budgets in the canvas.switch line.
+  - The check's comment gives the CI figures: first visit 4.9 to 5.5 frames, revisit 6.7 to 6.9, at speed ratio 1.11 with about 4 cores free.
+  - docs/ci.md, Unjudged by speed, has one line on why.
+  - Why 8: the worst judged CI revisits seen (6.72 and 6.88) pass with a frame to spare, and a two-frame regression fails.
+  - For the record, run 50915978380's green Panning: arm64 3.77 to 4.57 frames at ratio 0.96; x86_64 4.61 to 5.46 at 1.58.

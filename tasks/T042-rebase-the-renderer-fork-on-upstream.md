@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T22:57Z
+updated: 2026-12-21T23:11Z
 ---
 
 ## Goal
@@ -333,3 +333,13 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T22:56Z The port's run on the merged tree (791de493, main with the three shards): 50916046953, 18 jobs, all green, verified by the coordinator. The VoiceOver comparison at both pins is given to the port agent to run on the macOS test machine; the coordinator is building the port's Mac module for an off-screen look at the canvas at the new pin.
 - 2026-12-21T22:57Z Port (t042-port), 23:00. Starting the VoiceOver check on the macOS test VM, at both pins, as the coordinator asked.
   - The animated number's empty cells are being fixed on main as T360.
+- 2026-12-21T23:01Z Port (t042-port), 23:10. Setting up the VoiceOver check on the macOS test VM.
+  - The VM is unlocked, and VoiceOver is off.
+  - The accessibility and screen-capture permissions are already granted to the tools from the earlier spike; nothing new was asked for.
+  - Two checkouts: main at 9c9e3d48 (pin 922c13dc, the old pin) and kit/t042-rebase (the new pin).
+  - Building each native module and the demo's bundle, niced, one at a time; the old one is building now.
+  - Driver: vmt from the macOS VM test spike's sources, plus one command to find VoiceOver's caption window.
+- 2026-12-21T23:09Z The coordinator's own look at the port on the owner's Mac, off-screen (the port's Mac module built in 144 s at 3.0 GB peak): 88 component entries and 117 prototype entries render at both pins with none failing; 87 ms an entry against 76 at main for the components, 308 against 334 for the prototypes.
+  - Component pictures, pixel by pixel, 176: 106 identical, 59 within 8 levels, 11 beyond. Of those: the animated number's four (explained, T360); inline runs (fallback glyph edges); the submenu's shortcut glyphs (20 pixels, not visible at view size).
+  - One real difference that the workflow cannot see, because macOS only compiles there: in the entry "Text fields: spelling" on macOS, the misspelled words are marked at main (mispelled, teh) and not marked at the port, in the off-screen render. Either the marks arrive later at the port than the render waits, or spelling marks are lost on macOS at the port. Given to the port agent to settle in a real window on the macOS test machine.
+- 2026-12-21T23:11Z Prototype pictures on the Mac, pixel by pixel, 234: 44 identical, 167 within 8 levels, 23 beyond, looked at by the coordinator from crops. The Messages search entry sits about one pixel higher in its thread at the port (same rows and text); the now-playing entries differ in a blur cross-fade caught at a slightly different moment (a picture of motion, not a difference of the port); the rest are a few pixels at one edge of the compare frames. Nothing there for the gate.
