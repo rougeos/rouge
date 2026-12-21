@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:28Z
+updated: 2026-12-21T03:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,20 +16,21 @@ The compositor is an element of the dev image and reads the desktop's pieces fro
 
 ## Choice
 
-A license question, the first time it decides something we ship (it is the open question Q71: are MPL-2.0 dependencies acceptable?).
-The renderer under our framework includes a spell checker for text fields (a Hunspell-compatible one, written in Rust).
-That crate is under MPL-2.0.
-Everything else in the framework's native module (about 400 crates) is MIT, Apache, BSD or similar.
-What MPL-2.0 asks: if we change that crate's own files and distribute the result, we publish those files' changes.
-It does not reach our code or the image; we link it unchanged.
-It is the same license Firefox is under.
-Our project is MIT for now (D122).
-Until you answer, the framework on our image is built with that spell checker turned off: text fields on our OS do no spell checking. macOS builds use the system's checker and are not affected.
-Note for later, same question: the dev-mode tooling (not shipped on the image) also pulls one MPL-2.0 package for CSS.
+Your questions on the spell checker, answered, then the choice again.
+How big is it: small. About 10,500 lines of Rust in one crate, with one small dependency. The renderer's layer over it is a few files.
+What it does: it reads Hunspell dictionaries (a rules file and a word list per language), says whether a word is right, and suggests corrections.
+Can we write our own with international support: yes. The engine is the small part. The languages come from the dictionaries, and nearly every open dictionary (the ones LibreOffice, Firefox and Chrome use, over a hundred languages) is in that Hunspell format, so our own engine should read the same format.
+My estimate for a clean-room engine that matches on the major languages, proven against word lists: two to three weeks of one agent. The long tail is where it is hard: compounding in German, Hungarian or Finnish, and languages written without spaces (Chinese, Japanese, Thai), which need word splitting that the Hunspell model does not give.
+Owning it is worth it in the long run, I agree: suggestion quality, speed, a personal dictionary, language detection per paragraph, and later grammar.
+Two things owning it does not change. (a) The dictionaries are data files with licenses of their own, several of them copyleft (from memory: English is permissive, German is GPL, French is MPL); they are shipped beside the code and not linked, but each one we ship is a choice to make. (b) It is not one of the bricks others are waiting for, so I would place it after window frames and the first desktop pieces.
+So the choice is what text fields on our OS do until our own exists.
 
-1. MPL-2.0 dependencies are fine when used unchanged (recommended): turn spell checking on
-2. Keep it off for now; decide MPL later
-3. No MPL-2.0: find or write another spell checker
+1. Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now
+2. Keep spell checking off until our own engine exists; write it after the first desktop pieces
+3. Write our own now, ahead of other work
+4. Use the existing one and do not plan our own
+
+Lean: 1
 
 ## Done when
 
@@ -103,3 +104,6 @@ Note for later, same question: the dev-mode tooling (not shipped on the image) a
 - 2026-12-21T02:03Z Pushed base/kit-build-tools at 1cc2559f (the go of the base system's coordinator): stage 2's tools, stage 3's launcher, both refs and the vendor hash at cfbc1682 (vendor 2696d3fc...), the launcher's refusals and the exit 69 checked in N1 (seen judging right on the VM's outputs: the refusals pass, the unfixed module's 69 cases fail, a refusal let through and LD_PRELOAD reaching node fail), the wrapper clearing NODE_*/LD_* before any other program. Local: product stack carries no kit/ element (absence check passes), TEST stack carries node-host and launcher only, tools build-only; keys own-ARCH-kit-917f0dd716c2deb4ccf7, own-ARCH-kitbuild-b81842a3d131b43817be, own-ARCH-node-08f06e0091cb3a6d4933. Base run 50711493999; one waiter, bounded at 90 minutes (to 03:33 UTC), then one question to the coordinator.
 - 2026-12-21T02:07Z reworded: A license question, the first time it decides something we ship (it is the open question Q71: are MPL-2.0 dependencies acceptable?). The renderer under our framework includes a spell checker for text fields (a Hunspell-compatible one, written in Rust). That crate is under MPL-2.0. Everything else in the framework's native module (about 400 crates) is MIT, Apache, BSD or similar. What MPL-2.0 asks: if we change that crate's own files and distribute the result, we publish those files' changes. It does not reach our code or the image; we link it unchanged. It is the same license Firefox is under. Our project is MIT for now (D122). Until you answer, the framework on our image is built with that spell checker turned off: text fields on our OS do no spell checking. macOS builds use the system's checker and are not affected. Note for later, same question: the dev-mode tooling (not shipped on the image) also pulls one MPL-2.0 package for CSS. (1: MPL-2.0 dependencies are fine when used unchanged (recommended): turn spell checking on; 2: Keep it off for now; decide MPL later; 3: No MPL-2.0: find or write another spell checker)
 - 2026-12-21T02:28Z first-frame fix on main at 5d1c5efc (b79bffce adds the painter's Wayland client): base/kit-build-tools stays at cfbc1682, as already pushed and as N1 runs with no display and needs no first-frame line; the next pin move picks both up (its vendor hash to be checked then). Run 50711493999 in progress: Node restored without a rebuild, the module building cold on both architectures at 02:16.
+- 2026-12-21T02:59Z answered: How big of a component is it? Can we re-create a spellchecker with international support? We might want to own that component in the long run anyway so that we can make improvements, no?
+- 2026-12-21T03:00Z Measured for the owner's question: the spell checker is the crate spellbook 0.4.2 (MPL-2.0), about 10,500 lines of Rust in one crate with one small dependency (hashbrown); the renderer's layer over it on Linux is a few files in its spell crate. It reads Hunspell dictionaries (rules file and word list); the dictionaries are separate data files with licenses of their own. Not checked: which dictionaries our image carries today.
+- 2026-12-21T03:00Z asked: Your questions on the spell checker, answered, then the choice again. How big is it: small. About 10,500 lines of Rust in one crate, with one small dependency. The renderer's layer over it is a few files. What it does: it reads Hunspell dictionaries (a rules file and a word list per language), says whether a word is right, and suggests corrections. Can we write our own with international support: yes. The engine is the small part. The languages come from the dictionaries, and nearly every open dictionary (the ones LibreOffice, Firefox and Chrome use, over a hundred languages) is in that Hunspell format, so our own engine should read the same format. My estimate for a clean-room engine that matches on the major languages, proven against word lists: two to three weeks of one agent. The long tail is where it is hard: compounding in German, Hungarian or Finnish, and languages written without spaces (Chinese, Japanese, Thai), which need word splitting that the Hunspell model does not give. Owning it is worth it in the long run, I agree: suggestion quality, speed, a personal dictionary, language detection per paragraph, and later grammar. Two things owning it does not change. (a) The dictionaries are data files with licenses of their own, several of them copyleft (from memory: English is permissive, German is GPL, French is MPL); they are shipped beside the code and not linked, but each one we ship is a choice to make. (b) It is not one of the bricks others are waiting for, so I would place it after window frames and the first desktop pieces. So the choice is what text fields on our OS do until our own exists. (1: Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now; 2: Keep spell checking off until our own engine exists; write it after the first desktop pieces; 3: Write our own now, ahead of other work; 4: Use the existing one and do not plan our own)

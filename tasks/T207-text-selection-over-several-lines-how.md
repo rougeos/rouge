@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:39Z
+updated: 2026-12-21T02:53Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ Two differences from macOS remain and are not built: a selection over several li
 - 2026-12-21T02:36Z started: The owner's answer: round only at the first and last line, and extend highlights to the end of the line. Built as the default, since asked directly.
 - 2026-12-21T02:36Z The coordinator's reading of the answer, to be confirmed by the owner on the result: a selection over several lines is one shape, with rounded corners only at its outer ends (the top of its first line, the bottom of its last) and square joins between lines; every line of the selection but the last runs its highlight to the field's edge, an empty line included; the last line stops at the last selected character; a selection within one line keeps its four rounded corners.
 - 2026-12-21T02:39Z Building the owner's choice (agent). Where the highlight is drawn: in the renderer. A field's selection (text inputs, text areas, every multi-line editable field) is runtime/selection/selectable/runs.rs push_field_selection, called from runtime/paint/content/text/field.rs: one rounded rect (radius 2 pt) per box that range_boxes gives, a line break shown as a space's width. Selectable read-only text (select-text, inline-text paragraphs) is a different function, push_selection, which joins words flowed as separate texts (extend_run) and only falls back to push_field_selection for multi-column text; the code view is not selectable at all (codeView.tsx). So: the change goes in push_field_selection behind an opt-in CaretStyle setting (beside T181's selection_follows; off by default, the backend turns it on for every field); selectable read-only text is left as it is and reported. Patch worked on in a clone of the fork under the worktree's gitignored build/t207/.
+- 2026-12-21T02:53Z Checks first: packages/components/test/selection_shape.py (new, in the caret part; its app test/app/selection.tsx): text areas of three lines with a selection from mid-line to mid-line over three lines, over a blank line, within one line, in right-to-left paragraphs, over a paragraph that wraps onto three rows, and Select All over text ending in a line break. Read from inspect-interface pictures: each line's highlight ends on glyph-free rows, the outer corners' and the joins' pixels, and every pixel across each join. Seen failing on the current build on the remote machine (run 20261221-024606-c2fd), scale 1 and 2, light and dark: 10 of 12 fail at each scale (every multi-line case: first line not to the edge, middle line stops at its text, joins rounded); the one-line case passes, as it must.

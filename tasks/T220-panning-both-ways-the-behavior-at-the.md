@@ -5,9 +5,7 @@ status: in-progress
 owner: pan edges agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T02:53Z
 parent: T134
 ---
 
@@ -29,6 +27,10 @@ Two things are yours to choose: (1) an entry smaller than the stage now stretche
 3. Good, but content that fits should not stretch (or only vertically, as macOS)
 4. Still off: I will describe it
 
+## Answer
+
+- 2026-12-21T02:53Z wrote: So it's much better than before. Let's do the macOS thing where it's only vertically, and I don't understand the question with the flickback glide. I want the same behavior, the same, the same values, and the same behavior between normal scroll views and dual axis scroll views. So we need to unify this. Also, the scroll, as it is today in the sidebar of the Canvas app. Still feels a little bit off compared to basic macOS. Let's do one more review of this.
+
 ## Done when
 
 - [ ] What goes wrong at the edges of a view that pans both ways, found and named: each fault with the gesture that shows it, from the recording of the owner's own canvas and from scripted gestures, against AppKit's two-way scroll view in the macOS test VM
@@ -49,3 +51,4 @@ Two things are yours to choose: (1) an entry smaller than the stage now stretche
 - 2026-12-19T01:05Z Landed on main as 5a8ecf50 with the renderer's pin at ecae9f02 (branch run 50418218913 read by the agent: arm64 and macOS green, the six edge checks required and passing). Mac module rebuilt at the new pin (259 s), the owner's canvas and Tasks app reopened (healthy, 215 entries; recording rec-59 with the stage's offsets). Every entry rendered on the Mac before and after the pin move: 428 of 430 pictures identical, the two that differ are the motion loops, which always do. The feel under a real trackpad is the owner's to judge. Flick-back distance: no speed is lost at the edge (the agent's trace); the release speed is the usual trackpad average, so a longer glide would be a change of physics, the owner's choice.
 - 2026-12-19T01:05Z asked: The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far. (1: Good as it is; leave the lists alone; 2: Good, and give ordinary lists the same flick-back glide; 3: Good, but content that fits should not stretch (or only vertically, as macOS); 4: Still off: I will describe it)
 - 2026-12-21T02:07Z reworded: The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far. (1: Good as it is; leave the lists alone; 2: Good, and give ordinary lists the same flick-back glide; 3: Good, but content that fits should not stretch (or only vertically, as macOS); 4: Still off: I will describe it)
+- 2026-12-21T02:53Z answered: So it's much better than before. Let's do the macOS thing where it's only vertically, and I don't understand the question with the flickback glide. I want the same behavior, the same, the same values, and the same behavior between normal scroll views and dual axis scroll views. So we need to unify this. Also, the scroll, as it is today in the sidebar of the Canvas app. Still feels a little bit off compared to basic macOS. Let's do one more review of this.

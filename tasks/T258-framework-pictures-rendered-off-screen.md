@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:50Z
+updated: 2026-12-21T02:56Z
 ---
 
 ## Goal
@@ -55,3 +55,4 @@ The compositor's window frames, shadows, corner masks and pointer pictures are p
 - 2026-12-21T02:26Z Rulings received (geometry: the design's, changed in the compositor by its agent; shadow: the token's own, the compositor's reach limit raised later, until then refused here as badNumbers; group hover: the compositor's). origin/main merged (stage 2 on main as b79bffce). Launcher: a declaration field kit.hasSurfaces (false: an app that draws nothing, run with no drawing loop so that the shell's connection stays the painter's), with its tests.
 - 2026-12-21T02:42Z Stage 3: kit/apps/shell-painter (io.rouge.Painter, kit.hasSurfaces false) paints bars, controls, titles, shadows and corner masks from WindowControl and WindowTitle (taken out of windowFrame.tsx, which now uses them) and the window shadow tokens; cursors answered failed (T106). painter.shadowReach reads the reach from the compiled token: light 104 active / 22 inactive, dark 59 / 24 points. Found and fixed on the way: a batch made only to be read gave out shared style ids the backend never learned (the next piece failed 'style 13 is not defined'); batchOf's isRead keeps them inline. Painter part, locally in the build machine: the real app's checks pass at scale 1 and 2 (bar edge and line, the controls' steps, the title, the mask, the active shadow refused as badNumbers and painted when asked large enough, the cursor refused); the app's painter resident at about 108-110 MB.
 - 2026-12-21T02:50Z Found with the canvas entry: renderPicture asked from a useEffect (while React commits) returns a fully transparent picture, because the picture's own render cannot run inside another root's commit, silently. New pictures check case 'from-an-effect' written first and seen failing in the build machine (pictures.from-an-effect-colors: every pixel 0,0,0,0; the 16 other pictures checks pass). Fixing in renderPicture and batchOf.
+- 2026-12-21T02:56Z Stage 3 pushed as c252d178 on kit/t258; workflow run 50717547181 (arm64, x86_64 and macOS jobs, and the compositor for the painter part). Locally in the build machine before the push: the painter part all PASS at scale 1 and 2 (test painter and the app), the pictures part all PASS with the new from-an-effect case, typecheck, structure, CLI and lock checks pass. Memory: the app's painter resident 108.5-109.9 MB with glibc defaults, 109.0 MB with MALLOC_MMAP_THRESHOLD_=65536 (no gain).

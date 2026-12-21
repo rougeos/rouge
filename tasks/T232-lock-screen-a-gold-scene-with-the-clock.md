@@ -61,3 +61,4 @@ Tell me what to change in a note, or pick.
 - 2026-12-21T02:50Z Correction to the answer's wording: the feedback came in two parts, not three.
 - 2026-12-21T02:51Z started
 - 2026-12-21T02:52Z Also given to this task's agent, as a separate commit: the owner's layout feedback of the same day (one person in the middle; one bar at the top right with every indicator and control; the other people as small avatars to its left), noted on T205.
+- 2026-12-21T02:52Z Restarted on the owner's feedback of 2026-12-21 (color from the chosen person, rays like real sunlight, the clock lit by the scene and no effect on the flakes' motion, near flakes as in the reference). Also taken: the coordinator's layout trial for the same files (one person in the middle, one bar at the top right with indicators, power and the other people as small avatars), as a separate commit on kit/t232-scene.
