@@ -134,7 +134,10 @@ fn place(e: El, a: &Insets) -> El {
 /// gone about 80 ms into a 250 ms roll and read as not moving at all (the owner,
 /// 2026-12-21: "it should also animate the exiting number"). The two never overlap whatever the
 /// windows: each is offset by its own height, so they are a line apart.
-const ROLL_OUT_WINDOW: (f32, f32) = (0.0, 0.7);
+///
+/// Then earlier (the owner, 2026-12-21: "The fade needs to be still a little earlier."): the
+/// leaving digit fades from the start of its way and is gone at 90% of it.
+const ROLL_OUT_WINDOW: (f32, f32) = (0.1, 1.0);
 /// Where the entering element shows: from 30% of its way in, whole at its place.
 const ROLL_IN_WINDOW: (f32, f32) = (0.3, 1.0);
 

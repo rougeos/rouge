@@ -56,6 +56,10 @@ interface Drawn {
 // How long a place's roll lasts, for what comes while it rolls: the spring's response.
 const ROLL_MS = 350;
 
+// How long a queued digit waits for the roll before it (queue): long enough for that roll's digit
+// to be seen, which then leaves from where it is (a proposal, T283).
+const QUEUE_MS = 120;
+
 //
 // Props.
 //
@@ -69,9 +73,10 @@ export interface AnimatedNumberProps {
   readonly locale?: string;
   /** Which way changed digits roll; by the value when absent (up as it grows). */
   readonly direction?: RollDirection;
-  /** What a place does when its digit changes again while it is still rolling: show the new
-   *  digit on the digit rolling in (`retarget`, the default), or finish the roll and then roll to
-   *  the latest digit (`queue`). Other places roll on their own either way. */
+  /** What a place does when its digit changes again while it is still rolling: roll on to the
+   *  latest digit once the digit rolling in has been seen, 120 ms into its roll (`queue`, the
+   *  default: every change shown rolls), or show the new digit on the digit rolling in
+   *  (`retarget`). Other places roll on their own either way. */
   readonly whileRolling?: "retarget" | "queue";
   /** Every digit as wide as the others (tabular figures), so that the text does not shift as
    *  digits change: for a clock or a countdown. Off, a change of width slides its neighbors. */
@@ -191,7 +196,7 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "retarget", blurFade = "byText", blurTrail, isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "queue", blurFade = "byText", blurTrail, isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const trail = blurTrail && (`t${blurTrail}` as const);
@@ -208,9 +213,10 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   // When a digit held back by its place's roll may roll in turn (queue).
   let wakeAt = Infinity;
   // Each place on its own: a digit that changes rolls, whatever the other places are doing. A
-  // place that changes again while it rolls either shows the new digit on the digit rolling in
-  // (retarget), or keeps it until its roll ends and then rolls to the latest digit (queue: only
-  // the latest is kept, so a flood of changes stays one roll behind at most and ends on the value).
+  // place that changes again while it rolls either keeps the new digit until the digit rolling in
+  // has been seen and then rolls to the latest one, the one rolling in leaving from where it is
+  // (queue: only the latest is kept, so a flood of changes stays at most 120 ms behind and ends on
+  // the value), or shows the new digit on the digit rolling in (retarget).
   const places = new Map(cells.filter((c) => c.isDigit).map((c): [string, Place] => {
     const was = last?.places.get(c.key);
     if (!last) {
@@ -224,13 +230,13 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
     if (was.digit === c.text) {
       return [c.key, was];
     }
-    if (now - was.startedAt >= ROLL_MS) {
+    if (now - was.startedAt >= (whileRolling === "queue" ? QUEUE_MS : ROLL_MS)) {
       return [c.key, { digit: c.text, id: seq++, enter: roll, startedAt: now }];
     }
     if (whileRolling === "retarget") {
       return [c.key, { ...was, digit: c.text }];
     }
-    wakeAt = Math.min(wakeAt, was.startedAt + ROLL_MS);
+    wakeAt = Math.min(wakeAt, was.startedAt + QUEUE_MS);
     return [c.key, was];
   }));
 
