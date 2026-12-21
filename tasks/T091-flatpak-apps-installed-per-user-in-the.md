@@ -1,13 +1,11 @@
 ---
 id: T091
 title: Flatpak apps installed per user, in the user's folder (D167, second piece)
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T22:38Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T02:43Z
 ---
 
 ## Goal
@@ -23,6 +21,10 @@ Flatpak apps: our policy today covers files only (an app reaches ~/user and its 
 3. Leave stock behaviour for now: apps get what they declare, and we revisit with the permission dialog
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T02:42Z wrote: I refuse the existing Linux behavior as the default. Let's start from a "block everything" philosophy. We'll audit every permission and decide whether: A. It's acceptable to restore current flatpak behavior. B. It's acceptable to keep the permission, but the behavior should be tweaked. or C. We should remove it altogether.
 
 ## Done when
 
@@ -87,3 +89,6 @@ Lean: 1
 - 2026-12-18T13:26Z asked: Flatpak apps: our policy today covers files only (an app reaches ~/user and its own data, whatever it asks for). For everything else an app still gets what its manifest declares, as on any Linux. Measured on our image (table in spec 03 section 5): an app that declares the whole session bus, or the name org.freedesktop.Flatpak, can run any command as the user outside its sandbox, and so read and write everything the user can, ~/config and other apps' data included (VS Code and other developer tools on Flathub declare the second, to open a host terminal). 'All devices' gives every node in /dev, /dev/kvm included. The ssh and gpg agent sockets let an app sign with the user's keys. The system bus gave no way out in the test. What should the default be for these? My lean is the first: the two that undo the sandbox are removed for every app with no way to grant them (the app runs without them; it fits 'no host terminal'), and the others are off until the user says yes in the permission dialog we already plan (Q141). (1: Remove the two that give the whole user (session bus as a whole, host commands) for every app; ask the user for all devices and the key agents; 2: Ask the user for each of them, the two that give the whole user included, with a plain warning; 3: Leave stock behaviour for now: apps get what they declare, and we revisit with the permission dialog)
 - 2026-12-18T22:38Z checked: A graphical app from Flathub draws on the lab desktop under the test compositor
 - 2026-12-18T22:38Z A graphical app from Flathub on the lab desktop (the coordinator, lab image of main e9240cf7, Nvidia driver 620.85.02): a test account created and signed in; 'flatpak install --user flathub io.mpv.Mpv' took 27 s and brought the runtime and, by itself, the Nvidia GL extension matching the host's driver (2.4 GB in the user's config/flatpak; the folder's root still holds apps, config and user only); the app, started as the user in its own app scope, drew a moving test picture in a window on the test compositor (picture taken through the KVM), with Nvidia's EGL library loaded inside the sandbox. One step by hand, for the test only: the test compositor runs in root's session, so its socket was opened to the test account; in the product the compositor is the user's own
+- 2026-12-21T02:42Z answered: I refuse the existing Linux behavior as the default. Let's start from a "block everything" philosophy. We'll audit every permission and decide whether: A. It's acceptable to restore current flatpak behavior. B. It's acceptable to keep the permission, but the behavior should be tweaked. or C. We should remove it altogether.
+- 2026-12-21T02:43Z Coordinator: the owner's answer recorded as D184 (permissions start from 'block everything'; each one audited: keep, change or remove). The audit is its own task, T277, with open question Q171; spec 03 section 5 says the measured state is no longer the intended one. This task's five items are done; it is closed
+- 2026-12-21T02:43Z done
