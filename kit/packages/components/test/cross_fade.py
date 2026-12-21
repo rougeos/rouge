@@ -25,7 +25,8 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
   the two layers cross, and the word after it slides.
 - `cross-fade.flood.<setting>`, `.every-frame.<setting>`: 200 changes in a second, and one every
-  16 ms, for each `whileChanging` (wait, interrupt, replace): the stream ends on its last text,
+  16 ms, for each `whileChanging` (wait, interrupt, replace with young at half the fade, and
+  replace-full with young the whole fade): the stream ends on its last text,
   named by it, with one layer at rest, and the layers drawn in one frame stay under the bound the
   exit's length gives (one per change during an exit, plus two). Printed: the most layers drawn
   and seen in one frame, and how many frames show no layer above half its opacity while it runs.
@@ -165,8 +166,9 @@ def quick(pre, frames, box, mode):
     `whileChanging` is `mode`. Prints every frame, and checks what a reader must see:
     `.latest-at-once` (interrupt, replace): the last content is drawn within 180 ms of the first
     change (the two after it come 60 and 120 ms later), not held until a fade ends; read as the
-    first frame whose newest layer has the last content's width, so that a content put in place of
-    another in the same layer counts;
+    first frame from which the newest layer heads for the last content's width and stays on its
+    way there (a new layer is drawn at its own width at once; with replace the content is put in
+    the arriving layer, whose width then springs from the content before, measured in T342);
     `.continues`: a layer that leaves is not cut short (it does not drop below what it showed),
     never brightens while it leaves, and no layer comes back to full opacity once it has faded;
     `.layers`: interrupt draws no more layers in a frame than the changes made, plus the one before;
@@ -189,7 +191,10 @@ def quick(pre, frames, box, mode):
     final_w = last.get(new_ids[-1], {}).get("rect", [0, 0, -1])[2]
     first = next(t for t, f in frames if any(i in f for i in new_ids))
     newest = lambda f: max((i for i in layers(f, box) if layer_n(i) > k), key=layer_n, default=None)
-    shown_at = next((t for t, f in frames if newest(f) and abs(f[newest(f)]["rect"][2] - final_w) <= 0.5), None)
+    widths = [(t, f[newest(f)]["rect"][2]) for t, f in frames if newest(f)]
+    def heading(n):
+        return all(abs(b - final_w) <= abs(a - final_w) + 0.05 for (_, a), (_, b) in zip(widths[n:], widths[n + 1:]))
+    shown_at = next((widths[n][0] for n in range(len(widths)) if heading(n)), None)
     gap = (shown_at - first) if shown_at is not None else None
     most = max(len(seen_layers(f, box)) for _, f in frames)
     most_drawn = max(len(inked(f, box)) for _, f in frames)
@@ -226,7 +231,7 @@ def quick(pre, frames, box, mode):
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cx", "cr", "cl", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cx", "cr", "cy", "cl", "ce", "cm", "ca-start", "ca-center", "ca-end"))
     a = App(bundle=bundle, size="720x760", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
@@ -322,7 +327,7 @@ def main():
         settle(a)
         pre = record(a, lambda: None, 0.1)
         frames = record(a, lambda: press(a, "c-quick"), 1.0)
-        for box, mode in (("cf", "wait"), ("cx", "interrupt"), ("cr", "replace")):
+        for box, mode in (("cf", "wait"), ("cx", "interrupt"), ("cr", "replace"), ("cy", "replace-full")):
             quick(pre, frames, box, mode)
         press(a, "c-next")
         settle(a)
@@ -332,7 +337,7 @@ def main():
         nodes_before = count_nodes(a.tree())
         for name, button, every in (("flood", "c-flood", 5), ("every-frame", "c-frames", 16)):
             frames = record(a, lambda: press(a, button), 1.8)
-            for box, mode in (("cf", "wait"), ("cx", "interrupt"), ("cr", "replace")):
+            for box, mode in (("cf", "wait"), ("cx", "interrupt"), ("cr", "replace"), ("cy", "replace-full")):
                 exit_len = max((exit_ms(frames, k) or 0) for k in {k for _, f in frames for k in layers(f, box)})
                 bound = math.ceil(exit_len / every) + 2 if exit_len else None
                 most = max((len(inked(f, box)) for _, f in frames), default=0)
@@ -361,7 +366,7 @@ def main():
         settle(a)
         nodes_after = count_nodes(a.tree())
         last = frames[-1][1] if frames else {}
-        per_box = {b: len(layers(last, b)) for b in ("cf", "ci", "cx", "cr", "cl")}
+        per_box = {b: len(layers(last, b)) for b in ("cf", "ci", "cx", "cr", "cy", "cl")}
         check("cross-fade.leak", nodes_after == nodes_before and all(v == 1 for v in per_box.values()),
               {"nodes before": nodes_before, "after": nodes_after, "layers drawn": per_box})
 
