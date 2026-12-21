@@ -5353,8 +5353,11 @@ def scale_review(renderer, target, work):
     finally:
         stop(comp, log)
 
-    # 18. A framed window's popup, at 1.375, rounded once: at the device
-    # pixel of its place in points.
+    # 18. A framed window's popup, at 1.375, placed by the window's rule
+    # since T352 (6 of its outside reading): its surface origin's pixel
+    # plus its distance from it rounded half up, so that it meets the
+    # window's parts where it does in points (before: its place in points
+    # rounded once, which could leave it a pixel off its window's edge).
     comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.375",), painter=True)
     probes = []
     try:
@@ -5371,7 +5374,7 @@ def scale_review(renderer, target, work):
         rows = pic(ctl)
         # The probe's popup is centred on (10, 10) of the window: its 80x60
         # from (-30, -20).
-        want = round_half_up((w["x"] - 30) * 1.375) if w else 0
+        want = round_half_up(w["x"] * 1.375) + math.floor(-30 * 1.375 + 0.5) if w else 0
         row = round_half_up((w["y"] + 10) * 1.375) if w else 0
         # Red over what is under it (pixman's filter leaves the popup's
         # first column a blend: tinted, not pure).
