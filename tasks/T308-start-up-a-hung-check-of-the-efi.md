@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T12:25Z
+updated: 2026-12-21T12:39Z
 ---
 
 ## Goal
@@ -27,3 +27,10 @@ What is wanted: a bound, so that a machine whose EFI partition cannot be checked
 
 - 2026-12-21T12:11Z started
 - 2026-12-21T12:25Z VM: aarch64 TEST disk from main's green run 50781808702 (download 511 s, seal and install 228 s) in my own folder under build/esp-check
+- 2026-12-21T12:39Z Seen to fail on main's image: the ESP's check made to hang through an SMBIOS credential (systemd.unit-dropin.systemd-fsck@.service, ExecStart=sleep infinity): no login in 300 s
+  - console: the check, the boot loader update and the random seed waiting, no limit
+  - Trial A1 (TimeoutStartSec=30s on the check only): login at 56 s, userspace 64.5 s
+  - every reader of /boot (bootctl x2, then logind, then ls) re-runs the check and waits 30 s more
+  - Trial A1b (30 s, StartLimitBurst=1, a critical journal line): login at 55 s, userspace 35.6 s
+  - one 30 s wait; logind and later readers get ENODEV at once (start-limit-hit); /boot stays an automount that cannot mount
+  - bootc status with /boot absent: rc 0 in 0.2 s, full output

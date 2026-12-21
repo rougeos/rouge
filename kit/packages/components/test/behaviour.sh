@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -44,6 +44,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx -
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx --css app.css --out dist/truncateFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
@@ -104,6 +105,9 @@ if want table-columns; then timeout 300 python3 packages/components/test/table_c
 # Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
 # panel that holds the keyboard while shown, the window's app id (T242).
 if want shell; then timeout 300 python3 packages/components/test/shell.py || failed=$((failed + $?)); fi
+# The system's appearance on a shell surface beside a window: light, dark, a change while shown, an
+# answer after the show, no answer, under a stand-in Settings portal (T330).
+if want shell-appearance; then timeout 300 python3 packages/components/test/shell_appearance.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
@@ -131,6 +135,10 @@ if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows
 # Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
 # a token field and a field turned off mark none; turned off and on again (T317).
 if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi
+# Checks that exist only to prove a patch we carry on the renderer that nothing else sees: a
+# frame's presentation confirmed by the compositor (T042; patches/rune/README.md, "What proves
+# each patch").
+if want patches; then timeout 300 python3 packages/components/test/patches.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

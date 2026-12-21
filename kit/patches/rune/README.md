@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -27,10 +27,164 @@ the current base. Each move comes with a dated reading of upstream's direction i
    `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
    what is new.
 3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
-   the canvas on macOS, before the pin lands on `main`.
-4. Update "Upstream base today" below.
+   the canvas on macOS, before the pin lands on `main`. "What proves each patch" below names the
+   check that fails when each patch is lost: read each of them in the run, and where a patch was
+   reworked or dropped, its check is what says the behaviour survived. Changed pictures are
+   sorted (noise within the tolerance, upstream's change, a break of ours) and listed before
+   any reference moves.
+4. The accessibility tree: `a11y.tree-unchanged` (conformance group `assistive`) compares what
+   an assistive client reads over AT-SPI from the demo's basics tab with
+   `tests/data/a11y/basics.txt` (one line an object: its AT-SPI role number, name, state bits
+   and interfaces; the same on arm64 and x86_64). A difference is listed and sorted like a picture; the stored
+   tree moves only after that (`KIT_A11Y_RECORD=1 bash tests/conformance/run.sh --only
+   assistive`). For the accessibility filter's patch, also compare the `.assistive` REPORT lines
+   of the same group, old pin against new: the patch is kept only while they show the cost it
+   removes.
+5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
+   - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
+     page of translucent colour swatches; passes when each swatch matches the browser's own
+     drawing of the page within one level in 255. Needs the GPU painter and the Embedded
+     Framework's prebuilt binaries (`crates/web-cef/fetch.sh`); no script does it yet.
+   - **Backdrop blur through fading layers** (`752c5e70`): `node
+     apps/prototypes/test/window-motion.mjs --live` on the prototypes' canvas
+     (`kit-canvas dev apps/prototypes`, `RUNE_CPU_FIRST=off`); passes when the `blurred-*`
+     checks pass. Needs the GPU painter: on the software painter they are known gaps.
+   - **Metal libraries** (`5c1ddd2d`): a stale library is not drawn wrong, because the renderer
+     compiles the WGSL at run time when a library's source hash is unknown (`rune-gpu`'s
+     `metal/shader.rs`), so no picture can fail. What passes: the source hash of each shader
+     the corners patch changes is in the libraries' tables (`builtin_table.rs`,
+     `metal_table.rs`, `metallib_hash.rs`), after regenerating them as in the corners patch's
+     note. Needs Xcode's Metal compiler on a Mac.
+   - **Trackpad release from the events' own times** (`e1d0b2a4`): only a window on macOS
+     stamps events with the system's time; headless and on Linux the two clocks are the same.
+     The live comparison of docs/scrolling.md ("The same gestures posted through the system"),
+     with the gesture tools as they were before commit `6c78c4d1` (`tests/bench/appkit/
+     gplay.swift`, `gestures.py`, `tests/bench/scrollref`), while a busy frame queues the
+     events; passes when the resting places match AppKit's as in that table. Synthetic input,
+     in the VM only; no script runs it as one command yet.
+6. A reading of upstream's direction, written to `kit/docs/renderer-upstream/YYYY-MM-DD.md`
+   (the first: `2026-12-21.md`). The owner, 2026-12-21: "Let's also be critical of what they've
+   changed. If it goes in directions that conflict with the project, we might decide to fork at
+   some point." It says what the range did (by commits, files and the people who wrote them),
+   what it changed in what we use, its licences, its security posture, what a fork would cost,
+   and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
+   range crossed each.
+7. Update "Upstream base today" below.
 
 Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+
+## What proves each patch
+
+Upstream moves fast, and a change of theirs can undo one of ours without a conflict. So each
+patch has a check of ours that fails when the behaviour it gives us is gone. The owner,
+2026-12-21: "We need to make sure we have a strong anti-regression test suite for our changes
+by the way, as they may break some of them as they make changes." Made in T042 on the base
+above, before the first rebase, so that this table judges it.
+
+How it was proven, in order of preference:
+
+- **Revert**: the patch was taken off the pinned fork (`git revert` on `patched`, or a part of
+  it edited out), or kit's one use of it was removed, and the full suites were run on the
+  workflow (arm64) or the named groups on the remote machine. The check is the one that failed.
+  Batches A, B, D and G ran on the workflow (runs 50782851073, 50782799180, 50788566341 and
+  50789520412); C and F on the remote machine. The probe branches (`kit/t042-probe-*`) were deleted
+  once this landed.
+- **Build**: kit uses an interface the patch adds, so without it kit does not compile. That is
+  a regression signal too, the loudest one.
+- **Argued**: no Linux job can see it; the macOS check is a step of every rebase (step 5 above).
+
+Two things to know when reading a probe:
+
+- The picture suite (`snapshots.sh`) stops at its first failing script. A probe that breaks an
+  early picture check hides every later one: batch A's gradients hid `blur.mjs` and
+  `window-edge.mjs`, which batch F then ran alone. A short list of failures is not a full one.
+- Several patches can stand behind one check. Each row names what failed with that patch away;
+  where batches overlapped, only the failures the other batches did not already explain.
+
+| Patch (fork commit) | What it gives us | The check that fails without it | How we know |
+| --- | --- | --- | --- |
+| Event loop off the main thread (`a1be6a52`) | the single-context variant (one process, one runtime) | conformance group `single`: `single-context` (in no run until T042: the group was left out of the defaults) | revert, A: the renderer refuses `any_thread` |
+| Tunable scrolling physics, glide helpers, native list preset (`1a2b6c35`, `c10f12dc`, `6e3aa6d1`) | a trackpad list that scrolls as a native macOS list | conformance `scroll-replay`, `mac-list`: `scroll.replay.*`, `scroll.mac-list.flick.*`, `.pull.*`, `.return.*`, `.into-top`, `.drawn`, `scroll.launch.default`, `scroll.lift.stays`, `pan.free` | revert (the preset back to the renderer's), C: 38 of 103 fail; each of the preset's parts alone (cubic glide, rubber length, release average, the 20,000 pt/s limit) fails `scroll.mac-list.*` |
+| Release velocity from the events' own times (`e1d0b2a4`) | a flick's glide length right when events queue behind a frame | none on Linux: only a macOS window stamps events with the system's time | argued; macOS step 5 |
+| A gesture across the only scrollable axis moves nothing (`d210d68b`) | a diagonal swipe over a list does not drift it sideways | conformance `pan-both`: `pan.list-diagonal.locked`, `.free` | revert, C |
+| The platform's glide with the renderer's own edges (`78297903`) | nothing: it let macOS's own momentum events move a view, with the renderer's stretch at its ends; kit never turns it on, and drops those events itself in its macOS host (`platform.rs`, `os_momentum`), as `scroll_trace` does in the replay | none. That macOS's momentum is ignored is kit's own code, held on macOS by the live comparison of step 5 | unused; probe D: builds, and the full run passes, with it reverted (with the two below). Dropped at the next rebase |
+| Superellipse corners (`2743f23a`, `7d2a0b9a`) | the look's continuous corners | pictures: `checks.button--button` (ring uneven, 1.97 / 1.7) | revert, B (the suite stopped there; the corner scripts after it did not run) |
+| Metal libraries for the corners (`5c1ddd2d`) | precompiled shaders on macOS's GPU | none: a stale library is compiled from WGSL at run time, so nothing draws wrong | held: decided by a start-time measurement at the gate. (a) Without the regenerated libraries the picture is the same and only the start is slower: each built-in shader is found in a library by the hash of its WGSL source, and a source that changed never matches, so it is compiled at run time by the same translator the libraries come from. (b) Our patches change the WGSL of the uber and core libraries (the corners' `clip.wgsl`) and of the native surface's video shader. If that run-time compile costs under about 100 ms at start on the Mac, the libraries are dropped as a patch, "compiled at run time, by choice"; if more, a tool that regenerates them is written then |
+| Premultiplied surfaces (`86aa4cdd`) | the web view's translucent pixels not darkened twice | none on Linux (no surface producer, GPU only) | argued; macOS step 5 |
+| Caret blink cycle and its share of the line (`58feeadb`) | macOS's blink with stepped fades | behaviour `caret`: `caret.follows-cycle`, `caret.fades` | revert of kit's use, B |
+| Overlay scroll bar setters (`6534f078`) | the macOS overlay scroller: overlay, strip, edge, widening, groove | conformance `scroll-bar`: `scroll-bar.pointer-alone-shows-nothing`, `.place-near-top`, `.place-mid`, `.widens-under-pointer`, `.horizontal`, `.corner.mat-bar-scroller` | revert of kit's use, C |
+| Scroll bar holds, track page, whole points (`1c2be860`) | the bar's timing after a glide and a pointer, a page per track press | `scroll-bar.fades-after-pointer-leaves`, `.track-click`, `.holds-from-lift`, `.place-near-top`, `.shrinks-past-an-end.*` | revert of kit's use, C |
+| Scroll bar shrinks past the ends (`fd7c1945`) | the knob shortens as a list stretches | `scroll-bar.shrinks-past-an-end.bar-long.*`, `.bar-short.*` | revert of kit's use, C |
+| Scroll bar track ends (`84843923`) | the track leaves room for a header and a corner | `scroll-bar.inset.bar-round`, `.inset.bar-under`, `.corner.*`; prototypes `messages.thread-bar-*`, `list.bar-*-with-*-row` | revert of kit's use, C |
+| Presence opt-in (`a95c6675`) | elements without a transition appear and leave at once | conformance `first-frame`: `first-frame.entries` (all 193 entries), `.popover`, `.menu-under-pointer`; behaviour `settled.*` (menus, selects, dialogs, tooltips, the menu bar, the sidebar, the files list) and `landed.sidebar.collapses` | revert of kit's use, C |
+| A row that leaves at once gives its space back (`5ebad690`) | lists and sidebars that close their gap at once | behaviour `lists`: `lists.*.remove*`, `lists.*.add-mid*`; `settled.files.search-typing*`, `settled.sidebar.collapses`, `landed.files.search-filters`, `landed.sidebar.collapses`; most likely also the Tasks app's `choice.open-question-shown` (a press landed on the row above) | revert, A (B, which shares `65f15ce8`, has none of these) |
+| Always bounce (`97a83b24`) | a list that fits still stretches under a pull | conformance `scroll-bar`: `bounce.always`, `bounce.always.lists` | revert of kit's use, C |
+| Release gain (`6b310427`) | nothing: 1.0 in every preset; only `scroll_trace`'s environment variable set it | none | unused; probe D. Dropped at the next rebase |
+| Space held reports a press (`247f801a`) | a control drawn pressed while Space is held | behaviour: `checkbox.`, `radios-b.`, `switch.space-held-shows-press`, `joined.sep.*.space-held-0` | revert, A |
+| Keep the end in view (`8816a847`) | a conversation stays at its newest message as it grows | prototypes: `messages.end-in-view-as-field-grows`, `-as-window-resizes` | revert of kit's use, B |
+| Focus loss keeps the pointer's place (`e9b38704`) | scrolling an inactive window lands under the pointer | behaviour `blur`: `blur.scroll-inactive-window`, `blur.scroll-after-refocus-without-moving` | revert, A |
+| Caret hung from the baseline (`fe37b7e2`) | nothing by default: since T207 the caret is the line box, and `--caret-extent: font`, the one way to reach it, is set by nothing | none | revert of kit's use, A: every caret check passes. Dropped at the next rebase, with the core's `font` value |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | about 3 to 8 ms less on a first visit with an assistive client reading (T088) | none can see it: the renderer never sets AccessKit's hidden flag (only vendored tests do), so the patched and published filters agree on every tree of ours. The tree is guarded by `a11y.tree-unchanged` (conformance `assistive`) | argued; speed only. Kept at a rebase only if the `.assistive` REPORT lines still show the cost (step 4) |
+| CPU painter draws a layer's blur (`e969bf63`) | element blur and a backdrop blur inside a layer on the software painter | pictures: `blur.self.4`, `.8`, `.20`, `.30`, `blur.cases.layer` | revert, F |
+| Free pan (`5132c7ee`) | a two-way view pans on both axes at once | conformance `pan-both`, `scroll-bar`: `pan.free-curve`, `pan.free-curve-flick`, `pan.live.free`, `pan.margin-diagonal`; behaviour `canvas-pan` | revert of kit's use, C |
+| CPU painter keeps a backdrop blur (`4ea55727`) | an unchanged blur not redrawn | prototypes: `blur-keep.cheaper` | revert, B |
+| Edge fade that grows with the scroll (`94b58ee9`) | the scroll fade's length | behaviour `fade`: `fade.fits`, `.horizontal`, `.inset.*`, `.length.*` | revert of kit's use, B |
+| Gradient toward a corner (`f3484354`) | `to bottom right` as CSS draws it | pictures: `gradients.*.grad-wide-to-*` | revert of kit's use, A |
+| Crisp shadow on continuous corners (`da7da3d4`) | an even outline round a window's corner | pictures: `window-edge.s1`, `.s2`, `.s3`, light and dark `.outline` | revert, F |
+| CPU painter reports presentation (`950b7f0a`) | `present` answers once the compositor has shown the frame | behaviour `patches`: `patches.present-confirmed` (written in T042) | revert, A |
+| Selection as tall as the caret (`30d8d9a9`) | nothing: kit never sets `selection_follows` | none | unused; probe D. Dropped at the next rebase |
+| Backdrop blur through fading layers, GPU (`752c5e70`) | a window's chrome keeps its blur while it opens and closes | none on Linux (GPU only) | argued; macOS step 5 |
+| Free panning at the edges (`ecae9f02`) | a two-way view stretches at its edges and glides on | conformance `pan-both`: `pan.edge.*`, `pan.corner.*`, `pan.fits.wide`, `scroll.same.drag-past-top`, `.edge-pull`, `.edge-reverse`, `.regrab-bounce` | revert, B (with `65f15ce8`; these are the failures A did not have) |
+| A layer surface or nothing (`ec0203aa`) | a desktop piece is never shown as an ordinary window | behaviour `patches`: `patches.layer-only` (written in T042; needs our compositor, so it runs on `main` and with `[painter]`). `shell.unavailable-exits-69` does not see it: with no display at all, the fallback fails too | revert of kit's use, G: the background stays up as a window ("still running after 30 s", its first frame drawn) |
+| A view tree painted off screen on the CPU (`e997ebc3`) | the canvas's snapshots and the picture suites | every picture check | build (`picture.rs`) |
+| A scope for a windowless runtime (`51400f37`) | pictures that leave the process's headless state alone | none: kit uses none of the services that read that state | build only (`picture.rs`) |
+| Selection over several lines as one shape (`64c5dbfc`) | a text view's selection as AppKit draws it | behaviour: `selection-shape.*` | revert of kit's use, B |
+| The window's Wayland toplevel (`65c4b770`) | the window shape protocol's handle | behaviour `shape` (with our compositor) | build (`shape.rs`) |
+| One scroll path; when a lift glides (`65f15ce8`) | a locked and a free view scroll alike; a lift after a stop does not glide | conformance: `scroll.same.*`, `pan.fits.small`, `pan.fits.small-flick`, `scroll.lift.stays` | revert, A; its minimum lift speed alone fails `scroll.lift.stays` (C) |
+| Presence blur by the node's size (`3c837460`) | the blur fade of animated numbers and cross-fades | behaviour: `animated-number.blur.entering`, `.leaving`, `cross-fade.blur.*`, `blur-fade.in`, `.out` | revert of kit's use, A; its rule for content that travels alone fails `animated-number.blur.*` (B) |
+
+Patches added after this base, with the checks their authors named (not reverted in T042):
+
+| Patch (fork commit) | The check | Named by |
+| --- | --- | --- |
+| A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
+| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier` | T331 |
+| A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
+
+## Worth offering upstream
+
+This is the renderer's part of the running list of patches that their own project should have (AGENTS.md, "Targets and infrastructure"; the base system's part is `os/docs/upstream.md`). Nothing on it is sent or reported anywhere: offering one is the owner's call each time, and we make no requests of upstream's maintainers unless the owner says so (D67). "Yes" means a general fix or feature that any user of the renderer would want; "no" means it gives our own look or macOS's behaviour, or nothing. Each move to a newer upstream reads this list again, because upstream may have fixed the same thing.
+
+| Patch | Offer? | Why |
+| --- | --- | --- |
+| Event loop off the main thread (`a1be6a52`) | no, unless the port shows it is still needed | upstream's new event loop appears to accept any thread on Unix (read in the reading of 2026-12-21, not run) |
+| Tunable scrolling physics, glide helpers (`1a2b6c35`, `c10f12dc`) | yes | tunables for any app's scrolling |
+| The native list preset (`6e3aa6d1`) | no | macOS's numbers, ours to keep |
+| Release velocity from the events' own times (`e1d0b2a4`) | yes | a general fault: a flick's speed is misread when events queue behind a frame |
+| A gesture across the only scrollable axis moves nothing (`d210d68b`) | yes | a general fault: a diagonal swipe drifts a one-axis view |
+| Superellipse corners, their Metal libraries, the crisp shadow on them (`2743f23a`, `7d2a0b9a`, `5c1ddd2d`, `da7da3d4`) | no, as they stand | our look; general only as an opt-in corner shape, which they are not |
+| Premultiplied surfaces (`86aa4cdd`) | yes | a general fault: translucent surface pixels darkened twice |
+| Caret blink cycle (`58feeadb`) | no | macOS's blink |
+| Overlay scroll bar and its follow-ups (`6534f078`, `1c2be860`, `fd7c1945`, `84843923`) | no | macOS's overlay scroller |
+| Presence opt-in (`a95c6675`) | no | changes a default for everyone, to suit our components |
+| A row that leaves at once gives its space back (`5ebad690`) | yes | a general fault: the gap stays until a later layout |
+| Space held reports a press (`247f801a`) | yes | keyboard users get the pressed look any control should show |
+| Keep the end in view (`8816a847`) | yes | a general feature (a list that stays at its newest item as it grows) |
+| Focus loss keeps the pointer's place (`e9b38704`) | yes | a general fault: scrolling an inactive window lands elsewhere |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | yes, if the cost still shows at upstream's head | a speed fix with no change of behaviour |
+| CPU painter draws a layer's blur; keeps a backdrop blur (`e969bf63`, `4ea55727`) | yes | a gap and a speed fix of the software painter |
+| Gradient toward a corner (`f3484354`) | yes | CSS conformance |
+| CPU painter reports presentation (`950b7f0a`) | yes | any app that paces its frames wants it |
+| Backdrop blur through fading layers, GPU (`752c5e70`) | yes | a general fault: the blur is lost while a layer fades |
+| A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
+| A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
+| The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
+| Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
+| Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
+| Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
+| Presence blur by the node's size; a blur that trails the opacity (`3c837460`, `fa381538`) | no | our motion |
+| A lift past an end carries its share of the speed (`7a0aeb0b`, `d4eb1a3f`) | no | macOS's physics |
+| Always bounce, release gain, platform momentum, selection follows, caret hung from the baseline (`97a83b24`, `6b310427`, `78297903`, `30d8d9a9`, `fe37b7e2`) | no | upstream now has its own always-bounce; the others are unused and dropped at the port |
 
 ## The patches
 
@@ -912,6 +1066,33 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   direction), on c1e61dbb (tag pin-2026-12-21f, T315's edge fade, unused by kit until its stage
   2 lands), on 3c837460. Written against 3c837460 and applied cleanly there. kit's pin is
   fa381538 (tag pin-2026-12-21i) since T315's stage 2.
+
+### Appearance: a shell surface follows the system's on Linux
+
+- **What**: an overlay on Linux takes the system's light or dark when it is answered or changed
+  while the overlay is shown, as a window does. Three places, about 30 lines.
+  (1) `platform/portal_appearance.rs`: `follow_wake(wake)`, beside `follow(window)`. The portal
+  worker keeps the overlay's event-loop wake, held weakly, and calls it where it redraws the
+  windows it follows: at the first answer, at the fallback's answer, and at each
+  `SettingChanged`. (2) `overlay/pacing.rs`: an overlay registers its wake when it connects
+  (Linux with `dbus`). (3) `overlay/any_host.rs`: each turn of a shown overlay on Linux rereads
+  `preferences::dark()` and, when it differs, calls `theme_changed`, which macOS and Windows
+  already do on a redraw.
+- **Why**: T330. On the image, the development strip drew dark beside light apps. An overlay on
+  a layer surface has no winit window: it starts dark, reads the appearance once when shown, and
+  on Linux nothing told it of a later answer. On the image, the portal has no Settings backend,
+  so the answer (the renderer's fallback, light) comes after the strip is shown. Windows got it
+  through their redraw; the strip never did, and would not have followed a switch either.
+- **Used by**: every `ShellSurface` (`kit-backend-rune`'s `shell.rs`); nothing in kit changes.
+- **Limit**: the wake is the `dbus` feature's. Without it, an overlay takes a late answer only at
+  its next turn for another reason (kit builds with `dbus`).
+- **Tests**: none in the renderer. In the framework: `shell-appearance.change` and
+  `shell-appearance.late` (`packages/components/test/shell_appearance.py`, under a stand-in
+  Settings portal, `tests/lib/fake_portal.py`) fail with the earlier pin and pass with the patch;
+  `.light`, `.dark` and `.none` hold the cases that already passed.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
+  pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
 
 ## Open
 

@@ -191,6 +191,11 @@ pub struct Comp {
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
+    /// A grab of ours names the cursor while it lasts (grabs.rs): a
+    /// resize its edge's, a move the arrow.
+    pub grab_cursor: Option<&'static str>,
+    /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
+    pub cursor_draw: crate::cursor::Draw,
     pub cursor_arrow: MemoryRenderBuffer,
     /// The last drag's icon (told the scale at a change while it lives).
     pub drag_icon: Option<WlSurface>,
@@ -385,6 +390,8 @@ impl Comp {
             cursor_shape_state,
             seat,
             cursor_status: CursorImageStatus::default_named(),
+            grab_cursor: None,
+            cursor_draw: Default::default(),
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,

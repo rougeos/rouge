@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:59Z
+updated: 2026-12-21T13:05Z
 ---
 
 ## Goal
@@ -31,3 +31,18 @@ The round's preview now lets the owner compare the three. This task takes the an
 - 2026-12-21T11:59Z Started on branch kit/t342-cross-fade-quick from main (9eecab9f).
   - Measurement written into the behaviour check (cross_fade.py, quick): three changes 60 ms apart inside one 250 ms fade, every frame printed for the default (wait), interrupt and wait boxes; checks .latest-at-once (the last content drawn within 180 ms of the first change's), .continues (a leaving layer goes on from its opacity, never brightens or comes back to full), .width (ends at the last content's width), judged on the default.
   - The remote machine was busy (one run, one queued): measuring through a workflow run on the branch instead.
+- 2026-12-21T12:37Z Measured (workflow run 50795620831, behaviour-2, frame recorder on the software painter): three changes 60 ms apart inside one 250 ms fade, 'Quick one', 'Quick two, a longer one', 'Quick three'.
+  - Wait (today's default): the second and third changes are held. 'Quick one' fades in alone; 'Quick three' is first drawn 269 ms after it, once the first fade has ended, and the change takes about 590 ms in two cross-fades one after the other. The box grows to 'Quick one' (45 to 83 pt), stops, then grows again to 96 pt. 'Quick two' is never shown. Read as a glitch: the text lags behind the press that changed it, and a second fade starts just as the first one settles. The new check cross-fade.quick.latest-at-once fails on it (269 ms against 180).
+  - Interrupt: 'Quick three' is drawn 141 ms after 'Quick one' (the changes are 120 ms apart), the whole change over by about 450 ms. A layer cut short leaves from the opacity it had (0.37, then 0.44: no jump back to full, no cut), holds it for about two frames and brightens by 0.02 once before fading, as any exit starts. Up to four layers are drawn in a frame and three are seen (over 5% opacity) for about 60 ms: 'Quick one' at 0.18, 'Quick two' at 0.44, 'Quick three' coming in. The box follows each content on its spring, so it swings out to 'Quick two' (up to 122 pt) and back to 'Quick three' (96 pt).
+  - Blur: no restart in either; a layer's blur follows its opacity both ways.
+  - The hand-written fade in T313 (918824a9 and before) was this interrupt behaviour in a box that did not animate its size.
+- 2026-12-21T12:39Z Change (66b778cc, pushed): CrossFade starts every change at once, also one during a cross-fade; whileChanging is removed (proposed: one way to do it).
+  - Why not keep wait: its one use is a text that changes faster than its fade without stop; under every-change-at-once that is bounded by the exit (a 5 ms flood drew 12 to 13 layers a frame against a bound of 55, measured in T318) and ends on the latest, and a text that changes that fast is not one to cross-fade.
+  - The check: cross-fade.quick.latest-at-once failed on the old default (269 ms against 180, run 50795620831); .continues, .layers and .width judge the rest. The flood and every-frame checks now judge the default against the exit's bound.
+  - A single change is drawn as before (same classes, same layer): the in-place, blur, resize, align and settled checks are unchanged.
+  - Unit: 5 tests pass here (the wait test replaced by one change after another at once).
+- 2026-12-21T13:05Z Run 50802470086 on 66b778cc: the new default passes .latest-at-once (the last content drawn 152 ms after the first, changes 120 ms apart), .layers (at most 4 drawn, 3 seen) and .width; flood and every-frame pass against the exit's bound (most drawn 2 and 3).
+  - .continues failed on the check's own reading: a layer taken away while entering showed more in its first leaving frame than in the frame before (0.02 then 0.25), because its entrance went on until it was removed and that runner drew frames 30 to 40 ms apart. The check now calls a layer cut short when it drops (e28b9895).
+  - Seen, a renderer matter and not changed here: a layer taken away mid-entrance holds its opacity for two frames (40 to 70 ms) before it fades, the entrance's momentum carried into the exit. The hand-written fade in T313 went through the same path.
+  - conformance failed on canvas.switch (the Panning entry, 6.28 frames on its first visit), the timing line that failed the same way in T283's runs; nothing here touches it.
+  - Pushed e28b9895; a new run follows.

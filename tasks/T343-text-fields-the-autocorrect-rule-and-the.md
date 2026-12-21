@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:35Z
+updated: 2026-12-21T13:01Z
 ---
 
 ## Goal
@@ -30,3 +30,20 @@ Later, each its own task: the mark and the bubble (a design round with the owner
 ## Log
 
 - 2026-12-21T12:35Z started
+- 2026-12-21T12:40Z Started on item 1 only (the permissive frequency source), as the coordinator asked; no rule code, no fork commit.
+  - The study's measurement program is not on disk: build/t314 holds its data (typo lists, FrequencyWords, Leipzig samples, dictionaries) and two fetch scripts, but not the program, and no OrbStack machine holds it either. So the measurement is written again from the study's description (section 2.3), and run first on the study's own CC BY-SA list to show it gives the study's figures before any candidate is measured with it.
+- 2026-12-21T12:44Z Sources and their terms, read so far (2026-12-21):
+  - Leipzig Corpora Collection: its terms page (wortschatz.uni-leipzig.de/en/usage) and download page sit behind a bot check that answers no automated reader, and the Wayback Machine refused this client too. Search snippets of that page mention both CC BY (for downloaded corpora) and CC BY-NC (for the data in general). Not read directly, so not confirmed, and not used.
+  - Google Books Ngram, version 20200217: read directly at storage.googleapis.com/books/ngrams/books/datasetsv3.html: 'Usage: This compilation is licensed under a Creative Commons Attribution 3.0 Unported License.' Its 1-grams are 12.8 GB (English, 24 files) and 7.5 GB (German, 8 files); they are being streamed and reduced to word counts (1990 to 2019, and all years) under build/, four streams at low priority, nothing kept but the counts.
+  - The measurement's dictionary check is spellbook 0.4.2 itself, as in the study, in a small program built in an OrbStack machine through the shared lock; the rest is Python on the Mac under nice.
+- 2026-12-21T12:44Z Started with its first item only (the permissive frequency source), by the spell-check agent. One candidate's terms cannot be read (a bot check): not used. The other's license (CC BY 3.0) is read directly; its word counts are being reduced from a streamed 20 GB (English and German), nothing stored but counts. The study's measurement program was not kept: it is rewritten from the study's method, shown first to reproduce the study's figures, and committed this time.
+- 2026-12-21T12:54Z The measurement, rewritten (kit/tests/bench/autocorrect/measure.py, with spellbook 0.4.2 asked through a small Linux program), reproduces the study on its own CC BY-SA list:
+  - English, rule P: slips 52.4% fixed, 97.2% right (study 51.1%, 97.3%); Wikipedia's list 691 right, 13 wrong (study 691, 13); Aspell 76/22 (76/21); children 124/60 (124/59).
+  - English text, P, changes per 10,000 words: news 0.73 (study 0.5), web 1.8 (1.6), Wikipedia 2.33 (2.2); the small excess is the tokenizer.
+  - German, P: slips 51.6%, 97.1% (study 50.7%, 97.0%); typo list 137/10 (137/9); news 1.37 (1.3); Wikipedia 1.01 (1.0).
+  - So the program is trusted for the new lists. A new sample of everyday prose is added: Tatoeba's sentences whose id ends in 0 (CC BY 2.0 FR), never counted into any list.
+  - The OANC (a corpus said to be open) was read and dropped: its license file is a custom end-user agreement (indemnity, termination, no substantive modification) that does not match its web page's 'unrestricted'.
+- 2026-12-21T13:01Z Google Books Ngram 1-grams streamed and reduced: 20.3 GB read in about 16 minutes (four streams, low priority), 645 MB of word counts kept under the worktree's build/ (32 files, 1990-2019 and all years), so a rerun does not stream again.
+  - Lists made from them: English 15.6 million word types, German 13.9 million (lower case, letters and inner apostrophes only).
+  - A blend with Tatoeba's counts (the larger of the two per billion words, word by word) is measured too, for the informal words books lack.
+  - The study's inputs fetched again by the new fetch.py hash the same as the study's (Mitton's lists, FrequencyWords, the English dictionaries); German Wikipedia's typo list has 1,200 pairs today against 1,187 then.
