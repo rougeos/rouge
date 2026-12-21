@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:58Z
+updated: 2026-12-21T05:25Z
 ---
 
 ## Goal
@@ -64,3 +64,25 @@ To find, with measurements and not guesses: where the delay between a key and th
 - 2026-12-21T04:58Z Fix (a), check first: tasks.body-line-one-text in apps/tasks/test/behaviour.py (a log line's time must not be a text of its own).
   - before the fix, on the remote machine: FAIL (times alone: '3:30 ', '5:57 '); the other 95 checks pass
   - the fix: markdown.tsx draws a paragraph or item as one text with its styled runs inside (inline runs), commit df1e9a48 on kit/t293-typing
+- 2026-12-21T05:08Z The check, before and after the fix (Tasks behaviour suite on the remote machine, branch head c07678a4):
+  - with the old markdown.tsx: tasks.body-line-one-text FAILS (words drawn alone: 'Dec ', '16 ', '3:30 ', 'PM '), 95 others pass
+  - with the fix: 96 of 96 pass; a log line is one text ('Dec 16 3:30 PM started')
+  - typecheck and the app's unit tests pass
+  - the app's pictures at scale 2, before against after: 8 of 14 entries are identical; 6 differ by 100 to 1,500 pixels where a styled run sits (bold, italic, the muted time), the same text in the same place, glyphs placed to a fraction of a pixel differently
+- 2026-12-21T05:08Z Long case after the fix, Linux (remote machine, 1x, key sent to frame, median / p95 / worst ms):
+  - long: 9.7 / 15.0 / 15.8 (was 10.1 / 13.6 / 13.9); work per key 5.1 ms (was 8.4), of which our view 1.1 (was 2.7)
+  - busy-long (235 files read again meanwhile): 10.2 / 12.5 / 12.7 (was 10.2 / 12.9 / 21.0); work per key 5.2 (was 8.3)
+  - quiet: 5.3 / 5.9 / 6.0, work 1.6
+  - the key-to-frame time on Linux is bounded by the compositor's frame clock at that point, not the work
+- 2026-12-21T05:13Z Long case after the fix, macOS test VM (1x, 60 Hz, real window, 40 keys a case; screen slot 05:12 to 05:13 UTC; median / p95 / worst ms):
+  - long: 7.7 / 8.3 / 31.1 (was 14.6 / 21.6 / 30.3); work per key 4.7 ms (was 10.9), our view 0.8 (was 2.2)
+  - busy-long (232 files read again meanwhile): 7.5 / 8.4 / 30.4 (was 12.2 / 21.5 / 34.3); work 4.5 (was 9.4)
+  - quiet: 4.7 / 5.6 / 45.5; fast (12 keys a second): 4.8 / 18.4 / 26.2
+  - the worst of each case is its first key; a key now fits half a 60 Hz frame with a long task shown
+  - the renderer's own split of a frame did not post in this run, so there is no node count after the fix on macOS
+- 2026-12-21T05:15Z Workflow run of kit/t293-typing started by hand at 05:16 UTC with the macOS job (the head commit changes no path, so the push started none).
+- 2026-12-21T05:22Z Measured after the fix, the long case (key sent to frame, median / p95 / worst, ms):
+  - macOS test VM, 1x, 60 Hz: 14.6 / 21.6 / 30.3 before, 7.7 / 8.3 / 31.1 after; the interface thread's work per key 10.9 before, 4.7 after. The worst is each case's first key.
+  - Linux, 1x: work per key 8.4 before, 5.1 after.
+  - The branch's run is in progress; landed when read green.
+- 2026-12-21T05:25Z The workflow run's test jobs waited for runners from 05:20 to past 05:25 UTC (build and macOS compile green at 05:20); not my work, noted per the rules.

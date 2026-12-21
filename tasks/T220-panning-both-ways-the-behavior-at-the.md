@@ -178,6 +178,11 @@ Two things are yours to choose:
   - One-way views keep the opt-in until the owner says; fingers touching during a glide, the late-frame tail and the direction-lock case become follow-up notes.
 - 2026-12-21T03:57Z Pin moved to 65f15ce8 (pin-2026-12-21d) on kit/t220-scroll after merging main (head 76c5f642): proposed patch file and KNOWN marks removed, README records the pin, follow-up note at the end of scrolling.md, canvas-list in the default record keys.
   - Waiting for the workflow run (the pin move adds x86_64 and macOS).
-- 2026-12-21T04:32Z Run 50724637324 on 76c5f642 (pin 65f15ce8) passed, all 16 jobs including x86_64 and macOS: scroll.same 16 PASS, pan.fits 3 PASS, scroll.lift 2 PASS, no FIXED left; scroll.replay.regrab-bounce KNOWN as before (T098). Pictures: 866 in common with main's last green run (71412c3a), none differs by a byte; the 4 new ones are T207's selection pictures from the merge; against main's run of 8924970c (in progress, 582 in common) none differs either. Ready for the coordinator to land.
+- 2026-12-21T04:32Z Run 50724637324 on 76c5f642 (pin 65f15ce8) passed, all 16 jobs including x86_64 and macOS: scroll.same 16 PASS, pan.fits 3 PASS, scroll.lift 2 PASS, no FIXED left; scroll.replay.regrab-bounce KNOWN as before (T098).
+  - Pictures:
+  - 866 in common with main's last green run (71412c3a), none differs by a byte;
+  - the 4 new ones are T207's selection pictures from the merge;
+  - against main's run of 8924970c (in progress, 582 in common) none differs either.
+  - Ready for the coordinator to land.
 - 2026-12-21T04:33Z Landed on main (signed, 527f969b) from 76c5f642; run 50724637324 read by the coordinator: every job green. The Mac module is being rebuilt at the new pin; the owner's canvas is reopened on it afterwards, recording the sidebar's frames too.
   - The agent ran a format check on the Mac, which made rustup install the pinned toolchain in the home folder (1.4 GB); it removed it at once. The coordinator checked: only the two toolchains that were there before remain. To be told to the owner.

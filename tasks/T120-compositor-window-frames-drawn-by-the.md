@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:25Z
+updated: 2026-12-21T05:29Z
 ---
 
 ## Goal
@@ -256,3 +256,4 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - The spinner is the system's ring-and-arc, one turn over 960 ms, about 116 phases stepped by frame time, a 4 MiB cap for the set.
   - The bounds: bar ends 256x320, middle 1024x320, title 5120x320, button 256, corner mask 256; the shadow is asked at a capped density of at most 1024 px.
   - The hairline: proposed as a whole ring outside, in the shadow piece, with an edge bit for server frames only.
+- 2026-12-21T05:29Z The window modes and the way out of fullscreen are on main (54089050, T263). Left on this task: what minimize does before a dock exists (with the owner), the real painter on the image (T258, then T299).

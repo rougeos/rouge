@@ -304,7 +304,15 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
   maps a value through a linear interpolation onto a property, every frame. `rotate` is in
   degrees; `x`, `y` and `blur` in points. `w` and `h` are the node's width and height in
   points, laid out again in the frame and not smoothed (a slider's fill beside its followed
-  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`.
+  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`. A binding made
+  after its value was set starts at that value: the node is drawn there from its first frame,
+  not at its place and moved on the next change.
+- A `scene` with a `shape` (the id of another node) may move that node: the `liquid` scene
+  publishes, as the value named by its `shape`, the offset of its pill (that node) from where it
+  is laid out, in points, from the frame the scene node is first built and every frame while it
+  moves; the node follows it with a `y` binding to that name ([scenes.md](scenes.md), `liquid`).
+  Where scenes are not drawn nothing is published, and the node stays where it is laid out.
+- `["sv", name, value]` sets a value from the client (above, "Operations").
 
 No event reaches the client and no rebuild runs while these move.
 

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:31Z
+updated: 2026-12-21T05:15Z
 ---
 
 ## Goal
@@ -77,3 +77,8 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
   - which languages the product carries is a product choice: put to the owner from this review with the sizes per language, not before
   - the notices are mixed per language (GPL, LGPL, MPL, BSD, MIT, Apache, CC-BY-SA, LPPL, public domain); no notice folder was found for Odia (checked by a keyword search per folder, not per file): a gap to confirm, in freedesktop-sdk's element, not ours
   - not a D122 question: D122 is about the files of our repository
+- 2026-12-21T05:02Z Coordinator: for the dictionaries (image size):
+  - the desktop's spell checker reads /usr/share/hunspell (links into /usr/share/locale/<lang>/hunspell/), one dictionary per language of the session's locale, plus en_US when none is English;
+  - today it opens en_US only.
+  - So whatever is cut keeps /usr/share/hunspell, its links and en_US at least
+- 2026-12-21T05:15Z Coordinator: the fallback restore-key (00511e19) is seen working: on the desktop's branch, run 50729951239, the aarch64 image job passed 33 minutes after the push with the branch's own module rebuilt cold, against 112 minutes of freedesktop-sdk compiles in the run before it. Left for this review: bound the entry's growth, narrow the other names, and a way to read a running Build step

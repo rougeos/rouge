@@ -5,7 +5,7 @@ status: in-progress
 owner: guidelines agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:41Z
+updated: 2026-12-21T05:17Z
 ---
 
 ## Goal
@@ -405,7 +405,8 @@ Lean: 1
   - (2) 'Give me an actual example of both': asked again with the real code of each spread, today and proposed.
   - Their general point (logic in controller hooks that can be mocked; guidelines in docs that a review can use) is task T287.
 - 2026-12-21T04:17Z The owner's answer named the reference app; the name is replaced by '[the reference app]' in this file and in T022 (the repository is public; the earlier commits keep it, history is not rewritten).
-- 2026-12-21T04:33Z answered: option 4 (Something else (I'll write it)); Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable. This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.
+- 2026-12-21T04:33Z answered: option 4 (Something else (I'll write it)); Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable.
+  - This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.
 - 2026-12-21T04:33Z Owner, 2026-12-21, on the two spreads: 'Could we build a standard "pressable context" that menus use (but that could be used for other things) and we replace pressable with a usePressable. This way we only keep the B spread, and all the core components by default support a parent wanting to inject things.'
   - The coordinator's reading: a context that a parent (a menu for its trigger, later a tooltip, a popover, a group) fills with press and accessibility props; the library's pressable controls read it through one hook, usePressable, which replaces the pressable() helper and merges the parent's props with the control's own; the spread of that hook's result onto the control's own element stays, inside the library only; app code spreads nothing.
   - Given to the agent that wrote the app-structure rules, on branch kit/t161-pressable.
@@ -417,3 +418,15 @@ Lean: 1
   - Remote machine: type check clean; pressable.test.mjs 7 of 7 pass, and each case seen failing when its rule is broken (no reset in Button; parent's press first; a disabled control still pressing; own popup and key winning; a menu that gives nothing); structure tests 5 of 5.
   - Pushed for the workflow run.
 - 2026-12-21T04:41Z The stage 1 push started no workflow run (its last commit only touched a README, and the earlier ones were marked [skip ci]); started the arm64 run by hand (workflow_dispatch, no x86_64 or macOS).
+- 2026-12-21T05:12Z Stage 1 workflow run 50729842899 (34ce3dbd) passed on arm64: build, unit-pictures, conformance, both behaviour shards.
+  - Pictures: all 922 arm64 pictures byte-identical to main's run 50728856256 (527f969b, the same kit tree as this branch's base).
+- 2026-12-21T05:13Z Stage 1 of the pressable context is green on its branch (34ce3dbd, run 50729842899, arm64; every picture identical to main's): the context and usePressable, with Button, IconButton, the joined member and Checkbox calling it, and Menu taking an ordinary button as its trigger.
+  - Merge rule: the control's own handler first, then the parent's; disabled by either side fires neither; open by either side shows as open; the parent's popup relation wins; name and role stay the control's.
+  - Coordinator's ruling for app code on its own elements: a library element, Pressable, holds the one spread and takes a look like Row and Column do, so app code neither spreads nor lists props. Stage 2 carries it; both stages land together.
+- 2026-12-21T05:17Z Stage 2 and the docs pushed on kit/t161-pressable (head 82e65533); workflow run 50734049375 started by hand.
+  - Switch, the radio group's options, the segmented control's segments and Select's trigger call usePressable; the two groups give nothing to their options. Link takes the hook's result by name.
+  - MenuBar and CommandMenuBar give each title what it needs through the context: title={(m) => <Button>{m.title}</Button>}. MenuTriggerProps and pressable() are removed.
+  - A Pressable element (pressable.tsx; the hook moved to usePressable.ts; the shared props are now PressableControlProps). The six app sites start from tiwi(Pressable): the desktop's menu titles, clock, dock and task buttons, the notification card, and the lock screen's tiles. The menu title's open look became open: classes.
+  - The structure check accepts only the spread of usePressable's result, in packages/.
+  - Draft D212, and updates to component-style, the review checklist, the commands doc, the examples note and the components README.
+  - Remote machine: type check clean; pressable.test.mjs 11 of 11 and structure 5 of 5. The group check and the menu bar check each seen failing when their rule is broken.

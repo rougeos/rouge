@@ -5,7 +5,9 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:53Z
+updated: 2026-12-21T05:30Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -21,6 +23,30 @@ To do:
 - Propose one small named set for the system and for apps: what each is for, its values, how a developer writes it in TSX and in Rust, and what happens under reduced motion.
 - Show the set in the canvas so each can be felt and compared with the references.
 - After the owner's choice: move the components and prototypes onto it.
+
+## Choice
+
+Standard motion: which set do we adopt?
+
+To feel them: in the canvas, Foundations / Motion, the entry 'Motion: the standard set (compare)' plays an appearing panel, a moving row, a resize, a toggle, a release and a dismiss with each set, with a tempo switch (quicker, as proposed, calmer). 'Motion: the curves, plotted (compare)' draws them.
+
+The research behind them (what Apple, Material, Fluent and Carbon publish, and the 26 values we use today, 15 of them one-offs) is in kit/design/motion.md.
+
+Two more things you can say in the same answer:
+
+(a) the tempo: quicker (x0.8), as proposed, or calmer (x1.25);
+
+(b) bounce: nothing bounces except the switch's thumb (the agent's lean), nothing at all, or a small bounce on what follows a gesture.
+
+The strength of the blur fade is asked separately, once the canvas can show it (it is being built now, T283).
+
+Nothing changes in any component until you choose.
+
+1. A: springs for everything, no bounce. Apple's model. One model, never jumps when interrupted, the soft end you asked for; an exit cannot speed away, it is short and fades. Least to build.
+2. B: curves on a duration scale. Material's model. Exits really accelerate away and durations are exact; an interrupted motion turns back with a jump, and gestures still need springs, so two models.
+3. C: springs to move, curves to fade. Material's newer split. Fades end cleanly at a known time while movement keeps its soft end; two curves on one element, the most to build.
+
+Lean: 1
 
 ## Done when
 
@@ -39,9 +65,32 @@ To do:
   - no way to hand a gesture's speed to a spring from app code;
   - no delay;
   - reduced motion is the renderer's own and not visible to apps.
-- 2026-12-21T04:17Z Pushed a first cut to kit/t291-motion (90a4facb, [skip ci]): apps/canvas/entries/motion-set.ts (the purposes, the candidate sets A, B and C, today's values and nine reference sets, the curve arithmetic), motion-standard.canvas.tsx (two entries in Foundations/Motion), a unit test and a behaviour part 'motion-set' in shard 2 that reads each motion frame by frame. Remote run 20261221-041728-7343 building and checking it; writing the note meanwhile.
-- 2026-12-21T04:31Z Note written: kit/design/motion.md (references with values and sources, inventory of 26 values with 15 one-offs, the framework's limits, six purposes in three candidate sets, developer syntax, reduced motion, recommendation A). Canvas entries pictured off-screen; text widths fixed. The behaviour check's one failure was the inspect interface reporting a scaled element at rest as moving (its drawn rectangle differs from its layout's); the check now reads two agreeing frames for it. Pushed 96b346c3 without [skip ci] for the workflow.
-- 2026-12-21T04:42Z Behaviour check on the build machine: a motion of set C jumped when a page-stepped fade's first instant frame landed in the same frame as the animated batch that started the spring beside it; the page now waits 50 ms before its first stepped frame (values still timed from the start). A motion that shows no frame between its ends is played once more and the check says so. Pushed f2856edd; workflow run and a double remote run of the part going.
-- 2026-12-21T04:53Z Found the cause of the jumps: an instantly() commit that changes nothing leaves the next commit instant (packages/react/src/reconciler.ts, flush returns before clearing pendingAnimate). Confirmed: stepping the panel's fade only when drawn made C's panel move again (two passes of the part clean on the build machine at 5480065c). Not fixed in the reconciler (out of this task's scope); recorded in the note's limits. Pushed 6cdb247f; workflow run started.
+- 2026-12-21T04:17Z Pushed a first cut to kit/t291-motion (90a4facb, [skip ci]):
+  - apps/canvas/entries/motion-set.ts (the purposes, the candidate sets A, B and C, today's values and nine reference sets, the curve arithmetic),
+  - motion-standard.canvas.tsx (two entries in Foundations/Motion),
+  - a unit test and a behaviour part 'motion-set' in shard 2 that reads each motion frame by frame.
+  - Remote run 20261221-041728-7343 building and checking it; writing the note meanwhile.
+- 2026-12-21T04:31Z Note written: kit/design/motion.md (references with values and sources, inventory of 26 values with 15 one-offs, the framework's limits, six purposes in three candidate sets, developer syntax, reduced motion, recommendation A).
+  - Canvas entries pictured off-screen; text widths fixed.
+  - The behaviour check's one failure was the inspect interface reporting a scaled element at rest as moving (its drawn rectangle differs from its layout's); the check now reads two agreeing frames for it.
+  - Pushed 96b346c3 without [skip ci] for the workflow.
+- 2026-12-21T04:42Z Behaviour check on the build machine:
+  - a motion of set C jumped when a page-stepped fade's first instant frame landed in the same frame as the animated batch that started the spring beside it;
+  - the page now waits 50 ms before its first stepped frame (values still timed from the start).
+  - A motion that shows no frame between its ends is played once more and the check says so. Pushed f2856edd; workflow run and a double remote run of the part going.
+- 2026-12-21T04:53Z Found the cause of the jumps: an instantly() commit that changes nothing leaves the next commit instant (packages/react/src/reconciler.ts, flush returns before clearing pendingAnimate).
+  - Confirmed: stepping the panel's fade only when drawn made C's panel move again (two passes of the part clean on the build machine at 5480065c).
+  - Not fixed in the reconciler (out of this task's scope); recorded in the note's limits. Pushed 6cdb247f; workflow run started.
 - 2026-12-21T04:53Z checked: A research note with the references' published values and an inventory of every curve and duration we use today
 - 2026-12-21T04:53Z checked: A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
+- 2026-12-21T05:15Z Coordinator relayed the owner's blur-fade request: added to the note (in every set where a fade is, radius an eighth of the smaller side, 2 to 12 pt, a choice for the owner); canvas will show it once T283's branch lands. Workflow run 50731240791 (6cdb247f): build, unit-pictures, conformance and behaviour-1 green; behaviour-2 still running after about 25 minutes, past the expected end; waiting on it.
+- 2026-12-21T05:19Z Workflow run 50731240791 on 6cdb247f passed (arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2). behaviour-2 took 18m58s against conformance's 12m08s, so the new motion-set part now sets the run's length. Branch head 880b6d22 (blur fade added to the note; Markdown only, no run). Done-when 1 and 2 checked; 3 and 4 wait for the owner's choice. Finished for this stage; report sent to the coordinator.
+- 2026-12-21T05:20Z Stage 1 landed on main (signed, d7addfb2) from 880b6d22; run 50731240791 read by the coordinator: 7 of 7 green on arm64 (the commit after it is Markdown only). The lists of behaviour parts conflicted again; both sides kept, 26 parts in 2 shards.
+  - On main: kit/design/motion.md (what Apple, Material, Fluent and Carbon publish; the inventory: 26 values in use, 15 of them one-offs; three candidate sets), and the entries 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)' under Foundations/Motion.
+  - Found by the agent, not fixed: an instantly() commit that changes nothing leaves the next commit instant too, so the next motion jumps (reconciler.ts, flush returns early without clearing the pending flag). Given back to the agent as its next stage, check first.
+  - Cost noted: with the new part, the second behaviour shard takes 19 minutes against conformance's 12, so it now sets the length of a run; goes to T294 with the lists.
+- 2026-12-21T05:22Z Stage 2 on kit/t291-instantly (from main):
+  - Checks written first (9c0132ff): a unit test of the reconciler's flush against a fake host, and a behaviour check that the first motion after an empty instant commit (the canvas control setting the stage to what it is) travels.
+  - The motion check's replay of a jumped motion is removed.
+  - Running them on the build machine before the fix.
+- 2026-12-21T05:30Z asked: Standard motion: which set do we adopt? To feel them: in the canvas, Foundations / Motion, the entry 'Motion: the standard set (compare)' plays an appearing panel, a moving row, a resize, a toggle, a release and a dismiss with each set, with a tempo switch (quicker, as proposed, calmer). 'Motion: the curves, plotted (compare)' draws them. The research behind them (what Apple, Material, Fluent and Carbon publish, and the 26 values we use today, 15 of them one-offs) is in kit/design/motion.md. Two more things you can say in the same answer: (a) the tempo: quicker (x0.8), as proposed, or calmer (x1.25); (b) bounce: nothing bounces except the switch's thumb (the agent's lean), nothing at all, or a small bounce on what follows a gesture. The strength of the blur fade is asked separately, once the canvas can show it (it is being built now, T283). Nothing changes in any component until you choose. (1: A: springs for everything, no bounce. Apple's model. One model, never jumps when interrupted, the soft end you asked for; an exit cannot speed away, it is short and fades. Least to build.; 2: B: curves on a duration scale. Material's model. Exits really accelerate away and durations are exact; an interrupted motion turns back with a jump, and gestures still need springs, so two models.; 3: C: springs to move, curves to fade. Material's newer split. Fades end cleanly at a known time while movement keeps its soft end; two curves on one element, the most to build.)

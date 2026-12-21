@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter shape animated-number dialogs blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter shape animated-number dialogs motion-set blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -84,6 +84,9 @@ if want canvas-reload; then timeout 600 python3 apps/canvas/test/reload.py || fa
 # The window animations' page opens, closes, holds the expected geometry, turns back without a
 # jump, and only fades with reduced motion (T146; a headless canvas of its own).
 if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$kit/tests/results/window-motion" || failed=$((failed + $?)); fi
+# The standard motion's page: each motion of each candidate set ends exactly at rest, and those
+# proposed without bounce never pass their target, read frame by frame (T291; a headless canvas).
+if want motion-set; then timeout 300 node apps/canvas/test/motion-set.mjs || failed=$((failed + $?)); fi
 # Runs inside a text: links pressed and focused with real input, the accessibility tree, a refused
 # run's warning (T169).
 if want inline-text; then timeout 300 python3 packages/components/test/inline_text.py || failed=$((failed + $?)); fi

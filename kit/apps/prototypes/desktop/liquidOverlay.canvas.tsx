@@ -2,8 +2,8 @@
 // owner beside T194's candidates. The first entry is the whole desktop with the black bar (T133)
 // at 1440 by 900: buttons make the changes, the knobs set the motion, and a "hold at" slider
 // freezes any moment of it. The second sets fixed moments of the motion side by side, coming out
-// and going back, then the pill at rest with each content and without motion. The values are
-// made up.
+// and going back, then the pill at rest with each content and without motion, and its end
+// magnified beside the circular end it had before. The values are made up.
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -64,15 +64,20 @@ const MOTION_OPTIONS: { value: "on" | "off"; label: string }[] = [
 ];
 
 /** The moments of the stills, as shares of each motion. */
-const MOMENTS = [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1];
+const MOMENTS = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 1];
 
 const CELL_W = 264;
 
+/** How much the comparison of the pill's ends is magnified. */
+const MAGNIFY = 4;
+
 const NOTES = [
-  "For the owner (T226): the volume and brightness overlay as a black pill that comes out of the black menu bar, on the desktop whose bar is black and whose desktop is a rounded area under it (T133). The pill and the bar are one material, the bar's own black: at first they are one shape, the pill a bulge of the bar; as it comes down a neck forms at the middle, thins faster as it gets thin, and breaks; the pill springs back to its place, 8 pt under the bar, with a small overshoot, and the bar's edge and the pill's top settle where the neck pulled them. It goes back the other way: the content fades, the pill rises, joins the bar at the middle and is drawn in, and the bar's edge swells a little where it went in.",
-  "Drawn by our own GPU code (the framework's liquid scene): the outline is a distance field, the bar's edge and a stadium joined by a smooth minimum that is wide only at the middle; the motion is worked out from the time alone, so the interface does nothing per frame and any moment can be held (the slider). The icon and the level are ordinary elements: they appear at the pill's place when the neck breaks, with a 100 ms fade, and fade before it goes back, so they never stretch with it.",
-  "A named exception to \"no entrance motion by default\": the owner asked for it. With reduced motion, or without a GPU, the pill is simply there (No motion). Timing as T194: it stays 1.5 s after the last change, and at least 1 s once at rest; a change while it is out updates it in place. It never takes the focus or a press, and is announced as a status (\"Volume, 56%\").",
-  "Press the buttons to change the volume or the brightness, or mute. The knobs: the duration of coming out, the stretch (how far the neck carries the pill past its place before it breaks), the neck's width, the pill's size and its distance under the bar. Hold freezes the motion at a share of coming out or going back.",
+  "For the owner (T226): the volume and brightness overlay as a black pill that comes out of the black menu bar, on the desktop whose bar is black and whose desktop is a rounded area under it (T133). The pill and the bar are one material, the bar's own black: at first they are one shape, the pill a bulge of the bar; as it comes down a neck forms at the middle, thins faster as it gets thin, and breaks, and the pill eases into its place, 8 pt under the bar. It goes back the other way: the content fades as the pill rises, the pill joins the bar at the middle and is drawn in, and the bar's edge swells a little where it went in and eases flat.",
+  "Changed after your note of December 21. Faster: 0.4 s out (was 0.72) and 0.32 s back (was 0.5). Less bounce: no stretch by default (the pill no longer goes past its place and springs back), and the bar's edge no longer ripples. A smooth end: the pill slows into its place on a curve whose speed fades to nothing (each frame's step smaller than the last), with no settle or overshoot; the way back ends the same way. The content moves with the pill: it is inside the pill and clipped by its shape, starts to fade in at 15% of the way out while the pill is still leaving the bar, and on the way back fades out as it rises, gone before the pill meets the bar. Curvature continuity: the pill's ends are the continuous curve our controls use for a full rounding (a superellipse), at rest and in motion, where the neck joins it too; the stills show its end magnified beside the old circular end.",
+  "Proposals, to tune with the knobs: the 0.4 s duration (short enough for something seen many times a day, long enough to see the neck form and break), no stretch, and the content starting at 15% of the way out. The rest is as it was: the size, 8 pt under the bar, the 1.5 s stay, the neck.",
+  "Drawn by our own GPU code (the framework's liquid scene): the outline is a distance field, the bar's edge and the pill joined by a smooth minimum that is wide only at the middle; the motion is worked out from the time alone, so the interface does nothing per frame and any moment can be held (the slider). The pill is an ordinary element holding the icon and the level; the scene moves it each frame and draws the neck to wherever it is drawn.",
+  "A named exception to \"no entrance motion by default\": the owner asked for it. With reduced motion, or without a GPU, the pill is simply there (No motion). Timing as T194: it stays 1.5 s after the last change, and at least 1 s once at rest; a change while it is out updates it in place. It never takes the focus or a press, nothing changes on hover, and it is announced as a status (\"Volume, 56%\").",
+  "Press the buttons to change the volume or the brightness, or mute. The knobs: the duration of coming out (going back is 80% of it), the stretch (how far the neck carries the pill past its place before it breaks), the neck's width, when the content starts to appear, the pill's size and its distance under the bar. Hold freezes the motion at a share of coming out or going back.",
 ];
 
 //
@@ -199,6 +204,43 @@ const Wallpaper = tiwi.view`
   to-[#8a6a52]
 `;
 
+// A window on the left end of the pill at rest, magnified.
+const EndCell = tiwi.view`
+  relative
+  w-[264px]
+  h-[200px]
+  overflow-hidden
+  bg-white
+`;
+
+const ArcEnd = tiwi.view`
+  absolute
+  bg-black
+  rounded-full
+`;
+
+const ContinuousEnd = tiwi.view`
+  absolute
+  bg-black
+  rounded-full
+  corner-continuous
+`;
+
+const ArcLine = tiwi.view`
+  absolute
+  rounded-full
+  border-2
+  border-[#e5372b]
+`;
+
+const ContinuousLine = tiwi.view`
+  absolute
+  rounded-full
+  corner-continuous
+  border-2
+  border-black
+`;
+
 //
 // Component.
 //
@@ -236,6 +278,7 @@ const Compare: FC = () => {
     duration: knob<number>(LIQUID_MOTION.duration),
     stretch: knob<number>(LIQUID_MOTION.stretch),
     neck: knob<number>(LIQUID_MOTION.neck),
+    contentAt: knob<number>(LIQUID_MOTION.contentAt),
     width: knob<number>(LIQUID_MOTION.width),
     height: knob<number>(LIQUID_MOTION.height),
     gap: knob<number>(LIQUID_MOTION.gap),
@@ -243,7 +286,7 @@ const Compare: FC = () => {
     hold: knob<HoldDirection>("off", ["off", "out", "back"]),
     at: knob<number>(0.3),
   });
-  const motion: LiquidMotion = { ...LIQUID_MOTION, duration: k.duration, backDuration: LIQUID_MOTION.backDuration * k.duration / LIQUID_MOTION.duration, stretch: k.stretch, neck: k.neck, width: k.width, height: k.height, gap: k.gap };
+  const motion: LiquidMotion = { ...LIQUID_MOTION, duration: k.duration, backDuration: LIQUID_MOTION.backDuration * k.duration / LIQUID_MOTION.duration, stretch: k.stretch, neck: k.neck, contentAt: k.contentAt, width: k.width, height: k.height, gap: k.gap };
   const [change, setChange] = useState<Change>({ kind: "volume", step: 9, isMuted: false });
   const [volume, setVolume] = useState({ step: 9, isMuted: false });
   const [brightness, setBrightness] = useState(12);
@@ -308,6 +351,7 @@ const Compare: FC = () => {
               {slider("Duration", "duration", k.duration, 0.3, 1.6, 0.02, " s")}
               {slider("Stretch", "stretch", k.stretch, 0, 24, 1, " pt")}
               {slider("Neck", "neck", k.neck, 0, 24, 1, " pt")}
+              {slider("Content at", "contentAt", k.contentAt, 0, 0.8, 0.05, "")}
             </KnobColumn>
             <KnobColumn role="none">
               {slider("Width", "width", k.width, 160, 320, 4, " pt")}
@@ -350,10 +394,11 @@ const Compare: FC = () => {
 
 const Stills: FC = () => {
   const volume: Change = { kind: "volume", step: 9, isMuted: false };
+  const end = { abs: [24, 12] as [number, number], w: LIQUID_MOTION.width * MAGNIFY, h: LIQUID_MOTION.height * MAGNIFY };
 
   return (
     <StillsLayout>
-      <StillsNote>Fixed moments of the motion, as shares of its duration (coming out 0.72 s, the neck breaking at 45%; going back 0.5 s), on a slice of the desktop at the middle of the black bar's lower edge. Then the pill at rest with each content, and without motion (reduced motion, no GPU): the same pill, simply there.</StillsNote>
+      <StillsNote>Fixed moments of the motion, as shares of its duration (coming out 0.4 s, the content fading in from 15% and the neck breaking at 60%; going back 0.32 s, the content gone before the pill meets the bar), on a slice of the desktop at the middle of the black bar's lower edge. Then the pill at rest with each content, and without motion (reduced motion, no GPU): the same pill, simply there. Last, the pill's end magnified 4 times: the circular arc it had before, the continuous curve it has now (the one our controls use for a full rounding), and the two outlines over each other.</StillsNote>
       <Caption>Coming out</Caption>
       <Strip>
         {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} hasMotion />)}
@@ -371,6 +416,19 @@ const Stills: FC = () => {
         <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} hasMotion={false} />
         <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} hasMotion={false} />
       </Strip>
+      <Caption>{`The pill's end at rest, ${MAGNIFY} times: before (a circular arc), now (continuous curvature), both outlines (the arc in red)`}</Caption>
+      <Strip>
+        <EndCell role="none">
+          <ArcEnd role="none" style={end} />
+        </EndCell>
+        <EndCell role="none">
+          <ContinuousEnd role="none" style={end} />
+        </EndCell>
+        <EndCell role="none">
+          <ArcLine role="none" style={end} />
+          <ContinuousLine role="none" style={end} />
+        </EndCell>
+      </Strip>
     </StillsLayout>
   );
 };
@@ -379,4 +437,4 @@ export const LiquidOverlayCompare = entry("Desktop: overlay from the black bar (
   { group: GROUP, size: [1904, 1080], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const LiquidOverlayStills = entry("Desktop: overlay from the black bar, the motion in stills (compare)", () => <Stills />,
-  { group: GROUP, size: [1952, 560], padding: 24, background: "sunken" });
+  { group: GROUP, size: [1952, 820], padding: 24, background: "sunken" });

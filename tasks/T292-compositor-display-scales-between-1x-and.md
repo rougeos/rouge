@@ -1,11 +1,11 @@
 ---
 id: T292
 title: Compositor: display scales between 1x and 2x, exact and drawn-at-2-and-shrunk, with a switch
-status: queued
-owner: coordinator
+status: in-progress
+owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:12Z
+updated: 2026-12-21T05:23Z
 ---
 
 ## Goal
@@ -30,3 +30,5 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
 ## Log
 
 - 2026-12-21T04:12Z assigned: coordinator
+- 2026-12-21T05:23Z started
+- 2026-12-21T05:23Z assigned: display scale agent
