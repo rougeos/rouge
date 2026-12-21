@@ -1,0 +1,174 @@
+diff --git a/crates/rune-host/src/app.rs b/crates/rune-host/src/app.rs
+index 3ae4b653aa..ca400d779a 100644
+--- a/crates/rune-host/src/app.rs
++++ b/crates/rune-host/src/app.rs
+@@ -240,6 +240,8 @@ pub struct App<S: 'static> {
+     #[doc(hidden)] pub ambient_period: Option<std::time::Duration>,
+     #[cfg_attr(not(any(target_os = "macos", test, feature = "test-hooks")), allow(dead_code))]
+     #[doc(hidden)] pub unfocused_period: Option<std::time::Duration>,
++    /// `App::fallback_fonts_before_drawing`.
++    #[doc(hidden)] pub fallback_fonts_before_drawing: bool,
+     /// `App::layout_seed`'s seed and keeper; only desktop windows use them.
+     #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
+     #[doc(hidden)] pub layout_seed: Option<crate::LayoutSeed>,
+@@ -415,6 +417,7 @@ impl<S: 'static> App<S> {
+             stall_watchdog: None,
+             ambient_period: None,
+             unfocused_period: None,
++            fallback_fonts_before_drawing: false,
+             layout_seed: None,
+             keep_layout: None,
+             same_tab_router: None,
+diff --git a/crates/rune-host/src/app/options.rs b/crates/rune-host/src/app/options.rs
+index a343945da1..342406e2b1 100644
+--- a/crates/rune-host/src/app/options.rs
++++ b/crates/rune-host/src/app/options.rs
+@@ -262,6 +262,16 @@ impl<S: 'static> App<S> {
+     }
+ 
+     app_setters! { @map
++        /// Loads a system fallback font that is not cached yet before the frame that needs it is
++        /// drawn, for the whole process, from [`App::run`] on.
++        ///
++        /// Off (the default), a live window that meets a character none of its loaded fonts has
++        /// (another script, a symbol) draws that frame at once with the fonts it has, often the
++        /// missing glyph, looks the fallback up on a background thread, and lays the text out again
++        /// when it arrives. On, that frame waits for the lookup on the UI thread, as headless runs
++        /// and snapshots always do, so no frame shows a missing glyph for a character an installed
++        /// font has. The wait is a platform font match and a mapped file, once per fallback.
++        fallback_fonts_before_drawing(on: bool) => fallback_fonts_before_drawing = on;
+         /// Maximum number of native `El::system_material` views this window may host at once
+         /// (default [`crate::MAX_NATIVE_MATERIALS`], clamped to 64).
+         ///
+diff --git a/crates/rune-host/src/app/run.rs b/crates/rune-host/src/app/run.rs
+index 3f545860dd..fc479d47db 100644
+--- a/crates/rune-host/src/app/run.rs
++++ b/crates/rune-host/src/app/run.rs
+@@ -365,6 +365,9 @@ impl<S: 'static> App<S> {
+                 None
+             }
+         };
++        if self.fallback_fonts_before_drawing {
++            rune_text::set_fallback_fonts_before_drawing(true);
++        }
+         // Windows' word dictionaries start loading now, on their own thread (`rune_text::segmenter`).
+         #[cfg(target_os = "windows")]
+         rune_text::segmenter::install();
+diff --git a/crates/rune-text-fonts/src/fonts/system_fonts.rs b/crates/rune-text-fonts/src/fonts/system_fonts.rs
+index e5358225a8..9b92cc01ce 100644
+--- a/crates/rune-text-fonts/src/fonts/system_fonts.rs
++++ b/crates/rune-text-fonts/src/fonts/system_fonts.rs
+@@ -70,7 +70,7 @@ mod platform {
+ }
+ pub use dirs::system_font_files;
+ pub use installed::{InstalledFamily, family_coverage, family_maps, installed_families};
+-pub use switch::{set_system_fonts, system_fonts_enabled};
++pub use switch::{fallback_fonts_before_drawing, set_fallback_fonts_before_drawing, set_system_fonts, system_fonts_enabled};
+ 
+ use family_names::{css_or_named, slot_resolves};
+ pub use family_names::{
+diff --git a/crates/rune-text-fonts/src/fonts/system_fonts/async_load.rs b/crates/rune-text-fonts/src/fonts/system_fonts/async_load.rs
+index 99cf018101..5d6267944f 100644
+--- a/crates/rune-text-fonts/src/fonts/system_fonts/async_load.rs
++++ b/crates/rune-text-fonts/src/fonts/system_fonts/async_load.rs
+@@ -278,8 +278,9 @@ impl AsyncFallbacks {
+     pub fn is_enabled(&self) -> bool {
+         #[cfg(target_arch = "wasm32")]
+         { false }
++        // `set_fallback_fonts_before_drawing` keeps every lookup on the laying-out thread.
+         #[cfg(not(target_arch = "wasm32"))]
+-        { self.waker.is_some() }
++        { self.waker.is_some() && !super::fallback_fonts_before_drawing() }
+     }
+ 
+     #[inline]
+diff --git a/crates/rune-text-fonts/src/fonts/system_fonts/dispatch.rs b/crates/rune-text-fonts/src/fonts/system_fonts/dispatch.rs
+index 896501f71b..6fa6bd7489 100644
+--- a/crates/rune-text-fonts/src/fonts/system_fonts/dispatch.rs
++++ b/crates/rune-text-fonts/src/fonts/system_fonts/dispatch.rs
+@@ -187,6 +187,9 @@ impl FontState {
+ 
+     #[cfg(not(target_arch = "wasm32"))]
+     pub fn ensure_async_enabled(&mut self) -> bool {
++        if super::fallback_fonts_before_drawing() {
++            return false;
++        }
+         if !self.fallbacks.async_load.is_enabled() {
+             let Some(waker) = crate::fonts::face_weights::boot_async_fallback_waker() else {
+                 return false;
+diff --git a/crates/rune-text-fonts/src/fonts/system_fonts/switch.rs b/crates/rune-text-fonts/src/fonts/system_fonts/switch.rs
+index 0118b37b85..929e688f8a 100644
+--- a/crates/rune-text-fonts/src/fonts/system_fonts/switch.rs
++++ b/crates/rune-text-fonts/src/fonts/system_fonts/switch.rs
+@@ -21,6 +21,26 @@ pub fn set_system_fonts(enabled: bool) {
+     STATE.store(if enabled { 1 } else { 2 }, Ordering::Relaxed);
+ }
+ 
++/// Whether a fallback font that is not cached yet loads before the frame that needs it is drawn.
++static BEFORE_DRAWING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++/// Loads a system fallback font that is not cached yet on the thread that lays out the text,
++/// before the frame that needs it is drawn, for the whole process.
++///
++/// Off (the default), a live window that meets a character none of its loaded fonts has draws
++/// it at once with the fonts it has (often the missing glyph), looks the fallback up on a
++/// background thread, and lays the text out again when it arrives. On, that frame waits for the
++/// lookup instead, as headless runs and snapshots always do, so no frame shows the missing glyph
++/// for a character an installed font has.
++pub fn set_fallback_fonts_before_drawing(on: bool) {
++    BEFORE_DRAWING.store(on, Ordering::Relaxed);
++}
++
++/// Whether [`set_fallback_fonts_before_drawing`] is on.
++pub fn fallback_fonts_before_drawing() -> bool {
++    BEFORE_DRAWING.load(Ordering::Relaxed)
++}
++
+ /// Whether system fonts may load: [`set_system_fonts`]'s last value, else off when
+ /// `RUNE_SYSTEM_FONTS` is `off`, `0`, `false` or `no`, else on.
+ pub fn system_fonts_enabled() -> bool {
+diff --git a/crates/rune-text/src/exports.rs b/crates/rune-text/src/exports.rs
+index 7bb368e1ec..70071924fc 100644
+--- a/crates/rune-text/src/exports.rs
++++ b/crates/rune-text/src/exports.rs
+@@ -110,10 +110,12 @@ pub use crate::fonts::script_fonts::clear_script_fonts;
+ pub use crate::fonts::script_fonts::parse_script_families;
+ pub use crate::fonts::script_fonts::set_script_fonts;
+ pub use crate::fonts::system_fonts::InstalledFamily;
++pub use crate::fonts::system_fonts::fallback_fonts_before_drawing;
+ pub use crate::fonts::system_fonts::family_coverage;
+ pub use crate::fonts::system_fonts::family_maps;
+ pub use crate::fonts::system_fonts::installed_families;
+ pub use crate::fonts::system_fonts::prewarm_system_fonts;
++pub use crate::fonts::system_fonts::set_fallback_fonts_before_drawing;
+ pub use crate::fonts::system_fonts::set_system_fonts;
+ pub use crate::fonts::system_fonts::system_fonts_enabled;
+ pub use crate::fonts::woff2::MAX_WOFF2_DECOMPRESSED_BYTES;
+diff --git a/crates/rune-text/src/lite_api/fonts.rs b/crates/rune-text/src/lite_api/fonts.rs
+index c90800c126..4b455b0461 100644
+--- a/crates/rune-text/src/lite_api/fonts.rs
++++ b/crates/rune-text/src/lite_api/fonts.rs
+@@ -109,6 +109,8 @@ pub mod system_fonts {
+     pub fn family_coverage(_family: &str, _chars: &[char]) -> Option<usize> { None }
+     pub fn family_maps(_family: &str, _ch: char) -> Option<bool> { None }
+     pub fn prewarm_system_fonts() {}
++    pub fn set_fallback_fonts_before_drawing(_on: bool) {}
++    pub fn fallback_fonts_before_drawing() -> bool { false }
+     pub fn set_system_fonts(enabled: bool) { SYSTEM_FONTS.store(enabled, Ordering::Relaxed); }
+     pub fn system_fonts_enabled() -> bool { SYSTEM_FONTS.load(Ordering::Relaxed) }
+     pub fn system_font_files(_fragments: &[&str]) -> Vec<PathBuf> { Vec::new() }
+diff --git a/crates/rune-text/src/lite_api/mod.rs b/crates/rune-text/src/lite_api/mod.rs
+index b6b599d1e6..79b2dd53db 100644
+--- a/crates/rune-text/src/lite_api/mod.rs
++++ b/crates/rune-text/src/lite_api/mod.rs
+@@ -177,8 +177,8 @@ pub use fonts::on_demand::{
+     self, LazyFont, register_lazy_font, register_lazy_font_for, register_lazy_font_with,
+ };
+ pub use fonts::system_fonts::{
+-    InstalledFamily, family_coverage, family_maps, installed_families, prewarm_system_fonts,
+-    set_system_fonts, system_fonts_enabled,
++    InstalledFamily, fallback_fonts_before_drawing, family_coverage, family_maps, installed_families,
++    prewarm_system_fonts, set_fallback_fonts_before_drawing, set_system_fonts, system_fonts_enabled,
+ };
+ pub use fonts::{
+     FamilyFeatureMap, ScriptFallbackMap, ScriptTag, ThreadLanguageGuard, build_family_feature_map,
