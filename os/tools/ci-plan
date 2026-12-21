@@ -17,11 +17,16 @@ jobs a push wants").
 The rule. On a push to a work branch, the head commit's message may name
 the jobs it wants with words in square brackets, anywhere in the message:
 
-    [image]      nothing but the x86_64 image (it always runs)
+    [image]      nothing but the x86_64 images: the TEST image (it always
+                 runs) and the product images (their own job, task T320)
     [aarch64]    the aarch64 image and its lint
     [lint]       the lint of the x86_64 image (of both, with [aarch64])
     [integrity]  the integrity tests; [integrity:T1,tamper-2] only those
                  tests or groups (os/tests/integrity_groups.py)
+
+The product images' job runs when something that needs them runs: the
+x86_64 lint, or an integrity group of the half that boots a product image
+(integrity_groups.half_of); [image] asks for it too.
     [updates]    the update tests
     [accounts]   the accounts tests
     [all]        everything, as with no word
@@ -50,17 +55,19 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 # The jobs this tool decides: output name, as shown, and the words that ask
 # for it on a selective run.
 JOBS = [
+    ("products-x86_64", "image products (x86_64)", ("image", "lint")),
     ("aarch64", "image (aarch64)", ("aarch64",)),
     ("lint-x86_64", "lint (x86_64)", ("lint",)),
     ("lint-aarch64", "lint (aarch64)", ("aarch64",)),
-    ("integrity", "integrity (x86_64)", ("integrity",)),
+    ("integrity", "integrity, TEST image only (x86_64)", ("integrity",)),
+    ("integrity-product", "integrity, product images (x86_64)", ("integrity",)),
     ("updates", "updates (x86_64)", ("updates",)),
     ("accounts", "accounts (x86_64)", ("accounts",)),
 ]
 WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "all")
 # What [dev] needs (base.yml: dev-x86_64 waits for lint-x86_64, dev-aarch64
 # for the aarch64 image and its lint).
-DEV_NEEDS = ("aarch64", "lint-x86_64", "lint-aarch64")
+DEV_NEEDS = ("products-x86_64", "aarch64", "lint-x86_64", "lint-aarch64")
 # Words in square brackets that mean something elsewhere: not reported.
 ELSEWHERE = {"dev", "skip ci", "ci skip", "no ci", "skip actions", "actions skip",
              "x86_64", "macos", "painter"}
@@ -166,13 +173,21 @@ def plan(ref, event, message):
     if only and "integrity" not in ours:
         tests = expand_integrity(only)
         p["integrity_only"] = ",".join(tests)
-        jobs["integrity"] = (True, f"named: [integrity:...], tests {p['integrity_only']} only")
+        g = integrity_groups()
+        for n, half in (("integrity", "test"), ("integrity-product", "product")):
+            mine = [t for t in tests if g.half_of(g.group_of(t)) == half]
+            if mine:
+                jobs[n] = (True, f"named: [integrity:...], tests {','.join(mine)} of this half only")
+            else:
+                jobs[n] = (False, f"skipped: [integrity:...] names no test of this half")
+    if jobs["integrity-product"][0] and not jobs["products-x86_64"][0]:
+        jobs["products-x86_64"] = (True, "the integrity groups that boot a product image need it")
     p["jobs"] = jobs
     return p
 
 
 def table(p, markdown):
-    rows = [("image (x86_64)", True, "always: every other job needs it")]
+    rows = [("image (x86_64)", True, "always: every other job needs it (the TEST image)")]
     rows += [(shown, *p["jobs"][n]) for n, shown, _ in JOBS]
     other = ("The lab, the lab tag, the dev jobs ([dev]), the variant and the cache housekeeping "
              "keep their own conditions (base.yml).")
@@ -277,30 +292,43 @@ def self_test():
     expect("a branch, [skip ci]-like and the framework's words", B, "push", "x [x86_64] [macos]", every, selective=False)
     expect("a branch, a word in prose without brackets", B, "push", "fix the integrity tests", every, selective=False)
     # Selective runs.
-    expect("[integrity]", B, "push", "x [integrity]", runs(integrity=True), selective=True)
+    expect("[integrity]", B, "push", "x [integrity]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True), selective=True)
     expect("[updates]", B, "push", "x [updates]", runs(updates=True), selective=True)
     expect("[accounts]", B, "push", "x [accounts]", runs(accounts=True), selective=True)
     expect("[updates] [accounts]", B, "push", "x [updates] [accounts]", runs(updates=True, accounts=True))
-    expect("[lint]", B, "push", "x [lint]", runs(lint_x86_64=True))
+    expect("[lint]", B, "push", "x [lint]", runs(lint_x86_64=True, products_x86_64=True))
     expect("[aarch64]", B, "push", "x [aarch64]", runs(aarch64=True, lint_aarch64=True))
-    expect("[lint] [aarch64]", B, "push", "x [lint][aarch64]", runs(aarch64=True, lint_x86_64=True, lint_aarch64=True))
-    expect("[image]", B, "push", "x [image]", runs(), selective=True)
+    expect("[lint] [aarch64]", B, "push", "x [lint][aarch64]",
+           runs(products_x86_64=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
+    expect("[image]", B, "push", "x [image]", runs(products_x86_64=True), selective=True)
     expect("a word in the body counts", B, "push", "os: subject\n\nbody [accounts]\n", runs(accounts=True))
-    expect("a word in capitals counts", B, "push", "x [Integrity]", runs(integrity=True))
-    expect("[dev] with a word adds both images' lints", B, "push", "x [dev] [integrity]",
-           runs(integrity=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
-    expect("[image] [dev]", B, "push", "x [image] [dev]", runs(aarch64=True, lint_x86_64=True, lint_aarch64=True))
-    expect("a known and a misspelt word: the known one, reported", B, "push", "x [integrity] [acounts]", runs(integrity=True))
+    expect("a word in capitals counts", B, "push", "x [Integrity]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True))
+    expect("[dev] with a word adds both images' lints", B, "push", "x [dev] [updates]",
+           runs(updates=True, products_x86_64=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
+    expect("[image] [dev]", B, "push", "x [image] [dev]",
+           runs(products_x86_64=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
+    expect("a known and a misspelt word: the known one, reported", B, "push", "x [integrity] [acounts]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True))
     # Integrity tests or groups by name.
     g = integrity_groups()
     first_group, first_test = next(iter(g.GROUPS)), g.order()[0]
+    assert g.half_of(first_group) == "test", "the self-test takes the first group to boot only the TEST image"
     expect("[integrity:<test>]", B, "push", f"x [integrity:{first_test}]", runs(integrity=True), only=first_test)
     expect("[integrity:<group>]", B, "push", f"x [integrity:{first_group.upper()}]", runs(integrity=True),
            only=",".join(g.GROUPS[first_group]))
     two = g.order()[-1]
-    expect("two [integrity:...] words, in the groups' order", B, "push", f"x [integrity:{two}] [integrity:{first_test.lower()}]",
-           runs(integrity=True), only=f"{first_test},{two}")
-    expect("[integrity] beats [integrity:...]", B, "push", f"x [integrity] [integrity:{first_test}]", runs(integrity=True))
+    assert g.half_of(g.group_of(two)) == "product", "the self-test takes the last test to boot a product image"
+    expect("two [integrity:...] words, in the groups' order, one of each half", B, "push",
+           f"x [integrity:{two}] [integrity:{first_test.lower()}]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True), only=f"{first_test},{two}")
+    expect("[integrity:<a test of the product half>] runs that half and the product images' job", B, "push",
+           f"x [integrity:{two}]", runs(integrity_product=True, products_x86_64=True), only=two)
+    expect("[integrity:tamper-1] needs no product image", B, "push", "x [integrity:tamper-1]",
+           runs(integrity=True), only=",".join(g.GROUPS["tamper-1"]))
+    expect("[integrity] beats [integrity:...]", B, "push", f"x [integrity] [integrity:{first_test}]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True))
     expect("[integrity:...] on main does nothing", M, "push", f"x [integrity:{first_test}]", every)
     expect_error("[integrity:<no such test>] stops the plan", B, "push", "x [integrity:NOPE9]")
     expect_error("[integrity:] stops the plan", B, "push", "x [integrity: ]")
@@ -309,7 +337,8 @@ def self_test():
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} an unknown word is reported: {p['unknown']}")
     o = outputs(plan(B, "push", "x [updates]"))
-    ok = o["updates"] == "true" and o["integrity"] == "false" and o["selective"] == "true" and o["integrity-only"] == ""
+    ok = (o["updates"] == "true" and o["integrity"] == "false" and o["selective"] == "true" and o["integrity-only"] == ""
+          and o["products-x86_64"] == "false" and o["integrity-product"] == "false")
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} outputs are strings true and false: {o}")
 

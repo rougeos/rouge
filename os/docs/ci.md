@@ -31,13 +31,13 @@ A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its h
 
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
-| `[integrity]` | the integrity tests (`integrity.yml`) |
+| `[integrity]` | the integrity tests (`integrity.yml`, both halves) |
 | `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
 | `[aarch64]` | the aarch64 image and its lint |
-| `[image]` | nothing more: the x86_64 image alone |
+| `[image]` | nothing more: the x86_64 images alone (the TEST image, and the product images' job) |
 | `[all]` | everything, as with no word |
 
 Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
@@ -45,6 +45,16 @@ Words add up: `[updates] [accounts]` runs both. With no word, everything runs, s
 The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
+
+## The x86_64 product images, in a job of their own
+
+On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`) after it, and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start about six minutes sooner (the three images were composed one after another: product 2:29, TEST 2:58, Nvidia 2:39 in run 50759663884).
+
+- Nothing is built twice. The TEST image's stack holds the product and Nvidia stacks, so the product images need nothing the TEST image does not, but their own layers. The products job restores the entries the image job has just saved, under the same keys, and its step "What must be built here" lists what it will build and warns, "Built twice", about any element the TEST image also uses. `oci/stack.bst` is in our elements' entry for this reason.
+- What waits for it: the x86_64 lint (and so the lab disk and the dev disk after it), and the integrity groups that boot a product image. Those are a second call of `integrity.yml` (`integrity-product`, half `product`: the groups `product` and `credentials`); the first call (`integrity`, half `test`) starts with the TEST image. Each call has its own verdict; the second's report is `report-integrity-products-x86_64`. `os/tests/integrity_groups.py` puts a group in the product half when a test of it needs `product` or `nvidia`.
+- The lab and dev tags require the products job and both integrity calls (`os/tools/lab-tag`; its self-test also checks that `base.yml`'s tag jobs need every job of the rule).
+- On a selective push, the products job runs with `[image]`, `[lint]`, `[dev]`, or an integrity test of the product half.
+- When a run saves no cache entry (a pull request, or `own-cache` off by hand), the image job composes the product images as before and the products job does nothing. aarch64 is unchanged: its image job composes both, and is not on the run's critical path.
 
 ## Before a push: try it on a running image, in seconds
 
