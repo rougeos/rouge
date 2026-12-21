@@ -5,8 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:33Z
-waiting: the owner
+updated: 2026-12-21T09:35Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -55,6 +54,10 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The digits that changed without a roll came from Retarget, which put the new digit on the one rolling in. Queue is now the default: a digit that changes while it rolls waits until the digit rolling in has been seen (120 ms), then rolls on to the latest, and the one rolling in leaves from where it is. So every change you see rolls, and the number is never more than 120 ms behind. Retarget stays on the switch to compare.
   - This changed native code: close the preview and open it again (already built).
   - Waiting for: the fade's timing, and whether fast presses and the fast counter read right now.
+- 2026-12-21T09:35Z owner: When you say "waiting for", are you waiting for me, or waiting for something to compile?
+- 2026-12-21T09:35Z agent, state: seen
+- 2026-12-21T09:35Z agent: Waiting for you: iteration 5 is built and ready now. Nothing is compiling.
+  - Close the preview and open it again to load it, then tell me how the fade's timing and fast presses read.
 
 ## Done when
 
