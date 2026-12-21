@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:06Z
+updated: 2026-12-21T08:10Z
 ---
 
 ## Goal
@@ -86,3 +86,4 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T07:48Z Run 50749447131 (8cf4132b): everything passed but arm64 conformance, on canvas.switch (the scrolling 'Panning' entry took 6.22 frames on its first visit; the same job passed on ddf0cd11 and nothing it reads changed since). Re-running the failed job.
 - 2026-12-21T08:06Z Run 50749447131 on 8cf4132b passed, every job (arm64 conformance after one re-run of its timing line canvas.switch). Ready to land; the task's folder on the macOS VM is removed.
 - 2026-12-21T08:06Z Part 2 (blur fade, the leaving number animated) is on main as 3242d26a (run 50749447131 read by the coordinator, 13 of 13 after one rerun of a timing line; renderer pin 3c837460). Next: the Mac module rebuilt on the new pin, the entries looked at from main, then the owner.
+- 2026-12-21T08:10Z Looked at from main by the coordinator (off-screen renders at 3242d26a: the Blur fade entry under Foundations / Motion and the Animated number entry, both with a Blur fade / Plain fade switch and a radius slider). The motion itself is the owner's to judge. The owner's canvas is restarted on the new pin.

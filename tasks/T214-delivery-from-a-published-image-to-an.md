@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T07:32Z
+updated: 2026-12-21T08:24Z
 ---
 
 ## Goal
@@ -333,3 +333,15 @@ Real signing keys are not part of this task: they need the owner and are made wh
 - 2026-12-21T07:32Z Run 50744333408 green, 49.4 min. But the arm64 Release file finished 7.7 min after the last test: the dev jobs had waited for the lab job's slot (all of dev.yml needed it) and 5 min for runners, then 11 + 9 min.
   - Release plan of that run: aarch64 1,878,370,300 bytes (level 19), x86_64 1,797,591,103 bytes (level 12).
   - Fix: dev.yml is called once an architecture (base.yml jobs dev-x86_64 after the lab job, dev-aarch64 after its own image and lint); lab-tag's dev profile requires both (three new self-test cases, the first seen failing). Pushed as f1545022; run 50751939974.
+- 2026-12-21T08:22Z Run 50751939974 green, 47.8 min, every job, on f1545022.
+  - The arm64 half started after its own lint; its Release file ended 27 s after the last test (it was 7.7 min after, the run before). On main the x86_64 half waits for the lab job, as it must.
+  - The rehearsal's page: rouge-lab stand-in and rouge-dev:SHA-x86_64 both sha256:11a6eddebd20..., rouge-dev:SHA-aarch64 sha256:e621b0033f78..., index sha256:911bf0045c02... resolving to amd64 and arm64; latest moved in the runner's registry, then held; the read-only check against ghcr.io stopped on 403 (no package yet); Release plan and prune plan printed; arm64 start clean.
+  - The branch is ready for the coordinator's review. Nothing was pushed to ghcr.io/rougeos/rouge-dev and no Release was made.
+- 2026-12-21T08:24Z Coordinator: piece three read: the publishing tool whole, dev.yml whole, the dev-tag job and the tag tool's dev profile. What I checked for
+  - nothing writes to ghcr.io or the Release outside a run of main (the tool refuses; its self-test covers it)
+  - the throwaway arm64 keys are deleted before the push, and the image is searched for them first
+  - the Release is replaced only after latest moved, new files under a temporary name first
+  - pruning: commit tags older than 30 days only, never what latest holds, never untagged, 20 a run
+  - at the merge: the branch line out of base.yml; four plain package-list updates routed through os/tools/ci-apt-update (the fourth cause of random red runs)
+  - not provable before main: the real pushes, the Release's uploads, pruning's rights, and the package's visibility. If the package is created private, the dev tag job fails red on its anonymous read: that is the signal, and the owner gets the exact click
+  - branch run 50751939974 green, 47.8 min

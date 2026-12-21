@@ -1,6 +1,7 @@
 //! The desktop's painter (`docs/painter.md`): a process of the shell that draws the pieces of the
 //! desktop's look that the compositor puts together for every window (a title bar's parts, its
-//! buttons and title, the shadow, the corner's mask, the cursor), each as an off-screen picture
+//! buttons and title, the shadow, the corner's mask, the cursor, the spinner over a window whose
+//! app is not answering), each as an off-screen picture
 //! (`crate::picture`). The compositor asks for a piece by its kind, state, size, scale and
 //! appearance; the interface answers with a tree, and the backend renders it at exactly the size
 //! asked and hands it over.
@@ -31,7 +32,15 @@ pub enum Piece {
     Title,
     /// One frame of a cursor.
     Cursor,
+    /// The spinner over a window whose app is not answering, as one sheet of its phases: square
+    /// cells, `columns` a row, left to right then top to bottom, the first `phases` of them one
+    /// clockwise turn (the rest are not read).
+    Spinner,
 }
+
+/// The spinner's phases in its sheet (one turn), and its cells a row (the protocol's).
+pub const SPINNER_PHASES: u32 = 116;
+pub const SPINNER_COLUMNS: u32 = 11;
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +91,11 @@ pub struct Request {
     pub cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<u32>,
+    /// The spinner: its phases in the sheet, and its cells a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phases: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u32>,
 }
 
 /// The interface's answer to a [`Request`]: the tree, and two numbers in points that only some
@@ -150,6 +164,8 @@ mod tests {
             title: None,
             cursor: None,
             frame: None,
+            phases: None,
+            columns: None,
         };
         let v: serde_json::Value = serde_json::from_str(&Event::Request(r).encode()).unwrap();
         assert_eq!(v["kind"], "request");

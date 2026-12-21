@@ -34,7 +34,7 @@ Linux:
     python3 packages/components/test/painter.py     # after building test/app/painter.tsx and apps/shell-painter
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time, zlib
+import json, math, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -268,6 +268,11 @@ APP_BUTTONS = [(3, b * 4 + look, 20, 20, "", 160 + 24 * i, y, False)
 APP_TITLE = (6, 0, 160, 28, "Documents", 240, 20, False)
 APP_MASK = (5, 18, 18, 18, "", 160, 100, False)
 APP_CURSOR = (7, 0, 24, 24, "default", 20, 180, False)
+# The spinner's sheet (D202) as the compositor asks for it: 11 cells of 32 points a row, 116
+# phases; the cell's drawing is the wait cursor's 28 unit box scaled to fill it, the track's
+# radius 5.875 units. The piece's bound is 1012 pixels a side (11 cells of 92).
+SPINNER_CELL, SPINNER_COLUMNS, SPINNER_PHASES, SPINNER_BOUND = 32, 11, 116, 1012
+SPINNER_TRACK = 5.875 * 32 / 28
 
 
 def app_shadow(inactive):
@@ -369,6 +374,55 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
         check(f"{t}.shadow-painted", shown.get("ok") and bool(dark) and len(lines("could not paint")) == before,
               {"darkest under the box": dark, "ground": ground, "column": [at(rows, x, y) for x, y in column][::2], "asked": shown,
+               "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]})
+
+        # The spinner's sheet: phase 0 has the accent arc from twelve o'clock a third of a turn
+        # clockwise, the track grey elsewhere; a quarter turn later (phase 29) the arc is turned by
+        # 90 degrees. Sampled on the track's circle in each cell.
+        ask(ctl, {"cmd": "test_piece_clear"})
+        before = len(lines("could not paint"))
+        side = SPINNER_CELL * SPINNER_COLUMNS
+        sheet = show(ctl, (8, 0, side, side, "", 0, 0, False))
+
+        def on_track(phase, degrees):
+            row, col = divmod(phase, SPINNER_COLUMNS)
+            cx, cy = (col + 0.5) * SPINNER_CELL, (row + 0.5) * SPINNER_CELL
+            a = math.radians(degrees)
+            return at(rows, cx + SPINNER_TRACK * math.sin(a), cy - SPINNER_TRACK * math.cos(a))
+
+        def disc_dark():
+            nonlocal rows
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            return sum(at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2)) < 90
+        painted = wait_for(disc_dark, 10)
+        quarter = SPINNER_PHASES // 4
+        samples = {"phase 0 at 60": on_track(0, 60), "phase 0 at 150": on_track(0, 150), "phase 0 at 240": on_track(0, 240),
+                   f"phase {quarter} at 150": on_track(quarter, 150), f"phase {quarter} at 60": on_track(quarter, 60),
+                   f"phase {quarter} at 330": on_track(quarter, 330)}
+        accent = lambda c: sat(c) > 60 and c[0] > c[2]
+        grey = lambda c: sat(c) < 20 and 90 < c[0] < 175
+        check(f"{t}.spinner-sheet", sheet.get("ok") and bool(painted) and len(lines("could not paint")) == before
+              and accent(samples["phase 0 at 60"]) and grey(samples["phase 0 at 150"]) and grey(samples["phase 0 at 240"])
+              and accent(samples[f"phase {quarter} at 150"]) and grey(samples[f"phase {quarter} at 60"]) and grey(samples[f"phase {quarter} at 330"]),
+              {"asked": sheet, "samples": samples, "cell corner": at(rows, 1, 1), "disc": at(rows, SPINNER_CELL / 2, SPINNER_CELL / 2),
+               "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]})
+
+        # At the bound: a sheet of 1012 pixels (92 a cell) is painted; one a cell larger (1023 pixels
+        # at scale 1, 1034 at 2) is never asked (the compositor refuses to make the question).
+        ask(ctl, {"cmd": "test_piece_clear"})
+        before = len(lines("could not paint"))
+        largest = SPINNER_BOUND / scale
+        at_bound = show(ctl, (8, 0, int(largest), int(largest), "", 0, 0, False))
+        over = show(ctl, (8, 0, int(largest) + SPINNER_COLUMNS, int(largest) + SPINNER_COLUMNS, "", 0, 0, False))
+
+        def big_disc_dark():
+            nonlocal rows
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            return sum(at(rows, largest / SPINNER_COLUMNS / 2, largest / SPINNER_COLUMNS / 2)) < 90
+        big = wait_for(big_disc_dark, 15)
+        check(f"{t}.spinner-bound", at_bound.get("ok") and not over.get("ok") and bool(big) and len(lines("could not paint")) == before
+              and comp.poll() is None and not lines("protocol error"),
+              {"at the bound": at_bound, "over it": over, "disc": at(rows, largest / SPINNER_COLUMNS / 2, largest / SPINNER_COLUMNS / 2),
                "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]})
     finally:
         stop(comp, log, log_path, f"shell-painter-{scale}{'-' + tag if tag else ''}.log")

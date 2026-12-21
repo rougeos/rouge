@@ -5,9 +5,8 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:58Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T08:54Z
+preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a detail open (compare)
 ---
 
 ## Goal
@@ -37,6 +36,10 @@ If the look or the motion is still off, say what in your answer.
 3. Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T08:50Z wrote: Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback: - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box. - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left. - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something. - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.
 
 ## Done when
 
@@ -171,3 +174,11 @@ Lean: 1
   - Remote behaviour run and workflow run 50752325187 started.
 - 2026-12-21T07:35Z asked: The column on black is on main, with your changes: real black and no boxes, each notice's close and actions as buttons under the pointer or the focus, Escape or a press on the desktop closes it, a softer end to the motion with the content revealed by a zoom and a fade. In your canvas: Prototypes / Desktop / "Desktop: notifications and controls on black (compare)". One choice about the way in. The same column holds the Control Center at the top and the notifications under it. How is it opened? If the look or the motion is still off, say what in your answer. (1: Two ways in (as built): the clock opens it on the notifications, a Control Center icon before the clock opens it on the controls; 2: The clock alone opens it; no Control Center icon in the bar; 3: Two separate things: the clock opens notifications only, the icon opens a Control Center panel of its own)
 - 2026-12-21T07:58Z kit/t203-guard at 43c27f36: workflow run 50752325187 passed (build, unit-pictures, conformance, behaviour-1 and -2); remote prototypes' behaviour passed with onblack.edge-judgement-itself and onblack.edge-eases-into-rest.
+- 2026-12-21T08:50Z answered: Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback: - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box. - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left. - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something. - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.
+- 2026-12-21T08:53Z Owner, 2026-12-21T08:50Z, answering the way in: 'Let's have a combined center + clock button. Also, the work you've done is much better than before. More feedback:
+  - The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box.
+  - The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.
+  - The brightness and volume sliders looks broken. Also, their style should unify with the overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is accent, and the white part is black or something.
+  - When click on the wifi arrow (or bluetooth, or other), don't shift the notifications up. Keep the same space that the control center occupied.'
+  - Handled as a design round (kit/docs/design-rounds.md): the agent works on a branch, the owner looks in the focused canvas from this task and answers in its thread; checks and landing after the owner says the design is right.
+- 2026-12-21T08:54Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a detail open (compare)

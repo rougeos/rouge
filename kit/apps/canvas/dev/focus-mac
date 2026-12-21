@@ -74,7 +74,11 @@ KIT_ADDON_REUSE=1 "$CANVAS_DEV/build-mac" > "$(dirname "$status")/build.log" 2>&
 put starting $$
 
 # What the app that ran this (the Tasks app) has in its environment is not the window's.
+# The Tasks app opens without its title bar and says so in its environment (KIT_TITLE_BAR, set by
+# its launcher): inherited, it opened this window without one too, its toolbar under the window's
+# buttons and nothing to move it by. This window keeps the platform's title bar, as the canvas does.
 unset RUNE_OPEN_INACTIVE KIT_CANVAS_SESSION_NAME KIT_CANVAS_SWITCH_LOG KIT_CANVAS_ONLY KIT_MIN_SIZE
+unset KIT_TITLE_BAR KIT_APP_ID KIT_LAUNCHED_AT
 export RUNE_CPU_FIRST=off
 $background && export RUNE_OPEN_INACTIVE=1
 mkdir -p "$KIT_MAC_BUILD/home"

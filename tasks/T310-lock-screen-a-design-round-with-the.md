@@ -1,0 +1,45 @@
+---
+id: T310
+title: Lock screen: a design round with the owner, in the focused canvas
+status: in-progress
+owner: lock screen design agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T08:53Z
+waiting: the owner
+preview: canvas kit/t310-lock: Lock screen (compare)
+---
+
+## Goal
+
+The owner, 2026-12-21:
+
+"The lock screen is trending in the right direction, but I still want to make more changes. Let's get an agent to start work and create a task blocked with the isolated canvas so that I can give rapid fire feedback before we start merging/testing."
+
+A design round on the lock screen (the way of working is in kit/docs/design-rounds.md). The owner opens the focused canvas from this task's Open Preview and answers in this task's thread; the agent shows each change there, and nothing is pushed, run or landed until the owner says the design is right.
+
+It starts from the lock screen as it is on main (T232: the gold scene in the chosen person's color, one account in the middle, the bar at the top right, the time lit by the scene).
+
+## Thread
+
+- 2026-12-21T08:46Z agent, iteration 1: The lock screen as it is on main, ready for your remarks
+  - press Open Preview on this task; the password is letmein
+  - waiting for: what to change
+- 2026-12-21T08:53Z agent: the preview window's layout and dragging are fixed: close it and open it again
+
+## Done when
+
+- [ ] The focused canvas opens from this task with the lock screen's entry, and the first iteration is in the owner's inbox
+- [ ] The owner's remarks are answered one by one in the thread, each settled remark copied into the log in the owner's words
+- [ ] The owner has said the design is right; the entry, the commit and the values chosen are in the log
+- [ ] Only then: checks, a workflow run, and the work reported for landing
+
+## Log
+
+- 2026-12-21T08:42Z preview: canvas kit/t310-lock: Lock screen (compare)
+- 2026-12-21T08:43Z Created at the owner's request; the preview names the branch kit/t310-lock and the entry 'Lock screen (compare)'. An agent is setting up: its worktree on that branch, the first iteration in the thread. The main checkout's native module is being rebuilt at main's head so that the first press needs no build. A change to the scene's Rust or shader is a rebuild of a few minutes; the agent is asked to turn values the owner tunes into live controls.
+- 2026-12-21T08:43Z started
+- 2026-12-21T08:46Z Set up the round: branch kit/t310-lock from origin/main (eac9896d) in the agent's worktree.
+  - The worktree's native module is cloned from the main checkout's (same Rust inputs), so a press on Open Preview needs no build.
+  - The entry 'Lock screen (compare)' drawn off screen from the worktree at scale 2: layout D over the gold in the chosen person's color, as on main.
+  - Iteration 1 posted: the lock screen as it is on main.
