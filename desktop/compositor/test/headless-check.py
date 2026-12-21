@@ -606,6 +606,52 @@ class ShellProbe:
         self.s.close()
 
 
+def layer_first(renderer, target, work):
+    """A layer surface's first buffer (the shell's pieces: the background
+    is the first thing a session shows) gets its frame callback and its
+    presentation feedback within a frame or two; and what a commit without
+    damage, and one under a fullscreen window, get."""
+    rt = os.path.join(work, renderer + "-layer-first")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-layer-first", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    sh, o = None, None
+    try:
+        sh = ShellProbe(listener)
+        r = sh("layer bg background 0 0 202020 anchor=tblr first")
+        got = sh("layer-first 1000 1 1")
+        m = re.match(r"done (\d+) presented (\d+) discarded (\d+) after (-?\d+) (-?\d+)$", got)
+        check(r == f"configured {SIZE[0]} {SIZE[1]}" and m and int(m[1]) >= 1 and (m[2], m[3]) == ("1", "0")
+              and 0 <= int(m[4]) <= 50 and 0 <= int(m[5]) <= 50,
+              f"{renderer}: a background's first buffer: its frame callback and `presented` within 50 ms (three frames): {got} (layer first frame)")
+        # A commit without damage, nothing else changing.
+        sh("layer-commit bg")
+        got = sh("layer-first 500 2 2")
+        print(f"    seen: a background's commit without damage: {got}", flush=True)
+        m = re.match(r"done (\d+) presented (\d+) discarded (\d+)", got)
+        check(m and int(m[1]) >= 2, f"{renderer}: a background's commit without damage still gets its frame callback: {got} (layer first frame)")
+        # Under a fullscreen window: covered, with damage.
+        o = Probe(target, cenv)
+        o("toplevel 300 200 3355aa fullscreen")
+        time.sleep(0.2)
+        sh("layer-commit bg damage")
+        got = sh("layer-first 1500 3 3")
+        print(f"    seen: a background's commit under a fullscreen window: {got}", flush=True)
+        m = re.match(r"done (\d+) presented (\d+) discarded (\d+)", got)
+        check(m and int(m[1]) >= 3, f"{renderer}: a covered background still gets its frame callback within the throttle (1 s), the screen idle: {got} (layer first frame)")
+    finally:
+        for p in (sh, o):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
+
+
 def shell(renderer, target, work):
     """T241: the shell's processes, on connections the compositor makes;
     layer-shell there only; layer surfaces laid out; restarts."""
@@ -2844,7 +2890,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

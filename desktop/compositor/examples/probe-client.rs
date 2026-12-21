@@ -42,9 +42,14 @@
 //!   pointer                                      "enter E buttons B" seen so far
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first]
 //!                                                a layer surface (background, bottom, top, overlay);
-//!                                                answers "configured W H"
+//!                                                answers "configured W H"; first: its first buffer's
+//!                                                commit asks a frame callback and presentation feedback
+//!   layer-commit NAME [damage]                   commit it again asking both, with or without damage
+//!   layer-first MS D N                           wait until D frame callbacks and N feedbacks have come in
+//!                                                all: "done D presented P discarded X after A B" (A, B: ms
+//!                                                from the last layer commit to the last of each, or -1)
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -145,6 +150,10 @@ struct State {
     presented: u32,
     discarded: u32,
     done: u32,
+    /// When the last frame callback and presentation feedback came.
+    done_at: Option<Instant>,
+    feedback_at: Option<Instant>,
+    layer_commit_at: Option<Instant>,
     popup_done: u32,
     seat: Option<WlSeat>,
     pointer: Option<WlPointer>,
@@ -571,6 +580,7 @@ fn main() {
                 };
                 let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
+                let mut first = false;
                 // The name is the namespace, as kit's ShellSurface's is.
                 let ls = shell.get_layer_surface(&surface, None, layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
@@ -602,6 +612,7 @@ fn main() {
                             "ondemand" => K::OnDemand,
                             _ => K::None,
                         }),
+                        None if *o == "first" => first = true,
                         _ => {}
                     }
                 }
@@ -615,10 +626,42 @@ fn main() {
                 let buf = cx.buffer(bw, bh, rgb);
                 surface.attach(Some(&buf), 0, 0);
                 surface.damage_buffer(0, 0, bw, bh);
+                cx.state.layer_commit_at = Some(Instant::now());
+                if first {
+                    surface.frame(&cx.qh, ());
+                    let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                    p.feedback(&surface, &cx.qh, ());
+                }
                 surface.commit();
                 cx.roundtrip();
                 layers.insert(name.to_string(), (surface, ls));
                 format!("configured {cw} {ch}")
+            }
+            ["layer-commit", name, rest @ ..] => {
+                let (s, _) = &layers[*name];
+                s.frame(&cx.qh, ());
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                p.feedback(s, &cx.qh, ());
+                if rest == ["damage"] {
+                    s.damage_buffer(0, 0, 1, 1);
+                }
+                cx.state.layer_commit_at = Some(Instant::now());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["layer-first", ms, d, n] => {
+                let (d, n): (u32, u32) = (d.parse().unwrap(), n.parse().unwrap());
+                let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
+                while (cx.state.done < d || cx.state.presented + cx.state.discarded < n) && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                let st = &cx.state;
+                let after = |t: Option<Instant>| match (st.layer_commit_at, t) {
+                    (Some(c), Some(t)) if t >= c => format!("{}", (t - c).as_millis()),
+                    _ => "-1".into(),
+                };
+                format!("done {} presented {} discarded {} after {} {}", st.done, st.presented, st.discarded, after(st.done_at), after(st.feedback_at))
             }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {
@@ -841,12 +884,14 @@ impl Dispatch<WlCallback, ()> for State {
     fn event(st: &mut Self, _: &WlCallback, ev: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let wl_callback::Event::Done { .. } = ev {
             st.done += 1;
+            st.done_at = Some(Instant::now());
         }
     }
 }
 
 impl Dispatch<WpPresentationFeedback, ()> for State {
     fn event(st: &mut Self, _: &WpPresentationFeedback, ev: wp_presentation_feedback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.feedback_at = Some(Instant::now());
         match ev {
             wp_presentation_feedback::Event::Presented { .. } => st.presented += 1,
             wp_presentation_feedback::Event::Discarded => st.discarded += 1,

@@ -37,10 +37,14 @@ use smithay::{
     reexports::calloop::timer::{TimeoutAction, Timer},
     utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::shell::wlr_layer::Layer,
-    wayland::compositor::with_states,
+    wayland::compositor::{SurfaceAttributes, SurfaceData, with_states},
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
 };
 
 use crate::state::Comp;
+
+/// How often a surface shown nowhere gets its frame callbacks.
+const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 
 /// The output's background where nothing is drawn (the desktop's own scene,
 /// a kit app on the background layer, is a later stage).
@@ -444,7 +448,7 @@ impl Comp {
 
     pub fn send_frame_callbacks(&mut self) {
         let time = self.start.elapsed();
-        let throttle = Some(Duration::from_secs(1));
+        let throttle = Some(FRAME_THROTTLE);
         let output = self.output.clone();
         for w in self.space.elements() {
             w.send_frame(&output, time, throttle, surface_primary_scanout_output);
@@ -459,6 +463,44 @@ impl Comp {
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
         let _ = self.dh.flush_clients();
+        self.arm_overdue();
+    }
+
+    /// A surface shown nowhere (covered by others) gets its frame callbacks
+    /// only once they are overdue, and only when callbacks are sent: on an
+    /// idle screen nothing would send them, and a client waiting on one
+    /// would wait for ever. So while such a surface has one pending, wake
+    /// once the throttle has passed and send them.
+    fn arm_overdue(&mut self) {
+        if self.overdue_timer.is_some() {
+            return;
+        }
+        let output = self.output.clone();
+        let mut waiting = false;
+        let mut look = |surface: &WlSurface, states: &SurfaceData| {
+            if !waiting
+                && surface_primary_scanout_output(surface, states).is_none_or(|o| o != output)
+                && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty()
+            {
+                waiting = true;
+            }
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(&mut look);
+        }
+        for l in layer_map_for_output(&output).layers() {
+            l.with_surfaces(&mut look);
+        }
+        if waiting {
+            self.overdue_timer = self
+                .handle
+                .insert_source(Timer::from_duration(FRAME_THROTTLE), |_, _, state| {
+                    state.overdue_timer = None;
+                    state.send_frame_callbacks();
+                    TimeoutAction::Drop
+                })
+                .ok();
+        }
     }
 
     /// The presentation-time feedback of everything shown in this frame.

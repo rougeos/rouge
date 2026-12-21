@@ -301,7 +301,11 @@ shares no build with the renderer.
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
   doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
-  rate, so a client that commits without damage cannot make the compositor spin.
+  rate, so a client that commits without damage cannot make the compositor spin. A surface shown
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
+  presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
+  later commit replaces it first or a flip is lost; a commit without damage, or one under other
+  windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
 - **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
   through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
   no larger than 256 logical pixels a side and still alive; otherwise the arrow is drawn. The
@@ -644,6 +648,10 @@ region and a geometry of 4000x4000 getting no buttons, a press there reaching th
 and our bar as wide as the surface; a geometry starting at (70000, 0) still hit at its surface;
 and a client asking to switch between our frame and its own without committing keeping what it
 had.
+Then a layer surface's first frame (`layer_first`): a background's first buffer gets its frame
+callback and `presented` within three frames; a commit without damage still gets its frame
+callback; a background under a fullscreen window gets its frame callback within a second, the
+screen idle.
 Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
 request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
 and back to the saved place; two requests before one commit; the person's drag out of maximized and

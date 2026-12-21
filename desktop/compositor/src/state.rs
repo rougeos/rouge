@@ -158,6 +158,9 @@ pub struct Comp {
     /// Frame callbacks owed after a frame that drew nothing (sent one frame
     /// later, so a client that commits without damage cannot spin us).
     pub callbacks_timer: Option<RegistrationToken>,
+    /// Frame callbacks of surfaces shown nowhere (covered), sent when
+    /// overdue even if nothing is drawn meanwhile (render.rs).
+    pub overdue_timer: Option<RegistrationToken>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -300,6 +303,7 @@ impl Comp {
             render_failures: 0,
             last_empty_pass: None,
             callbacks_timer: None,
+            overdue_timer: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
             control_conns: 0,
