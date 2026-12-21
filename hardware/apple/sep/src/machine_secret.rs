@@ -16,9 +16,12 @@
 //!   files of its own and performs no filesystem deletion.
 
 use std::env;
+use std::ffi::OsString;
+use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -45,14 +48,17 @@ pub const DERIVE_OUTPUT_LEN: usize = 32;
 /// Default `--wait` timeout for `probe` (seconds).
 pub const DEFAULT_PROBE_WAIT_SECS: u64 = 10;
 
+/// Maximum permitted `--wait` timeout for `probe` (seconds).
+pub const MAX_PROBE_WAIT_SECS: u64 = 3600;
+
 /// Exit codes matching the `rougeos/rouge` `/usr/libexec/rouge/machine-secret` probe contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProbeOutcome {
     /// Exit 0: Apple SEP hardware present, driver loaded, keystore open, `SEP_KEY_DERIVE` ready.
     Ready = 0,
-    /// Exit 1: No Apple SEP hardware on this machine (e.g. VM or non-Apple system).
+    /// Exit 1: Non-Apple machine (no Apple Silicon Device Tree root compatible entry).
     Absent = 1,
-    /// Exit 2: Apple SEP hardware is present, but driver failed, timed out, or state_dir mismatched.
+    /// Exit 2: Apple Silicon hardware (or unreadable DT), but driver failed, timed out, or misconfigured.
     Broken = 2,
 }
 
@@ -62,23 +68,79 @@ impl ProbeOutcome {
     }
 }
 
-/// Host environment hooks for hardware detection and `modprobe` (mockable in host unit tests).
+/// Hardware family determined structurally from `<sys_root>/firmware/devicetree/base/compatible`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HardwareFamily {
+    /// Root Device Tree `compatible` contains an `apple,*` entry.
+    Apple,
+    /// No Device Tree (`NotFound`) or root `compatible` contains no `apple,*` entry.
+    NonApple,
+}
+
+/// Current effective UID on Unix (used only by tests and `--features mock` CLI).
+#[cfg(all(unix, any(test, feature = "mock")))]
+pub fn current_euid() -> u32 {
+    extern "C" {
+        fn geteuid() -> u32;
+    }
+    // SAFETY: `geteuid` is a POSIX syscall with no preconditions and cannot fail.
+    unsafe { geteuid() }
+}
+
+/// Inspects `path` via `lstat` (`symlink_metadata`) without creating or modifying it.
+///
+/// Refuses if `lstat` fails, if `path` is a symlink, if `path` is not a directory,
+/// or (on Unix) if its owner UID does not match `expected_uid` (`0` in production).
+pub fn validate_state_dir_owned_by(path: &Path, expected_uid: u32) -> Result<(), String> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("state_dir {} cannot be inspected: {e}", path.display()))?;
+    let ft = meta.file_type();
+    if ft.is_symlink() {
+        return Err(format!("state_dir {} must not be a symlink", path.display()));
+    }
+    if !ft.is_dir() {
+        return Err(format!("state_dir {} must be a directory", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let actual_uid = meta.uid();
+        if actual_uid != expected_uid {
+            return Err(format!(
+                "state_dir {} owned by uid {actual_uid}, expected uid {expected_uid}",
+                path.display()
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = expected_uid;
+    }
+    Ok(())
+}
+
+/// Host environment hooks for hardware family detection, state-dir verification, and `modprobe`.
 pub trait HostEnv: Send + Sync {
-    /// Returns true if Apple SEP hardware is present in the platform bus or Device Tree.
-    fn sep_hardware_present(&self) -> bool;
-    /// Loads `apple-sep` with `state_dir=<state_dir>`.
-    fn load_sep_module(&self, state_dir: &Path) -> Result<(), String>;
+    /// Decides the hardware family from the Device Tree root `compatible` property.
+    /// Any I/O error other than `NotFound` MUST return `Err(...)` (fail closed -> `Broken`).
+    fn detect_hardware_family(&self) -> Result<HardwareFamily, String>;
+    /// Validates `state_dir` on disk via `lstat` without creating or chmodding it.
+    fn validate_state_dir(&self, state_dir: &Path) -> Result<(), String>;
+    /// Loads `apple-sep` with `state_dir=<state_dir>`, respecting `deadline`.
+    fn load_sep_module(&self, state_dir: &Path, deadline: Instant) -> Result<(), String>;
     /// Sleep interval while polling for SEP bring-up.
     fn sleep_poll(&self, d: Duration) {
         thread::sleep(d);
     }
 }
 
-/// Real Linux host implementation inspecting `/sys/firmware/devicetree` and `/sys/bus/platform`
-/// and invoking `modprobe apple-sep state_dir=...`.
+/// Real Linux host implementation inspecting `<sys_root>/firmware/devicetree/base/compatible`,
+/// validating root ownership of `state_dir`, and invoking `modprobe apple-sep state_dir=...`
+/// with a hard deadline.
 pub struct LinuxHostEnv {
     sys_root: PathBuf,
     modprobe_bin: PathBuf,
+    expected_state_uid: u32,
 }
 
 impl LinuxHostEnv {
@@ -86,6 +148,7 @@ impl LinuxHostEnv {
         Self {
             sys_root: PathBuf::from("/sys"),
             modprobe_bin: PathBuf::from("modprobe"),
+            expected_state_uid: 0,
         }
     }
 
@@ -93,16 +156,63 @@ impl LinuxHostEnv {
         Self {
             sys_root: sys_root.into(),
             modprobe_bin: modprobe_bin.into(),
+            expected_state_uid: 0,
         }
     }
 
-    fn dt_node_has_apple_sep(dir: &Path) -> bool {
-        if let Ok(compat) = fs::read(dir.join("compatible")) {
-            if compat.split(|&b| b == 0).any(|entry| entry == b"apple,sep") {
-                return true;
+    #[cfg(any(test, feature = "mock"))]
+    pub fn with_expected_state_uid(mut self, uid: u32) -> Self {
+        self.expected_state_uid = uid;
+        self
+    }
+
+    fn run_command_with_deadline(
+        cmd: &mut Command,
+        deadline: Instant,
+        desc: &str,
+    ) -> Result<(), String> {
+        const CHILD_POLL_INTERVAL: Duration = Duration::from_millis(20);
+
+        let mut child = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("failed to execute {desc}: {e}"))?;
+
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    if status.success() {
+                        return Ok(());
+                    }
+                    let mut stderr_buf = Vec::new();
+                    if let Some(stderr) = child.stderr.take() {
+                        let _ = stderr.take(4096).read_to_end(&mut stderr_buf);
+                    }
+                    let stderr = String::from_utf8_lossy(&stderr_buf);
+                    return Err(format!(
+                        "{desc} failed ({status}): {}",
+                        stderr.trim()
+                    ));
+                }
+                Ok(None) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(format!("{desc} timed out"));
+                    }
+                    let remaining = deadline.saturating_duration_since(now);
+                    thread::sleep(CHILD_POLL_INTERVAL.min(remaining));
+                }
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("failed waiting for {desc}: {e}"));
+                }
             }
         }
-        false
     }
 }
 
@@ -113,102 +223,124 @@ impl Default for LinuxHostEnv {
 }
 
 impl HostEnv for LinuxHostEnv {
-    fn sep_hardware_present(&self) -> bool {
-        // 1. Platform bus device matching *.sep (whether bound or unbound to apple-sep)
-        let plat_dir = self.sys_root.join("bus/platform/devices");
-        if let Ok(entries) = fs::read_dir(&plat_dir) {
-            for ent in entries.flatten() {
-                let name = ent.file_name();
-                let s = name.to_string_lossy();
-                if s.ends_with(".sep") || s == "sep" {
-                    return true;
-                }
-                if Self::dt_node_has_apple_sep(&ent.path().join("of_node")) {
-                    return true;
-                }
+    fn detect_hardware_family(&self) -> Result<HardwareFamily, String> {
+        let fw_dir = self.sys_root.join("firmware");
+        match fs::metadata(&fw_dir) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(format!(
+                    "sysfs firmware path is not a directory: {}",
+                    fw_dir.display()
+                ));
+            }
+            Err(e) => {
+                return Err(format!(
+                    "sysfs firmware directory unavailable {}: {e}",
+                    fw_dir.display()
+                ));
             }
         }
-        // 2. Device Tree nodes under /sys/firmware/devicetree/base/soc or arm-io
-        for sub in [
-            "firmware/devicetree/base/soc",
-            "firmware/devicetree/base/arm-io",
-        ] {
-            let base = self.sys_root.join(sub);
-            if let Ok(entries) = fs::read_dir(&base) {
-                for ent in entries.flatten() {
-                    let path = ent.path();
-                    if path.is_dir() && Self::dt_node_has_apple_sep(&path) {
-                        return true;
-                    }
+        let compat_path = fw_dir.join("devicetree/base/compatible");
+        match fs::read(&compat_path) {
+            Ok(bytes) => {
+                if bytes
+                    .split(|&b| b == 0)
+                    .any(|entry| entry.starts_with(b"apple,"))
+                {
+                    Ok(HardwareFamily::Apple)
+                } else {
+                    Ok(HardwareFamily::NonApple)
                 }
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HardwareFamily::NonApple),
+            Err(e) => Err(format!(
+                "failed to read device tree compatible {}: {e}",
+                compat_path.display()
+            )),
         }
-        false
     }
 
-    fn load_sep_module(&self, state_dir: &Path) -> Result<(), String> {
+    fn validate_state_dir(&self, state_dir: &Path) -> Result<(), String> {
+        validate_state_dir_owned_by(state_dir, self.expected_state_uid)
+    }
+
+    fn load_sep_module(&self, state_dir: &Path, deadline: Instant) -> Result<(), String> {
         let dir_str = state_dir
             .to_str()
             .ok_or_else(|| "ROUGE_KEEPER_STATE path is not valid UTF-8".to_string())?;
         let normalized = normalize_state_dir(dir_str)?;
-        fs::create_dir_all(&normalized)
-            .map_err(|e| format!("failed to create state dir {normalized}: {e}"))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&normalized, fs::Permissions::from_mode(0o700));
-        }
+        validate_state_dir_owned_by(Path::new(&normalized), self.expected_state_uid)?;
+
         let arg = format!("state_dir={normalized}");
-        let output = Command::new(&self.modprobe_bin)
-            .args(["apple-sep", &arg])
-            .output()
-            .map_err(|e| format!("failed to execute modprobe: {e}"))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!(
-                "modprobe apple-sep {} failed ({}): {}",
-                arg,
-                output.status,
-                stderr.trim()
-            ));
+        let mut cmd = Command::new(&self.modprobe_bin);
+        cmd.args(["apple-sep", &arg]);
+        Self::run_command_with_deadline(&mut cmd, deadline, &format!("modprobe apple-sep {arg}"))
+    }
+}
+
+/// Resolves a `ROUGE_KEEPER_STATE` value (or `None` when unset) strictly without trimming.
+///
+/// - `None` -> [`DEFAULT_KEEPER_STATE_DIR`]
+/// - `Some(val)` -> must be valid UTF-8 and a strictly normalized absolute path.
+pub fn resolve_keeper_state_dir_from(val: Option<OsString>) -> Result<PathBuf, String> {
+    match val {
+        None => Ok(PathBuf::from(DEFAULT_KEEPER_STATE_DIR)),
+        Some(os) => {
+            let s = os
+                .to_str()
+                .ok_or_else(|| format!("{ENV_KEEPER_STATE} is not valid UTF-8"))?;
+            let validated = normalize_state_dir(s)?;
+            Ok(PathBuf::from(validated))
         }
-        Ok(())
     }
 }
 
-/// Resolves `ROUGE_KEEPER_STATE` from the environment or returns [`DEFAULT_KEEPER_STATE_DIR`].
-pub fn resolve_keeper_state_dir() -> PathBuf {
-    match env::var(ENV_KEEPER_STATE) {
-        Ok(val) if !val.trim().is_empty() => PathBuf::from(val.trim()),
-        _ => PathBuf::from(DEFAULT_KEEPER_STATE_DIR),
-    }
+/// Resolves `ROUGE_KEEPER_STATE` from the process environment via `env::var_os`.
+///
+/// Returns `Ok(DEFAULT_KEEPER_STATE_DIR)` only when the variable is unset.
+/// Empty, non-UTF-8, whitespace-padded, relative, or non-normalized values return `Err`.
+pub fn resolve_keeper_state_dir() -> Result<PathBuf, String> {
+    resolve_keeper_state_dir_from(env::var_os(ENV_KEEPER_STATE))
 }
 
-/// Validates and normalizes a `state_dir` path to match the kernel driver's
-/// `sep_store_validate_state_dir` contract (absolute, no `..`, no whitespace/control chars,
-/// trailing slashes stripped, never bare `/`).
+/// Strictly validates a `state_dir` path to match the kernel driver's
+/// `sep_store_validate_state_dir` contract:
+/// - non-empty
+/// - starts with `'/'`, never ends with `'/'` (rejects bare `"/"` and trailing slashes)
+/// - no `"//"`, no `"."`, no `".."` components
+/// - no whitespace, control, newline, or NUL characters (never trims)
 pub fn normalize_state_dir(raw: &str) -> Result<String, String> {
     if raw.is_empty() {
         return Err("state_dir must not be empty".to_string());
     }
-    if !raw.starts_with('/') {
-        return Err(format!("state_dir must be an absolute path: {raw:?}"));
-    }
-    if raw.bytes().any(|b| b < 0x21 || b == 0x7f) {
+    if raw
+        .bytes()
+        .any(|b| b < 0x21 || b == 0x7f)
+        || raw.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
         return Err(format!(
             "state_dir contains forbidden whitespace or control characters: {raw:?}"
         ));
     }
-    let trimmed = raw.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return Err("state_dir must not be root '/'".to_string());
+    if !raw.starts_with('/') {
+        return Err(format!("state_dir must be an absolute path: {raw:?}"));
     }
-    for comp in trimmed.split('/') {
-        if comp == ".." {
-            return Err(format!("state_dir must not contain '..': {raw:?}"));
+    if raw.ends_with('/') {
+        return Err(format!(
+            "state_dir must not be root '/' or end with '/': {raw:?}"
+        ));
+    }
+    if raw.contains("//") {
+        return Err(format!("state_dir must not contain '//': {raw:?}"));
+    }
+    for comp in raw[1..].split('/') {
+        if comp.is_empty() || comp == "." || comp == ".." {
+            return Err(format!(
+                "state_dir must be normalized without '.' or '..': {raw:?}"
+            ));
         }
     }
-    Ok(trimmed.to_string())
+    Ok(raw.to_string())
 }
 
 /// Deterministically maps `label` to an uncompressed NIST P-256 curve point
@@ -307,24 +439,64 @@ fn check_ready(
 /// Implements `machine-secret probe [--wait SECONDS]`.
 ///
 /// Returns `(ProbeOutcome, diagnostic_message)`:
-/// - `ProbeOutcome::Ready` (exit `0`): SEP hardware ready for `derive`.
-/// - `ProbeOutcome::Absent` (exit `1`): No Apple SEP hardware detected.
-/// - `ProbeOutcome::Broken` (exit `2`): SEP present, but load failed, timed out, or misconfigured.
+/// - `ProbeOutcome::Ready` (exit `0`): Apple Silicon SEP ready for `derive`.
+/// - `ProbeOutcome::Absent` (exit `1`): Non-Apple machine (no `apple,*` DT compatible).
+/// - `ProbeOutcome::Broken` (exit `2`): Apple Silicon hardware (or unreadable DT), invalid
+///   timeout/state_dir, load failure, timeout, or misconfiguration.
 pub fn probe(
     transport: &dyn SepTransport,
     host: &dyn HostEnv,
     state_dir: &Path,
     wait_secs: u64,
 ) -> (ProbeOutcome, String) {
-    let expected_dir = match state_dir.to_str().ok_or("non-UTF-8 state_dir").and_then(|s| normalize_state_dir(s).map_err(|_| "invalid state_dir")) {
+    const POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+    if wait_secs > MAX_PROBE_WAIT_SECS {
+        return (
+            ProbeOutcome::Broken,
+            format!("--wait value {wait_secs}s exceeds maximum {MAX_PROBE_WAIT_SECS}s"),
+        );
+    }
+    let Some(deadline) = Instant::now().checked_add(Duration::from_secs(wait_secs)) else {
+        return (
+            ProbeOutcome::Broken,
+            format!("--wait value {wait_secs}s overflows clock deadline"),
+        );
+    };
+
+    let expected_dir = match state_dir
+        .to_str()
+        .ok_or_else(|| "ROUGE_KEEPER_STATE path is not valid UTF-8".to_string())
+        .and_then(normalize_state_dir)
+    {
         Ok(d) => d,
-        Err(_) => {
+        Err(e) => {
             return (
                 ProbeOutcome::Broken,
-                format!("invalid ROUGE_KEEPER_STATE path: {}", state_dir.display()),
+                format!("invalid ROUGE_KEEPER_STATE path: {e}"),
             );
         }
     };
+
+    // First decide the hardware family structurally from DT root compatible.
+    // On Apple hardware, probe may ONLY return Ready (0) or Broken (2), NEVER Absent (1).
+    match host.detect_hardware_family() {
+        Ok(HardwareFamily::Apple) => {}
+        Ok(HardwareFamily::NonApple) => {
+            return (
+                ProbeOutcome::Absent,
+                "no Apple Silicon hardware detected".into(),
+            );
+        }
+        Err(e) => {
+            return (ProbeOutcome::Broken, e);
+        }
+    }
+
+    // Validate the existing state_dir via lstat without creating or chmodding it.
+    if let Err(e) = host.validate_state_dir(Path::new(&expected_dir)) {
+        return (ProbeOutcome::Broken, e);
+    }
 
     // Fast path: driver already loaded and ready.
     match check_ready(transport, &expected_dir) {
@@ -333,35 +505,28 @@ pub fn probe(
         Err((false, _)) => {}
     }
 
-    // Check whether Apple SEP hardware exists at all on this machine.
+    // Load apple-sep with explicit state_dir if not yet bound, bounded by whole-probe deadline.
     let diag = transport.read_diag();
-    if diag.sysfs_path.is_none() && !host.sep_hardware_present() {
-        return (
-            ProbeOutcome::Absent,
-            "no Apple SEP hardware detected".into(),
-        );
-    }
-
-    // Load apple-sep with explicit state_dir if not yet bound.
     if diag.sysfs_path.is_none() {
-        if let Err(e) = host.load_sep_module(Path::new(&expected_dir)) {
+        if let Err(e) = host.load_sep_module(Path::new(&expected_dir), deadline) {
             return (ProbeOutcome::Broken, e);
         }
     }
 
-    let deadline = Instant::now() + Duration::from_secs(wait_secs);
     loop {
         match check_ready(transport, &expected_dir) {
             Ok(()) => return (ProbeOutcome::Ready, "apple-sep ready".into()),
             Err((true, fatal)) => return (ProbeOutcome::Broken, fatal),
             Err((false, reason)) => {
-                if Instant::now() >= deadline {
+                let now = Instant::now();
+                if now >= deadline {
                     return (
                         ProbeOutcome::Broken,
                         format!("apple-sep not ready after {wait_secs}s: {reason}"),
                     );
                 }
-                host.sleep_poll(Duration::from_millis(100));
+                let remaining = deadline.saturating_duration_since(now);
+                host.sleep_poll(POLL_INTERVAL.min(remaining));
             }
         }
     }
@@ -408,45 +573,69 @@ pub struct BackendDescription {
 }
 
 impl BackendDescription {
-    /// Renders canonical `key=value` lines for `/usr/libexec/rouge/variants/apple/machine-secret describe`.
-    pub fn format_kv(&self) -> String {
+    fn push_kv(out: &mut String, key: &str, value: &str) -> Result<(), String> {
+        if value.contains('\n') || value.contains('\r') {
+            return Err(format!(
+                "describe field {key:?} contains forbidden newline character"
+            ));
+        }
+        out.push_str(key);
+        out.push('=');
+        out.push_str(value);
+        out.push('\n');
+        Ok(())
+    }
+
+    /// Renders canonical single-line `key=value` lines for
+    /// `/usr/libexec/rouge/variants/apple/machine-secret describe`.
+    ///
+    /// Fails closed if any field contains `'\n'` or `'\r'`.
+    pub fn format_kv(&self) -> Result<String, String> {
         let mut out = String::new();
         // Required contract keys (os/docs/sealing.md, os/docs/hardware-variant.md):
-        out.push_str("machine-bound=yes\n");
-        out.push_str(&format!("boot-state={}\n", self.boot_state));
-        out.push_str("survives-os-update=yes\n");
-        out.push_str(if self.clear_supported {
-            "cleared-by=machine-secret-clear\n"
-        } else {
-            "cleared-by=erase-all-content-or-recovery\n"
-        });
-        out.push_str("answers-in-initramfs=no\n");
+        Self::push_kv(&mut out, "machine-bound", "yes")?;
+        Self::push_kv(&mut out, "boot-state", &self.boot_state)?;
+        Self::push_kv(&mut out, "survives-os-update", "yes")?;
+        Self::push_kv(
+            &mut out,
+            "cleared-by",
+            if self.clear_supported {
+                "machine-secret-clear"
+            } else {
+                "erase-all-content-or-recovery"
+            },
+        )?;
+        Self::push_kv(&mut out, "answers-in-initramfs", "no")?;
         // Additional diagnostic metadata:
-        out.push_str(&format!("backend={}\n", self.backend));
-        out.push_str(&format!("profile={}\n", self.profile));
-        out.push_str(&format!("protocol={}\n", self.protocol));
-        out.push_str(&format!(
-            "bus-protected={}\n",
-            if self.bus_protected { "yes" } else { "no" }
-        ));
-        out.push_str(&format!(
-            "boot-chain-verified={}\n",
-            if self.boot_chain_verified { "yes" } else { "no" }
-        ));
+        Self::push_kv(&mut out, "backend", &self.backend)?;
+        Self::push_kv(&mut out, "profile", &self.profile)?;
+        Self::push_kv(&mut out, "protocol", &self.protocol)?;
+        Self::push_kv(
+            &mut out,
+            "bus-protected",
+            if self.bus_protected { "yes" } else { "no" },
+        )?;
+        Self::push_kv(
+            &mut out,
+            "boot-chain-verified",
+            if self.boot_chain_verified { "yes" } else { "no" },
+        )?;
         if let Some(reason) = &self.reduced_reason {
-            out.push_str(&format!("reduced-reason={reason}\n"));
+            Self::push_kv(&mut out, "reduced-reason", reason)?;
         }
-        out.push_str(&format!("state-dir={}\n", self.state_dir));
-        out.push_str(&format!("xart-guard={}\n", self.xart_guard));
-        out.push_str(&format!(
-            "clear-supported={}\n",
-            if self.clear_supported { "yes" } else { "no" }
-        ));
-        out.push_str(&format!(
-            "summary=Apple Silicon Secure Enclave ({}, {}/{}, in-enclave ECDH)\n",
+        Self::push_kv(&mut out, "state-dir", &self.state_dir)?;
+        Self::push_kv(&mut out, "xart-guard", &self.xart_guard)?;
+        Self::push_kv(
+            &mut out,
+            "clear-supported",
+            if self.clear_supported { "yes" } else { "no" },
+        )?;
+        let summary = format!(
+            "Apple Silicon Secure Enclave ({}, {}/{}, in-enclave ECDH)",
             self.backend, self.profile, self.protocol
-        ));
-        out
+        );
+        Self::push_kv(&mut out, "summary", &summary)?;
+        Ok(out)
     }
 }
 
@@ -462,10 +651,12 @@ fn is_boot_chain_verified(bs: &BootSecuritySnapshot) -> bool {
 }
 
 /// Implements `machine-secret describe`.
-pub fn describe(transport: &dyn SepTransport) -> BackendDescription {
+///
+/// Fails closed if `SEP_KEY_GET_INFO` fails rather than guessing `cleared-by`.
+pub fn describe(transport: &dyn SepTransport) -> SepResult<BackendDescription> {
+    let key_info = transport.key_get_info()?;
     let diag = transport.read_diag();
     let bs = transport.read_boot_security();
-    let key_info = transport.key_get_info().ok();
     let boot_chain_verified = is_boot_chain_verified(&bs);
 
     let profile = diag
@@ -484,11 +675,9 @@ pub fn describe(transport: &dyn SepTransport) -> BackendDescription {
         .xart_guard
         .clone()
         .unwrap_or_else(|| "unknown".to_string());
-    let clear_supported = key_info
-        .map(|i| (i.features & SEP_KEY_FEATURE_CLEAR) != 0)
-        .unwrap_or(false);
+    let clear_supported = (key_info.features & SEP_KEY_FEATURE_CLEAR) != 0;
 
-    BackendDescription {
+    Ok(BackendDescription {
         backend: "apple-sep".to_string(),
         profile,
         protocol,
@@ -499,16 +688,55 @@ pub fn describe(transport: &dyn SepTransport) -> BackendDescription {
         state_dir,
         xart_guard,
         clear_supported,
+    })
+}
+
+/// Errors returned by `machine-secret clear`, carrying the exact CLI exit code.
+#[derive(Debug)]
+pub enum ClearError {
+    /// Exit 1: open error, `SEP_KEY_GET_INFO` failure, or `SEP_KEY_CLEAR` ioctl error.
+    Failed(SepError),
+    /// Exit 2: driver `SEP_KEY_GET_INFO` succeeded without `SEP_KEY_FEATURE_CLEAR`.
+    Unsupported(u32),
+}
+
+impl ClearError {
+    pub const fn exit_code(&self) -> u8 {
+        match self {
+            ClearError::Failed(_) => 1,
+            ClearError::Unsupported(_) => 2,
+        }
     }
 }
 
+impl fmt::Display for ClearError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ClearError::Failed(e) => write!(f, "{e}"),
+            ClearError::Unsupported(features) => write!(
+                f,
+                "/dev/sep-key driver does not support SEP_KEY_CLEAR (features=0x{features:x})"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ClearError {}
+
 /// Implements `machine-secret clear`.
 ///
-/// Invokes `SEP_KEY_CLEAR` (`SEP_KEY_CLEAR_ALL`) on `/dev/sep-key`, rotating the
-/// enclave identity secret, minting a new machine key, and advancing the persisted
-/// monotonic clear generation. The keeper stores no files of its own.
-pub fn clear(transport: &dyn SepTransport) -> SepResult<u32> {
-    transport.key_clear(SEP_KEY_CLEAR_ALL)
+/// First queries `SEP_KEY_GET_INFO`:
+/// - If `GET_INFO` succeeds and `SEP_KEY_FEATURE_CLEAR` is unset -> `Err(ClearError::Unsupported)` (exit `2`).
+/// - Otherwise invokes `SEP_KEY_CLEAR` (`SEP_KEY_CLEAR_ALL`) -> `Ok(gen)` (exit `0`).
+/// - Any transport/ioctl failure (`GET_INFO` failure, open error, `SEP_KEY_CLEAR` error) -> `Err(ClearError::Failed)` (exit `1`).
+pub fn clear(transport: &dyn SepTransport) -> Result<u32, ClearError> {
+    let info = transport.key_get_info().map_err(ClearError::Failed)?;
+    if (info.features & SEP_KEY_FEATURE_CLEAR) == 0 {
+        return Err(ClearError::Unsupported(info.features));
+    }
+    transport
+        .key_clear(SEP_KEY_CLEAR_ALL)
+        .map_err(ClearError::Failed)
 }
 
 #[cfg(test)]
@@ -519,7 +747,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct MockHostEnv {
-        hw_present: bool,
+        family: Result<HardwareFamily, String>,
         load_calls: AtomicUsize,
         fail_load: bool,
     }
@@ -527,7 +755,7 @@ mod tests {
     impl MockHostEnv {
         fn present() -> Self {
             Self {
-                hw_present: true,
+                family: Ok(HardwareFamily::Apple),
                 load_calls: AtomicUsize::new(0),
                 fail_load: false,
             }
@@ -535,7 +763,7 @@ mod tests {
 
         fn absent() -> Self {
             Self {
-                hw_present: false,
+                family: Ok(HardwareFamily::NonApple),
                 load_calls: AtomicUsize::new(0),
                 fail_load: false,
             }
@@ -543,11 +771,15 @@ mod tests {
     }
 
     impl HostEnv for MockHostEnv {
-        fn sep_hardware_present(&self) -> bool {
-            self.hw_present
+        fn detect_hardware_family(&self) -> Result<HardwareFamily, String> {
+            self.family.clone()
         }
 
-        fn load_sep_module(&self, _state_dir: &Path) -> Result<(), String> {
+        fn validate_state_dir(&self, _state_dir: &Path) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn load_sep_module(&self, _state_dir: &Path, _deadline: Instant) -> Result<(), String> {
             self.load_calls.fetch_add(1, Ordering::SeqCst);
             if self.fail_load {
                 return Err("simulated modprobe failure".into());
@@ -804,24 +1036,29 @@ mod tests {
         assert_eq!(outcome.exit_code(), 2);
         assert_eq!(failing_h.load_calls.load(Ordering::SeqCst), 1);
 
-        // Describe fallback when diag/state_dir is unavailable MUST be "unknown" (not "/var/lib")
-        let desc_absent = describe(&absent_t);
-        assert_eq!(desc_absent.state_dir, "unknown");
-        assert_eq!(desc_absent.boot_state, "none");
-        assert!(!desc_absent.boot_chain_verified);
+        // Describe MUST fail when GET_INFO fails (K6: never print guessed cleared-by)
+        assert!(describe(&absent_t).is_err());
         let _ = fs::remove_dir_all(&empty);
+
+        // Describe fallback when diag/state_dir is unavailable (with GET_INFO succeeding)
+        // MUST be "unknown" (not "/var/lib")
+        sep.set_keystore_state("open");
+        sep.clear_state_dir();
+        let desc_no_state = describe(&sep).unwrap();
+        assert_eq!(desc_no_state.state_dir, "unknown");
+        assert_eq!(desc_no_state.boot_state, "none");
+        sep.set_state_dir("/var/lib/rouge/machine/keeper/apple");
 
         // Describe honesty: even with verified boot chain + matching pnon, boot-state MUST be "none"
         // because SEP_KEY_DERIVE itself does not gate or alter answers based on boot chain state.
-        sep.set_keystore_state("open");
-        let desc = describe(&sep);
+        let desc = describe(&sep).unwrap();
         assert_eq!(desc.backend, "apple-sep");
         assert_eq!(desc.boot_state, "none");
         assert!(desc.boot_chain_verified);
         assert!(desc.reduced_reason.is_some());
         assert!(desc.bus_protected);
         assert!(desc.clear_supported);
-        let kv = desc.format_kv();
+        let kv = desc.format_kv().unwrap();
         assert!(kv.contains("backend=apple-sep\n"));
         assert!(kv.contains("boot-state=none\n"));
         assert!(kv.contains("boot-chain-verified=yes\n"));
@@ -833,11 +1070,12 @@ mod tests {
             advisory: None,
             pnon_crosscheck: Some("match".to_string()),
         });
-        let desc_unreadable_advisory = describe(&sep);
+        let desc_unreadable_advisory = describe(&sep).unwrap();
         assert_eq!(desc_unreadable_advisory.boot_state, "none");
         assert!(!desc_unreadable_advisory.boot_chain_verified);
         assert!(desc_unreadable_advisory
             .format_kv()
+            .unwrap()
             .contains("boot-chain-verified=no\n"));
 
         // Tethered/unverified boot chain reports boot-state=none and boot-chain-verified=no
@@ -846,13 +1084,439 @@ mod tests {
             advisory: Some(true),
             pnon_crosscheck: None,
         });
-        let desc_unverified = describe(&sep);
+        let desc_unverified = describe(&sep).unwrap();
         assert_eq!(desc_unverified.boot_state, "none");
         assert!(!desc_unverified.boot_chain_verified);
         assert!(desc_unverified.reduced_reason.is_some());
-        assert!(desc_unverified.format_kv().contains("boot-state=none\n"));
         assert!(desc_unverified
             .format_kv()
+            .unwrap()
+            .contains("boot-state=none\n"));
+        assert!(desc_unverified
+            .format_kv()
+            .unwrap()
             .contains("boot-chain-verified=no\n"));
+    }
+
+    #[test]
+    fn k1_devicetree_apple_family_detection_never_returns_absent_on_apple() {
+        let base = std::env::temp_dir().join(format!("rouge-sep-k1-dt-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let state = base.join("state");
+        fs::create_dir_all(&state).unwrap();
+        #[cfg(unix)]
+        let uid = current_euid();
+
+        // 1. Apple compatible with missing SEP/diag -> Broken (2), never Absent (1)
+        let apple_sys = base.join("apple-sys");
+        fs::create_dir_all(apple_sys.join("firmware/devicetree/base")).unwrap();
+        fs::write(
+            apple_sys.join("firmware/devicetree/base/compatible"),
+            b"apple,j313\0apple,t8103\0",
+        )
+        .unwrap();
+        let t_apple =
+            crate::transport::LinuxSepTransport::with_roots(apple_sys.join("dev"), &apple_sys);
+        let h_apple = LinuxHostEnv::with_roots(&apple_sys, "/bin/false");
+        #[cfg(unix)]
+        let h_apple = h_apple.with_expected_state_uid(uid);
+        let (outcome, _) = probe(&t_apple, &h_apple, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+
+        // 2. Non-Apple compatible (even with a stray *.sep platform device) -> Absent (1)
+        let qemu_sys = base.join("qemu-sys");
+        fs::create_dir_all(qemu_sys.join("firmware/devicetree/base")).unwrap();
+        fs::write(
+            qemu_sys.join("firmware/devicetree/base/compatible"),
+            b"qemu,virt\0",
+        )
+        .unwrap();
+        fs::create_dir_all(qemu_sys.join("bus/platform/devices/242400000.sep")).unwrap();
+        let t_qemu =
+            crate::transport::LinuxSepTransport::with_roots(qemu_sys.join("dev"), &qemu_sys);
+        let h_qemu = LinuxHostEnv::with_roots(&qemu_sys, "/bin/false");
+        let (outcome, _) = probe(&t_qemu, &h_qemu, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+        assert_eq!(outcome.exit_code(), 1);
+
+        // 3a. Mounted sysfs (firmware/ exists) without devicetree -> Absent (1)
+        let nodt_sys = base.join("nodt-sys");
+        fs::create_dir_all(nodt_sys.join("firmware")).unwrap();
+        let t_nodt =
+            crate::transport::LinuxSepTransport::with_roots(nodt_sys.join("dev"), &nodt_sys);
+        let h_nodt = LinuxHostEnv::with_roots(&nodt_sys, "/bin/false");
+        assert_eq!(h_nodt.detect_hardware_family().unwrap(), HardwareFamily::NonApple);
+        let (outcome, _) = probe(&t_nodt, &h_nodt, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Absent);
+        assert_eq!(outcome.exit_code(), 1);
+
+        // 3b. Empty sysfs root (no firmware/ dir -> sysfs not mounted / wrong root) -> Broken (2)
+        let empty_sys = base.join("empty-sys");
+        fs::create_dir_all(&empty_sys).unwrap();
+        let t_empty =
+            crate::transport::LinuxSepTransport::with_roots(empty_sys.join("dev"), &empty_sys);
+        let h_empty = LinuxHostEnv::with_roots(&empty_sys, "/bin/false");
+        assert!(h_empty.detect_hardware_family().is_err());
+        let (outcome, _) = probe(&t_empty, &h_empty, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+
+        // 4a. Unreadable compatible (EISDIR via directory — works even as root) -> Broken (2)
+        let dir_sys = base.join("eisdir-sys");
+        fs::create_dir_all(dir_sys.join("firmware/devicetree/base/compatible")).unwrap();
+        let t_dir =
+            crate::transport::LinuxSepTransport::with_roots(dir_sys.join("dev"), &dir_sys);
+        let h_dir = LinuxHostEnv::with_roots(&dir_sys, "/bin/false");
+        let (outcome, _) = probe(&t_dir, &h_dir, &state, 0);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+
+        // 4b. Unreadable parent directory (chmod 0000 -> PermissionDenied when non-root) -> Broken (2)
+        #[cfg(unix)]
+        if uid != 0 {
+            use std::os::unix::fs::PermissionsExt;
+            let perm_sys = base.join("eperm-sys");
+            let dt_base = perm_sys.join("firmware/devicetree/base");
+            fs::create_dir_all(&dt_base).unwrap();
+            fs::write(dt_base.join("compatible"), b"qemu,virt\0").unwrap();
+            fs::set_permissions(&dt_base, fs::Permissions::from_mode(0o000)).unwrap();
+            let t_perm =
+                crate::transport::LinuxSepTransport::with_roots(perm_sys.join("dev"), &perm_sys);
+            let h_perm = LinuxHostEnv::with_roots(&perm_sys, "/bin/false");
+            let (outcome, _) = probe(&t_perm, &h_perm, &state, 0);
+            let _ = fs::set_permissions(&dt_base, fs::Permissions::from_mode(0o755));
+            assert_eq!(outcome, ProbeOutcome::Broken);
+            assert_eq!(outcome.exit_code(), 2);
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn k2_probe_rejects_excessive_wait_and_kills_slow_modprobe() {
+        let state = Path::new("/var/lib/rouge/machine/keeper/apple");
+        let sep = MockSepTransport::new();
+        let host = MockHostEnv::present();
+
+        // wait_secs > 3600 and u64::MAX must fail with Broken (2) without panic
+        let (outcome, _) = probe(&sep, &host, state, 3601);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+        let (outcome, _) = probe(&sep, &host, state, u64::MAX);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+
+        // Slow child process test: modprobe hangs (`sleep 30`), probe with wait_secs=1
+        // must kill & reap it and return Broken (2) promptly within deadline.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let base =
+                std::env::temp_dir().join(format!("rouge-sep-k2-timeout-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&base);
+            let state_dir = base.join("state");
+            let sys = base.join("sys");
+            fs::create_dir_all(&state_dir).unwrap();
+            fs::create_dir_all(sys.join("firmware/devicetree/base")).unwrap();
+            fs::write(
+                sys.join("firmware/devicetree/base/compatible"),
+                b"apple,j313\0",
+            )
+            .unwrap();
+            let slow_script = base.join("slow-modprobe.sh");
+            fs::write(&slow_script, "#!/bin/sh\nexec sleep 30\n").unwrap();
+            fs::set_permissions(&slow_script, fs::Permissions::from_mode(0o755)).unwrap();
+
+            let t = crate::transport::LinuxSepTransport::with_roots(sys.join("dev"), &sys);
+            let h = LinuxHostEnv::with_roots(&sys, &slow_script)
+                .with_expected_state_uid(current_euid());
+            let start = Instant::now();
+            let (outcome, msg) = probe(&t, &h, &state_dir, 1);
+            let elapsed = start.elapsed();
+            let _ = fs::remove_dir_all(&base);
+
+            assert_eq!(outcome, ProbeOutcome::Broken);
+            assert_eq!(outcome.exit_code(), 2);
+            assert!(msg.contains("timed out"), "unexpected msg: {msg}");
+            assert!(
+                elapsed < Duration::from_secs(4),
+                "slow modprobe was not killed promptly: elapsed={elapsed:?}"
+            );
+        }
+
+        // Verify polling sleep never exceeds POLL_INTERVAL or remaining deadline
+        struct RecordingHost {
+            sleeps: std::sync::Mutex<Vec<Duration>>,
+        }
+        impl HostEnv for RecordingHost {
+            fn detect_hardware_family(&self) -> Result<HardwareFamily, String> {
+                Ok(HardwareFamily::Apple)
+            }
+            fn validate_state_dir(&self, _state_dir: &Path) -> Result<(), String> {
+                Ok(())
+            }
+            fn load_sep_module(&self, _state_dir: &Path, _deadline: Instant) -> Result<(), String> {
+                Ok(())
+            }
+            fn sleep_poll(&self, d: Duration) {
+                self.sleeps.lock().unwrap().push(d);
+                thread::sleep(d);
+            }
+        }
+        let pending_sep = MockSepTransport::new();
+        pending_sep.set_keystore_state("pending");
+        let rec = RecordingHost {
+            sleeps: std::sync::Mutex::new(Vec::new()),
+        };
+        let start = Instant::now();
+        let (outcome, _) = probe(&pending_sep, &rec, state, 1);
+        let elapsed = start.elapsed();
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        let sleeps = rec.sleeps.lock().unwrap();
+        assert!(!sleeps.is_empty());
+        for &d in sleeps.iter() {
+            assert!(d <= Duration::from_millis(100));
+        }
+        assert!(
+            elapsed < Duration::from_millis(1500),
+            "bounded poll loop overshot 1s deadline: {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn k3_strict_keeper_state_env_and_no_trimming() {
+        // Unset -> default
+        assert_eq!(
+            resolve_keeper_state_dir_from(None).unwrap(),
+            PathBuf::from(DEFAULT_KEEPER_STATE_DIR)
+        );
+        // Valid normalized absolute path
+        assert_eq!(
+            resolve_keeper_state_dir_from(Some(OsString::from(
+                "/var/lib/rouge/machine/keeper/apple"
+            )))
+            .unwrap(),
+            PathBuf::from("/var/lib/rouge/machine/keeper/apple")
+        );
+        // Empty, space-padded, relative, trailing slash, double-slash, dot, dot-dot, control
+        for bad in [
+            "",
+            " ",
+            " /var/lib/rouge/machine/keeper/apple ",
+            "/var/lib/rouge/machine/keeper/apple ",
+            " /var/lib/rouge/machine/keeper/apple",
+            "/var/lib/rouge/machine/keeper/apple/",
+            "/",
+            "/var/lib//rouge/machine/keeper/apple",
+            "/var/lib/./rouge/machine/keeper/apple",
+            "/var/lib/../rouge/machine/keeper/apple",
+            "relative/path",
+            "/var/lib/rouge\n/apple",
+            "/var/lib/rouge\0/apple",
+            "/var/lib/rouge\t/apple",
+        ] {
+            assert!(
+                resolve_keeper_state_dir_from(Some(OsString::from(bad))).is_err(),
+                "K3: expected error for ROUGE_KEEPER_STATE={bad:?}"
+            );
+            assert!(
+                normalize_state_dir(bad).is_err(),
+                "K3: expected error for normalize_state_dir({bad:?})"
+            );
+        }
+
+        // Non-UTF-8 OsString rejected
+        #[cfg(unix)]
+        {
+            use std::ffi::OsStr;
+            use std::os::unix::ffi::OsStrExt;
+            let non_utf8 = OsStr::from_bytes(b"/var/lib/\xff/apple").to_os_string();
+            assert!(resolve_keeper_state_dir_from(Some(non_utf8)).is_err());
+        }
+
+        // Space-padded sysfs diag/state_dir must fail probe with Broken (2)
+        let base = std::env::temp_dir().join(format!(
+            "rouge-sep-k3-probe-sysfs-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let diag = base.join("bus/platform/drivers/apple_sep/242400000.sep/diag");
+        fs::create_dir_all(&diag).unwrap();
+        fs::write(
+            diag.join("state_dir"),
+            "/var/lib/rouge/machine/keeper/apple \n",
+        )
+        .unwrap();
+        fs::write(diag.join("keystore"), "open\n").unwrap();
+        let t = crate::transport::LinuxSepTransport::with_roots(base.join("dev"), &base);
+        let host = MockHostEnv::present();
+        let (outcome, msg) = probe(
+            &t,
+            &host,
+            Path::new("/var/lib/rouge/machine/keeper/apple"),
+            0,
+        );
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!(outcome, ProbeOutcome::Broken);
+        assert_eq!(outcome.exit_code(), 2);
+        assert!(msg.contains("state_dir"), "unexpected msg: {msg}");
+    }
+
+    #[test]
+    fn k4_state_dir_lstat_owner_check_never_creates_or_chmods() {
+        let base = std::env::temp_dir().join(format!("rouge-sep-k4-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        #[cfg(unix)]
+        let my_uid = current_euid();
+
+        // 1. Missing directory -> refused, NEVER created
+        let missing = base.join("must-not-be-created");
+        let host = LinuxHostEnv::with_roots(&base, "/bin/true");
+        #[cfg(unix)]
+        let host = host.with_expected_state_uid(my_uid);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        assert!(host.load_sep_module(&missing, deadline).is_err());
+        assert!(!missing.exists(), "K4: keeper must NEVER create state_dir");
+
+        // 2. Regular file -> refused
+        let reg_file = base.join("regular-file");
+        fs::write(&reg_file, b"not-a-dir").unwrap();
+        #[cfg(unix)]
+        assert!(validate_state_dir_owned_by(&reg_file, my_uid).is_err());
+
+        // 3. Symlink to a real directory -> refused (lstat catches symlink)
+        let real_dir = base.join("real-dir");
+        fs::create_dir_all(&real_dir).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{symlink, PermissionsExt};
+            let link = base.join("symlink-dir");
+            symlink(&real_dir, &link).unwrap();
+            assert!(validate_state_dir_owned_by(&link, my_uid).is_err());
+            assert!(host.load_sep_module(&link, deadline).is_err());
+
+            // 4. Wrong owner UID -> refused (expected_uid = 0 on non-root, or my_uid + 1 when root)
+            let wrong_uid = if my_uid == 0 { 1 } else { 0 };
+            assert!(validate_state_dir_owned_by(&real_dir, wrong_uid).is_err());
+
+            // 5. Valid directory passes without modifying permissions (stays 0o755, not chmodded to 0o700)
+            fs::set_permissions(&real_dir, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(validate_state_dir_owned_by(&real_dir, my_uid).is_ok());
+            assert!(host.load_sep_module(&real_dir, deadline).is_ok());
+            let mode = fs::symlink_metadata(&real_dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o755, "K4: keeper must NEVER chmod state_dir");
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn k5_clear_exact_exit_codes_0_1_2() {
+        // Exit 0: GET_INFO has CLEAR bit and key_clear succeeds
+        let ok_sep = MockSepTransport::new();
+        assert_eq!(clear(&ok_sep).unwrap(), 1);
+
+        // Exit 2: GET_INFO succeeds with SEP_KEY_FEATURE_CLEAR unset (key_clear never called)
+        struct NoClearTransport;
+        impl SepTransport for NoClearTransport {
+            fn key_get_info(&self) -> SepResult<SepKeyInfo> {
+                Ok(SepKeyInfo {
+                    version: SEP_KEY_IFACE_VERSION,
+                    flags_supported: 0,
+                    handle_max: SEP_KEY_HANDLE_MAX as u32,
+                    features: SEP_KEY_FEATURE_DERIVE, // CLEAR bit unset
+                })
+            }
+            fn key_derive(
+                &self,
+                _: u32,
+                _: &[u8],
+                _: &[u8; SEP_KEY_PUB_LEN],
+            ) -> SepResult<[u8; SEP_KEY_DERIVE_SHARED_LEN]> {
+                Err(SepError::EopNotSupp)
+            }
+            fn key_clear(&self, _: u32) -> SepResult<u32> {
+                panic!("K5: key_clear must not be called when SEP_KEY_FEATURE_CLEAR is unset");
+            }
+            fn read_diag(&self) -> SepDiagSnapshot {
+                SepDiagSnapshot::default()
+            }
+            fn read_boot_security(&self) -> BootSecuritySnapshot {
+                BootSecuritySnapshot::default()
+            }
+        }
+        let err = clear(&NoClearTransport).unwrap_err();
+        assert_eq!(err.exit_code(), 2);
+
+        // Exit 1: GET_INFO fails (e.g. ENODEV / open error)
+        let closed_sep = MockSepTransport::new();
+        closed_sep.set_keystore_state("closed");
+        let err = clear(&closed_sep).unwrap_err();
+        assert_eq!(err.exit_code(), 1);
+
+        // Exit 1: GET_INFO succeeds with CLEAR bit, but SEP_KEY_CLEAR ioctl fails
+        struct FailingClearTransport;
+        impl SepTransport for FailingClearTransport {
+            fn key_get_info(&self) -> SepResult<SepKeyInfo> {
+                Ok(SepKeyInfo {
+                    version: SEP_KEY_IFACE_VERSION,
+                    flags_supported: 0,
+                    handle_max: SEP_KEY_HANDLE_MAX as u32,
+                    features: SEP_KEY_FEATURE_DERIVE | SEP_KEY_FEATURE_CLEAR,
+                })
+            }
+            fn key_derive(
+                &self,
+                _: u32,
+                _: &[u8],
+                _: &[u8; SEP_KEY_PUB_LEN],
+            ) -> SepResult<[u8; SEP_KEY_DERIVE_SHARED_LEN]> {
+                Err(SepError::EopNotSupp)
+            }
+            fn key_clear(&self, _: u32) -> SepResult<u32> {
+                Err(SepError::Eio)
+            }
+            fn read_diag(&self) -> SepDiagSnapshot {
+                SepDiagSnapshot::default()
+            }
+            fn read_boot_security(&self) -> BootSecuritySnapshot {
+                BootSecuritySnapshot::default()
+            }
+        }
+        let err = clear(&FailingClearTransport).unwrap_err();
+        assert_eq!(err.exit_code(), 1);
+    }
+
+    #[test]
+    fn k6_describe_fails_on_get_info_error_and_refuses_multiline_values() {
+        // 1. GET_INFO failure MUST cause describe() to fail (never guess cleared-by)
+        let closed_sep = MockSepTransport::new();
+        closed_sep.set_keystore_state("closed");
+        assert!(describe(&closed_sep).is_err());
+
+        // 2. Values containing '\n' or '\r' MUST be refused by format_kv()
+        let base_desc = BackendDescription {
+            backend: "apple-sep".into(),
+            profile: "M1".into(),
+            protocol: "sepos13".into(),
+            bus_protected: true,
+            boot_state: "none".into(),
+            boot_chain_verified: false,
+            reduced_reason: None,
+            state_dir: "/var/lib/rouge/machine/keeper/apple".into(),
+            xart_guard: "1".into(),
+            clear_supported: true,
+        };
+        assert!(base_desc.format_kv().is_ok());
+
+        let mut with_lf = base_desc.clone();
+        with_lf.profile = "M1\ninjected=yes".into();
+        assert!(with_lf.format_kv().is_err());
+
+        let mut with_cr = base_desc.clone();
+        with_cr.state_dir = "/var/lib/rouge\r/apple".into();
+        assert!(with_cr.format_kv().is_err());
     }
 }

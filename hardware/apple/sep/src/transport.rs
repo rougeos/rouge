@@ -166,6 +166,17 @@ impl LinuxSepTransport {
         fs::read_to_string(path).ok().map(|s| s.trim().to_string())
     }
 
+    /// Reads a sysfs attribute stripping ONLY a single trailing newline (`sysfs_emit("%s\n")`).
+    /// Never trims leading or trailing spaces so space-padded values cannot falsely match.
+    fn read_sysfs_line(path: &Path) -> Option<String> {
+        fs::read_to_string(path).ok().map(|mut s| {
+            if s.ends_with('\n') {
+                s.pop();
+            }
+            s
+        })
+    }
+
     #[cfg(target_os = "linux")]
     fn do_ioctl<T>(&self, dev_name: &str, cmd: u32, arg: *mut T) -> SepResult<()> {
         use std::fs::OpenOptions;
@@ -212,6 +223,35 @@ impl Default for LinuxSepTransport {
     }
 }
 
+/// Heap-allocated `SepKeyDerive` request wrapper that wipes all fields on drop.
+struct WipingDeriveReq(Box<SepKeyDerive>);
+
+impl WipingDeriveReq {
+    fn new() -> Self {
+        Self(Box::new(SepKeyDerive::default()))
+    }
+
+    fn wipe(&mut self) {
+        use std::sync::atomic::{compiler_fence, Ordering};
+        // SAFETY: `flags` and `handle_len` are valid initialized `u32` fields.
+        unsafe {
+            core::ptr::write_volatile(&mut self.0.flags, 0);
+            core::ptr::write_volatile(&mut self.0.handle_len, 0);
+        }
+        compiler_fence(Ordering::SeqCst);
+        zeroize(&mut self.0.peer_point);
+        zeroize(&mut self.0.reserved);
+        zeroize(&mut self.0.shared);
+        zeroize(&mut self.0.handle);
+    }
+}
+
+impl Drop for WipingDeriveReq {
+    fn drop(&mut self) {
+        self.wipe();
+    }
+}
+
 impl SepTransport for LinuxSepTransport {
     fn key_get_info(&self) -> SepResult<SepKeyInfo> {
         let mut info = SepKeyInfo::default();
@@ -235,17 +275,23 @@ impl SepTransport for LinuxSepTransport {
         } else if handle.is_empty() || handle.len() > SEP_KEY_HANDLE_MAX {
             return Err(SepError::Einval);
         }
-        let mut req = Box::new(SepKeyDerive::default());
-        req.flags = flags;
-        req.handle_len = handle.len() as u32;
-        req.peer_point = *peer_point;
+        let mut req = WipingDeriveReq::new();
+        req.0.flags = flags;
+        req.0.handle_len = handle.len() as u32;
+        req.0.peer_point = *peer_point;
         if !handle.is_empty() {
-            req.handle[..handle.len()].copy_from_slice(handle);
+            req.0.handle[..handle.len()].copy_from_slice(handle);
         }
-        let res = self.do_ioctl("sep-key", SEP_KEY_DERIVE, req.as_mut());
-        let out = req.shared;
-        zeroize(&mut req.shared);
-        res?;
+        // Check ioctl return and non-zero 32-byte shared output BEFORE copying out;
+        // `req` is wiped on drop on both success and error paths.
+        self.do_ioctl("sep-key", SEP_KEY_DERIVE, req.0.as_mut())?;
+        if req.0.shared.len() != SEP_KEY_DERIVE_SHARED_LEN
+            || req.0.shared.iter().all(|&b| b == 0)
+        {
+            return Err(SepError::Eio);
+        }
+        let out = req.0.shared;
+        drop(req);
         Ok(out)
     }
 
@@ -268,11 +314,11 @@ impl SepTransport for LinuxSepTransport {
         };
         SepDiagSnapshot {
             sysfs_path: Some(dir.display().to_string()),
-            profile: Self::read_trimmed(&dir.join("profile")),
-            protocol: Self::read_trimmed(&dir.join("protocol")),
-            state_dir: Self::read_trimmed(&dir.join("state_dir")),
-            xart_guard: Self::read_trimmed(&dir.join("xart_guard")),
-            keystore: Self::read_trimmed(&dir.join("keystore")),
+            profile: Self::read_sysfs_line(&dir.join("profile")),
+            protocol: Self::read_sysfs_line(&dir.join("protocol")),
+            state_dir: Self::read_sysfs_line(&dir.join("state_dir")),
+            xart_guard: Self::read_sysfs_line(&dir.join("xart_guard")),
+            keystore: Self::read_sysfs_line(&dir.join("keystore")),
         }
     }
 
@@ -624,5 +670,50 @@ mod tests {
         assert!(t.read_diag().sysfs_path.is_none());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn k3_sysfs_state_dir_does_not_trim_whitespace() {
+        let base = std::env::temp_dir().join(format!(
+            "rouge-sep-k3-sysfs-state-dir-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let diag = base.join("bus/platform/drivers/apple_sep/242400000.sep/diag");
+        fs::create_dir_all(&diag).unwrap();
+        fs::write(
+            diag.join("state_dir"),
+            " /var/lib/rouge/machine/keeper/apple \n",
+        )
+        .unwrap();
+
+        let t = LinuxSepTransport::with_roots(base.join("dev"), &base);
+        let snap = t.read_diag();
+        assert_eq!(
+            snap.state_dir.as_deref(),
+            Some(" /var/lib/rouge/machine/keeper/apple "),
+            "K3: diag/state_dir must strip only a single trailing newline, not spaces"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn k8_wiping_derive_req_zeroes_all_fields() {
+        let mut req = WipingDeriveReq::new();
+        req.0.flags = SEP_KEY_DERIVE_MACHINE_KEY;
+        req.0.handle_len = 16;
+        req.0.peer_point.fill(0x11);
+        req.0.reserved.fill(0x22);
+        req.0.shared.fill(0x33);
+        req.0.handle[..16].fill(0x44);
+
+        req.wipe();
+        assert_eq!(req.0.flags, 0);
+        assert_eq!(req.0.handle_len, 0);
+        assert!(req.0.peer_point.iter().all(|&b| b == 0));
+        assert!(req.0.reserved.iter().all(|&b| b == 0));
+        assert!(req.0.shared.iter().all(|&b| b == 0));
+        assert!(req.0.handle.iter().all(|&b| b == 0));
     }
 }

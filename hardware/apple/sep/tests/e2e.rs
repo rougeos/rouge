@@ -108,5 +108,74 @@ fn machine_secret_cli_binary_contract_probe_derive_describe_clear() {
     assert!(state_dir.join("aurora-sep-keybag.bin").exists());
     assert!(state_dir.join("stale-userspace.tmp").exists());
 
+    // Invalid ROUGE_KEEPER_STATE values must exit 2
+    for bad_state in ["", " /tmp/rouge-padded ", "/tmp/rouge-trailing/", "relative/state"] {
+        let out = Command::new(bin)
+            .env("ROUGE_KEEPER_STATE", bad_state)
+            .args(["--mock", "probe", "--wait", "1"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "K3: invalid ROUGE_KEEPER_STATE={bad_state:?} must exit 2"
+        );
+    }
+
+    // Wait > 3600 must exit 2 without panic
+    let bad_wait = Command::new(bin)
+        .env("ROUGE_KEEPER_STATE", &state_dir)
+        .args(["--mock", "probe", "--wait", "3601"])
+        .output()
+        .unwrap();
+    assert_eq!(bad_wait.status.code(), Some(2));
+    assert!(!String::from_utf8_lossy(&bad_wait.stderr).contains("panicked"));
+
+    // K5: for clear, invalid ROUGE_KEEPER_STATE and extra arguments must exit 1 (not 2)
+    let clear_extra = Command::new(bin)
+        .env("ROUGE_KEEPER_STATE", &state_dir)
+        .args(["--mock", "clear", "extra"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        clear_extra.status.code(),
+        Some(1),
+        "K5: clear with extra arg must exit 1 (not 2)"
+    );
+    let clear_bad_env = Command::new(bin)
+        .env("ROUGE_KEEPER_STATE", "")
+        .args(["--mock", "clear"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        clear_bad_env.status.code(),
+        Some(1),
+        "K5: clear with invalid ROUGE_KEEPER_STATE must exit 1 (not 2)"
+    );
+
     let _ = fs::remove_dir_all(&state_dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn k7_non_utf8_cli_arg_exits_2_without_panic() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let bin = env!("CARGO_BIN_EXE_rouge-machine-secret-apple");
+    let bad_arg = OsStr::from_bytes(b"\xff\xfe");
+    let out = Command::new(bin).arg(bad_arg).output().unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "K7: non-UTF-8 arg must exit 2, got {:?}, stderr={}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("panicked"),
+        "K7: non-UTF-8 arg must not panic: {stderr}"
+    );
+    assert!(out.stdout.is_empty());
 }

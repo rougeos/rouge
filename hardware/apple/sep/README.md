@@ -22,10 +22,10 @@ with `ROUGE_KEEPER_STATE=/var/lib/rouge/machine/keeper/apple`:
 
 | Verb | Behavior | Exit codes |
 | --- | --- | --- |
-| `probe [--wait SECONDS]` | Detects Apple SEP hardware, loads `apple-sep` with `state_dir=$ROUGE_KEEPER_STATE` if not yet bound, verifies `/sys/bus/platform/drivers/apple_sep/*/diag/state_dir` matches (failing closed if missing or unreadable), waits for `diag/keystore == open` and `SEP_KEY_FEATURE_DERIVE`, and prints `apple`. | `0` ready, `1` absent, `2` present but broken/mismatched/timed out |
-| `derive LABEL` | Maps `LABEL` deterministically to a NIST P-256 point via RFC 9380 `P256_XMD:SHA-256_SSWU_RO_`, computes in-enclave ECDH via `SEP_KEY_DERIVE` (`SEP_KEY_DERIVE_MACHINE_KEY`), and writes 32 raw non-zero HKDF-SHA256 bytes to stdout. | `0` on success, `2` on error |
-| `describe` | Prints canonical `key=value` capability fields. Always reports `boot-state=none`, because `SEP_KEY_DERIVE` does not currently gate or alter its answer based on boot chain verification. | `0` |
-| `clear` | Calls `SEP_KEY_CLEAR` (`SEP_KEY_CLEAR_ALL`) to rotate the enclave identity secret and machine key and advance the clear generation. The keeper stores no files of its own and performs no filesystem deletion. | `0` on success, `2` on error |
+| `probe [--wait SECONDS]` | Determines hardware family from `/sys/firmware/devicetree/base/compatible` (`apple,*` -> Apple family, never `Absent`), verifies `ROUGE_KEEPER_STATE` exists as a root-owned directory (never creates or chmods it), loads `apple-sep` with `state_dir=$ROUGE_KEEPER_STATE` under the whole-probe deadline if not yet bound, verifies `/sys/bus/platform/drivers/apple_sep/*/diag/state_dir` matches verbatim (failing closed if missing, unreadable, or space-padded), waits for `diag/keystore == open` and `SEP_KEY_FEATURE_DERIVE`, and prints `apple`. | `0` ready, `1` absent, `2` present but broken/mismatched/timed out |
+| `derive LABEL` | Maps `LABEL` deterministically to a NIST P-256 point via RFC 9380 `P256_XMD:SHA-256_SSWU_RO_`, computes in-enclave ECDH via `SEP_KEY_DERIVE` (`SEP_KEY_DERIVE_MACHINE_KEY`), and writes 32 raw non-zero HKDF-SHA256 bytes directly to fd 1. | `0` on success, `2` on error |
+| `describe` | Queries `SEP_KEY_GET_INFO` (failing closed on error) and prints single-line canonical `key=value` capability fields. Always reports `boot-state=none`, because `SEP_KEY_DERIVE` does not currently gate or alter its answer based on boot chain verification. | `0` on success, `2` on error |
+| `clear` | Queries `SEP_KEY_GET_INFO` for `SEP_KEY_FEATURE_CLEAR`, then calls `SEP_KEY_CLEAR` (`SEP_KEY_CLEAR_ALL`) to rotate the enclave identity secret and machine key and advance the clear generation. The keeper stores no files of its own and performs no filesystem deletion. | `0` done, `1` failure, `2` unsupported by driver |
 
 ## Threat boundaries
 
@@ -49,7 +49,19 @@ with `ROUGE_KEEPER_STATE=/var/lib/rouge/machine/keeper/apple`:
 ## Offline build and test
 
 ```sh
-RUSTFLAGS="-D warnings" cargo test --offline --all-targets
-RUSTFLAGS="-D warnings" cargo test --offline --all-targets --features mock
-RUSTFLAGS="-D warnings" cargo build --release --offline --bin rouge-machine-secret-apple
+RUSTFLAGS="-D warnings" cargo test --offline --no-default-features --all-targets
+RUSTFLAGS="-D warnings" cargo test --offline --no-default-features --release --all-targets
+RUSTFLAGS="-D warnings" cargo test --offline --features mock --all-targets
+RUSTFLAGS="-D warnings" cargo build --release --offline --no-default-features --bin rouge-machine-secret-apple
+```
+
+### Independent derivation check
+
+`tests/second-implementation.py` is a standalone Python standard-library
+implementation of RFC 9380 `P256_XMD:SHA-256_SSWU_RO_` and HKDF-SHA256 that
+recomputes all published RFC 9380 J.1.1 / K.1 / K.2 vectors and this crate's
+golden derivation values and checks that every value is present in the source:
+
+```sh
+python3 -I tests/second-implementation.py src/crypto.rs src/machine_secret.rs
 ```

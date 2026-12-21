@@ -20,6 +20,22 @@ pub fn zeroize(buf: &mut [u8]) {
     compiler_fence(Ordering::SeqCst);
 }
 
+/// Explicit volatile wipe for a slice of `u32` words.
+pub fn zeroize_u32s(buf: &mut [u32]) {
+    for w in buf.iter_mut() {
+        // SAFETY: `w` is a valid mutable reference to an initialized `u32`.
+        unsafe { core::ptr::write_volatile(w, 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
+#[inline]
+fn zeroize_value<T: Copy>(val: &mut T, zero: T) {
+    // SAFETY: `val` is a valid mutable reference to an initialized `T`.
+    unsafe { core::ptr::write_volatile(val, zero) };
+    compiler_fence(Ordering::SeqCst);
+}
+
 /// Constant-time byte slice equality.
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
@@ -43,6 +59,11 @@ impl SecretBytes {
 
     pub fn as_slice(&self) -> &[u8] {
         &self.0
+    }
+
+    /// Explicitly wipes the secret bytes in place using volatile writes.
+    pub fn zeroize_now(&mut self) {
+        zeroize(&mut self.0);
     }
 }
 
@@ -141,8 +162,9 @@ impl Sha256 {
             self.buf_len += take;
             data = &data[take..];
             if self.buf_len == 64 {
-                let block = self.buf;
+                let mut block = self.buf;
                 Self::compress(&mut self.state, &block);
+                zeroize(&mut block);
                 self.buf_len = 0;
             }
         }
@@ -157,26 +179,35 @@ impl Sha256 {
         }
     }
 
+    fn wipe(&mut self) {
+        zeroize_u32s(&mut self.state);
+        zeroize(&mut self.buf);
+        zeroize_value(&mut self.buf_len, 0);
+        zeroize_value(&mut self.total_len, 0);
+    }
+
     pub fn finalize(mut self) -> [u8; 32] {
         let bit_len = self.total_len.wrapping_mul(8);
         self.buf[self.buf_len] = 0x80;
         self.buf_len += 1;
         if self.buf_len > 56 {
             self.buf[self.buf_len..].fill(0);
-            let block = self.buf;
+            let mut block = self.buf;
             Self::compress(&mut self.state, &block);
+            zeroize(&mut block);
             self.buf.fill(0);
         } else {
             self.buf[self.buf_len..56].fill(0);
         }
         self.buf[56..64].copy_from_slice(&bit_len.to_be_bytes());
-        let block = self.buf;
+        let mut block = self.buf;
         Self::compress(&mut self.state, &block);
+        zeroize(&mut block);
         let mut out = [0u8; 32];
         for (i, w) in self.state.iter().enumerate() {
             out[i * 4..(i + 1) * 4].copy_from_slice(&w.to_be_bytes());
         }
-        zeroize(&mut self.buf);
+        self.wipe();
         out
     }
 
@@ -228,6 +259,21 @@ impl Sha256 {
         state[5] = state[5].wrapping_add(f);
         state[6] = state[6].wrapping_add(g);
         state[7] = state[7].wrapping_add(h);
+        zeroize_u32s(&mut w);
+        zeroize_value(&mut a, 0);
+        zeroize_value(&mut b, 0);
+        zeroize_value(&mut c, 0);
+        zeroize_value(&mut d, 0);
+        zeroize_value(&mut e, 0);
+        zeroize_value(&mut f, 0);
+        zeroize_value(&mut g, 0);
+        zeroize_value(&mut h, 0);
+    }
+}
+
+impl Drop for Sha256 {
+    fn drop(&mut self) {
+        self.wipe();
     }
 }
 
@@ -250,8 +296,9 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
 pub fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
     let mut k_block = [0u8; 64];
     if key.len() > 64 {
-        let kh = sha256(key);
+        let mut kh = sha256(key);
         k_block[..32].copy_from_slice(&kh);
+        zeroize(&mut kh);
     } else {
         k_block[..key.len()].copy_from_slice(key);
     }
@@ -264,15 +311,16 @@ pub fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
     let mut inner = Sha256::new();
     inner.update(&ipad);
     inner.update(data);
-    let inner_hash = inner.finalize();
+    let mut inner_digest = inner.finalize();
 
     let mut outer = Sha256::new();
     outer.update(&opad);
-    outer.update(&inner_hash);
+    outer.update(&inner_digest);
     let out = outer.finalize();
     zeroize(&mut k_block);
     zeroize(&mut ipad);
     zeroize(&mut opad);
+    zeroize(&mut inner_digest);
     out
 }
 
@@ -293,31 +341,41 @@ pub fn hkdf_expand_sha256(
     info: &[u8],
     out_len: usize,
 ) -> Result<Vec<u8>, &'static str> {
+    struct WipingVec(Vec<u8>);
+    impl Drop for WipingVec {
+        fn drop(&mut self) {
+            zeroize(&mut self.0);
+        }
+    }
+
     if out_len > HKDF_SHA256_MAX_LEN {
         return Err("HKDF-SHA256 output length exceeds 255 * 32 bytes");
     }
-    let mut okm = Vec::with_capacity(out_len);
-    let mut t = Vec::new();
+    let mut okm = WipingVec(Vec::with_capacity(out_len));
+    let mut t = WipingVec(Vec::new());
     let mut counter: u8 = 1;
-    while okm.len() < out_len {
-        let mut msg = Vec::with_capacity(t.len() + info.len() + 1);
-        msg.extend_from_slice(&t);
-        msg.extend_from_slice(info);
-        msg.push(counter);
-        let block = hmac_sha256(prk, &msg);
-        zeroize(&mut msg);
-        zeroize(&mut t);
-        t = block.to_vec();
-        let take = (out_len - okm.len()).min(32);
-        okm.extend_from_slice(&block[..take]);
-        if okm.len() < out_len {
+    while okm.0.len() < out_len {
+        let mut buf = WipingVec(Vec::with_capacity(t.0.len() + info.len() + 1));
+        buf.0.extend_from_slice(&t.0);
+        buf.0.extend_from_slice(info);
+        buf.0.push(counter);
+        let mut block = hmac_sha256(prk, &buf.0);
+        drop(buf);
+        zeroize(&mut t.0);
+        t.0.clear();
+        t.0.extend_from_slice(&block);
+        let take = (out_len - okm.0.len()).min(32);
+        okm.0.extend_from_slice(&block[..take]);
+        zeroize(&mut block);
+        if okm.0.len() < out_len {
             counter = counter
                 .checked_add(1)
                 .ok_or("HKDF-SHA256 block counter overflow")?;
         }
     }
-    zeroize(&mut t);
-    Ok(okm)
+    drop(t);
+    let out = std::mem::take(&mut okm.0);
+    Ok(out)
 }
 
 /// RFC 5869 HKDF-SHA-256 (Extract-then-Expand).
@@ -474,6 +532,9 @@ impl U256 {
         (Self(out), borrow != 0)
     }
 
+    /// Modular addition `(self + other) mod m`.
+    ///
+    /// Precondition: both operands must already be reduced below `m` (`self < m`, `other < m`).
     fn add_mod(self, other: Self, m: Self) -> Self {
         let (sum, carry) = self.add_with_carry(other);
         if carry || sum.cmp_val(m) != std::cmp::Ordering::Less {
@@ -483,6 +544,9 @@ impl U256 {
         }
     }
 
+    /// Modular subtraction `(self - other) mod m`.
+    ///
+    /// Precondition: both operands must already be reduced below `m` (`self < m`, `other < m`).
     fn sub_mod(self, other: Self, m: Self) -> Self {
         let (diff, borrow) = self.sub_with_borrow(other);
         if borrow {
@@ -534,6 +598,9 @@ impl U256 {
         self.inv_mod_prime(m).unwrap_or(Self::ZERO)
     }
 
+    /// Modular negation `(-self) mod m`.
+    ///
+    /// Precondition: operand must already be reduced below `m` (`self < m`).
     fn neg_mod(self, m: Self) -> Self {
         if self.is_zero() {
             Self::ZERO
@@ -1361,5 +1428,34 @@ mod tests {
         bad[64] ^= 0x01;
         assert!(p256_validate_pubkey(&bad).is_none());
         assert!(kp1.ecdh(&bad).is_none());
+    }
+
+    #[test]
+    fn k8_sha256_wipes_state_on_drop_and_zeroize_clears_buffer() {
+        assert!(
+            core::mem::needs_drop::<Sha256>(),
+            "K8: Sha256 must implement Drop to wipe sensitive state"
+        );
+        let mut h = Sha256::new();
+        h.update(b"sensitive-key-material-1234567890");
+        assert!(h.buf_len > 0);
+        assert!(h.total_len > 0);
+        h.wipe();
+        assert_eq!(h.state, [0u32; 8]);
+        assert_eq!(h.buf, [0u8; 64]);
+        assert_eq!(h.buf_len, 0);
+        assert_eq!(h.total_len, 0);
+
+        let mut buf = [0xA5u8; 64];
+        zeroize(&mut buf);
+        assert!(buf.iter().all(|&b| b == 0));
+
+        let mut words = [0xDEAD_BEEFu32; 16];
+        zeroize_u32s(&mut words);
+        assert!(words.iter().all(|&w| w == 0));
+
+        let mut sec = SecretBytes::new(vec![0x5Au8; 32]);
+        sec.zeroize_now();
+        assert!(sec.as_slice().iter().all(|&b| b == 0));
     }
 }
