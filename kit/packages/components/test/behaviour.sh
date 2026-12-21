@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  windows inline-text table-columns shell images pictures painter blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -38,6 +38,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusring.tsx --css app.css --out dist/focusring.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --css app.css --out dist/selection.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
@@ -45,6 +46,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
@@ -64,6 +66,8 @@ if want prototypes-settled; then timeout 300 python3 apps/prototypes/test/settle
 # Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
 if want lists; then timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); fi
 if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
+# A text area's selection over several lines: one shape, out to the text's edges (T207).
+if want caret; then timeout 300 python3 packages/components/test/selection_shape.py || failed=$((failed + $?)); fi
 # The switch's thumb on its curve, both ways, frame by frame (T147).
 if want switch; then timeout 300 python3 packages/components/test/switch_curve.py || failed=$((failed + $?)); fi
 # The scroll fade's length against the scroll position, its ends, and the keyboard's reveal (T149).
@@ -71,6 +75,10 @@ if want fade; then timeout 300 python3 packages/components/test/fade.py || faile
 # The code example pages move under two fingers from anywhere on them, in the owner's window
 # size; a long line still scrolls inside its code view (T159).
 if want canvas-pan; then timeout 300 python3 apps/canvas/test/pan.py || failed=$((failed + $?)); fi
+# The canvas in dev mode keeps its tree through every kind of hot reload: a component, the
+# barrel with it, an entry file added and deleted, overlapping saves, a program reload, the
+# renderer, many files at once (T278; a dev-mode canvas of its own).
+if want canvas-reload; then timeout 600 python3 apps/canvas/test/reload.py || failed=$((failed + $?)); fi
 # The window animations' page opens, closes, holds the expected geometry, turns back without a
 # jump, and only fades with reduced motion (T146; a headless canvas of its own).
 if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$kit/tests/results/window-motion" || failed=$((failed + $?)); fi
@@ -90,6 +98,9 @@ if want pictures; then timeout 300 python3 packages/components/test/pictures.py 
 # The desktop's painter against our compositor, at scale 1 and 2: pieces read back, refusals on
 # our side, sets (T258). UNJUDGED without the compositor's binary, FAIL on main.
 if want painter; then timeout 300 python3 packages/components/test/painter.py || failed=$((failed + $?)); fi
+# The animated number: rolls up and down, clipped to its line, settled as drawn from nothing, steady
+# width, bursts that leave nothing behind, reduced motion (T283).
+if want animated-number; then timeout 300 python3 packages/components/test/animated_number.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

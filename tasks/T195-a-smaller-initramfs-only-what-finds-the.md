@@ -10,7 +10,13 @@ updated: 2026-12-18T16:27Z
 
 ## Goal
 
-From T096 (spec 24 section 12.11). The initramfs is 44.2 MB inside the signed kernel image, about twice the kernel, and most of it is not about finding the disk: network and Wi-Fi drivers with their firmware, file systems we do not boot from, LVM, RAID and LUKS, FIDO2 and PKCS#11, the hardware database, keymaps. Settled by the OS coordinator on 2026-12-18: cut those, and keep every driver for a disk or its controller that dracut puts in today (MMC, SD, card readers, USB storage and Intel VMD included), because the image is one for all machines and a machine whose disk is not found does not start at all. Expected: about 20 MB less in every kernel update.
+From T096 (spec 24 section 12.11).
+
+The initramfs is 44.2 MB inside the signed kernel image, about twice the kernel, and most of it is not about finding the disk: network and Wi-Fi drivers with their firmware, file systems we do not boot from, LVM, RAID and LUKS, FIDO2 and PKCS#11, the hardware database, keymaps.
+
+Settled by the OS coordinator on 2026-12-18: cut those, and keep every driver for a disk or its controller that dracut puts in today (MMC, SD, card readers, USB storage and Intel VMD included), because the image is one for all machines and a machine whose disk is not found does not start at all.
+
+Expected: about 20 MB less in every kernel update.
 
 ## Done when
 

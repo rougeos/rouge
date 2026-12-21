@@ -10,11 +10,40 @@ updated: 2026-12-21T02:36Z
 
 ## Goal
 
-Not on the critical path (owner, 2026-12-18): 'it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do.' What the lab desktop shows today (read 2026-12-18, Nvidia card, a 2560x1440 screen through the KVM): the firmware already hands the kernel a 2560x1440 framebuffer, which the kernel takes at 0.75 s (simpledrm), and the firmware's own logo table (BGRT) is present; our start-up then prints text on it; at 4.0 s Nvidia's driver takes the screen over with a mode set. So on that machine the resolution is there from the firmware on; what is missing is a picture of ours put on it early and kept, without text and without a visible mode change, until the desktop's first frame. An investigation first: what decides the resolution the firmware gives (the card's firmware driver, the boot loader's choice of mode, the screen), on which machines it is not the screen's own, what can be drawn and when (a picture inside the signed kernel image shown by the boot stub, the kernel keeping the firmware's picture, a splash program), how the hand-over to the graphics driver and then to the compositor can keep the picture (no mode set when the mode is already right), what Nvidia's driver allows, and what the same means on Apple Silicon (the Mac hardware project's ground).
+Not on the critical path (owner, 2026-12-18): 'it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process.
+
+Let's investigate what we can do.'
+
+What the lab desktop shows today (read 2026-12-18, Nvidia card, a 2560x1440 screen through the KVM):
+- the firmware already hands the kernel a 2560x1440 framebuffer, which the kernel takes at 0.75 s (simpledrm), and the firmware's own logo table (BGRT) is present;
+- our start-up then prints text on it;
+- at 4.0 s Nvidia's driver takes the screen over with a mode set.
+
+So on that machine the resolution is there from the firmware on; what is missing is a picture of ours put on it early and kept, without text and without a visible mode change, until the desktop's first frame.
+
+An investigation first:
+- what decides the resolution the firmware gives (the card's firmware driver, the boot loader's choice of mode, the screen),
+- on which machines it is not the screen's own,
+- what can be drawn and when (a picture inside the signed kernel image shown by the boot stub, the kernel keeping the firmware's picture, a splash program),
+- how the hand-over to the graphics driver and then to the compositor can keep the picture (no mode set when the mode is already right),
+- what Nvidia's driver allows,
+- and what the same means on Apple Silicon (the Mac hardware project's ground).
 
 ## Choice
 
-The study of an early full-resolution picture is done (specs/35-early-picture.md). In short: the lab desktop's firmware already hands over 2560x1440; a picture of ours inside the signed kernel image can be on screen before the kernel starts, at no cost in time; our own text console erases it at 0.75 s (one kernel option fixes that); and Nvidia's driver blanks the screen when it loads at about 4 s, which no option avoids, so with Nvidia we get our picture, a short black gap, then the desktop. The first experiment is one image build on a branch and a few minutes on the lab desktop, to see all of this on the real screen. What should happen next?
+The study of an early full-resolution picture is done (specs/35-early-picture.md).
+
+In short:
+
+the lab desktop's firmware already hands over 2560x1440;
+
+a picture of ours inside the signed kernel image can be on screen before the kernel starts, at no cost in time;
+
+our own text console erases it at 0.75 s (one kernel option fixes that);
+
+and Nvidia's driver blanks the screen when it loads at about 4 s, which no option avoids, so with Nvidia we get our picture, a short black gap, then the desktop.
+
+The first experiment is one image build on a branch and a few minutes on the lab desktop, to see all of this on the real screen. What should happen next?
 
 1. Run the experiment after the session brick has had the lab desktop, then show me the pictures
 2. Run the experiment now
@@ -35,13 +64,34 @@ Lean: 1
 ## Log
 
 - 2026-12-18T22:50Z started
-- 2026-12-18T22:51Z Read the chain: kernel args come from os/files/bootc/*.toml (kargs.d), the UKI is built in os/tools/seal-image by 'bootc container ukify -- <ukify args>', so a .splash would be one ukify argument there; the initramfs omits drm and plymouth on purpose (dracut-rouge.conf).
-- 2026-12-18T22:55Z Kernel 7.3.8 config (from the x86_64 product image of run 50328970116): FRAMEBUFFER_CONSOLE=y, FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER not set, SIMPLEDRM=y, FB_EFI=y, SYSFB_SIMPLEFB=y, ACPI_BGRT=y, LOGO not set, DRM_PANIC=y. So fbcon takes the screen the moment simpledrm registers and clears whatever the firmware or a boot stub drew; deferred takeover is the first kernel option to change.
-- 2026-12-18T23:00Z QEMU (OVMF, x86_64 under TCG, kernel 7.3.8 and systemd-stub 261.5 from run 50328970116, UKIs rebuilt unsigned with ukify, no initramfs): OVMF hands over 1280x800; the stub draws a .splash BMP centred and unscaled, after clearing the firmware's picture; with our current kernel fbcon clears it to black at simpledrm's registration even with quiet; with fbcon=map:9 (no console bound to the framebuffer) the splash stays untouched for 44 s; systemd-boot with timeout 0 and default console-mode keeps it too. Pictures in build/early-picture/shots.
-- 2026-12-18T23:02Z QEMU: OVMF gives the screen's size when the virtual card offers it through EDID (VGA xres=2560,yres=1440: handed over at 2560x1440), otherwise 1280x800; systemd-boot console-mode max did not change it. The stub's splash is drawn unscaled (same 400x400 picture is half as big at 2560x1440). nvidia-drm 620.85.02 source: with fbdev=1 it removes simpledrm (aperture) and sets up its own fbdev client, which does a mode set on a new buffer; no option to keep the firmware picture found.
-- 2026-12-18T23:05Z Report written to build/early-picture/report.md (gitignored, for the coordinator to place in specs), with the pictures in build/early-picture/shots. First experiment named for the lab desktop: a .splash in the UKI (seal-image), the BMP installed by bootc-config.bst, and fbcon=map:9 vt.global_cursor_default=0 on a work branch's TEST image, one lab-disk dispatch; then deferred takeover plus quiet for the product image. Nothing run on the lab and no CI started.
-- 2026-12-18T23:06Z Agent's report read by the coordinator, with its screen dumps (the picture kept for 44 s with the console unbound; erased by the console's takeover otherwise). Placed as specs/35-early-picture.md. Findings: the firmware already gives the screen's resolution (2560x1440 on the lab desktop); a picture in the signed kernel image (.splash, drawn by the boot stub, measured into the TPM first) is on screen before the kernel starts and costs 0.2 to 0.5 MB and no time; our kernel erases it at 0.75 s because the console's deferred takeover is off; Nvidia's open driver at our version removes the firmware's framebuffer and sets a mode on a new black buffer when it loads (read in its source; no option to inherit), so on Nvidia the picture cannot be unbroken and the gap is closed by the compositor's first frame. First experiment named: one lab-image build on a branch with the picture in the kernel image and the console unbound, a few minutes on the lab desktop, no kernel rebuild. Not verified on hardware
+- 2026-12-18T22:51Z Read the chain: kernel args come from os/files/bootc/*.toml (kargs.d), the UKI is built in os/tools/seal-image by 'bootc container ukify -- <ukify args>', so a .splash would be one ukify argument there;
+  - the initramfs omits drm and plymouth on purpose (dracut-rouge.conf).
+- 2026-12-18T22:55Z Kernel 7.3.8 config (from the x86_64 product image of run 50328970116): FRAMEBUFFER_CONSOLE=y, FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER not set, SIMPLEDRM=y, FB_EFI=y, SYSFB_SIMPLEFB=y, ACPI_BGRT=y, LOGO not set, DRM_PANIC=y.
+  - So fbcon takes the screen the moment simpledrm registers and clears whatever the firmware or a boot stub drew; deferred takeover is the first kernel option to change.
+- 2026-12-18T23:00Z QEMU (OVMF, x86_64 under TCG, kernel 7.3.8 and systemd-stub 261.5 from run 50328970116, UKIs rebuilt unsigned with ukify, no initramfs): OVMF hands over 1280x800;
+  - the stub draws a .splash BMP centred and unscaled, after clearing the firmware's picture; with our current kernel fbcon clears it to black at simpledrm's registration even with quiet;
+  - with fbcon=map:9 (no console bound to the framebuffer) the splash stays untouched for 44 s; systemd-boot with timeout 0 and default console-mode keeps it too.
+  - Pictures in build/early-picture/shots.
+- 2026-12-18T23:02Z QEMU: OVMF gives the screen's size when the virtual card offers it through EDID (VGA xres=2560,yres=1440: handed over at 2560x1440), otherwise 1280x800;
+  - systemd-boot console-mode max did not change it.
+  - The stub's splash is drawn unscaled (same 400x400 picture is half as big at 2560x1440). nvidia-drm 620.85.02 source: with fbdev=1 it removes simpledrm (aperture) and sets up its own fbdev client, which does a mode set on a new buffer;
+  - no option to keep the firmware picture found.
+- 2026-12-18T23:05Z Report written to build/early-picture/report.md (gitignored, for the coordinator to place in specs), with the pictures in build/early-picture/shots.
+  - First experiment named for the lab desktop: a .splash in the UKI (seal-image), the BMP installed by bootc-config.bst, and fbcon=map:9 vt.global_cursor_default=0 on a work branch's TEST image, one lab-disk dispatch;
+  - then deferred takeover plus quiet for the product image. Nothing run on the lab and no CI started.
+- 2026-12-18T23:06Z Agent's report read by the coordinator, with its screen dumps (the picture kept for 44 s with the console unbound; erased by the console's takeover otherwise). Placed as specs/35-early-picture.md.
+  - Findings: the firmware already gives the screen's resolution (2560x1440 on the lab desktop);
+  - a picture in the signed kernel image (.splash, drawn by the boot stub, measured into the TPM first) is on screen before the kernel starts and costs 0.2 to 0.5 MB and no time;
+  - our kernel erases it at 0.75 s because the console's deferred takeover is off;
+  - Nvidia's open driver at our version removes the firmware's framebuffer and sets a mode on a new black buffer when it loads (read in its source; no option to inherit), so on Nvidia the picture cannot be unbroken and the gap is closed by the compositor's first frame.
+  - First experiment named: one lab-image build on a branch with the picture in the kernel image and the console unbound, a few minutes on the lab desktop, no kernel rebuild. Not verified on hardware
 - 2026-12-18T23:06Z checked: A report in specs: what decides early resolution, measured on the lab desktop and in a VM; the options ranked with what each costs; what cannot be had on a PC and why
-- 2026-12-18T23:06Z asked: The study of an early full-resolution picture is done (specs/35-early-picture.md). In short: the lab desktop's firmware already hands over 2560x1440; a picture of ours inside the signed kernel image can be on screen before the kernel starts, at no cost in time; our own text console erases it at 0.75 s (one kernel option fixes that); and Nvidia's driver blanks the screen when it loads at about 4 s, which no option avoids, so with Nvidia we get our picture, a short black gap, then the desktop. The first experiment is one image build on a branch and a few minutes on the lab desktop, to see all of this on the real screen. What should happen next? (1: Run the experiment after the session brick has had the lab desktop, then show me the pictures; 2: Run the experiment now; 3: Stop here for now: fold it into later work)
+- 2026-12-18T23:06Z asked: The study of an early full-resolution picture is done (specs/35-early-picture.md). In short: the lab desktop's firmware already hands over 2560x1440;
+  - a picture of ours inside the signed kernel image can be on screen before the kernel starts, at no cost in time; our own text console erases it at 0.75 s (one kernel option fixes that);
+  - and Nvidia's driver blanks the screen when it loads at about 4 s, which no option avoids, so with Nvidia we get our picture, a short black gap, then the desktop.
+  - The first experiment is one image build on a branch and a few minutes on the lab desktop, to see all of this on the real screen. What should happen next?
+  - (1: Run the experiment after the session brick has had the lab desktop, then show me the pictures; 2: Run the experiment now; 3: Stop here for now: fold it into later work)
 - 2026-12-21T02:34Z answered: option 1 (Run the experiment after the session brick has had the lab desktop, then show me the pictures)
-- 2026-12-21T02:36Z Coordinator: the owner's answer read (run the experiment after the session brick has had the lab desktop, then show the pictures). The session brick has had it (plan row 1). The experiment needs the lab desktop, which only the coordinator operates, in tests of a few minutes; it is placed after the updater's power-cut fault (T270) and the merges in flight, and it is not on the critical path (the owner's words when asking for it)
+- 2026-12-21T02:36Z Coordinator: the owner's answer read (run the experiment after the session brick has had the lab desktop, then show the pictures). The session brick has had it (plan row 1).
+  - The experiment needs the lab desktop, which only the coordinator operates, in tests of a few minutes;
+  - it is placed after the updater's power-cut fault (T270) and the merges in flight, and it is not on the critical path (the owner's words when asking for it)

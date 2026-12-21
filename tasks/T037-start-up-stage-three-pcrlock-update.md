@@ -34,4 +34,6 @@ Stage three of the start-up work (D140) on base/startup-2: pcrlock services and 
 
 ## Result
 
-Merged to main (69b080b); main's build passed every job; measured on the lab desktop: services start-up 2.85 s (was 3.3 s), 77 services (was 86). Follow-up, not in this task: three units before sysinit.target still take about a second each (tpm2-setup, boot-update, boot-random-seed).
+Merged to main (69b080b); main's build passed every job; measured on the lab desktop: services start-up 2.85 s (was 3.3 s), 77 services (was 86).
+
+Follow-up, not in this task: three units before sysinit.target still take about a second each (tpm2-setup, boot-update, boot-random-seed).

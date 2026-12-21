@@ -10,7 +10,11 @@ updated: 2026-12-19T09:10Z
 
 ## Goal
 
-Remove from the product image what nothing of ours uses and that listens or runs: the outside review of T218 found the cloud metadata service's socket (systemd-imdsd) enabled in the product preset; nothing of ours uses it. Read the whole preset for others of the kind
+Remove from the product image what nothing of ours uses and that listens or runs:
+- the outside review of T218 found the cloud metadata service's socket (systemd-imdsd) enabled in the product preset;
+- nothing of ours uses it.
+
+Read the whole preset for others of the kind
 
 ## Done when
 

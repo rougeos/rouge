@@ -10,7 +10,9 @@ updated: 2026-12-18T12:53Z
 
 ## Goal
 
-The account service's folder storage (D155, on main since 2026-12-18) was merged after six reviews with a list of findings left for later. This task is that list, taken in one pass and reviewed by an outside harness before the first release, because a mistake here loses a user's data.
+The account service's folder storage (D155, on main since 2026-12-18) was merged after six reviews with a list of findings left for later.
+
+This task is that list, taken in one pass and reviewed by an outside harness before the first release, because a mistake here loses a user's data.
 
 ## Done when
 

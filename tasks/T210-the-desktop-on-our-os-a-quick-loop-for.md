@@ -10,7 +10,13 @@ updated: 2026-12-19T11:14Z
 
 ## Goal
 
-Brick 3 of the plan (specs/os-plan.md), with the desktop coordinator. Two things: (a) a quick way to put a build of the desktop onto a running machine or VM of ours and start it as the session's compositor, without building an image (a build takes 45 minutes; the image is read-only, so where such a build lives and how it is started is to be designed: the user's folder, or a system extension); (b) the desktop as BuildStream elements in the image (kit's T074 holds the desktop's side: what it needs from the image, its first element). The OS side of (b): the libraries the list finds missing, and building the renderer inside the build (one compile takes about 14 GB of memory, against 16 GB on a standard runner: to measure before it is promised).
+Brick 3 of the plan (specs/os-plan.md), with the desktop coordinator. Two things:
+
+(a) a quick way to put a build of the desktop onto a running machine or VM of ours and start it as the session's compositor, without building an image (a build takes 45 minutes; the image is read-only, so where such a build lives and how it is started is to be designed: the user's folder, or a system extension);
+
+(b) the desktop as BuildStream elements in the image (kit's T074 holds the desktop's side: what it needs from the image, its first element).
+
+The OS side of (b): the libraries the list finds missing, and building the renderer inside the build (one compile takes about 14 GB of memory, against 16 GB on a standard runner: to measure before it is promised).
 
 ## Done when
 

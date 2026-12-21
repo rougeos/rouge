@@ -191,6 +191,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(t) = s.exit {
         put("exit", json!(format!("{t:?}")));
     }
+    if let Some(t) = s.child_exit {
+        put("childExit", json!(format!("{t:?}")));
+    }
     if let Some(l) = &s.loop_ {
         put("loop", json!({"kind": format!("{:?}", l.kind), "period": l.period}));
     }

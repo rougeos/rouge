@@ -10,7 +10,13 @@ updated: 2026-12-18T05:47Z
 
 ## Goal
 
-The image has no swap of any kind today (checked on the lab desktop, 2026-12-17: no swap device, no zram device, swappiness 60; zswap is switched on in the kernel but does nothing without a swap device; systemd-oomd runs but no group is set for it to watch). The stated intent is compressed memory only (zram), with no swap on disk and no hibernation in v1 (spec 04, state table; spec 22). Build that: a zram swap device set up at start, its size, compressor and the matching kernel settings chosen from measurements, zswap off when zram is on, and systemd-oomd told what to watch, so that a machine short of memory slows down and then ends the heaviest app, and never freezes. Open points are Q162.
+The image has no swap of any kind today (checked on the lab desktop, 2026-12-17: no swap device, no zram device, swappiness 60; zswap is switched on in the kernel but does nothing without a swap device; systemd-oomd runs but no group is set for it to watch).
+
+The stated intent is compressed memory only (zram), with no swap on disk and no hibernation in v1 (spec 04, state table; spec 22).
+
+Build that: a zram swap device set up at start, its size, compressor and the matching kernel settings chosen from measurements, zswap off when zram is on, and systemd-oomd told what to watch, so that a machine short of memory slows down and then ends the heaviest app, and never freezes.
+
+Open points are Q162.
 
 ## Done when
 

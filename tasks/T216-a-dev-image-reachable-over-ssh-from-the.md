@@ -10,7 +10,15 @@ updated: 2026-12-19T02:24Z
 
 ## Goal
 
-A brick of the plan (specs/os-plan.md), part of the delivery mechanism. The owner, 2026-12-18: 'We'll also need dev variants of our images, with maybe built-in ssh access from baked-in public keys so that we can connect agents right away + a preconfigured user and other things like that.' Today the nearest thing is the TEST image: it logs root in on the consoles, but its SSH server is off by preset and, since /etc and /root are in memory, a key has to be typed in through the lab's KVM or a VM's console after every restart; there is no user until someone creates an account and signs it in by hand. Wanted: an image for development that an agent or a person can reach over SSH the moment it has started, with a user already there and signed in, on a VM and on the lab desktop, without weakening anything a product image does.
+A brick of the plan (specs/os-plan.md), part of the delivery mechanism.
+
+The owner, 2026-12-18: 'We'll also need dev variants of our images, with maybe built-in ssh access from baked-in public keys so that we can connect agents right away + a preconfigured user and other things like that.'
+
+Today the nearest thing is the TEST image:
+- it logs root in on the consoles, but its SSH server is off by preset and, since /etc and /root are in memory, a key has to be typed in through the lab's KVM or a VM's console after every restart;
+- there is no user until someone creates an account and signs it in by hand.
+
+Wanted: an image for development that an agent or a person can reach over SSH the moment it has started, with a user already there and signed in, on a VM and on the lab desktop, without weakening anything a product image does.
 
 ## Done when
 

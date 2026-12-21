@@ -1,0 +1,41 @@
+---
+id: T291
+title: Motion: a standard set of animation curves and durations for the system and for apps
+status: in-progress
+owner: motion agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T04:11Z
+---
+
+## Goal
+
+The owner, 2026-12-21, answering the notifications task (T203):
+
+"let's have another agent work on standard animation curves that we can use throughout the system (and offer to apps) so that we stop re-inventing the wheel every time. Let's make sure to find reference and best practices online for this work."
+
+What exists: a Motion section in the design tokens with a few durations, three cubic curves and two springs, and many one-off curves and durations in components and in the desktop prototypes (window entrance, overlays, the notification column, the launcher, the lock screen).
+
+To do:
+- Find what the established systems publish (their sets of durations, easing curves and springs, and the rules for which to use when) and what we use today, every one-off included.
+- Propose one small named set for the system and for apps: what each is for, its values, how a developer writes it in TSX and in Rust, and what happens under reduced motion.
+- Show the set in the canvas so each can be felt and compared with the references.
+- After the owner's choice: move the components and prototypes onto it.
+
+## Done when
+
+- [ ] A research note with the references' published values and an inventory of every curve and duration we use today
+- [ ] A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
+- [ ] The owner has chosen; the choice is recorded as a decision
+- [ ] Components and prototypes use the set, with a check that no one-off curve remains
+
+## Log
+
+- 2026-12-21T04:01Z Started: reading the Motion tokens, the style system, the components and prototypes, and the earlier tasks' feedback; web research on the references in parallel
+- 2026-12-21T04:11Z Research gathered from the published sources (Apple HIG and developer documentation, WWDC23 'Animate with springs', Material 3 tokens in the Android, Web and Compose sources, Fluent UI tokens, Carbon, CSS Easing 2, Motion, react-spring, Reanimated, libadwaita, NN/g, WCAG 2.3.3).
+  - Framework read:
+  - springs are SwiftUI's duration and bounce exactly and retarget keeping their speed;
+  - a cubic curve that stays inside 0..1 on a change is run as a spring of its duration (not the curve), an accelerating curve on a change is a build error, enter and exit play any cubic exactly;
+  - no way to hand a gesture's speed to a spring from app code;
+  - no delay;
+  - reduced motion is the renderer's own and not visible to apps.
