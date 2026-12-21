@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Typing in the Tasks app's answer field (T293): from each key sent to the first drawn frame that
 shows it, and to its arrival on the app's JavaScript thread, over a copy of the real
-tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (typing.sh starts one).
+tasks/ folder, quiet and busy. Linux, in a tests/lib/session.sh session (key_delay.sh starts one).
 
-    apps/tasks/test/typing.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
+    apps/tasks/test/key_delay.sh [--cases quiet,busy,...] [--keys N] [--out FILE]
 
 The keys go through the compositor, one `wtype` run a key; a key's time is the start of its run, so
 every delay here is an upper bound by wtype's own start (a few milliseconds). Each
@@ -21,10 +21,15 @@ Cases:
 - fast: the short question, keys 40 ms apart (25 a second) instead of 80 ms;
 - repeat: a key held for 2 s (the client's own repeat): the gaps between the characters drawn.
 
+Where a key's frame spends its time on the interface thread comes from the renderer's own
+interaction timing (RUNE_PERF=1, every interaction sent: RUNE_PERF_SLOW_MS=0), which posts each
+key's phases (view, commit, layout, text, paint, apply), the nodes laid out and reused and the
+subtrees rebuilt to a local collector: here, a small one on 127.0.0.1:27686.
+
 Prints one JSON object: per case, the key-to-frame and key-to-app spread (median, p95, worst),
 the frames' update and encode times, and the app's log lines about files read.
 """
-import argparse, json, os, random, re, shutil, subprocess, sys, threading, time
+import argparse, http.server, json, os, random, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -113,6 +118,93 @@ class Churn:
     def __exit__(self, *exc):
         self.stop_.set()
         self.t.join()
+
+
+class Collector:
+    """The renderer's interaction timing (OTLP/HTTP JSON on 127.0.0.1:27686): one record per key
+    edit, from its `ui.interaction` span and the `update` and `queue_wait` spans under it."""
+
+    PORT = 27686
+
+    def __init__(self):
+        self.spans, lock = [], threading.Lock()
+        self.lock = lock
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                try:
+                    d = json.loads(body)
+                    for rs in d.get("resourceSpans", []):
+                        for ss in rs.get("scopeSpans", []):
+                            with lock:
+                                outer.spans.extend(ss.get("spans", []))
+                except ValueError:
+                    pass
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", self.PORT), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def attrs(span):
+        out = {}
+        for kv in span.get("attributes", []):
+            v = kv["value"]
+            out[kv["key"]] = float(v["intValue"]) if "intValue" in v else v.get("doubleValue", v.get("stringValue", v.get("boolValue")))
+        return out
+
+    def take(self, since_ms):
+        """The key edits since `since_ms` (wall clock), each with its phases."""
+        with self.lock:
+            spans = list(self.spans)
+        by_trace = {}
+        for sp in spans:
+            by_trace.setdefault(sp["traceId"], []).append(sp)
+        out = []
+        for sps in by_trace.values():
+            root = next((x for x in sps if x["name"] == "ui.interaction"), None)
+            if not root or int(root["startTimeUnixNano"]) / 1e6 < since_ms:
+                continue
+            a = self.attrs(root)
+            if a.get("rune.action") != "key_edit":
+                continue
+            rec = {"at": int(root["startTimeUnixNano"]) / 1e6, "input_to_present": a.get("rune.input_to_present_ms"),
+                   "work": a.get("rune.work_ms"), "nodes": a.get("rune.nodes"), "reused": a.get("rune.reused_nodes"),
+                   "shaped": a.get("rune.shaped"), "rebuilt": a.get("rune.rebuilt.0"), "cause": a.get("rune.cause")}
+            for x in sps:
+                if x["name"] == "queue_wait":
+                    rec["queue_wait"] = (int(x["endTimeUnixNano"]) - int(x["startTimeUnixNano"])) / 1e6
+                if x["name"] == "update":
+                    for k, v in self.attrs(x).items():
+                        rec[k.replace("rune.", "")] = v
+            out.append(rec)
+        return out
+
+    def close(self):
+        self.server.shutdown()
+
+
+def phases(recs):
+    """The spread of each part of a key's frame, from the renderer's records."""
+    keys = ["input_to_present", "queue_wait", "work", "handler_ms", "view_ms", "commit_ms", "layout_ms", "text_ms", "paint_ms",
+            "apply_ms", "nodes", "reused", "shaped"]
+    out = {"n": len(recs)}
+    for k in keys:
+        out[k] = spread([r.get(k, 0.0) for r in recs])
+    rebuilt = {}
+    for r in recs:
+        if r.get("rebuilt"):
+            rebuilt[r["rebuilt"]] = rebuilt.get(r["rebuilt"], 0) + 1
+    out["rebuilt_most"] = sorted(rebuilt.items(), key=lambda kv: -kv[1])[:3]
+    return out
 
 
 class Keyboard:
@@ -217,7 +309,7 @@ def select(a, file):
     time.sleep(0.4)
 
 
-def type_case(a, kb, keys, gap_ms):
+def type_case(a, kb, keys, gap_ms, coll=None):
     clear_field(kb)
     time.sleep(0.3)
     a.inspect.call("lists", record=True)
@@ -230,7 +322,10 @@ def type_case(a, kb, keys, gap_ms):
         time.sleep(max(0, gap_ms - (t[1] - t[0])) / 1000)
     time.sleep(1.5)
     rec = a.inspect.call("lists", record=False)
-    return analyse(rec, sent, "", app_inputs(a, since))
+    r = analyse(rec, sent, "", app_inputs(a, since))
+    if coll:
+        r["renderer"] = phases(coll.take(since))
+    return r
 
 
 def repeat_case(a, kb):
@@ -260,8 +355,9 @@ def main():
     short, long_ = prepare(folder)
     out = {"load_before": loadavg(), "board_files": len(os.listdir(folder))}
     a = App(bundle=BUNDLE, size="1100x760", n=7, cwd=os.path.join(HERE, ".."),
-            env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), "KIT_WATCH_NODES": FIELD, "KIT_TRACE": "1"})
+            env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), "KIT_WATCH_NODES": FIELD, "KIT_TRACE": "1", "RUNE_PERF": "1", "RUNE_PERF_SLOW_MS": "0"})
     kb = None
+    coll = Collector()
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -280,14 +376,14 @@ def main():
             if case.startswith("busy"):
                 with Churn(folder, avoid=(short, long_)) as c:
                     time.sleep(1.5)
-                    r = type_case(a, kb, args.keys, 80)
+                    r = type_case(a, kb, args.keys, 80, coll)
                     r["files_rewritten"] = c.written
             elif case == "fast":
-                r = type_case(a, kb, args.keys, 40)
+                r = type_case(a, kb, args.keys, 40, coll)
             elif case == "repeat":
                 r = repeat_case(a, kb)
             else:
-                r = type_case(a, kb, args.keys, 80)
+                r = type_case(a, kb, args.keys, 80, coll)
             after = log_counts(a)
             r["app_read"] = {k: after[k] - before[k] for k in after}
             r["seconds"] = round(time.time() - t0, 1)
@@ -299,6 +395,7 @@ def main():
         if kb:
             kb.close()
         a.stop()
+        coll.close()
     s = json.dumps(out, indent=1)
     if args.out:
         open(args.out, "w").write(s)
