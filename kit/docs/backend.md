@@ -89,7 +89,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 
 | Request | Answer |
 | --- | --- |
-| `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states` and `children`. |
+| `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
 | `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
 | `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id. |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
@@ -394,8 +394,13 @@ carry (`patches/rune/README.md`).
   (the renderer's `ScrollPhysics::min_lift_speed`), as macOS sends momentum (T220; scrolling.md,
   "When a lift glides"; in the renderer since pin-2026-12-21d).
 - **Stretch while dragging:** `c x / (1 + c x / H)`, c 0.075, H the list's own visible length.
-- **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
-  overshoots; `u` is the speed a glide reaches the end with, zero after a held drag.
+- **Return:** `(s0 + a u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
+  overshoots; `u` is the speed a glide reaches the end with (`a` 0.31), or the fingers' speed
+  when they lift past the end while still pulling (`a` 0.273, the renderer's
+  `ScrollPhysics::lift_carry`: a native list's, fitted on its returns under real fingers, T331),
+  zero after a held drag. The earlier 0.31 for a lift stays a switch away: the protocol's request
+  `{"op":"lift-return","lift":"native"|"earlier"}` (core `LiftReturn`, default `Native`) sets it
+  for the process, and the canvas's "Glide and stretch" entry has the switch.
 - **Mouse wheel on macOS:** 10 points a line, at once (AppKit's); elsewhere the renderer's own.
 
 The values, how each was read and checked against AppKit, and the replay checks that hold them

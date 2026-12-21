@@ -5,3 +5,4 @@ Every task belongs to one of these areas; each has a coordinator, the agent that
 - os: OS; coordinator: os coordinator
 - kit: Kit; coordinator: kit coordinator
 - apps: Apps; coordinator: apps coordinator
+- mac: Mac; coordinator: mac coordinator

@@ -21,9 +21,30 @@ It keeps the shared API rule: one call per pass, no sooner than every two minute
     branches: [main, base/<name>]
 ```
 
-The line is taken out again when the branch is merged. A new push to the branch cancels the branch's run in progress, tests included, so push once per round, or mark a commit that needs no build `[skip ci]`. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run is never cancelled.
+The line is taken out again when the branch is merged. A new push to the branch cancels the branch's run in progress, tests included, so push once per round, or mark a commit that needs no build `[skip ci]`. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run in progress is never cancelled, and since 2026-12-21 runs there go one at a time with at most one waiting: a push that arrives during a run waits for it, and a newer push replaces the one that waits (GitHub shows the replaced run as cancelled; the run that follows covers its changes). A push that changes only Markdown under `os/` starts no run, on any branch. The reasons and the measurement are in the workflow, above its `concurrency:` block.
 
 A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
+
+## Naming the jobs a push wants
+
+A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
+
+| Word | Runs, beside the x86_64 image (which always runs) |
+| --- | --- |
+| `[integrity]` | the integrity tests (`integrity.yml`) |
+| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
+| `[updates]` | the update tests (`updates.yml`) |
+| `[accounts]` | the accounts tests (`accounts.yml`) |
+| `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
+| `[aarch64]` | the aarch64 image and its lint |
+| `[image]` | nothing more: the x86_64 image alone |
+| `[all]` | everything, as with no word |
+
+Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
+
+The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
+
+A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
 ## Before a push: try it on a running image, in seconds
 

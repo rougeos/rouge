@@ -5,8 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:59Z
-waiting: the owner
+updated: 2026-12-21T12:28Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -63,6 +62,18 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Close the preview and open it again to load it: the leaving digit fades earlier, and Queue is the default so every change rolls.
   - your turn: the fade's timing; fast presses and the fast counter; and still open: which blur trail, unclipped or clipped by default, queue or retarget.
 - 2026-12-21T09:59Z agent: Your turn: iteration 5 is ready (the leaving digit fades earlier; Queue by default, so every change you see rolls). Close the preview and open it again to load it.
+- 2026-12-21T10:37Z owner: New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.
+- 2026-12-21T10:37Z agent, state: seen
+- 2026-12-21T10:38Z agent, state: working on it: the blur later and the fade a little earlier; a rebuild of about two minutes
+- 2026-12-21T10:43Z agent, iteration 6: Less blur and an earlier fade (commit on kit/t283-round3).
+  - The blur trails later by default: at half opacity it is an eighth of the radius (Late), and there is a fourth preset, Later (a sixteenth).
+  - The leaving digit is gone at 75% of its roll (90% before).
+  - The Blur trail switch and the radius slider change it live if it still needs a touch, so tell me the setting that reads right.
+  - This changed native code: close the preview and open it again (already built).
+  - your turn: the fade's timing and the amount of blur; and still open: unclipped or clipped by default.
+- 2026-12-21T10:56Z owner: Let's ship like this. We might tweak further later.
+- 2026-12-21T10:56Z agent, state: seen
+- 2026-12-21T10:58Z agent: Thank you: settled as it is now. I write down the settings and the coordinator takes it from here (checks, then landing).
 
 ## Done when
 
@@ -157,3 +168,33 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The fade needs to be still a little earlier.
   - I can still see non animated numbers when going fast.'
 - 2026-12-21T09:33Z Iteration 5 (bfd38d86): the leaving digit fades from the start of its roll, gone at 90% of it (was whole for the first 30%); Queue is the default with a 120 ms wait (every change shown rolls; the digit rolling in leaves from where it is), Retarget kept on the switch. Seen off-screen: a flood every frame and every 100 ms keeps rolling, a few digits in flight per place, never blank.
+- 2026-12-21T10:38Z Owner, 2026-12-21, in the thread (10:37): 'New queuing logic is great. Just need to still adjust the fade timing a little. I still see a little too much of the blur.'
+  - Settled: Queue (a digit that changes while it rolls waits 120 ms, then rolls on to the latest).
+- 2026-12-21T10:43Z Iteration 6: blur trail 3 by default for every blur fade (at half opacity an eighth of the radius), a 4th preset; the number's leaving digit gone at 75% of its roll. Seen off-screen: entering digits nearly sharp, leaving ones faint before they blur.
+- 2026-12-21T10:58Z Owner, 2026-12-21, in the thread (10:56): 'Let's ship like this. We might tweak further later.'
+  - The design is right as of iteration 6. Branch kit/t283-round3 (local, not pushed), head after af481a5e: the renderer patch proposed as kit/patches/rune/proposed/blur-trail.patch.
+  - Entries: Components/Animated number / Animated number (knobs: Fade, Blur radius, Blur trail, While rolling, Clip) and Foundations/Motion / Blur fade.
+  - Values: unclipped by default (isClipped, off); each place rolls on its own; whileRolling queue by default (a digit that changes while it rolls waits 120 ms, then rolls on to the latest; retarget kept as an option); blur fade by the text's size by default (blur-fade-text: two thirds of the font size, 2 to 12 pt, 12 pt at 18-point text); the blur trails the fade (blur = radius x (1 - progress)^3, blur-trail-1 to 4, 3 the framework's default for every blur fade); the roll's leaving digit fades from the start and is gone at 75% of its way, the entering one shows from 30% of its way.
+  - Not answered in words: clipped or unclipped by default; it ships unclipped, as shown.
+- 2026-12-21T10:59Z Design declared right by the owner (thread, 10:56Z): 'Let's ship like this. We might tweak further later.' Verification started on the coordinator's word.
+  - Renderer patch (a blur that trails the opacity, rune-motion only) read by the coordinator and pushed to the fork: fa381538 on patched, tag pin-2026-12-21i.
+  - Ruled: the trail is the default for the animated number and for CrossFade (whose entry said it would take it); every other blur fade in the framework keeps today's look bit for bit until the owner says the trail is the standard. whileRolling and isClipped stay props; the round's other knobs leave the component.
+- 2026-12-21T11:00Z Verification phase started (coordinator's go, 10:59): renderer patch on the fork at fa381538 (pin-2026-12-21i); the trail is the number's and CrossFade's (n = 3), every other blur fade stays in step (1); blurTrail is dropped as a prop (whileRolling and isClipped stay).
+- 2026-12-21T11:06Z Verification: commit 4b8c9d7f pushed to kit/t283-round3 (merge of main 5f451e9f under it).
+  - The renderer pin moves to fa381538 (pin-2026-12-21i, the blur trail); the proposed patch file is removed and the fork's README notes it.
+  - blur-trail-3 on the animated number and on CrossFade only; theme::BLUR_TRAIL back to 1, so every other blur fade is drawn as before (proved by blur-fade.in/out, in step, and the pictures).
+  - blurTrail dropped as a prop; whileRolling (queue default) and isClipped (off) stay. The Blur fade entry gains a Blur trail switch (In step by default).
+  - New checks: animated-number.unclipped, .clipped.frames on a clipped number, .exit-window, .enter-window, .trail, .per-place, .queue, .retarget, the streams' .rolls and .never-blank, and cross-fade.blur.trail; core tests for the text rule and the trail; resolver and conformance lines for blur-fade-text and blur-trail-N.
+  - Remote behaviour suite started (20261221-110630-fbfc); the workflow runs on the push.
+- 2026-12-21T11:48Z Workflow run 50786847752 (4b8c9d7f): every job passed but behaviour-2, where all of T283's new checks passed (trail measured exactly on the curve: at opacity 0.53 blur 1.26 for 1.26 expected; CrossFade the same) except animated-number.burst.never-blank (a place at 0.115 ink in some frame; the remote machine measured 0.33 least).
+  - The remote full run failed exit-visible: frames there fell either side of the half-ink crossing (travel 0.21, then past it).
+  - Both checks made robust in 3b-next: the crossing read between frames; never-blank is no place under 0.2 ink in two frames in a row. Dips are printed.
+- 2026-12-21T11:48Z Correction to the last entry: the two checks were made robust in commit 65cbff32 (pushed; a new workflow run).
+- 2026-12-21T12:15Z Run 50793883605 (65cbff32): arm64 failed only animated-number.burst.never-blank, and this time it is a real fault: in the 5 ms burst, places 0 and 1 had no ink for 10 frames in a row.
+  - The recorder showed each entering digit replaced by the next queued one about every three frames (about 50 ms), long before the 120 ms the queue waits, so no digit got to show.
+  - Likely cause: the roll's start time was taken when the component rendered, and on a busy runner React commits a render tens of ms later; the next roll, measured from the render, cut the one before it.
+  - Fix in 9th commit of the round (see the next entry): the start is taken at commit. The dips now print frame times and element ids, to confirm or refute this on the next run.
+  - x86_64 behaviour-1 failed settled.files.open-folder (the Files app, not this change; it passed in the previous run).
+- 2026-12-21T12:16Z The fix is commit 09e84496, pushed; a new workflow run.
+- 2026-12-21T12:28Z Main merged (d1331ad7: main's pin is fa381538 too, the edge fade landed; conflicts in style.rs's merge list and the fork's README resolved, both notes kept). never-blank back to its strict form (every frame, 0.2 or more), bbd2aae8, pushed; a new workflow run replaces the one on 09e84496.
+  - x86_64 settled.files.open-folder (run 50793883605): one bad sample at 98 ms, frame 2, in the prototypes' Files app, which uses none of what this change touches; it passed in this branch's previous run and in main's last four runs' x86_64 jobs.

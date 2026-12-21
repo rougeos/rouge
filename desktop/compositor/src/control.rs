@@ -113,6 +113,9 @@ enum Request {
     /// Test only: the renderer's largest texture side taken as `size`
     /// (the shrink way's bound; T292's check of a picture over it).
     TestMaxTexture { size: i32 },
+    /// A window's shadow piece as the frame asks it (frames.rs,
+    /// `shadow_key`), shown at a place: whether it is painted yet.
+    TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
 }
 
 struct Conn {
@@ -553,6 +556,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
+            | Request::TestShadow { .. }
             | Request::TestQuietOver
             | Request::TestRadius { .. }
             | Request::Bench { .. }
@@ -644,6 +648,23 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             // Taken at the next frame, which this does not ask for.
             state.max_texture = size.clamp(1, crate::scale::SHRINK_MAX_SIDE as i32);
             json!({"ok": true})
+        }
+        Request::TestShadow { radius, active, dark, x, y } => {
+            // At the scale the frame asks it at: the output's, or in the
+            // shrink way the whole number composed at (T292).
+            let scale = state.draw_scale();
+            let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
+            match crate::frames::shadow_key(radius, active, scale, appearance) {
+                Some(key) => {
+                    let side = key.width();
+                    let pt = (side as f64 / scale).ceil() as i32;
+                    let painted = state.painter.current(&key).is_some();
+                    state.painter.test_shown.retain(|(k, _)| *k != key);
+                    state.painter_test_show(key, smithay::utils::Rectangle::new((x, y).into(), (pt, pt).into()));
+                    json!({"ok": true, "side": side, "painted": painted})
+                }
+                None => json!({"ok": false, "error": "no shadow piece for this radius at this scale"}),
+            }
         }
         Request::TestPieceClear => {
             state.painter.test_shown.clear();

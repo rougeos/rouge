@@ -1,6 +1,7 @@
 // A question waiting on the owner, in the details pane (T036, D78). A choice: the question, the
 // options (the one the agent leans to marked "Recommended"), a written answer or a note with the
-// option, and Send Answer. An open question (no options): the question, a reply, and Send Reply. The answer is
+// option, and Send Answer, which Command-Return also sends from anywhere in the window (T336;
+// commands.ts). An open question (no options): the question, a reply, and Send Reply. The answer is
 // written by tools/task answer (one writer, one set of rules); nothing is drawn ahead of the file:
 // the controls stay disabled from the press until the watch brings the file's change in, and the
 // answer shown is always the one in the file. Once answered, the choice shows what was chosen and
@@ -8,10 +9,12 @@
 // (kit/docs/app-structure.md); what is picked and written, and which form shows, are the
 // component's.
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Icon, RadioGroup, Row, TextArea } from "@rouge-kit/components";
+import { useCommand, useCommandHandler } from "@rouge-kit/commands";
+import { Button, Column, Icon, RadioGroup, Row, TextArea, Tooltip } from "@rouge-kit/components";
 import { check, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useState, type FC } from "react";
 import { lastAnswer, type Answerer, type Choice as ChoiceData } from "./choice.ts";
+import { SendAnswer } from "./commands.ts";
 import { logTime } from "./format.ts";
 import { strings } from "./strings.ts";
 import { useTaskAnswer } from "./useTaskAnswer.ts";
@@ -162,12 +165,16 @@ export const Choice: FC<ChoiceProps> = props => {
     ? { heading: showsForm ? strings.yourQuestion : strings.question, text: strings.reply, hint: strings.replyHint, send: strings.sendReply, change: strings.changeReply }
     : { heading: showsForm ? strings.yourChoice : strings.choice, text: strings.writtenAnswer, hint: strings.writtenAnswerHint, send: strings.sendAnswer, change: strings.changeAnswer };
 
+  // Send, its key and the field's Command-Return are one action, possible at the same moments.
+  const isSendable = showsForm && canSend && !isSending && (pick != null || !!text.trim());
   const send = () => {
-    const option = pick != null ? Number(pick) : undefined;
-    const written = text.trim() || undefined;
-    if (option == null && written == null) return;
-    sendAnswer({ option, text: written });
+    if (!isSendable) return;
+    sendAnswer({ option: pick != null ? Number(pick) : undefined, text: text.trim() || undefined });
   };
+  // Command-Return from anywhere in the window while the form is shown (commands.ts); in the
+  // field it is the field's own submit, which keeps the key, so one press sends once.
+  useCommandHandler(SendAnswer, send, { isEnabled: isSendable });
+  const { shortcut } = useCommand(SendAnswer);
 
   return (
     <Box role="group" aria-label={words.heading} testID={testID}>
@@ -190,7 +197,7 @@ export const Choice: FC<ChoiceProps> = props => {
             />
           ) : null}
           <TextArea label={words.text} placeholder={words.hint} value={text} onChange={setText}
-            minLines={2} maxLines={8} isDisabled={isSending} testID={`${testID}-text`} />
+            minLines={2} maxLines={8} isDisabled={isSending} testID={`${testID}-text`} onSubmit={send} />
           {error !== undefined ? (
             <Problem role="status" testID={`${testID}-error`}>
               <Icon icon={triangleExclamationPoint} size={14} />
@@ -198,9 +205,11 @@ export const Choice: FC<ChoiceProps> = props => {
             </Problem>
           ) : null}
           <Actions role="none">
-            <Button variant="primary" isDisabled={!canSend || isSending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
-              {words.send}
-            </Button>
+            <Tooltip label={words.send} shortcut={shortcut} testID={`${testID}-send-tip`}>
+              <Button variant="primary" isDisabled={!isSendable} shortcut={shortcut} onPress={send} testID={`${testID}-send`}>
+                {words.send}
+              </Button>
+            </Tooltip>
             {answer != null ? (
               <Button isDisabled={isSending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
             ) : null}

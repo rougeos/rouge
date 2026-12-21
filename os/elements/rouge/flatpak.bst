@@ -2,7 +2,9 @@
 # 4.4), applied in order: 0001, each app's data where FLATPAK_APP_DATA_DIR
 # says (the session sets it to the user's apps/<id>/data), and the system's
 # overrides applied to apps of the user's own installation; 0002, the
-# host's GNUPGHOME and history-file variables not passed into the sandbox. Replaces freedesktop-sdk's
+# host's GNUPGHOME and history-file variables not passed into the sandbox;
+# 0003, a ceiling on what any app may be granted, read from the image
+# (os/docs/flatpak-ceiling.md, task T277). Replaces freedesktop-sdk's
 # components/flatpak.bst in the image; nothing of ours or of the image's
 # other freedesktop-sdk elements depends on that one (its portal frontend
 # comes from rouge/xdg-desktop-portal.bst).

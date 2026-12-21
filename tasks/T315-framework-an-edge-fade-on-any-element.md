@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:54Z
+updated: 2026-12-21T12:25Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
 
 ## Done when
 
-- [ ] A short proposal of the classes and props, read by the coordinator before the build (names without anything of the renderer)
-- [ ] The edge fade on any element and the fade for a cut-off text, in core, the style system and the backend; the renderer's part as a patch file for the coordinator to push to the fork
-- [ ] Checks: pictures over an opaque and a translucent ground, right-to-left, a text that fits (no fade) and one that does not; cost stated
+- [x] A short proposal of the classes and props, read by the coordinator before the build (names without anything of the renderer)
+- [x] The edge fade on any element and the fade for a cut-off text, in core, the style system and the backend; the renderer's part as a patch file for the coordinator to push to the fork
+- [x] Checks: pictures over an opaque and a translucent ground, right-to-left, a text that fits (no fade) and one that does not; cost stated
 - [ ] The two rounds' stand-ins replaced once it is on main
 
 ## Log
@@ -64,3 +64,29 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
   - scale 1: 3.41 ms of CPU a frame with the fade against 3.77 with the ellipsis; the paint thread 0.58 against 0.29.
   - scale 2: 4.55 against 4.89; the paint thread 1.03 against 0.95.
   - No GPU on the remote machine: not measured there.
+- 2026-12-21T10:38Z Stage 1 (truncate-fade, one line) is green: kit/t315-truncate-fade at 60a3a7fd, workflow run 50774614603.
+  - arm64: build, unit-pictures, conformance, behaviour-1 and behaviour-2 passed; macOS compile passed.
+  - The fade does not hide the cut text: the accessible name stays the whole string (tf.a11y.*). The framework has no overflow tooltip today, so there is none to keep.
+- 2026-12-21T10:38Z Stage 2 on kit/t315-edge-fade, against the proposed renderer patch (applied on the remote machine through a cargo patch): the truncate-fade and edge-fade parts pass, 50 checks.
+  - The band first culled text past the inset as it was drawn, so lines outside the band were cut. Fixed by giving the subtree the box's clip on a banded side and putting the inset fade only on pieces in the band when the walk leaves it.
+  - A fading clamp no longer gets the ellipsis (the clamp's elision is skipped), a clamp that fits is the same picture as the plain clamp, and a Hebrew clamp fades its last line at the left (the line's end is taken from its drawn pieces).
+  - The checks read the bars' cover (alpha) per column, so they hold on the translucent ground too.
+- 2026-12-21T10:39Z Stage 1 landed on main, 22a51094 (branch head 60a3a7fd; run 50774614603 green, 8 of 8 with the macOS compile; the coordinator read the Rust side; the two behaviour lists merged with the cross-fade's part, partition check passing): truncate-fade and truncate-fade-N for a one-line text. Main's run on the merge is the one to read. Stage 2 (the edge fade on any element, the fading clamp, the fork patch) is in work.
+- 2026-12-21T10:52Z Edge fade cost (tests/bench/edge_fade.py, CPU painter, 400 one-line texts with the notification's fade against the same clipped plainly, glided 12 rounds; remote machine, no GPU): within noise.
+  - scale 1: fade 1.55 ms of CPU a frame (paint thread 0.14) against plain 1.39 (0.12).
+  - scale 2: fade 3.67 (paint thread 0.63) against plain 3.96 (0.76).
+  - main merged into kit/t315-edge-fade (cross-fade's part kept in shard 2 beside truncate-fade and edge-fade). Patch ready for the coordinator to push to the fork.
+- 2026-12-21T10:53Z Stage 2's fork patch read by the coordinator (drawing code only, 21 files, +427 -8) and pushed to the fork: c1e61dbb on patched, tag pin-2026-12-21f. The agent moves the pin and runs the workflow. It adds a 44th patch to port in the rebase (T042), in the paint files upstream moved.
+- 2026-12-21T10:57Z The patch is on the fork (c1e61dbb, tag pin-2026-12-21f); the pin moved on kit/t315-edge-fade at f1ce8fbd (12 lines of kit/Cargo.toml and the lock; cargo update -p rune changes nothing more, the lock checks with --locked). proposed/edge-fade.patch is gone and its note is in the pin.
+  - At the new pin on the remote: truncate-fade and edge-fade parts, 50 checks passed.
+  - Workflow run 50785296032 started.
+- 2026-12-21T11:46Z Stage 2 at the new pin: kit/t315-edge-fade at f7858393, workflow run 50788716690.
+  - arm64: build, unit-pictures, conformance, behaviour-1 and behaviour-2 (with truncate-fade and edge-fade) passed; macOS compile passed; x86_64 build, unit-pictures, conformance and behaviour-1 passed, behaviour-2 still running when reported.
+  - The first run (50785296032) failed one picture check: the canvas entry's faded bar was wider than the stage. The bar now fills its box (f7858393).
+- 2026-12-21T11:47Z Main merged in (its pin had moved to d4eb1a3f) and the renderer's pin set to fa381538 (tag pin-2026-12-21i), the fork's head: it holds c1e61dbb, the scroll commits and one motion commit. - kit/t315-edge-fade at 07fd841d, workflow run 50793711892. - Both patch notes kept in kit/patches/rune/README.md, each saying kit pins fa381538.
+- 2026-12-21T12:24Z Run 50793711892 on 07fd841d (main merged, pin fa381538) passed: every job on arm64 and x86_64, and the macOS compile.
+- 2026-12-21T12:25Z Stage 2 landed on main (921f6af2), run 50793711892 green on arm64, x86_64 and the macOS compile, read by the coordinator with the framework code: edge-fade-* for any element (a length, an inset and a band per side) and a clamped text fading its last line; the renderer's pin is fa381538.
+- 2026-12-21T12:25Z checked: A short proposal of the classes and props, read by the coordinator before the build (names without anything of the renderer)
+- 2026-12-21T12:25Z checked: The edge fade on any element and the fade for a cut-off text, in core, the style system and the backend; the renderer's part as a patch file for the coordinator to push to the fork
+- 2026-12-21T12:25Z checked: Checks: pictures over an opaque and a translucent ground, right-to-left, a text that fits (no fade) and one that does not; cost stated
+- 2026-12-21T12:25Z On main as 921f6af2. What remains is Done-when 4, the two rounds' stand-ins. - The notifications agent (T203) and the now-playing agent (T313) were told that the edge fade and the clamped fade are on main. Each drops its stand-in when it next merges main; the now-playing branch only if it uses one, without restarting its run. - Renderer nits for a later fork commit: the unused r_exact in clamp_fade_line, and close_clip_bands walking the ancestors once per open band (both in the patch note's Later).

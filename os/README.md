@@ -26,7 +26,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. [upstream.md](docs/upstream.md), the running list of changes we carry that their projects should have |
 
 ### `os/tools/`
 
@@ -47,6 +47,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `own-elements` | The one list of our own elements, read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here. |
 | `gh-cache` | Housekeeping of GitHub's cache: checks that a save was not refused, prunes older entries, sweeps the entries of merged and deleted branches. |
 | `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` to the image a run of `main` pushed and tested, or says why not; run by `base.yml`'s last job once every test of the run has passed; `lab-tag self-test` checks its decisions (task T214). |
+| `ci-plan` | Which jobs a run of `base.yml` has: on a push to a work branch, those its head commit's message names in square brackets (`[integrity]`, `[updates]`, …), all of them when it names none; run by the workflow's first job, which prints what it skipped; `ci-plan self-test` checks its decisions ([docs/ci.md](docs/ci.md), task T327). |
 | `ci-wait` | Reads or waits for a workflow run within the shared API budget: one call per pass, every two minutes at the soonest ([docs/ci.md](docs/ci.md)). |
 | `pack-oci`, `load-image` | Write an image as a reproducible compressed archive, and load one into podman, both streaming. |
 | `repro-compare`, `repro-manifest.py` | The bit-for-bit comparison of `repro.yml` ([08](../specs/08-base-build.md) section 11). |

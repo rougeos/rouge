@@ -5,9 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:48Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T12:10Z
 ---
 
 ## Goal
@@ -70,6 +68,10 @@ My lean: they start on for what is in the dialog (user folder, notifications, ne
 3. I will answer point by point
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T12:08Z option 3: I will answer point by point; P1: Yes, short list that we accept. Have me review that full list at some point. P2: One per app. P3: Per app sounds good. But yes, smart card will be needed at some point, and also we'll have an equivalent of iCloud Keychain, so we'll need to allow apps to store data there if they want. P4: Yes, let's provide apps with the info they need. I'll let you review exactly what's in it, and if anything needs further review. P5: What the switch start on will partly depend on app provenance (store, signed by us as verified, that kind of things). Dangerous permissions could start off by default.
 
 ## Done when
 
@@ -249,3 +251,22 @@ Lean: 1
   - SV9 now asks with the flag and is allowed by a grant file of its app (root's, removed after); its default check is unchanged. Tried first in the VM under the TEST list: with no flag, or a flag and no grant, or a grant and no flag, the folder is not seen; with flag and grant it is, for the folder and for the host.
   - os/docs/service.md says how an app is given a service's socket now. Main merged (the journal cursor, D3's limits).
   - Pushed b728bccf at 09:48Z; waiting with an end of 60 minutes.
+- 2026-12-21T10:33Z Run 50773585549 (b728bccf) green in 41.3 minutes, every job. F1 to F7, F4, F9 and SV9 PASS, F8 recorded.
+  - Review 1 round done: M1 to M10 in, D1 to D5 written. Ready for the coordinator; the base.yml push entry for this branch is to be removed at merge.
+- 2026-12-21T10:35Z Coordinator: the fix round read (the patch's changes line by line: the own of the app's id against reserved and listed names, the portal rules per object, the dri case, the reader's non-blocking open, flatpak info's id from the deploy's ref) and run 50773585549 read: green, 41.3 min, F1 to F9 and SV9. Rulings on what the agent left with me:
+  - D3: yes, a product image gets a ceiling with only its header, with the product's list (after P1 to P5); not in this merge
+  - the IBus portal stays off the list: input methods reach apps through the compositor's text-input protocol, which is the desktop's to build; told to its coordinator
+  - item 3 stays open for the Electron app, whose chooser needs a window: it is judged on the dev image once the desktop can show one
+  - merged to main with no second outside round: what changed is the readers' own findings, each with its failing check
+  - the step 'Lint and measure' is at 20,060 of GitHub's 21,000 characters: the next addition moves its script into a file (T320)
+- 2026-12-21T10:36Z Coordinator: merged to main at 847f901f (the mechanism, the TEST list, the lint, F9). The branch and its cache entries are deleted. A slip of mine, with no loss: my push of the merge was refused because main had moved, and my command went on to delete the branch a minute before the rebuilt merge landed; the branch's head (b728bccf) is an ancestor of main. Still open here: item 3 for the Electron app, and the owner's five points
+- 2026-12-21T11:39Z Coordinator: main's run 50781808702 on the merge (847f901f) is green, every job, F9 and SV9 included; the lab and dev tags moved to it and the Release was replaced
+- 2026-12-21T12:08Z answered: option 3 (I will answer point by point); P1: Yes, short list that we accept. Have me review that full list at some point. P2: One per app. P3: Per app sounds good. But yes, smart card will be needed at some point, and also we'll have an equivalent of iCloud Keychain, so we'll need to allow apps to store data there if they want. P4: Yes, let's provide apps with the info they need. I'll let you review exactly what's in it, and if anything needs further review. P5: What the switch start on will partly depend on app provenance (store, signed by us as verified, that kind of things). Dangerous permissions could start off by default.
+- 2026-12-21T12:10Z started
+- 2026-12-21T12:10Z Coordinator: the owner's five answers read here and recorded as D196 (spec 03, the tracker, the vision's line on a synchronized keychain; D143's 'everything defaults to yes for now' no longer a rule).
+  - P1: a short list that we serve, the full list to be reviewed by the owner (Q179, T345).
+  - P2: one X server per X11 app.
+  - P3: the per-app secret store kept; smart cards at some point; a synchronized keychain that apps may store in (Q180).
+  - P4: the appearance settings given; I review exactly what the portal hands out (T345). The trash is not named in the answer: read as given, to be confirmed in that review.
+  - P5: a switch's start depends on where the app comes from; dangerous permissions could start off (Q141, Q142).
+  - The product's list waits for the review. This task stays open for its item 3 only

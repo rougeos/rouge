@@ -1,4 +1,4 @@
-use kit::components::{Column, TextInput};
+use kit::components::{Column, Spelling, TextInput};
 use kit::prelude::*;
 
 //
@@ -38,6 +38,7 @@ pub fn email_field() -> Element {
                 .placeholder("name@example.com")
                 .value(email.get())
                 .is_invalid(is_invalid)
+                .spelling(Spelling::Off)
                 .on_change(move |text| email.set(text)),
         )
         .child(is_invalid.then(|| Problem::new().child("An email address needs an @.")))

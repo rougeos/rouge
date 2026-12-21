@@ -28,6 +28,11 @@ export interface TextAreaProps {
   /** Return calls `onSubmit`; Shift+Return or Option+Return starts a new line (a compose
    *  field). Without it Return starts a line and Command+Return submits. */
   readonly shouldReturnSubmit?: boolean;
+  /** What the area does with misspelled words, with the platform's spell checker (D216):
+   *  nothing (`off`, for an area that does not hold prose: code, a list of addresses), mark them
+   *  (`check`), or also correct a typing slip when the correction is near certain (`correct`, the
+   *  default). Until the correcting rule exists, `correct` marks exactly as `check` does. */
+  readonly spelling?: "off" | "check" | "correct";
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
   readonly shouldAutoFocus?: boolean;
@@ -75,7 +80,7 @@ const Area = tiwi.input`
 //
 
 export const TextArea: FC<TextAreaProps> = props => {
-  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
+  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, spelling = "correct", isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
   const forced = useForced(forceState);
   const m = useMetrics(useControlSize(sizeGiven));
   // The size's line, the font's own (scale.ts `line`): the caret, each line's selection
@@ -93,6 +98,7 @@ export const TextArea: FC<TextAreaProps> = props => {
       aria-invalid={isInvalid}
       multiline
       returnSubmits={shouldReturnSubmit}
+      spelling={spelling}
       role="textbox"
       aria-label={label}
       value={value}
