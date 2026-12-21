@@ -17,6 +17,10 @@ opacity, scale, leaving, name; `KIT_WATCH_DRAWN`). The rule, for every frame:
   rows that slide together (all of them shifting while the list is not scrolled) are caught;
 - once a frame shows the list after the change, no later frame shows the list before it.
 
+And with no change (`lists.side.fling`, `.bar-drag`, `lists.tmpl.fling`, `.bar-drag`): a fast
+flick and a drag of the scroll bar through the list keep the same rule in every frame, so a row
+built only as it nears the viewport is never missing from a frame that shows its place.
+
 So the first frame that shows the change shows every row at its final place, and later frames
 differ only by the scroll. Linux, in the headless session (tests/lib/session.sh):
 
@@ -297,6 +301,37 @@ def main():
                     # The flick had stopped before the change: not the case asked.
                     det["note"] = "not gliding at the change"
                 check(f"lists.{k}.{op}.glide", ok and det["scrolling_after"], det)
+        # At speed, no change (T042): a list builds the rows near its viewport as it scrolls (the
+        # renderer fills its overscan on demand), so a fast flick and a drag of the scroll bar
+        # through the sidebar and the template list must show every row the viewport holds, in
+        # its place, in every frame: no frame with a row or a header missing.
+        for k in ("side", "tmpl"):
+            vp = KINDS[k]["viewport"]
+            for how in ("fling", "bar-drag"):
+                if not wanted(f"lists.{k}.{how}"):
+                    continue
+                reset()
+                d0 = initial()
+                x, y = centre(a, vp)
+                w, h = frames[-1][vp]["rect"][2:] if vp in frames[-1] else (0, 0)
+
+                def fast():
+                    pointer("move", int(x), int(y))
+                    if how == "fling":
+                        pointer("swipe", 120, 4, 6)
+                        return
+                    # The overlay bar shows on a scroll; its thumb starts at the track's top.
+                    pointer("scroll", 1)
+                    time.sleep(0.2)
+                    bx, by = int(x + w / 2 - 5), int(y - h / 2 + 12)
+                    pointer("move", bx, by)
+                    pointer("down")
+                    for i in range(1, 13):
+                        pointer("move", bx, int(by + i * (h - 24) / 12))
+                    pointer("up")
+                fr = record(a, fast, settle=1.2)
+                ok, det = judge(k, fr, d0, d0, geos[k])
+                check(f"lists.{k}.{how}", ok and det["moved"], det)
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)
