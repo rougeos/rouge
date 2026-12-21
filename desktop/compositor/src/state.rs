@@ -98,7 +98,15 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
+    /// The fitted size it was sent at its first place (T299), and the
+    /// pending size before it: the fitted size stays pending, so that every
+    /// configure until the client acknowledges one carrying it carries it
+    /// too (one held back included); then the size before comes back.
+    pub fit: Option<(Size<i32, Logical>, PendingSize)>,
 }
+
+/// A toplevel's pending size (None: its own choice).
+type PendingSize = Option<Size<i32, Logical>>;
 
 // Some protocol states are only held so their globals live.
 #[allow(dead_code)]
@@ -171,6 +179,12 @@ pub struct Comp {
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
     pub grab_window: Option<Window>,
+    /// The last grab a client was given (a popup grab, a move or resize
+    /// it asked for, a drag and drop it started): whose, and the serial it
+    /// was installed with. Ended at the moment its client is marked not
+    /// answering if it is still the pointer's or the keyboard's grab (the
+    /// grab's serial says so; `release_input`).
+    pub client_grab: Option<ClientGrab>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -326,6 +340,7 @@ impl Comp {
             pointer_recheck: false,
             pointer_moved: false,
             grab_window: None,
+            client_grab: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
             control_conns: 0,
@@ -619,7 +634,8 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().step = Some(n);
         }
-        // It fits: every sum below stays within the area.
+        // It fits (`first_fit` said so): every sum below stays within the
+        // area, so none needs to saturate.
         let x = out.loc.x + (out.size.w - size.w) / 2 + 32 * n;
         let y = out.loc.y + bar + (out.size.h - size.h - bar) / 2 + 32 * n;
         let x = x.min(out.loc.x + out.size.w - size.w);
@@ -682,7 +698,7 @@ impl Comp {
             return Err("its window is not mapped");
         }
         let client = surface.wl_surface().client().ok_or("no client")?.id();
-        if self.pings.get(&client).is_some_and(|p| !p.answering) {
+        if self.client_stuck(&client) {
             return Err("its client is not answering");
         }
         let keyboard = seat.get_keyboard().ok_or("no keyboard")?;
@@ -726,6 +742,12 @@ impl Comp {
         let backend = self.dh.backend_handle();
         self.pings.retain(|k, _| backend.get_client_data(k.clone()).is_ok());
         let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: tl.client(), pending: None, last: None, answering: true });
+        // A ping sent through a bind since destroyed can never be answered:
+        // forgotten, and this one goes through the window's own bind.
+        if p.pending.is_some() && !p.shell.alive() {
+            p.pending = None;
+            p.last = None;
+        }
         let now = std::time::Instant::now();
         if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
             return;
@@ -740,10 +762,21 @@ impl Comp {
         let delay = self.ping_delay;
         let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
         let inserted = self.handle.insert_source(timer, move |_, _, state| {
+            // A client gone: its record goes, and nothing is said.
+            if state.dh.backend_handle().get_client_data(id.clone()).is_err() {
+                state.pings.remove(&id);
+                return smithay::reexports::calloop::timer::TimeoutAction::Drop;
+            }
             if let Some(p) = state.pings.get_mut(&id)
                 && p.pending == Some(serial)
                 && p.answering
             {
+                // Sent through a bind since destroyed: no pong could come,
+                // so it marks nothing.
+                if !p.shell.alive() {
+                    p.pending = None;
+                    return smithay::reexports::calloop::timer::TimeoutAction::Drop;
+                }
                 p.answering = false;
                 let ids = state.client_windows(&id);
                 tracing::warn!("windows {ids:?}: their client did not answer a ping within {} ms: not answering", delay.as_millis());
@@ -773,7 +806,19 @@ impl Comp {
 
     /// Whether a window's client answers its pings (true until one is late).
     pub fn answering(&self, w: &Window) -> bool {
-        client_id(w).is_none_or(|id| self.pings.get(&id).is_none_or(|p| p.answering))
+        client_id(w).is_none_or(|id| !self.client_stuck(&id))
+    }
+
+    /// Whether a client is marked not answering.
+    pub fn client_stuck(&self, id: &ClientId) -> bool {
+        self.pings.get(id).is_some_and(|p| !p.answering)
+    }
+
+    /// A move or resize grab given to the client of `surface`.
+    fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
+        if let Some(c) = surface.client() {
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None });
+        }
     }
 
     /// The ids of a client's windows, for the log.
@@ -1074,11 +1119,36 @@ pub struct Ping {
     pub answering: bool,
 }
 
-/// The connection a window's client has.
+/// A grab given to a client (`Comp::client_grab`).
+pub struct ClientGrab {
+    pub client: ClientId,
+    pub serial: Serial,
+    /// For a popup grab, its toplevel: the keyboard goes back there when
+    /// the grab is ended.
+    pub popup_root: Option<WlSurface>,
+}
+
 /// How far in from the place area's edges a new window too big for it is
 /// put and fitted (T299), in points.
 pub const FIT_MARGIN: i32 = 8;
 
+/// A configure acknowledged: if it carried the fitted size of a window's
+/// first place, the pending size goes back to what it was (unless
+/// something since asked another size, which stays). If the pending size
+/// is no longer the fitted one, there is nothing left to restore.
+fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return };
+    let Some((fit, before)) = d.borrow().fit else { return };
+    let pending = tl.with_pending_state(|s| s.size);
+    if pending != Some(fit) {
+        d.borrow_mut().fit = None;
+    } else if acked == Some(fit) {
+        tl.with_pending_state(|s| s.size = before);
+        d.borrow_mut().fit = None;
+    }
+}
+
+/// The connection a window's client has.
 pub fn client_id(w: &Window) -> Option<ClientId> {
     w.toplevel()?.wl_surface().client().map(|c| c.id())
 }
@@ -1227,14 +1297,18 @@ impl Comp {
             self.focus_window(window);
         }
         // After its activation's configure: one configure with the fitted
-        // size, the last it is sent; later ones carry what they did before
-        // (N9): the size asked does not stick.
+        // size. It stays pending until a configure carrying it is
+        // acknowledged (`fit_acked`), so that a configure sent or held back
+        // meanwhile carries it too; then later ones carry what they did
+        // before (N9): the size asked does not stick.
         if let Some(size) = fit
             && let Some(tl) = window.toplevel()
         {
             let before = tl.with_pending_state(|s| s.size.replace(size));
+            if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+                d.borrow_mut().fit = Some((size, before));
+            }
             crate::mode::configure(tl, false);
-            tl.with_pending_state(|s| s.size = before);
         }
         // The pointer's focus now, but never into a grab (S9): then later,
         // through the guarded flag.
@@ -1250,8 +1324,11 @@ impl Comp {
     /// first buffer (and its initial configure), and gives up the focus.
     fn unmap_window(&mut self, window: &Window) -> bool {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            // What it kept for the stuck look goes with its picture (S4).
-            d.borrow_mut().frame.stuck_ended();
+            // What it kept for the stuck look goes with its picture (S4);
+            // its next first place is judged again.
+            let mut d = d.borrow_mut();
+            d.frame.stuck_ended();
+            d.fit = None;
         }
         if self.space.element_location(window).is_none() {
             return false;
@@ -1421,10 +1498,11 @@ impl XdgShellHandler for Comp {
     /// next acknowledgement (mode.rs, `configure`).
     fn ack_configure(&mut self, surface: WlSurface, configure: smithay::wayland::shell::xdg::Configure) {
         match configure {
-            smithay::wayland::shell::xdg::Configure::Toplevel(_) => {
+            smithay::wayland::shell::xdg::Configure::Toplevel(c) => {
                 if let Some(w) = self.window_for_surface(&surface)
                     && let Some(tl) = w.toplevel()
                 {
+                    fit_acked(&w, tl, c.state.size);
                     crate::mode::configure_acked(tl);
                 }
             }
@@ -1462,8 +1540,9 @@ impl XdgShellHandler for Comp {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
-        // that a client choosing its own size stays on the output.
-        let bounds = self.usable_rect().size;
+        // that a client choosing its own size stays on the output: the same
+        // as at its first configure (`first_bounds`).
+        let bounds = self.first_bounds(&surface);
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -1475,7 +1554,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None }));
         self.unmapped.push(window);
     }
 
@@ -1498,7 +1577,12 @@ impl XdgShellHandler for Comp {
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
         self.unconstrain_popup(&surface);
-        let _ = self.popups.track_popup(PopupKind::Xdg(surface));
+        let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
+        let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
+        // A client not answering gets no new popup: dismissed at once.
+        if stuck {
+            surface.send_popup_done();
+        }
     }
 
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
@@ -1529,7 +1613,7 @@ impl XdgShellHandler for Comp {
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let Ok(grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
+        let Ok(grab) = self.popups.grab_popup(root.clone(), kind, &seat, serial) else {
             surface.send_popup_done();
             return;
         };
@@ -1540,6 +1624,9 @@ impl XdgShellHandler for Comp {
         if let Some(pointer) = seat.get_pointer() {
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
         }
+        if let Some(c) = surface.wl_surface().client() {
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root) });
+        }
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
@@ -1548,6 +1635,10 @@ impl XdgShellHandler for Comp {
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
+        if !self.answering(&window) {
+            tracing::debug!("window {}: move request refused (its client is not answering)", win_id(&window));
+            return;
+        }
         // A move exists only while the window is `Normal` (a maximized
         // window dragged out by its app's own title bar is a later piece).
         if crate::mode::mode_of(&window) != crate::mode::Mode::Normal {
@@ -1557,6 +1648,7 @@ impl XdgShellHandler for Comp {
         let pointer = seat.get_pointer().unwrap();
         pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
         self.grab_window = Some(window);
+        self.note_client_grab(surface.wl_surface(), serial);
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
@@ -1565,6 +1657,10 @@ impl XdgShellHandler for Comp {
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(loc) = self.space.element_location(&window) else { return };
+        if !self.answering(&window) {
+            tracing::debug!("window {}: resize request refused (its client is not answering)", win_id(&window));
+            return;
+        }
         // A resize exists only while the window is `Normal`.
         if crate::mode::mode_of(&window) != crate::mode::Mode::Normal {
             tracing::debug!("window {}: resize request refused (not in normal mode)", win_id(&window));
@@ -1575,6 +1671,7 @@ impl XdgShellHandler for Comp {
         let pointer = seat.get_pointer().unwrap();
         pointer.set_grab(self, grab, serial, Focus::Clear);
         self.grab_window = Some(window);
+        self.note_client_grab(surface.wl_surface(), serial);
     }
 
     // Requests from the client: the window's mode decides (mode.rs).
@@ -1748,8 +1845,20 @@ impl WaylandDndGrabHandler for Comp {
                     source.cancel();
                     return;
                 };
+                // Its client: the one the press of that serial went to. A
+                // drag that answers no press of a client's, or one from a
+                // client not answering, is not started.
+                let Some(client) = self.recent_input.iter().find(|(s, _)| *s == serial).map(|(_, c)| c.clone()) else {
+                    source.cancel();
+                    return;
+                };
+                if self.client_stuck(&client) {
+                    source.cancel();
+                    return;
+                }
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
                 ptr.set_grab(self, grab, serial, Focus::Keep);
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None });
             }
             GrabType::Touch => source.cancel(),
         }

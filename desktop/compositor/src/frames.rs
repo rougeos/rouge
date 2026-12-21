@@ -120,8 +120,10 @@ pub struct Spin {
     pub timer: bool,
 }
 
-/// The shared cell: its buffer, its side in pixels, and what it holds.
-type SpinCopy = (MemoryRenderBuffer, i32, Option<Option<(u64, u32)>>);
+/// The shared cell: its buffer, its side in pixels, and the sheet and
+/// phase last tried in it (None: no sheet), with whether that copy was
+/// made (false: the still ring is in it).
+type SpinCopy = (MemoryRenderBuffer, i32, Option<(Option<(u64, u32)>, bool)>);
 
 /// A content smaller than this a side (points) gets no spinner (S7).
 pub const SPINNER_MIN: i32 = 16;
@@ -298,7 +300,8 @@ impl Comp {
         let sheet = self.painter.current(&key).and_then(|p| Some((p.number, p.px()?)));
         let want = sheet.map(|(number, _)| (number, phase));
         let (buf, _, holds) = self.spin.copy.as_mut()?;
-        if *holds != Some(want) {
+        // Tried once a frame at most, whether the copy is made or fails.
+        if holds.is_none_or(|(tried, _)| tried != want) {
             let mut copied = false;
             let _ = buf.render().draw(|dst: &mut [u8]| -> Result<_, ()> {
                 copied = match sheet {
@@ -310,10 +313,10 @@ impl Comp {
                 }
                 Ok(vec![Rectangle::from_size((n, n).into())])
             });
-            *holds = Some(if copied { want } else { None });
+            *holds = Some((want, copied));
             self.frames.spinner_copies += 1;
         }
-        let drawn = want.is_some() && *holds == Some(want);
+        let drawn = holds.is_some_and(|(_, copied)| copied);
         Some((buf.clone(), drawn))
     }
 

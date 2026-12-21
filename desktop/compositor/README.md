@@ -197,8 +197,9 @@ shares no build with the renderer.
   first size does not fit is never held back: it is shown at once at the area's top left (8 points
   in where its fitted size leaves room) and sent one configure for the fitted size, each side on
   its own (a side that fits is kept; one that does not is the area's less 8 points at each end, the
-  bar counted); it shrinks if it obeys and stays as placed if not, and later configures do not
-  repeat the size (T299). When the area is shorter than a bar and a point, the output is used
+  bar counted); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
+  until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
+  carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size as its bounds, less the bar when it asked
   for a server frame. It gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
@@ -754,12 +755,16 @@ the bar still moves it. A rounded one: its corners darkened as the rest. Maximiz
 takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
 `ROUGE_REDUCED_MOTION=1`, one phase held. Then the outside reading's points on it (S1 to S8, in
 [docs/window-frames.md](docs/window-frames.md)), and two hundred stuck windows of one client: one
-copy of the spinner's cell a frame, and the frame time. Then a new window's first place (T299,
+copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
+after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
+toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
+is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a new window's first place (T299,
 `first_place`), under a bottom strip with an exclusive zone: windows that fit are not resized, and
 each one's whole frame, bar included, is inside the usable area as the cascade goes on; one too
 tall or too wide is shown at once at the area's top left, 8 points in, asked for the fitted size
 (a side that fits kept, the bar counted), and inside the area when it obeys; one that does not stays
-as placed; the size asked is not repeated by a later configure; a client that keeps within its
+as placed; a configure sent, or held back, before the client acknowledges the fitted size carries
+it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
 
