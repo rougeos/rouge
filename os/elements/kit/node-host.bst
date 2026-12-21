@@ -13,9 +13,28 @@
 # (crates/spellbook-*/LICENSE and SOURCE under the licence folder) and fails
 # the build on any other MPL-2.0 crate, and on any GPL-family one. Cargo
 # checks every vendored file against the crate's published checksums, so a
-# changed copy would not build. The dictionaries are not this element's:
-# the image already carries freedesktop-sdk's (components/dictionaries.bst,
-# in /usr/share/hunspell), with their own licences.
+# changed copy would not build.
+#
+# The dictionaries are not this element's: the checker reads the ones the
+# image already carries from freedesktop-sdk (components/dictionaries.bst),
+# with their own licences. What the renderer at the pinned commit does
+# (rune-spell, linux.rs and lib.rs):
+# - It looks for <name>.aff and <name>.dic pairs, in this order: $DICPATH,
+#   $XDG_DATA_HOME/hunspell (or ~/.local/share/hunspell),
+#   each $XDG_DATA_DIRS/hunspell, /usr/local/share/hunspell,
+#   /usr/share/hunspell, /usr/share/myspell/dicts and /usr/share/myspell. On
+#   our image only /usr/share/hunspell holds any: 160 pairs (seen in the
+#   TEST image, 2026-12-21), under its cap of 256, mostly links into
+#   /usr/share/locale/<language>/hunspell/ (en_US's are files there).
+#   /usr/share/myspell is a link to it. The image's locale is en_US.UTF-8.
+# - It opens one dictionary per language named by LANGUAGE (a list), then
+#   LC_ALL, LC_MESSAGES and LANG; C and POSIX are skipped. It takes the exact
+#   match, else the bare language, else any regional one of that language.
+# - It adds en_US when none of those is English. So in a C or unset locale
+#   it checks with en_US only. An app may choose others; at most 8
+#   dictionaries and 64 MB are loaded at once.
+# Removing /usr/share/hunspell, its links, or the locale folders they point
+# into, or en_US, takes spell checking away.
 #
 # Sources: our repository at a pinned commit (kit/ lives outside os/, which
 # is all that os/tools/bst sees), then the cargo-vendor source
