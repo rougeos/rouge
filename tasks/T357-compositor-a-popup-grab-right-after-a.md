@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:08Z
+updated: 2026-12-21T22:38Z
 ---
 
 ## Goal
@@ -46,3 +46,5 @@ The check does a roundtrip before taking the click's serial, so it is not a coun
 - 2026-12-21T16:49Z The temporary repeat on the workflow's runner (run 50846416743): the stuck step on GLES 20 times, S1 passed all 20; at about 3 in 88 runs, 20 tries catch it less often than not. So the evidence is the mechanism and the check that shows it on main on both renderers, not a caught CI failure.
   - The check and the fix are committed on kit/t357-popup-grab (2fae442f the check with the temporary repeat reverted, 7a90ffab the fix), not pushed yet: T351 came back first, by the coordinator's order. They will be pushed after T351's fix.
 - 2026-12-21T17:08Z Cause found by the compositor agent, fixed locally, not pushed yet: a press's ping was sent only at the end of the loop's turn, after the frame drawn for the press; a slow first frame on GLES used up the client's 600 ms, the client was marked as not answering for a moment, and a menu opened then was dismissed. The check (a click with a slow frame) fails on main on both renderers and passes with a flush at the ping. The rule for granting a grab is unchanged.
+- 2026-12-21T22:38Z Resumed. The check made deterministic before landing: the loop is held in the click's own turn (an idle after the frame's let one renderer flush first and hid the fault on GLES now and then), and the probe answers pings 100 ms late (pong-delay), well inside the delay, so the verdict does not hang on whether its pong beats the compositor's next turn. Without the fix: FAIL 3 of 3 on each renderer; with it: PASS 3 of 3 on each.
+  - Fresh branch kit/t357-ping-flush from main, without the TEMPORARY commit: 5c50055f the checks (with the debug lines and test_stall), da64c4af the fix (the ping flushed as it is sent). Clippy clean. Desktop run 50916284119 started; local full suites running.

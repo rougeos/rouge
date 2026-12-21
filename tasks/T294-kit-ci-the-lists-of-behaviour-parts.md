@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:50Z
+updated: 2026-12-21T22:54Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
   - To do at the next performance review, or sooner if it blocks again: split the checks into two jobs by renderer; skip the workflow when the compositor's tree equals one a green run already covered.
 - 2026-12-21T16:34Z Bottleneck, 2026-12-21: an agent's turn can hang inside a tool call (here a picture read), and a message sent to it only queues for its next tool round, so the first wake-up at 16:10Z did nothing and 26 more minutes went by. Since then: when the stalled-agent watch fires for an agent with no process of its own running, the coordinator stops and resumes it at once instead of sending a message.
 - 2026-12-21T16:50Z Bottleneck, 2026-12-21: behaviour-2 on arm64, the shard that bounds every kit run's verdict, took 21m11s on main (run 50838123401, components stage 1271 s), against the 14 to 15 minutes written in the working rules on 2026-12-18. To find: which parts grew (the shard has gained about ten parts since), and whether a third shard brings the verdict back under 15 minutes.
+- 2026-12-21T22:54Z Product figure for the weekly performance review, from T356's traces: switching to the canvas's heaviest entry builds 1,667 elements in 39 ms of React render on a CI arm64 core (about 23 microseconds an element), half of the whole switch; a young-generation collection of 2 to 7 ms falls in most such switches.

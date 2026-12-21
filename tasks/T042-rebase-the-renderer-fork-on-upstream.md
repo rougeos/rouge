@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T22:35Z
+updated: 2026-12-21T22:57Z
 ---
 
 ## Goal
@@ -321,3 +321,15 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Pictures looked at by the coordinator from crops: Hebrew text is drawn at regular weight at the port where main draws it bold beside regular Latin (an improvement); the animated number entries have the steady-width column 5 to 9 pt closer to the plain one, and the whole row a few points left: not explained yet, and it is a component designed with the owner, so its cause is found before any reference moves.
   - The 29 proven-by-revert rows: 25 pass by name, 2 are dropped patches, 2 are picture checks inside the green pictures job.
   - Remaining before the gate is put to the owner: the cause of the animated number difference; main merged; VoiceOver on the macOS test machine at both pins; the coordinator's own start on the Mac.
+- 2026-12-21T22:41Z Port (t042-port), 23:05. The animated number's narrower box is explained and proven.
+  - Cause: AnimatedNumber always renders an empty prefix and an empty suffix text element (number-cells.ts).
+  - The old renderer laid out an empty text element one space wide: 5.0 pt at 18 pt, so about 10 pt per number with neither prefix nor suffix.
+  - Upstream's head lays it out at zero width.
+  - Proven on the remote with a probe app at both pins: an empty text element is 5.0 pt wide at main and 0.0 at the port. Plain text '1,204' is 45.7 pt at both, and the port's AnimatedNumber is 45.7, the same as the text.
+  - Merged main (eb7e7904, three behaviour shards) into kit/t042-rebase as 791de493 and pushed with x86_64, macos and painter asked for.
+- 2026-12-21T22:42Z The animated number difference, explained by the port agent and proven with a probe at both pins: the component always emits a prefix and a suffix cell, an empty text element is one space wide at main's pin (5.0 pt at 18 pt) and has no width at upstream's head. So main's number carries 5 pt of blank on each side: 1,204 at 18 pt is 55.6 wide at main and 45.7 at the port, which is the plain text's width exactly. A value change behaves the same at both pins. The port is right by the font's metrics. Fixed on main on its own as a new task, so the look changes where the owner sees it; then the port shows no difference for these entries.
+  - One part not explained: with steady width the port is 0.3 pt wider than main after the 10 pt is taken off (a guess of the agent's, not proven: the tabular comma).
+- 2026-12-21T22:56Z Port (t042-port): run 50916046953 on 791de493 (main merged, three shards) PASSED. Every job is green on arm64, x86_64 and macOS, painter included.
+- 2026-12-21T22:56Z The port's run on the merged tree (791de493, main with the three shards): 50916046953, 18 jobs, all green, verified by the coordinator. The VoiceOver comparison at both pins is given to the port agent to run on the macOS test machine; the coordinator is building the port's Mac module for an off-screen look at the canvas at the new pin.
+- 2026-12-21T22:57Z Port (t042-port), 23:00. Starting the VoiceOver check on the macOS test VM, at both pins, as the coordinator asked.
+  - The animated number's empty cells are being fixed on main as T360.
