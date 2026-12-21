@@ -143,10 +143,11 @@ test("each rule catches what it names", () => {
 
 // Controllers (kit/docs/app-structure.md): one a file, declared one way, in the file named after it.
 test("every controller is declared as the rule says", () => {
-  const bad = componentFiles(undefined, [], [".ts", ".tsx"])
-    .filter((f) => !OUT_OF_SCOPE.some((r) => r.test(f)))
-    .map((f) => [f, analyzeControllers(f)]).filter(([, p]) => p.length).map(([f, p]) => `${f}\n  ${p.join("\n  ")}`);
+  const files = componentFiles(undefined, [], [".ts", ".tsx"]).filter((f) => !OUT_OF_SCOPE.some((r) => r.test(f)));
+  const bad = files.map((f) => [f, analyzeControllers(f)]).filter(([, p]) => p.length).map(([f, p]) => `${f}\n  ${p.join("\n  ")}`);
   assert.deepEqual(bad, [], `controllers that break the rule (kit/docs/app-structure.md):\n${bad.join("\n")}`);
+  // The check reads the controllers it is meant to: the Tasks app's, at least.
+  assert.ok(files.includes("apps/tasks/src/useTaskDetails.ts") && files.includes("apps/tasks/src/useNewTask.ts"));
 });
 
 test("the controller rule catches what it names", () => {
