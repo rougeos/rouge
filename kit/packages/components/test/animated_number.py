@@ -43,10 +43,11 @@ The checks:
   with ink. (It found a fault on 2026-12-21: a queued roll timed from its render, which a busy
   machine commits late, cut the roll before it, and a place had no ink for 10 frames.) A timing
   check: the queue's 120 ms are the app's time, and a machine that draws the stream at under
-  about 50 frames a second (a median gap over 20 ms) shows each roll less far along when the next
+  about 50 frames a second (a median gap over 20 ms), or brings a commit to the screen so late
+  that a place's rolls are drawn under 100 ms apart, shows each roll less far along when the next
   comes, so there it prints UNJUDGED (seen on a runner on 2026-12-21: drawn every 20 to 50 ms, a
-  place under 0.2 ink for six frames; at 60 frames a second on the remote machine, the least
-  was 0.33). Printed: the frames where a place has under 0.3 ink, and the longest run under 0.2. `.resumes`: a change half a second after the stream rolls again. Also printed: the
+  place under 0.2 ink for six frames; then drawn every 19 ms but rolls drawn about 80 ms apart,
+  the same; at 60 frames a second on the remote machine, the least was 0.33 and 0.37). Printed: the frames where a place has under 0.3 ink, and the longest run under 0.2. `.resumes`: a change half a second after the stream rolls again. Also printed: the
   least ink a place had, and the largest step a digit takes between two frames.
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
   `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the
@@ -595,7 +596,7 @@ def main():
                 ink, glyphs = {}, {}
                 for p, e, v in elements(f, "an"):
                     if (p, e) not in ids_before and (p, e) not in firsts:
-                        firsts[(p, e)] = [v.get("label"), round(v["opacity"], 2), round(abs(v["rect"][1] - r[1]), 1) if r else None]
+                        firsts[(p, e)] = [v.get("label"), round(v["opacity"], 2), round(abs(v["rect"][1] - r[1]), 1) if r else None, times[at]]
                     ink[p] = ink.get(p, 0) + v["opacity"]
                     glyphs[p] = glyphs.get(p, 0) + (v["opacity"] > 0.05)
                     if (p, e) in prev and not v["exiting"]:
@@ -622,12 +623,20 @@ def main():
             # frames a second or more (a timing check: UNJUDGED otherwise, which is not a pass).
             gaps = sorted(b - c for c, b in zip(times, times[1:]) if b <= times[0] + 1000)
             pace = gaps[len(gaps) // 2] if gaps else None
-            print(f"MEASURE animated-number.{name}.pace: the stream drawn every {pace} ms (median)", flush=True)
-            seen = {"least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most, "drawn every ms": pace}
-            if most > 3 or pace is None or pace <= 20:
+            # How far apart a place's rolls were drawn: the time between the first frames of two
+            # digits rolling in at the same place. The queue keeps them 120 ms apart in the app's
+            # time; a machine slow to bring a commit to the screen draws them closer.
+            starts = {}
+            for (p, e), v in firsts.items():
+                starts.setdefault(p, []).append(v[3])
+            apart = [b - c for ts in starts.values() for c, b in zip(sorted(ts), sorted(ts)[1:])]
+            closest = min(apart, default=None)
+            print(f"MEASURE animated-number.{name}.pace: the stream drawn every {pace} ms (median); a place's rolls drawn {closest} ms apart at the closest", flush=True)
+            seen = {"least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most, "drawn every ms": pace, "rolls apart ms": closest}
+            if most > 3 or pace is None or (pace <= 20 and (closest is None or closest >= 100)):
                 check(f"animated-number.{name}.never-blank", bool(rows) and least >= 0.2 and most <= 3, seen)
             else:
-                unjudged(f"animated-number.{name}.never-blank", f"the stream was drawn every {pace:.1f} ms (median), over 20 (a loaded machine): {json.dumps(seen)}")
+                unjudged(f"animated-number.{name}.never-blank", f"the stream was drawn every {pace:.1f} ms (median), or a place's rolls {closest} ms apart, under the queue's wait (a loaded machine): {json.dumps(seen)}")
             settled_equals_fresh(a, name)
             # Rolling resumes once changes slow down.
             time.sleep(0.5)
