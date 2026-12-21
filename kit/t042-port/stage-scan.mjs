@@ -19,12 +19,12 @@ try {
     const name = e.title ?? e.name ?? e.id;
     try { await c.open(name, { scale: 1 }); } catch (err) { console.log("OPEN-FAIL", name, err.message); continue; }
     const st = await c.status();
-    const [t] = await c.tree();
-    if (first) { console.log("NODE-KEYS", JSON.stringify(Object.keys(t))); first = false; }
-    const fr = rectOf(t);
     let right = -Infinity, bottom = -Infinity, deepest = null;
-    const walk = (ns, depth) => { for (const n of ns ?? []) { const r = rectOf(n); if (r && r[2] > 0 && r[3] > 0) { if (r[0] + r[2] > right) { right = r[0] + r[2]; deepest = n.id; } bottom = Math.max(bottom, r[1] + r[3]); } walk(n.children, depth + 1); } };
-    walk(t.children, 1);
+    for (const kind of ["view", "text", "image", "input", "scroll"]) {
+      let f; try { f = await c.find(`entry >> kind=${kind}`); } catch { continue; }
+      for (const a of f.all ?? []) { const [x, y, w, h] = a.points; if (!(w > 0 && h > 0)) continue; if (x + w > right) { right = x + w; deepest = a.id; } bottom = Math.max(bottom, y + h); }
+    }
+    const fr = [0, 0, ...(st.frameSize ?? [NaN, NaN])];
     const fx = fr ? fr[0] + fr[2] : NaN, fy = fr ? fr[1] + fr[3] : NaN;
     const past = [Math.round(right - fx), Math.round(bottom - fy)];
     const flag = past[0] > 1 || past[1] > 1;
