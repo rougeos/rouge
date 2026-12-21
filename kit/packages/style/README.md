@@ -67,9 +67,9 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
-  `truncate` is one line, clipped, with an ellipsis; `underline` underlines in the text's colour
-  (at the font's own position: `underline-offset-*`, `decoration-*`, `overline` and
-  `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
+  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead, below);
+  `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
+  `decoration-*`, `overline` and `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
   is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
   warns about the rest.
 - A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
@@ -115,6 +115,20 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   second variant for opaque backgrounds, which paints the fade as the background's color over
   the content so that things pinned inside the scroller are not faded; it is the alternative if
   the mask proves expensive.
+- **Fade truncation** (ours, `utilities.css`; T315): `truncate-fade` keeps a text to one line
+  and, where it is cut, fades its last stretch to transparent in place of an ellipsis (a title
+  or a band name in a narrow row). A text that fits is drawn whole, with no fade. The fade is at
+  the end of the text's own direction, so a Hebrew or Arabic line fades at its left and keeps its
+  first words whole; it is 1.5 times the text's size long, or `truncate-fade-N` (spacing values
+  or `[24px]`). Like the scroll fade it is an alpha fade of the glyphs, so it is right over a
+  translucent material, and it is worked out with the text's layout, not each frame. The text
+  is not clipped down the page (descenders and accents keep their room), and the whole string
+  stays the element's: the accessible name, copying and the inspect tree have all of it. Later
+  wins between the modes: `truncate` or `text-ellipsis` after it brings back the ellipsis,
+  `text-clip` turns both off. Inline: `truncate: "fade"` (beside `true` for the ellipsis and
+  `false`), and `truncate_fade` for the length in points. With `line-clamp-*` the text is
+  clamped with an ellipsis for now: fading a clamped text's last line needs a change to the
+  renderer (T315's second stage). Not on a text field.
 - Motion is opt-in. An element without a motion class appears whole in the frame it is added,
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,

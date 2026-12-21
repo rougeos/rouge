@@ -287,6 +287,48 @@ pub enum AlignSelf {
     Auto,
 }
 
+/// How a text that does not fit is cut. JSON: `true` (an ellipsis), `false` (neither) or
+/// `"fade"`. Later wins, so `truncate truncate-fade` fades and `truncate-fade text-ellipsis`
+/// ends with an ellipsis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Truncate {
+    /// Not cut by this property.
+    Off,
+    /// One line, an ellipsis where it is cut.
+    Ellipsis,
+    /// One line, no ellipsis: it fades out over its last stretch, and only when it is cut.
+    Fade,
+}
+
+impl<'de> Deserialize<'de> for Truncate {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Flag(bool),
+            Mode(String),
+        }
+        match Raw::deserialize(d)? {
+            Raw::Flag(true) => Ok(Truncate::Ellipsis),
+            Raw::Flag(false) => Ok(Truncate::Off),
+            Raw::Mode(m) if m == "fade" => Ok(Truncate::Fade),
+            Raw::Mode(m) if m == "ellipsis" => Ok(Truncate::Ellipsis),
+            Raw::Mode(m) => Err(serde::de::Error::custom(format!("truncate {m:?} (true, false or \"fade\")"))),
+        }
+    }
+}
+
+impl Truncate {
+    /// The JSON name, for the inspect interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            Truncate::Off => "off",
+            Truncate::Ellipsis => "ellipsis",
+            Truncate::Fade => "fade",
+        }
+    }
+}
+
 /// Horizontal alignment of text; `right` is `end`.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
