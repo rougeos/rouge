@@ -31,7 +31,7 @@ struct U {
     count: f32,
     // The flakes' metal, linear; w: 1 in the dark appearance, 0 in the light.
     metal: vec4f,
-    // x: brightness, y: aperture before the focal plane, z: device pixels per point, w: seed.
+    // x: brightness, y: aperture of the motes near the lens, z: device pixels per point, w: seed.
     look: vec4f,
     // x: focal distance, y: tangent of half the vertical field of view, z: the dither's frame,
     // w: 1 when the target holds sRGB-encoded values (write encoded), 0 when it holds linear.
@@ -41,7 +41,8 @@ struct U {
     // xy: compose only, the element's top-left in target pixels; z: the near flakes' count;
     // w: the light's strength.
     place: vec4f,
-    // xy: the quarter targets' size in pixels; z: the flakes' shine; w: aperture beyond the focal plane.
+    // xy: the quarter targets' size in pixels; z: the flakes' shine; w: the other flakes' aperture
+    // beyond the focal plane (before it, 1.4 times as wide).
     bloom: vec4f,
     // The light's color, linear; w: the occluder (0 broad shafts, 1 leaves, 2 one wide beam).
     light: vec4f,
@@ -169,7 +170,7 @@ fn reach(p: vec3f, t: f32) -> f32 {
         // irregular widths; inside each gap, finer streaks of brighter and dimmer light.
         let fan = smoothstep(-2.75, -2.45, th) * (1.0 - smoothstep(-0.30, -0.05, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
         let bars = 0.65 * noise1(th * 5.5 + 3.0) + 0.35 * noise1(th * 14.0 + 11.0 + drift);
-        let gap = 0.12 + 0.88 * smoothstep(0.40, 0.64, bars);
+        let gap = 0.2 + 0.8 * smoothstep(0.40, 0.64, bars);
         let streak = 0.65 + 0.35 * noise1(th * 55.0 + drift * 3.0);
         return fan * gap * streak;
     }
@@ -346,15 +347,16 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let center = (ndc * vec2f(0.5, -0.5) + 0.5) * u.size;
 
     // The lens: a flake away from the focal plane is a disc of light, the same light spread over
-    // it. The blur grows faster before the focal plane than beyond it (a wide aperture for the
-    // motes near the lens, small discs far away), as in the reference's picture.
+    // it. The motes near the lens are drawn with a wide aperture (large discs), the rest with a
+    // narrower one before the focal plane and narrower still beyond it (small discs far away), as
+    // in the reference's picture.
     var grain = mix(0.0024, 0.0095, pow(rnd(ii, 4u), 3.0));
     if (isNear) {
         grain = mix(0.010, 0.022, rnd(ii, 4u));
     }
     let r0 = grain * ppu;
     let f = u.cam.x;
-    let ap = select(u.bloom.w, u.look.y, p.z < f);
+    let ap = select(select(u.bloom.w, u.bloom.w * 1.4, p.z < f), u.look.y, isNear);
     let coc = ap * abs(p.z - f) / p.z * u.size.y;
     let rmax = 0.30 * u.size.y;
     let r = clamp(sqrt(r0 * r0 + coc * coc), 0.55, rmax);
@@ -390,9 +392,9 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     if (isNear) {
         // A mote near the lens is seen by the light it scatters, not by a flare: a faint disc,
         // the metal's color lightened, brighter inside a shaft.
-        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 0.9;
+        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 0.7;
         if (rnd(ii, 13u) < 0.25) {
-            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 0.9;
+            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 0.7;
         }
         strength *= 1.0;
     }

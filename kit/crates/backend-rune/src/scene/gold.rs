@@ -349,9 +349,9 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     let time = u[2];
     let pal = Palette::of(p.color);
     u[4..7].copy_from_slice(&pal.metal);
-    // A wide aperture before the focal plane (the motes near the lens are large soft discs), a
-    // narrow one beyond it (the far flakes small).
-    u[9] = 0.018 * p.focus;
+    // A wide aperture for the motes near the lens (large soft discs), a narrow one for the rest
+    // (gold.wgsl, the lens).
+    u[9] = 0.04 * p.focus;
     u[27] = 0.0055 * p.focus;
     // The focal plane stays near the shape's depth: the mid field, around the clock, is sharp.
     u[12] = p.depth + 0.3 + 0.25 * (time * 0.017).sin();
