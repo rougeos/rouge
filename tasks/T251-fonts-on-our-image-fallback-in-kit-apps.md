@@ -1,11 +1,11 @@
 ---
 id: T251
 title: Fonts on our image: fallback in kit apps for every script, and the fontconfig defaults the image ships
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T08:20Z
+updated: 2026-12-21T23:14Z
 ---
 
 ## Goal
@@ -28,3 +28,5 @@ Two parts:
 ## Log
 
 - 2026-12-19T08:20Z assigned: kit coordinator
+- 2026-12-21T23:14Z assigned: framework agent
+- 2026-12-21T23:14Z started

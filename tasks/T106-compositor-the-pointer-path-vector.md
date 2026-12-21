@@ -1,11 +1,11 @@
 ---
 id: T106
 title: Compositor: the pointer path (vector cursors, animated by the renderer, standard cursors recognised)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:17Z
+updated: 2026-12-21T23:14Z
 parent: T101
 ---
 
@@ -31,3 +31,5 @@ For when the shell's compositor is built (D66); not started. Before it: measure 
 ## Log
 
 - 2026-12-18T00:17Z D84 (owner, 2026-12-17) bounds this task: whatever a program does with the pointer (hide, lock, confine), the action that returns to the desktop releases it (T107).
+- 2026-12-21T23:14Z assigned: compositor agent
+- 2026-12-21T23:14Z started
