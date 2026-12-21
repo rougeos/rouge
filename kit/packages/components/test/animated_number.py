@@ -16,7 +16,7 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
   picture of the same value drawn from nothing (9 to 10, 10 to 9, a jump of 1000, after the
   bursts).
 - `animated-number.steady`: with steady width, the word after the number does not move while
-  digits change; `animated-number.slide`: without it, a change of width moves the word after it
+  digits roll (and they did roll); `animated-number.slide`: without it, a change of width moves the word after it
   through frames between its two places (it slides, it does not jump).
 - `animated-number.burst`, `.every-frame`: 200 changes in a second (one every 5 ms), and a count
   by one every 16 ms for a second: the last value is the one shown, the label says it, and once
@@ -27,7 +27,8 @@ backend's frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lis
   change half a second after the stream rolls again. Also printed: the largest step a digit takes
   between two frames.
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
-  `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place.
+  `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the digits fade
+  (what the product does: a short fade, no travel).
 - `animated-number.label`: assistive technology sees the number as one element named by its
   text, and no digit of it.
 
@@ -88,6 +89,14 @@ def digits(frame, prefix):
 def bare(k):
     """A digit's id without the count of swaps at once (`an-0-4-s12` is `an-0-4`)."""
     return re.sub(r"-s\d+$", "", k)
+
+
+def set_to(a, button):
+    """Sets the value and waits until a next change rolls: a change less than 350 ms after the
+    last swaps at once (animatedNumber.tsx)."""
+    press(a, button)
+    a.inspect.idle(5)
+    time.sleep(0.45)
 
 
 def snapshot(a, id, name):
@@ -163,9 +172,7 @@ def main():
         settled_equals_fresh(a, "10-to-9")
 
         # A picture mid-roll: no ink above or below the row.
-        press(a, "b-thousand")
-        a.inspect.idle(5)
-        time.sleep(0.3)
+        set_to(a, "b-thousand")
         r = find(a.tree(), "an")["bounds"]
         area = [r[0] - 4, r[1] - 12, r[2] + 8, r[3] + 24]
         still = os.path.join(OUT, "still.png")
@@ -190,11 +197,13 @@ def main():
             check("animated-number.clipped.picture", not inked, {"inked": inked[:10], "line": [top, bottom], "size": [w, h]})
 
         # Steady width: the word after does not move; without it, a change of width slides it.
-        press(a, "b-thousand")
+        set_to(a, "b-thousand")
         frames = record(a, lambda: press(a, "b-inc"))
         xs = sorted({round(f["as-after"]["rect"][0], 2) for f in frames if "as-after" in f})
-        check("animated-number.steady", len(xs) == 1, xs)
-        press(a, "b-nine")
+        rest = next((f["as"]["rect"] for f in reversed(frames) if "as" in f), None)
+        rolled = rest and any(abs(v["rect"][1] - rest[1]) > 1 for f in frames for v in digits(f, "as").values())
+        check("animated-number.steady", len(xs) == 1 and bool(rolled), {"after": xs, "rolled": bool(rolled)})
+        set_to(a, "b-nine")
         frames = record(a, lambda: press(a, "b-jump"))
         xs = [f["an-after"]["rect"][0] for f in frames if "an-after" in f]
         lo, hi = (xs[0], xs[-1]) if xs else (0, 0)
@@ -254,13 +263,14 @@ def main():
         # Reduced motion: no travel.
         a.inspect.call("reduced_motion", on=True)
         try:
-            press(a, "b-thousand")
+            set_to(a, "b-thousand")
             frames = record(a, lambda: press(a, "b-inc"))
             rest = next((f["an"]["rect"] for f in reversed(frames) if "an" in f), None)
             travel = [[k, v["rect"][1]] for f in frames for k, v in digits(f, "an").items() if rest and abs(v["rect"][1] - rest[1]) > 0.5]
             fades = sorted({round(v["opacity"], 2) for f in frames for v in digits(f, "an").values() if v["opacity"] < 0.999})
             print(f"MEASURE animated-number.reduced-motion: frames {len(frames)}, opacities seen {fades[:12]}", flush=True)
-            check("animated-number.reduced-motion", bool(frames) and not travel, travel[:8])
+            # What the product does: a short fade, and no travel.
+            check("animated-number.reduced-motion", bool(frames) and not travel and any(0.05 < o < 0.95 for o in fades), {"travel": travel[:8], "fades": fades[:12]})
         finally:
             a.inspect.call("reduced_motion", on=None)
     finally:
