@@ -39,9 +39,21 @@ To do:
   - no way to hand a gesture's speed to a spring from app code;
   - no delay;
   - reduced motion is the renderer's own and not visible to apps.
-- 2026-12-21T04:17Z Pushed a first cut to kit/t291-motion (90a4facb, [skip ci]): apps/canvas/entries/motion-set.ts (the purposes, the candidate sets A, B and C, today's values and nine reference sets, the curve arithmetic), motion-standard.canvas.tsx (two entries in Foundations/Motion), a unit test and a behaviour part 'motion-set' in shard 2 that reads each motion frame by frame. Remote run 20261221-041728-7343 building and checking it; writing the note meanwhile.
-- 2026-12-21T04:31Z Note written: kit/design/motion.md (references with values and sources, inventory of 26 values with 15 one-offs, the framework's limits, six purposes in three candidate sets, developer syntax, reduced motion, recommendation A). Canvas entries pictured off-screen; text widths fixed. The behaviour check's one failure was the inspect interface reporting a scaled element at rest as moving (its drawn rectangle differs from its layout's); the check now reads two agreeing frames for it. Pushed 96b346c3 without [skip ci] for the workflow.
-- 2026-12-21T04:42Z Behaviour check on the build machine: a motion of set C jumped when a page-stepped fade's first instant frame landed in the same frame as the animated batch that started the spring beside it; the page now waits 50 ms before its first stepped frame (values still timed from the start). A motion that shows no frame between its ends is played once more and the check says so. Pushed f2856edd; workflow run and a double remote run of the part going.
-- 2026-12-21T04:53Z Found the cause of the jumps: an instantly() commit that changes nothing leaves the next commit instant (packages/react/src/reconciler.ts, flush returns before clearing pendingAnimate). Confirmed: stepping the panel's fade only when drawn made C's panel move again (two passes of the part clean on the build machine at 5480065c). Not fixed in the reconciler (out of this task's scope); recorded in the note's limits. Pushed 6cdb247f; workflow run started.
+- 2026-12-21T04:17Z Pushed a first cut to kit/t291-motion (90a4facb, [skip ci]):
+  - apps/canvas/entries/motion-set.ts (the purposes, the candidate sets A, B and C, today's values and nine reference sets, the curve arithmetic),
+  - motion-standard.canvas.tsx (two entries in Foundations/Motion),
+  - a unit test and a behaviour part 'motion-set' in shard 2 that reads each motion frame by frame.
+  - Remote run 20261221-041728-7343 building and checking it; writing the note meanwhile.
+- 2026-12-21T04:31Z Note written: kit/design/motion.md (references with values and sources, inventory of 26 values with 15 one-offs, the framework's limits, six purposes in three candidate sets, developer syntax, reduced motion, recommendation A).
+  - Canvas entries pictured off-screen; text widths fixed.
+  - The behaviour check's one failure was the inspect interface reporting a scaled element at rest as moving (its drawn rectangle differs from its layout's); the check now reads two agreeing frames for it.
+  - Pushed 96b346c3 without [skip ci] for the workflow.
+- 2026-12-21T04:42Z Behaviour check on the build machine:
+  - a motion of set C jumped when a page-stepped fade's first instant frame landed in the same frame as the animated batch that started the spring beside it;
+  - the page now waits 50 ms before its first stepped frame (values still timed from the start).
+  - A motion that shows no frame between its ends is played once more and the check says so. Pushed f2856edd; workflow run and a double remote run of the part going.
+- 2026-12-21T04:53Z Found the cause of the jumps: an instantly() commit that changes nothing leaves the next commit instant (packages/react/src/reconciler.ts, flush returns before clearing pendingAnimate).
+  - Confirmed: stepping the panel's fade only when drawn made C's panel move again (two passes of the part clean on the build machine at 5480065c).
+  - Not fixed in the reconciler (out of this task's scope); recorded in the note's limits. Pushed 6cdb247f; workflow run started.
 - 2026-12-21T04:53Z checked: A research note with the references' published values and an inventory of every curve and duration we use today
 - 2026-12-21T04:53Z checked: A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)

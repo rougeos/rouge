@@ -5,14 +5,16 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:53Z
+updated: 2026-12-21T05:08Z
 ---
 
 ## Goal
 
 The owner, 2026-12-21:
 
-"Not something we need right this second, but we're going to need a way for quick feedback iterations when it's things more visual like the lockscreen. I want the ability to have an agent work on something, see the result maybe in a new window through HMR, and have changes land in a matter of seconds, without needing CI/main/merge/etc."
+"Not something we need right this second, but we're going to need a way for quick feedback iterations when it's things more visual like the lockscreen.
+
+I want the ability to have an agent work on something, see the result maybe in a new window through HMR, and have changes land in a matter of seconds, without needing CI/main/merge/etc."
 
 "That way we can validate the design and only THEN do the verification work."
 
@@ -68,3 +70,10 @@ What is missing:
   - An iteration sets waiting: the owner (the inbox); the owner's remark removes it unless a Choice is still open. No other field added; the only new field is preview.
   - thread wait prints the owner's messages since the agent's last entry and posts the state 'seen', so a second wait does not print them again.
   - A page's address is kept in build/preview/targets.json of the main checkout (mode 600), never in the task file.
+- 2026-12-21T05:08Z Part (b) written, not yet tried on a screen:
+  - kit/apps/canvas/dev/preview-mac --task ID (from any checkout): reads the task's preview with its own checkout's tools/task, finds the branch's worktree, brings an open window forward or runs that worktree's dev/focus-mac; --close closes it. Its state for the Tasks app is in build/preview/<ID>/status.json of the main checkout.
+  - dev/focus-mac: builds the worktree's native module only when its Rust inputs differ (dev/addon-inputs stamps a module with the hashes of the files Cargo's dep-info lists; KIT_ADDON_REUSE in build-mac clones a matching module), then runs the canvas in focus mode with its own state, socket and control session.
+  - Canvas entries with fakes: 'Tasks: a design round', 'Tasks: a design round's button and field' (closed, building, open, failed, page, page whose address is missing, sending, refused) and 'Focused canvas: the thread panel'.
+  - kit/docs/design-rounds.md (the two phases, proposed AGENTS.md lines) and kit/docs/proposals/live-scene-values.md (the second stage, about two days).
+  - Checks: tsc clean, Tasks tests 44/44 (a new one runs tools/task thread owner through the app's writer), tools/task tests 37/37, component structure 5/5.
+  - Asked the macOS test VM's other users for a screen slot; building this worktree's native module meanwhile.

@@ -16,7 +16,12 @@ The owner, 2026-12-21:
 
 The Tasks app was written early and the library has moved since: dialogs with large controls and a fixed one-line title (T286), the standard app window and its toolbar, sidebars and lists that bounce, radios that wrap, inline text runs, controller hooks (done, T287), the new icon and text colors.
 
-To do: read the whole app against the library as it is on main and the three guides (component style, app structure, review checklist); replace everything hand-made or outdated with the library's component where one exists; say what the library lacks where the app still needs its own. Then the coordinator restarts the owner's Tasks app on the result.
+To do:
+- read the whole app against the library as it is on main and the three guides (component style, app structure, review checklist);
+- replace everything hand-made or outdated with the library's component where one exists;
+- say what the library lacks where the app still needs its own.
+
+Then the coordinator restarts the owner's Tasks app on the result.
 
 Given to the agent already working in this app on the typing lag (T293), after its fix there.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: liquid overlay agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:05Z
+updated: 2026-12-21T05:09Z
 parent: T194
 ---
 
@@ -165,12 +165,41 @@ What to tell me, in a note or by picking:
 - 2026-12-21T04:06Z Coordinator approved the three framework points (shapeOf on the liquid, a shared value the scene publishes and an ordinary bind, the bound-offset fix in view.rs), with conditions:
   - a check for the view.rs fix alone, the gold's pictures and checks unchanged, the plain form checked to be the pill at rest with nothing else drawn, and the shared value and shapeOf written in docs/protocol.md.
   - Building it.
-- 2026-12-21T04:15Z Built on kit/t226-pill (f8cce11f, [skip ci]): core motion rewritten (quartic ease-out 0.4 s, no stretch, neck breaking at 60%, ease-in-out 0.32 s back, no ringing), the pill an ordinary black element with continuous corners holding the content and moved by the scene through a shared value and a bind, the scene drawing only the neck and bar's edge around the pill's drawn place with superellipse ends (n = 2^1.1), the bound-offset fix in view.rs, docs (scenes.md, protocol.md, notifications.md section 12), the canvas entry (Content at knob, notes, magnified end comparison), behaviour checks (content follows, plain form is the pill alone, bind starts at its source). Remote: core tests and backend lint running; Mac snapshots building.
-- 2026-12-21T04:16Z Found: snapshot-mac from a worktree shares build/kit-mac/target with the main checkout, and Cargo judges a workspace crate's freshness by file times with the same artifact names in every worktree, so my first build linked main's kit-core (failed on main's newer code) and a worktree's build can be linked into main's module the other way. Told the coordinator; building my pictures with a target folder of my own (full renderer build on the Mac, under nice).
-- 2026-12-21T04:19Z Remote (ceb9e401): kit-core liquid tests 10/10, among them the smooth end read frame by frame. Way out at 0.4 s, the pill's steps over the last 40% (from the break) at 60 Hz: 0.73, 0.52, 0.36, 0.23, 0.14, 0.078, 0.037, 0.014, 0.003, 0.0002 pt, each smaller than the last, then rest exactly; the same at 120 Hz and at 0.3 and 1.6 s. Way back at 0.32 s, the lowest point drawn below the bar over the last 25% at 60 Hz: 0.31, 0.089, 0.013, 0.0004, 0. With a stretch (slider, none by default) the pill turns once after the break and slows into place, last step under 0.2 pt at 60 Hz. backend-rune builds; its scene tests 3/3; typecheck clean; structure tests 3/3; prototype unit tests 39/39. The first run caught the content still showing when the pill met the bar on the way back; the return now waits 40 ms for the fade.
-- 2026-12-21T04:26Z Remote behaviour, liquid part, on 641cc51f: 12/12 pass, among them the new liquid.content-follows (content's ink middle on the pill's middle down, the same across at 3 samples; static here, no GPU), liquid.plain-is-the-pill (no GPU: the pill at rest and nothing else black below the bar, read from pixels) and bind.starts-at-source (a square bound to a value set before it was added is drawn at 160, its value, from its first frame). The same check with the view.rs fix switched off in the container: FAIL, the square at 120 (its place). Mac pictures: the renderer is building in a target folder of my own.
-- 2026-12-21T04:40Z Mac pictures (our renderer, off-screen, scale 1 and 2, light and dark) read: the rest place, the content inside the pill moving with it, the neck and its break, the way back, the magnified ends. They showed one fault, now fixed in ccfb7e39: in the stills, where a column of liquids stands one under another, the scene took another cell's pill for its own when its own was wholly inside the bar (a black column under the bar at 0%); a pill is now looked for only where it reaches into its own slot. Pushed ccfb7e39 without [skip ci]; the branch merges cleanly with main. Waiting on the workflow run.
-- 2026-12-21T05:05Z Workflow run 50729763539 on ccfb7e39 passed: build, macOS compile, unit tests and pictures, conformance, both behaviour shards (arm64; x86_64 not asked). The run took about 23 minutes, bounded by behaviour-2 at 17m19s, not the usual 14 to 15. Finished on my side and ready for review; the feel is the owner's to judge.
+- 2026-12-21T04:15Z Built on kit/t226-pill (f8cce11f, [skip ci]):
+  - core motion rewritten (quartic ease-out 0.4 s, no stretch, neck breaking at 60%, ease-in-out 0.32 s back, no ringing),
+  - the pill an ordinary black element with continuous corners holding the content and moved by the scene through a shared value and a bind,
+  - the scene drawing only the neck and bar's edge around the pill's drawn place with superellipse ends (n = 2^1.1),
+  - the bound-offset fix in view.rs,
+  - docs (scenes.md, protocol.md, notifications.md section 12),
+  - the canvas entry (Content at knob, notes, magnified end comparison),
+  - behaviour checks (content follows, plain form is the pill alone, bind starts at its source).
+  - Remote: core tests and backend lint running; Mac snapshots building.
+- 2026-12-21T04:16Z Found:
+  - snapshot-mac from a worktree shares build/kit-mac/target with the main checkout,
+  - and Cargo judges a workspace crate's freshness by file times with the same artifact names in every worktree,
+  - so my first build linked main's kit-core (failed on main's newer code) and a worktree's build can be linked into main's module the other way.
+  - Told the coordinator; building my pictures with a target folder of my own (full renderer build on the Mac, under nice).
+- 2026-12-21T04:19Z Remote (ceb9e401): kit-core liquid tests 10/10, among them the smooth end read frame by frame.
+  - Way out at 0.4 s, the pill's steps over the last 40% (from the break) at 60 Hz:
+  - 0.73, 0.52, 0.36, 0.23, 0.14, 0.078, 0.037, 0.014, 0.003, 0.0002 pt, each smaller than the last, then rest exactly;
+  - the same at 120 Hz and at 0.3 and 1.6 s. Way back at 0.32 s, the lowest point drawn below the bar over the last 25% at 60 Hz: 0.31, 0.089, 0.013, 0.0004, 0.
+  - With a stretch (slider, none by default) the pill turns once after the break and slows into place, last step under 0.2 pt at 60 Hz. backend-rune builds;
+  - its scene tests 3/3;
+  - typecheck clean;
+  - structure tests 3/3;
+  - prototype unit tests 39/39.
+  - The first run caught the content still showing when the pill met the bar on the way back; the return now waits 40 ms for the fade.
+- 2026-12-21T04:26Z Remote behaviour, liquid part, on 641cc51f:
+  - 12/12 pass, among them the new liquid.content-follows (content's ink middle on the pill's middle down, the same across at 3 samples; static here, no GPU), liquid.plain-is-the-pill (no GPU: the pill at rest and nothing else black below the bar, read from pixels) and bind.starts-at-source (a square bound to a value set before it was added is drawn at 160, its value, from its first frame).
+  - The same check with the view.rs fix switched off in the container: FAIL, the square at 120 (its place). Mac pictures: the renderer is building in a target folder of my own.
+- 2026-12-21T04:40Z Mac pictures (our renderer, off-screen, scale 1 and 2, light and dark) read: the rest place, the content inside the pill moving with it, the neck and its break, the way back, the magnified ends.
+  - They showed one fault, now fixed in ccfb7e39:
+  - in the stills, where a column of liquids stands one under another, the scene took another cell's pill for its own when its own was wholly inside the bar (a black column under the bar at 0%);
+  - a pill is now looked for only where it reaches into its own slot.
+  - Pushed ccfb7e39 without [skip ci]; the branch merges cleanly with main. Waiting on the workflow run.
+- 2026-12-21T05:05Z Workflow run 50729763539 on ccfb7e39 passed: build, macOS compile, unit tests and pictures, conformance, both behaviour shards (arm64; x86_64 not asked).
+  - The run took about 23 minutes, bounded by behaviour-2 at 17m19s, not the usual 14 to 15. Finished on my side and ready for review; the feel is the owner's to judge.
 - 2026-12-21T05:05Z Landed on main (signed, 53cdbb18) from ccfb7e39; run 50729763539 read by the coordinator: 8 of 8 green on arm64. The Mac module is being rebuilt; the owner's canvas is reopened on it afterwards.
   - New defaults, each a proposal with its slider kept: way out 0.4 s, way back 0.32 s, no stretch, the neck breaks at 60%, the content starts appearing at 15% of the way out and travels inside the pill.
   - Not verified: how the motion feels, GPU time per frame, x86_64.
+- 2026-12-21T05:09Z Coordinator reopened the owner's canvas on the rebuilt module (253 of 253 entries, no errors) and rendered the pill's stills from main: the content is inside the pill from 30% of the way out, the neck thins and breaks at 60%, the way back empties the pill before it meets the bar, and the end's old and new curves are shown magnified.

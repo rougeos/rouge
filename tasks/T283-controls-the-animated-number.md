@@ -50,4 +50,5 @@ A number whose digits move when it changes, as when counting down a time; an all
   - The two list files conflicted with the day's other landings (each branch adds its part to the same line);
   - the coordinator kept both sides' parts and the partition check passes (24 parts in 2 shards, each in one). Main's own run is to be read.
   - Not yet in the owner's canvas: the core changed, so it comes with the Mac rebuild.
-- 2026-12-21T05:03Z Coordinator rendered 'Animated number' from main: the counter, the countdown and the price, each with steady width off and on, and the four proposals to judge listed in the entry. It is in the owner's canvas (Components / Animated number). The motion itself is for the owner's eye.
+- 2026-12-21T05:03Z Coordinator rendered 'Animated number' from main: the counter, the countdown and the price, each with steady width off and on, and the four proposals to judge listed in the entry.
+  - It is in the owner's canvas (Components / Animated number). The motion itself is for the owner's eye.

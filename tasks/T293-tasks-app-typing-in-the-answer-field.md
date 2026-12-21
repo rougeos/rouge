@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:58Z
+updated: 2026-12-21T05:08Z
 ---
 
 ## Goal
@@ -64,3 +64,13 @@ To find, with measurements and not guesses: where the delay between a key and th
 - 2026-12-21T04:58Z Fix (a), check first: tasks.body-line-one-text in apps/tasks/test/behaviour.py (a log line's time must not be a text of its own).
   - before the fix, on the remote machine: FAIL (times alone: '3:30 ', '5:57 '); the other 95 checks pass
   - the fix: markdown.tsx draws a paragraph or item as one text with its styled runs inside (inline runs), commit df1e9a48 on kit/t293-typing
+- 2026-12-21T05:08Z The check, before and after the fix (Tasks behaviour suite on the remote machine, branch head c07678a4):
+  - with the old markdown.tsx: tasks.body-line-one-text FAILS (words drawn alone: 'Dec ', '16 ', '3:30 ', 'PM '), 95 others pass
+  - with the fix: 96 of 96 pass; a log line is one text ('Dec 16 3:30 PM started')
+  - typecheck and the app's unit tests pass
+  - the app's pictures at scale 2, before against after: 8 of 14 entries are identical; 6 differ by 100 to 1,500 pixels where a styled run sits (bold, italic, the muted time), the same text in the same place, glyphs placed to a fraction of a pixel differently
+- 2026-12-21T05:08Z Long case after the fix, Linux (remote machine, 1x, key sent to frame, median / p95 / worst ms):
+  - long: 9.7 / 15.0 / 15.8 (was 10.1 / 13.6 / 13.9); work per key 5.1 ms (was 8.4), of which our view 1.1 (was 2.7)
+  - busy-long (235 files read again meanwhile): 10.2 / 12.5 / 12.7 (was 10.2 / 12.9 / 21.0); work per key 5.2 (was 8.3)
+  - quiet: 5.3 / 5.9 / 6.0, work 1.6
+  - the key-to-frame time on Linux is bounded by the compositor's frame clock at that point, not the work

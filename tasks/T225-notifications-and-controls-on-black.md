@@ -107,4 +107,8 @@ One thing to look at: the controls and the notices are in cards that follow the 
   - a press anywhere on the cropped desktop closes the column and reaches nothing under it;
   - the edge on a 0.45 s critically damped spring (provisional, one constant CROP_MOTION), the content revealed from 96% with a fade 60 ms behind;
   - sliders for duration, zoom and delay. Checks added for the black, the dark treatment, the press and the easing frame by frame.
-- 2026-12-21T05:01Z Column on black: really black in both appearances (checked on pixels), no boxes, dark treatment; Escape or a press anywhere on the desktop closes it and the press reaches nothing (checked: onblack.press-on-window-closes); motion softer with a zoom and fade reveal (checked frame by frame). Pushed at 29e34d59 on kit/t203-notifications.
+- 2026-12-21T05:01Z Column on black:
+  - really black in both appearances (checked on pixels), no boxes, dark treatment;
+  - Escape or a press anywhere on the desktop closes it and the press reaches nothing (checked: onblack.press-on-window-closes);
+  - motion softer with a zoom and fade reveal (checked frame by frame).
+  - Pushed at 29e34d59 on kit/t203-notifications.

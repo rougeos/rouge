@@ -139,6 +139,21 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - no way to draw a subtree in the dark appearance;
   - added a host prop 'dark' (the twin of 'inactive') for the column's content. No delay in motion:
   - the reveal's delay is a timer in the prototype. Remote check run started.
-- 2026-12-21T04:22Z Remote run on 7656e7db: typecheck and kit-core tests pass; notification checks: absent-at-rest, under-pointer, leave-with-pointer PASS; with-keyboard FAILS because kit has no focus-within event (onFocus fires only on the focused node). Proposed an onFocusWithin host prop to the coordinator (Rune has it); waiting on that answer, going on with stage (b) meanwhile.
-- 2026-12-21T05:01Z Stage (a) and (b) pushed to kit/t203-notifications at 29e34d59: banners at the top end by default; a notice's controls only under the pointer or with the keyboard's focus, as buttons (a new host prop onFocusWithin, approved); the column on the bar's black with no boxes, always dark (the host prop appearance, approved); the edge on a critically damped 0.45 s spring (provisional, T291) with the content revealed from 96% and a fade 60 ms behind it; the Control Center (T193 option 2) as the column's controls: tiles after Android's quick settings in three layouts (A, wide tiles, proposed), bars for brightness and volume, details in the column, an item before the clock opening the column on its controls. Remote checks: notify.*, onblack.* (pixels black in light and dark, edge's last steps 0.02 to 0.03 pt), cc.*, appearance.*, focuswithin.* pass; the last removal check fixed after its first run. Workflow run started.
-- 2026-12-21T05:01Z Draft records for review: decisions/D207 (notifications at the top end, the column on black, hover controls) and D210 (status items: classic plus a Control Center); D207 and D210 free on main and every remote branch. Rows in decisions/README.md and specs/open-questions.md, a Decided note in specs/02.
+- 2026-12-21T04:22Z Remote run on 7656e7db:
+  - typecheck and kit-core tests pass;
+  - notification checks: absent-at-rest, under-pointer, leave-with-pointer PASS;
+  - with-keyboard FAILS because kit has no focus-within event (onFocus fires only on the focused node).
+  - Proposed an onFocusWithin host prop to the coordinator (Rune has it); waiting on that answer, going on with stage
+  - (b) meanwhile.
+- 2026-12-21T05:01Z Stage
+  - (a) and
+  - (b) pushed to kit/t203-notifications at 29e34d59:
+  - banners at the top end by default;
+  - a notice's controls only under the pointer or with the keyboard's focus, as buttons (a new host prop onFocusWithin, approved);
+  - the column on the bar's black with no boxes, always dark (the host prop appearance, approved);
+  - the edge on a critically damped 0.45 s spring (provisional, T291) with the content revealed from 96% and a fade 60 ms behind it;
+  - the Control Center (T193 option 2) as the column's controls: tiles after Android's quick settings in three layouts (A, wide tiles, proposed), bars for brightness and volume, details in the column, an item before the clock opening the column on its controls.
+  - Remote checks: notify.*, onblack.* (pixels black in light and dark, edge's last steps 0.02 to 0.03 pt), cc.*, appearance.*, focuswithin.* pass; the last removal check fixed after its first run.
+  - Workflow run started.
+- 2026-12-21T05:01Z Draft records for review: decisions/D207 (notifications at the top end, the column on black, hover controls) and D210 (status items: classic plus a Control Center); D207 and D210 free on main and every remote branch.
+  - Rows in decisions/README.md and specs/open-questions.md, a Decided note in specs/02.
