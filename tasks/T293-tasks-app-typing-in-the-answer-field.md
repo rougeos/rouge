@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:25Z
+updated: 2026-12-21T05:47Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ To find, with measurements and not guesses: where the delay between a key and th
 
 - [x] Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
 - [x] The cause named, with the measurement that shows it
-- [ ] Fixed, with a check that fails before and passes after
+- [x] Fixed, with a check that fails before and passes after
 - [ ] The owner has typed in the rebuilt app
 
 ## Log
@@ -86,3 +86,6 @@ To find, with measurements and not guesses: where the delay between a key and th
   - Linux, 1x: work per key 8.4 before, 5.1 after.
   - The branch's run is in progress; landed when read green.
 - 2026-12-21T05:25Z The workflow run's test jobs waited for runners from 05:20 to past 05:25 UTC (build and macOS compile green at 05:20); not my work, noted per the rules.
+- 2026-12-21T05:46Z Workflow run 50733847427 of kit/t293-typing at 35b0c9de passed: build, macOS compile, unit and pictures, conformance, both behaviour shards (arm64). Ready to land; done on my side.
+- 2026-12-21T05:46Z checked: Fixed, with a check that fails before and passes after
+- 2026-12-21T05:47Z Landed on main (signed, 11eb7db3) from 35b0c9de; run 50733847427 read by the coordinator: 8 of 8 green. The owner's Tasks app is restarted on it when no answer is being typed.
