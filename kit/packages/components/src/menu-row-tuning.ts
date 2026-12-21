@@ -17,6 +17,11 @@ export interface MenuRowTuning {
   /** A row with no icon in a menu where others have one: its label lines up with theirs (true,
    *  the rows' own way), or starts where the icon would be (false). */
   readonly isLabelAligned?: boolean;
+  /** One end column, shared by the check and the submenu's chevron, kept only on rows that can be
+   *  checked or have a submenu, so a check and a shortcut reach the edge (the owner, 2026-12-21:
+   *  "the checkmark is not all the way to the right", "shortcuts are not all the way to the
+   *  right"). Today each is a column of the whole menu. */
+  readonly hasOneEnd?: boolean;
 }
 
 /** The rows' own values (MENU_SIZE, regular), as menuList.tsx draws them. */

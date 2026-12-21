@@ -244,6 +244,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const checkStyle = tune.check !== undefined ? { ...slotStyle, w: tune.check } : slotStyle;
   const rowStyle = { ...text, h: m.height, ...(tune.inset !== undefined ? { pl: tune.inset } : {}) };
   const isLabelAligned = tune.isLabelAligned ?? true;
+  const hasOneEnd = tune.hasOneEnd ?? false;
   // A group label and a separator start where a row's content does (the row's 4 pt inset and its padding).
   const groupInset = tune.inset !== undefined ? { pl: 4 + tune.inset } : {};
   const separatorInset = tune.inset !== undefined ? { ml: 4 + tune.inset } : undefined;
@@ -500,8 +501,18 @@ export const MenuList: FC<MenuListProps> = props => {
                 <Label style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />
                 {e.shortcut ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
-                {hasChecks ? <Slot $at="trail" style={checkStyle}>{isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
-                {hasSubmenus ? <Slot $at="trail" style={slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : undefined}</Slot> : undefined}
+                {hasOneEnd ? (
+                  // The round's way: one end column, only on a row that can be checked or has a
+                  // submenu; any other row's shortcut runs to the edge.
+                  role === "listbox" || e.isChecked !== undefined || e.submenu ? (
+                    <Slot $at="trail" style={hasChecks ? checkStyle : slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : isOn ? <Icon icon={check} /> : undefined}</Slot>
+                  ) : undefined
+                ) : (
+                  <>
+                    {hasChecks ? <Slot $at="trail" style={checkStyle}>{isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                    {hasSubmenus ? <Slot $at="trail" style={slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : undefined}</Slot> : undefined}
+                  </>
+                )}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>
             );

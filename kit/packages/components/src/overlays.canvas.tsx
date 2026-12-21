@@ -533,6 +533,8 @@ const DropdownsPage: FC = () => {
     inset: k.inset !== d.inset ? k.inset : undefined,
     check: k.check !== d.check ? k.check : undefined,
     isLabelAligned: k.rows === "label" ? undefined : false,
+    // The owner, 2026-12-21T11:28Z: the check and the shortcuts were not all the way to the right.
+    hasOneEnd: true,
   };
   return (
     <Stage>
