@@ -254,6 +254,23 @@ Object.assign(exampleCases, (() => {
 
 Object.assign(exampleCases, (() => {
   const Layout = tiwi(Row)`
+    items-center
+    gap-1.5
+    text-lg
+    text-primary
+  `;
+  const Label = tiwi.text`
+    text-lg
+    text-primary
+  `;
+  return {
+    "animated_number.Layout.default": <Layout />,
+    "animated_number.Label.default": <Label />,
+  };
+})());
+
+Object.assign(exampleCases, (() => {
+  const Layout = tiwi(Row)`
     items-start
     gap-4
   `;

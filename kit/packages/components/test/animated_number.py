@@ -215,9 +215,9 @@ def main():
             # stream is an ordinary roll, whose old and new digits are never both at full ink.
             second = SECOND[name]
             start = next((i for i, f in enumerate(frames) if second in f and not f[second]["exiting"] and f[second]["opacity"] > 0.5), len(frames))
-            most, step, blank = 0, 0.0, 0
+            most, step, blank, seen = 0, 0.0, 0, []
             prev = {}
-            for f in frames[start:]:
+            for n, f in enumerate(frames[start:]):
                 places, shown = {}, set()
                 for k, v in digits(f, "an").items():
                     place = k.split("-")[1]
@@ -229,13 +229,15 @@ def main():
                     if k in prev and not v["exiting"]:
                         step = max(step, abs(v["rect"][1] - prev[k]["rect"][1]))
                 most = max([most] + list(places.values()))
-                blank += any(p not in shown for p in places)
+                if any(p not in shown for p in places):
+                    blank += 1
+                    seen.append([start + n, {k: [round(v["opacity"], 2), v["exiting"], round(v["rect"][1], 1)] for k, v in digits(f, "an").items()}])
                 prev = digits(f, "an")
             print(f"MEASURE animated-number.{name}: frames {len(frames)} ({len(frames) - start} from the second value on), most glyphs with ink in one place {most}, frames with a place at under half its ink {blank}, largest vertical step {step:.2f} pt", flush=True)
             check(f"animated-number.{name}", label_of(a, "an") == "1,234" and ids_after == ids_before and not leaving,
                   {"label": label_of(a, "an"), "before": ids_before, "after": ids_after, "leaving": leaving})
             # Every value readable in the frame it arrives: no place without a digit at full ink.
-            check(f"animated-number.{name}.readable", start < len(frames) and blank == 0 and most <= 2, {"from": start, "frames": len(frames), "blank": blank, "most": most})
+            check(f"animated-number.{name}.readable", start < len(frames) and blank == 0 and most <= 2, {"from": start, "frames": len(frames), "blank": blank, "most": most, "seen": seen[:4]})
             settled_equals_fresh(a, name)
             # Rolling resumes once changes slow down.
             time.sleep(0.5)
