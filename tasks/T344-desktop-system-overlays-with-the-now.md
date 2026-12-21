@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:23Z
+updated: 2026-12-21T12:25Z
 preview: canvas kit/t344-overlays-motion: Desktop: overlay with the now-playing motion (compare)
 ---
 
@@ -94,3 +94,6 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - "That's pretty good! Let's go with this for now. I'm not fully satisfied with the shape of the pill though, the rounded corners are still too sharp (nor enough curvature continuity), and they could be a little more elongated."
 - 2026-12-21T12:23Z The motion is settled for now at iteration 3 (6d2d516f): the now-playing motion, a spring of 0.3 s with a bounce of 0.15, from half the pill's size (116 by 22) with its content growing with it, CrossFade on a change of kind.
   - The pill's ends are not settled. They are rounded-full with corner-continuous, which the renderer draws as a superellipse of the half height (exponent 2.14) at each end. The owner wants them smoother and longer: an end whose curve reaches further along the straight edge than the half height. The framework has no such end today (a corner's run is never longer than its height, and nothing sets how smooth it is), so that is a renderer change on our fork; passed to the coordinator before any work-around, as the brief asks.
+- 2026-12-21T12:25Z Coordinator's word on the pill's end: it is T347, another agent's (a renderer change with its own design round); T344 does not wait for it.
+  - T344's motion is verified as settled at iteration 3: checks first, then the workflow, after T313 lands and main is merged in.
+  - The volume-to-brightness check is written on what the owner saw (the content changes, the pill keeps its shape), not on CrossFade's waiting, which T342 may change.

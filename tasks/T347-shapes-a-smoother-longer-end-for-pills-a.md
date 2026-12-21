@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:23Z
+updated: 2026-12-21T12:24Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 - [ ] A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
 - [ ] The owner has chosen the values; their words are in the log
 - [ ] After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
+
+## Log
+
+- 2026-12-21T12:24Z started
