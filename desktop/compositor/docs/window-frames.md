@@ -359,18 +359,98 @@ is never larger than the surface tree's bounding box (Smithay intersects them), 
 shape or the frame reaches past what the client has on screen; the client's surface is hit at its
 true origin, the clamp being for our own sums.
 
+### Fullscreen and maximize: the window's mode (T263, design)
+
+**The rule.** The compositor keeps each window's mode, and only the compositor changes it: `Normal`,
+`Maximized`, or `Fullscreen { back: Normal | Maximized }`, with one saved rectangle (`saved`: the
+place and size the window had in `Normal`, written only when it leaves `Normal`, sizes through
+`shape::geometry` and the rectangle kept on the output). It lives in the window's `WinData`, so it
+dies with the toplevel. The mode alone decides placement, what is drawn (frame, buttons, radius,
+shadow) and what is hit (buttons, drag region, resize band, bar). A client's request is a wish the
+compositor grants by changing the mode, at once; the configure that follows carries the mode's
+states and size. The client's acknowledge and commit decide one thing: when its buffer's size
+follows. Nothing is placed or decided at a commit. (`decorations::current` keeps the decoration
+mode as committed; its maximized and fullscreen fields are replaced by the mode.)
+
+**What a person sees before a slow client resizes.** Into fullscreen: the window is at the output's
+origin at once, without frame or shadow, its old buffer centered on a black backdrop that fills the
+output (the backdrop is the window's: a press on it reaches no client; the modifier drag works
+there). Out of fullscreen or maximized: the window is at its saved place at once, with its frame or
+shape, its too-large buffer cropped to the saved size; the crop holds until the client commits a
+buffer no larger, or for ever if it does not. Into maximized: placed at the usable area's origin,
+its buffer drawn as it is, cropped to the usable area.
+
+**Transitions.** "Saved" is written only on leaving `Normal`; "back" is where leaving fullscreen goes.
+
+| In mode | Event | New mode | Saved | Configure |
+|---|---|---|---|---|
+| Normal | set_fullscreen | Fullscreen{back Normal} | written | yes |
+| Normal | set_maximized, zoom button | Maximized | written | yes |
+| Normal | unset_fullscreen, unset_maximized | Normal | kept | none |
+| Maximized | set_fullscreen | Fullscreen{back Maximized} | kept | yes |
+| Maximized | unset_maximized, zoom button | Normal at saved | consumed | yes, saved size |
+| Maximized | set_maximized, unset_fullscreen | Maximized | kept | none |
+| Maximized | modifier drag (first motion), reserved key | Normal under the pointer | consumed | yes, saved size |
+| Fullscreen{b} | unset_fullscreen | b (Normal at saved, or Maximized) | consumed if b is Normal | yes |
+| Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | none |
+| Fullscreen{b} | unset_maximized | Fullscreen{back Normal} | kept | none |
+| Fullscreen{b} | set_fullscreen | unchanged | kept | none |
+| Fullscreen{b} | modifier drag (first motion), reserved key | Normal under the pointer, **taken out** | consumed | yes, saved size |
+| any | acknowledge, commit | unchanged | unchanged | none (the buffer size follows) |
+| any | client never answers | unchanged; drawn by the rules above | unchanged | none |
+| any | unmap (null buffer) | Normal, nothing saved; placed again at map | cleared | the initial one again |
+| any | toplevel or client destroyed | gone with the window | gone | none |
+
+Every order of maximize and fullscreen goes through these rows; a request that changes nothing
+sends nothing, and two requests before a commit are two mode changes, each complete.
+
+**The guarantee.** A window the compositor took out of fullscreen is out and stays out whatever the
+client does: its mode is `Normal` at once and never set from a commit, its too-large buffers stay
+cropped to the saved size, and the **taken out** mark refuses its set_fullscreen (answered with a
+configure without the state) until the person next presses or types in that window; unmapping does
+not clear the mark. Checked by: the drag on a client that has stopped reading; on one that keeps
+committing output-sized buffers and asking for fullscreen again; on one that unmaps and maps again;
+each read by picture and by `windows` (mode, place, size drawn, frame).
+
+**What a fullscreen window covers.** The front window in `Fullscreen` is drawn and hit above the
+background, bottom and top layers (a future bar or dock is a top layer), and below the overlay layer
+(the lock screen, critical notices, the volume display); a layer surface holding the keyboard
+exclusively keeps it. A fullscreen window that is not in front covers nothing it would not cover
+otherwise. The desktop's own layers will be placed when the pieces come; until then this is the
+proposal.
+
+**What each rule answers in the two outside readings.** First reading: decisions read from pending
+state (a client that never acknowledges loses its frame and buttons) — the mode is the truth, not
+the client's states; the restore rectangle lost between maximize and fullscreen — one saved
+rectangle and `back`; the window moved at the request rather than when current — moved at the mode
+change, the backdrop and the crop covering the time until the buffer follows; repeated or empty
+requests sending configures — the "none" rows; leaving fullscreen without the app (the
+coordinator's addition) — the modifier drag and the reserved key rows. Second reading: pending
+state still read in two places — the window mode has one reader, and the decoration mode already
+reads the committed one (6c6d82e7); the restore lost on unmaximize while fullscreen — that row
+changes `back` only; lost on unfullscreen then fullscreen before a commit — mode changes do not
+wait for commits and `saved` is written only on leaving `Normal`; a window dragged out snapping back
+at the next commit, or staying fullscreen when the client never acknowledges — nothing is placed at
+a commit, the crop, and the taken-out mark; unmap and map leaving a placement flag — no such flag,
+unmap resets the mode; an unsanitized size saved — sizes through `shape::geometry`, the rectangle
+kept on the output.
+
+**Checks first**: each row of the table on a client that answers and on one that has stopped
+reading; maximize and fullscreen in every order of two and three, the saved rectangle compared at
+the end; two requests before one commit; the guarantee's three clients; unmap and map again in each
+mode; sizes near the integer limits; a fullscreen window above a top layer and below an overlay one;
+the frame time with six windows, one of them fullscreen.
+
 ### Open points
 
 - **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
-- **Fullscreen is T263.** Today a fullscreen request is answered with a configure and nothing more.
-  T263 gives the compositor its own mode for a window (normal, maximized, fullscreen, one saved place
-  and size) as the truth for drawing, hit-testing and placement; the client's acknowledgement only
-  decides when its buffer's size follows, and a window the compositor took out of fullscreen is out
-  whatever the client does. A person can always leave a fullscreen window without the app's help
-  (an app can never trap the user): the modifier drag, and a reserved key that will come with the
-  shortcuts.
+- **Fullscreen is T263** (design above; today a fullscreen request is answered with a configure and
+  nothing more). The reserved key to leave it comes with the shortcuts.
+- **A new window that starts fullscreen.** The taken-out mark holds for one toplevel; a client can
+  open a new one asking for fullscreen. It is left to the person to leave again (the drag, the key);
+  whether a new window may start fullscreen only after recent input of its client is open.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
