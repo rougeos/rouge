@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T04:29Z
+updated: 2026-12-21T04:31Z
 ---
 
 ## Goal
@@ -383,3 +383,7 @@ Lean: 1
 - 2026-12-21T04:24Z Owner, 2026-12-21: option 1, 'Use the existing one unchanged now, replace it with our own later (recommended): spell checking on now'. The image agent prepares turning the checker back on in the image's build with the MPL's conditions met, lists the dictionaries the image carries with their licenses, and drafts the record D211.
 - 2026-12-21T04:29Z Spell checker on (owner's option 1, prepared locally, not pushed): kit/node-host.bst builds with --no-default-features --features hunspell; the licence step lets spellbook-0.4.2 (MPL-2.0) through by name and licence and still refuses any other MPL or GPL-family crate (seen: the step fails naming spellbook when told another name), and installs its LICENSE and a SOURCE note (crates.io archive, its SHA-256 from Cargo.lock, its project) under /usr/share/licenses/rouge-kit/crates/spellbook-0.4.2. Run against a real cargo vendor of cfbc1682: 290 compiled crates (289 before), spellbook the only MPL. Found and fixed on the way: a failed cargo tree inside the pipe left the step passing with 0 crates; it now writes to a file first and fails on an empty list (seen failing with exit 101, then passing).
 - 2026-12-21T04:29Z Dictionaries, checked in the booted TEST image (main's CI image): the product and TEST stacks both already carry freedesktop-sdk's components/dictionaries.bst (with hunspell, hyphen and mythes): 63 language folders under /usr/share/locale/*/hunspell, linked from /usr/share/hunspell (/usr/share/myspell links there), 327 dictionaries, about 285 MB; their notices are under /usr/share/licenses/freedesktop-sdk/dictionaries. A keyword pass over those notices finds GPL, LGPL, MPL, BSD, MIT, Apache, CC-BY-SA, LPPL and public-domain texts, mixed with the hyphenation and thesaurus notices; not a reading per file. The module adds no dictionary.
+- 2026-12-21T04:30Z D211 drafted and committed on base/kit-build-tools (not pushed): decisions/D211-the-mpl-spell-checker-ships-unchanged-for-now.md, with rows in decisions/README.md and specs/open-questions.md; D211 was free on main and on both kit/t203 branches. Module change committed as 47d60bca; origin/main merged locally (fb160073: one conflict in os/files/product-absent, both lines kept). Waiting for the coordinator's word on main's fdsdk cache fallback before merging again and pushing.
+- 2026-12-21T04:31Z The image agent prepared, locally and unpushed: the module built with its spell checker (the license step lets only that crate through under MPL-2.0 and now fails on an empty crate list), the MPL text and a SOURCE note in the image's license folder, and the draft record D211.
+  - Found: the image already carries freedesktop-sdk's dictionaries (63 languages, 327 dictionaries, about 280 MB) with mixed licenses, GPL and LGPL among them; told to the base system's coordinator, and to be put to the owner as a product choice (which languages ship).
+  - Waiting for the fallback restore-key on main before the branch merges main and pushes.

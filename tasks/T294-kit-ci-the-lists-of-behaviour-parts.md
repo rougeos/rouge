@@ -2,7 +2,7 @@
 id: T294
 title: Kit CI: the lists of behaviour parts conflict on every landing; one part a line
 status: queued
-owner: unassigned
+owner: coordinator
 area: kit
 created: 2026-12-21
 updated: 2026-12-21T04:30Z
@@ -20,3 +20,7 @@ To do: one part a line (or one file a part) in both places, so that two branches
 
 - [ ] Two branches that each add a behaviour part merge with no conflict (shown with a test merge)
 - [ ] The partition check and the workflow's shards are unchanged in what they run
+
+## Log
+
+- 2026-12-21T04:30Z assigned: coordinator
