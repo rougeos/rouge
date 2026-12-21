@@ -7,7 +7,7 @@ decided_by: owner
 supersedes: []
 superseded_by: []
 refined_by: []
-refines: []
+refines: [D86]
 specs:
   - specs/00-vision.md
   - specs/32-guarantees-base-system.md
@@ -27,7 +27,7 @@ When the scheduler is tuned, the compositor and our own interface (the quick lau
 
 ## Why
 
-The owner gave the goal, responsiveness at all times, and no further reason. It fits two things already decided: the way back to the desktop always works and a user can never get stuck in an app ([D084](D084-the-way-back-to-the-desktop-always-works.md)), which a starved compositor would break in practice; and a launcher designed for speed before anything else ([D174](D174-quick-launcher-with-fast-search.md)).
+The owner gave the goal, responsiveness at all times, and no further reason. It makes one case of an earlier principle concrete: the desktop always takes priority, and when an app and the desktop compete for the machine's resources the desktop wins ([D86](D086-the-desktop-always-takes-priority.md)). It also fits two other things already decided: the way back to the desktop always works and a user can never get stuck in an app ([D084](D084-the-way-back-to-the-desktop-always-works.md)), which a starved compositor would break in practice; and a launcher designed for speed before anything else ([D174](D174-quick-launcher-with-fast-search.md)).
 
 ## Options considered
 

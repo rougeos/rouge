@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T02:04Z
+updated: 2026-12-21T02:28Z
 ---
 
 ## Goal
@@ -67,3 +67,4 @@ Brick 6 of the plan (specs/os-plan.md), part of the delivery mechanism: today a 
 - 2026-12-21T01:59Z Run 50706230047 (735df9c7): failed on one check only. Everything else green: all integrity and accounts parts, updates F and MS, lint with the unit tests on both architectures, and the product-absent check. I1: all 17 refusals came from rouge-install's own message, including the vfat mounted in another namespace (refused only by the exclusive open), and the loop and dm devices as targets. Hashes unchanged. Registry install showed the layout's digest (79 s); the offline install showed and matched the installer's composefs digest (165 s). I2 and I3 pass: the layout digests for ours and follow; exactly the key given and SSH with that key only; dev signed in. The free space before the update was 2.87 GiB on the 24 GiB disk, the reserve exactly. The one failure is I1 'nothing left': /boot (the installer's own ESP, vda1, a systemd automount) was mounted after the installs and not before. The automount point is in both tables; bootc reading /boot triggers it in the host namespace, and it expires on idle. Fix in the test: a mount stacked on an autofs point of the same target is listed in the evidence and not counted as left behind; everything else is still compared in full.
 - 2026-12-21T02:00Z Pushed 6a6ed5a2 (the automount fix in I1's comparison, and its line in the guide): run 50711155166, waiting (limit 70 min).
 - 2026-12-21T02:04Z Run 50711155166 about 22 min in; still waiting.
+- 2026-12-21T02:28Z Run 50711155166: images and lint done green; test parts running (I about 20 min).

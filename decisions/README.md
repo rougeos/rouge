@@ -264,3 +264,4 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D180](D180-machine-id-without-a-tpm.md) | Without a TPM, the machine ID is a random ID kept on the machine's own subvolume | decided | 2026-12-19 |
 | [D181](D181-machine-secret-seam.md) | The machine's secret comes through one seam, with one program per kind of keeper | decided | 2026-12-19 |
 | [D182](D182-the-compositor-and-our-interface-come-first.md) | The compositor and our own interface always come first for the machine's time; a game mode may be needed | decided | 2026-12-21 |
+| [D183](D183-an-apps-name-only-restricts.md) | A service trusts an app's identity only to restrict, never to grant; an unsandboxed program is the person | decided | 2026-12-21 |

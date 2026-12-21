@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T02:11Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T02:30Z
 ---
 
 ## Goal
@@ -23,6 +21,10 @@ On an Apple Silicon Mac, the file that starts everything (the loader, the device
 3. Ask the Mac team for more first: a way for its first-stage loader to fall back from a file it cannot read (it says that is a small change, but it only applies to new installs and does not catch a file that hangs), then accept with the gate as in the first option.
 
 Lean: 1
+
+## Answer
+
+- 2026-12-21T02:29Z option 3: Ask the Mac team for more first: a way for its first-stage loader to fall back from a file it cannot read (it says that is a small change, but it only applies to new installs and does not catch a file that hangs), then accept with the gate as in the first option.; Let's explore if there are other ways to mitigate this. For example: could we have a neverchanging very basic UEFI that then hands off to a different component? And that initial mini system never updates or something. Or only updates if REALLY needed, but doesn't need to update in 99% of the cases.
 
 ## Done when
 
@@ -56,3 +58,6 @@ Lean: 1
 - 2026-12-21T01:35Z Trial images built in OrbStack in 6.5 min (pa, pb, ph sealed by the branch's seal-image, which printed the esp_piece lines; pa installed). Changed after review of my own code: at shutdown a failure holds an update back only where the running image declares pieces, so a fault of this tool never stops an update on a generic machine; any exception counts as a failure there; the log line of a write names the hash it replaced (evidence for 'A started on B's piece'). The cut loop uses a path no manifest declares, so the start check cannot mask a torn piece. 31 unit tests pass. Rebuilding the images with these changes, then E1-E7 in my VM
 - 2026-12-21T01:58Z Finding (outside this task, reported to the coordinator): a power cut soon after 'bootc switch' leaves loader/entries.staged/<entry>.conf at 0 bytes on the EFI partition, and from then on bootc status, switch and rollback fail ('Parsing bls config: Missing version value') until someone removes entries.staged by hand. Seen twice in my VM with bootc 1.17.6. It broke E3-E7 of my first full run (E1, E2, E5 passed); the test will now remove entries.staged after the E2 cut and record the fault in its evidence
 - 2026-12-21T02:11Z Stage 1's run 50706753017 passed (49.7 min; updates E, the 5-cut loop, 8.6 min: 5 of 5 cuts left a whole piece). Second local E run (with the bootc entries cleaned by hand after cuts): E1 to E5 pass, including E3 (a cut after our write and before finalize: A started on B's piece, the start check wrote A's back) and E4 (our write logged before finalize at shutdown). E6 failed because the test switched to B while B was still the rollback deployment; E6 and E7 reordered
+- 2026-12-21T02:26Z Coordinator: stage 1's run 50706753017 is green (49.7 min); I read its case in the log: 'C-cuts pass: The write protocol under 5 power cuts' on the x86_64 runner
+- 2026-12-21T02:29Z answered: option 3 (Ask the Mac team for more first: a way for its first-stage loader to fall back from a file it cannot read (it says that is a small change, but it only applies to new installs and does not catch a file that hangs), then accept with the gate as in the first option.); Let's explore if there are other ways to mitigate this. For example: could we have a neverchanging very basic UEFI that then hands off to a different component? And that initial mini system never updates or something. Or only updates if REALLY needed, but doesn't need to update in 99% of the cases.
+- 2026-12-21T02:30Z Coordinator: the owner's answer is read (option 3, and other ways to reduce the risk: a first piece that never or almost never changes and hands off to a component that does). Put to the Mac coordinator as five questions: what in the boot file truly changes with an image; whether the device trees can live in a separate file chosen by a fixed first piece; whether that piece can fall back from a file that did not reach a good start, with a try count kept somewhere other than the FAT partition; whether updates could then only ever write a new file beside the old; and the first-stage fallback the owner asked for. Stages 2 and 3 of our tool are on hold until it answers (the 'image' class may become 'never replaced in place'), and behind T270 in any case
