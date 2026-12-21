@@ -9,8 +9,13 @@ This folder is the record of what each patch is for: one note per patch, and the
 
 ## Moving to a newer upstream
 
-At least once a week (D67, refined 2026-12-16), as a task on the board, so that we do not fall
-behind upstream.
+Every two to four weeks (D215, 2026-12-21; it was at least once a week before upstream rewrote
+its foundations), as a task on the board, and behind a gate: the port is made on a branch, and
+the pin on `main` moves only when our full suites are green on it on both architectures and its
+binary size, peak build memory, cold build time and pictures are measured. Between moves,
+upstream's history is read for security fixes that touch code we run, and those are picked onto
+the current base. Each move comes with a dated reading of upstream's direction in
+`kit/docs/renderer-upstream/`.
 
 1. In a clone of the fork: fetch upstream, make a new branch `patched-YYYY-MM-DD` from the
    current patches, rebase it onto upstream's head, fix any patch that no longer applies, and
