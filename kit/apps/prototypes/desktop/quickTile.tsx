@@ -150,7 +150,7 @@ const Chevron = tiwi.view`
   justify-center
   shrink-0
   w-8
-  border-s-hairline
+  border-l-hairline
 
   ${{
     look: {
