@@ -79,13 +79,15 @@ if defaults read -g AppleInterfaceStyle 2>/dev/null | grep -qi dark; then export
 export KIT_CANVAS_MODE=focus TASK_TOOL=$tool
 export KIT_TITLE="$tid · $title"
 export KIT_CANVAS_FOCUS=$(python3 -c 'import json, sys; print(json.dumps({"tid": sys.argv[1], "folder": sys.argv[2], "entries": sys.argv[3:]}))' "$tid" "$folder" "${entries[@]}")
-# Its own state, inspect socket and control session, apart from this checkout's canvas.
+# Its own state, sockets and control record, apart from this checkout's canvas (whose record is
+# in $MAC_RUN itself, so that kit-canvas's clients in this checkout still find that one). The
+# sockets' paths are short: macOS allows about 100 bytes.
 export KIT_CANVAS_STATE=$KIT_MAC_BUILD/state$MAC_KEY/$name.json
-export KIT_INSPECT=$MAC_RUN/$name.sock
 export KIT_CANVAS_RUN=$MAC_RUN/$name
-mkdir -p "$KIT_CANVAS_RUN"
-(( ${#KIT_INSPECT} < 100 )) || fail "the inspect socket's path is too long for macOS"
-rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
+export KIT_INSPECT=$MAC_RUN/p-$tid.i KIT_CANVAS_CONTROL=$MAC_RUN/p-$tid.c
+mkdir -p "$KIT_CANVAS_RUN" "$(dirname "$KIT_CANVAS_STATE")"
+(( ${#KIT_INSPECT} < 95 && ${#KIT_CANVAS_CONTROL} < 95 )) || fail "the window's socket paths are too long for macOS"
+rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer" "$KIT_CANVAS_CONTROL"
 
 cd "$KIT"
 nohup node packages/canvas/node/cli.mjs dev "$KIT" --size 1440x900 > "$log" 2>&1 < /dev/null &
