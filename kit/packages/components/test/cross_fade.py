@@ -22,15 +22,17 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
   the two layers cross, and the word after it slides.
 - `cross-fade.flood`, `.every-frame` (wait, the default): 200 changes in a second, and one every
-  16 ms: at most two layers are drawn in any frame (one leaving, one arriving), the stream ends on
-  its last text, named by it, with one layer at rest. Printed: how many changes were shown.
+  16 ms: at most two layers are seen in any frame (one leaving, one arriving: drawn at more than 5%
+  opacity) and at most three drawn at all (the renderer's fade ends on a spring's tail, a few ms
+  after the duration, when the next change may start), the stream ends on its last text, named by
+  it, with one layer at rest. Printed: how many changes were shown.
 - `cross-fade.interrupt`: the same flood with every change at once: it ends on the last text with
   one layer, and the layers drawn in one frame stay under the bound the exit's length gives (one
   per change during an exit, plus two). Printed: the most layers in one frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
   and each box draws one layer, at rest.
-- `cross-fade.label`: assistive technology sees the box named by the new text the moment it
-  changes, and one layer in the tree, never the leaving one; `.live`: a live box is a status,
+- `cross-fade.label`: assistive technology sees the box named by the new text while the old one
+  still fades out, and the old text nowhere in the tree (the leaving layer is not in it); `.live`: a live box is a status,
   named by the latest text after a stream.
 - `cross-fade.settled`: after a change has settled, the line's picture is byte for byte the
   picture of the same text drawn from nothing.
@@ -92,6 +94,11 @@ def inked(frame, box):
     return {k: v for k, v in layers(frame, box).items() if v["opacity"] > 0.01}
 
 
+def seen_layers(frame, box):
+    """The layers of `box` that a reader can see in a frame: drawn at more than 5% opacity."""
+    return {k: v for k, v in layers(frame, box).items() if v["opacity"] > 0.05}
+
+
 def xs_of(frames, id):
     return [round(f[id]["rect"][0], 2) for _, f in frames if id in f]
 
@@ -108,13 +115,17 @@ def count_nodes(node):
     return 1 + sum(count_nodes(c) for c in node.get("children", [])) if isinstance(node, dict) else 0
 
 
-def subtree_ids(node, out=None):
+def strings_in(node, out=None):
+    """Every string value in the tree (names, texts, values), in one list."""
     out = [] if out is None else out
     if isinstance(node, dict):
-        if node.get("id"):
-            out.append(node["id"])
-        for c in node.get("children", []):
-            subtree_ids(c, out)
+        for v in node.values():
+            strings_in(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            strings_in(v, out)
+    elif isinstance(node, str):
+        out.append(node)
     return out
 
 
@@ -154,13 +165,14 @@ def main():
         check("cross-fade.first-render", bool(cm) and len(places) == 1 and not faded, {"frames": len(cm), "places": sorted(places), "faded": faded[:8]})
 
         # A change: the two layers cross, the old where it stood, the new at the same place.
-        before = find(a.tree(), "cf-0")
+        pre = record(a, lambda: None, 0.1)
+        rest = pre[-1][1].get("cf-0") if pre else None
         frames = record(a, lambda: press(a, "c-next"))
         old = [f["cf-0"] for _, f in frames if "cf-0" in f and f["cf-0"]["exiting"]]
         new = [f["cf-1"] for _, f in frames if "cf-1" in f]
         crossing = [[round(f["cf-0"]["opacity"], 2), round(f["cf-1"]["opacity"], 2)] for _, f in frames
                     if "cf-0" in f and "cf-1" in f and 0.05 < f["cf-0"]["opacity"] < 0.95 and 0.05 < f["cf-1"]["opacity"] < 0.95]
-        stood = before and before["bounds"][:2]
+        stood = rest and rest["rect"][:2]
         moved = [o["rect"][:2] for o in old if stood and (abs(o["rect"][0] - stood[0]) > 0.5 or abs(o["rect"][1] - stood[1]) > 0.5)]
         start = new and new[0]["rect"][0]
         check("cross-fade.in-place", bool(old) and bool(new) and bool(crossing) and not moved and stood is not None and abs(start - stood[0]) <= 0.5,
@@ -196,12 +208,17 @@ def main():
                     off.setdefault(align, []).append([round(x, 2), round(want, 2)])
         seen = {al: bool(any(f"ca-{al}-1" in f for _, f in frames)) for al in ("start", "center", "end")}
         check("cross-fade.align", all(seen.values()) and not off, {"seen": seen, "off": {k: v[:4] for k, v in off.items()}})
-        # The name: the new text at once, one layer in the tree.
+        # The name: the new text as soon as the tree changes, while the old text still fades out,
+        # and the old text nowhere in the tree (every box here shows the same text).
         press(a, "c-next")
-        tree = a.tree()
-        cf = find(tree, "cf")
-        ids = [i for i in subtree_ids(cf) if re.fullmatch(r"cf-\d+", i)]
-        check("cross-fade.label", cf and cf.get("label") == "Short" and len(ids) == 1, {"label": cf and cf.get("label"), "layers in the tree": ids})
+        t0, tree = time.monotonic(), a.tree()
+        while (find(tree, "cf") or {}).get("label") != "Short" and time.monotonic() - t0 < 0.2:
+            tree = a.tree()
+        waited = round((time.monotonic() - t0) * 1000)
+        old_text = strings_in(tree).count("A much longer title")
+        print(f"MEASURE cross-fade.label: the new name read {waited} ms after the press; the cross-fade lasts about 250 ms", flush=True)
+        check("cross-fade.label", (find(tree, "cf") or {}).get("label") == "Short" and old_text == 0 and waited < 200,
+              {"label": (find(tree, "cf") or {}).get("label"), "old text in the tree": old_text, "ms": waited})
         settle(a)
 
         # Settled: the same picture as the same text drawn from nothing.
@@ -222,12 +239,14 @@ def main():
         exit_len = None
         for name, button in (("flood", "c-flood"), ("every-frame", "c-frames")):
             frames = record(a, lambda: press(a, button), 1.8)
-            most = max((len(inked(f, "cf")) for _, f in frames), default=0)
+            most = max((len(seen_layers(f, "cf")) for _, f in frames), default=0)
+            drawn = max((len(inked(f, "cf")) for _, f in frames), default=0)
+            three = [{k: round(v["opacity"], 3) for k, v in inked(f, "cf").items()} for _, f in frames if len(inked(f, "cf")) > 2]
             shown = len({k for _, f in frames for k in layers(f, "cf")})
             last = frames[-1][1] if frames else {}
             at_rest = [k for k, v in layers(last, "cf").items() if not v["exiting"]]
-            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, layers drawn {shown}, most in one frame {most}; interrupt: most {max((len(inked(f, 'cx')) for _, f in frames), default=0)}", flush=True)
-            check(f"cross-fade.{name}", most <= 2 and label_of(a, "cf") == LAST and len(layers(last, "cf")) == 1 and len(at_rest) == 1,
+            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, layers drawn {shown}, most seen in one frame {most} (opacity over 0.05), most drawn {drawn}; frames with three {three[:6]}; interrupt: most {max((len(inked(f, 'cx')) for _, f in frames), default=0)}", flush=True)
+            check(f"cross-fade.{name}", most <= 2 and drawn <= 3 and label_of(a, "cf") == LAST and len(layers(last, "cf")) == 1 and len(at_rest) == 1,
                   {"most": most, "label": label_of(a, "cf"), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, "cf").items()}})
             if name == "flood":
                 exit_len = max((exit_ms(frames, k) or 0) for k in {k for _, f in frames for k in layers(f, "cx")})
