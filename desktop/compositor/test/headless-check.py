@@ -3498,8 +3498,10 @@ def modes(renderer, target, work):
             close_all()
 
         # === Rulings 3 to 5 (T263, the second reading). Ruling 3: a move or
-        # a resize exists only while its window is Normal.
-        for what in ("move", "resize 8"):
+        # a resize exists only while its window is Normal. A client's move
+        # request on a maximized window takes it out at the first motion
+        # (unmaximize by drag, T303: the `lesser` step).
+        for what in ("resize 8",):
             pr, i = new()
             pr("maximize")
             follow(pr)
@@ -3908,6 +3910,14 @@ def lesser(renderer, target, work):
         ctl_ask({"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": "release", "still": True})
         b1 = presses(pr)
         check(b1 == b0, f"{name}: a backdrop press released on the content: {b1 - b0} button events to the client, none wanted (Astra 14)")
+        # A kept press whose release was lost: the next press, delivered,
+        # gets its own release delivered.
+        ctl_ask({"cmd": "test_button", "x": 50, "y": 50, "state": "press"})
+        ctl_ask({"cmd": "test_motion", "x": SIZE[0] // 2, "y": SIZE[1] // 2})
+        ctl_ask({"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": "press", "still": True})
+        ctl_ask({"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": "release", "still": True})
+        b2 = presses(pr)
+        check(b2 - b1 == 2, f"{name}: a delivered press after a kept one whose release was lost: {b2 - b1} button events, its press and its release wanted (Astra 14)")
         pr("noack off")
         close_all()
         # The same for the way out's press with no window under it.

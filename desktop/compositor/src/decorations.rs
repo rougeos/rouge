@@ -111,7 +111,7 @@ pub enum WinHit {
 pub struct Held {
     window: u64,
     part: u32,
-    button: u32,
+    pub button: u32,
 }
 
 /// The last press on a bar, for the double press.
@@ -237,8 +237,7 @@ impl Comp {
             return;
         }
         tl.with_pending_state(|s| s.decoration_mode = Some(mode));
-        self.decoration_changed(&tl);
-        if tl.is_initial_configure_sent() {
+        if !self.decoration_changed(&tl) && tl.is_initial_configure_sent() {
             crate::mode::configure(&tl, true);
         }
     }
@@ -251,7 +250,8 @@ impl Comp {
     /// A server-framed window's whole frame: its bar and its content.
     pub fn frame_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let tl = w.toplevel()?;
-        if !decorated(tl) {
+        // Fullscreen draws no frame (Astra 18).
+        if !decorated(tl) || is_fullscreen(w) {
             return None;
         }
         let c = self.content_rect(w)?;
@@ -450,20 +450,24 @@ impl Comp {
 
     /// After a window's decoration mode changed: a maximized one fills
     /// the usable area again, and a bar is kept on the output.
-    pub fn decoration_changed(&mut self, tl: &ToplevelSurface) {
-        let Some(w) = self.window_for_surface(tl.wl_surface()) else { return };
-        // A window in another mode is the mode's to place (mode.rs): a
-        // maximized one's area loses or gains the bar; a fullscreen one has
-        // none.
-        if let Some(loc) = self.space.element_location(&w) {
-            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
-                self.mode_refit();
-            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
-                let y = self.usable_rect().loc.y + BAR;
-                self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
-            }
+    /// True if a configure went to `tl` for it.
+    pub fn decoration_changed(&mut self, tl: &ToplevelSurface) -> bool {
+        let Some(w) = self.window_for_surface(tl.wl_surface()) else { return false };
+        // A window in another mode is the mode's to fit (mode.rs), shown or
+        // not yet (Astra 10): a maximized one's area loses or gains the
+        // bar; a fullscreen one has none.
+        let mut sent = false;
+        if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
+            sent = self.mode_refit().iter().any(|t| t == tl);
+        } else if let Some(loc) = self.space.element_location(&w)
+            && frame_asked(tl)
+            && loc.y < self.usable_rect().loc.y + BAR
+        {
+            let y = self.usable_rect().loc.y + BAR;
+            self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
         }
         self.schedule_redraw();
+        sent
     }
 
     /// The title of a window, for its title piece.

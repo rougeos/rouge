@@ -504,8 +504,9 @@ impl Comp {
                 for cb in pending.drain(..) {
                     cb.done(time.as_millis() as u32);
                 }
+                // All sent: nothing is owed here until it asks again (its
+                // commit brings a frame pass, which counts from now).
                 last.set(Some(LastFrame(time)));
-                next = Some(next.map_or(time + FRAME_THROTTLE, |n| n.min(time + FRAME_THROTTLE)));
             } else {
                 next = Some(next.map_or(due, |n| n.min(due)));
             }
