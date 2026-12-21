@@ -1302,7 +1302,8 @@ def _login_and_check(self, timeout=300):
     return secs
 
 
-vmtest.VM.login = _login_and_check
+# Installed by main() only: other suites import this module for its helpers
+# (updates.py, part I) and must keep vmtest's own login.
 
 
 def relogin(v, since, timeout=300):
@@ -3650,6 +3651,7 @@ def main():
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
     A = ap.parse_args()
+    vmtest.VM.login = _login_and_check
     asked = [t for ts in GROUPS.values() for t in ts if not A.only or t in A.only.split(",")]
     if any(t not in NO_TEST_DISK for t in asked) and not (A.disk and A.dump and A.uki_cmdline):
         ap.error("--disk, --dump and --uki-cmdline are needed by every test but " + ", ".join(sorted(NO_TEST_DISK)))
