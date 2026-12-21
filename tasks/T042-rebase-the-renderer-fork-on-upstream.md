@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T12:04Z
+updated: 2026-12-21T12:15Z
 ---
 
 ## Goal
@@ -127,3 +127,11 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T12:04Z The port's first full compile: kit/t042-rebase builds on arm64 and x86_64 Linux (run 50794459437, tests running); the macOS compile fails on one missing feature name, fix ready. 40 of our commits ported in 38, 5 dropped, 2 partly given by upstream, 3 held, 1 parked.
   - Ruled by the coordinator: the four unused features (web browser, web video, PDF preview, the JS bridge) are turned off; three others ride along with features we use. One remote slot for the size, time and memory measurement, only when nobody is queued.
   - The Metal libraries (held patch): without regenerated libraries a changed shader is compiled at run time from the same translator (same picture, slower start; from upstream's source, not yet run). So the gate does not wait for them: the coordinator measures the start time on the Mac before and after, and the regeneration tool is written only if the cost is over about 100 ms. The renderer's own tests are not compiled for this, as everywhere.
+- 2026-12-21T12:11Z Waiting, not on my own work:
+  - Part 1's run 50794172791 (all jobs, pushed 11:50) has had test jobs queued for a runner since about 12:05; the organization's runners look full.
+  - The compile of the proposed Wayland drag-source fix (probe H) is queued on the remote machine behind other kit jobs since 12:04.
+  - Added to Part 1 meanwhile: D215's tripwires at the end of the reading, which patches are worth offering upstream, and the Metal libraries' row as the coordinator ruled.
+- 2026-12-21T12:14Z The proposed Wayland drag-source fix (kit/patches/rune/proposed/wayland-dead-display.patch, upstream f61b535cf4 taken onto the base) compiles with kit's native module on Linux at the old pin 3c837460 (remote, 168 s warm, peak 6.7 GB). It also applies unchanged to d4eb1a3f and fa381538. Not yet run: it is for the coordinator to carry on patched.
+- 2026-12-21T12:15Z port: patched gained fa381538 (blur trail, T283) and b928a1ff (shell appearance, T330): both ported onto patched-2026-12-21, now db06518f (the trail into upstream's finite_or clamps, with the shared transition cache comparing it; the appearance into rune-host). d4eb1a3f and 7a0aeb0b stay unported, as ruled.
+  - Features: web-browser, web-video, pdf-preview and jspi off (coordinator's ruling); devtools, terminal-grid and memory-inspect stay on with tooling and desktop-shell, which imply them. The cost is being measured on the remote: run 20261221-121501-f446, two cold builds of the native module (all on, then four off), T042's only remote job.
+  - Metal libraries (5c1ddd2d): from the source, a changed shader source never matches a stale library, so macOS compiles it from WGSL at run time (same picture, slower start); the gate does not wait for them (the coordinator's #662).

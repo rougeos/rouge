@@ -5,8 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:09Z
-waiting: the owner
+updated: 2026-12-21T12:23Z
 preview: canvas kit/t344-overlays-motion: Desktop: overlay with the now-playing motion (compare)
 ---
 
@@ -38,6 +37,28 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - Unchanged from the liquid pill: it stays 1.5 s after the last change, a change while it is out updates it in place, it is a status and never takes the focus.
   - The second entry, "... in stills", shows moments of the motion out and back, in the bar and around the notch.
   - your turn: press Volume Up and Brightness Up on both screens. Do you prefer this to the liquid pill, and which start in the bar reads better?
+- 2026-12-21T12:14Z owner: Let's have it grow from a smaller size, as if it was growing from just the icon.
+  - Also, when going from volume to brightness while the pill is open, let's use the standard crossblurfade control.
+- 2026-12-21T12:14Z agent, state: seen
+- 2026-12-21T12:16Z agent, iteration 2: Iteration 2, after your note of 12:14.
+  - It grows from just the icon now:
+  - The pill starts as a small circle around the icon, in the middle of the bar (or of the notch), hidden in the black.
+  - The icon keeps its size and starts at the circle's middle; as the pill widens it moves to its place at the start and the level shows.
+  - "From its width", the first version, stays on the Overlay row's switch.
+  - Going from volume to brightness while the pill is out, its content changes with the standard CrossFade, as the library ships it (a blur fade, 250 ms). A new volume or brightness level still updates in place.
+  - The stills entry shows the icon start out and back, in the bar and around the notch, with the first version under it.
+  - your turn: does growing from the icon read right, and how does Volume Up then Brightness Up feel while it is out?
+- 2026-12-21T12:20Z owner: Let's not start from something this small. Maybe something that's 50% of the size?
+- 2026-12-21T12:20Z agent, state: seen
+- 2026-12-21T12:21Z agent, iteration 3: Iteration 3, after your note of 12:20.
+  - It now starts at half its size: a pill of 116 by 22 pt in the middle of the bar (or of the notch), hidden in the black.
+  - Its content starts at half size too and grows with it, as the now-playing panel's content grows from the item.
+  - The switch keeps the two earlier starts to compare: From the icon (iteration 2) and From its width (iteration 1).
+  - Volume to brightness while out still uses the standard CrossFade.
+  - your turn: is half the size right, or should it start bigger or smaller?
+- 2026-12-21T12:22Z owner: That's pretty good! Let's go with this for now. I'm not fully satisfied with the shape of the pill though, the rounded corners are still too sharp (nor enough curvature continuity), and they could be a little more elongated.
+- 2026-12-21T12:22Z agent, state: seen
+- 2026-12-21T12:23Z agent, state: The motion is kept as it is. The smoother, longer pill end needs a change in our renderer, which I have passed to the coordinator; back here when it is decided.
 
 ## Done when
 
@@ -55,3 +76,21 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
   - Entries: "Desktop: overlay with the now-playing motion (compare)" (the bar at 1440 and a notch screen at 1512, change buttons, a switch to draw the liquid pill instead, start in the bar from its own width or a dot, the spring's time and bounce) and "..., in stills (compare)".
   - The liquid pill's files and entries are untouched.
   - Type check clean; both entries rendered off-screen at scale 1 and 2, light and dark, none failed.
+- 2026-12-21T12:14Z Owner, 2026-12-21 12:14Z, in the thread:
+  - "Let's have it grow from a smaller size, as if it was growing from just the icon."
+  - "Also, when going from volume to brightness while the pill is open, let's use the standard crossblurfade control."
+- 2026-12-21T12:16Z Iteration 2 (b/ ec4dd487), after the owner's 12:14Z note:
+  - Grows from the icon by default: the start is a circle the bar's height around the icon, in the middle of the bar or the notch; the content keeps its size, the icon at the circle's middle, and moves to its place as the pill widens (NowPlayingGrowth's new startAnchor; the panel still scales from the item, its pictures and trees byte for byte as before).
+  - Volume to brightness while out: the content is in the library's CrossFade as it ships, keyed by the kind; a new level of the same kind updates in place.
+  - From its width stays on the switch; the stills show the icon start in the bar and around the notch, out and back, and the width start for comparison.
+  - Type check clean; both entries rendered at scale 2, light and dark, none failed.
+- 2026-12-21T12:20Z Owner, 2026-12-21 12:20Z, in the thread:
+  - "Let's not start from something this small. Maybe something that's 50% of the size?"
+- 2026-12-21T12:21Z Iteration 3 (local and pushed 6d2d516f), after the owner's 12:20Z note:
+  - Default start: the pill itself at half its size, 116 by 22 pt, centered in the bar (or the notch), its content at half size growing with it (as the panel's content grows from the item).
+  - The switch keeps From the icon (iteration 2) and From its width (iteration 1); CrossFade on a change of kind as in iteration 2.
+  - Type check clean; both entries rendered at scale 2, light and dark, none failed.
+- 2026-12-21T12:22Z Owner, 2026-12-21 12:22Z, in the thread:
+  - "That's pretty good! Let's go with this for now. I'm not fully satisfied with the shape of the pill though, the rounded corners are still too sharp (nor enough curvature continuity), and they could be a little more elongated."
+- 2026-12-21T12:23Z The motion is settled for now at iteration 3 (6d2d516f): the now-playing motion, a spring of 0.3 s with a bounce of 0.15, from half the pill's size (116 by 22) with its content growing with it, CrossFade on a change of kind.
+  - The pill's ends are not settled. They are rounded-full with corner-continuous, which the renderer draws as a superellipse of the half height (exponent 2.14) at each end. The owner wants them smoother and longer: an end whose curve reaches further along the straight edge than the half height. The framework has no such end today (a corner's run is never longer than its height, and nothing sets how smooth it is), so that is a renderer change on our fork; passed to the coordinator before any work-around, as the brief asks.

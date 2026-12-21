@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:50Z
+updated: 2026-12-21T12:11Z
 ---
 
 ## Goal
@@ -143,3 +143,6 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - B3 passes before any change: not a fault at our pin. Smithay's with_surfaces of a window and of a layer surface walks their popups (desktop/wayland/window.rs and layer.rs). The check is kept as a guard; no change to each_surface for it.
   - B5's first form did not hold the fit pending: the fit clears when its configure is acknowledged, and the probe acknowledges at once. Rewritten with the probe holding its acknowledgements, as the first-place check does; being run before the fix now.
   - Fixes committed (e0d4b348, 41aa8fd4), not pushed.
+- 2026-12-21T12:11Z Fixed head 41aa8fd4 on the remote machine: build, 21 unit tests, clippy -D warnings clean, the whole check 1076 passes; every p3 check passes but B5.
+  - B5: the decoration request makes first_fit count the bar again (856 high), while the configure the client acknowledges carries the fit first sent (884); the size recorded was not the one the client takes.
+  - Fix (6c0136b5): a window placed again while its fit is pending keeps the fit pending (WinData.fit) as its placed size. Running everything again on it now.

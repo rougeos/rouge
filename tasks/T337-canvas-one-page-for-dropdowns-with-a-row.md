@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:01Z
+updated: 2026-12-21T12:13Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -127,3 +127,4 @@ One page, found under the word the owner uses, that shows every kind of dropdown
   - Failed as meant: submenu.placement, submenu.flips-at-edge, submenu.gap, context.submenu-gap (the 1 pt gap), menus.checkable-row-no-shortcut (Ctrl+1, Ctrl+2 drawn), menus.check-at-end (check drawn to 230, edge 282), menus.shortcut-and-chevron-at-end (undo's shortcut ends 26 pt short of find's chevron).
   - Also failed: the picture check of the Dropdowns page of that commit (its knob lines made it 896 tall in an 860 stage); the change drops the knobs.
   - Pushed the change, 9ded1b59; its workflow run is next.
+- 2026-12-21T12:13Z Run 50796112549 on 9ded1b59: its build waited about 9 minutes for a runner (pushed 12:02Z, build started about 12:11Z).
