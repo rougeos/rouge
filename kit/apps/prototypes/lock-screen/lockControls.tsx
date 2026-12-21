@@ -2,8 +2,8 @@
 // buttons read in both appearances over any background: at the bottom end, accessibility, the
 // keyboard layout and power, each a menu (power: Sleep, Restart, Shut Down, there in every state of
 // the screen, so nobody is ever stuck); at the top end, the network and the battery, which say
-// their state and open nothing. Accessibility has no glyph of its own in our icon set; the open
-// hand stands in for it (named in kit/design/lock-screen.md).
+// their state and open nothing. Accessibility is the figure with arms spread (T310; the open
+// hand before), as macOS's universal access figure. The power menu's items have icons (T310).
 //
 // Layout D (T232, a trial asked for on T205) puts everything in one bar at the top right instead:
 // the battery, then the Wi-Fi (a menu of the networks in reach, T310), accessibility, the keyboard
@@ -11,7 +11,7 @@
 // the bar, whose controls are as far from its top and bottom as from its ends (T310).
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryMedium, hand, power, wifi } from "@rouge-kit/icons";
+import { batteryMedium, moon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
 import { Button, Icon, IconButton, Menu, Row, Text } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
 
@@ -112,7 +112,7 @@ export const LockControls: FC<LockControlsProps> = props => {
         align="end"
         entries={[strings.screenReader, strings.largerText, strings.highContrast, strings.onScreenKeyboard].map(v => ({ value: v, label: v, isChecked: aids.includes(v) }))}
         testID="lock-accessibility"
-        trigger={<IconButton icon={hand} label={strings.accessibility} isRound />}
+        trigger={<IconButton icon={personArmsSpread} label={strings.accessibility} isRound />}
         onAction={toggle}
       />
       <Menu
@@ -126,7 +126,7 @@ export const LockControls: FC<LockControlsProps> = props => {
       <Menu
         label={strings.power}
         align="end"
-        entries={[{ value: "sleep", label: strings.sleep }, { value: "restart", label: strings.restart }, { value: "off", label: strings.shutDown }]}
+        entries={[{ value: "sleep", label: strings.sleep, icon: moon }, { value: "restart", label: strings.restart, icon: rotateCw }, { value: "off", label: strings.shutDown, icon: power }]}
         testID="lock-power"
         trigger={<IconButton icon={power} label={strings.power} isRound />}
         onAction={() => undefined}
