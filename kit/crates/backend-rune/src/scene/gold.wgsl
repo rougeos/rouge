@@ -179,7 +179,7 @@ fn reach(p: vec3f, t: f32) -> f32 {
         let fan = smoothstep(-2.9, -2.4, th) * (1.0 - smoothstep(-0.25, 0.1, th)) * (1.0 - smoothstep(1.6, 3.4, rho));
         let w = q * 9.0 + vec2f(drift * 30.0, sin(t * 0.07) * 0.15);
         let f = 0.55 * noise2(w) + 0.30 * noise2(w * 2.2 + vec2f(7.0, 3.0)) + 0.15 * noise2(w * 4.7 + vec2f(1.0, 9.0));
-        return fan * smoothstep(0.57, 0.66, f);
+        return fan * smoothstep(0.50, 0.62, f);
     }
     // One wide beam: a single opening with soft edges, and a faint grain of streaks inside it.
     let fan = smoothstep(-2.05, -1.75, th) * (1.0 - smoothstep(-0.85, -0.55, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
@@ -396,9 +396,9 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     if (isNear) {
         // A mote near the lens is seen by the light it scatters, not by a flare: a faint disc,
         // the metal's color lightened, brighter inside a shaft.
-        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 2.2;
-        if (rnd(ii, 13u) < 0.25) {
-            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 2.2;
+        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 1.3;
+        if (rnd(ii, 13u) < 0.15) {
+            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 1.0;
         }
         // Each comes and goes, as in the reference: seen for about a third of its cycle of 16 to
         // 30 s, fading in and out over a few seconds, so that none stays over the clock or the
