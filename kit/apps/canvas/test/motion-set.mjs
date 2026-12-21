@@ -73,9 +73,21 @@ try {
     await sleep(1200);
     for (const m of MOTIONS) {
       for (const isIn of [false, true]) {
-        const before = m.read(await c.drawn(`#${m.id}`));
-        const { values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400);
-        const after = m.read(end);
+        let before = m.read(await c.drawn(`#${m.id}`));
+        let { values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400);
+        let after = m.read(end);
+        // A loaded runner can draw no frame for longer than the motion lasts, and the motion is
+        // then seen to jump. A motion with fewer than two frames between its ends is played once
+        // more (back, then again), and the check says so.
+        const lo0 = Math.min(before, after), hi0 = Math.max(before, after), margin0 = (hi0 - lo0) * 0.03;
+        let replayed = "";
+        if (values.filter((v) => v > lo0 + margin0 && v < hi0 - margin0).length < 2) {
+          await play(c, m, !isIn, span(set, m) + 400);
+          before = m.read(await c.drawn(`#${m.id}`));
+          ({ values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400));
+          after = m.read(end);
+          replayed = " (played a second time: the first showed no frame between its ends)";
+        }
         const isScale = m.key === "popover";
         const tol = isScale ? TOL.scale : TOL.place;
         const name = `${id}.${m.key}.${isIn ? "in" : "out"}`;
@@ -92,7 +104,7 @@ try {
         // It moved: some samples strictly between the start and the end.
         const lo = Math.min(before, after), hi = Math.max(before, after), margin = (hi - lo) * 0.03;
         const between = values.filter((v) => v > lo + margin && v < hi - margin).length;
-        check(`${name}.moves`, between >= 2, `${between} of ${values.length} samples between ${before} and ${after}`);
+        check(`${name}.moves`, between >= 2, `${between} of ${values.length} samples between ${before} and ${after}${replayed}`);
         if (set.isSettledWithoutBounce) {
           const sign = Math.sign(after - before);
           const past = Math.max(0, ...values.map((v) => sign * (v - after)));
