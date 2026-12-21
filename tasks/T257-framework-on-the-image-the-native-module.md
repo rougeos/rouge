@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:47Z
+updated: 2026-12-21T06:03Z
 ---
 
 ## Goal
@@ -418,3 +418,4 @@ Lean: 1
 - 2026-12-21T05:46Z Run 50729951239 on f2a74d86 read by the coordinator: both images, both lints and every test green but integrity tamper-1 (x86_64), which failed in its set-up on a 403 from the runner image's package mirror before any test ran (it passed on main's run at the same base). D211 on the branch read: the owner's choice in the owner's words, the recommendation's reasons marked as the coordinator's. Told to the base system's coordinator as checked; merging is its call, with stage 4 as a second push.
   - Figures: the module cold with the spell checker 9 min 07 s on aarch64, 15 min 38 s on x86_64; image jobs 29.5 and 34.4 minutes; the TEST image grows by 758 KB and 819 KB uncompressed; product images are exactly the same size.
 - 2026-12-21T05:47Z Stage 4 committed locally (3585caf7), not pushed: per the base system's coordinator it goes as a second small branch from main after its T301 (our compositor by default, pin 54089050) lands, since both touch G6 and G3; f2a74d86 merges as it stands once tamper-1's re-run is green.
+- 2026-12-21T06:03Z Boot check, run 50729951239's aarch64 image in the VM tool (own folder and port, no window, stopped after): boots to running; module at cfbc1682; /usr/bin/kit-react and the background installed; spellbook-0.4.2's LICENSE and SOURCE under /usr/share/licenses/rouge-kit/crates (INDEX 291 lines). Stage 4 rehearsed on it: the new wrapper bind-mounted, background.shell put in a shell.d folder, rouge-session start dev --compositor rouge: our compositor starts the background from the piece, as the user, and the screen's corners are exactly #3d4a5c and #8a6a52 (what G6 now checks, within 14).

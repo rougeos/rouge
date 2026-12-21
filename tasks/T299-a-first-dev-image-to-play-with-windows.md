@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:54Z
+updated: 2026-12-21T06:04Z
 ---
 
 ## Goal
@@ -73,3 +73,14 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Files: kit-react start --app <folder> --bundle dist/app.mjs --size 980x600 --title-bar hidden (minimum 840x420, from its declaration);
   - Messages: kit-react start --app <folder> --bundle dist/app.mjs --size 980x640 --title-bar hidden (minimum 640x420, from its declaration).
   - Everything else in that entry stands (folders, ids, names, build line, what to install). A native module older than branch kit/t304-prototype-windows ignores the minimum.
+- 2026-12-21T06:03Z The play set rehearsed in the VM (this run's image; the bundles from kit/t299-dev-strip built on the remote machine; the image's files laid over /usr with overlays, as kit/play.bst will install them; synthetic input through QEMU's tablet, in the VM only):
+  - rouge-session start dev --compositor rouge: background, the strip at the bottom, and Tasks (the sample folder, 16 tasks) and Demo opened by rouge-dev-apps.service, which ends inactive (success).
+  - The strip's buttons: GTK dialog opens zenity with the compositor's server frame; Demo opens another Demo window. Each is app-<id>@<random>.service in app.slice (app-org.gnome.Zenity@..., app-io.rouge.Demo@..., app-io.rouge.Tasks@...), a child of the user manager, with WAYLAND_DISPLAY and no WAYLAND_SOCKET.
+  - Tasks: moved by its title bar (172,32 to 72,143), resized by its right edge (1000 to 827 wide), maximized by its button to 1280x768, stopping above the strip; a Demo window closed by its button.
+  - Found and fixed: the demo opened demo.db in its read-only folder and showed a blank window with no log line; the list now gives it DEMO_DB=$XDG_RUNTIME_DIR/rouge-dev-demo.db (the opener expands that one variable), and it draws.
+  - Not done: fullscreen (the image's compositor is before the pin that brings it, 54089050, and no app of the set asks for it yet); the GTK window's frame is the compositor's stand-in until the painter is a piece.
+  - Pictures: vm-play1.png to vm-play7.png, kept locally with the image agent; to be made by the G test once kit/play.bst exists.
+- 2026-12-21T06:04Z First pictures, read by the coordinator (the main checkout's build/t257/vm-play1.png to vm-play7.png): on this run's aarch64 image in a VM, with the play set's files laid over /usr as the element will install them, the session under our compositor shows the background, the development strip, the Tasks app over its sample folder and the demo app as real windows. Moved, resized, maximized (stopping above the strip) and closed all worked; fullscreen not tried (the image's compositor predates that pin).
+  - Each app runs as app-<id>@<random>.service in app.slice, a child of the user manager, with nothing passed from the strip.
+  - Seen in the pictures: our own apps carry the compositor's stand-in bar above their own toolbar, until our apps state their shape (T258) and the real painter is on the image; the strip's buttons are hard to read (told to the agent).
+  - Faults found: the demo's database in its read-only folder gave a blank window with no log (fixed for the set; the silent blank window is T305); a new window taller than the usable area goes under the strip (given to the compositor agent).
