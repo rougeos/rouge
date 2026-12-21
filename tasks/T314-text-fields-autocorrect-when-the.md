@@ -5,7 +5,7 @@ status: in-progress
 owner: autocorrect research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:47Z
+updated: 2026-12-21T10:10Z
 ---
 
 ## Goal
@@ -45,3 +45,8 @@ Then the build, in the order the plan gives it.
   - Correct text: Leipzig Corpora Collection sentence samples, about 600,000 words each of English news 2023, web 2018 and Wikipedia 2016, and German news 2023 and Wikipedia 2021.
   - Frequency lists for the rule: FrequencyWords from OpenSubtitles 2018, top 50,000 (content CC BY-SA: fine to measure with, copyleft to ship).
   - Ten rule variants, from the first suggestion always to the most frequent one-edit word ten times ahead of the next, with guards and a keyboard filter.
+- 2026-12-21T10:10Z First round of measurement (English), what it showed:
+  - The checker's first suggestion, taken always, is wrong for 15% (Wikipedia's list) to 71% (children's misspellings) of rejected typos, and changes 75 to 130 words per 10,000 of ordinary text: unusable as is.
+  - Taking only a word one edit away, the most frequent by far, keeping the first letter, cuts the changes on text to 5 to 8 per 10,000 words, with 96 to 98% of corrections right on Wikipedia's list and on synthetic typing slips.
+  - What is left on text: names at the start of a sentence, newer words the 2020 dictionary lacks (crypto, influencers, esports), British spellings under an American dictionary, and one correction into a slur: a never-into list is needed.
+  - Round two adds: never a word with a capital, a larger list of known words to protect, British spellings counted apart; German with it.
