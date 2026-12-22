@@ -17,7 +17,7 @@ FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.j
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
+from behaviour import check, not_judged, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -1286,7 +1286,7 @@ def materials_checks(a):
     wait = None if o.waited_ms is None else round(o.waited_ms / 30, 1)
     seen = {"moves": len(moves), "shown": shown, "behind": behind[:6], "free_cores": free, "wait_ms_per_move": wait}
     if len(moves) == 30 and not behind and shown < 4 and (free is None or free < 2 or wait is None or wait > 15):
-        print(f"UNJUDGED materials.follow-first-frame: not judged (too few frames on a loaded machine) {json.dumps(seen)}", flush=True)
+        not_judged("materials.follow-first-frame", "too few frames on a loaded machine", seen)
     else:
         check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, seen)
     # The record says the same. What this guards: that the moves of a followed drag go through
@@ -1710,13 +1710,13 @@ def blur_keep():
     if judged < len(names) / 2:
         print(f"NOTE blur-keep.same-pixels: fewer than half the shots were judged ({judged} of {len(names)}): no frame was shown for {unsettled}", flush=True)
     if n0 == n1 == len(names) == 10 and differ and all(int(f[:2]) in unsettled for f in differ):
-        print(f"UNJUDGED blur-keep.same-pixels: not judged (no frame was shown for those shots) {json.dumps(seen, default=str)[:600]}", flush=True)
+        not_judged("blur-keep.same-pixels", "no frame was shown for those shots", seen)
     else:
         check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, seen)
     seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}
     busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
     if busy or off is None or on is None:
-        print(f"UNJUDGED blur-keep.cheaper: not judged ({'the machine is busy' if busy else 'no frames recorded'}) {seen}", flush=True)
+        not_judged("blur-keep.cheaper", "the machine is busy" if busy else "no frames recorded", seen)
     else:
         check("blur-keep.cheaper", on <= 0.9 * off, seen)
 
@@ -2123,48 +2123,150 @@ def notifications():
         a.stop()
 
 
+# How the edge's motion is judged (T553). The edge is on a spring with no bounce (CROP_MOTION's
+# `edge`, [seconds, bounce]): from rest at `start` to rest at `end`, its distance from `end` is
+# (1 + ωτ)·e^(−ωτ) of the whole, τ after it starts, ω = 2π / seconds. The check judges each drawn
+# frame's position against that curve, at the frame's own time, and nothing else.
+#
+# A frame's own time is not one number: its edge is computed when the frame starts, which is after
+# the previous frame was recorded, and the frame is recorded when it has been drawn (the `drawn`
+# list's `at`, the backend's rows.rs). So the moment a frame's position stands for lies between the
+# previous frame's record and its own. On a loaded runner a frame that takes long to draw is
+# recorded late, and the speeds read from neighbouring records rise and fall with the pacing alone:
+# that failed this check three times in two days (the last, run 51116698218: a frame recorded
+# 38.9 ms after the one before, its speed read 1050 pt/s and the next 1330, a rise of 27% that the
+# motion did not have).
+#
+# So the verdict asks one question, in time and with no speed in it: is there a spring with no
+# bounce (any duration: the check does not hold CROP_MOTION's value) and a moment it starts, such
+# that every frame's position is the curve's at some moment within that frame's own window? It is
+# two numbers to find (the duration and the start), and the answer is exact: for a duration, each
+# frame bounds the start between two values, and the windows agree or they do not; how far they
+# disagree, in milliseconds, is convex in the duration, so it is searched by thirds. A frame drawn
+# late only widens its own window, so uneven pacing alone cannot fail the verdict (the frames of
+# run 51116698218 need no slack at all). What the motion itself does wrong cannot hide in a window:
+# a position held for frames while the windows move on, a jump, a second push after the peak, an
+# end that does not ease, each needs some frame tens of milliseconds outside its window (the
+# seeded cases below, with what each needs). SLACK is what the clock and float positions may
+# take; positions closer to rest than 0.05 pt are not read (a float's last digits at 1080 pt),
+# and the end is judged apart: at rest, its last step under a point.
+#
+# Not a sleep, not a retry, not a looser bound: the frames are the same, read against time.
+EDGE_SLACK = 2.0
+
+
 def edge_verdict(widths, end):
-    """Whether an edge, seen as (time in ms, width) at each drawn frame, eases into rest at `end`:
-    its last step under a point, its speed falling from the peak on (a rise of more than a quarter
-    between two frames fails), the last speed a tenth of the peak's or less. None when it cannot
-    be judged: too few moving frames, or frame intervals too uneven to read a speed from (on a
-    loaded machine a frame drawn late and the next one early make a rise that the motion does not
-    have; seen 2026-12-21 with two suites side by side). A pair of steps whose intervals differ by
-    more than half is not judged; more than a third of such pairs after the peak and the whole is
-    not. A rise between two evenly spaced frames always fails."""
-    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    speeds = [round(d / dt * 1000) for _, d, dt in moves]
-    seen = {"frames moving": len(moves), "last steps (pt)": [round(d, 2) for _, d, _ in moves[-6:]], "speeds (pt/s)": speeds,
-            "intervals (ms)": [round(dt, 1) for _, _, dt in moves], "end width": widths[-1][1] if widths else None}
-    if len(moves) < 8:
+    """Whether an edge, seen as (time of the frame's record in ms, width) at each drawn frame,
+    moves on a spring with no bounce and comes to rest at `end` (the comment above). None when it
+    cannot be judged: fewer than eight frames moving (a runner too loaded to draw the motion)."""
+    moving = [i for i in range(1, len(widths)) if abs(widths[i][1] - widths[i - 1][1]) > 0.01]
+    seen = {"frames moving": len(moving), "end width": widths[-1][1] if widths else None}
+    if len(moving) < 8:
         seen["why"] = "too few frames on a loaded machine"
         return None, seen
-    peak = speeds.index(max(speeds))
-    pairs = list(zip(moves[peak:], moves[peak + 1:]))
-    uneven = [max(m0[2], m1[2]) / min(m0[2], m1[2]) > 1.5 for m0, m1 in pairs]
-    if pairs and sum(uneven) * 3 > len(pairs):
-        seen["why"] = f"frame intervals uneven in {sum(uneven)} of {len(pairs)} steps after the peak"
-        return None, seen
-    rises = [(round(m0[1] / m0[2] * 1000), round(m1[1] / m1[2] * 1000)) for (m0, m1), bad in zip(pairs, uneven)
-             if not bad and m1[1] / m1[2] * 1000 > m0[1] / m0[2] * 1000 * 1.25 + 5]
-    seen["rises on even frames"] = rises
-    tail = speeds[peak:]
-    return abs(widths[-1][1] - end) < 0.5 and moves[-1][1] <= 1.0 and not rises and tail[-1] <= tail[0] / 10, seen
+    first = moving[0] - 1
+    t_start, dist = widths[first][0], abs(widths[first][1] - end)
+    seen["path (ms, pt from rest)"] = [[round(t - t_start, 1), round(abs(w - end), 2)] for t, w in widths[first:moving[-1] + 1]]
+    faults = []
+    if abs(widths[-1][1] - end) >= 0.5:
+        faults.append(f"stops {round(abs(widths[-1][1] - end), 2)} pt from rest")
+    last_step = abs(widths[moving[-1]][1] - widths[moving[-1] - 1][1])
+    if last_step > 1.0:
+        faults.append(f"arrives with a step of {round(last_step, 2)} pt")
+
+    def spent(r):
+        # How far along the curve a distance from rest is: x = ωτ where (1 + x)·e^(−x) = r / dist.
+        y, lo, hi = r / dist, 0.0, 60.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if (1 + mid) * math.exp(-mid) > y else (lo, mid)
+        return (lo + hi) / 2
+    # Each frame between start and rest: its window (the previous record, its own) and x.
+    rows = [(widths[i - 1][0], widths[i][0], spent(abs(widths[i][1] - end)), i) for i in range(first + 1, len(widths))
+            if 0.05 <= abs(widths[i][1] - end) < dist - 1e-6]
+    if len(rows) < 4:
+        faults.append("fewer than four frames between start and rest")
+        seen["faults"] = faults
+        return False, seen
+
+    def disagree(k):
+        # With k = 1/ω (ms), frame i puts the start in [a − x·k, b − x·k]: by how much the
+        # latest lower bound passes the earliest upper one.
+        return max(a - x * k for a, b, x, _ in rows) - min(b - x * k for a, b, x, _ in rows)
+    lo, hi = 0.01, 2000.0
+    for _ in range(200):
+        m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+        lo, hi = (lo, m2) if disagree(m1) < disagree(m2) else (m1, hi)
+    k = (lo + hi) / 2
+    t0 = (max(a - x * k for a, b, x, _ in rows) + min(b - x * k for a, b, x, _ in rows)) / 2
+    need = max(0.0, disagree(k) / 2)
+    seen["spring"] = {"duration (s)": round(2 * math.pi * k / 1000, 3), "starts (ms)": round(t0 - t_start, 1), "slack needed (ms)": round(need, 2)}
+    if need > EDGE_SLACK:
+        off = sorted(((max(a - (t0 + x * k), (t0 + x * k) - b), i) for a, b, x, i in rows), reverse=True)[:3]
+        faults.append(f"no spring passes within {EDGE_SLACK} ms of every frame's own time; furthest off: "
+                      + ", ".join(f"{round(abs(widths[i][1] - end), 1)} pt at {round(widths[i][0] - t_start)} ms, {round(o, 1)} ms out" for o, i in off))
+    seen["faults"] = faults
+    return not faults, seen
 
 
 def edge_verdict_checks():
-    """The judgement itself, on made-up frames: a critically damped edge at an even 60 Hz passes,
-    the same with one step too long fails (a real rise on even frames), and the same drawn at
-    uneven times is not judged."""
-    def spring(times, start=1440.0, end=1080.0, duration=0.45):
-        w = 2 * math.pi / duration
-        return [(t, end + (start - end) * (1 + w * t / 1000) * math.exp(-w * t / 1000)) for t in times]
-    even = [i * 1000 / 60 for i in range(0, 80)]
-    smooth = spring(even) + [(even[-1] + 1000 / 60, 1080.0)]
-    bumped = [(t, w - (6 if i == 20 else 0)) for i, (t, w) in enumerate(smooth)]
-    jittered = spring([t + (6 if i % 2 else -6) for i, t in enumerate(even)]) + [(even[-1] + 1000 / 60, 1080.0)]
-    results = {name: edge_verdict(frames, 1080)[0] for name, frames in (("even", smooth), ("rise on even frames", bumped), ("uneven", jittered))}
-    check("onblack.edge-judgement-itself", results == {"even": True, "rise on even frames": False, "uneven": None}, results)
+    """The judgement itself, on frames made here as the renderer makes them (each computed when it
+    starts and recorded when drawn, some drawn slowly): a spring at uneven times passes, and so do
+    the frames of run 51116698218 rebuilt from its line; a stop, a jump, a second push and an end
+    that does not ease each fail."""
+    start, end = 1440.0, 1080.0
+    dist = start - end
+
+    def spring(tau, seconds=0.45):
+        w = 2 * math.pi / seconds
+        return 1.0 if tau <= 0 else (1 + w * tau) * math.exp(-w * tau)
+
+    def drawn(curve, period=1000 / 30, slow=25.0):
+        # A fixed sequence (no randomness between runs): every third frame takes `slow` ms more.
+        out, t, n = [(0.0, start)], 0.0, 0
+        while n < 400:
+            n += 1
+            s = t + (n * 7 % 5)
+            t = s + period * 0.5 + (n % 4) * 2 + (slow if n % 3 == 0 else 0)
+            r = curve((s - 9.0) / 1000)
+            r = 0.0 if r * dist < 0.01 else r
+            out.append((t, end + r * dist))
+            if r == 0:
+                break
+        return out + [(t + period, end)]
+
+    def today():
+        # Run 51116698218's line: every speed, the first seven intervals (the line was cut there),
+        # the last steps; the other intervals even, so that the whole comes to the column's width.
+        speeds = [64, 76, 1189, 1201, 2050, 1694, 1050, 1330, 763, 571, 426, 318, 238, 173, 130, 96, 70, 51, 36,
+                  28, 20, 14, 10, 7, 5, 4, 2, 2, 1, 1, 1, 1, 1]
+        known, last = [35.3, 25.7, 25.6, 37.0, 32.7, 31.0, 38.9], [0.06, 0.03, 0.03, 0.02, 0.02, 0.03]
+        middle = speeds[len(known):len(speeds) - len(last)]
+        head = [s * i / 1000 for s, i in zip(speeds, known)]
+        even = (dist - sum(head) - sum(last)) / sum(middle) * 1000
+        steps = head + [s * even / 1000 for s in middle] + last
+        times = known + [even] * len(middle) + [d / s * 1000 for d, s in zip(last, speeds[-len(last):])]
+        out, t, w = [(0.0, start)], 0.0, start
+        for d, i in zip(steps, times):
+            t, w = t + i, w - d
+            out.append((t, w))
+        return out + [(t + 30, end)]
+
+    t60 = next(i / 10000 for i in range(1, 100000) if spring(i / 10000) <= 0.4)
+    v60 = (2 * math.pi / 0.45) ** 2 * t60 * math.exp(-2 * math.pi / 0.45 * t60)
+    cases = {
+        "a spring at uneven times": drawn(spring),
+        "run 51116698218": today(),
+        "held for three frames": drawn(lambda tau: spring(tau if tau < 0.15 else max(0.15, tau - 0.1))),
+        "a 40 pt jump near the end": drawn(lambda tau: max(0.0, spring(tau) - 40 / dist) if spring(tau) * dist < 48 else spring(tau)),
+        "a second push": drawn(lambda tau: 0.8 * spring(tau) + 0.2 * spring(tau - 0.2)),
+        "straight to rest": drawn(lambda tau: spring(tau) if tau < t60 else max(0.0, 0.4 - v60 * (tau - t60))),
+    }
+    results = {name: edge_verdict(frames, end) for name, frames in cases.items()}
+    want = {"a spring at uneven times": True, "run 51116698218": True, "held for three frames": False,
+            "a 40 pt jump near the end": False, "a second push": False, "straight to rest": False}
+    check("onblack.edge-judgement-itself", {n: v for n, (v, _) in results.items()} == want,
+          {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
 def on_black_checks(a):
@@ -2280,7 +2382,7 @@ def on_black_checks(a):
     moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
     verdict, seen = edge_verdict(widths, 1440 - 360)
     if verdict is None:
-        print(f"UNJUDGED onblack.edge-eases-into-rest: not judged ({seen['why']}) {json.dumps(seen)}", flush=True)
+        not_judged("onblack.edge-eases-into-rest", seen["why"], seen)
     else:
         check("onblack.edge-eases-into-rest", verdict, seen)
     first_move = moves[0][0] if moves else None
