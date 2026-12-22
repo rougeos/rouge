@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:46Z
+updated: 2026-12-22T07:53Z
 ---
 
 ## Goal
@@ -31,3 +31,7 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 ## Log
 
 - 2026-12-22T07:46Z started
+- 2026-12-22T07:53Z Read the hit test (decorations.rs frame_part, window_hit), the cursor (cursor.rs), the shape (shape.rs) and the grabs.
+  - Today a press in a shaped window's notch reaches the app (its surface is hit before the frame); in a framed window's top notch it is the bar's top grip or the bar, in its bottom notch the app's.
+  - Today the top 4 points of a maximized window's bar are nothing (its grip is refused, and no bar either).
+  - Wrote src/grips.rs: one pure function, grip(rect, radius, bar, resizable, point), at first with today's rule unchanged, and its unit tests; running them on the build machine to see them fail.

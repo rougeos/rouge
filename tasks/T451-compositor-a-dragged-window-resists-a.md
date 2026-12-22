@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:50Z
+updated: 2026-12-22T07:53Z
 ---
 
 ## Goal
@@ -26,3 +26,11 @@ Then a proposal with values for the owner, then the build.
 - [ ] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
 - [ ] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:51Z started
+- 2026-12-22T07:53Z Research, first pass (public sources only, general searches).
+  - macOS has done it since 10.12 Sierra (2016): against other windows' edges on both axes, the menu bar, the top of the Dock and the screen's sides; Option held passes; a fast drag passes; resizing an edge stops at an adjacent window's edge too.
+  - Sources: Apple's Mac Help (Move and arrange app windows), TidBITS 2016, OSXDaily 2016, MacMost 2022, TidBITS Talk 2026.
+  - No source gives the numbers (travel held, the speed that passes): only forum hearsay. Asked the coordinator whether to measure on the macOS test VM.

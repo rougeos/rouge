@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:48Z
+updated: 2026-12-22T07:51Z
 waiting: the owner
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
@@ -36,7 +36,7 @@ The section is a visual change, so it is designed with the owner first in the fo
 - [ ] The rule is in AGENTS.md and agents/coordinators.md with the owner's words, the form in reports/README.md, and the other coordinators are told.
 - [ ] A design round with the owner: the Reports section shown in the focused canvas over made-up reports (several days, four areas, a day with one area missing, a long report); the owner's words recorded; the owner has said it is right.
 - [ ] After the owner's word: the section reads the main checkout's reports/ folder and follows changes to it as the task list does; a task id in a report opens that task; checks written and seen to fail first; the workflow green on the exact head.
-- [ ] A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.
+- [x] A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.
 - [ ] Checked by the coordinator and on main; the owner's Tasks app restarted on it.
 
 ## Log
@@ -46,3 +46,7 @@ The section is a visual change, so it is designed with the owner first in the fo
 - 2026-12-22T07:48Z Iteration 1 of the Reports section is on branch kit/t447-reports (e63709f9), over made-up reports.
   - Five entries: the newest day, a day with an area missing, a long report, wrong fields, no report yet.
   - A switch in each entry shows a day's reports one after the other, or one area at a time.
+- 2026-12-22T07:51Z tools/task day is on branch kit/t447-day (94890745), pushed: the facts of a local day for a coordinator's report.
+  - Created and done tasks (with each result's first line), the day's log entries by task, the owner's answers and thread messages, what waits on the owner now; --area, --date, --json.
+  - Its four tests were seen to fail on main's tool, and pass; the whole tools/task_test.py passes (56 tests, on the Mac).
+- 2026-12-22T07:51Z checked: A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.

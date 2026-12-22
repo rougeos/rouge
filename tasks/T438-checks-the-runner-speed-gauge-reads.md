@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:35Z
+updated: 2026-12-22T07:51Z
 ---
 
 ## Goal
@@ -48,3 +48,8 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - 8dff6905 [x86_64] writes the references 5.9 and 6.0 and the account in kit/docs/ci.md, Unjudged by speed.
   - Its run is the first check of the new references: ratio against Panning's own ratio in each job.
   - Ten jobs of each architecture on main then settle item 1.
+- 2026-12-22T07:51Z Second arm64 job (run 51001671971, 8dff6905): gauge 8.55 ms, ratio 1.45 against 5.9. Panning's render 42.96 ms, 1.59 times the morning's 27.09.
+  - The gauge says 1.45 where the real render says 1.59, within 10%.
+  - The first job: gauge 5.73 (0.97) against Panning 26.2 (0.97).
+  - Gauge over Panning across the two jobs: 0.219 and 0.199. With the old gauge, the same arm64 runners gave 0.31 to 0.49 for Panning renders of 38 to 41 ms.
+  - Two arm64 jobs so far; ten are needed.
