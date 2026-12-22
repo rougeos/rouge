@@ -7,6 +7,8 @@ image." This document lays out those ways with what each costs, from what other 
 from measurements of our own renderer. It decides nothing. Section 11 holds the questions that are
 the owner's, and section 10 our recommendation.
 
+**Status, 2026-12-22.** The owner compared the two ways on a real screen and chose exact drawing for now; drawing at 2 and shrinking stays behind the switch, and the choice is not shown in Settings (D208, "Refined 2026-12-22").
+
 **Status (T292).** Stage 1 is built: a scale per output, whole numbers first. The default from the
 screen's density (D208) with whole steps, `--scale`, the control socket's `scale` and
 `set_scale`, every surface told its scale, and a change at run time without a restart (the

@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:09Z
+updated: 2026-12-22T13:45Z
 blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
 ---
 
@@ -238,3 +238,16 @@ The first step is a design, not code: what waits for what (presses and keys held
   - held-typing.held-wait-sleeps also bounds the view's builds over a held wait: at most 6.
   - held-stream: the stream app no longer commits at each event, and the work is 8 ms an event. A line that would fail on a runner the speed gauge finds slow is UNJUDGED.
   - Remote run 20261222-130936-d073 in progress: the head's parts, a probe that rebuilds at each verdict, and j's verdict against the stream check.
+- 2026-12-22T13:26Z Remote run 20261222-131304-6e80 on a0c1542c, no trace:
+  - back-to-back 9 PASS; held-typing 12, held-drag 3, held-scroll 4, held-stream 3 PASS.
+  - held-wait-sleeps: the view was built 2 times over a held wait (bound 6). With a probe that rebuilds at every waiting verdict it was built 17,215 times, and the line FAILs.
+  - held-stream through a stream of 46 to 50 events a second, three runs: keys 0 to 21 ms, clicks 16 to 44 ms against 50. With j's verdict the same check fails: keys 0.8 to 5.3 s late or never, no click arrived.
+  - The prototypes part: 312 PASS and no FAIL, UNJUDGED or KNOWN line. The settled and prototypes-settled parts: 37 PASS between them, no FAIL.
+- 2026-12-22T13:34Z The probe on main's tree (remote run 20261222-132628-1654): 480 first clicks across back-to-back's four pointer cases, and none was lost, so 'lost, then found' is 0.
+  - Main merged as 0e06623f (two conflicts, both sides kept). Remote run 20261222-133430-b6c1 is running on that head before the landing push.
+- 2026-12-22T13:41Z The coordinator's word on the stream check: keys keep their 50 ms bound and clicks get 100 ms. A click's press waits for the stream event ahead of it and its release for the press's own answer, about two frames whatever the work; the fault the line exists for is seconds late or never.
+  - UNJUDGED by the speed gauge stays on top, and the bound is not scaled.
+  - The PASS line now gives the worst key and the worst click.
+  - On main's first click: 0 lost in 480 tries neither confirms nor refutes the explanation; the intermittent on main is left to its own task.
+- 2026-12-22T13:45Z Remote run 20261222-133430-b6c1 on the merged head, no trace, was clean: prototypes 312 PASS, prototypes-settled 19, back-to-back 9, held-typing 12, held-stream 3, with no FAIL, UNJUDGED or KNOWN line.
+  - The landing run is 51072870709, on af9f0d52 [x86_64].

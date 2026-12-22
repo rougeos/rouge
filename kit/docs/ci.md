@@ -56,7 +56,7 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
-| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
+| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -210,6 +210,14 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
+
+- **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
+  the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
+  holds the rule to its floors, `crates/autocorrect/tests/floors.sh`; a fetch that fails fails it):
+  anything under `crates/autocorrect/`, and `.github/workflows/kit.yml`. Not on `main`'s pushes:
+  the floors move only with the rule or its lists, which a branch has already shown. `[autocorrect]`
+  in a commit message, or the Actions page with `autocorrect` ticked (on `main` too: the weekly
+  performance review runs it so), asks for it.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.

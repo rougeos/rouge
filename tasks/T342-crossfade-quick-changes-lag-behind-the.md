@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:02Z
+updated: 2026-12-22T13:32Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -115,3 +115,8 @@ The round's preview now lets the owner compare the three. This task takes the an
   - Where two fades cross, the leaving and the arriving layer meet near half (seen 0.49 in the change's own frames), so half was too tight a line.
   - fe9d1714 sets it at 0.4 and prints the lowest; at once had been under half in 53 of 68 frames, so the check still tells the two apart.
   - x86_64 did not run: on a branch it waits for every arm64 test to pass. Run 51064028532 for fe9d1714.
+- 2026-12-22T13:27Z Run 51064028532 (fe9d1714): every arm64 job green, cross-fade checks all pass; x86_64 built, then its test jobs were cancelled at about 13:25Z with other branches' runs, by no push of ours (the coordinator is finding out who).
+  - arm64: quick, two layers, the latest at 257 ms, named Quick three; flood lowest 0.50, every-frame lowest 0.51, median 0.90, none under half.
+  - The stream's floor, argued (the coordinator's condition): the arriving layer rises on e(t) and the leaving one falls from s on s * (1 - e(t)), so they meet at s / (1 + s) whatever the curve. Held starts a change with the leaving layer at about 0.98, a floor of about 0.495; once seen under 0.5 (cbfbb268's run, its value not printed).
+  - 32250d85 (local, not pushed: holding at the coordinator's word): FLOOR 0.45 (a starting opacity of 0.82) with that reasoning beside it; D214, the control's comment and its entry say what is measured (never under about half, lowest seen 0.50), not never under half.
+- 2026-12-22T13:32Z Hold lifted; pushed 32250d85 with x86_64, run 51070189361.

@@ -109,6 +109,8 @@ Why this and not fine-grained signals where components run once: the owner asked
 
 ## 6. Hybrid apps (proposed; Q77)
 
+**Deferred (owner, 2026-12-22, [D224](../decisions/D224-hybrid-apps-later.md)):** "Let's not do this for now. We'll tackle hybrid apps later. We can support full Rust or full TSX for the time being, and find the correct shape for hybrid once we have more miles on the framework." What follows is the proposal as it stood, with the study in `kit/docs/proposals/hybrid-components.md`; none of it is decided or built.
+
 - **A Rust component can be placed in a React tree.** The app's Rust components are compiled into the app's host (the native module Node loads) and registered by name; the build generates a typed React component for each, from its Rust props. React passes props and children; the component runs in the core, on the UI thread, with no JavaScript per frame.
 - **This is also how a port proceeds:** a leaf component is rewritten in Rust and the TSX that used it does not change.
 - **The component library follows the same path** (section 8): written first in TSX, with behaviour-heavy primitives in the core; components move to Rust as the Rust interface matures and stay available to React through this mechanism.

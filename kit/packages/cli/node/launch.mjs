@@ -33,7 +33,7 @@
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
-import { closeSync, fstatSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
@@ -71,6 +71,14 @@ function defaultFonts() {
     const found = fontsOf(k);
     if (found.length) process.env[k] = found.join(":");
   }
+}
+
+// The autocorrect word lists (D216, T343), from the checkout when the environment names none
+// (KIT_AUTOCORRECT_DIR; an installed system has them under /usr/share/rouge-kit/autocorrect,
+// which the backend reads after this; crates/autocorrect/README.md).
+function defaultAutocorrect() {
+  const dir = resolve(here, "../../../crates/autocorrect/data");
+  if (process.env.KIT_AUTOCORRECT_DIR === undefined && existsSync(dir)) process.env.KIT_AUTOCORRECT_DIR = dir;
 }
 
 /** The largest descriptor number taken from the environment: Linux's default ceiling
@@ -184,6 +192,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
   globalThis.__kitShellDisplay = shellDisplay; // the painter's own connection (platform.ts, takeShellDisplay)
   defaultFonts();
+  defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   process.env.KIT_ADDON = addon; // the worker finds it here

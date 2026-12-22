@@ -7,5 +7,7 @@ export { useNow, useFakeDb, useFakeRequest, useTicker, isSnapshot, StageContext 
 export type { StageData } from "./hooks.ts";
 export { fakeRequest, fixtureDb, fixtureDbSync, fixtureKey, later, toDate, DEFAULT_NOW } from "./fake.ts";
 export { useKnobs, knob, knobStore, setKnobs } from "./knobs.ts";
+export { setAutocorrectStandIn, setAutocorrectVariant } from "./dev.ts";
+export type { AutocorrectVariant } from "./dev.ts";
 export type { Knob } from "./knobs.ts";
 export type { Fixture, FakeRequestOptions, RequestState } from "./fake.ts";

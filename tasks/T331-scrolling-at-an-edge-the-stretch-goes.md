@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T12:58Z
+updated: 2026-12-22T13:26Z
 ---
 
 ## Goal
@@ -108,3 +108,6 @@ Lean: 1
   - Fixtures: native-lifts.json and scroll.edge.lifts stay. scroll.edge.lifts.earlier went: it only proved the old setting. LIFT_CARRY stays in scroll_trace, as a plain physics override like REBOUND_CARRY.
   - changes.md gets a Note: request() is public, so an app could have sent lift-return; none in the repository did.
   - Core protocol tests 10 of 10 on the build machine. Pushed with [x86_64].
+- 2026-12-22T13:26Z Run 51063489582 on c8ec4027: arm64 all green; macOS and compositor green.
+  - The scroll, bounce, flick and mac-list lines match main's latest run except for timing and the removed check. scroll.edge.lifts gives the same numbers (median 0.984).
+  - x86_64 built, then its six test jobs were cancelled at about 7m45s, not by this branch. The coordinator is asked.

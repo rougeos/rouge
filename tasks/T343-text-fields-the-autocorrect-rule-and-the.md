@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T12:48Z
+updated: 2026-12-22T13:24Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -62,7 +62,7 @@ Lean: 1
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
 - [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [x] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
-- [ ] The patches are on the fork with their notes and proving checks, and in the port's table
+- [x] The patches are on the fork with their notes and proving checks, and in the port's table
 
 ## Log
 
@@ -209,3 +209,13 @@ Lean: 1
   - The autocorrect part is now its own file, parts/405-autocorrect.sh, in shard 1. The floors job is placed in the workflow's new plan.
   - Cargo.lock: main's, plus kit-autocorrect and its test dependency spellbook 0.4.2 (with foldhash), added by cargo.
   - The crate's README links D221. kit/docs/changes.md has a New entry.
+- 2026-12-22T13:23Z Run 51061535241 on a91862aa (main merged, main's pin cb0f6aa1) passed every job on arm64, x86_64 and macOS.
+  - The autocorrect part: 15 of 15 PASS on both architectures, 13 s on arm64 and 12 s on x86_64, in shard 1.
+  - The job 'autocorrect floors (arm64)': 0m58s, 9 floor tests passing with the fetched dictionaries.
+  - Behaviour shards, arm64: 9m15s to 9m54s.
+- 2026-12-22T13:24Z checked: The patches are on the fork with their notes and proving checks, and in the port's table
+- 2026-12-22T13:24Z Landed on main as 21acae15, from a91862aa, on run 51061535241 read by the coordinator.
+  - All 15 autocorrect lines PASS on arm64 and on x86_64 with the same values; shards PASS 332 / 349 / 572 / 457 on arm64 with 0 FAIL; the floors job passed its 9 tests (English and German, three variants).
+  - The landed tree is the run's tree plus what main gained meanwhile: the scroll curve's default (T404, four files of the compositor and its checks, green on main's own run) and documents. Main's run on the merge is the check of the two together.
+  - The three renderer patches were already in main's pin; their files and notes are now beside the others.
+  - The task stays open for one thing: which of the three variants is the default (As Measured today), the owner's to say in the thread.
