@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import native from "node:fs";
+import fs, { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { FolderCache } from "../src/folderCache.ts";
+
+async function fixture(t) {
+  const build = new URL("../../../build/", import.meta.url);
+  await mkdir(build, { recursive: true });
+  const root = await mkdtemp(new URL("files-test-", build));
+  const cache = new FolderCache(root);
+  t.after(async () => {
+    cache.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  return { root, cache };
+}
+
+async function eventually(check) {
+  for (let i = 0; i < 200; i++) {
+    if (check()) {
+      return;
+    }
+    await delay(25);
+  }
+  assert.fail("Timed out waiting for a folder change");
+}
+
+test("Home and a likely child stay warm with no readers, including dot names", async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, ".folder"));
+  await writeFile(join(root, ".name"), "");
+  await symlink(".folder", join(root, "link"));
+  assert.equal(cache.get(""), undefined);
+  await Promise.all([cache.preload(""), cache.preload(".folder")]);
+  const home = cache.get("");
+  assert.deepEqual(Object.fromEntries(home.entries.map(item => [item.name, item.kind])), {
+    ".folder": "directory", ".name": "file", link: "symlink",
+  });
+  const leave = cache.subscribe("", () => assert.fail("reader already left"));
+  assert.equal(cache.get(""), home);
+  assert.deepEqual(cache.get(".folder").entries, []);
+  leave();
+  await rename(join(root, ".name"), join(root, "new"));
+  await eventually(() => cache.get("").entries.some(item => item.name === "new"));
+  const warm = cache.get("");
+  cache.subscribe("", () => {});
+  assert.equal(cache.get(""), warm);
+  cache.close();
+  assert.equal(cache.get(""), undefined);
+  assert.throws(() => cache.preload(""));
+});
+
+test("rejects absolute, noncanonical and link paths, including intermediate links", async t => {
+  const { root, cache } = await fixture(t);
+  for (const key of [root, "..", "a/../b", "a/./b", "a//b", "a/", "a\0b"]) {
+    assert.throws(() => cache.preload(key));
+  }
+  await mkdir(join(root, "target"));
+  await symlink(".", join(root, "link"));
+  for (const key of ["link", "link/target"]) {
+    await cache.preload(key);
+    assert.match(cache.get(key).error, /^(ELOOP|ENOTDIR)$/);
+  }
+});
+
+test("watches a folder through deletion and replacement", async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "a"));
+  cache.subscribe("a", () => {});
+  await eventually(() => cache.get("a")?.entries.length === 0);
+  await rename(join(root, "a"), join(root, "b"));
+  await eventually(() => cache.get("a")?.error === "ENOENT");
+  await mkdir(join(root, "a"));
+  await writeFile(join(root, "a", "new"), "");
+  await eventually(() => cache.get("a")?.entries[0]?.name === "new");
+  await rm(join(root, "a", "new"));
+  await eventually(() => cache.get("a")?.entries.length === 0);
+});
+
+// Delay the result after enumeration, keeping real directory watches active.
+function interceptReads(t, read) {
+  const original = fs.readdir;
+  t.mock.method(fs, "readdir", async (...args) => read(await original(...args)));
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
+
+test("a mutation during a shared read supersedes that result", async t => {
+  const { root, cache } = await fixture(t);
+  const gate = Promise.withResolvers();
+  let reads = 0;
+  interceptReads(t, async items => {
+    reads++;
+    await gate.promise;
+    return items;
+  });
+  const observed = Promise.withResolvers();
+  const watch = native.watch;
+  t.mock.method(native, "watch", (...args) => watch(...args).once("change", observed.resolve));
+  syncBuiltinESMExports();
+  const ready = cache.preload("");
+  const seen = [];
+  cache.subscribe("", () => seen.push(cache.get("").entries.length));
+  await eventually(() => reads === 1);
+  await writeFile(join(root, "new"), "");
+  await Promise.race([observed.promise, delay(3000, undefined, { ref: false })]);
+  gate.resolve();
+  await ready;
+  assert.equal(cache.get("").entries[0].name, "new");
+  assert.ok(!seen.includes(0));
+});
+
+test("rapid hints bound concurrent reads and retention, close drops late results", async t => {
+  const { root, cache } = await fixture(t);
+  const keys = Array.from({ length: 40 }, (_, i) => String(i));
+  await Promise.all(keys.map(key => mkdir(join(root, key))));
+  await cache.preload("");
+  const gate = Promise.withResolvers();
+  let reads = 0;
+  interceptReads(t, async items => {
+    reads++;
+    await gate.promise;
+    return items;
+  });
+  const hints = Promise.all(keys.map(key => cache.preload(key)));
+  await eventually(() => reads === 3);
+  await delay(50);
+  assert.equal(reads, 3);
+  gate.resolve();
+  await hints;
+  assert.equal(keys.filter(key => cache.get(key)).length, 15);
+  assert.ok(cache.get(""));
+  const late = cache.preload("0");
+  cache.close();
+  await late;
+  await delay(50);
+  assert.equal(cache.get("0"), undefined);
+});
+
+test("oversized folders remain complete while visible and leave the idle cache", async t => {
+  const { cache } = await fixture(t);
+  const item = { name: "item", isDirectory: () => false, isFile: () => true };
+  interceptReads(t, () => Array(20_001).fill(item));
+  const leave = cache.subscribe("", () => {});
+  await cache.preload("");
+  assert.equal(cache.get("").entries.length, 20_001);
+  leave();
+  assert.equal(cache.get(""), undefined);
+});
+
+test("a failed watch allows reading, then resubscribing revalidates", async t => {
+  const { cache, root } = await fixture(t);
+  t.mock.method(native, "watch", () => { throw new Error("no watches available"); });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await cache.preload("");
+  assert.deepEqual(cache.get("").entries, []);
+  await writeFile(join(root, ".changed"), "");
+  cache.subscribe("", () => {});
+  await eventually(() => cache.get("").entries.length === 1);
+});

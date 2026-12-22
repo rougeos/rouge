@@ -1,0 +1,256 @@
+import { constants, watch, type FSWatcher } from "node:fs";
+import { lstat, open, readdir, type FileHandle } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+
+export interface FolderEntry {
+  readonly name: string;
+  readonly kind: "directory" | "file" | "symlink" | "other";
+}
+
+export interface FolderSnapshot {
+  readonly entries: readonly FolderEntry[];
+  readonly error?: string;
+}
+
+// Budgets cover all hints and idle windows. A visible folder always gets a full listing.
+const MAX_FOLDERS = 16;
+const MAX_ENTRIES = 20_000;
+const MAX_READS = 3;
+const RETRY_MS = 2_000;
+
+class Folder {
+  readonly listeners = new Set<() => void>();
+  snapshot?: FolderSnapshot;
+  watcher?: FSWatcher;
+  retry?: NodeJS.Timeout;
+  pending?: ReturnType<typeof Promise.withResolvers<void>>;
+  reading = false;
+  dirty = false;
+}
+
+// One cache per Files process. Home is a trusted absolute directory. Only canonical
+// Home-relative keys enter the cache. Never traverse a link for a navigation hint.
+export class FolderCache {
+  private readonly home: string;
+  private readonly folders = new Map<string, Folder>();
+  private reads = 0;
+  private closed = false;
+
+  constructor(home: string) {
+    if (!isAbsolute(home)) {
+      throw new TypeError("Expected an absolute Home path");
+    }
+    this.home = resolve(home);
+  }
+
+  get(path: string): FolderSnapshot | undefined {
+    return this.folders.get(path)?.snapshot;
+  }
+
+  subscribe(path: string, listener: () => void): () => void {
+    const folder = this.acquire(path);
+    const notify = () => listener();
+    folder.listeners.add(notify);
+    this.trim();
+    if (!folder.snapshot || !folder.watcher) {
+      this.request(folder);
+    }
+    return () => {
+      folder.listeners.delete(notify);
+      this.trim();
+    };
+  }
+
+  preload(path: string): Promise<void> {
+    const folder = this.acquire(path);
+    this.trim();
+    if (!this.folders.has(path) || (folder.snapshot && folder.watcher && !folder.pending)) {
+      return Promise.resolve();
+    }
+    return this.request(folder);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.folders.forEach((folder, path) => this.drop(path, folder));
+  }
+
+  private acquire(path: string): Folder {
+    if (this.closed) {
+      throw new Error("Folder cache closed");
+    }
+    const invalid = path && path.split("/").some(part => !part || part === "." || part === "..");
+    if (invalid || path.includes("\0")) {
+      throw new TypeError("Expected a Home-relative path");
+    }
+    const folder = this.folders.get(path) ?? new Folder();
+    this.folders.delete(path);
+    this.folders.set(path, folder);
+    return folder;
+  }
+
+  private drop(path: string, folder: Folder): void {
+    this.folders.delete(path);
+    clearTimeout(folder.retry);
+    folder.watcher?.close();
+    folder.pending?.resolve();
+  }
+
+  private trim(): void {
+    let entries = 0;
+    this.folders.forEach(folder => {
+      entries += folder.snapshot?.entries.length ?? 0;
+    });
+    // Prefer retaining Home while no window is open.
+    const idle = [...this.folders].filter(([, folder]) => !folder.listeners.size);
+    idle.sort(([a], [b]) => Number(!a) - Number(!b));
+    for (const [path, folder] of idle) {
+      if (entries <= MAX_ENTRIES && this.folders.size <= MAX_FOLDERS) {
+        break;
+      }
+      entries -= folder.snapshot?.entries.length ?? 0;
+      this.drop(path, folder);
+    }
+  }
+
+  private request(folder: Folder): Promise<void> {
+    folder.pending ??= Promise.withResolvers<void>();
+    const { promise } = folder.pending;
+    this.pump();
+    return promise;
+  }
+
+  private pump(): void {
+    while (this.reads < MAX_READS) {
+      const ready = [...this.folders].filter(([, folder]) => folder.pending && !folder.reading);
+      const next = ready.find(([, folder]) => folder.listeners.size) ?? ready.at(-1);
+      if (!next) {
+        return;
+      }
+      const [path, folder] = next;
+      this.reads++;
+      folder.reading = true;
+      void this.refresh(path, folder).finally(() => {
+        this.reads--;
+        folder.reading = false;
+        this.pump();
+      });
+    }
+  }
+
+  // On Linux keep a directory descriptor through watch setup and enumeration.
+  // A rename between path checks must not redirect speculation through a link.
+  private async directory(path: string): Promise<{ name: string; handle?: FileHandle }> {
+    if (process.platform === "linux") {
+      const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
+      let handle = await open(this.home, flags);
+      try {
+        for (const part of path ? path.split("/") : []) {
+          const parent = handle;
+          handle = await open(`/proc/self/fd/${parent.fd}/${part}`, flags);
+          await parent.close();
+        }
+        return { name: `/proc/self/fd/${handle.fd}`, handle };
+      } catch (error) {
+        await handle.close();
+        throw error;
+      }
+    }
+    let current = this.home;
+    for (const part of path ? path.split("/") : []) {
+      current = join(current, part);
+      const info = await lstat(current);
+      if (!info.isDirectory()) {
+        throw Object.assign(new Error(), { code: info.isSymbolicLink() ? "ELOOP" : "ENOTDIR" });
+      }
+    }
+    return { name: current };
+  }
+
+  private async refresh(path: string, folder: Folder): Promise<void> {
+    const present = () => this.folders.get(path) === folder;
+    const changed = (event?: string, name?: string | null) => {
+      if (!present()) {
+        return;
+      }
+      folder.dirty = true;
+      this.request(folder);
+      // Moving a parent need not send events to watches on its descendants.
+      if (event === "rename") {
+        const prefix = path ? path + "/" : "";
+        const child = prefix + (name ?? "");
+        this.folders.forEach((item, key) => {
+          if (key !== path && (name ? key === child || key.startsWith(child + "/") : key.startsWith(prefix))) {
+            item.dirty = true;
+            this.request(item);
+          }
+        });
+      }
+    };
+    clearTimeout(folder.retry);
+    folder.dirty = false;
+    let snapshot: FolderSnapshot;
+    let handle: FileHandle | undefined;
+    try {
+      const directory = await this.directory(path);
+      handle = directory.handle;
+      if (!present()) {
+        return;
+      }
+      // Reattach by path after a rename. Watch before enumerating so a change
+      // during the read forces another pass before listeners see the result.
+      folder.watcher?.close();
+      folder.watcher = undefined;
+      try {
+        if ([...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
+          const watcher = watch(directory.name, { persistent: false }, changed);
+          folder.watcher = watcher;
+          watcher.on("error", () => {
+            if (folder.watcher === watcher && present()) {
+              watcher.close();
+              folder.watcher = undefined;
+              this.retry(path, folder);
+            }
+          });
+        }
+      } catch {
+        // Watch limits must not prevent reading a folder.
+      }
+      const items = await readdir(directory.name, { withFileTypes: true });
+      snapshot = {
+        entries: items.map(item => ({
+          name: item.name,
+          kind: item.isDirectory() ? "directory" : item.isFile() ? "file" : item.isSymbolicLink() ? "symlink" : "other",
+        })),
+      };
+    } catch (error) {
+      folder.watcher?.close();
+      folder.watcher = undefined;
+      snapshot = { entries: [], error: (error as NodeJS.ErrnoException).code ?? "EIO" };
+    } finally {
+      await handle?.close();
+    }
+    if (!present() || folder.dirty) {
+      return;
+    }
+    folder.snapshot = snapshot;
+    folder.pending?.resolve();
+    folder.pending = undefined;
+    if (!folder.watcher) {
+      this.retry(path, folder);
+    }
+    this.trim();
+    folder.listeners.forEach(listener => listener());
+  }
+
+  private retry(path: string, folder: Folder): void {
+    clearTimeout(folder.retry);
+    folder.retry = setTimeout(() => {
+      if (folder.listeners.size) {
+        this.request(folder);
+      } else {
+        this.drop(path, folder);
+      }
+    }, RETRY_MS).unref();
+  }
+}
