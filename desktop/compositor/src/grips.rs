@@ -171,7 +171,7 @@ mod tests {
 
     /// One point inside the curve on each corner's diagonal is the
     /// window's: a shaped window's content (a control there gets its
-    /// press), a framed window's content at the bottom and bar at the top.
+    /// press), a framed window's content at the bottom.
     #[test]
     fn one_point_inside_the_curve() {
         // The curve crosses the diagonal at 12.5 (1 - 2^(-1/2^1.5)) from
@@ -182,7 +182,9 @@ mod tests {
             let (x, y) = (cx + dx * deep, cy + dy * deep);
             assert!((sd(10.0, x, y) + 1.0).abs() < 0.05, "{x},{y} is 1 point inside: {}", sd(10.0, x, y));
             assert_eq!(shaped(10.0, x, y), None, "shaped, 1 point inside the curve at {x},{y}");
-            let framed_want = if dy > 0.0 { Some(Part::Bar) } else { None };
+            // (A framed window's top corners: 3.4 points down is in the
+            // bar's top grip, and in the corner's reach, so the diagonal.)
+            let framed_want = if dy > 0.0 { Some(Part::Edges(want)) } else { None };
             assert_eq!(framed(x, y), framed_want, "framed, 1 point inside the curve at {x},{y}");
             // And 0.2 point outside it, the diagonal.
             let (x, y) = (cx + dx * (cross - 0.15), cy + dy * (cross - 0.15));
