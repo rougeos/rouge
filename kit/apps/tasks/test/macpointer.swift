@@ -5,6 +5,7 @@
 //   macpointer top X Y              the pid owning the frontmost window at X Y
 //   macpointer move X Y             the pointer to X Y
 //   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
+//   macpointer rclick X Y           a secondary press (right-click) at X Y
 //   macpointer drag X0 Y0 X1 Y1     press, move in steps, release
 //   macpointer type TEXT            types TEXT
 //   macpointer typeat GAP TEXT      types TEXT a character every GAP ms, printing when each key
@@ -12,13 +13,15 @@
 //   macpointer front                the pid of the frontmost application
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
+//   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events
+//                                   only (no Command key posted), as for Command-W
 import AppKit
 
 let a = Array(CommandLine.arguments.dropFirst())
 let src = CGEventSource(stateID: .hidSystemState)
 func post(_ e: CGEvent?) { e?.post(tap: .cghidEventTap) }
-func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1) {
-    let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
+func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouseButton = .left) {
+    let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: button)
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
     post(e)
 }
@@ -59,6 +62,14 @@ case "click":
         mouse(.leftMouseUp, p, clicks: Int64(i))
         usleep(60_000)
     }
+case "rclick":
+    let p = CGPoint(x: num(1), y: num(2))
+    mouse(.mouseMoved, p)
+    usleep(80_000)
+    mouse(.rightMouseDown, p, button: .right)
+    usleep(30_000)
+    mouse(.rightMouseUp, p, button: .right)
+    usleep(60_000)
 case "drag":
     let p0 = CGPoint(x: num(1), y: num(2)), p1 = CGPoint(x: num(3), y: num(4))
     mouse(.mouseMoved, p0)
@@ -105,7 +116,15 @@ case "key":
         post(e)
         usleep(30_000)
     }
+case "cmdkey":
+    let code = CGKeyCode(a[1])!
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
+        e?.flags = .maskCommand
+        post(e)
+        usleep(30_000)
+    }
 default:
-    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE")
+    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE | cmdkey CODE")
     exit(2)
 }
