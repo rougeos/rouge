@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points drawn-on word-breaks)
+  fallback-fonts template scroll-points drawn-on word-breaks gpu-pictures)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -145,6 +145,9 @@ if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py 
 # A double-click on a Japanese word selects the word the system's dictionaries (ICU) find, not one
 # ideograph (T042). UNJUDGED without libicuuc. Its failing form is argued, not seen (word_breaks.py).
 if want word-breaks; then timeout 300 python3 packages/components/test/word_breaks.py || failed=$((failed + $?)); fi
+# A few screens drawn by the GPU painter (lavapipe here) against the CPU painter, which nearly
+# every other check uses (T042).
+if want gpu-pictures; then timeout 300 python3 packages/components/test/gpu_pictures.py || failed=$((failed + $?)); fi
 # The session's first windows against our compositor, pixman and gles: the painter and the
 # development strip from a pieces folder, under NOTIFY_SOCKET; a window opened at READY=1 lies
 # above the strip (T351). UNJUDGED without the compositor's binary, FAIL on main.

@@ -10,4 +10,4 @@
 #
 1 main,menus,tables,prototypes,settled,prototypes-settled,tasks,worker
 2 lists,switch,windows,painter,motion-set,shape,patches,focus-at-start,session-start,scroll-points
-3 desktop,caret,fade,canvas-pan,canvas-reload,inline-text,table-columns,shell,images,pictures,animated-number,cross-fade,dialogs,prototype-windows,truncate-fade,edge-fade,spelling,shell-appearance,blur,min-size,assistive,fallback-fonts,template,drawn-on,word-breaks
+3 desktop,caret,fade,canvas-pan,canvas-reload,inline-text,table-columns,shell,images,pictures,animated-number,cross-fade,dialogs,prototype-windows,truncate-fade,edge-fade,spelling,shell-appearance,blur,min-size,assistive,fallback-fonts,template,drawn-on,word-breaks,gpu-pictures
