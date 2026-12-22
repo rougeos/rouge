@@ -1,6 +1,3 @@
-Proposed patch on rougeos/rune, against pin-2026-12-22f (28df50bc4b, branch `patched`; T347).
-Apply with `git apply`; suggested commit subject and body:
-
 paint: a pill's longer, smoother end (El::pill_end)
 
 On an element with continuous corners whose radius reaches half its shorter side m (a pill),
@@ -32,6 +29,8 @@ Not regenerated: the minified web copies and BLAKE3 sentinels (`uber_wgsl_gen.rs
 `wgsl_gen.rs.inc` in rune-fx, rune-light and rune-media-surface) and the Metal libraries. The
 same modules were already stale on the pin since the continuous corners changed them, so on
 macOS they are compiled from WGSL at run time as before; the freshness tests would fail on them.
+
+The fork's commit cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91.
 
 diff --git a/changelog/unreleased/2026-12-22-pill-end.md b/changelog/unreleased/2026-12-22-pill-end.md
 new file mode 100644
