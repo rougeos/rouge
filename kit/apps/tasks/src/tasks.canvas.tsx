@@ -14,7 +14,7 @@ import { FIXTURE_FILES } from "./fixture-files.ts";
 import { loadFiles, type AreaRow } from "./store.ts";
 import type { Panels } from "./tasks-state.ts";
 import { TasksWindow, type TasksWindowProps } from "./tasksWindow.tsx";
-import { strings } from "./strings.ts";
+import { t } from "@rouge-kit/intl";
 import { useNewTask } from "./useNewTask.ts";
 import { useTaskAnswer, type TaskAnswerController } from "./useTaskAnswer.ts";
 import { useTaskDetails } from "./useTaskDetails.ts";
@@ -44,9 +44,9 @@ const fixture = (db: LiveDb) => {
 const FAKE = "What is fake: the folder is the app's fixture (kit/apps/tasks/fixture/, sixteen made-up tasks and a list of four areas, roles instead of names) loaded into the entry's database as the app loads a real folder; the time is fixed at 6:00 PM UTC; nothing watches a folder here (the app run with dev/open does).";
 
 // The canvas has no folder to write to: Send Answer says so instead of writing.
-const noWriting = () => Promise.reject(new Error(strings.canvasCannotAnswer));
-const noCreating = () => Promise.reject(new Error(strings.canvasCannotCreate));
-const noReplying = () => Promise.reject(new Error(strings.canvasCannotReply));
+const noWriting = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open to answer.`));
+const noCreating = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open to create a task.`));
+const noReplying = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open-mac to write.`));
 
 const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now: NOW } as const;
 

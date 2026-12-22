@@ -8,7 +8,7 @@ import { check } from "@rouge-kit/icons";
 import { Column, Icon, Row } from "@rouge-kit/components";
 import { useMemo, type FC } from "react";
 import { parseMarkdown, withLogTimes, type Block, type Run } from "./markdown.ts";
-import { strings } from "./strings.ts";
+import { t } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -197,15 +197,17 @@ const BlockView: FC<BlockViewProps> = props => {
       return <H testID={id} role="heading" $level={LEVEL[b.level]!}>{b.runs.map((r) => r.text).join("")}</H>;
     case "paragraph":
       return <Paragraph role="none" testID={id}><Inline runs={b.runs} /></Paragraph>;
-    case "item":
+    case "item": {
+      const item = b.runs.map((r) => r.text).join("");
       return (
-        <Item testID={id} role="listitem" $depth={String(b.depth) as "0"} aria-label={b.checked == null ? undefined : `${b.checked ? strings.checked : strings.unchecked}: ${b.runs.map((r) => r.text).join("")}`}>
+        <Item testID={id} role="listitem" $depth={String(b.depth) as "0"} aria-label={b.checked == null ? undefined : b.checked ? t`Done: ${item}` : t`Not done: ${item}`}>
           {b.checked == null ? <Marker>{b.marker}</Marker> : (
             <Box role="none" $on={b.checked ? "yes" : "no"}>{b.checked ? <Icon icon={check} size={10} stroke={3} /> : null}</Box>
           )}
           <ItemBody role="none"><Inline runs={b.runs} /></ItemBody>
         </Item>
       );
+    }
     case "code":
       return <Code testID={id} role="none"><CodeText>{b.text}</CodeText></Code>;
     case "rule":

@@ -18,9 +18,9 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { ago } from "./format.ts";
-import { markOf, type Mark } from "./marks.ts";
+import { markOf, statusName, type Mark } from "./marks.ts";
 import { GROUPS, type ListRow } from "./store.ts";
-import { strings } from "./strings.ts";
+import { plural, select, t, type Msg, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -65,6 +65,13 @@ const MARKS: Record<Mark, IconData> = {
   waiting: circleQuestionMark,
   broken: triangleExclamationPoint,
 };
+/** The list's groups. */
+const GROUP_NAMES: Record<(typeof GROUPS)[number], Msg> = {
+  broken: t`Needs Attention`,
+  "in-progress": t`In Progress`,
+  queued: t`Queued`,
+  done: t`Done`,
+};
 const TINTS = ["queued", "in-progress", "done", "blocked", "waiting", "broken", "on"] as const;
 const SELS = ["rest", "f", "a", "t"] as const;
 
@@ -83,7 +90,7 @@ interface TaskListProps {
   readonly selected: string | null;
   readonly now: Date;
   readonly offset: number;
-  readonly emptyText: string;
+  readonly emptyText: Text;
   /** Under group headers (the default), or in one run with none (the inbox). */
   readonly isGrouped?: boolean;
   readonly testID: string;
@@ -319,11 +326,12 @@ export const TaskList: FC<TaskListProps> = props => {
     for (const r of rows) {
       if (isGrouped && r.grp !== grp) {
         grp = r.grp;
-        const name = strings.groups[GROUPS[grp] ?? "done"];
+        // Rows are data the core draws: their text is made now (formatting in the core is stage 5).
+        const name = String(GROUP_NAMES[GROUPS[grp] ?? "done"]);
         const n = counts.get(grp) ?? 0;
         out.push({
           key: `group:${GROUPS[grp]}`, kind: out.length === 0 ? "first" : "header", isHeader: true, isTask: false, isFirst: out.length === 0, heading: name, count: String(n),
-          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: strings.groupLabel(name, n), isSelected: false, sel: "rest", ink: "none", isWaiting: false,
+          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: t.string`${name}, ${plural(n, { one: "# task", other: "# tasks" })}`, isSelected: false, sel: "rest", ink: "none", isWaiting: false,
         });
       }
       const mark = markOf(r);
@@ -334,19 +342,25 @@ export const TaskList: FC<TaskListProps> = props => {
       if (r.error != null) {
         out.push({
           key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.file, meta: r.error, tid: "", when: "",
-          glyph: MARKS.broken, mark, tint, label: strings.brokenLabel(r.file), isSelected: isOn, sel, ink, isWaiting: false,
+          glyph: MARKS.broken, mark, tint, label: t.string`${r.file}, cannot be read`, isSelected: isOn, sel, ink, isWaiting: false,
         });
         continue;
       }
       const when = r.updated_at != null ? ago(r.updated_at, now, offset) : "";
-      const status = strings.status[r.status ?? "queued"];
+      const status = String(statusName(r.status));
+      const iteration = r.look != null && r.waiting ? t.string`Iteration ${r.look} to look at` : undefined;
+      const title = r.title ?? "";
+      const tid = r.tid ?? "";
+      const owner = r.owner ?? "";
+      const area = r.area_name ?? r.area ?? "";
       out.push({
         // A design round with an iteration waiting for the owner's eyes says so first.
         key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.title ?? "",
-        meta: [r.look != null && r.waiting ? strings.lookRow(r.look) : undefined, r.owner, r.area_name ?? r.area].filter(Boolean).join(" · "),
+        meta: [iteration, r.owner, r.area_name ?? r.area].filter(Boolean).join(" · "),
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint,
-        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area_name ?? r.area ?? "", when)
-          + (r.look != null && r.waiting ? `, ${strings.lookRow(r.look)}` : ""),
+        // The row's accessible name: the title, then the facts the row draws.
+        label: t.string`${title}, ${tid}, ${status}${select(mark, { waiting: ", waiting on you", blocked: ", blocked", other: "" })}, ${owner}, ${area}, ${when}`
+          + (iteration ? `, ${iteration}` : ""),
         isSelected: isOn, sel, ink, isWaiting: mark === "waiting",
       });
     }
@@ -391,7 +405,7 @@ export const TaskList: FC<TaskListProps> = props => {
     <Rows
       ref={wrapRef}
       role="listbox"
-      aria-label={strings.tasks}
+      aria-label={t`Tasks`}
       testID={testID}
       focusable
       keys={["ArrowDown", "ArrowUp", "Home", "End"]}

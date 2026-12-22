@@ -1,0 +1,15 @@
+{
+  "name": "@rouge-kit/intl",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Localization: text written in English where it is shown (Tr, t, Plural, Select, Ordinal), as message values in MessageFormat 2 that can be translated (D95, D217)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./transform": "./src/transform.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

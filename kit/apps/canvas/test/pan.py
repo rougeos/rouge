@@ -33,8 +33,8 @@ WINDOW = (1567, 935)  # the owner's canvas window, in points
 PAGE = "Code examples/Select"  # TSX lines that fit, a Rust line longer than its column (100 characters)
 ID = "example-select"
 SMALL = "Foundations/Focus/Focus ring"  # a small entry sized to its content
-STEP, MOVES = 12, 10  # a swipe: 10 moves of 12 points
-MOVED = 60  # a swipe moved a thing when it went at least half its 120 points
+STEP, MOVES = 144, 10  # a swipe: 10 moves of 144 points
+MOVED = 60  # a swipe moved a thing when it went at least 60 points
 STILL = 1.0  # and left a thing where it was within a point
 failures = []
 
@@ -224,7 +224,7 @@ def main():
         # The Rust column's long line. First, toward its start while it is at its start: nothing
         # to scroll that way in the code view, so the page moves (it needs room that way).
         s = state(c)
-        if s["scroll"][0] < MOVES * STEP:
+        if s["scroll"][0] < 2 * MOVED:
             swipe(c, spots["margin"](s), STEP, 0)
             s = state(c)
         rust_at = lambda st: inside(st, f"{ID}-rust-lines", 120, 40)

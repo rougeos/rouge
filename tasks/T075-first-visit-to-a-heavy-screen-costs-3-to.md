@@ -1,11 +1,11 @@
 ---
 id: T075
 title: First visit to a heavy screen costs 3 to 5 frames
-status: in-progress
+status: done
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:42Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -151,3 +151,11 @@ D70 holds: one pass, no deferred content.
   - 0031b9a kit/docs/accessibility-cost.md, linked from ci.md, notes option 1 chosen.
 - 2026-12-17T22:42Z Run 50170900716 (kit/t075-load) passed, all ten jobs; conformance 188 PASS on both, canvas.switch judged and passed (3.99 free cores, 2.4 ms wait per switch);
   - conformance stage 491 s arm64, 486 s x86_64. Reported to the coordinator.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+Row templates walk each part once, test sessions run with accessibility off, and the load rule counts busy cores. All of this is on main.
+The rest of a first visit's cost is explained. Accessibility's walk was fixed in the fork (T089), and React's development build is a switch, off by default (T087).
+canvas.switch holds the median switch to 2 frames and any one switch to 6.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:49Z
+updated: 2026-12-22T00:33Z
 ---
 
 ## Goal
@@ -59,3 +59,4 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - Minimum rustc 1.85 and bindgen 0.71.1 are unchanged; fdsdk has 1.100.0 and 0.73.2; RUST stays on
   - os/tools/kernel-check: no required option missing on either arch
 - 2026-12-21T23:49Z The EXPERT recheck of linux.bst's comment is done for 7.4: x86_64 configured with and without the watchdog block differs only in EXPERT, the four DPM_WATCHDOG options, ARCH_HAS_ZONE_DMA_SET and MEDIA_HIDE_ANCILLARY_SUBDRV, as on 7.3.8; the comment saying 7.4 is now true
+- 2026-12-22T00:33Z Run 50928728272 still building at 00:33Z (the kernels cold on both arches); waiting

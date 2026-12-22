@@ -166,6 +166,7 @@ An entry goes in the first top-level group that fits, as `Group/Subgroup`:
 | `Code examples` | The pages that show a component's code beside what it draws | |
 | `Patterns` | Components put together the way apps put them: a toolbar, windows on a desktop | `Patterns/Toolbar` |
 | `Prototypes` | Whole apps and screens | `Prototypes/Files` |
+| `Apps` | Our apps made with `kit-react create` (`kit/docs/making-an-app.md`), one subgroup per app, named after it; the template app's is `Apps/Template` | `Apps/Template` |
 | `Lab` | Measurements, trials, and the fixtures that checks open (those are `hidden`) | `Lab/Fixtures` |
 
 Titles are in sentence case. An entry that sets choices side by side for the owner to pick from

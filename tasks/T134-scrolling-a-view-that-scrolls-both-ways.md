@@ -1,11 +1,11 @@
 ---
 id: T134
 title: Scrolling: a view that scrolls both ways can pan freely (no direction lock), as an option; the canvas uses it
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:24Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -86,3 +86,10 @@ The canvas's stage uses free.
 - 2026-12-18T05:24Z checked: The canvas's stage pans freely; shown in a canvas entry with both settings side by side
 - 2026-12-18T05:24Z Main's own run 50228891487 on the stack passed (16 jobs). Everything is done but the last item's second half: the owner's word on the feel.
   - The canvas's own stage is the two-way free scroll, which the owner asked about on 2026-12-18 and was told is in their canvas.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+panning="free" on a view that scrolls both ways is on main. It is off by default and held by the pan-both checks. The canvas stage uses it.
+The owner tried it on 2026-12-18 and said "It mostly works", with faults at the edges. T220 fixed those.
