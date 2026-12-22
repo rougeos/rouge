@@ -313,8 +313,8 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
-    if (p.autoFocus) w.autofocus = true;
   }
+  if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {
     if (p.glyph) {
       if (share && isSharing && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
