@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:36Z
+updated: 2026-12-22T13:40Z
 ---
 
 ## Goal
@@ -44,3 +44,8 @@ This task is the design first, then the smallest build the Files work can stand 
   - Cold start, spawn to the first-frame event: median 53 / 70 ms (warm disk cache).
   - A Node helper holding 10,000 cached entries and 100 watches: 77 MB PSS, 35 MB private dirty.
   - Direction sent to the kit coordinator: keep the whole process, release what can be released on close; launches through the freedesktop D-Bus application interface, started on demand by the session; focus by activation tokens.
+- 2026-12-22T13:40Z Second run (20261222-133655-5409, the demo, CPU painter):
+  - Cold start in the container, spawn to the first frame with content: median 63 ms (58 to 74); the first frame the renderer draws, before the app's tree, at 32 ms.
+  - Kept with no window: 88 MB private dirty, of it 78 MB anonymous mappings, which are the C library's per-thread arenas. malloc_trim gives back nothing.
+  - The same with MALLOC_ARENA_MAX=2: 36.6 MB open, 35.5 MB closed: as small as a bare Node helper holding 10,000 cached entries (35 MB). Reopen 1.7 to 3.6 ms.
+  - The probe's two commits are reverted on the branch (06d7c0b5); its raw results stay in the worktree's build folder.

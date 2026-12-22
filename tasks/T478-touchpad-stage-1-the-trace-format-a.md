@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:35Z
+updated: 2026-12-22T13:40Z
 ---
 
 ## Goal
@@ -53,3 +53,5 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - the recorder (desktop/touchpad/record/): a development tool, never in an image; reads one node, refuses keyboards and touchscreens, never grabs; its decoder follows the kernel's documented protocol and is unit-tested with events made by hand
   - a fault of mine mended: the lock file pushed in e4d4130f had a stray line at its end
   - Runners are busy: the run is queued.
+- 2026-12-22T13:40Z The macOS probe (desktop/touchpad/probe/macos/probe.swift, public AppKit interfaces only) built and smoke-tested on the macOS test VM with synthetic input: moves, a click, a finger scroll with its phases and a wheel's click came back in the probe log. Touches, pinches and real momentum need a trackpad. Pushed 1ef0946d [skip ci].
+- 2026-12-22T13:40Z Waiting: the desktop run 51071116951 (at 1dc9e387) has been queued for about 20 minutes at its first job; the organization's runners look full. Trying the remote build machine beside it.
