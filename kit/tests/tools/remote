@@ -105,6 +105,11 @@ put "$R/bin/job-ci.sh" <<'EOF'
 #!/bin/bash
 set -uo pipefail
 run=/kr/runs/$KR_ID
+# This file is shared by every branch's copy of the tool, and a job that waits for a slot runs the
+# copy that is there when its turn comes: one written by a newer tool than the one that started the
+# job's container. So a value a newer tool hands down has its default here, for a container that
+# was started without it (seen 2026-12-22: "KR_SCRATCH_DAYS: unbound variable", the run lost).
+: "${KR_TARGET_MAX_GB:=8}" "${KR_SCRATCH_DAYS:=3}" "${KR_SCRATCH_MAX_GB:=5}" "${KR_CARGO_MAX_GB:=3}"
 finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
 trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 got=$KR_GOT
