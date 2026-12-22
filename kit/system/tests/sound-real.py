@@ -1,0 +1,154 @@
+"""The sound family against the real sound server (sound-real.sh sets it up). Not a stage.
+
+    python3 sound-real.py KIT_SYSTEM
+"""
+import json, os, select, subprocess, sys, time
+
+HELPER = sys.argv[1]
+failed = 0
+
+
+def report(ok, name, detail=""):
+    global failed
+    print(f"{'PASS' if ok else 'FAIL'} sound-real.{name}{': ' + detail if detail else ''}", flush=True)
+    failed += not ok
+
+
+class Lines:
+    def __init__(self, proc):
+        self.fd, self.buf = proc.stdout.fileno(), b""
+
+    def next(self, timeout=5.0):
+        end = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.fd], [], [], left)[0]:
+                return None
+            chunk = os.read(self.fd, 65536)
+            if not chunk:
+                return None
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return json.loads(line)
+
+    def until(self, predicate, timeout=5.0):
+        end = time.monotonic() + timeout
+        while (left := end - time.monotonic()) > 0:
+            line = self.next(left)
+            if line is None:
+                return None
+            if predicate(line):
+                return line
+        return None
+
+
+def wakeups(pid):
+    out = {}
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        try:
+            with open(f"/proc/{pid}/task/{tid}/status") as f:
+                fields = dict(l.split(":", 1) for l in f if ":" in l)
+            out[tid] = int(fields["voluntary_ctxt_switches"]) + int(fields["nonvoluntary_ctxt_switches"])
+        except FileNotFoundError:
+            pass
+    return out
+
+
+def children(pid):
+    with open(f"/proc/{pid}/task/{pid}/children") as f:
+        return [int(k) for k in f.read().split()]
+
+
+def start(cmd):
+    return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def value(line):
+    return line and line.get("state") == "value" and line["value"]
+
+
+def is_value(pred):
+    return lambda l: bool(value(l)) and pred(l["value"])
+
+
+def no_service(l):
+    return l.get("state") == "noService"
+
+
+def wpctl(*args):
+    return subprocess.run(["wpctl", *args], capture_output=True, text=True)
+
+
+pipewire = start(["pipewire"]); time.sleep(1)
+wireplumber = start(["wireplumber"]); time.sleep(3)
+helper = subprocess.Popen([HELPER, "sound"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+out = Lines(helper)
+
+
+def send(obj):
+    helper.stdin.write((json.dumps(obj) + "\n").encode()); helper.stdin.flush()
+
+
+try:
+    first = out.next()
+    report(first == {"protocol": 1, "family": "sound"}, "first-line", json.dumps(first))
+    line = out.until(lambda l: True)
+    report(value(line) and line["value"]["name"] == "Speakers" and line["value"]["isPresent"], "value", json.dumps(line))
+
+    wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", "0.3")
+    line = out.until(is_value(lambda v: v["volume"] == 0.3))
+    report(line is not None, "changed-elsewhere", json.dumps(line))
+
+    send({"write": "sound.output", "id": 1, "value": {"volume": 0.55}})
+    answer = out.until(lambda l: "write" in l)
+    line = out.until(is_value(lambda v: v["volume"] == 0.55))
+    shown = wpctl("get-volume", "@DEFAULT_AUDIO_SINK@").stdout.strip()
+    report(answer and answer["result"] == "done" and line is not None and shown.startswith("Volume: 0.55"), "set-volume",
+           f"{answer}, wpctl says {shown!r}")
+    send({"write": "sound.output", "id": 2, "value": {"isMuted": True}})
+    answer = out.until(lambda l: "write" in l)
+    line = out.until(is_value(lambda v: v["isMuted"] is True))
+    report(answer and answer["result"] == "done" and line is not None, "set-mute", json.dumps(line))
+
+    # At rest: the helper and its monitor, 10 s.
+    time.sleep(1.0)
+    monitor = children(helper.pid)
+    pids = [helper.pid] + monitor
+    before = {p: wakeups(p) for p in pids}
+    line = out.next(10.0)
+    after = {p: wakeups(p) for p in pids}
+    woke = {p: sum(after[p][t] - before[p][t] for t in before[p] if t in after[p]) for p in pids}
+    report(line is None and len(monitor) == 1 and all(n == 0 for n in woke.values()), "rest-0-wakeups",
+           f"helper {woke[helper.pid]} ({len(after[helper.pid])} threads), monitor {[woke[m] for m in monitor]}")
+    for p, name in zip(pids, ["helper", "monitor"]):
+        with open(f"/proc/{p}/status") as f:
+            status = dict(l.split(":", 1) for l in f if ":" in l)
+        print(f"INFO sound-real.{name}-memory: resident {status['VmRSS'].strip()}, anonymous {status['RssAnon'].strip()}", flush=True)
+
+    wireplumber.terminate(); wireplumber.wait(5)
+    line = out.until(no_service)
+    report(line is not None, "session-manager-gone", json.dumps(line))
+    wireplumber = start(["wireplumber"])
+    line = out.until(lambda l: bool(value(l)), 8.0)
+    report(line is not None and line["value"]["name"] == "Speakers", "session-manager-back", json.dumps(line))
+
+    pipewire.terminate(); pipewire.wait(5)
+    line = out.until(no_service)
+    report(line is not None, "server-gone", json.dumps(line))
+    try:
+        wireplumber.wait(5)
+    except subprocess.TimeoutExpired:
+        wireplumber.kill(); wireplumber.wait()
+    pipewire = start(["pipewire"]); time.sleep(1)
+    wireplumber = start(["wireplumber"])
+    line = out.until(lambda l: bool(value(l)), 12.0)
+    report(line is not None and line["value"]["name"] == "Speakers", "server-back", json.dumps(line))
+
+    helper.stdin.close()
+    report(helper.wait(3) == 0, "ends-with-its-input")
+finally:
+    for p in (helper, wireplumber, pipewire):
+        if p.poll() is None:
+            p.kill()
+
+sys.exit(1 if failed else 0)

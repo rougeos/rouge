@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""A stand-in for the session manager's tool (`wpctl`), for sound.py only: `set-volume ID VOL` and
+`set-mute ID 0|1`. Each call is written to $FAKE_SOUND/wpctl.log. With $FAKE_SOUND/refuse present
+it refuses as the real one does for an object it does not know (its stderr recorded, with the log
+lines a client writes in a container); otherwise it tells the monitor stand-in to write the
+recorded change (volume 0.400 and mute 1 have one)."""
+import os, sys
+
+state = os.environ["FAKE_SOUND"]
+with open(os.path.join(state, "wpctl.log"), "a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\n")
+if os.path.exists(os.path.join(state, "refuse")):
+    sys.stderr.write("E 20:17:23.164620             mod.rt ../src/modules/module-rt.c:295:pw_rtkit_bus_get: Failed to connect to session bus\n"
+                     "W 20:17:23.164750             mod.rt ../src/modules/module-rt.c:975:rtkit_get_bus: Realtime scheduling disabled\n"
+                     f"Object '{sys.argv[2] if len(sys.argv) > 2 else ''}' not found\n")
+    sys.exit(3)
+change = {("set-volume", "0.400"): "volume-0.4", ("set-mute", "1"): "mute"}.get((sys.argv[1], sys.argv[3]) if len(sys.argv) == 4 else None)
+if change:
+    with open(os.path.join(state, "control"), "w") as f:
+        f.write(change + "\n")

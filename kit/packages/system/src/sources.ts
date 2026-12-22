@@ -17,6 +17,12 @@ export interface Source<T> {
   readonly read: (json: unknown) => T;
 }
 
+/** A source that takes writes of `W`: a request, whose answer is the value read back. */
+export interface WritableSource<T, W> extends Source<T> {
+  /** The write as the helper's JSON. */
+  readonly write: (value: W) => unknown;
+}
+
 export type BatteryState = "charging" | "discharging" | "empty" | "full" | "notCharging";
 
 /** The machine's battery, as the power service sums it up. Each field is undefined where the
@@ -59,3 +65,37 @@ const battery: Source<Battery> = { family: "power", name: "power.battery", read:
 
 /** The power family: the battery. */
 export const power = { battery } as const;
+
+/** The default sound output. Each field is undefined where the sound server does not say. */
+export interface SoundOutput {
+  /** False when the server has no default output (the server runs, and says so). */
+  readonly isPresent: boolean;
+  /** Its name, as the server gives it ("Speakers"). */
+  readonly name: string | undefined;
+  /** 0 to 1, on the scale volume controls show. */
+  readonly volume: number | undefined;
+  readonly isMuted: boolean | undefined;
+}
+
+/** What a write to the output sets: its volume (0 to 1), or its mute. */
+export type SoundOutputWrite = { readonly volume: number } | { readonly isMuted: boolean };
+
+function readSoundOutput(json: unknown): SoundOutput {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return {
+    isPresent: o.isPresent === true,
+    name: typeof o.name === "string" ? o.name : undefined,
+    volume: numberOf(o.volume),
+    isMuted: typeof o.isMuted === "boolean" ? o.isMuted : undefined,
+  };
+}
+
+const output: WritableSource<SoundOutput, SoundOutputWrite> = {
+  family: "sound",
+  name: "sound.output",
+  read: readSoundOutput,
+  write: (value) => ("volume" in value ? { volume: value.volume } : { isMuted: value.isMuted }),
+};
+
+/** The sound family: the default output. */
+export const sound = { output } as const;
