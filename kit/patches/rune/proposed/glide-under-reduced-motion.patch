@@ -9,13 +9,16 @@ ScrollPhysics::glide_under_reduced_motion, off in every preset, makes the reader
 on a gesture's own path (the trackpad pan's routing, its lift, the catch of a return, a held
 stretch, a touch or trackpad coast, a free pan) read it as off. What the app or the runtime
 starts on its own keeps reading the setting: a scroll asked by code, a scroll into view, a
-wheel click's smooth step, a fling asked by code, a settle onto a snap point, and the host
-momentum path. Nothing changes for an app that does not set it.
+wheel click's smooth step, a fling asked by code, and the host momentum path. A settle onto a
+snap point where a gesture ends (a flick's, a slow lift's, a return's, a free pan's) runs too
+(snap_at_rest_after_gesture; the fling onto a snap point keeps the motion), and a free pan's coast
+is marked kept so that its step does not cut it. Touch screens share the path and are covered
+alike. Nothing changes for an app that does not set it, nor with Reduce Motion off.
 
 Against f3f5be97 (tag pin-2026-12-22k).
 
 diff --git a/crates/rune-runtime/src/runtime/scroll/free_pan.rs b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
-index 605065c1..74d0ac09 100644
+index 605065c1..fff87a13 100644
 --- a/crates/rune-runtime/src/runtime/scroll/free_pan.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
 @@ -122,7 +122,7 @@ impl RuntimeCore {
@@ -45,11 +48,69 @@ index 605065c1..74d0ac09 100644
          let stick = self.tree.node_index.get(&id)
              .and_then(|&i| self.tree.node(i).scroll)
              .is_some_and(|s| s.stick_bottom);
+@@ -248,11 +248,12 @@ impl RuntimeCore {
+             st.coast_elastic[axis] = true;
+             st.coast_trackpad[axis] = true;
+             st.coast_decel[axis] = 0.0;
+-            st.coast_keep_reduced[axis] = false;
++            // A coast the person's own pan gave runs under Reduce Motion when the physics keeps it.
++            st.coast_keep_reduced[axis] = crate::scroll_physics::scroll_physics().glide_under_reduced_motion;
+             st.fling_snap[axis] = false;
+         }
+         for horizontal in rest {
+-            self.snap_at_rest(id, horizontal);
++            self.snap_at_rest_after_gesture(id, horizontal);
+         }
+     }
+ }
+diff --git a/crates/rune-runtime/src/runtime/scroll/snap.rs b/crates/rune-runtime/src/runtime/scroll/snap.rs
+index 90430306..83bbed54 100644
+--- a/crates/rune-runtime/src/runtime/scroll/snap.rs
++++ b/crates/rune-runtime/src/runtime/scroll/snap.rs
+@@ -500,6 +500,15 @@ impl RuntimeCore {
+         self.start_snap_fling(id, h, 0.0);
+     }
+ 
++    /// [`Self::snap_at_rest`] where a person's own gesture ends: its settle onto the snap point
++    /// runs under Reduce Motion when the physics keeps a gesture's motion
++    /// (`ScrollPhysics::glide_under_reduced_motion`).
++    #[inline]
++    #[doc(hidden)] pub fn snap_at_rest_after_gesture(&mut self, id: NodeId, h: bool) {
++        let kept = crate::scroll_physics::scroll_physics().glide_under_reduced_motion;
++        self.start_snap_fling_with_stop(id, h, 0.0, crate::runtime::scroll_touch::DEFAULT_END_COAST_VEL, kept);
++    }
++
+     /// Records a direct (non-notched) 1:1 wheel delta on viewport `id`.
+     #[doc(hidden)] pub fn note_wheel_direct_snap(&mut self, id: NodeId, h: bool, before: f64, delta: f64, phased: bool) {
+         let Some(&i) = self.tree.node_index.get(&id) else { return };
 diff --git a/crates/rune-runtime/src/runtime/scroll/touch.rs b/crates/rune-runtime/src/runtime/scroll/touch.rs
-index 57f832e8..5367ba93 100644
+index 57f832e8..ba36e844 100644
 --- a/crates/rune-runtime/src/runtime/scroll/touch.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/touch.rs
-@@ -791,6 +791,7 @@ impl RuntimeCore {
+@@ -635,7 +635,7 @@ impl RuntimeCore {
+                 st.note_source(crate::ScrollSource::EdgeReturn);
+             }
+         }
+-        self.snap_at_rest(p.id(), p.horizontal());
++        self.snap_at_rest_after_gesture(p.id(), p.horizontal());
+     }
+ 
+     /// The pan moved `d` points along its axis from where the touch went down.
+@@ -740,10 +740,11 @@ impl RuntimeCore {
+                             st.x.motion = XMotion::Rest;
+                         }
+                         *self.pointer.touch_scroll_mut() = None;
+-                        self.snap_at_rest(id, horizontal);
++                        self.snap_at_rest_after_gesture(id, horizontal);
+                         continue;
+                     }
+-                    if self.start_snap_fling_with_stop(id, horizontal, offset_vel, coast_stop_vel(touch_origin), false) {
++                    let kept = crate::scroll_physics::scroll_physics().glide_under_reduced_motion;
++                    if self.start_snap_fling_with_stop(id, horizontal, offset_vel, coast_stop_vel(touch_origin), kept) {
+                         *self.pointer.touch_scroll_mut() = None;
+                         continue;
+                     }
+@@ -791,6 +792,7 @@ impl RuntimeCore {
                      let allow_rubber = self.allows_rubber_band(id, horizontal);
                      let trackpad_hold = self.scroll.trackpad_state().holds_viewport(id, horizontal, self.pointer.touch_scroll());
                      let len = self.rubber_len(id, horizontal);
@@ -57,7 +118,7 @@ index 57f832e8..5367ba93 100644
                      let correction = {
                          let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
                          let (offset, old_max) = st.axis(horizontal);
-@@ -803,7 +804,7 @@ impl RuntimeCore {
+@@ -803,7 +805,7 @@ impl RuntimeCore {
                          // Direct finger drag stays rubber-banded under reduced motion so
                          // pull-to-refresh still sees overscroll; trackpad holds, per-viewport
                          // `OverscrollBehavior::None`, and deliberate settle cuts clamp while held.
@@ -66,7 +127,7 @@ index 57f832e8..5367ba93 100644
                              *offset = offset.clamp(0.0, max);
                          }
                          // Bounds can expand or shrink past the elastic edge mid-drag. Rebase the
-@@ -823,6 +824,7 @@ impl RuntimeCore {
+@@ -823,6 +825,7 @@ impl RuntimeCore {
                      let curve = self.pointer.touch_scroll().map_or(StretchCurve::Touch, TouchScroll::curve);
                      let allow_rubber = self.allows_rubber_band(id, horizontal);
                      let (track_hand, now) = (self.tracks_hand_scroll_hover(), self.clock);
@@ -74,7 +135,7 @@ index 57f832e8..5367ba93 100644
                      let (moving, hand_stepped) = 'coast: {
                          let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue 'effects };
                          let max = clamp_max(overflow);
-@@ -843,7 +845,7 @@ impl RuntimeCore {
+@@ -843,7 +846,7 @@ impl RuntimeCore {
                                  max,
                                  dt,
                                  allow_rubber,
@@ -83,7 +144,7 @@ index 57f832e8..5367ba93 100644
                                  scroll_fling::CoastBrake::Touch,
                                  coast_stop_vel(touch_origin),
                              );
-@@ -854,7 +856,7 @@ impl RuntimeCore {
+@@ -854,7 +857,7 @@ impl RuntimeCore {
                          }
                          let host_impact = curve == StretchCurve::HostTrackpad
                              && ((*offset == 0.0 && v < 0.0) || (*offset == max && v > 0.0));
@@ -93,7 +154,7 @@ index 57f832e8..5367ba93 100644
                              v = 0.0;
                              if (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
 diff --git a/crates/rune-runtime/src/runtime/scroll/trackpad.rs b/crates/rune-runtime/src/runtime/scroll/trackpad.rs
-index 42d2de93..f4dcd991 100644
+index 42d2de93..8981e4d3 100644
 --- a/crates/rune-runtime/src/runtime/scroll/trackpad.rs
 +++ b/crates/rune-runtime/src/runtime/scroll/trackpad.rs
 @@ -472,6 +472,12 @@ impl RuntimeCore {
@@ -127,6 +188,15 @@ index 42d2de93..f4dcd991 100644
                  && !self.settled
              {
                  // A return caught and let go without moving starts as a free pan's does when its
+@@ -808,7 +814,7 @@ impl RuntimeCore {
+                     }
+                 }
+                 *self.pointer.touch_scroll_mut() = None;
+-                self.snap_at_rest(id, horizontal);
++                self.snap_at_rest_after_gesture(id, horizontal);
+             }
+         }
+     }
 @@ -844,7 +850,7 @@ impl RuntimeCore {
      }
  
@@ -136,6 +206,15 @@ index 42d2de93..f4dcd991 100644
              self.interrupt_scroll_coast(Some((id, horizontal)));
              self.snap_at_rest(id, horizontal);
              return;
+@@ -870,7 +876,7 @@ impl RuntimeCore {
+             if self.pointer.touch_scroll().is_some_and(|t| t.id() == id && t.horizontal() == horizontal) {
+                 *self.pointer.touch_scroll_mut() = None;
+             }
+-            self.snap_at_rest(id, horizontal);
++            self.snap_at_rest_after_gesture(id, horizontal);
+             return;
+         }
+         self.trackpad_scroll_end(Some(id), velocity);
 diff --git a/crates/rune-runtime/src/runtime/scroll/x.rs b/crates/rune-runtime/src/runtime/scroll/x.rs
 index 1255d8d9..d0b49a1f 100644
 --- a/crates/rune-runtime/src/runtime/scroll/x.rs
