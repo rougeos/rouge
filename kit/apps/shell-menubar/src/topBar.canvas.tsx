@@ -80,20 +80,23 @@ const CASES: Readonly<Record<Case, State>> = {
 // straight up, as filled shapes on the 24 unit grid. The wedge's corners are rounded at 0.9; each
 // band ends in a half circle, as a stroke's round cap. Its point sits on the filled speaker's
 // bottom edge, 21.31 (owner, 2026-12-22: "The wifi icon is too wide, and still not tall enough.
-// I want the bottom edge to align with the speaker's bottom edge."), and it reaches 19 up from its
-// centre ("Wifi new height is good."): the wedge 0.37 of that, the gaps 0.125, the bands 0.19. Its
-// half angle is 33 degrees ("Make it a little wider.", from 30), so 0.8 to 23.2 wide with its round
-// ends.
+// I want the bottom edge to align with the speaker's bottom edge."). Bands 3.6 thick with gaps of
+// 2.4, and a wedge of 5, not much more than a band ("Have the wifi icon be just a little less
+// tall. Take the height from the lower band, which shouldn't be that much taller than the
+// others."; it was 7, reaching 19): so it reaches 16.6 up from its centre. Its half angle is 38
+// degrees, which keeps the width the owner asked for at 33 degrees and a reach of 19 ("Make it a
+// little wider."): 0.8 to 23.2 wide with its round ends.
 const SPEAKER_BOTTOM = 21.311;
 const ROUND = 0.9;
-const DEGREES = 33;
-const REACH = 19;
+const DEGREES = 38;
+const BAND = 3.6;
+const GAP = 2.4;
+const WEDGE = 5;
 
 const n = (x: number, y: number) => `${x.toFixed(3)} ${y.toFixed(3)}`;
 
 /** The Wi-Fi glyph. */
 const fan = (): FilledIcon => {
-  const reach = REACH;
   const half = DEGREES * Math.PI / 180;
   const [sin, cos] = [Math.sin(half), Math.cos(half)];
   const cx = 12;
@@ -101,9 +104,7 @@ const fan = (): FilledIcon => {
   // `ROUND / sin` above the fan's centre.
   const cy = SPEAKER_BOTTOM + ROUND / sin - ROUND;
   const at = (r: number, angle: number) => n(cx + r * Math.sin(angle), cy - r * Math.cos(angle));
-  const band = 0.19 * reach;
-  const gap = 0.125 * reach;
-  const wedge = reach - 2 * gap - 2 * band;
+  const [band, gap, wedge] = [BAND, GAP, WEDGE];
 
   const bandPath = (mid: number): string => {
     const h = band / 2;
