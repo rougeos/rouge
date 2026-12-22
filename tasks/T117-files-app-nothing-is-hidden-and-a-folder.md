@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T15:32Z
+updated: 2026-12-22T15:46Z
 ---
 
 ## Goal
@@ -78,3 +78,22 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T15:31Z The separate sidebar-hints branch queues only first-commit favorite directories. The current list caps this at three. Missing folders, links and later Home churn trigger no speculation. No extra scan of descendants. Workspace type check and 24 applicable macOS checks passed.
 - 2026-12-22T15:32Z Signed 3b239ca3 on kit/files-sidebar-hints, [skip ci]. Bounded Linux run 20261222-153219-b62f repeats the window checks and 30 launches.
   - The experiment changes one preloaded folder before its first open, double-clicks a non-favorite, and adds Desktop after the first Home commit as the uncached control. It checks the app’s Linux watches.
+- 2026-12-22T15:33Z Measured the additional cache work separately on local Linux arm64, 30 generated samples per case in memory-backed storage.
+  - Two 1,000-entry favorites took 0.62/0.97 ms wall, 1.42/2.62 ms CPU and about 268 KiB median extra JS heap. Three took 0.80/0.97 ms wall, 1.72/2.39 ms CPU and about 402 KiB. The calls returned in 22 µs at median.
+  - Three 21,000-entry favorites exceeded the cache budget and were immediately evicted. That still cost 8.55/28.93 ms wall and 15.46/65.33 ms CPU. Kit Sidebar exposes selection only, with no separate press-down hint.
+- 2026-12-22T15:34Z The three-reader limit prioritizes visible requests in the queue. A read already running keeps its slot, so three simultaneous hints can delay real navigation.
+  - Local Linux alternated 0, 1, 2 and 3 concurrent favorite hints immediately before subscribing to an unrelated 1,000-file folder. Thirty trials, p50/p95 in ms. With 1,000-entry favorites, unrelated listing was ready in 0.44/0.56, 0.50/0.61, 0.61/0.93, 0.61/0.88.
+  - With 21,000-entry favorites, 20 trials gave 0.54/1.01, 0.93/3.38, 1.80/5.72, 1.59/5.55. One hint at a time protects two slots, trading three more milliseconds for completing all oversized scans.
+- 2026-12-22T15:35Z The concurrent trial 3b239ca3 passed Linux arm64 run 20261222-153219-b62f. 25 unit and 26 real-window checks passed, followed by 30 processes and 180 opens.
+  - First correct draw p50/p95 ms. Hinted sidebar 14.63/18.37 and warm sidebar 14.38/18.11. A watched rename 125 ms before first open gave 15.90/19.60. All had 20 correct rows on the first changed draw in every trial.
+  - The new unhinted Desktop control took 14.01/16.89 and always drew an intermediate empty list. Prediction for a non-favorite 17.85/25.36 and warm double-click 20.40/23.32 showed correct rows on the first change in all trials. The measured benefit is avoiding a blank draw, without a demonstrated time win over this control.
+  - Startup 70.54/74.02 versus 69.21/75.31 ms previously. The two speculative watches showed up alongside Home in 28 initial readings. Two readings saw no watches. The control was never observed under watch before opening.
+- 2026-12-22T15:35Z Signed local 021d986d serializes the hint loop and stops after Home closes or changes. It leaves two reader slots for navigation and refresh without lowering any cache limits. Workspace type check and 25 applicable macOS unit checks passed, including the shutdown case. The repeated Linux window measurement applies to concurrent 3b239ca3. No workflow started.
+- 2026-12-22T15:36Z Started a final like-for-like Linux check 20261222-153603-6b14 on serialized 021d986d, with the same 30-process benchmark. Serial execution leaves reader capacity but still scans oversized folders before the cache evicts them. No workflow.
+- 2026-12-22T15:37Z Checked all 13 Files modules against the component and controller rules. Lock check covers all 19 packages. Final serialized comparison queued for a Linux slot.
+- 2026-12-22T15:38Z The final comparison has waited nearly three minutes behind other Kit measurements. Keeping the targeted run queued under the coordinator’s no-workflow direction.
+- 2026-12-22T15:44Z The serialized run got a slot at 15:44:15 UTC after 8 minutes 11 seconds in the queue. All 26 Linux unit checks passed.
+- 2026-12-22T15:46Z Serial 021d986d passed Linux arm64 20261222-153603-6b14. All 26 unit and 26 mounted checks passed. 30 fresh processes and 180 opens. Fast-forwarded kit/files-window to this version locally.
+  - First correct draw p50/p95 ms. Hinted sidebar 14.07/15.88, changed before opening 16.04/18.56, warm sidebar 13.91/15.88. All showed the complete 20 visible rows on the first change every time. Unhinted Desktop 14.04/16.45 always showed an empty intermediate list.
+  - Predicted double-click 17.74/23.28 and warm double-click 19.39/21.75 both gave complete first changes. Startup 70.75/74.99, with Home and two favorite watches observed on all 30 starts. Hints remove the intermediate draw at little measured change to startup or latency.
+  - The cache can still read and then discard an oversized favorite. Hints stop after the first visible set and run one at a time. Reopen after closing all windows and measuring first display presentation still depend on Kit.

@@ -85,6 +85,10 @@
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
 //!   scrolled-reset                               the scroll received forgotten; "ok"
+//!   log FILE / log-stop                          the probe log (T478, desktop/touchpad/docs/probe-log.md):
+//!                                                every pointer event from now written to FILE, a line each
+//!                                                as it is read (after a roundtrip: nothing sent before it);
+//!                                                log-stop reads all that was sent before it and closes it
 //!   hold                                         a pointer-gestures hold object on the pointer (T449),
 //!                                                once (asked again, the same one): "ok", or "no gestures"
 //!                                                when none is offered
@@ -321,6 +325,11 @@ struct State {
     holds: (u32, u32, u32, u32),
     hold_open: bool,
     hold_wrong: u32,
+    /// The probe log (T478; desktop/touchpad/docs/probe-log.md): every
+    /// pointer event received, a line each as it comes (`log FILE`), and the
+    /// axis events of the pointer frame in progress.
+    log: Option<std::fs::File>,
+    log_axis: LogAxis,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -394,7 +403,62 @@ struct State {
     activated: bool,
 }
 
+/// A pointer frame's axis events, gathered for one line of the probe log.
+#[derive(Default)]
+struct LogAxis {
+    time: Option<u32>,
+    source: Option<String>,
+    value: [Option<f64>; 2],
+    stop: [bool; 2],
+    discrete: [Option<i32>; 2],
+}
+
+/// The monotonic clock, in microseconds: when an event was read.
+fn monotonic_us() -> u64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime writes the struct given.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec as u64 * 1_000_000 + ts.tv_nsec as u64 / 1000
+}
+
 impl State {
+    /// One line of the probe log, if it is on: `t` the event's own time
+    /// (milliseconds on Wayland), `arr` when it was read.
+    fn log(&mut self, kind: &str, time_ms: u32, mut fields: serde_json::Value) {
+        let Some(f) = &mut self.log else { return };
+        fields["k"] = kind.into();
+        fields["t"] = (u64::from(time_ms) * 1000).into();
+        fields["arr"] = monotonic_us().into();
+        let _ = writeln!(f, "{fields}");
+    }
+
+    /// The scroll of the pointer frame that just ended, as one line.
+    fn log_frame(&mut self) {
+        let a = std::mem::take(&mut self.log_axis);
+        if a.time.is_none() && a.value.iter().all(Option::is_none) && !a.stop.contains(&true) {
+            return;
+        }
+        let mut line = serde_json::json!({
+            "unit": "pt",
+            "source": a.source,
+            "phase": if a.stop.contains(&true) { "end" } else { "change" },
+            "momentum": "none",
+        });
+        for (i, axis) in ["x", "y"].into_iter().enumerate() {
+            if let Some(v) = a.value[i] {
+                line[format!("d{axis}")] = v.into();
+            }
+            if let Some(d) = a.discrete[i] {
+                line[format!("discrete_{axis}")] = d.into();
+            }
+        }
+        let stops: Vec<&str> = ["x", "y"].into_iter().zip(a.stop).filter(|s| s.1).map(|s| s.0).collect();
+        if !stops.is_empty() {
+            line["stop"] = stops.into();
+        }
+        self.log("scroll", a.time.unwrap_or(0), line);
+    }
+
     fn note(&mut self, what: &'static str) {
         if self.order.len() < 64 {
             self.order.push(what);
@@ -1707,6 +1771,31 @@ fn main() {
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            // The probe log (T478): every pointer event from now, written to
+            // FILE as it is read; `log-stop` reads what is still queued and
+            // closes it. Both start with a roundtrip: the compositor writes a
+            // client's events in order, so once the answer to our sync has
+            // come, every event it sent before it (a move the check made
+            // before asking for the log, the replay's last events) has been
+            // read and dispatched. So a log starts after everything sent
+            // before `log`, and holds everything sent before `log-stop`,
+            // whatever the timing of the compositor's flushes.
+            ["log", file] => match std::fs::File::create(file) {
+                Ok(mut f) => {
+                    cx.roundtrip();
+                    let head = serde_json::json!({"k": "probe", "v": 1, "writer": "probe-client", "level": "protocol", "clock": "monotonic", "times": "ms", "wl_pointer": cx.state.pointer.as_ref().map(|p| p.version())});
+                    let _ = writeln!(f, "{head}");
+                    cx.state.log = Some(f);
+                    cx.state.log_axis = LogAxis::default();
+                    "ok".into()
+                }
+                Err(e) => format!("error {e}"),
+            },
+            ["log-stop"] => {
+                cx.roundtrip();
+                cx.state.log = None;
+                "ok".into()
+            }
             ["feed"] => match &feed {
                 None => "feed none".into(),
                 Some(f) => {
@@ -2044,13 +2133,15 @@ delegate_noop!(State: ZwpPointerGesturesV1);
 impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
     fn event(st: &mut Self, _: &ZwpPointerGestureHoldV1, ev: zwp_pointer_gesture_hold_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            zwp_pointer_gesture_hold_v1::Event::Begin { fingers, .. } => {
+            zwp_pointer_gesture_hold_v1::Event::Begin { time, fingers, .. } => {
+                st.log("hold", time, serde_json::json!({"phase": "begin", "fingers": fingers}));
                 st.holds.0 += 1;
                 st.holds.3 = fingers;
                 st.hold_wrong += u32::from(st.hold_open);
                 st.hold_open = true;
             }
-            zwp_pointer_gesture_hold_v1::Event::End { cancelled, .. } => {
+            zwp_pointer_gesture_hold_v1::Event::End { time, cancelled, .. } => {
+                st.log("hold", time, serde_json::json!({"phase": "end", "cancelled": cancelled != 0}));
                 st.holds.1 += 1;
                 st.holds.2 += u32::from(cancelled != 0);
                 st.hold_wrong += u32::from(!st.hold_open);
@@ -2187,7 +2278,9 @@ impl Dispatch<WlPointer, ()> for State {
                     d.set_shape(serial, *shape);
                 }
             }
-            wl_pointer::Event::Button { serial, state, .. } => {
+            wl_pointer::Event::Button { serial, time, button, state } => {
+                let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                st.log("button", time, serde_json::json!({"button": button, "state": if pressed { "press" } else { "release" }}));
                 st.buttons += 1;
                 if state == WEnum::Value(wl_pointer::ButtonState::Pressed) {
                     st.input_serial = serial;
@@ -2198,20 +2291,39 @@ impl Dispatch<WlPointer, ()> for State {
                 }
             }
             wl_pointer::Event::Leave { .. } => st.leaves += 1,
-            wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
-            wl_pointer::Event::Axis { axis: WEnum::Value(a), value, .. } => {
-                st.axis[usize::from(a == wl_pointer::Axis::VerticalScroll)] += value;
+            wl_pointer::Event::Motion { time, surface_x, surface_y } => {
+                st.pointer_at = (surface_x, surface_y);
+                st.log("move", time, serde_json::json!({"x": surface_x, "y": surface_y}));
             }
-            wl_pointer::Event::AxisStop { .. } => st.axis_stops += 1,
+            wl_pointer::Event::Axis { time, axis: WEnum::Value(a), value } => {
+                let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
+                st.axis[i] += value;
+                st.log_axis.time = Some(time);
+                st.log_axis.value[i] = Some(st.log_axis.value[i].unwrap_or(0.0) + value);
+            }
+            wl_pointer::Event::AxisStop { time, axis } => {
+                st.axis_stops += 1;
+                st.log_axis.time = Some(time);
+                if let WEnum::Value(a) = axis {
+                    st.log_axis.stop[usize::from(a == wl_pointer::Axis::VerticalScroll)] = true;
+                }
+            }
             wl_pointer::Event::AxisDiscrete { axis: WEnum::Value(a), discrete } => {
-                st.axis_discrete[usize::from(a == wl_pointer::Axis::VerticalScroll)] += discrete;
+                let i = usize::from(a == wl_pointer::Axis::VerticalScroll);
+                st.axis_discrete[i] += discrete;
+                st.log_axis.discrete[i] = Some(st.log_axis.discrete[i].unwrap_or(0) + discrete);
             }
             wl_pointer::Event::AxisSource { axis_source: WEnum::Value(src) } => {
                 let name = format!("{src:?}").to_lowercase();
+                st.log_axis.source = Some(match name.as_str() {
+                    "wheeltilt" => "wheel_tilt".into(),
+                    _ => name.clone(),
+                });
                 if st.axis_sources.last() != Some(&name) {
                     st.axis_sources.push(name);
                 }
             }
+            wl_pointer::Event::Frame => st.log_frame(),
             _ => {}
         }
     }

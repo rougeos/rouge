@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:34Z
+updated: 2026-12-22T16:07Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The desktop's part, as a study first:
 ## Log
 
 - 2026-12-22T15:34Z The owner, 2026-12-22, to the OS coordinator, who relayed it word for word: "Other desktop goal: we will need to support color profiles, for image professionals." It joins this study: a profile applied per screen in the compositor, telling color-managed apps the screen's profile, and its settings; the base's part is in T529.
+- 2026-12-22T16:07Z The coordinator's provisional note to the OS coordinator for T529, not verified on any machine: from the kernel, the screen's EDID, 10 bits a channel, the connector's color space property and the display's color pipeline; in the image, a library that reads ICC profiles; a machine-wide and a per-user place for profiles, the choice of profile being a setting of the session keyed by the screen. No color daemon, nothing for other toolkits' apps beyond the standard protocol, HDR not asked. This study confirms or corrects it.
