@@ -288,6 +288,10 @@ pub struct Comp {
     /// Where a window's frame resizes it (grips.rs): the values in force,
     /// `set_grips` on the control socket.
     pub grips: crate::grips::Grips,
+    /// Whether the grips are tinted over every window (grips_show.rs,
+    /// `set_grips` `"show"`), and the tints.
+    pub grips_show: bool,
+    pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
     /// The touchpads' settings and the touchpads the input library has
     /// (touchpad.rs; none headless).
@@ -465,6 +469,8 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             grips: crate::grips::Grips::DEFAULT,
+            grips_show: false,
+            grip_tints: Default::default(),
             scroll_speed: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),

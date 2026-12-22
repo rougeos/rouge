@@ -348,7 +348,8 @@ the check's `server_frames` step proves it on both renderers).
   (at least 12 points), the diagonal from 6 points inside the curve to 4 past it, and the whole
   notch. Grips are hit before the client's surface, so a press in the band inside the window
   resizes and the client gets no press, and a leave. The same rule for a shaped window at its own
-  radius; none while maximized. Every value can be changed on a running session (`set_grips`).
+  radius; none while maximized. Every value can be changed on a running session (`set_grips`),
+  and `"show":true` tints the grips over every window while they are tuned.
 - **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists

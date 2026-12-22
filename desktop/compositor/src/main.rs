@@ -10,6 +10,7 @@ mod decorations;
 mod feed;
 mod frames;
 mod grips;
+mod grips_show;
 mod mode;
 mod grabs;
 mod painter;

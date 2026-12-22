@@ -100,6 +100,15 @@ pub enum Part {
     Stuck,
 }
 
+/// A window's outline, as the grips read it (`Comp::outline`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outline {
+    pub rect: Rectangle<i32, Logical>,
+    pub radius: f64,
+    pub bar: Option<Rectangle<i32, Logical>>,
+    pub resizable: bool,
+}
+
 /// What is under a point among the windows, front to back.
 pub enum WinHit {
     Surface(WlSurface, Point<f64, Logical>),
@@ -273,19 +282,27 @@ impl Comp {
 
     /// The part of a window's frame at a point (outside its content).
     fn frame_part(&self, w: &Window, pos: Point<f64, Logical>) -> Option<Part> {
-        let tl = w.toplevel()?;
-        if is_fullscreen(w) {
-            return None;
-        }
         // The buttons first: a server frame's, or a shaped window's controls.
         if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
             return Some(Part::Button(i as u32));
+        }
+        let o = self.outline(w)?;
+        crate::grips::grip(&self.grips, o.rect, o.radius, o.bar, o.resizable, pos)
+    }
+
+    /// What a window's grips are measured from (grips.rs): its visible
+    /// outline, its bar, whether it resizes. None without a frame of ours
+    /// (a window that draws its own and declared no shape) or fullscreen.
+    pub fn outline(&self, w: &Window) -> Option<Outline> {
+        let tl = w.toplevel()?;
+        if is_fullscreen(w) {
+            return None;
         }
         // A shaped window (shape.rs) asked us to be its frame: the resize
         // band outside its geometry; no bar.
         let content = self.content_rect(w)?;
         let deco = decorated(tl);
-        let f = if deco {
+        let rect = if deco {
             self.frame_rect(w)?
         } else if self.is_shaped(w) {
             content
@@ -295,7 +312,7 @@ impl Comp {
         // The outline's radius: ours for a server frame, the shape's own
         // (0 when maximized) for a shaped window. grips.rs decides.
         let (bar, radius) = if deco { (Some(bar_rect(content)), FRAME_RADIUS) } else { (None, self.shape_radius(w).unwrap_or(0)) };
-        crate::grips::grip(&self.grips, f, radius as f64, bar, !is_maximized(w), pos)
+        Some(Outline { rect, radius: radius as f64, bar, resizable: !is_maximized(w) })
     }
 
     /// A window's three buttons, where they are (global): a server frame's

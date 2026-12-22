@@ -37,10 +37,12 @@
 //!                       "gain":"default" alone for the defaults
 //!   {"cmd":"grips"}     where a window's frame resizes it (grips.rs): `out`,
 //!                       `inside`, `corner_inside`, `corner_reach`,
-//!                       `corner_min`, the defaults
+//!                       `corner_min`, the defaults, `show`
 //!   {"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}
 //!                       any of them set now for every window, the others
-//!                       kept; "default":true alone for the defaults
+//!                       kept; "default":true without them for the
+//!                       defaults; "show":true or false, with either or
+//!                       alone, tints the grips over every window
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
@@ -140,7 +142,9 @@ enum Request {
     /// Where a window's frame resizes it (grips.rs, `Grips`).
     Grips,
     /// Any of its values set, the others kept; `corner_reach` a number or
-    /// "curve"; `default` true alone for the defaults.
+    /// "curve"; `default` true for the defaults, with none of the values;
+    /// `show` whether the grips are tinted over every window
+    /// (grips_show.rs), with either or alone.
     SetGrips {
         out: Option<f64>,
         inside: Option<f64>,
@@ -148,6 +152,7 @@ enum Request {
         corner_reach: Option<Value>,
         corner_min: Option<f64>,
         default: Option<bool>,
+        show: Option<bool>,
     },
     /// The desktop's rounded corners (corners.rs): the setting, the area,
     /// whether they are drawn now, a square's side in pixels.
@@ -685,14 +690,15 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
         Request::Grips => json!({"ok": true, "grips": grips_report(state)}),
-        Request::SetGrips { out, inside, corner_inside, corner_reach, corner_min, default } => {
+        Request::SetGrips { out, inside, corner_inside, corner_reach, corner_min, default, show } => {
             use crate::grips::Grips;
             let given = out.is_some() || inside.is_some() || corner_inside.is_some() || corner_reach.is_some() || corner_min.is_some();
             let cur = state.grips;
             let grips = match (default, given) {
                 (Some(true), false) => Ok(Grips::DEFAULT),
-                (Some(_), _) => Err("\"default\":true alone, or any of out, inside, corner_inside, corner_reach, corner_min".to_string()),
-                (None, false) => Err("give out, inside, corner_inside, corner_reach, corner_min, or several".to_string()),
+                (Some(_), _) => Err("\"default\":true without the values, or any of out, inside, corner_inside, corner_reach, corner_min".to_string()),
+                (None, false) if show.is_some() => Ok(cur),
+                (None, false) => Err("give out, inside, corner_inside, corner_reach, corner_min, or several, or show".to_string()),
                 (None, true) => {
                     let reach = match corner_reach {
                         None => Ok(cur.corner_reach),
@@ -713,9 +719,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match grips {
                 Ok(g) => {
                     state.grips = g;
-                    tracing::info!("grips: {g:?}");
-                    // The cursor over a still pointer follows at once.
+                    if let Some(on) = show {
+                        state.grips_show = on;
+                    }
+                    tracing::info!("grips: {g:?}, shown {}", state.grips_show);
+                    // The cursor over a still pointer follows at once, and
+                    // the tint (drawn or taken away) at the next frame.
                     state.pointer_recheck = true;
+                    state.schedule_redraw();
                     json!({"ok": true, "grips": grips_report(state)})
                 }
                 Err(e) => json!({"ok": false, "error": e}),
@@ -1014,6 +1025,7 @@ fn grips_report(state: &Comp) -> Value {
     };
     let mut v = one(state.grips);
     v["default"] = one(crate::grips::Grips::DEFAULT);
+    v["show"] = json!(state.grips_show);
     v["units"] = json!("points, from the outline a person sees (grips.rs)");
     v
 }
