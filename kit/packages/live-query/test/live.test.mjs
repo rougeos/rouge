@@ -744,3 +744,93 @@ test("a reader made inside a failed transaction whose re-read fails gives its er
   });
   assert.throws(() => db.current(gone), /no such table/);
 });
+
+/** Runs `fn` with console.error caught; returns what was written to it. */
+function reported(fn) {
+  const lines = [];
+  const consoleError = console.error;
+  console.error = (...args) => lines.push(args.map(String).join(" "));
+  try {
+    fn();
+  } finally {
+    console.error = consoleError;
+  }
+  return lines;
+}
+
+test("a reader that throws when told of an undone read leaves the caller the transaction's own error", () => {
+  const { db } = saved();
+  let made;
+  let calls = 0;
+  const lines = reported(() => abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+    db.subscribe(made, () => { throw new Error("reader broke"); });
+    db.subscribe(made, () => calls++);
+  }));
+  assert.equal(calls, 1, "the other reader is still told");
+  assert.match(lines.join("\n"), /reader broke/, "the reader's exception is reported");
+  assert.equal(names(db.current(made)), "saved");
+
+  // The same for a read made inside a savepoint that the outer transaction does not catch.
+  let inner;
+  const nested = reported(() => assert.throws(() => db.transaction(() => {
+    rename(db, "outer");
+    db.transaction(() => {
+      rename(db, "inner");
+      inner = db.entry("SELECT id, name FROM items WHERE id = ?", [1], ["items"]);
+      db.subscribe(inner, () => { throw new Error("inner reader broke"); });
+      throw new Error("inner write");
+    });
+  }), /inner write/));
+  assert.match(nested.join("\n"), /inner reader broke/);
+  assert.equal(names(db.current(inner)), "saved");
+});
+
+test("a re-read whose read transaction fails to end leaves the caller the transaction's own error", () => {
+  const { db } = saved();
+  const exec = db.raw.exec;
+  let isArmed = false;
+  db.raw.exec = (sql) => {
+    exec(sql);
+    if (sql === "ROLLBACK") {
+      isArmed = true;
+    } else if (sql === "COMMIT" && isArmed) {
+      isArmed = false;
+      throw new Error("read commit failed");
+    }
+  };
+  let made;
+  reported(() => abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+  }));
+  db.raw.exec = exec;
+  assert.equal(names(db.current(made)), "saved");
+  db.transaction(() => rename(db, "later"));
+  assert.equal(names(db.current(made)), "later", "the next transaction is one of its own");
+});
+
+test("a read inside a savepoint that is released is the outer one's: a later savepoint undone does not re-run it", () => {
+  const { db } = saved();
+  let made;
+  db.transaction(() => {
+    db.transaction(() => {
+      rename(db, "kept");
+      made = db.entry(LIST_SQL, [], ["items"]);
+    });
+    const runs = db.stats.queryRuns;
+    assert.throws(() => db.transaction(() => { db.run("INSERT INTO other DEFAULT VALUES", [], ["other"]); throw new Error("sibling"); }), /sibling/);
+    assert.equal(db.stats.queryRuns, runs, "no re-run for the sibling's undo");
+  });
+  assert.equal(names(db.current(made)), "kept");
+
+  // Released, then the outer transaction fails: it is re-read.
+  abandon(db, () => {
+    db.transaction(() => {
+      rename(db, "never");
+      made = db.entry("SELECT id, name FROM items WHERE id = ?", [1], ["items"]);
+    });
+  });
+  assert.equal(names(db.current(made)), "kept");
+});

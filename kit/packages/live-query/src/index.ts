@@ -239,12 +239,19 @@ export class LiveDb {
         // error to report is the first one.
       }
       this.depth = 0;
-      const notify = this.undone;
-      this.undone = new Set();
-      for (const e of this.reread(1)) {
-        notify.add(e);
+      // The caller gets this transaction's error, whatever the re-reads and the readers do.
+      try {
+        const notify = this.undone;
+        this.undone = new Set();
+        for (const e of this.reread(1)) {
+          notify.add(e);
+        }
+        this.tell(notify, true);
+      } catch (late) {
+        report(late);
+      } finally {
+        this.tentative.clear();
       }
-      this.tell(notify);
       throw error;
     } finally {
       this.depth = 0;
@@ -266,6 +273,12 @@ export class LiveDb {
     try {
       const value = fn();
       this.raw.exec(`RELEASE ${name}`);
+      // What was run inside it is the outer transaction's own now.
+      for (const [e, d] of this.tentative) {
+        if (d >= depth) {
+          this.tentative.set(e, depth - 1);
+        }
+      }
       return value;
     } catch (error) {
       this.pending = before;
@@ -275,10 +288,15 @@ export class LiveDb {
       } catch {
         // SQLite already ended the whole transaction: the outer commit fails and says so.
       }
-      // Run again in the outer transaction, they are its own reads now; told when it ends.
+      // Run again in the outer transaction, they are its own reads now; told when it ends. The
+      // caller gets this error whatever the re-reads do.
       this.depth = depth - 1;
-      for (const e of this.reread(depth)) {
-        this.undone.add(e);
+      try {
+        for (const e of this.reread(depth)) {
+          this.undone.add(e);
+        }
+      } catch (late) {
+        report(late);
       }
       throw error;
     } finally {
@@ -311,22 +329,40 @@ export class LiveDb {
           notify.add(e);
         }
         if (e.error !== undefined) {
-          // Its last result was never saved: nothing of it is kept.
+          // Its rows were read inside the undone writes, so none of them is known to be saved: an
+          // entry runs inside a transaction only when it is made there, or when a subscription
+          // there takes back one dropped before, whose tables were written since its run; either
+          // way the rows it held before are replaced. None is kept; `current` throws the error.
           e.result = [];
         }
       }
     } finally {
       if (isRead) {
-        this.raw.exec("COMMIT");
+        try {
+          this.raw.exec("COMMIT");
+        } catch {
+          // A read transaction that does not end leaves nothing to undo; the reads are done.
+        }
       }
     }
     return notify;
   }
 
-  private tell(entries: Iterable<Entry>) {
+  /** Calls the readers of `entries`. A reader that throws stops the rest and throws to the
+   *  writer, as after a commit; or, after a rollback (`isUndo`), the rest are still told and
+   *  its exception is reported, so that the writer gets its own error. */
+  private tell(entries: Iterable<Entry>, isUndo = false) {
     for (const e of entries) {
       for (const l of e.listeners) {
-        l();
+        if (!isUndo) {
+          l();
+          continue;
+        }
+        try {
+          l();
+        } catch (late) {
+          report(late);
+        }
       }
     }
   }
@@ -399,6 +435,11 @@ export class LiveDb {
       }, 250);
     });
   }
+}
+
+/** An exception that came after a rollback, where the transaction's own error is the one thrown. */
+function report(error: unknown) {
+  console.error("[live-query] after a rollback:", error);
 }
 
 function shallowEqual(a: any, b: any) {
