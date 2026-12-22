@@ -83,6 +83,8 @@ depends:
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst
+# The one update command (rouge-update, T262).
+- rouge/update.bst
 
 (?):
 # The account service (spec 26): ours (the default), or the earlier front end

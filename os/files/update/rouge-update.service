@@ -1,0 +1,9 @@
+[Unit]
+Description=Stage the next version of the system (rouge-update)
+Documentation=file:///usr/bin/rouge-update
+Wants=network-online.target
+After=network-online.target rouge-accounts.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-update
