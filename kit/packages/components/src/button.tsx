@@ -115,9 +115,9 @@ const ButtonFrame = tiwi.view`
       none: "",
     },
     raised: "shadow-xs",
-    // T185's second round (button-surface.ts): the owner's look, A: in light a 3D edge in place of
+    // T185's second round (button-surface.ts): the owner's look, A: in light a short shadow in place of
     // shadow-xs; in dark a translucent white that brightens, a light top edge, no ring.
-    lightEdge: "shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_0.5px_0.5px_rgb(0_0_0/0.2),0_1px_2px_rgb(0_0_0/0.08)]",
+    lightLift: "shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]",
     darkFill: {
       macos: `
         dark:bg-white/25
@@ -177,7 +177,7 @@ export const Button: FC<ButtonProps> = props => {
       $fill={variant === "light" ? (isBare ? "bare" : "yes") : "none"}
       $solid={isOnMaterial ? "rest" : "none"}
       $raised={isOnMaterial && isRaisedSurface(surface)}
-      $lightEdge={isOnMaterial && isMacosSurface(surface)}
+      $lightLift={isOnMaterial && isMacosSurface(surface)}
       $darkFill={isOnMaterial && isMacosSurface(surface) ? "macos" : "none"}
       $darkEdge={isOnMaterial && isMacosSurface(surface)}
       style={controlStyle(m, { pill: isPill })}

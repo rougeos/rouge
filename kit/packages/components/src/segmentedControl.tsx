@@ -126,7 +126,7 @@ const Segment = tiwi.view`
     off: `text-tertiary`,
     // On a material, in T185's trial: the selected segment with the buttons' edges, no dark ring.
     material: `
-      selected:shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_0.5px_0.5px_rgb(0_0_0/0.2),0_1px_2px_rgb(0_0_0/0.08)]
+      selected:shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]
       dark:selected:bg-white/20
       dark:selected:active:bg-white/20
       dark:selected:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]

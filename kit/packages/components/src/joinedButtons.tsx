@@ -84,7 +84,7 @@ const Shape = tiwi.view`
     raised: "shadow-xs",
     // T185's second round (button-surface.ts): the owner's look, A, as on a button; the members'
     // presses darken (light) or brighten (dark) the shape.
-    lightEdge: "shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_0.5px_0.5px_rgb(0_0_0/0.2),0_1px_2px_rgb(0_0_0/0.08)]",
+    lightLift: "shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]",
     darkFill: "dark:bg-white/25",
     darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
   }}
@@ -136,7 +136,7 @@ export const JoinedButtons: FC<JoinedButtonsProps> = props => {
       aria-label={label}
       $solid={surface !== "today"}
       $raised={isRaisedSurface(surface)}
-      $lightEdge={isMacosSurface(surface)}
+      $lightLift={isMacosSurface(surface)}
       $darkFill={isMacosSurface(surface)}
       $darkEdge={isMacosSurface(surface)}
       style={{ h: m.height, radius: m.radius }}
