@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:39Z
+updated: 2026-12-22T00:53Z
 ---
 
 ## Goal
@@ -72,3 +72,5 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - Commit e8bc1b4d pushed: the renderer's pin moves to 8a60ba7f (the fork's tag pin-2026-12-22a, the patch exactly), the patch is carried in kit/patches/rune with its record.
 - 2026-12-22T00:39Z The check seen to fail at today's pin, by the workflow's own script in its container on the build machine, against our compositor: 48 points of finger scroll moved the list 576 at scale 1 and at scale 2; a wheel click moved 120, as it must.
   - The pin move to the fork's 8a60ba7f is pushed (e8bc1b4d on kit/t369-scroll-distance), with the compositor's mapping (linear by default, a gain and a speed term adjustable on the control socket). Its run is the one the coordinator lands on.
+- 2026-12-22T00:53Z The pin move's run shows what was foreseen: the conformance checks that drive two fingers through the compositor (the scroll bar's shrink past an end, the bounce of a short list) now send a twelfth of what they sent, and fall under their thresholds; everything else passed on the port's run, the new scroll-points check included.
+  - Ruled by the coordinator: each check keeps its meaning by sending 12 times its old amounts, written as real distances, and no threshold is loosened. Changed once, on this branch, for every finger-driven check; the renderer update's branch merges it.
