@@ -61,7 +61,7 @@ Description=Compositor (TEST image: ours, rouge-compositor)
 NotifyAccess=main
 EnvironmentFile=
 ExecStart=
-ExecStart=/usr/libexec/rouge-compositor --control${scale:+ --scale $scale}
+ExecStart=/usr/libexec/rouge-compositor --control --cursor-theme /usr/share/icons/rouge${scale:+ --scale $scale}
 EOF
     log "our compositor for this session ($dropin)"
   fi

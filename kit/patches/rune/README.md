@@ -257,6 +257,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
+| A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
+| A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
 
 ## Worth offering upstream
 
@@ -293,6 +295,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A lift past an end carries its share of the speed (`7a0aeb0b`, `d4eb1a3f`) | no | macOS's physics |
 | Always bounce, release gain, platform momentum, selection follows, caret hung from the baseline (`97a83b24`, `6b310427`, `78297903`, `30d8d9a9`, `fe37b7e2`) | no | upstream now has its own always-bounce; the others are unused and dropped at the port |
 | A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
+| A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
+| A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
 
 ## The patches
 
@@ -344,6 +348,53 @@ This is the renderer's part of the running list of patches that their own projec
 - **Why**: events queued behind a frame used to share one time, which skewed the velocity a
   flick is released with, and so the length of the glide.
 - **Upstream**: a fix; a candidate to offer upstream.
+
+### Scrolling: a Wayland scroll at the compositor's time for it
+
+- **What**: `wayland-axis-event-time.patch` (this folder; the fork's commit d86d455f, tag
+  pin-2026-12-22c). The Wayland seat stamps each axis frame with the moment its newest `wl_pointer.axis`
+  or `axis_stop` happened. The event's time is the compositor's `CLOCK_MONOTONIC` in milliseconds
+  (the input library's clock), which is the clock `Instant` reads on Linux. A time ahead of that
+  clock, or more than a second behind it, is another clock's and gives no stamp.
+  - The frame is queued as a timed window event (`QueuedEvent::TimedWindow`; the X11 loop
+    delivers it as a plain one). The Wayland loop delivers it with that moment as
+    `rune_window::unix::wayland::input_time`.
+  - The host's `input::time::native` reads it for a wheel event, so the runtime's `input_clock`,
+    which stamps the trackpad's begin, moves and end ("Scrolling: release velocity from the
+    events' own times", above), is the event's own time. Nothing else changes: other input keeps
+    the moment the host got to it.
+  - For whoever ports it next: the host's `native` for Unix calls the window crate's Wayland
+    module, which exists only with that crate's Wayland features. The host always turns them on,
+    so it builds; a host built without them would need its own `None` there.
+- **Why**: T404. The glide after a flick is launched from the speed of the last movements, each
+  movement's distance over the time since the one before. On macOS that time is the `NSEvent`'s
+  own timestamp (`native` there); iOS and Android have their own. On Linux, Windows and the web
+  `native` gave nothing, so the time was when the host got to the event. A Wayland app busy
+  drawing reads a flick's movements together, so its glide depended on the app's frames, not on
+  the hand. Under our compositor in a container, the same flick, sent the same way, travelled 972,
+  1616, 1904 and 4747 points in four runs of the old pin; with the patch, 2099 every time, which
+  is what the launch and glide give the movements at their own times.
+- **Whole milliseconds**: the protocol's time is in whole milliseconds, and a trackpad's
+  movements come 7 to 8 ms apart, so one interval can be off by up to one millisecond in eight.
+  - The release speed is each interval's speed (its distance over its time, at least 2 ms)
+    averaged with a weight of 0.2 on the newest, from the last 16 movements, restarted after a
+    pause of 0.2 s. So it spans about the last five intervals, and one interval's error is
+    diluted.
+  - Modelled on 17 strokes recorded on a laptop's pad, with their times cut to whole milliseconds
+    at random phases: the launch speed varied with a standard deviation of 1 to 3%, 9% at worst.
+    Small next to the fault this patch removes (0.5 to 3 times).
+  - If it ever matters, the follow-up is the Wayland protocol that gives finer input times
+    (`zwp_input_timestamps_v1`), in our compositor and here, not a change to this patch.
+- **Tests**: in the framework, behaviour `flick` (`packages/components/test/flick.py`, shard 2):
+  three made-up strokes under our compositor, each sent as an idle app reads it, a frame late
+  (25 ms) and all at once after the lift. Each must travel within 3% of its expected distance, and
+  the late readings within 10% of the first. Without the patch it fails, with travels that change
+  from run to run. With it, on the remote machine (run 20261222-043419-f1b9): 2098.9, 2099.0 and
+  2098.9 for the shortest flick, 1650.0, 1650.1 and 1650.1 for the second, 679.3, 679.2 and 679.2
+  for the medium stroke.
+- **Upstream**: a fix; worth offering (a Wayland event's time is the protocol's way to give it).
+  X11's events carry a time too and keep the moment read; so does Windows.
+- **In the pin since** 2026-12-22: `d86d455f` (tag `pin-2026-12-22c`), on `1ae1efae`.
 
 ### Scrolling: a gesture across the only scrollable axis moves nothing
 
@@ -1279,6 +1330,37 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering (a Wayland axis value is in surface points).
 - **In the pin** since 2026-12-22: 8a60ba7f (tag pin-2026-12-22a), on 922c13dc. At the port, the
   same change is 1ae1efae on `patched-2026-12-21`.
+
+### Linux: a floating configure of a size the window has since left
+
+- **What**: `wayland-stale-floating-configure.patch` (this folder; the fork's commit de03c1af,
+  tag pin-2026-12-22d). The Wayland window remembers the sizes it asked to leave
+  (`request_inner_size`) since the compositor last confirmed its size. A floating configure (not
+  tiled, maximized, fullscreen or resizing) of one of those sizes is resolved as if it gave none,
+  so the window keeps the newer size it asked. A configure of the current size clears the list;
+  one of any other size is the compositor's choice, obeyed as before. A size left more than a
+  second ago is no longer set aside (`STALE_ECHO_WINDOW`): an answer comes within milliseconds,
+  and a compositor that never answers a client's size would otherwise leave an entry that
+  swallows a later configure of the compositor's own (a window placed again, a person's resize
+  landing on that size).
+- **Why**: T410. Two sizes asked back to back ended at the first. Sway answers each committed
+  size with a configure of it; the answer to the first arrived 0.2 ms after the client had
+  committed the second (the client's Wayland log: a shrink to 700x500, then a grow to 900x640
+  1.6 ms later), and the window obeyed it. Sway then had nothing left to correct. The agent
+  canvas fits its window twice in a row for a stage that fits its content. Why it appeared with
+  the update: old winit obeyed a configure's size the same way, but the fork's old resize then
+  forced the runtime's viewport to the asked size, which hid it. Our compositor never hit it.
+- **Tests**: in the framework, behaviour `window-size` (`packages/components/test/window_size.py`,
+  shard 2). `grow-after-shrink` is what proves the patch: five rounds of a shrink and a grow on
+  the renderer's own socket. Under sway at 1ae1efae, 4 and 5 rounds of 5 ended at the shrink
+  (remote machine, three runs); with the patch, 5 of 5 grow, on sway and on ours. The bound is
+  argued, not proven: `later-size` (two sizes asked back to back, then sway gives the window the
+  first size it left two seconds later, and the window takes it) passes with and without it.
+  Sway answers every size, which clears the list, and our compositor sends no configure after a
+  client's own size, so no check of ours can make a compositor send a late configure of a size
+  left long ago. The renderer's own tests are not run.
+- **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
+- **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
 
 ## Open
 

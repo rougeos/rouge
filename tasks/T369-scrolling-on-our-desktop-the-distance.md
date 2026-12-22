@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:46Z
+updated: 2026-12-22T05:26Z
 ---
 
 ## Goal
@@ -102,3 +102,4 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - The owner's words on A, as relayed: "(It's already MUCH better than before)".
   - The owner then asked which preset is closest to macOS. Answered: none is known to be (macOS's curve was not measured against finger travel, and nothing is taken from its tables); what is known from outside is that it scrolls less than the finger when slow and more when fast. Order to try: E, then E with 1.3 times the gain, then F with 1.6 times, then D.
 - 2026-12-22T03:46Z The owner's words on preset E (slow strokes damped), relayed by the Mac coordinator, 2026-12-22T03:45Z: "Scrolling slow feels good. Scrolling with fast flicks feels WAY slower than macOS. We must be missing something. Work together with the kit agent to understand." The flick is task T404; two settings that rise across the whole range of finger speeds were given for an immediate trial.
+- 2026-12-22T05:26Z Waiting, not stalled: the fault behind the fast flicks was found and fixed under T404 (on main at 8af969d2 since 2026-12-22). What is left here is the owner's trial of the curve on the laptop, which waits for the laptop's image to hold that pin: the image run is in progress, and the OS coordinator merges it about 06:15 UTC if green.

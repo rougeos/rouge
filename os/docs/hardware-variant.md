@@ -42,7 +42,7 @@ Build it our way, so that our sealing step signs it with our key and nothing cha
 - modules unsigned, no key at build time;
 - an empty slot for one certificate (`SYSTEM_EXTRA_CERTIFICATE`, 4096 bytes) and `MODULE_SIG_FORCE`;
 - the relink kit recorded and checked (`os/files/kernel/relink-kit`), installed in split domain `devel`, and a `relink-kit.bst` filter for it;
-- a release string of its own (`pages16k` gives `7.3.8-pages16k`), so that its modules never share a folder with ours.
+- a release string of its own (`pages16k` gives `7.4-pages16k`), so that its modules never share a folder with ours.
 
 A kernel that signs its own modules with a key made during its build cannot be reproduced bit for bit, and that key is gone after the build. Our sealing needs the empty slot and the kit.
 

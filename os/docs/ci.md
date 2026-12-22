@@ -77,6 +77,20 @@ gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built 
 
 Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
+## The accounts jobs after a build
+
+After a base run's build, `accounts.yml` runs five jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. A new part goes in the shortest, or in a job of its own when it would make that job the longest.
+
+| Job | Parts | Measured |
+| --- | --- | --- |
+| `O` | O, FP | 24.4 min (base run 50960151244) |
+| `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
+| `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
+| `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
+| `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
+
+With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:
@@ -107,8 +121,11 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
 | Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>` | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed; the two newest per ref are kept |
-| Our kernel | `own-ARCH-kernel-<hash of what builds it>` | the kernel and its relink kit, about 0.1 GB | when the key missed |
+| Our kernel | `own-ARCH-kernel-<hash of what builds it>` (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
+| The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |
+| The framework's build tools | `own-ARCH-kitbuild-<hash of what builds them>` | `kit/tools/*.bst` (`own-elements ... kitbuild`), needed only to build | when the key missed, and they are in the local cache |
+| A hardware variant's kernel | `own-aarch64-vkernel-NAME-<hash of what builds it>` | the variant's kernel and relink kit (`own-elements ... kernel NAME`) | by the variant job only (`base.yml` run by hand with `variant`), when the key missed |
 | freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element |
 | Every freedesktop-sdk artifact used | `fdsdk-all-ARCH-<pin>-run-<run>-<attempt>` (the first, plain `fdsdk-all-ARCH-<pin>`) | every other freedesktop-sdk artifact the build used, about 3.75 GB | when nothing for this pin was restored; and on `main` again when a run pulled at least `FDSDK_ALL_RESAVE_MIN` (10) elements the entry lacked |
 

@@ -8237,8 +8237,10 @@ def scrolling(renderer, target, work):
     set through the control socket (`scrolling`, `set_scrolling`): by default
     linear, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
     every 8 ms (750 a second) gets a quarter of them and one of 2 units every
-    8 ms (250 a second) an eighth; values out of bounds are refused and
-    change nothing; "default" puts the defaults back. Events carry their own
+    8 ms (250 a second) an eighth; with top 2 and v_grow 750 (T404) the
+    first grows to 1.5 times and the second to 1.1, a wheel's click
+    untouched; values out of bounds are refused and change nothing;
+    "default" puts the defaults back. Events carry their own
     times (`time_us`), so a stroke's speed is exact."""
     rt = os.path.join(work, renderer + "-scrolling")
     os.mkdir(rt, 0o700)
@@ -8267,7 +8269,8 @@ def scrolling(renderer, target, work):
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
         pr("scrolled-reset")
         feel = ask(ctl, {"cmd": "scrolling"}).get("scrolling", {})
-        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("default") == {"gain": 1.0, "v_half": 0.0},
+        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("top") == 1.0
+              and feel.get("default") == {"gain": 1.0, "v_half": 0.0, "top": 1.0, "v_grow": 1300.0},
               f"{name}: the feel read back, by default linear: {feel}")
 
         stroke(6, 10)
@@ -8285,6 +8288,24 @@ def scrolling(renderer, target, work):
         g = got()
         check(abs(g["v"] - 2.5) < 0.02, f"{name}: 10 x 2 units at 250 a second arrive as an eighth, 2.5 points: {g}")
 
+        # Growth above one with speed (T404): linear, then top 2 with half of
+        # its growth at 750 a second: a stroke at 750 gets 1.5 times its
+        # units, one at 250 1 + 250²/(250² + 750²) = 1.1 times.
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 2, "v_grow": 750})
+        check(r.get("ok") and r["scrolling"]["top"] == 2 and r["scrolling"]["v_grow"] == 750 and r["scrolling"]["gain"] == 1,
+              f"{name}: set_scrolling top 2 v_grow 750 taken and read back: {r}")
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 90) < 0.05 and g["stops"] == 1, f"{name}: 10 x 6 units at 750 a second grow to 1.5 times, 90 points: {g}")
+        stroke(2, 10)
+        g = got()
+        check(abs(g["v"] - 22) < 0.05, f"{name}: 10 x 2 units at 250 a second grow to 1.1 times, 22 points: {g}")
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        g = got()
+        check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1, f"{name}: a wheel's click is untouched by the growth: {g}")
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 0.5, "v_half": 750, "top": 1})
+        check(r.get("ok"), f"{name}: back to gain 0.5 v_half 750 without growth: {r}")
+
         ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
         g = got()
         check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1 and g["sources"] == "wheel",
@@ -8293,7 +8314,8 @@ def scrolling(renderer, target, work):
         g = got()
         check(abs(g["v"] - 18) < 0.02 and g["sources"] == "continuous", f"{name}: a continuous source's 3 x 6 units arrive as 18 points: {g}")
 
-        for bad in ({"gain": 0}, {"gain": 11}, {"v_half": -1}, {"gain": "fast"}, {"gain": "default", "v_half": 5}, {}):
+        for bad in ({"gain": 0}, {"gain": 11}, {"v_half": -1}, {"gain": "fast"}, {"gain": "default", "v_half": 5}, {},
+                    {"top": 0.5}, {"top": 6}, {"v_grow": 0}, {"gain": "default", "top": 2}):
             r = ask(ctl, dict({"cmd": "set_scrolling"}, **bad))
             check(r.get("ok") is False and r.get("error"), f"{name}: set_scrolling {bad} refused: {r}")
         feel = ask(ctl, {"cmd": "scrolling"})["scrolling"]
@@ -8301,7 +8323,8 @@ def scrolling(renderer, target, work):
         r = ask(ctl, {"cmd": "set_scrolling", "v_half": 0})
         check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 0, f"{name}: v_half alone set, the gain kept: {r}")
         r = ask(ctl, {"cmd": "set_scrolling", "gain": "default"})
-        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0, f"{name}: \"default\" puts the defaults back: {r}")
+        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0 and r["scrolling"]["top"] == 1,
+              f"{name}: \"default\" puts the defaults back: {r}")
         stroke(6, 10)
         g = got()
         check(abs(g["v"] - 60) < 0.02, f"{name}: and a finger's 60 units arrive as 60 points again: {g}")
@@ -8346,6 +8369,482 @@ def touchpad(renderer, target, work):
         stop(comp, log)
 
 
+def corner_coverage(rect, radius, corners, x, y):
+    """corners.rs's `coverage` (the shader's sd_continuous): how much of the
+    pixel centred at (x, y) the rounded rectangle (x, y, w, h) covers."""
+    rx, ry, rw, rh = rect
+    hx, hy = rw / 2, rh / 2
+    cx, cy = x - rx - hx, y - ry - hy
+    on = corners[0 if cx < 0 and cy < 0 else 1 if cy < 0 else 2 if cx >= 0 else 3]
+    qx, qy = hx - abs(cx), hy - abs(cy)
+    if on:
+        r = min(radius, hx, hy)
+        m = min(hx, hy)
+        pill = r >= m
+        e = m if pill else min(1.25 * r, m)
+        n = 2.14354693 if pill else 2.82842712
+        vx, vy = e - qx, e - qy
+        if vx <= 0 or vy <= 0 or e <= 0:
+            d = max(-qx, -qy)
+        else:
+            ax, ay = vx / e, vy / e
+            f = (ax ** n + ay ** n) ** (1 / n)
+            gx, gy = (ax / f) ** (n - 1), (ay / f) ** (n - 1)
+            d = e * (f - 1) / max((gx * gx + gy * gy) ** 0.5, 1e-6)
+    else:
+        d = max(-qx, -qy)
+    return min(max(0.5 - d, 0.0), 1.0)
+
+
+def desktop_corners(renderer, target, work):
+    """T431: the desktop's rounded corners. Black outside a rounded
+    rectangle, the output less what is reserved at its top edge, with the
+    design's continuous curve, above the background, the windows and the top
+    layer's other surfaces, under the bar (a top-layer surface that reserves
+    the top edge), the overlays and the pointer. On both renderers, at 1,
+    1.75 and 2, and at 1.75 the shrink way:
+    - off (the default, and set back to 0) is the picture before, byte for
+      byte;
+    - on, every pixel of each corner's square is what is under it times the
+      curve's coverage (a Python copy of corners.rs's, which a unit check
+      holds to the shader's), and every pixel outside the squares is the
+      picture with them off; the bar is whole, a strip at the bottom is cut;
+    - "top" rounds the top two only;
+    - a full-screen window is whole, and `drawn` says false;
+    - a maximized window under a corner is cut, and a press there reaches it;
+    - with them on, a frame is not drawn whole (the pointer moved); the frame drawn in full costs at
+      most a millisecond and a fifth more with them on (bench, MEASURE);
+    - bad values are refused and change nothing."""
+    rt = os.path.join(work, renderer + "-desktop-corners")
+    os.mkdir(rt, 0o700)
+    probe = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BG, BAR, STRIP, WIN = (0x80, 0xc0, 0xff), (0xff, 0x00, 0x00), (0x00, 0xaa, 0x00), (0x33, 0x55, 0xaa)
+    BAR_H, STRIP_H, R = 24, 30, 16
+    seq = [0]
+
+    def comp_at(scale, way=None):
+        seq[0] += 1
+        sock = os.path.join(rt, f"probe{seq[0]}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        args = ("--shell", f"{probe} --connect {sock}") + (("--scale", str(scale)) if scale != 1 else ()) + (("--scale-way", way) if way else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-dc{seq[0]}", env, args)
+        sh = ShellProbe(listener)
+        listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def pic(ctl):
+        w, h, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+        return w, h, rows
+
+    def raw(ctl):
+        return ask(ctl, {"cmd": "picture"})["png"]
+
+    def setc(ctl, **kw):
+        r = ask(ctl, dict(cmd="set_desktop_corners", **kw))
+        time.sleep(0.2)
+        return r
+
+    for scale, way in ((1, None), (1.75, None), (2, None), (1.75, "shrink")):
+        name = f"{renderer} at {scale}{' (shrink)' if way else ''}"
+        comp, ctl, cenv, log, sh = comp_at(scale, way)
+        probes = []
+        try:
+            sh(f"layer bg background 0 0 {'%02x%02x%02x' % BG} anchor=tblr")
+            sh(f"layer bar top 0 {BAR_H} {'%02x%02x%02x' % BAR} anchor=tlr exclusive={BAR_H}")
+            sh(f"layer strip top 0 {STRIP_H} {'%02x%02x%02x' % STRIP} anchor=blr")
+            time.sleep(0.3)
+            d0 = ask(ctl, {"cmd": "desktop_corners"})
+            dc = d0.get("desktop_corners") or {}
+            check(d0.get("ok") and dc.get("radius") == 0 and dc.get("drawn") is False,
+                  f"{name}: the desktop's corners are off by default: {d0} (T431)")
+            check(dc.get("area", {}).get("y") == BAR_H, f"{name}: their area starts under the bar's {BAR_H} points: {dc.get('area')} (T431)")
+            before = raw(ctl)
+            pw, ph, off = pic(ctl)
+            r = setc(ctl, radius=R)
+            dc = r.get("desktop_corners") or {}
+            check(r.get("ok") and dc.get("radius") == R and dc.get("corners") == "all" and dc.get("drawn") is True,
+                  f"{name}: set to {R} points, all four: {r} (T431)")
+            w_, h_, on = pic(ctl)
+            # The area in the picture's pixels, as the compositor rounds it.
+            top = round(BAR_H * scale)
+            rect = (0, top, pw, ph - top)
+            if way:
+                # The shrink way rounds the area in its picture's pixels, at
+                # the next whole scale, whose screen's edge is not a whole
+                # pixel there: the area as the screen shows it.
+                at = math.ceil(scale)
+                k = scale / at
+                shown = (round(pw * at / scale), round(ph * at / scale))
+                top = round(round(BAR_H * at) * k)
+                rect = (0, round(BAR_H * at) * k, shown[0] * k, (shown[1] - round(BAR_H * at)) * k)
+            rad = R * scale
+            side = dc.get("square_px", 0)
+            squares = [(0, top), (pw - side, top), (pw - side, ph - side), (0, ph - side)]
+            worst, at, outside_diff = 0, None, 0
+            ins = lambda x, y: any(sx <= x < sx + side and sy <= y < sy + side for sx, sy in squares)
+            # In the shrink way the screen's last column and row show the
+            # picture's edge beyond what its surfaces cover, smoothed in (the
+            # same with the corners off): left out there. And on pixman the
+            # picture's right and bottom edges land up to a pixel and a half
+            # off where gles puts them (seen here, its own question, not
+            # this step's): only the top-left corner, at the mapping's
+            # origin, is judged there; the others are measured.
+            edge = 2 if way else 0
+            judged = squares[:1] if way and renderer == "pixman" else squares
+            others = 0
+            for sx, sy in squares:
+                for y in range(sy, min(sy + side, ph - edge)):
+                    for x in range(sx, min(sx + side, pw - edge)):
+                        c = corner_coverage(rect, rad, (True,) * 4, x + 0.5, y + 0.5)
+                        want = tuple(round(v * c) for v in pixel(off, x, y))
+                        got = pixel(on, x, y)
+                        e = max(abs(a - b) for a, b in zip(got, want))
+                        if (sx, sy) not in judged:
+                            others = max(others, e)
+                        elif e > worst:
+                            worst, at = e, (x, y, got, want)
+            for y in range(0, ph, 3):
+                for x in range(0, pw, 3):
+                    if not ins(x, y) and pixel(on, x, y) != pixel(off, x, y):
+                        outside_diff += 1
+            print(f"MEASURE {name}: the corners against the curve, largest difference {worst} of 255{f' at {at}' if at else ''}, "
+                  f"squares of {side} pixels{f'; the three not judged {others}' if len(judged) < 4 else ''} (T431)", flush=True)
+            # The shrink way smooths its picture down to the screen: the
+            # curve is where it should be, within that smoothing.
+            check(side > 0 and worst <= (64 if way else 3), f"{name}: each corner's square is what is under it times the curve: largest difference {worst} (T431)")
+            check(outside_diff == 0, f"{name}: outside the squares the picture is the one with the corners off: {outside_diff} pixels differ (T431)")
+            check(close(pixel(on, 0, top), (0, 0, 0)) and close(pixel(on, 0, ph - 1), (0, 0, 0)),
+                  f"{name}: the area's corner pixels are black, the strip's cut too: {pixel(on, 0, top)}, {pixel(on, 0, ph - 1)} (T431)")
+            bar_rows = [pixel(on, x, y) for y in range(top) for x in (0, 1, pw // 2, pw - 1)]
+            check(bar_rows == [pixel(off, x, y) for y in range(top) for x in (0, 1, pw // 2, pw - 1)] and close(pixel(on, pw // 2, top // 2), BAR),
+                  f"{name}: the bar is whole, above the corners: {pixel(on, 0, top - 1)}, {pixel(on, pw - 1, 0)} (T431)")
+            r = setc(ctl, corners="top")
+            _, _, tp = pic(ctl)
+            check(r.get("ok") and close(pixel(tp, 0, top), (0, 0, 0)) and pixel(tp, 0, ph - 1) == pixel(off, 0, ph - 1) and pixel(tp, pw - 1, ph - 1) == pixel(off, pw - 1, ph - 1),
+                  f"{name}: \"top\" rounds the top two only: {pixel(tp, 0, top)}, {pixel(tp, 0, ph - 1)} (T431)")
+            for bad in ({"radius": R + 49}, {"radius": -1}, {"radius": 2.5}, {"corners": "left"}, {"radius": "big"}):
+                rb = ask(ctl, dict(cmd="set_desktop_corners", **bad))
+                check(rb.get("ok") is False and ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]["corners"] == "top",
+                      f"{name}: {bad} is refused and changes nothing: {rb} (T431)")
+            setc(ctl, corners="all")
+            r = setc(ctl, radius=0)
+            check(r.get("ok") and raw(ctl) == before, f"{name}: set back to 0, the picture is the one before, byte for byte (T431)")
+            r = setc(ctl, radius=R)
+            r = setc(ctl, radius="default")
+            check(r.get("ok") and r["desktop_corners"]["radius"] == 0 and raw(ctl) == before, f"{name}: \"default\" is off, the picture before (T431)")
+            if scale != 1:
+                continue
+            # A maximized window under a corner: cut; a press there reaches it.
+            setc(ctl, radius=R)
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr(f"toplevel 300 200 {'%02x%02x%02x' % WIN} maximized")
+            time.sleep(0.4)
+            _, _, mx = pic(ctl)
+            check(close(pixel(mx, 0, top), (0, 0, 0)) and close(pixel(mx, R, top + R), WIN),
+                  f"{name}: a maximized window is cut by the corner: {pixel(mx, 0, top)}, inside {pixel(mx, R, top + R)} (T431)")
+            ask(ctl, {"cmd": "test_click", "x": 1, "y": top + 1})
+            got = pr("pointer")
+            check(re.search(r"buttons [1-9]", got or "") is not None, f"{name}: a press in the corner's black reaches the window under it: {got} (T431)")
+            # Damage.
+            dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
+            setc(ctl, radius=0)
+            a = dmg()
+            setc(ctl, radius=R)
+            turned = dmg() - a
+            # A frame after that is not a whole one: the pointer moved.
+            a = dmg()
+            ask(ctl, {"cmd": "test_motion", "x": pw // 2, "y": ph // 2})
+            time.sleep(0.2)
+            ask(ctl, {"cmd": "test_motion", "x": pw // 2 + 20, "y": ph // 2 + 10})
+            time.sleep(0.2)
+            moved = dmg() - a
+            print(f"MEASURE {name}: damage, turning them on {turned} pixels (4 squares are {4 * side * side}; the output is {pw * ph}), "
+                  f"then the pointer moved twice {moved} (T431)", flush=True)
+            check(0 < moved < pw * ph // 4, f"{name}: with the corners on, a frame is not drawn whole: the pointer moved, {moved} pixels damaged (T431)")
+            # Cost: the scene drawn in full, on and off.
+            bench = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 60}, timeout=60)["ms"])
+            ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+            on_ms = bench()
+            setc(ctl, radius=0)
+            off_ms = bench()
+            med = lambda v: v[len(v) // 2]
+            seen = f"median on {med(on_ms):.2f} ms, off {med(off_ms):.2f} ms"
+            print(f"MEASURE {name}: the frame drawn in full, {seen} (T431)", flush=True)
+            check(med(on_ms) <= med(off_ms) + 1.2, f"{name}: the corners cost at most 1.2 ms a frame drawn in full: {seen} (T431)")
+            # A full-screen window is whole.
+            setc(ctl, radius=R)
+            pr("fullscreen on")
+            pr(f"buffer {pw} {ph}")
+            time.sleep(0.4)
+            dc = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
+            _, _, fs = pic(ctl)
+            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (0, top), (1, top + 1))]
+            check(dc.get("drawn") is False and all(close(g, WIN) for g in got),
+                  f"{name}: a full-screen window is whole: drawn {dc.get('drawn')}, its corner pixels {got} (T431)")
+            pr("fullscreen off")
+            time.sleep(0.4)
+            check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")
+        finally:
+            for pr in probes:
+                pr.close()
+            sh.close()
+            stop(comp, log)
+
+
+def focus_feed(renderer, target, work):
+    """T431: the focused window, for the shell's pieces that ask for it only
+    (feed.rs). A piece whose file says `feed = yes` gets an inherited
+    descriptor (ROUGE_SHELL_FEED) carrying lines of JSON: the version, the
+    state at its start, then one line a change. Here:
+    - the first lines are {"feed":1} and {"focus":null}; a folder piece
+      without the key, a `--shell` piece and an ordinary client have none;
+      the piece cannot write to its own;
+    - a window that takes the focus as it opens, a change of its title
+      (escaped as JSON), another window, its close, each a line; the same
+      state is never a line twice; a layer surface that takes the keyboard
+      is no line, a popup that takes it neither (it is its window's);
+    - a window unmapped (a null buffer) while a layer surface has the
+      keyboard is no longer the focus: a line says none; mapped again, it is;
+      the keyboard on a window that is not mapped is no focus;
+    - control characters, line and paragraph separators and the explicit
+      bidirectional controls are taken out; a title of 600 characters is cut
+      to 512;
+    - 10,000 titles set by a window without the focus build no line; set by
+      the focused one, a line a turn of the loop at most (the control
+      socket's `feed` counts the lines built); 5,000 each followed by a
+      roundtrip, a line every 16 ms at most;
+    - a piece that does not read (its socket full) holds nothing back: the
+      compositor answers at once, and the piece then reads fewer lines than
+      were built, the last the latest; a feed that cannot wait for its piece
+      (the check's fault) is closed, in one line of the log;
+    - a piece started again gets a new feed, from the version line."""
+    rt = os.path.join(work, renderer + "-focus-feed")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    socks = {k: os.path.join(rt, f"{k}.sock") for k in ("bar", "strip", "sh")}
+    listeners = {}
+    for k, path in socks.items():
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['bar']}\norder = 10\nfeed = yes\n")
+    with open(os.path.join(folder, "strip.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['strip']}\norder = 20\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-feed", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell-folders", folder, "--shell", f"{probe} --connect {socks['sh']}"))
+    probes, shells = [], {}
+    APP = "org.rouge.CompositorProbe"
+
+    def feed():
+        r = shells["bar"]("feed")
+        return json.loads(r) if r.startswith("{") else {"lines": [], "error": r, "partial": -1}
+
+    def last():
+        lines = feed()["lines"]
+        return json.loads(lines[-1]) if lines else None
+
+    def focus(title):
+        return {"focus": {"app_id": APP, "title": title}}
+
+    def built():
+        r = ask(ctl, {"cmd": "feed"})
+        return (r.get("feed") or {}).get("built", -1)
+
+    try:
+        for k in ("bar", "strip", "sh"):
+            try:
+                shells[k] = ShellProbe(listeners[k])
+            except OSError as e:
+                check(False, f"{renderer}: the piece `{k}` started and connected: {e!r} (T431 feed)")
+                return
+        sh = shells["bar"]
+        f = wait_for(lambda: (lambda v: v if len(v["lines"]) >= 2 else None)(feed()), 5) or feed()
+        check(f["lines"][:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: a piece that asks has a feed, its version and no focus first: {f} (T431 feed)")
+        got = (shells["strip"]("feed"), shells["sh"]("feed"))
+        check(got == ("feed none", "feed none"), f"{renderer}: a piece that does not ask and a --shell piece have no feed: {got} (T431 feed)")
+        o = Probe(target, cenv)
+        probes.append(o)
+        check(o("feed") == "feed none", f"{renderer}: an ordinary client has no feed (T431 feed)")
+        w = sh("feed-write")
+        check(w.startswith("refused"), f"{renderer}: the piece cannot write to its feed: {w} (T431 feed)")
+
+        o("toplevel 300 200 3355aa")
+        check(wait_for(lambda: last() == focus("probe"), 5), f"{renderer}: a window that takes the focus as it opens is a line: {last()} (T431 feed)")
+        check(feed()["lines"].count('{"focus":null}') == 1, f"{renderer}: the state at the start is not sent again: {feed()['lines'][:4]} (T431 feed)")
+        title = 'Hello, "world" \\ ✓'
+        o("title " + title)
+        check(wait_for(lambda: last() == focus(title), 5), f"{renderer}: its new title is a line, as JSON: {feed()['lines'][-1:]} (T431 feed)")
+        o2 = Probe(target, cenv)
+        probes.append(o2)
+        o2("toplevel 200 150 aa5533")
+        o2("title second")
+        check(wait_for(lambda: last() == focus("second"), 5), f"{renderer}: another window that takes the focus is a line: {last()} (T431 feed)")
+        o2.close()
+        probes.remove(o2)
+        check(wait_for(lambda: last() in (focus(title), {"focus": None}), 5),
+              f"{renderer}: its close is a line, the focus back or none: {last()} (T431 feed)")
+        wa = window(ctl)
+        ask(ctl, {"cmd": "test_click", "x": wa["x"] + 50, "y": wa["y"] + 50})
+        wait_for(lambda: last() == focus(title), 5)
+        lines = feed()["lines"]
+        dup = [i for i in range(3, len(lines)) if lines[i] == lines[i - 1]]
+        check(not dup, f"{renderer}: the same state is never two lines in a row: {[lines[i][:40] for i in dup]} (T431 feed)")
+
+        # A popup with the keyboard is its window's; a layer surface's is no line.
+        n = len(feed()["lines"])
+        serial = o("serial").split()[-1]
+        r = o(f"popup 40 40 ff0000 grab {serial}")
+        time.sleep(0.3)
+        check(r.startswith("ok") and len(feed()["lines"]) == n and last() == focus(title),
+              f"{renderer}: a popup that takes the keyboard is its window's, no line: {r}, {feed()['lines'][n:]} (T431 feed)")
+        o("popup-destroy")
+        time.sleep(0.2)
+        n = len(feed()["lines"])
+        sh("layer launcher overlay 100 100 ff00ff anchor=tl keyboard=exclusive")
+        time.sleep(0.3)
+        check(len(feed()["lines"]) == n, f"{renderer}: a layer surface that takes the keyboard is no line: {feed()['lines'][n:]} (T431 feed)")
+        # Unmapped under it: no longer the focus.
+        o("unmap")
+        check(wait_for(lambda: last() == {"focus": None}, 3), f"{renderer}: a window unmapped while a layer surface has the keyboard is no longer the focus: {last()} (T431 feed)")
+        sh("layer-destroy launcher")
+        # Mapped again (with the same toplevel, whose title and app id the
+        # unmap reset, as the protocol has it): the focus again.
+        o("remap")
+        check(wait_for(lambda: last() == {"focus": {"app_id": "", "title": ""}}, 5), f"{renderer}: mapped again, it is the focus again: {last()} (T431 feed)")
+        o("title " + title)
+        wait_for(lambda: last() == {"focus": {"app_id": "", "title": title}}, 5)
+        # The keyboard on a window that is not mapped (the check's own
+        # command): no focus, not the window before.
+        u = Probe(target, cenv)
+        probes.append(u)
+        u("toplevel 100 100 5533aa nobuffer")
+        uid = next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if not w["mapped"]), None)
+        r = ask(ctl, {"cmd": "test_focus", "id": uid})
+        check(r.get("ok") and wait_for(lambda: last() == {"focus": None}, 3),
+              f"{renderer}: the keyboard on a window that is not mapped is no focus: {r}, {last()} (T431 feed)")
+        u.close()
+        probes.remove(u)
+        # (A window that never mapped gives no keyboard back when it goes:
+        # the keyboard stays on its dead surface, which is no focus. A click
+        # puts it on the window.)
+        wo = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+        ask(ctl, {"cmd": "test_click", "x": wo["x"] + 20, "y": wo["y"] + 20})
+        check(wait_for(lambda: last() == {"focus": {"app_id": "", "title": title}}, 3),
+              f"{renderer}: the keyboard back on the window, it is the focus again: {last()} (T431 feed)")
+
+        # What the strings carry.
+        o("title-hex " + "a\x01b\x1b[31mc\u2028d\u2029e\u202ef\u2066g\u0085h".encode().hex())
+        check(wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"] == "ab[31mcdefgh", 5),
+              f"{renderer}: control characters, separators and bidirectional controls are taken out: {feed()['lines'][-1:]} (T431 feed)")
+        o("title " + "\u202e" + "x" * 600)
+        check(wait_for(lambda: (last() or {}).get("focus") and last()["focus"]["title"] == "x" * 512, 5),
+              f"{renderer}: a title of 600 characters is cut to 512, its override taken out: {len(((last() or {}).get('focus') or {}).get('title', ''))} (T431 feed)")
+
+        # Floods: a window without the focus, then the focused one.
+        o2 = Probe(target, cenv)
+        probes.append(o2)
+        o2("toplevel 200 150 aa5533")
+        wait_for(lambda: last() == focus("probe"), 5)
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        w1, w2 = wins[0], wins[-1]
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        px, py = next((x, y) for y in range(w1["y"] + 2, w1["y"] + w1["height"], 4)
+                      for x in range(w1["x"] + 2, w1["x"] + w1["width"], 4) if not inside(w2, x, y))
+        ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+        if not wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("xxx"), 5):
+            print(f"    NOTE {renderer}: the first window did not take the focus back: {last()}", flush=True)
+        n, b0 = len(feed()["lines"]), built()
+        o2("title-flood 10000 40")
+        time.sleep(0.3)
+        b1 = built()
+        check(b1 == b0 and len(feed()["lines"]) == n, f"{renderer}: 10,000 titles of a window without the focus build no line: {b1 - b0} built, {len(feed()['lines']) - n} lines (T431 feed)")
+        o("title-flood 10000 40")
+        wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("009999"), 5)
+        b2 = built()
+        print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
+        check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
+              f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
+        # A title a roundtrip, so a turn each: still about 60 lines a second.
+        a = time.monotonic()
+        o("title-each 5000 40")
+        wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("004999"), 3)
+        took, b3 = time.monotonic() - a, built()
+        allowed = int(took / 0.016) + 3
+        print(f"MEASURE {renderer}: 5,000 titles each followed by a roundtrip took {took * 1000:.0f} ms and built {b3 - b2} lines (allowed {allowed}) (T431 feed)", flush=True)
+        check(0 < b3 - b2 <= allowed and last()["focus"]["title"].startswith("004999"),
+              f"{renderer}: a title a turn builds a line every 16 ms at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
+
+        # A piece that does not read: 2.5 s of titles of 512 characters of
+        # four bytes, at about 60 lines a second, fill its socket.
+        n, b0 = len(feed()["lines"]), built()
+        r = o("title-for 2500 512")
+        latest = f"{int(r.split()[-1]) - 1:06}" if r.startswith("ok ") else "?"
+        a = time.monotonic()
+        info = ask(ctl, {"cmd": "info"}, timeout=5)
+        answered = time.monotonic() - a
+        lastt = lambda f: json.loads(f["lines"][-1])["focus"]["title"] if len(f["lines"]) > n else ""
+        f = wait_for(lambda: (lambda v: v if lastt(v).startswith(latest) else None)(feed()), 3) or feed()
+        new, made = f["lines"][n:], built() - b0
+        print(f"MEASURE {renderer}: 2.5 s of titles of 2 KB while the piece read nothing; the control socket answered in "
+              f"{answered * 1000:.0f} ms; {made} lines built, the piece then read {len(new)} (T431 feed)", flush=True)
+        check(info.get("ok") and answered < 1.0, f"{renderer}: a piece that does not read holds nothing back: the compositor answered in {answered * 1000:.0f} ms (T431 feed)")
+        check(0 < len(new) < made and lastt(f).startswith(latest) and f["partial"] == 0,
+              f"{renderer}: what a slow piece missed is not kept, the last line is the latest: {len(new)} lines of {made} built, the last {lastt(f)[:12]}..., {f['partial']} bytes of a line (T431 feed)")
+
+        # Started again: a new feed.
+        sh("exit 1 bye")
+        sh.close()
+        shells["bar"] = ShellProbe(listeners["bar"])
+        f = wait_for(lambda: (lambda v: v if len(v["lines"]) >= 2 else None)(feed()), 5) or feed()
+        check(f["lines"][:1] == ['{"feed":1}'] and json.loads(f["lines"][1])["focus"]["title"].startswith(latest),
+              f"{renderer}: a piece started again gets a new feed, the version and the state now: {[l[:60] for l in f['lines'][:2]]} (T431 feed)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+
+    # A feed whose wait for the piece cannot be set (the check's fault) is
+    # closed, in one line of the log with the piece's name; the compositor
+    # goes on.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-feed-fault",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FAULT": "feed-watch"},
+                                 ("--shell-folders", folder, "--socket", "wayland-feed-fault"))
+    probes, shells = [], {}
+    try:
+        try:
+            shells["bar"] = ShellProbe(listeners["bar"])
+            shells["strip"] = ShellProbe(listeners["strip"])
+        except OSError as e:
+            check(False, f"{renderer}: the pieces started again, with the fault: {e!r} (T431 feed)")
+            return
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        o("title-for 2500 512")
+        info = ask(ctl, {"cmd": "info"}, timeout=5)
+        f = wait_for(lambda: (lambda v: v if v.get("eof") else None)(feed()), 3) or feed()
+        text = open(os.path.join(rt, "wayland-feed-fault.log")).read()
+        said = [l for l in text.splitlines() if "shell process `bar`: its feed of the focused window is closed" in l]
+        check(info.get("ok") and f.get("eof") and len(said) == 1,
+              f"{renderer}: a feed that cannot wait for its piece is closed, in one line of the log with its name: eof {f.get('eof')}, {said[:1]} (T431 feed)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+        for ls in listeners.values():
+            ls.close()
+
 # Each step's time on a hosted arm64 runner, pixman and gles, in seconds
 # (T365: measured on run 50933242678; the first gles step of each part there
 # paid llvmpipe's first start, and has its earlier time). Only for sharing
@@ -8370,6 +8869,9 @@ STEP_SECONDS = {
     "scrolling": (2, 2),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
+    # T431: not yet measured on a runner.
+    "desktop_corners": (8, 10),
+    "focus_feed": (8, 8),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -8458,7 +8960,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

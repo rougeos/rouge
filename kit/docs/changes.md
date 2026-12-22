@@ -39,6 +39,77 @@ Each entry says what changed, and one of:
   made before this, once, from the repository's root: `rm -rf kit/node_modules && npm ci`
   (`npm test` fails until then; on the Mac, `kit/apps/canvas/dev/build-mac` does both itself).
   The rest is in [making-an-app.md](making-an-app.md), "Where an app lives".
+
+- **Note. A transaction inside another is a savepoint, and a bigint works as a query's parameter**
+  (T435; `packages/live-query`). Nothing to change: no app here nests a transaction or passes a
+  bigint.
+  - A `transaction` called inside another that throws now undoes its own writes, and only them.
+    The outer one may catch the error and commit the rest; a table that only the undone part wrote
+    is not published. Before, the undone part's writes were committed with the rest. An app that
+    caught such an error and counted on those writes being kept would now lose them: none does.
+  - A bigint parameter (`1n`) no longer throws in `useLiveQuery` or `LiveDb.entry`. `1n`, `1` and
+    `"1"` are three queries with the same result; equal bytes (`Uint8Array`) are one query.
+
+- **Note. The framework's checks draw less of the same thing** (T418). The pictures job draws
+  the prototypes (`apps/prototypes`) at scale 2 only; the components, the Tasks app and the
+  examples are still drawn at both scales. The conformance group `clean-install` loads every
+  entry file after a clean `npm ci` and draws the first entry of each, through a new snapshot
+  option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
+  shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
+  scale 1 would show is now seen on the Mac or in the canvas, not in CI.
+- **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
+  mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
+  `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on
+  the hardware. Nothing to change in an app: the app still glides from what it receives.
+- **Note. A flick glides the same however late an app reads it, on Linux** (T404): the renderer
+  now times each Wayland scroll by the compositor's time for it, as it times one on macOS by the
+  event's own time. Before, a busy app read a flick's movements together and its glide changed
+  with the app's frames. The pin moved for it (to `de03c1af`, which holds this fix, `d86d455f`, and
+  T410's; `kit/Cargo.lock` changed); nothing in an app changes.
+- **New. A behaviour check of a flick read late** (`flick`, shard 2,
+  `packages/components/test/flick.py`): three flicks sent under our compositor must each travel
+  their expected distance, and as far when the app reads their movements a frame late, or all at
+  once after the lift, as when it reads them at once.
+
+- **Note. Live queries: a saved write is never reported as failed, and each query follows its own
+  tables** (T394, T393, T396; `packages/live-query`). Nothing to change in an app that names
+  every table its query reads.
+  - `transaction` returns its value once the commit is done. A query that fails when it re-runs
+    after the write keeps its last result, and `useLiveQuery` throws that error to its own
+    component (its error boundary), as at its first run; the other readers draw the write.
+    Before, the caller got an error for an edit that was saved, and a retry saved it twice.
+  - A transaction that could not begin (a locked database) no longer leaves the next one
+    running without a transaction.
+  - Two readers of one SQL with different lists of tables are two queries: each re-runs on its
+    own tables. A query that left out a table it reads may have been kept current by another
+    reader that named it; it is not any more. Readers with the same tables, in any order, still
+    share one query.
+  - A write between a render and its subscription, from this app or another process, is drawn.
+
+- **Act. A shell surface that reserves space declares its thickness** (T390): `thickness`, its
+  size across its edge in points, beside `isSpaceReserved`
+  (`<ShellSurface edge="bottom" isSpaceReserved thickness={33}>`). Its space then reaches the
+  compositor with the surface's first commit, before it has drawn, so the session's first windows
+  are never placed behind it. Without a thickness the surface is not shown, and a line says why.
+  Content taller than the thickness is clipped, and said once. The development strip declares 33.
+  The rules are in [shell-surfaces.md](shell-surfaces.md).
+
+- **Note. A start that cannot load the app ends with one line and status 1** (T384). A bundle that
+  is missing, unreadable or throws while it loads used to leave a process running with no window.
+  It now writes `kit-react start: …` with the bundle's path and exits with status 1 within a
+  second. Closing an app's last window also ends its process at once: code placed after the
+  launcher's call no longer runs, and an app must not keep a write for that moment (T432 decides
+  what an app may rely on there).
+
+- **Note. An app at rest no longer wakes the processor 50 times a second** (T416). The thread
+  that watches for an app that stops answering (`kit-busy`) used to poll every 20 ms in every
+  process of ours, apps and shell pieces alike; it now parks while no script runs on the
+  interface thread and no event waits for the app, and polls only while one does. An idle app
+  went from about 39 wake-ups a second to about none. Nothing changes for an app: the busy state
+  is noticed as fast as before. The inspect request `busy` also answers `watcher`
+  (`parked`, `wakes`), and the conformance group `busy` holds both: a stall that begins while
+  the watchdog is parked, and an idle app's wake-ups.
+
 - **Act. The library's own words are messages, and its text props take `Text`** (T170, second
   stage; `Text` is `string | Msg` from `@rouge-kit/intl`). What an app changes:
   - `strings` and `Strings` are gone from `@rouge-kit/components`, and so is the `Sidebar`'s
@@ -68,6 +139,15 @@ Each entry says what changed, and one of:
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.
 - **Note. A finger scroll on Linux moves a list by the distance the finger moved** (T369); it was
   about twelve times too far. Nothing to change in an app.
+- **Note. On Linux a window is never smaller than the minimum it states** (T410;
+  [shell-surfaces.md](shell-surfaces.md), `minSize`). The minimum is `kit.minSize` in the app's
+  package.json; without it, 420 by 400, or the size the window opens at where that is smaller.
+  A size asked below it is given the minimum on that axis, and the app's log says so in one line
+  (`kit: the window was asked to be 528x288 points and was given 528x400, …`). The inspect
+  interface's `resize` now answers the size the window was given. On macOS a size asked is given as asked, below the minimum too: the minimum holds only a person's
+  resize (checked on the macOS test VM, T410).
+  A window cannot change its minimum while it is open; say so to the framework's coordinator if
+  an app needs that (a compact mode, a panel that collapses).
 
 ## 2026-12-21
 

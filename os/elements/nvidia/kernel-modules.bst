@@ -51,7 +51,7 @@ sources:
   track: v*
   exclude:
   - '*-rc*'
-  ref: v7.3.8-0-g5c986616994475d0e5f56f22dfddd2fadcd2c07b
+  ref: v7.4-0-g87b69755cfd30f028f8f8822a7f1ea88036f7d88
   directory: linux
 # Release 620.85.02 (2026-12-02). Blackwell (RTX 50 series) is supported
 # by the open modules only (Nvidia's README for 620.85.02, chapter

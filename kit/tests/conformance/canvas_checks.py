@@ -40,9 +40,12 @@ def t_clean_install():
     its lock, kit/ and apps/) without node_modules, `npm ci` from the lock file, then a canvas
     snapshot of kit/ and apps/ with no entry file failing to load and no entry failing. (The lock
     file once did not know two workspace packages: a clean install did not link them and every
-    component entry failed to load, silently.) In the copy, an app is first created under apps/
-    (`kit-react create`) and installed (`npm install`), as an app of ours is: the install adds
-    exactly its two lines to the lock, and its entries load with the rest (T244)."""
+    component entry failed to load, silently.) Every entry file is loaded, and the first entry of
+    each is drawn (`--one-per-file`, T418): the pictures job draws them all, and drawing all 291
+    here in light and dark took 118 to 158 s of the job that most often ends a run last. In the
+    copy, an app is first created under apps/ (`kit-react create`) and installed (`npm install`),
+    as an app of ours is: the install adds exactly its two lines to the lock, and its entry file
+    loads and is drawn with the rest (T244)."""
     import shutil
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     top = os.path.dirname(kit)
@@ -82,10 +85,10 @@ def t_clean_install():
     out = os.path.join(work, "out")
     t = time.time()
     p = subprocess.run([NODE, os.path.join(copy, "kit", "packages", "canvas", "node", "cli.mjs"), "snapshot", os.path.join(copy, "kit"), os.path.join(copy, "apps"),
-                        "--out", out, "--scale", "1"], cwd=os.path.join(copy, "kit"), capture_output=True, text=True, timeout=420)
+                        "--out", out, "--scale", "1", "--one-per-file"], cwd=os.path.join(copy, "kit"), capture_output=True, text=True, timeout=420)
     idx = json.load(open(os.path.join(out, "index.json"))) if os.path.exists(os.path.join(out, "index.json")) else {}
     siblings = [r["title"] for r in idx.get("results", []) if r.get("group") == "Apps/Clean Install Sibling" and r.get("file", "").startswith("clean-install-sibling/")]
-    check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0 and len(siblings) >= 3,
+    check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0 and len(siblings) >= 1,
           {"npm_ci_s": ci_s, "snapshot_s": round(time.time() - t, 1), "entries": idx.get("entries"), "failed": idx.get("failed"),
            "sibling_entries": len(siblings), "fileErrors": idx.get("fileErrors"), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
     shutil.rmtree(work, ignore_errors=True)

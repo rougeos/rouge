@@ -29,9 +29,10 @@ size is reported with the C library's defaults and with MALLOC_MMAP_THRESHOLD_ s
 memory decision).
 
 The compositor's binary: KIT_COMPOSITOR, or target/compositor/rouge-compositor (the kit workflow's
-`compositor (arm64)` job builds it on runs that touch the painter, and the behaviour job puts it
+`compositor (arm64)` job builds it with every run of kit's jobs, and the behaviour job puts it
 there). Without one, the part prints an UNJUDGED line (listed in the run's summary, never a
-pass), except on main, where the workflow always builds it and a missing one is a FAIL.
+pass), except where the workflow leaves `required` beside it (every arm64 job, T437): there a
+missing one is a FAIL.
 
 Linux:
 
@@ -466,13 +467,13 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
-        # On main the workflow always builds it and leaves `required` beside it: missing is a
-        # failure there. Elsewhere UNJUDGED, which the run's summary lists and never counts as a
-        # pass.
+        # The workflow leaves `required` beside it on arm64, where it always builds it (T437):
+        # missing is a failure there. Elsewhere UNJUDGED, which the run's summary lists and never
+        # counts as a pass.
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("painter.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("painter.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED painter: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        print(f"UNJUDGED painter: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     work = tempfile.mkdtemp(prefix="kit-painter-")
     try:

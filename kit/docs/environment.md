@@ -21,7 +21,7 @@ the backend, whatever the app.
 | `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, `launch` from its `titleBar` option. |
-| `KIT_MIN_SIZE` | `crates/core/src/backend.rs` (`min_size_from_env`) | The smallest the window may be made, `WIDTHxHEIGHT` in points. The launcher's own channel to the native module: `kit-react start` and `dev` set it from `kit.minSize` in the app's package.json and clear it when there is none, so an app declares its minimum there and nowhere else (docs/shell-surfaces.md, "The app's id"). Unset: kit's default, 420 by 400, lowered to the window's size on each axis (`window_min_size`). |
+| `KIT_MIN_SIZE` | `crates/core/src/backend.rs` (`min_size_from_env`) | The smallest the window may be made, `WIDTHxHEIGHT` in points. The launcher's own channel to the native module: `kit-react start` and `dev` set it from `kit.minSize` in the app's package.json and clear it when there is none, so an app declares its minimum there and nowhere else; a launcher whose window is not an app's sets it with `launch({ minSize })` (the agent canvas, T410) (docs/shell-surfaces.md, "The app's id"). Unset: kit's default, 420 by 400, lowered to the window's size on each axis (`window_min_size`). |
 | `KIT_APP_ID` | `crates/node-host/src/lib.rs` | The app's id, the window's Wayland app id and the first part of its shell surfaces' names. `kit-react start` and `dev` set it from `kit.id` in the app's package.json, with `.Devel` in dev mode (docs/shell-surfaces.md). |
 | `KIT_SHELL` | `crates/node-host/src/lib.rs` | `1`: the app has no window and draws shell surfaces (docs/shell-surfaces.md); where none can be had it exits with status 69. Set from `"hasWindow": false` in the app's package.json. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). Unset: no socket. |
@@ -71,6 +71,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_CANVAS_MODE` | `snapshot` or `agent`; unset, the interactive canvas. |
 | `KIT_CANVAS_FOLDERS` | The folders whose `*.canvas.tsx` files are shown (JSON). |
 | `KIT_CANVAS_ONLY` | In a snapshot run, the entries to render (patterns against "group/title" or id). |
+| `KIT_CANVAS_ONE_PER_FILE` | In a snapshot run, `1`: only the first entry of each file is rendered (`kit-canvas snapshot --one-per-file`); every entry file is still loaded and its errors reported. Set by the snapshot command. |
 | `KIT_CANVAS_STATE` | The file that keeps the canvas's settings between starts. |
 | `KIT_CANVAS_DARK` | `1`: the system is dark (the first value only, before any setting is kept). |
 | `KIT_CANVAS_CONTROL` | `off`: no agent control server (the canvas's own checks). |

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:44Z
+updated: 2026-12-22T06:27Z
 ---
 
 ## Goal
@@ -354,3 +354,46 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The five pins at 3c5ef172: the renderer update, cursor recognition and the theme flag, the hot-spot fix, touchpad settings, localization stage 2 and the demo's Japanese field.
   - node-host's run-time dependencies and licence step for the renderer update; the --cursor-theme line; G7's new readings (drawnOn, typed keys read back, Japanese double-click, cursor recognition, the strip's trace) and its fixes.
   - The branch's first push was 22:44:05Z on 2026-12-21.
+- 2026-12-22T04:25Z From the OS coordinator, 2026-12-22T04:24Z: Linux 7.4 is on main (the image moves from 7.3.8). The pin's run in progress was built on the earlier kernel; once the pin is merged, main's image carries both changes at once. So the coordinator's look at the image after the merge is on the new kernel, and a graphics or input difference seen there is first compared with the pin run's own gate before it is put down to the desktop.
+- 2026-12-22T04:36Z Run 50965668633 (base/kit-pins 9edc853c, pins 3c5ef172): red on integrity graphics only; every other job green. G7: 16 of 18 checks true.
+  - Passed: the typed words read back; the Japanese double-click; ours' cursor recognition line (188 frames of 17 cursors); the cursor step; the first windows above the strip; the tall window fitted.
+  - Failed: drawnOn on Messages read cpu with no reason given. Under the shipped painter setting kit's own check only reports this; the strip on the same image reads gpu-software on llvmpipe.
+  - Failed: the shadow, darker by 5.5 where 6 is asked. Messages' edge is now over the desktop; relatively it is the same shadow as before (5.7% now, 5.8% then).
+  - The strip reserved its space with the trace variable set: zone 4247 ms after ours started, READY at the 2 s bound.
+  - The VM booted Linux 7.3.8. The report and pictures are kept under build/ for the comparison with 7.4.
+  - Both readings sent to kit-coordinator and os-coordinator with a proposed fix for each; no change until they answer.
+- 2026-12-22T04:37Z The gate on the pin's run (50965668633, pins at 3c5ef172, the VM on the earlier kernel): 16 of 18 checks; every other job of the run green.
+  - Passed: the typed words and the spelling mark, the Japanese double-click, our cursor theme recognized, the cursor shapes, the first windows above the strip, the tall window fitted, the opener and the failing opener.
+  - Failed 1: what draws Messages' window read the CPU painter. Not a fault: with no GPU the shipped setting stays on the CPU. Ruled: the gate judges a window started with the GPU asked for (the path loads and names its adapter) and records the shipped reading.
+  - Failed 2: the shadow darkens by 5.5 where 6 was asked, because the window's edge now lies over the darker desktop; as a share it is the same shadow (5.7% against 5.8%). Ruled: at least 4% of the value before.
+  - The trace variable does not stop the strip from reserving (the earlier caution is closed).
+  - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
+  - The fix is pushed as a full run on the same pin; the pin is not moved.
+- 2026-12-22T04:39Z Pushed 39a88921 to base/kit-pins (G7: drawnOn judged with the GPU asked for, the shipped reading recorded; the shadow as a ratio). Full run 50973786937, no job named, main not merged, as both coordinators ordered.
+- 2026-12-22T04:42Z Next pin, after this one merges (kit-coordinator, #1446), no action until the pin's commit is named:
+  - T390: the strip declares 33. G7 prints the time from the session's start to the strip's reservation, which should be at its first commit, with READY well under the bound.
+  - The rounded window corners (6aec579e).
+  - The one-file launcher's start-failure behaviour (36ccbae7): a bundle that cannot load ends with one line and status 1.
+  - The root workspace move (T244 stage 2), already drafted.
+- 2026-12-22T05:18Z Run 50973786937 on base/kit-pins 39a88921 (pins 3c5ef172): green, every job, 37.7 min, no job named. Ready for the OS coordinator's merge.
+  - G7 passes all 18 checks.
+  - The demo window with the GPU asked for reads gpu-software on llvmpipe, adapter named.
+  - Messages under the shipped setting reads cpu (recorded).
+  - The shadow ratio is 0.943, where at most 0.96 is asked.
+- 2026-12-22T05:19Z The image run on the new framework pin is green and checked: run 50973786937 on 39a88921 (pin 3c5ef172), every job, read by the coordinator, who also looked at the gate's pictures from the image as booted in the run's virtual machine (the windows and the other toolkit's framed dialog above the strip, rounded window corners, the pointer drawn).
+  - The gate's 18 checks pass. A window started with the GPU asked for draws on the software GPU, with the adapter named; the shadow darkens the wallpaper by 5.7%.
+  - Given to the OS coordinator to merge.
+  - The next pin is one move, named when the scroll fix's renderer pin is on main.
+- 2026-12-22T05:19Z Kit-coordinator checked run 50973786937 and G7's pictures (#1492); the branch is the OS coordinator's to merge.
+  - The next pin is one move: its commit is named once the scroll fix (renderer pin de03c1af, kit/t404-flick) is on main.
+  - It carries T390, the rounded window corners, the launcher's start failure, the busy watcher (T416), T410 and the flick fix.
+  - build/t257/ is kept until the kit coordinator says.
+- 2026-12-22T05:19Z The OS coordinator read the branch's diff: it merges as it is (#1493).
+  - The merge is pushed to main once main's run has cached the 7.4 kernel, about 06:00 UTC. That is cheaper and earlier than starting a second cold kernel build now.
+  - Waiting on the OS coordinator's line that it is on main.
+- 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
+  - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.
+- 2026-12-22T06:27Z Run 50980325407 on base/kit-pins cbbe373d (pins 8af969d2): green, every job, 65.0 min, no job named. G7 passes all 18 checks.
+  - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
+  - The shadow ratio is 0.950, where at most 0.96 is asked.
+  - Ready for the OS coordinator's merge of both pins.
