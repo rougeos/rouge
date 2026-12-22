@@ -5,7 +5,7 @@ status: in-progress
 owner: notifications agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:52Z
+updated: 2026-12-22T17:56Z
 ---
 
 ## Goal
@@ -50,3 +50,6 @@ Related: T546 (checks judge the frames presented).
   - Seeded, added: the same motion on a 0.9 s spring fails (needs 389 ms). The others: held 42 ms, jump 101 ms, push 36 ms, straight to rest by its last step (45 pt).
   - The rebuilt run is now its first eight steps as recorded, then the 0.45 s spring drawn on every 28 ms: the rest of its intervals were cut from the line.
   - Branch head e5c1b54f (2c1ba584, merged with main ffadb501, [skip ci]); no run started. First proof job stopped before its rounds; a second, 20261222-175234-34f1, also compares the whole prototypes part and one conformance run with main's helpers and with these.
+- 2026-12-22T17:56Z Lines that whole printing lengthens, read in 52 of today's kit runs (all 23 failed runs and 29 passing runs on main):
+  - 464 FAIL and UNJUDGED lines (101 FAIL, 363 UNJUDGED); 16 of them, in 12 runs, were cut at a helper's limit (6 FAIL at 300, 4 FAIL and 6 UNJUDGED at 400) and would now print whole. Most: canvas.switch 6, bounce.always.lists 4, tasks.title-bar-window-reported 2.
+  - PASS, REPORT and KNOWN lines keep their cut; the CI summary's own 600-character cut of UNJUDGED lines (tests/ci/summary.py) is left as it is.
