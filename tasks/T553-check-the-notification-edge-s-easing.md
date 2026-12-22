@@ -5,7 +5,7 @@ status: in-progress
 owner: notifications agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T17:52Z
 ---
 
 ## Goal
@@ -45,3 +45,8 @@ Related: T546 (checks judge the frames presented).
 - 2026-12-22T17:50Z The agent's first report, read by the coordinator. The cause: a frame's position is computed when the frame starts and stamped when it is drawn, so a late frame reads slow and the next one fast; the failing step was the frame recorded 38.9 ms after the one before, under the old guard's own rule for uneven pacing.
   - The new verdict uses no speeds: is there a spring without bounce and a start such that each frame's position is the curve's at a moment inside that frame's own window. Uneven pacing only widens the windows. Four seeded faults fail it (a hold of three frames, a jump near the end, a second push, straight to rest); the old verdict called all four unjudged.
   - The coordinator asked for the fitted duration to be bound to the design's spring, with a seeded spring twice as long that must fail, and for proof that printing whole lines changes no verdict. The remote proof is queued.
+- 2026-12-22T17:52Z The coordinator's review (17:50Z): a free duration lets a motion twice as slow pass.
+  - Now the duration is the design's, read from CROP_MOTION in desktop.tsx (the value the test app moves with); only the start is found. The renderer moves the edge with ω = 2π/seconds exactly, so no room is needed beyond the 2 ms slack; run 51116698218's first nine frames need 0 ms at 0.45 s (a free fit allows 0.448 to 0.521 s on them).
+  - Seeded, added: the same motion on a 0.9 s spring fails (needs 389 ms). The others: held 42 ms, jump 101 ms, push 36 ms, straight to rest by its last step (45 pt).
+  - The rebuilt run is now its first eight steps as recorded, then the 0.45 s spring drawn on every 28 ms: the rest of its intervals were cut from the line.
+  - Branch head e5c1b54f (2c1ba584, merged with main ffadb501, [skip ci]); no run started. First proof job stopped before its rounds; a second, 20261222-175234-34f1, also compares the whole prototypes part and one conformance run with main's helpers and with these.

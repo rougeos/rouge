@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T17:52Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ What is not known yet and comes first, as a short written design: where each val
 
 ## Done when
 
-- [ ] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
 - [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
 - [ ] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
 
@@ -56,3 +56,6 @@ What is not known yet and comes first, as a short written design: where each val
   - Nothing ships an app's own Rust in the image yet: a brick of its own before step 2 (tied to hybrid-components.md section 7).
   - keys = system only from root-owned shell.d; the feed change goes to both outside readers before merging.
   - Deleted build/t194 (346 MB). Next: the compositor's side of step 1 on kit/t555-caps-lock once the accessor's shape is known.
+- 2026-12-22T17:51Z Design corrected per D224 (an app is all TSX or all Rust for now): how the bar reads and sets values is open, T556, a brick before step 2; no crate named. Head ab972750, handed to the coordinator to land. t530-blur: no conflict. Starting the compositor's side of step 1 (keys kept, the capsLock line, keys = system) on kit/t555-caps-lock.
+- 2026-12-22T17:52Z checked: A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- 2026-12-22T17:52Z The proposal is on main (kit/docs/proposals/bar-center-piece.md). How the bar reads and sets the values is left open in it, as a brick before step 2 with its own task (T556), since the owner's decision D224 keeps an app all TSX or all Rust for now. Step 1 (Caps Lock) started with the compositor's side: the keys kept, the Caps Lock line on the feed, and which piece may ask for keys.

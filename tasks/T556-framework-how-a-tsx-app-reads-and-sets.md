@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:51Z
+updated: 2026-12-22T17:53Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ What is not known: what Settings needs first (the apps coordinator's list), what
 - [ ] A short written study: the three ways against the bar's four values and Settings' first screens, with measured start time and memory where a prototype is cheap, and what a sandboxed app may reach, from the OS coordinator
 - [ ] The coordinator's recommendation; a question to the owner only if it touches D224
 - [ ] Placed before the bar's volume step (T555 step 2) and told to the apps coordinator
+
+## Log
+
+- 2026-12-22T17:53Z The apps coordinator's answer on what Settings needs first (study cases, not a screen order the owner approved): the first read is Battery and Power (presence, level, charging state, time to empty and to full, health and cycle count where reported; no battery told apart from a missing service, after a reconnect too); the first write to try is Sound (the default output, volume and mute, shared with the bar, following changes made elsewhere and reflecting a refusal); brightness for each display is another candidate. Settings stays unprivileged.
+- 2026-12-22T17:53Z The OS coordinator's reading for the battery (the interface checked on a machine without a battery, so the values are not): an unprivileged app of the image reads UPower on the system bus directly, with changes as signals and no polling; capacity, cycles, temperature and the two times may each be absent. A sandboxed app cannot reach the system bus at all. History is lost at each restart today and is the OS coordinator's to decide (its T379). So the study's first case is a D-Bus read on the system bus with signals, and its second the sound server, which has no D-Bus interface.
