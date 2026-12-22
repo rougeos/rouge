@@ -9985,7 +9985,8 @@ STEP_SECONDS = {
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
     # T478: run by the touchpad job only (ASKED); not yet measured on a
-    # runner. Two replays of a 2.8 s trace, and a compositor's start.
+    # runner: 5.1 s with each renderer on the remote build machine (two
+    # replays of a 2.3 s trace, and a compositor's start).
     "touchpad_replay": (8, 8),
 }
 DEFAULT_SECONDS = 15

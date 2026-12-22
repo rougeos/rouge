@@ -227,7 +227,7 @@ every line is written as it comes.";
             fingers,
             msc: has.msc,
             haptic: bit(&types, EV_FF),
-            lib: o.lib.then(|| LibInfo { by: LibBy::Library, tap_to_click: o.tap, tap_and_drag: o.tap_drag, natural_scrolling: o.natural, speed: o.speed }),
+            lib: o.lib.then_some(LibInfo { by: LibBy::Library, tap_to_click: o.tap, tap_and_drag: o.tap_drag, natural_scrolling: o.natural, speed: o.speed }),
         };
         Ok((header, has, slots))
     }

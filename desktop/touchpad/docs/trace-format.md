@@ -8,7 +8,11 @@ description, and the reader is what decides.
 
 ## Lines
 
-A trace is JSON lines (UTF-8), one object a line. Blank lines are skipped. Every object has its
+A trace is JSON lines (UTF-8), one object a line. A number is read back as the same number,
+to the bit: the reader parses numbers exactly (`serde_json`'s `float_roundtrip`; its default
+parser can be one unit off in the last place, which was seen on the first traces). This matters
+because a trace must read back to the numbers it was written with, or the check that replays one
+trace twice and finds the same events proves less than it says. Blank lines are skipped. Every object has its
 kind in `k`. Every time is in microseconds on the kernel's monotonic clock: the recorder asks the
 kernel for that clock, and the stock library's events use it too.
 
