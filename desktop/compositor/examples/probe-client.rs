@@ -78,6 +78,10 @@
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
+//!                                                scroll received since the start or the last
+//!                                                scrolled-reset (axis values summed; "-": no source)
+//!   scrolled-reset                               the scroll received forgotten; "ok"
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -232,6 +236,12 @@ struct State {
     enter_serial: u32,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
+    /// The scroll received (T369): the axis values summed, horizontal and
+    /// vertical; the stops; the wheel's discrete steps summed; the sources.
+    axis: [f64; 2],
+    axis_stops: u32,
+    axis_discrete: [i32; 2],
+    axis_sources: Vec<String>,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -948,6 +958,23 @@ fn main() {
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
+            ["scrolled"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let st = &cx.state;
+                format!(
+                    "axis {} {} stops {} discrete {} {} sources {}",
+                    st.axis[0], st.axis[1], st.axis_stops, st.axis_discrete[0], st.axis_discrete[1],
+                    if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
+                )
+            }
+            ["scrolled-reset"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                cx.state.axis = [0.0; 2];
+                cx.state.axis_stops = 0;
+                cx.state.axis_discrete = [0; 2];
+                cx.state.axis_sources.clear();
+                "ok".into()
+            }
             ["scale-told"] => {
                 cx.dispatch_for(Duration::from_millis(50));
                 format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
@@ -1655,6 +1682,19 @@ impl Dispatch<WlPointer, ()> for State {
                 }
             }
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
+            wl_pointer::Event::Axis { axis: WEnum::Value(a), value, .. } => {
+                st.axis[usize::from(a == wl_pointer::Axis::VerticalScroll)] += value;
+            }
+            wl_pointer::Event::AxisStop { .. } => st.axis_stops += 1,
+            wl_pointer::Event::AxisDiscrete { axis: WEnum::Value(a), discrete } => {
+                st.axis_discrete[usize::from(a == wl_pointer::Axis::VerticalScroll)] += discrete;
+            }
+            wl_pointer::Event::AxisSource { axis_source: WEnum::Value(src) } => {
+                let name = format!("{src:?}").to_lowercase();
+                if st.axis_sources.last() != Some(&name) {
+                    st.axis_sources.push(name);
+                }
+            }
             _ => {}
         }
     }

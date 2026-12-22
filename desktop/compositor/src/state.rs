@@ -273,6 +273,10 @@ pub struct Comp {
     pub test_input: bool,
     /// A test-only fault in starting a shell process (shell.rs, `fault`).
     pub test_fault: Option<String>,
+    /// How a finger's travel becomes scroll distance (scroll.rs), and the
+    /// finger's recent movements it is measured from.
+    pub scroll_feel: crate::scroll::Feel,
+    pub scroll_speed: crate::scroll::Speed,
     /// Each client's last ping, and whether it answers (T120), by its
     /// connection: one record however many xdg_wm_base it binds, and none
     /// for a client gone.
@@ -434,6 +438,8 @@ impl Comp {
             control_picture_busy: false,
             test_input: false,
             test_fault: None,
+            scroll_feel: crate::scroll::Feel::DEFAULT,
+            scroll_speed: Default::default(),
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,
