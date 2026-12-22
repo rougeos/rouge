@@ -1,7 +1,7 @@
 ---
 id: T541
 title: Apps kept with no window: release the closed window's host and tree
-status: in-progress
+status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
@@ -275,3 +275,12 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Branches kit/t541-release-tree and kit/t541-forget are landed.
   - Proposed: close with cut 2 as a follow-up. The coordinator decides.
 - 2026-12-22T22:03Z Correction: the id in the entry before this one is wrong. That push was refused (main had moved) and the coordinator logged before reading its result. The landing is on main as f4c3e3f5, the same tree.
+- 2026-12-22T22:03Z done
+
+## Result
+
+A kept app no longer grows with each window it opens and closes. Two landings: the native side forgets a closed window's nodes (88012e40), and at rest the app runs the collection that gives its heap back, held off while a window is opening (f4c3e3f5).
+
+Measured on the hosted runners at the landing: over 60 closes an app at rest grows 1.1 MB (arm64) and 3.5 MB (x86_64); the worst pause is 19.4 ms, with no window open.
+
+What is left is its own task: the node map's growth by doubling (the task created with this one's closing). The props' size is T566. A hybrid collection and a cap on the young generation were weighed and not built.
