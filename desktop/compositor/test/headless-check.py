@@ -2816,7 +2816,8 @@ def grip_band(renderer, target, work):
     front wins over the inside band of one behind; a maximized window has
     no grips; a window flush with the screen's edge resizes from its inside
     band. `set_grips` and `grips`: each value moves its line for every
-    window at once, read back, refused out of range."""
+    window at once, read back, refused out of range; `show` tints the
+    grips over every window where the rule says, and off takes it away."""
     rt = os.path.join(work, renderer + "-grip-band")
     os.mkdir(rt, 0o700)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
@@ -3072,6 +3073,54 @@ def grip_band(renderer, target, work):
             s = ask(ctl, {"cmd": "set_grips", "default": True})
             check(s.get("ok") and {k: s["grips"].get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT, f"{at}: set_grips default: the defaults again: {s.get('grips')} (T448)")
             g = dict(GRIPS_DEFAULT)
+
+            # "show" tints the grips over every window, from the rule, and
+            # off takes it away: pixels of the picture against the one
+            # before, blended with the edge's blue (40%) or the diagonal's
+            # orange (50%), premultiplied (grips_show.rs).
+            def shot():
+                f0 = frames(ctl)
+                wait_for(lambda: frames(ctl) > f0, 2)
+                return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+            def px_at(rows, x, y):
+                return pixel(rows, int(math.floor(x * scale)), int(math.floor(y * scale)))
+
+            def tinted(c, tint, a):
+                return tuple(round(t + v * (1 - a / 255)) for t, v in zip(tint, c))
+
+            blue, orange = ((16, 48, 102), 102), ((128, 70, 0), 128)
+            ax, ay, aw, ah = outline(a)
+            bx, by, _, bh = outline(b)
+            ar, ab, mid = ax + aw, ay + ah, ay + ah / 2
+            motion(2, 2)
+            spots = (
+                ((ar + 2, mid), blue, "2 points outside the behind window's right edge"),
+                ((ar + 6, mid), None, "6 points outside it"),
+                ((ar - 2, mid), blue, "2 points inside it"),
+                ((ar - 5, mid), None, "5 points inside it"),
+                ((ar - 1, ab - 1), orange, "its bottom-right notch's tip"),
+                ((ar - 39, ab + 2), blue, "2 points below its bottom edge, 39 from the right"),
+                ((bx - 2, by + bh / 2), blue, "2 points outside the front window's left edge"),
+            )
+            plain = shot()
+            s = ask(ctl, {"cmd": "set_grips", "show": True})
+            shown = shot()
+            back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+            got = []
+            for (x, y), tint, what in spots:
+                c0, c1 = px_at(plain, x, y), px_at(shown, x, y)
+                want = c0 if tint is None else tinted(c0, *tint)
+                got.append((what, c0, c1, close(c1, want, 3)))
+            check(s.get("ok") and back.get("show") is True and {k: back.get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT and all(x[3] for x in got),
+                  f"{at}: set_grips show: the grips tinted where the rule says, the values unchanged ({back.get('show')}): "
+                  f"{[(w, c0, c1) for w, c0, c1, ok in got if not ok] or len(got)} (T448)")
+            s = ask(ctl, {"cmd": "set_grips", "show": False})
+            gone = shot()
+            back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+            same = [(w, px_at(plain, x, y), px_at(gone, x, y)) for (x, y), _, w in spots if not close(px_at(plain, x, y), px_at(gone, x, y), 1)]
+            check(s.get("ok") and back.get("show") is False and not same,
+                  f"{at}: set_grips show false: the picture as before ({back.get('show')}): {same or len(spots)} (T448)")
             pa.close()
             pb.close()
             probes.clear()
@@ -9569,9 +9618,9 @@ STEP_SECONDS = {
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
-    # T448, second round: 30.3 s pixman, 30.7 s gles on run 51030100298, before
-    # the close requests were waited for (about 0.8 s more a scale).
-    "grip_band": (34, 34),
+    # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
+    # tint's three pictures a scale since.
+    "grip_band": (50, 50),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
