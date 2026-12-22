@@ -33,7 +33,9 @@ Each entry says what changed, and one of:
   `Type=dbus` and `BusName=` the app's id. A launch that comes while an app ends is held by the bus
   for its next process, where before it could hang and leave the app unopenable through the bus
   for two minutes. The service manager's stop, which follows the name's release at once, is the
-  closing already under way: `onClosing`'s handlers run to their end, as before. A call that had
+  closing already under way: `onClosing`'s handlers run to their end, as before. So is the first
+  signal during a closing that a signal began (a SIGTERM, then the manager's stop); the signal
+  after it ends the process at once, where before the second did. A call that had
   already reached the ending process is answered as refused, or with `Ending` (our launcher sends
   it again). Nothing in an app changes; an installed app's unit file changes with its next build.
 

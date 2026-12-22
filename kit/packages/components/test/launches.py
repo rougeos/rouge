@@ -24,8 +24,10 @@ process of the session may make them. Checked:
   did not reach the app, and the app is given nothing more.
 - **handoff** (T579): the stop signal the service manager sends as the name goes, sent here the
   moment the name is seen gone, is the closing already under way: the handlers run to their end,
-  one closing, status 0. Launcher starts sent across an app's end are each delivered once, in the
-  ending process or in the one that follows it.
+  one closing, status 0. So it is when the closing was itself begun by a signal; a third signal
+  then ends the process at once. Calls sent to the app's own connection every 5 ms across its end
+  do not keep it: it ends within the closing's time, status 0. Launcher starts sent across an
+  app's end are each delivered once, in the ending process or in the one that follows it.
 - **activated**: with no process, a call to the name has the bus start the app (a bus service
   file, as the image's will name its unit), holds the call until the app owns its name, and the
   app is given it; its window takes the size its package.json declares (`kit.size`, T561), with
@@ -210,6 +212,61 @@ def zombie_call(member="Activate"):
         os.waitpid(pid, 0)
 
 
+def flood(unique, every=0.005):
+    """Calls to `unique` (a connection's own name) every `every` seconds, on a connection of their
+    own, a method its interface does not have, until the returned function is called; the answers
+    are read and dropped. That function returns how many were sent."""
+    import threading
+    path = os.environ["DBUS_SESSION_BUS_ADDRESS"].split("unix:path=", 1)[1].split(",")[0]
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(path)
+    s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+    s.recv(256)
+    s.sendall(b"BEGIN\r\n")
+    raw_call(s, 1, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+    stop, sent = threading.Event(), [0]
+
+    def read():
+        s.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                if not s.recv(65536):
+                    return
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+
+    def write():
+        serial = 2
+        while not stop.is_set():
+            try:
+                raw_call(s, serial, unique, PATH, "org.freedesktop.Application", "Flood")
+            except OSError:
+                return
+            serial += 1
+            sent[0] += 1
+            time.sleep(every)
+
+    threads = [threading.Thread(target=read, daemon=True), threading.Thread(target=write, daemon=True)]
+    for t in threads:
+        t.start()
+
+    def end():
+        stop.set()
+        for t in threads:
+            t.join(2)
+        s.close()
+        return sent[0]
+    return end
+
+
+def unique_of(name):
+    p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                        "--method", "org.freedesktop.DBus.GetNameOwner", name], capture_output=True, text=True, timeout=10)
+    return None if p.returncode else p.stdout.strip().strip("(),").strip("'")
+
+
 def gv_strings(xs):
     return "[" + ", ".join("'" + x.replace("\\", "\\\\").replace("'", "\\'") + "'" for x in xs) + "]"
 
@@ -334,6 +391,70 @@ def handoff(work):
               {"name_gone": bool(gone), "signalled": signalled, "status": status, "closing": closings, "closing_done": done,
                "traced": trace, "stderr": None if status == 0 else s.stderr()})
     finally:
+        s.stop()
+
+    # The closing begun by a signal (a person's or a tool's), and the manager's stop as the name
+    # goes: that second signal is the closing under way. A third ends the process at once.
+    for label, thirds in (("signal-then-stop", False), ("third-signal", True)):
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
+        pause()
+        s = Started(work, f"handoff-{label}", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1", "KIT_TRACE_WINDOW": "1"})
+        try:
+            wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+            s.wait_launches(1)
+            os.kill(s.p.pid, signal.SIGTERM)
+            gone = wait_for(lambda: owner_pid() is None, 5, 0.001)
+            signalled = bool(gone) and s.alive()
+            if signalled:
+                os.kill(s.p.pid, signal.SIGTERM)
+            t = time.monotonic()
+            if thirds and signalled:
+                time.sleep(0.02)
+                signalled = s.alive()
+                if signalled:
+                    os.kill(s.p.pid, signal.SIGTERM)
+            status = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.002) else None
+            ms = round((time.monotonic() - t) * 1000)
+            closings, done = s.events("closing"), s.events("closing-done")
+            trace = "signal-in-closing" in open(s.err_path, errors="replace").read()
+            if thirds:
+                # Its handlers take 150 ms: cut short by the third, which came 20 ms after the second.
+                ok = signalled and status == -signal.SIGTERM and len(closings) == 1 and done == [] and trace and ms < 150
+            else:
+                ok = signalled and status == 0 and len(closings) == 1 and len(done) == 1 and trace
+            check(f"launches.handoff.{label}", bool(gone) and ok,
+                  {"name_gone": bool(gone), "signalled": signalled, "status": status, "closing": closings, "closing_done": done,
+                   "traced": trace, "ms_from_second": ms, "stderr": None if ok else s.stderr()})
+        finally:
+            s.stop()
+
+    # Calls to the app's own connection every 5 ms, from before its quit to past its end: the
+    # reading after the release is bounded (bus.rs, DRAIN_WITHIN), so the process still ends
+    # within the closing's time (CLOSING_BOUND 200 ms, and HELD_MARGIN's 300 ms past it).
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    s = Started(work, "handoff-flood", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1"})
+    end = None
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        unique = unique_of(ID)
+        end = flood(unique) if unique else None
+        time.sleep(0.2)
+        t = time.monotonic()
+        code, said = gdbus("ActivateAction", "quit", "[]", "{}")
+        status = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.002) else None
+        ms = round((time.monotonic() - t) * 1000)
+        time.sleep(0.2)
+        sent = end() if end else 0
+        end = None
+        done = s.events("closing-done")
+        check("launches.handoff.drain-bounded", bool(unique) and code == 0 and status == 0 and len(done) == 1 and ms <= 500 and sent > 20,
+              {"unique": unique, "quit": [code, said[-200:]], "status": status, "quit_to_exit_ms": ms, "closing_done": done, "calls_sent": sent,
+               "stderr": None if status == 0 else s.stderr()})
+    finally:
+        if end:
+            end()
         s.stop()
 
     # Starts across the end: each with its own folder, sent 25 ms apart (under the rate a caller

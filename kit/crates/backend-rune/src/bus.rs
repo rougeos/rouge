@@ -56,6 +56,13 @@ const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// Once the name is let go, the calls the bus had already routed to the process are read and
 /// answered until the socket has been quiet this long; then it is read no more, and closed.
 const DRAIN_QUIET: Duration = Duration::from_millis(20);
+/// The most the reading after the release goes on, quiet or not: past it, what is on the socket is
+/// left unread (a local process calling the connection's own name in a loop could keep it from
+/// ever being quiet). The drain runs on this thread beside the closing's handlers, from the
+/// release on, which is the closing's first act; it is over well inside CLOSING_BOUND (200 ms,
+/// kit_core::backend), so that what the bus had routed before the release is answered whatever
+/// the handlers take, and the drain never holds the process past the closing's own end.
+const DRAIN_WITHIN: Duration = Duration::from_millis(100);
 /// How often a start through the unit asks the user manager again to start it, while nobody
 /// holds the name (the unit may have been ending when it was first asked).
 const UNIT_AGAIN_EVERY: Duration = Duration::from_millis(200);
@@ -231,11 +238,18 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
     }
 }
 
-/// Reads and answers what is on the socket until it has been quiet for DRAIN_QUIET.
+/// Reads and answers what is on the socket until it has been quiet for DRAIN_QUIET, for at most
+/// DRAIN_WITHIN in all.
 fn drain(conn: &Connection) {
+    let until = rune_core::time::now() + DRAIN_WITHIN;
     loop {
+        let now = rune_core::time::now();
+        if now >= until {
+            return;
+        }
+        let quiet = now + DRAIN_QUIET;
+        let deadline = if quiet < until { quiet } else { until };
         let mut sources = [PollSource::read(conn.as_fd())];
-        let deadline = rune_core::time::now() + DRAIN_QUIET;
         if !matches!(poll_until(&mut sources, Some(deadline)), Ok(true)) || conn.pump_incoming().is_err() {
             return;
         }

@@ -8,11 +8,16 @@
 //! comes first; a late app is named in one line of its log.
 //!
 //! A termination, hang-up or interrupt signal (the session ending, an update restarting the app,
-//! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. Each signal
-//! is caught once: a second one ends the process at once, as it would have without us. One that
-//! comes once `closing` has begun is that closing, already under way: the service manager sends
-//! it the moment the app lets its name go (its unit is Type=dbus, T579), which is the closing's
-//! first act. It starts no second closing, cuts no handler short, and leaves the exit status 0.
+//! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. The first
+//! signal that comes once `closing` has begun, whichever number it is, is that closing, already
+//! under way: the service manager sends it the moment the app lets its name go (its unit is
+//! Type=dbus, T579), which is the closing's first act, and that holds when the closing was itself
+//! begun by a signal (a person's or a tool's SIGTERM, then the manager's). It starts no second
+//! closing, cuts no handler short, and leaves the exit status 0. One after it ends the process at
+//! once, as it would have without us, and so does a second signal before `closing` has begun. So
+//! a person's second Ctrl-C from a terminal still ends the app at once, but for one case, where it
+//! takes one press more than before T579: the closing was begun by a signal and another came
+//! during it.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,8 +47,11 @@ static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
 static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
-/// `closing` has begun ([`cleanup`]): a signal from now on is the ending already under way.
+/// `closing` has begun ([`cleanup`]): the first signal from now on is the ending already under
+/// way, and one after it ends the process at once.
 static CLOSING: AtomicBool = AtomicBool::new(false);
+/// A signal has come since `closing` began.
+static SIGNALLED_IN_CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
 /// set once, before the drawing loop starts.
@@ -109,6 +117,10 @@ pub(crate) fn tree_emptied() {
 /// The renderer's quit-cleanup hook: the process is about to end.
 pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     CLOSING.store(true, Ordering::SeqCst);
+    // A signal that began this closing has put its kind back to its default action: caught
+    // again, before the name goes, so that the manager's stop that follows is caught too.
+    #[cfg(unix)]
+    catch_again();
     // The name first: a launch from now on is held by the bus for the app's next process rather
     // than reaching one that is ending (bus.rs). Under the unit, the manager stops this process
     // as the name goes: that signal is this closing (catch_signals).
@@ -198,7 +210,8 @@ pub(crate) fn catch_signals() {
                 // SAFETY: reads at most one byte into `sig`.
                 let n = unsafe { libc::read(read, sig.as_mut_ptr().cast(), 1) };
                 if n == 1 && CLOSING.load(Ordering::SeqCst) {
-                    // The ending already under way: nothing more to do.
+                    // The ending already under way: nothing more to do (on_signal ends the
+                    // process at the next).
                     crate::trace_window("signal-in-closing", &format!(r#""signal":{}"#, sig[0]));
                 } else if n == 1 {
                     ENDED.store(true, Ordering::Relaxed);
@@ -217,7 +230,7 @@ pub(crate) fn catch_signals() {
                 }
             }
         });
-        for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+        for (i, sig) in SIGNALS.into_iter().enumerate() {
             // SAFETY: the first call only reads the current action into `old`; `on_signal` only
             // calls functions that are safe in a signal handler.
             unsafe {
@@ -230,14 +243,46 @@ pub(crate) fn catch_signals() {
                 if libc::sigaction(sig, std::ptr::null(), &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
                     continue;
                 }
-                let mut action: libc::sigaction = std::mem::zeroed();
-                action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
-                action.sa_flags = libc::SA_RESTART;
-                libc::sigemptyset(&mut action.sa_mask);
-                libc::sigaction(sig, &action, std::ptr::null_mut());
+                catch(sig);
+                CAUGHT.fetch_or(1 << i, Ordering::SeqCst);
             }
         }
     });
+}
+
+/// The signals caught: termination, hang-up, interrupt.
+#[cfg(unix)]
+const SIGNALS: [libc::c_int; 3] = [libc::SIGTERM, libc::SIGHUP, libc::SIGINT];
+/// Which of [`SIGNALS`] are caught (not those the process was started with ignored), a bit each.
+#[cfg(unix)]
+static CAUGHT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// `on_signal` for `sig`.
+///
+/// # Safety
+/// `on_signal` only calls functions that are safe in a signal handler.
+#[cfg(unix)]
+unsafe fn catch(sig: libc::c_int) {
+    // SAFETY: a zeroed sigaction with our handler, an empty mask and SA_RESTART.
+    unsafe {
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        action.sa_flags = libc::SA_RESTART;
+        libc::sigemptyset(&mut action.sa_mask);
+        libc::sigaction(sig, &action, std::ptr::null_mut());
+    }
+}
+
+/// Catches again, as `closing` begins, the signals caught at the start.
+#[cfg(unix)]
+fn catch_again() {
+    let caught = CAUGHT.load(Ordering::SeqCst);
+    for (i, sig) in SIGNALS.into_iter().enumerate() {
+        if caught & (1 << i) != 0 {
+            // SAFETY: as in catch_signals.
+            unsafe { catch(sig) };
+        }
+    }
 }
 
 #[cfg(not(unix))]
@@ -248,13 +293,25 @@ pub(crate) fn catch_signals() {}
 static SIGNAL_PIPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 /// The signal handler: the signal's number to the pipe, and the next one of its kind gets the
-/// default action (it ends the process at once).
+/// default action (it ends the process at once). Once `closing` has begun, the first signal of any
+/// kind is only told to the pipe, and one after it is given its default action at once: put back,
+/// and raised again, which ends the process as the handler returns.
 #[cfg(unix)]
 extern "C" fn on_signal(sig: libc::c_int) {
-    // SAFETY: `write` and `signal` are async-signal-safe; one byte from a live local.
+    // SAFETY: `write`, `signal` and `raise` are async-signal-safe, and so are atomic loads and
+    // swaps; one byte from a live local.
     unsafe {
-        libc::signal(sig, libc::SIG_DFL);
         let b = sig as u8;
+        if CLOSING.load(Ordering::SeqCst) {
+            if SIGNALLED_IN_CLOSING.swap(true, Ordering::SeqCst) {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+                return;
+            }
+            libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&b as *const u8).cast(), 1);
+            return;
+        }
+        libc::signal(sig, libc::SIG_DFL);
         libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&b as *const u8).cast(), 1);
     }
 }
