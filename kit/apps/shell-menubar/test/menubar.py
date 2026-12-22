@@ -12,8 +12,8 @@ window, test/app/shell.tsx in the components' tests):
 - Caps Lock, from the feed: the first state is where the bar starts, and shows nothing; a change
   grows the overlay's pill under the bar's middle, drawn black within 6 s and saying "Caps Lock
   on", then "Caps Lock off" in place; it goes 2 s after the last change, and the window shows there
-  again (T555). On time, black within 1.5 s, is its own line, KNOWN on an empty shader cache
-  until T577 lands;
+  again (T555). On time, black within 1.5 s, is its own line, KNOWN with software rendering and
+  an empty shader cache (T577);
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -207,13 +207,12 @@ def main():
         # Two lines. menubar.caps-lock-pill: the pill is drawn (black at its point within 6 s of the
         # change, its words in the tree, gone once the key is off). menubar.caps-lock-pill.on-time:
         # black within 1.5 s, timed from the feed line, the screen read on its own while a thread
-        # reads the words (a read of the tree can take 0.6 s; T555, remote job
-        # 20261222-202958-4243: 0.21 to 0.77 s, twenty fresh bars at 2 and 4 CPUs).
-        # The second is KNOWN until T577 lands: the graphics driver compiles the blur's pipeline at
-        # its first use, about 0.7 s of one core on the remote machine and more on a hosted runner,
-        # and a hosted runner's shader cache is empty at every run (T577, remote jobs
-        # 20261222-211649-d81e and 20261222-212418-63e2). The cache's key follows the set of CPUs a
-        # process may use, so a machine whose cache was filled under another set misses it too.
+        # reads the words (a read of the tree can take 0.6 s; T555: 0.21 to 0.77 s, twenty fresh
+        # bars at 2 and 4 CPUs on the remote build machine).
+        # The second is KNOWN with software rendering and an empty shader cache, as a hosted
+        # runner's always is (T577): the driver compiles on the drawing thread at the first draw of
+        # a blurred fade; a background warm does not help (README, "Known limits"). The cache's key
+        # follows the set of CPUs a process may use, so a cache filled under another set misses too.
         sent = time.time()
         words = {}
 
@@ -257,10 +256,10 @@ def main():
               at_start is None and black_at is not None and words.get("at") is not None and off == "Caps Lock off"
               and gone is None and not near(after, (0, 0, 0), 40), seen)
         if on_time:
-            print(f"FIXED menubar.caps-lock-pill.on-time: black {black_at} s after the change; remove its known mark (T577)", flush=True)
+            print(f"FIXED menubar.caps-lock-pill.on-time: black {black_at} s after the change (a filled shader cache or a GPU; the mark stays for software rendering with an empty cache, T577)", flush=True)
         else:
             print(f"KNOWN menubar.caps-lock-pill.on-time: T577, black {black_at} s after the change, not within 1.5 s "
-                  "(the driver compiles the blur's pipeline at its first use, with an empty shader cache)", flush=True)
+                  "(the driver compiles on the drawing thread at the first draw of a blurred fade; a background warm does not help)", flush=True)
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
