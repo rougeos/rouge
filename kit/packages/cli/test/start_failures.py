@@ -21,6 +21,13 @@ The cases:
   loaded the renderer, connected to the window and rendered;
 - `dev`: a missing entry, and an entry that throws while loading, in dev mode.
 - `starts`: a bundle that loads starts, and is still running after the others' second.
+- `lone`: the launcher as the image has it, one file that esbuild bundled from cli.mjs with the
+  options of os/elements/kit/launcher.bst, alone in a folder, the native module named by
+  KIT_ADDON (as the image's /usr/bin/kit-react does): a built app starts through it in the default
+  model and draws its first frame (`lone.starts`), and a bundle that throws while loading fails
+  loudly through it (`lone.throws`). Kit's other checks run the launcher from the source tree,
+  where every file of packages/cli/node is beside it; a launcher that names one of them at run
+  time breaks only on the image (T384's first form did, with a worker file of its own).
 
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 start_failures.py"""
@@ -43,16 +50,16 @@ LIMIT_S = 1.0
 FAILURE_LINE = re.compile(r"kit-react (start|dev): ")
 
 
-def start(name, args, cwd=WORK):
+def start(name, args, cwd=WORK, cli=CLI, env=None):
     """Runs the launcher with `args` until it ends (or HANG_S). Returns what was seen: its exit
     code, its standard error, the seconds to its exit from the start, and from the first line of
     the launcher's failure."""
     err_path = os.path.join(WORK, f"{name}.err")
-    env = dict(os.environ, **PAINTER_ENV["cpu"])
+    env = dict(os.environ, **PAINTER_ENV["cpu"], **(env or {}))
     env.pop("KIT_INSPECT", None)
     with open(err_path, "w") as err:
         t0 = time.monotonic()
-        p = subprocess.Popen([NODE, CLI, *args, "--size", "400x300"], cwd=cwd, env=env,
+        p = subprocess.Popen([NODE, cli, *args, "--size", "400x300"], cwd=cwd, env=env,
                              stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
         failed_at = None
         while p.poll() is None and time.monotonic() - t0 < HANG_S:
@@ -71,10 +78,10 @@ def start(name, args, cwd=WORK):
             "after_error_s": round(t1 - failed_at, 2) if failed_at else None, "stderr": text[-600:]}
 
 
-def failed_loudly(name, args, path, window, cwd=WORK):
+def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
     """The case ends with a failing code, names `path`, and ends within the limit: of the start
     (no window) or of its error line (a window had opened)."""
-    seen = start(name, args, cwd)
+    seen = start(name, args, cwd, cli, env)
     seen["path"] = path
     in_time = seen["s"] <= LIMIT_S if not window else seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S
     check(f"start-failures.{name}", isinstance(seen["code"], int) and seen["code"] != 0
@@ -143,6 +150,55 @@ def main():
             p.wait()
     seen = {"running_after_4s": running, "stderr": open(os.path.join(WORK, "starts.err"), errors="replace").read()[-400:]}
     check("start-failures.starts", running and not FAILURE_LINE.search(seen["stderr"]), seen)
+    lone()
+
+
+# The launcher bundled as os/elements/kit/launcher.bst bundles it (its esbuild call, run from kit/).
+LONE_BUILD = ["packages/cli/node/cli.mjs", "--bundle", "--platform=node", "--format=esm", "--target=es2023",
+              "--external:./build.mjs", "--log-level=warning"]
+ADDON = os.path.join(KIT, "target", "addon", "kit_node_host.node")
+
+
+def lone():
+    folder = os.path.join(WORK, "lone")
+    os.makedirs(folder)
+    launcher = os.path.join(folder, "kit-react.mjs")
+    esbuild = os.path.join(KIT, "node_modules", ".bin", "esbuild")
+    built = subprocess.run([esbuild, *LONE_BUILD, f"--outfile={launcher}"], cwd=KIT, capture_output=True, text=True, timeout=60)
+    beside = sorted(os.listdir(folder))
+    if built.returncode != 0 or beside != ["kit-react.mjs"]:
+        check("start-failures.lone.built", False, {"code": built.returncode, "stderr": built.stderr[-400:], "folder": beside})
+        return
+    env = {"KIT_ADDON": ADDON}
+
+    # The default model, a built app: its first frame, and still running after it.
+    err_path = os.path.join(WORK, "lone-starts.err")
+    e = dict(os.environ, **PAINTER_ENV["cpu"], **env)
+    e.pop("KIT_INSPECT", None)
+    first = None
+    with open(err_path, "w") as err:
+        t0 = time.monotonic()
+        p = subprocess.Popen([NODE, launcher, "start", "--bundle", BUILT, "--size", "400x300"], cwd=TEST_APP, env=e,
+                             stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
+        while p.poll() is None and time.monotonic() - t0 < HANG_S and first is None:
+            m = re.search(r'\{"event":"first-frame"[^{}]*\}', open(err_path, errors="replace").read())
+            first = m.group(0) if m else None
+            time.sleep(0.005)
+        time.sleep(1)
+        running = p.poll() is None
+        if running:
+            os.killpg(p.pid, 15)
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)
+            p.wait()
+    text = open(err_path, errors="replace").read()
+    check("start-failures.lone.starts", first is not None and running and not FAILURE_LINE.search(text),
+          {"first_frame": first, "running_1s_after": running, "stderr": text[-400:]})
+
+    throws = os.path.join(WORK, "throws.mjs")
+    failed_loudly("lone.throws", ["start", "--bundle", throws], throws, window=True, cli=launcher, env=env)
 
 
 main()
