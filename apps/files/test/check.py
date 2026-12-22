@@ -4,13 +4,14 @@ import json
 import shlex
 import sys
 import tempfile
+import time
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 sys.path.insert(0, str(KIT / "packages/components/test"))
-from kitapp import App
-from behaviour import check, chord, click, failures, node, typed, wait_for, walk
+from kitapp import App, pointer
+from behaviour import check, click, failures, node, typed, wait_for, walk
 
 
 def rows(app):
@@ -43,16 +44,32 @@ def exercise(app, home):
     click(app, "files-table-Documents")
     states = node(app, "files-table-Documents").get("states", [])
     check("files-home.select", "selected" in states, states)
+    # Let the selection click expire so the next two presses form a double click.
+    time.sleep(0.6)
+    child = [".private", "Guide.md"]
     app.inspect.call("lists", record=True)
-    chord("ctrl", "Down")
+    pointer("click")
+    pointer("click")
+    wait_for(lambda: rows(app) == child)
     app.inspect.idle(5)
     app.inspect.present()
-    frames = app.inspect.call("lists", record=False)["drawn"]
-    child = [".private", "Guide.md"]
-    names = ascending + child
-    seen = [[name for name in names if "files-table-" + name in frame["nodes"]] for frame in frames]
-    check("files-home.cached-first-frame", bool(seen) and seen[-1] == child
-          and all(frame in (ascending, child) for frame in seen), seen[:10])
+    trace = app.inspect.call("lists", record=False)
+    frames = trace["drawn"]
+    # The renderer returns an unordered map. Reconstruct the order of the
+    # fixture's row IDs from their painted positions and reject a partial frame.
+    ids = {"files-table-" + name: name for name in ascending + child}
+    seen = []
+    for frame in frames:
+        positions = sorted((n["rect"][1], ids[key]) for key, n in frame["nodes"].items()
+                           if key in ids and n["opacity"] >= 0.99 and not n["exiting"])
+        seen.append([name for _, name in positions])
+    first = next((i for i, frame in enumerate(seen) if frame != ascending), len(seen))
+    presses = [event["at"] for event in trace["buttons"] if event["down"]]
+    elapsed = frames[first]["at"] - presses[1] if first < len(seen) and len(presses) == 2 else None
+    check("files-home.first-changed-frame", elapsed is not None and elapsed >= 0
+          and all(frame == child for frame in seen[first:]),
+          {"second_press_to_first_changed_draw_ms": elapsed, "rows": seen[first:first + 4]})
+    check("files-home.child-order", rows(app) == child, rows(app))
 
     added = home / "Documents" / "Plan.md"
     added.touch()

@@ -11,7 +11,8 @@ import { FilesWindows } from "./windowState.ts";
 // supplies a key only when restoring a particular window.
 export async function startFiles(home: string, db: LiveDb, key?: string) {
   const cache = new FolderCache(home);
-  const pins = new Map<string, () => void>();
+  let release: (() => void) | undefined;
+  let initialPath: string;
   let dispose = () => {};
   let finished = false;
   let window: ReturnType<FilesWindows["open"]> | undefined;
@@ -21,7 +22,7 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     }
     finished = true;
     dispose();
-    pins.clear();
+    release = undefined;
     cache.close();
     try {
       window?.finish(reason);
@@ -34,8 +35,10 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     preload: cache.preload.bind(cache),
     subscribe(path: string, notify: () => void) {
       const unsubscribe = cache.subscribe(path, notify);
-      pins.get(path)?.();
-      pins.delete(path);
+      if (path === initialPath) {
+        release?.();
+        release = undefined;
+      }
       return unsubscribe;
     },
   };
@@ -62,12 +65,14 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
       }
     }
 
-    // Keep oversized listings alive until the real reader subscribes.
-    const paths = new Set(["", window.get().path]);
-    await Promise.all(Array.from(paths, path => {
-      pins.set(path, cache.subscribe(path, () => {}));
-      return cache.preload(path);
-    }));
+    // Pin only the initial listing through the first real subscription.
+    // On restore Home can populate the sidebar independently of that listing.
+    initialPath = window.get().path;
+    release = cache.subscribe(initialPath, () => {});
+    if (initialPath !== "") {
+      void cache.preload("");
+    }
+    await cache.preload(initialPath);
     if (!finished) {
       render(<FilesRoot />);
     }
