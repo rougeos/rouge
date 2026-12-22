@@ -55,10 +55,13 @@ const UNIT_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
 const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// How long a start by the bus (`--from-bus`) waits for its first call once it owns its name,
-/// before it acts as a start with none (a start of its unit by hand). To be set from the
-/// measurement of T558's step 4 (docs/proposals/opens.md, "An app the bus starts"): the latest a
-/// held call came after the name was owned, with its margin.
-const FIRST_CALL_WITHIN: Duration = Duration::from_secs(2);
+/// before it acts as a start with none (a start of its unit by hand). Set from T558's measurement
+/// (docs/proposals/opens.md, "An app the bus starts"; remote run 20261222-204545-9b2e, the
+/// workflow's container), the latest a call came after the name was owned: 0.31 ms of 100 starts
+/// by the bus on 2 processors, 0.62 ms of 100 on 4, 6.99 ms of 50 on 2 kept busy, and 26.6 ms of
+/// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them: a
+/// start by hand waits this long before it acts as one, with no window yet to look at.
+const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// How long the first call's own checks may take once it has come (its caller read, at most
 /// CREDENTIALS_WITHIN, and the file system for an open): past it, the start goes on as with none.
 const FIRST_DECIDED_WITHIN: Duration = Duration::from_secs(2);

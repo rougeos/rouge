@@ -127,17 +127,22 @@ def activate(root, windowless):
                         and "selected" in node(app, "files-table-first").get("states", []))
 
             check(f"files-lifetime.{mode}.activate-visible", unchanged(), original)
-            # Until Kit refuses unsupported Open requests, activate without
-            # using the path, logging it, or disturbing the current selection.
+            # Files declares no kind it opens (kit.opens), so Kit refuses an open before
+            # it reaches Files (T558): the start ends with 1 and one line, Files is given
+            # nothing, and the current selection is undisturbed.
             outside = root / "external-folder"
             outside.mkdir()
             (outside / "external-item").touch()
-            launch("--open", str(outside))
-            warning = "[Files] Open unsupported, path count 1"
-            assert wait_for(lambda: warning in Path(app.err_path).read_text(errors="replace"), 5, .02)
+            refused = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--open", str(outside)],
+                                     cwd=APP, capture_output=True, text=True, timeout=10)
+            time.sleep(.3)
             diagnostic = Path(app.err_path).read_text(errors="replace")
-            check(f"files-lifetime.{mode}.unsupported-open", unchanged() and diagnostic.count(warning) == 1
-                  and outside.name not in diagnostic, rows(app))
+            check(f"files-lifetime.{mode}.unsupported-open", refused.returncode == 1
+                  and "opens no file or folder" in refused.stderr and len(refused.stderr.strip().splitlines()) == 1
+                  and unchanged() and "[Files] Open unsupported" not in diagnostic and outside.name not in diagnostic,
+                  {"status": refused.returncode, "said": refused.stderr[-200:], "rows": rows(app)})
+            # Below the bus caller's rate before the next launch.
+            time.sleep(.12)
 
             times = []
             keys = {original[0][0]}

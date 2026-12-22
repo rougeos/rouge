@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run, develop and bundle a React app on the framework.
 //
-//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags]
+//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH...]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
@@ -28,10 +28,11 @@
 // process (Linux): a start while it runs hands it its launch (show the app, or --open these files
 // or folders, repeatable) and ends; --new-instance, for tests and development only, starts a
 // process of its own that owns nothing (docs/app-structure.md, "Launches").
+// --files, the last of a start's own flags: every argument after it is a path to open, none
+// included (a desktop entry's %F; open-paths.mjs).
 const [cmd, ...argv] = process.argv.slice(2);
-const dd = argv.indexOf("--");
-const backendArgs = dd >= 0 ? argv.slice(dd + 1) : [];
-const own = dd >= 0 ? argv.slice(0, dd) : argv;
+const { splitStart } = await import("./open-paths.mjs");
+const { own, files, backendArgs } = splitStart(argv);
 const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
 const flag = (k) => own.includes(k);
 
@@ -49,7 +50,7 @@ switch (cmd) {
     const { openPaths } = await import("./open-paths.mjs");
     try {
       // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
-      const open = openPaths(own, process.cwd());
+      const open = openPaths(own, process.cwd(), files);
       if (opt("--app")) process.chdir(opt("--app"));
       await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), fromBus: flag("--from-bus"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {

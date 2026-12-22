@@ -515,12 +515,17 @@ type Launch =
   unit and hands its launch to it, so that the installed app always runs in its unit; a build of
   your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
-  `Open`, `ActivateAction`): the launcher and the dock will.
+  `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
+  one first launch, `activate` or `open`, to a handler registered before the app's first commit
+  (at the process's scope, or in a controller's effect of the first render): `isWindowlessStart()`
+  false means that launch is coming, true means none is owed (a bus call that started the app
+  windowless delivers its own), and there is no visible start without one.
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
-  escape, an escaped slash, a NUL or a raw blank refused); an action is one the app exports, with
+  escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
+  `NotText`, since the paths an app is given are text); an action is one the app exports, with
   its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
@@ -545,6 +550,20 @@ type Launch =
 
   No action may delete, send, write or change a setting: a launch is something any program of
   the session can ask.
+- **What the app opens** is declared too, as MIME types (`inode/directory` for a folder, `type/*`
+  the one wildcard; T558, [the design](proposals/opens.md)):
+
+  ```json
+  "kit": { "id": "com.rougeos.Files", "opens": ["inode/directory"] }
+  ```
+
+  An open of anything else is refused before any of the app's code runs, on the bus and by
+  `kit-react start --open` alike, whole when one of its paths is refused, and a refused open
+  brings no window forward; an app that declares none refuses every open. A file's kind is read
+  from its name by the MIME database's globs, never from its content; a folder's by `stat`. The
+  desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
+  `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
+  launch; an app that opens nothing has neither.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another

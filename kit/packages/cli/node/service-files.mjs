@@ -10,7 +10,8 @@
 // - applications/<id>.desktop: the app's desktop entry, `DBusActivatable=true`: a launcher that
 //   knows the interface calls the app on the session bus; one that does not runs its Exec. The
 //   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
-//   before it asks an app to open a file.
+//   before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
+//   launcher that runs it opens; an app that opens nothing has neither.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
@@ -62,7 +63,9 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "[Desktop Entry]",
       "Type=Application",
       `Name=${name}`,
-      `Exec=${start}`,
+      // A launcher that does not call the bus runs this, with the paths it opens for %F (none
+      // for a plain start), so that an open reaches the app as one: never a plain start.
+      `Exec=${start}${decl.opens?.length ? " --files %F" : ""}`,
       ...(decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []),
       "DBusActivatable=true",
       "",

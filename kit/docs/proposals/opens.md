@@ -117,6 +117,12 @@ the machine loaded. The bound is that figure with its margin, written in the cod
 start by hand that waits about a quarter of a second before acting as `activate` is fine. Two
 seconds would be a slow app.
 
+Measured (remote run 20261222-204545-9b2e, the workflow's container): the latest call came 0.31 ms
+after the name was owned over 100 starts by the bus at 2 CPUs, 0.62 ms over 100 at 4, and 6.99 ms
+over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's start it was
+26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:
+about ten times the worst figure.
+
 C also removes a double launch that plain apps get today. A plain app started by the bus is given
 `activate` (its own start's) and then the held call. With `--from-bus` it is given only the call.
 
@@ -133,12 +139,19 @@ same path as given. So, in this build:
 - An absolute path is passed verbatim, trailing slash included.
 - A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
 - An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
-- A name that is not valid UTF-8 cannot reach Node's arguments intact: Node decodes them and puts
-  U+FFFD where a byte does not decode. A path holding U+FFFD is refused by name, and the line
-  tells the person to open it from Files or by a `file:` URI. That refuses the rare real U+FFFD
-  in a name, which is the cost of never opening a mangled path. It is a known limit of the
-  command line only: the bus, whose URIs escape every byte, carries any name. The bytes are not
-  read back from `/proc/self/cmdline` (the coordinator, 2026-12-22).
+- A name that is not valid UTF-8 is refused on every route, the bus included. The bus carries a
+  `file:` URI of any bytes, but what an app is given (`onLaunch`'s paths) is text, so such a name
+  is refused there with its own error, `com.rougeos.Launch.NotText`, and a line in the app's log;
+  a call that holds one opens nothing, none of its other paths either. A name that holds a real
+  U+FFFD is valid UTF-8, and the bus delivers it exactly (the kit coordinator, 2026-12-22).
+- On the command line, Node decodes the arguments and puts U+FFFD where a byte does not decode,
+  so a name that is not UTF-8 cannot reach the launcher intact. A path holding U+FFFD is refused
+  by name, and the line tells the person to open it from Files or by a `file:` URI. On this route
+  that refuses the rare real U+FFFD too, the cost of never opening a mangled path; the bus
+  delivers it. The bytes are not read back from `/proc/self/cmdline` (the coordinator,
+  2026-12-22).
+- Giving an app a name's bytes, not text, would be a change to what `onLaunch` gives, and is not
+  built now.
 - A check opens the same folder through a link by both routes, and the kind is read from the same
   path text on both. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
 through the native module, which it loads before it claims the name anyway; loading it starts
@@ -151,6 +164,12 @@ nothing.
   xdg-open. A caller that follows the standard never asks an app for a kind it does not list, so
   the app is never started for it. Only a caller that calls the bus directly gets the start, and
   then the refusal.
+- **Its Exec** ends with `--files %F` when `kit.opens` is not empty (the kit coordinator,
+  2026-12-22). A launcher that does not use the bus runs it, putting the paths it opens in place
+  of `%F`: none for a plain start, which is then an `activate`, or all of them, which reach the
+  app as one open, so that it can refuse a call it cannot take whole. Such a launcher never starts
+  the app plain for an open. `--files` is the last of the start's own flags: every argument after
+  it is a path. An app that opens nothing has no `%F` and no `MimeType=`.
 - **The desktop entries' MIME cache** (`mimeinfo.cache`) is not in the image today, and standard
   callers find an app for a kind only through it. The base system has filed that as its own task
   (T564). Our own launcher and Files resolve kinds by reading `kit.opens` or the entries
@@ -196,6 +215,11 @@ nothing.
    - a folder reached through a link and `..` (`/a/link/../x`), by the command line and by the
      bus, names the same path to the app, before its kind is read;
    - an empty `--open`, one with no value, and a name holding U+FFFD are refused by name;
+   - on the bus, a name that is not UTF-8 (`%FF`) is refused as `NotText`, with nothing else of
+     the call opened, and a real U+FFFD (`%EF%BF%BD`) is delivered to the folder of that name;
+   - the app started by its desktop entry's Exec line, as a launcher that does not use the bus
+     runs it, with no path, one and two: an activate, then an open of each path given; and with a
+     kind it does not declare: the refusal, no plain window;
    - a refused open raises nothing: the running app's window keeps its place in the order.
 4. `--from-bus`, with its bound measured first. Behaviour checks in the `launches` part:
    - a refused open to an app that is not running answers the error, shows no window, and

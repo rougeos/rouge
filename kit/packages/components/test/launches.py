@@ -23,7 +23,16 @@ process of the session may make them. Checked:
   command line; a folder reached through a link and `..` (`link/../x`) names the same path, as
   written, by the command line and by the bus, and the file system's folder, not the text's; an
   empty `--open`, one with no path, and a name that is not UTF-8 are each refused with their
-  line; a refused open leaves the focused window as it was (with an accepted open's, beside it).
+  line; a refused open leaves the focused window as it was (with an accepted open's, beside it). On
+  the bus, a name that is not UTF-8 is refused (`NotText`) with nothing of the call opened, and
+  a real U+FFFD reaches the app as it is.
+- **first** (T558): each visible start delivers one first launch, by the routes the others do not
+  start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
+  `kit-react dev` under the `.Devel` id (an activate).
+- **exec** (T558): the app started by its desktop entry's Exec line, as a launcher that does not
+  use the bus runs it: no path is an activate, one and two are one open each; a kind the app does
+  not declare is refused, with no window, running or not; two paths to an app not running are its
+  first launch.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -134,9 +143,9 @@ def gdbus(member, *args):
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
-def owner_pid():
+def owner_pid(name=ID):
     p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
-                        "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", ID], capture_output=True, text=True, timeout=10)
+                        "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", name], capture_output=True, text=True, timeout=10)
     if p.returncode:
         return None
     return int(p.stdout.strip().strip("(),").split()[-1].rstrip(","))
@@ -468,6 +477,21 @@ def opens(work):
         check("launches.opens.refused.none-reached", len(s.launches()) == 3, {"launches": s.launches()[3:]})
         pause()
 
+        # Names on the bus: one that is not UTF-8 is not text, refused by its name with nothing
+        # else of the call opened; a real U+FFFD is text, delivered to the folder of that name.
+        os.makedirs(os.path.join(base, "\ufffd"))
+        code1, said1 = gdbus("Open", f"['file://{base}/real', 'file://{base}/%FF']", "{}")
+        code2, said2 = gdbus("Open", f"['file://{base}/%EF%BF%BD']", "{}")
+        s.wait_launches(4)
+        got = s.launches()[3:]
+        check("launches.opens.name.not-text", code1 != 0 and "com.rougeos.Launch.NotText" in said1 and "not text" in s.stderr()
+              and all(l.get("paths") != [base + "/real"] for l in got),
+              {"status": code1, "said": said1[-200:], "launches": got})
+        check("launches.opens.name.replacement-char", code2 == 0 and got[-1:] == [{"kind": "open", "paths": [base + "/\ufffd"]}]
+              and os.path.isdir(got[-1]["paths"][0]),
+              {"status": code2, "said": said2[-200:], "launches": got})
+        pause()
+
         # A refused open leaves the focused window as it was: another window is focused, the
         # app is sent a file; then, beside it, an accepted open (whether sway gives focus to a
         # window brought forward with no activation token is its own).
@@ -487,6 +511,133 @@ def opens(work):
         if other:
             other.stop()
         s.stop()
+
+
+def first_launches(work):
+    """Every visible start delivers one first launch (docs/app-structure.md, "Where they come
+    from"), by the routes the other parts do not start the app by: `--open`, `--new-instance`
+    beside a running one, and `kit-react dev` under the `.Devel` id."""
+    folder = os.path.join(work, "first", "folder")
+    os.makedirs(folder)
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    s = Started(work, "first-open", PLAIN, args=("--open", folder))
+    second = None
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        check("launches.first.open", s.launches() == [{"kind": "open", "paths": [folder]}], {"launches": s.launches(), "stderr": s.stderr()[-300:]})
+        second = Started(work, "first-new-instance", PLAIN, args=("--new-instance",))
+        second.wait_launches(1, 30)
+        check("launches.first.new-instance", second.launches() == [{"kind": "activate"}] and owner_pid() == s.p.pid,
+              {"launches": second.launches(), "owner_pid": owner_pid(), "first_pid": s.p.pid, "stderr": second.stderr()[-300:]})
+    finally:
+        if second:
+            second.stop()
+        s.stop()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    # Dev mode: the app's id with `.Devel`, one process too.
+    d = os.path.join(work, "first-dev")
+    os.makedirs(d)
+    with open(os.path.join(d, "package.json"), "w") as f:
+        json.dump({"name": "launches-first-dev", "private": True, "kit": PLAIN}, f)
+    out = os.path.join(d, "launches.jsonl")
+    p = subprocess.Popen([NODE, CLI, "dev", "--entry", os.path.join(HERE, "app", "launches.tsx"), "--css", os.path.join(HERE, "app", "app.css"),
+                          "--size", "400x300"], cwd=d, env=env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"]),
+                         stdout=subprocess.DEVNULL, stderr=open(os.path.join(d, "app.err"), "w"))
+    try:
+        got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
+        wait_for(lambda: got() or p.poll() is not None, 60, 0.05)
+        check("launches.first.dev", got() == [{"kind": "activate"}] and owner_pid(ID + ".Devel") == p.pid,
+              {"launches": got(), "owner_pid": owner_pid(ID + ".Devel"), "pid": p.pid,
+               "stderr": open(os.path.join(d, "app.err"), errors="replace").read()[-300:]})
+    finally:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def exec_line(work):
+    """T558: the app started by its desktop entry's Exec line (`kit-react service-files`), as a
+    launcher that does not use the bus runs it, with the paths it opens in place of `%F`: none is
+    an activate, one or two are one open of them all, a kind the app does not declare is refused
+    with no window, running or not."""
+    app, out = os.path.join(work, "exec-app"), os.path.join(work, "exec-files")
+    os.makedirs(app)
+    with open(os.path.join(app, "package.json"), "w") as f:
+        json.dump({"name": "launches-exec", "private": True, "kit": PLAIN}, f)
+    a, b_, note = (os.path.join(work, "exec", n) for n in ("a", "b", "note.txt"))
+    os.makedirs(a)
+    os.makedirs(b_)
+    with open(note, "w") as f:
+        f.write("x")
+    made = subprocess.run([NODE, CLI, "service-files", "--installed", app, "--bundle", BUNDLE, "--launcher", CLI, "--out", out],
+                          cwd=app, capture_output=True, text=True, timeout=20)
+    entry = open(os.path.join(out, "applications", ID + ".desktop")).read() if made.returncode == 0 else ""
+    line = next((l[5:] for l in entry.splitlines() if l.startswith("Exec=")), "")
+    check("launches.exec.entry", line.endswith(" --files %F") and f"MimeType={OPENS[0]};" in entry, {"exec": line, "said": made.stderr[-200:]})
+    if not line.endswith(" --files %F"):
+        return
+    launches_out = os.path.join(app, "launches.jsonl")
+
+    def run(*paths, wait=True):
+        """The Exec line with `paths` for %F, run as a launcher runs it (its program, the launcher,
+        by Node): a Popen, or its end when `wait`."""
+        argv = [NODE] + [t for tok in line.split() for t in (paths if tok == "%F" else (tok,))]
+        e = env(LAUNCHES_OUT=launches_out, **PAINTER_ENV["cpu"])
+        if wait:
+            p = subprocess.run(argv, cwd=work, env=e, capture_output=True, text=True, timeout=20)
+            return p.returncode, p.stderr.strip()
+        return subprocess.Popen(argv, cwd=work, env=e, stdout=subprocess.DEVNULL, stderr=open(os.path.join(app, "app.err"), "a"))
+
+    def launches():
+        try:
+            return [json.loads(l)["launch"] for l in open(launches_out) if '"launch"' in l]
+        except OSError:
+            return []
+
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    # Not running: a kind it does not declare starts nothing.
+    code, said = run(note)
+    check("launches.exec.refused-cold", code == 1 and "is a file, which this app does not open" in said and owner_pid() is None and not launches(),
+          {"status": code, "said": said[-300:], "owner_pid": owner_pid()})
+    p = run(wait=False)
+    try:
+        wait_for(lambda: owner_pid() == p.pid, 30, 0.05)
+        wait_for(lambda: len(launches()) >= 1, 10, 0.01)
+        check("launches.exec.none", launches() == [{"kind": "activate"}], {"launches": launches()})
+        c1, s1 = run(a)
+        c2, s2 = run(a, b_)
+        wait_for(lambda: len(launches()) >= 3, 10, 0.01)
+        check("launches.exec.one-and-two", c1 == 0 and c2 == 0 and launches()[1:] == [{"kind": "open", "paths": [a]}, {"kind": "open", "paths": [a, b_]}],
+              {"one": [c1, s1[-200:]], "two": [c2, s2[-200:]], "launches": launches()[1:]})
+        c3, s3 = run(a, note)
+        time.sleep(0.3)
+        check("launches.exec.refused-running", c3 == 1 and "is a file, which this app does not open" in s3 and len(launches()) == 3,
+              {"status": c3, "said": s3[-300:], "launches": launches()[3:]})
+    finally:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    # Not running, two folders: the start's first launch is the open of both, not an activate.
+    os.remove(launches_out)
+    q = run(a, b_, wait=False)
+    try:
+        wait_for(lambda: len(launches()) >= 1, 30, 0.01)
+        time.sleep(0.3)
+        check("launches.exec.two-cold", launches() == [{"kind": "open", "paths": [a, b_]}], {"launches": launches(), "alive": q.poll() is None})
+    finally:
+        q.terminate()
+        try:
+            q.wait(5)
+        except subprocess.TimeoutExpired:
+            q.kill()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
 
 
 def activated(work):
@@ -632,7 +783,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept, opens, activated, from_bus):
+        for part in (plain, together, kept, opens, first_launches, exec_line, activated, from_bus):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run

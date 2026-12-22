@@ -65,11 +65,15 @@ test("the files carry no window flag: the started app reads its size and title b
   for (const text of Object.values(f)) assert.doesNotMatch(text, /--size|--title-bar|KIT_TITLE_BAR/);
 });
 
-test("the kinds the app opens are its desktop entry's MimeType, and an app that opens none has none (T558)", () => {
+test("the kinds the app opens are its desktop entry's MimeType, with %F in its Exec, and an app that opens none has neither (T558)", () => {
   const files = serviceFiles({ id: "com.rougeos.Files", name: "Files", opens: ["inode/directory"] }, { installed: "/usr/lib/rouge/apps/files" });
   assert.match(files["applications/com.rougeos.Files.desktop"], /^MimeType=inode\/directory;$/m);
+  assert.match(files["applications/com.rougeos.Files.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/files --bundle \/usr\/lib\/rouge\/apps\/files\/dist\/app\.mjs --files %F$/m);
+  // The unit's start is the bus's: its paths come in the call, never on its command line.
+  assert.doesNotMatch(files["systemd/user/app-com.rougeos.Files.service"], /--files|%F/);
   const two = serviceFiles({ id: "com.rougeos.View", name: "View", opens: ["image/png", "text/*"] }, { installed: "/usr/lib/rouge/apps/view" });
   assert.match(two["applications/com.rougeos.View.desktop"], /^MimeType=image\/png;text\/\*;$/m);
   const none = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" });
   assert.doesNotMatch(none["applications/com.rougeos.Tasks.desktop"], /MimeType/);
+  assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
 });

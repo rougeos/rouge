@@ -30,7 +30,7 @@
 //!    open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
-//!    `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+//!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`).
 //!
 //! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
@@ -122,9 +122,13 @@ pub enum Refusal {
     TooLong,
     /// A URI that is not a local `file:` URI.
     NotAFile,
-    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a
-    /// raw character a URI must escape, or bytes that are not UTF-8.
+    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a
+    /// raw character a URI must escape.
     BadPath,
+    /// A `file:` URI whose path, its escapes decoded, is not valid UTF-8: an app is given names as
+    /// text (`onLaunch`'s paths are strings), so a name that is not text is refused on every
+    /// route. A name that holds a real U+FFFD is text, and is passed on as it is.
+    NotText,
     /// An action the app does not export.
     UnknownAction,
     /// An action's input that is not the one its declaration gives.
@@ -150,6 +154,7 @@ impl Refusal {
             Refusal::TooLong => "com.rougeos.Launch.TooLong",
             Refusal::NotAFile => "com.rougeos.Launch.NotAFile",
             Refusal::BadPath => "com.rougeos.Launch.BadPath",
+            Refusal::NotText => "com.rougeos.Launch.NotText",
             Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
             Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
@@ -182,7 +187,8 @@ impl Refusal {
             Refusal::TooMany => format!("more than {MAX_URIS} URIs"),
             Refusal::TooLong => format!("over a bound: a path of {MAX_PATH_BYTES} bytes, an input of {MAX_INPUT_BYTES}, an action's name of {MAX_ACTION_NAME_BYTES}, or the call's size"),
             Refusal::NotAFile => "only local file: URIs are opened (file:///path or file://localhost/path)".into(),
-            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a raw character it must escape, or bytes that are not UTF-8".into(),
+            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a raw character it must escape".into(),
+            Refusal::NotText => "a file: URI whose path is not text (bytes that are not UTF-8): an app is given names as text".into(),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
             Refusal::OpensNothing => "this app opens no file or folder (it declares none in kit.opens)".into(),
@@ -431,7 +437,7 @@ pub fn file_path(uri: &str) -> Result<String, Refusal> {
     if path.bytes().any(|b| b <= b' ' || b == 0x7f || b"\"<>\\^`{|}".contains(&b)) {
         return Err(Refusal::BadPath);
     }
-    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::BadPath)?;
+    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::NotText)?;
     check_path(&decoded)?;
     Ok(decoded)
 }
@@ -825,12 +831,22 @@ mod tests {
         for bad in ["https://example.com/", "file://otherhost/etc", "file:relative", "smb://h/s", "/home/a", "file://"] {
             assert_eq!(open(&[bad]), Err(Refusal::NotAFile), "{bad}");
         }
-        // Two hexadecimal digits exactly after a `%`; a NUL; bytes that are not UTF-8; a
-        // character a URI must escape, raw (a space, a control character, `"<>\\^`{|}`).
-        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///%ff%fe", "file:///a%+f", "file:///a%-1", "file:///a% f",
+        // Two hexadecimal digits exactly after a `%`; a NUL; a character a URI must escape, raw
+        // (a space, a control character, `"<>\\^`{|}`).
+        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///a%+f", "file:///a%-1", "file:///a% f",
                     "file:///my report", "file:///a\tb", "file:///a\nb", "file:///a<b", "file:///a\\b", "file:///a{b}", "file:///a|b", "file:///a^b", "file:///a`b", "file:///a\"b"] {
             assert_eq!(open(&[bad]), Err(Refusal::BadPath), "{bad}");
         }
+        // Bytes that are not UTF-8 once decoded are not text: refused by their own name, a
+        // lone byte, a sequence cut short, an overlong one, a surrogate's.
+        for bad in ["file:///%FF", "file:///a/%ff%fe", "file:///caf%C3", "file:///%C0%AF", "file:///%ED%A0%80"] {
+            assert_eq!(open(&[bad]), Err(Refusal::NotText), "{bad}");
+        }
+        // A real U+FFFD is text: passed on as it is, escaped or raw.
+        assert_eq!(open(&["file:///a/%EF%BF%BD"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        assert_eq!(open(&["file:///a/\u{fffd}"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        // One name that is not text refuses the whole call: nothing else is opened in its place.
+        assert_eq!(open(&["file:///ok", "file:///%FF"]), Err(Refusal::NotText));
         // Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
         assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()] }));
         assert_eq!(open(&["file:///a?x=1"]), Err(Refusal::NotAFile));
@@ -1078,7 +1094,7 @@ mod tests {
         // A second on, with how many were not written.
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1000)), Some(2));
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1001)), None);
-        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath] {
+        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath, Refusal::NotText] {
             assert_eq!(said.allow(&r, t), Some(0));
             assert_eq!(said.allow(&r, t), None);
         }

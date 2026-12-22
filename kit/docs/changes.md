@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Act. An app that opens files or folders declares what it opens** (`kit.opens`, T558;
+  [app-structure.md](app-structure.md), "Launches"). An open launch of a kind the app does not
+  declare is refused before any of its code runs, by the bus and by `kit-react start --open`; an
+  app without `kit.opens` is given no `open` at all. Files declares `["inode/directory"]`. Also:
+  - its desktop entry's Exec ends with `--files %F` (new: `kit-react start --files PATH...`, every
+    argument after it a path, none included), and its unit starts with `--from-bus`: an app the
+    bus starts for a refused call shows nothing and ends;
+  - a name that is not valid UTF-8 is refused on the bus (`com.rougeos.Launch.NotText`), and a
+    real U+FFFD in a name is delivered as it is (refused by the command line only);
+  - every visible start delivers exactly one first launch, `activate` or `open` (unchanged; now
+    said and checked on each route).
+
 - **Note. Fix: a window closed before the app's first render** (T569). An app that renders late,
   after preparing its data (Files reads its first folder first), needs no change. Before, a close
   the person made before the app's first `render()` was lost: a kept app's first `<Window>` counted

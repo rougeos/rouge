@@ -2,7 +2,7 @@
 // nothing folded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openPaths } from "../node/open-paths.mjs";
+import { openPaths, splitStart } from "../node/open-paths.mjs";
 
 test("an absolute path is taken as written, a relative one put after the start's folder", () => {
   assert.deepEqual(openPaths(["--open", "/a/link/../x", "--open", "/a/b/"], "/home/p"), ["/a/link/../x", "/a/b/"]);
@@ -19,4 +19,19 @@ test("an --open that names no path is refused, each with its own line", () => {
   assert.throws(() => openPaths(["--open", ""], "/w"), /an empty path names nothing/);
   assert.throws(() => openPaths(["--open", "--windowless"], "/w"), /a flag, not a path; for a name that begins with --, write \.\/--windowless/);
   assert.throws(() => openPaths(["--open", "/a/caf\uFFFD"], "/w"), /U\+FFFD.*open it from Files, or by its file: URI/);
+});
+
+test("--files: every argument after it is a path, none included, after the --open ones", () => {
+  // As a launcher replaces a desktop entry's %F: none, one, two.
+  assert.deepEqual(splitStart(["--app", "/a", "--files"]), { own: ["--app", "/a"], files: [], backendArgs: [] });
+  assert.deepEqual(splitStart(["--app", "/a", "--files", "/x"]), { own: ["--app", "/a"], files: ["/x"], backendArgs: [] });
+  assert.deepEqual(splitStart(["--files", "/x", "/y z"]), { own: [], files: ["/x", "/y z"], backendArgs: [] });
+  // A `--` after it is a path's; one before it ends the start's flags, as without it.
+  assert.deepEqual(splitStart(["--files", "--"]), { own: [], files: ["--"], backendArgs: [] });
+  assert.deepEqual(splitStart(["--size", "1x1", "--", "--files", "x"]), { own: ["--size", "1x1"], files: [], backendArgs: ["--files", "x"] });
+  assert.deepEqual(openPaths(["--open", "/a"], "/w", ["b", "/c/"]), ["/a", "/w/b", "/c/"]);
+  assert.deepEqual(openPaths([], "/w", []), []);
+  assert.throws(() => openPaths([], "/w", [""]), /--files "": an empty path names nothing/);
+  assert.throws(() => openPaths([], "/w", ["--"]), /--files --: a flag, not a path/);
+  assert.throws(() => openPaths([], "/w", ["/ok", "/a/caf\uFFFD"]), /--files: the path holds U\+FFFD/);
 });
