@@ -403,7 +403,19 @@ fn placement(o: &Overlay, anchor: [f32; 4], size: [f32; 2], window: (f32, f32)) 
     if o.fit {
         c = c.set(if vertical { PopupConstraintAdjustment::RESIZE_Y } else { PopupConstraintAdjustment::RESIZE_X }, true);
     }
-    let (gx, gy) = if vertical { (0.0, o.gap) } else { (o.gap, 0.0) };
+    // A gap below zero (a submenu overlapping its menu) is not a positioner's gap, which must
+    // not be negative: the anchor's rect is narrowed by it on both sides of that axis instead, so
+    // that the overlap is kept on whichever side the popup is flipped to.
+    let mut anchor = anchor;
+    let gap = o.gap.max(0.0);
+    let inset = (-o.gap).max(0.0);
+    if inset > 0.0 {
+        let (at, len) = if vertical { (1, 3) } else { (0, 2) };
+        let d = inset.min(anchor[len] / 2.0);
+        anchor[at] += d;
+        anchor[len] -= 2.0 * d;
+    }
+    let (gx, gy) = if vertical { (0.0, gap) } else { (gap, 0.0) };
     PopupPlacement::new(PopupAnchorRect::from_array(anchor), (size[0].max(1.0), size[1].max(1.0)))
         .anchor(edge)
         .gravity(gravity)
@@ -664,6 +676,11 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         changed = true;
                     }
                 }
+                PopupNotification::KeyboardFocusChanged { id: popup, focused } => {
+                    if tracing() {
+                        eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
+                    }
+                }
                 _ => {}
             }
         }
@@ -702,7 +719,17 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::surface_to_window;
+    use super::{placement, surface_to_window};
+    use kit_core::overlay::{Overlay, Side};
+
+    #[test]
+    fn a_submenu_overlapping_its_menu_is_a_valid_placement() {
+        // A positioner's gap may not be negative: the overlap narrows the anchor instead.
+        let o = Overlay { side: Side::End, gap: -4.0, ..Default::default() };
+        let p = placement(&o, [10.0, 40.0, 150.0, 24.0], [120.0, 90.0], (160.0, 115.0));
+        assert!(p.is_valid());
+        assert_eq!(p.anchor_rect().to_array(), [14.0, 40.0, 142.0, 24.0]);
+    }
 
     #[test]
     fn a_popup_point_is_moved_by_its_origin_less_its_margin() {
