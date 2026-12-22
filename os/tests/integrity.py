@@ -3925,6 +3925,121 @@ def t_node():
            crit, ok, "\n".join(ev))
 
 
+# F1 (task T373): the image's font preferences (rouge/fonts.bst,
+# os/files/fonts/52-rouge-fonts.conf), read through fc-match in the booted
+# TEST image. Each case is a pattern and the family the file means it to
+# give. A Han or script case carries one of its characters (U+76F4 直, and
+# the first letter of each script), as a program drawing that text asks; a
+# family alone would be answered with Noto Sans, the first of the list.
+F1_HAN = {"ja": "JP", "ko": "KR", "zh-cn": "SC", "zh-tw": "TC", "zh-hk": "HK", "zh": "SC",
+          "zh-Hant-HK": "HK", "zh-Hans": "SC"}
+F1_HAN_FAMILY = {"": "Noto Sans CJK {}", "sans-serif": "Noto Sans CJK {}",
+                 "serif": "Noto Serif CJK {}", "monospace": "Noto Sans Mono CJK {}"}
+F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
+              "he": ("5d0", "Noto Sans Hebrew", "Noto Serif Hebrew"),
+              "th": ("e01", "Noto Sans Thai", "Noto Serif Thai"),
+              "hi": ("915", "Noto Sans Devanagari", "Noto Serif Devanagari")}
+# Asked and recorded, not judged: Han with no language at all (the file's
+# floor, Simplified Chinese, does not reach a pattern with no family, where
+# fontconfig's own 65-nonlatin.conf puts the Korean variant first; T251),
+# and an emoji with no family.
+F1_RECORDED = [":charset=76f4", ":charset=1f600"]
+F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
+F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
+
+
+def f1_cases(families):
+    """(pattern, the family it must give)."""
+    ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
+    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
+             ("system-ui", ui), ("emoji", "Noto Color Emoji")]
+    for lang, v in F1_HAN.items():
+        for fam, name in F1_HAN_FAMILY.items():
+            if lang.startswith("zh-H") and fam != "sans-serif":
+                continue  # the BCP 47 spellings: one generic each is enough
+            cases.append((f"{fam}:lang={lang}:charset=76f4", name.format(v)))
+    for lang, (ch, sans, serif) in F1_SCRIPTS.items():
+        cases += [(f":lang={lang}:charset={ch}", sans), (f"sans-serif:lang={lang}:charset={ch}", sans),
+                  (f"serif:lang={lang}:charset={ch}", serif)]
+    return cases
+
+
+def t_fonts():
+    """F1 (task T373): the image's font preferences give each generic family,
+    each script and each Han variant by language the family the file means;
+    the file is read without a word from fontconfig; the font caches the
+    image carries are valid, so that no program builds its own."""
+    crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
+            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
+            "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
+            "serif or monospace, the Noto CJK variant of that language (Simplified for bare zh); for an Arabic, Hebrew, "
+            "Thai or Devanagari letter with its language, Noto Sans <script> with no family or sans-serif and the "
+            "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
+            f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
+            "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
+            "valid); no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
+            "listed")
+    d = overlay("F1")
+    with vm(d, "F1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts-guest.sh"), "/run/f1.sh")
+        # The families first, for system-ui's case; the queries then go in
+        # a file (one line each, through the console).
+        _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
+        families = {l.strip() for l in fam_out.splitlines() if l.strip()}
+        cases = f1_cases(families)
+        v.run(": > /run/f1.q")
+        for q, _ in cases:
+            v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
+        for q in F1_RECORDED:
+            v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
+        _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
+        v.poweroff()
+    ok, ev = f1_verdict(out, cases, families)
+    record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
+           "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
+
+
+def f1_verdict(out, cases, families):
+    """F1's verdict on fonts-guest.sh's output: (passed, evidence)."""
+    rows = [l.split("\t") for l in out.replace("\r", "").splitlines() if "\t" in l]
+    got = {r[1]: (r[2] if len(r) > 2 else "", r[3] if len(r) > 3 else "") for r in rows if r[0] == "match"}
+    other = {r[0] + " " + r[1]: (r[2] if len(r) > 2 else "") for r in rows if r[0] in ("cache", "stderr")}
+    val = {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] in ("link", "journal_lines")}
+    conf = [r[1] for r in rows if r[0] == "conf"]
+    ev, ok = [], True
+    for q, want in cases:
+        fam, err = got.get(q, ("(not asked)", ""))
+        good = fam == want and not err
+        ok &= good
+        ev.append(f"{'ok ' if good else 'BAD'} {q:<42} {fam:<26} want {want}" + (f"  stderr: {err}" if err else ""))
+    for q in F1_RECORDED:
+        fam, err = got.get(q, ("(not asked)", ""))
+        ev.append(f"rec {q:<42} {fam}" + (f"  stderr: {err}" if err else ""))
+    read = any(c.startswith(f"+ {F1_CONF}:") for c in conf)
+    checks = {
+        f"{F1_CONF} leads to {F1_FILE}": val.get("link") == F1_FILE,
+        "fc-conflist lists it as read": read,
+        "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
+        "a first call wrote no cache": other.get("cache written") == "0",
+        "no journal line names fontconfig": val.get("journal_lines") == "0",
+    }
+    for name, good in checks.items():
+        ok &= good
+        ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
+              f"{other.get('cache rebuilt') or 'none'}")
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "fonts", "52-rouge-fonts.conf")
+    named = re.findall(r"<(?:family|string)>([^<]+)</(?:family|string)>", open(src).read()) if os.path.exists(src) else []
+    named = sorted({n for n in named if n not in ("sans-serif", "serif", "monospace", "system-ui", "emoji")
+                    and not n.startswith(("zh", "ja", "ko"))})
+    ev.append("families the file names that the image lacks: " + (", ".join(n for n in named if n not in families) or "none"))
+    ev.append(f"fontconfig's lines in the journal: {val.get('journal_lines')}")
+    ev += [f"journal: {r[1]}" for r in rows if r[0] == "journal"]
+    ev.append(f"rouge lines of fc-conflist: {[c for c in conf if 'rouge' in c]}")
+    return ok, "\n".join(ev)
+
+
 # PC, PA and PE (task T218): what reaches a product image from the ESP and
 # from the machine, past its signed UKI. The product has no shell, so each
 # thing planted announces itself on the serial console if it takes effect:
@@ -4434,6 +4549,7 @@ TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area an
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
+TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 

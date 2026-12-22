@@ -724,6 +724,7 @@ NAMES_ONLY = {
     "os/elements/rouge/machine-area.bst",      # installs it
     "os/files/machine-area/machine-secret-tpm2",  # keepers: name their contract
     "os/files/machine-area/machine-secret-none",
+    "hardware/apple/sep/src/machine_secret.rs",  # the Mac variant's keeper: names its contract
 }
 # Tests, docs and the task board name it as they like.
 NOT_SEARCHED = [":!*.md", ":!tasks/", ":!os/tests/"]
