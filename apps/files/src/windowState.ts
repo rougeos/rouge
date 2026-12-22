@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
-import type { FolderSnapshot } from "./folderCache.ts";
+import type { ClosingReason } from "@rouge-kit/react";
 
 export interface WindowState {
   readonly path: string;
@@ -31,15 +31,10 @@ function validate(path: string, selected: unknown, direction: string): WindowSta
   return { path, selected, direction };
 }
 
-// A missing folder stays at its saved path for recovery. A stale name cannot
-// select an unrelated row in another folder or change the saved selection.
-export function visibleSelection(state: WindowState, lookup: (path: string) => FolderSnapshot | undefined) {
-  const snapshot = lookup(state.path);
-  if (!snapshot || snapshot.error || !state.selected.length) {
-    return [];
-  }
-  const names = new Set(snapshot.entries.map(entry => entry.name));
-  return state.selected.filter(name => names.has(name));
+// Resolve saved names against the current listing and search, keeping the
+// saved choice intact while a directory is unavailable.
+export function visibleSelection(state: WindowState, visible: ReadonlyMap<string, unknown>) {
+  return state.selected.filter(name => visible.has(name));
 }
 
 // One store for the app's private database. The caller closes the database on
@@ -68,6 +63,49 @@ export class FilesWindows {
     });
   }
 
+  // Bind once at startup, outside a write transaction. Only an explicit key
+  // restores an existing window. A fresh launch never borrows another key.
+  open(key = this.create()) {
+    const entry = this.db.entry(READ, [key], TABLES);
+    const get = () => {
+      const row = this.db.current(entry)[0];
+      if (!row) {
+        throw new Error("Unknown Files window");
+      }
+      return this.decode(key, row);
+    };
+    get();
+    // Keep the entry live through async preload, before React subscribes.
+    const listeners = new Set<() => void>();
+    const stop = this.db.subscribe(entry, () => listeners.forEach(notify => notify()));
+    let finished = false;
+    return {
+      key,
+      get,
+      subscribe(notify: () => void) {
+        listeners.add(notify);
+        return () => { listeners.delete(notify); };
+      },
+      update: (change: Partial<WindowState>) => {
+        if (finished) {
+          throw new Error("Files window no longer open");
+        }
+        this.save(key, { ...get(), ...change });
+      },
+      finish: (reason: ClosingReason) => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        stop();
+        listeners.clear();
+        if (reason === "closed") {
+          this.retire(key);
+        }
+      },
+    };
+  }
+
   keys(): string[] {
     return this.db.raw.all<{ window_key: string }>("SELECT window_key FROM open_windows ORDER BY rowid")
       .map(row => row.window_key);
@@ -87,6 +125,10 @@ export class FilesWindows {
       this.decoded.delete(key);
       return undefined;
     }
+    return this.decode(key, row);
+  }
+
+  private decode(key: string, row: WindowRow): WindowState {
     // Preserve snapshot identity without letting a memoized value override SQLite.
     const cached = this.decoded.get(key);
     if (cached && cached.row.path === row.path && cached.row.selected === row.selected

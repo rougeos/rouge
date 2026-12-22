@@ -8,6 +8,8 @@ import { FILES_KEYMAP } from "./commands.ts";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { useFolder } from "./useFolder.ts";
+import { useWindowState } from "./useWindowState.ts";
+import { visibleSelection } from "./windowState.ts";
 
 //
 // Types.
@@ -65,10 +67,12 @@ const SidePane = tiwi(Column)`
 export const Files: FC<FilesProps> = props => {
   const { isAppWindow, testID } = props;
   const registry = useCommandRegistry(FILES_KEYMAP);
-  const [visits, setVisits] = useState<Visit[]>([{ path: "", selected: [], search: "" }]);
-  const [at, setAt] = useState(0);
-  const [sort, setSort] = useState<TableSort>({ column: "name", direction: "ascending" });
-  const { path, selected, search } = visits[at];
+  const { state, update } = useWindowState();
+  const { path, selected, direction } = state;
+  const [search, setSearch] = useState("");
+  const [back, setBack] = useState<Visit[]>([]);
+  const [forward, setForward] = useState<Visit[]>([]);
+  const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   const { snapshot: home } = useFolder("");
   const { snapshot, preload } = useFolder(path);
   const name = path.split("/").at(-1) ?? "";
@@ -91,19 +95,27 @@ export const Files: FC<FilesProps> = props => {
     return visible.sort((a, b) => direction * ORDER.compare(a.name, b.name));
   }, [snapshot, search, sort]);
   const byName = useMemo(() => new Map(rows.map(row => [row.name, row])), [rows]);
-  const shown = selected.filter(key => byName.has(key));
+  const shown = visibleSelection(state, byName);
 
+  const visit = { path, selected, search };
   const go = (target: string, selection: string[] = []) => {
-    if (target === path) {
-      return;
+    if (target !== path) {
+      update({ path: target, selected: selection });
+      setSearch("");
+      setBack([...back, visit]);
+      setForward([]);
     }
-    setVisits([...visits.slice(0, at + 1), { path: target, selected: selection, search: "" }]);
-    setAt(at + 1);
+  };
+  const step = (by: -1 | 1) => {
+    const target = (by === -1 ? back : forward).at(-1);
+    if (target) {
+      update({ path: target.path, selected: target.selected });
+      setSearch(target.search);
+      setBack(by === -1 ? back.slice(0, -1) : [...back, visit]);
+      setForward(by === -1 ? [...forward, visit] : forward.slice(0, -1));
+    }
   };
   const child = (key: string) => path ? `${path}/${key}` : key;
-  const update = (change: Partial<Pick<Visit, "search" | "selected">>) => {
-    setVisits(current => current.map((visit, index) => index === at ? { ...visit, ...change } : visit));
-  };
   const selectedCount = shown.length;
   const count = rows.length;
   const subtitle = snapshot === undefined ? t`Opening…`
@@ -123,13 +135,18 @@ export const Files: FC<FilesProps> = props => {
             title={title}
             subtitle={subtitle}
             search={search}
-            canGoBack={at > 0}
-            canGoForward={at + 1 < visits.length}
+            canGoBack={back.length > 0}
+            canGoForward={forward.length > 0}
             hasParent={path !== ""}
             testID={`${testID}-toolbar`}
-            onStep={by => setAt(at + by)}
+            onStep={step}
             onParent={() => go(path.split("/").slice(0, -1).join("/"), [name])}
-            onSearch={value => update({ search: value, selected: [] })}
+            onSearch={value => {
+              if (selected.length) {
+                update({ selected: [] });
+              }
+              setSearch(value);
+            }}
           />
         }
         layout="unified"
@@ -164,7 +181,7 @@ export const Files: FC<FilesProps> = props => {
                     preload(child(keys[0]));
                   }
                 }}
-                onSort={setSort}
+                onSort={next => update({ direction: next.direction })}
                 onOpen={key => go(child(key))}
               />
             </CommandScope>

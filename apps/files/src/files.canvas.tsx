@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
 import { Files } from "./files.tsx";
 import type { FolderEntry } from "./folderCache.ts";
 import { useFolder } from "./useFolder.ts";
+import { useWindowState } from "./useWindowState.ts";
+import type { WindowState } from "./windowState.ts";
 
 //
 // Constants.
@@ -38,6 +41,10 @@ const FOLDERS = new Map(Array.from(CONTENTS, ([path, items]) => [
 ]));
 
 const FAKES = [
+  fake(useWindowState, function usePreviewWindow() {
+    const [state, setState] = useState<WindowState>({ path: "", selected: [], direction: "ascending" });
+    return { state, update: change => setState(current => ({ ...current, ...change })) };
+  }),
   fake(useFolder, path => ({
     snapshot: { entries: FOLDERS.get(path) ?? [] },
     preload: () => {},
