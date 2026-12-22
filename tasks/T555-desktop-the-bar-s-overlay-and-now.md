@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:40Z
+updated: 2026-12-22T18:49Z
 ---
 
 ## Goal
@@ -110,3 +110,6 @@ What is not known yet and comes first, as a short written design: where each val
   - shell regions: window at 28 under a 300-point surface, press under the transparent part reaches the window, press on the takesPointer strip is the surface's;
   - menubar behaviour all pass.
   - Compositor job 20261222-184043-0337 (2cbfb3ba) running.
+- 2026-12-22T18:49Z Compositor job on 2cbfb3ba: build, 103 unit tests and the headless steps passed on both renderers, readings 1, 2, 3, 4, 6 and 7 included.
+  - Clippy refused one line of the probe (chunks_exact): fixed in 16d5ec13, with the system keys step's measured time (13.7 s, 13.8 s).
+  - Main merged (2ccbfeac); one job on that head is running: build, unit tests, clippy and the headless steps the keys touch, popup grabs included.
