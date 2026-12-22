@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:12Z
+updated: 2026-12-22T20:13Z
 ---
 
 ## Goal
@@ -182,3 +182,5 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Proof: the growth is dead objects in the worker's young generation, which grows from 4 to 54-56 MB physical; a collection keeps the worker's heap at 13 MB. The main thread's isolate is 7.4 MB and flat.
   - Close 28-30 ms and next open 26-31 ms medians in every variant.
   - Proposal, sent to both coordinators: one last-resort collection in the worker after a kept app's tree is released, and no cap. It lands as a second commit, after the run.
+- 2026-12-22T20:13Z The rest of a kept app's growth is proved to be uncollected garbage in the worker's JavaScript heap: with a collection at each close Files stays at 41 to 44 MB over 60 closes, against 115 to 123 MB with nothing done; the collection takes 8 ms (12 at most) with no window to draw, and the next open is not slower.
+  - Decided by the coordinator: when a kept app's last window closes, the framework asks the worker for one thorough collection 50 ms later, cancelled if a window opens first. No cap on the heap (a cap still grows and costs while the app is in use). The app's code never gets a collection function of its own. It is a second landing, after the first.
