@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T04:15Z
+updated: 2026-12-22T04:19Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ It ends in a ranked list and a plan in small stages. Each stage changes no behav
 
 ## Done when
 
-- [ ] A ranked list of what is out of place, each finding checked on main, with a plan in small stages, read by the coordinator
+- [x] A ranked list of what is out of place, each finding checked on main, with a plan in small stages, read by the coordinator
 - [ ] The stages worth doing are tasks, or done; T130 is closed with a pointer here
 
 ## Log
@@ -42,3 +42,13 @@ It ends in a ranked list and a plan in small stages. Each stage changes no behav
   - the first review's table, 15 new findings ranked by cost, 13 stages each with files, colliding branches, check and whether it rides inside a merge
   - the review file is in the gitignored build/os-org-review folder, review-2026-12-21.md
   - four gh calls used; nothing built, run or changed
+- 2026-12-22T04:19Z Coordinator: the review is read (build/os-org-review/review-2026-12-21.md, untracked).
+  - The first review's top finding is fixed on main (one list of our own elements, read by both workflows).
+  - Acted on tonight:
+  - four elements were in no cache list and built again in every run: added, with a check in the lint job that fails when an element is in no list (seen failing with one taken out); it lands with the next merge;
+  - the separate kernel workflow started on the same pushes as the main one and built the kernel a second time: by hand only now, same commit, before kernel 7.4 merges;
+  - the account service's 148 unit tests were run by nothing: the containers agent adds them to the element's build in its round (T215).
+  - To do without a build: the docs that went stale (os/README.md, os/docs/ci.md's cache table, four lines of spec 08, the plan's line on the cleaner), and deleting the merged branch base/staged-cleaner.
+  - Later, as improvements that wait behind the bricks: one shared VM-runner setup, the accounts parts behind one list, the tests' library moved under os/tests, integrity.py (4,678 lines) and base.yml (1,982) split
+- 2026-12-22T04:19Z checked: A ranked list of what is out of place, each finding checked on main, with a plan in small stages, read by the coordinator
+- 2026-12-22T04:19Z Stage 1 (docs only) started on a local branch in a worktree of its own; nothing pushed

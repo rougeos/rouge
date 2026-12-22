@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T04:17Z
+updated: 2026-12-22T04:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -158,3 +158,7 @@ What starts without waiting for you: every account gets its own subordinate ID r
   - Checked locally first, as root in a user and mount namespace with a two-line /etc/passwd and /etc/group (as in the build sandbox): 120 passed, 0 failed, 42 ignored (those need root, dm-crypt or btrfs, and say so). The 38 that fail in the OrbStack machine fail only because it has a user at 1000. No #[ignore] added.
   - Compiling the test binary after the build took 6 s there, and the tests ran in 5.7 s.
   - Pushed 7d? to base/containers with no job words; this push cancelled the full run 50969462672, about 15 minutes in.
+- 2026-12-22T04:19Z Correction to the last entry: the commit pushed is 08d32e50, and its full run is 50970683384.
+  - The rule of T424 reached me after both full-run pushes. 564f090a started run 50969462672; 08d32e50 cancelled it about 15 minutes in.
+  - So the full run took two pushes instead of one, and I counted no runs before them. Counted once afterwards: 4 base runs in progress, mine included.
+  - No more pushes from me for this round.

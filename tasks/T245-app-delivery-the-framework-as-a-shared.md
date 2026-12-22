@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-22T04:04Z
+updated: 2026-12-22T04:23Z
 ---
 
 ## Goal
@@ -42,3 +42,13 @@ First-party apps are delivered as small Flatpaks on one shared copy of the app f
   - A framework update alone, per account: about 1.3 MB (shared) or 6.5 MB (bundled, five apps). When the image holds the old one, a whole runtime of ours costs each account 262 MB down and 822 MB on disk; the extension 49 MB and 121 MB.
   - Also found: the stock Platform lacks libcares, which our Node links; the framework would carry it.
 - 2026-12-22T04:04Z Stage 1 agent: end-to-end, per account, offline: dev installed a TEST app from a local source signed with a throwaway TEST key (the platform from a second TEST source), the image's own remote script added both remotes from .flatpakrepo files, the app drew its window in the session from inside its sandbox, and updated to version 2 (6.8 kB). Controls next.
+- 2026-12-22T04:18Z Stage 1 agent: controls, each run as dev against the local sources:
+  - refused: an unsigned commit, a commit signed with another key, a changed object and a changed delta over HTTP, an older commit served by the source (Update is older than current version), another app's signed commit under this app's name (ref binding).
+  - refused but silent: a summary signed with another key or not signed gives warnings and 'Nothing to update', exit 0.
+  - not refused: a source that keeps serving an older signed summary (no update, no sign of it); an older commit asked for by the account itself; a planted object from a file:// source (the app ran with the wrong file until flatpak repair); a remote added with no key; a key added to the remote by the account's own programs, after which a commit signed with it is taken.
+- 2026-12-22T04:23Z Stage 1 agent: proposal written (gitignored build/app-delivery/report.md, with the source reading in trust-source.md).
+  - A, lean: the stock Freedesktop Platform and the framework as one shared extension. Its framework updates stay small in an account under D191 (49 MB against 262 MB for a runtime of ours); costs: libcares carried, an extension block per app, and the store installs the framework itself.
+  - B, lean: an ostree repository as static files on the CDN, GPG-signed commits and summary, the public key in the image. Costs: a publish job that keeps history, and three fixes of ours (summary failures and stale summaries surfaced; the remotes script bringing a new key to existing accounts).
+  - For the owner: the signing key's custody, the remote's name and URL, the Platform from Flathub per account until the image carries it.
+  - Nothing built into the image or a workflow. The VM (19 GB) and the TEST keys are deleted.
+- 2026-12-22T04:23Z Stage 1 agent: finished stage 1; the result is for the coordinator to read and put to the owner.
