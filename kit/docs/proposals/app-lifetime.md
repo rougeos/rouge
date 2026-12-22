@@ -625,6 +625,21 @@ the part in a shard (`kit/docs/ci.md`).
 - Measured, in the bench (`tests/bench`): reopen to the first frame with the window's content
   (remounted), against a cold start to the same frame; private memory open and kept.
 
+Built on `kit/t486-app-lifetime` **(M)**, measured with `tests/bench/lifetime.py` in the
+workflow's container on the remote machine (arm64, CPU painter, the behaviour suite's test app: a
+window of 40 rows), ten rounds each:
+
+| From | To the first frame with the content | Median (range) |
+| --- | --- | --- |
+| a start, the app not declaring the field | its window | 37.0 ms (35.5 to 42.5) |
+| a start, the app declaring it (the launcher's one new start for the allocator's pools included) | its window | 51.1 ms (48.4 to 57.4) |
+| a start with `--windowless`, opened as soon as it listens | its window | 61.0 ms (54.7 to 66.1) |
+| the command, the window closed by the person and the process kept | its window again, the content mounted again | 6.8 ms (6.2 to 10.7) |
+
+Private memory (smaps' Private_Dirty) 34.2 MB with the window open, 32.9 MB kept with none. The
+launcher's new start costs about 14 ms of every cold start of such an app; a unit file that sets
+`MALLOC_ARENA_MAX=2` itself (step 3) saves it.
+
 **Step 2. A launch that reaches it (kit).**
 
 - `single_instance(id)` for an app with the field, before the window opens; the renderer's

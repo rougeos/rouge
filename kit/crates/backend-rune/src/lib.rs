@@ -295,6 +295,15 @@ fn run_loop(w: WindowSpec) {
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
+    // An app that runs without a window keeps its process and its state when its window closes,
+    // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
+    // starts with none when asked (`kit-react start --windowless`).
+    closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
+    let app = match (w.runs_without_window, w.starts_windowless) {
+        (true, true) => app.windowless().release_gpu_when_closed(),
+        (true, false) => app.keep_running().release_gpu_when_closed(),
+        (false, _) => app,
+    };
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
@@ -476,6 +485,24 @@ impl Backend for RuneBackend {
                 json!(true)
             }
             Request::Drags => drags::report(),
+            Request::Window { open } => {
+                if !closing::RUNS_WITHOUT_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
+                }
+                let h = HANDLE.get().ok_or("not running")?;
+                // Behind the batches sent before it, on the drawing thread: the window's first
+                // frame draws them. The renderer applies the request after this handler.
+                let app = h.app.clone();
+                h.app.update_if(move |_, _| {
+                    if open {
+                        app.open()
+                    } else {
+                        app.close()
+                    }
+                    false
+                });
+                json!(true)
+            }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
                 json!(true)
