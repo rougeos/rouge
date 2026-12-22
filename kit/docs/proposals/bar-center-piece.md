@@ -16,7 +16,7 @@ specifications.
 - No app may take the volume or brightness keys: the compositor does (T555's brief).
 - A key pressed while the menu bar is away (restarting) is lost for that moment. No service of
   ours owns the levels: WirePlumber owns the volume, the kernel the brightness; Settings will talk
-  to them as the bar does, through the same crate (kit coordinator, 2026-12-22).
+  to them as the bar does (kit coordinator, 2026-12-22).
 - The visualizer reads a real spectrum by frequency band, at a modest rate the shell animates
   between (owner, T313, 2026-12-21: "It doesn't have to be display rate, we can animate in between
   points."); the prototype uses 26 bands at 20 readings a second.
@@ -37,22 +37,9 @@ specifications.
 
 Kit has no D-Bus or PipeWire binding today (R: `git grep` in `kit/crates`, `kit/packages`). The
 menu bar reads the battery from sysfs in TypeScript (R: `apps/shell-menubar/src/useBattery.ts`);
-the rest needs native code, written as one crate that Settings uses too, not as the bar's private
-module: **`rouge-system`**, in `desktop/system/` (D-Bus through a pure-Rust client; libwireplumber
-and libpipewire, both in freedesktop-sdk, a build dependency of the element that builds it, to be
-told to the image's agent (OS)). The bar reaches it through controller hooks (`useVolume`,
-`useBrightness`, `useNowPlaying`, `useSpectrum`) that the prototype's fakes already stand for.
-
-**The native code and the hybrid proposal** (`kit/docs/proposals/hybrid-components.md`, T395,
-deferred by D224). The bar is the first app with Rust of its own, but it needs no Rust
-*component*: its Rust reads and sets values and hands plain data to hooks. So it uses none of that
-proposal's component mechanisms (the `#[component]` declaration, the generated TSX, options A to
-C). The part that applies is its section 7: one crate per app (7.1), built by the element that
-builds the bundle and installed beside it under `/usr/lib/rouge/apps/<name>` (7.7), loaded by the
-framework at start as a library with a C interface carrying JSON (L1, 7.2 and 7.3), with the
-versions checked (7.4). None of that exists yet: **nothing ships an app's own Rust in the image
-today.** That is a brick of its own, with its own task, before step 2 (section 4); step 1 needs
-none of it.
+Caps Lock comes on the compositor's feed, read in TypeScript as the focus is. The rest is reached
+through controller hooks (`useVolume`, `useBrightness`, `useNowPlaying`, `useSpectrum`) that the
+prototype's fakes already stand for; what is behind them is open (below).
 
 ### 2. The keys
 
@@ -119,7 +106,8 @@ waits for it.
    surface reaches the window. Measured before it lands: the compositor's frame time with the
    taller transparent surface against today's bar, on the CPU painter and on the GPU, with a
    window moving under it.
-   - Then the brick of section 1: an app's own Rust built, shipped and loaded (its own task).
+   - Then the brick before step 2: how a TSX app reads and sets system values (T556; section
+     "Open").
 2. **Volume.** The compositor keeps the volume keys and repeats them; the bar sets and reads the
    volume, mute, microphone and output device through WirePlumber. The owner presses the keys,
    holds one, plugs headphones in.
@@ -130,6 +118,13 @@ waits for it.
 
 ## Open
 
+- **How the bar reads and sets these values** is open, and is a brick before step 2 with its own
+  task (T556: how a TSX app reads and sets system values). Three ways:
+  - the framework offers the system's interfaces itself, the Rust being the framework's;
+  - a helper process of ours, read as lines of JSON;
+  - an app's own Rust for data, which D224 deferred (an app is all TSX or all Rust for now) and
+    only the owner reopens.
+
 - **Several players, and artwork from a web address** (an MPRIS `artUrl` may be `file://` or a
   web address): the kit coordinator's to rule at step 3, and the owner's only if a choice shows.
 - **The notch.** Where the center goes on a screen with a notch waits for the Mac coordinator's
@@ -138,7 +133,7 @@ waits for it.
 ## What is asked of the base system
 
 None of it is a new service; the kit coordinator files each when its step starts. At step 2: that
-the element building `rouge-system` links libwireplumber and libpipewire (in freedesktop-sdk). At
+whatever reads the sound (T556) links libwireplumber and libpipewire (in freedesktop-sdk). At
 step 4: the policy, written in the base's spec, that the default sink's monitor may be captured by
 the shell and not by a sandboxed app. At step 5, through the Mac coordinator: a check of
 `SetBrightness` and of UPower's keyboard light on a laptop, and of the whole path on aarch64 (OS:
