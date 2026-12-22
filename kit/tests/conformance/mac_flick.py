@@ -121,7 +121,15 @@ def post(exe, tmp, gesture, pid):
     r = subprocess.run([exe, path, str(pid)], capture_output=True, text=True, timeout=span)
     if r.returncode != 0:
         raise RuntimeError(f"post_scroll failed ({r.returncode}): {r.stderr.strip()}")
-    return json.loads(r.stdout)
+    out = json.loads(r.stdout)
+    covered = [t for t in out.get("top", []) if int(t.split(" ", 1)[0]) != pid]
+    if covered:
+        raise Covered(f"another window was over ours where the events went: {covered[0].split(' ', 1)[1]}")
+    return out
+
+
+class Covered(Exception):
+    pass
 
 
 def attempt(binary, tmp, exe):
@@ -130,7 +138,10 @@ def attempt(binary, tmp, exe):
     try:
         time.sleep(0.3)
         start = w.y() or 0.0
-        post(exe, tmp, probe(), w.pid)
+        try:
+            post(exe, tmp, probe(), w.pid)
+        except Covered as e:
+            return "unjudged", f"probe: {e}"
         if not w.wait_y(start + 40, 3.0):
             return "unjudged", f"the probe stroke was not delivered or not drawn (the list at {w.y()}, wanted {start + 40})"
         time.sleep(0.3)
@@ -138,7 +149,10 @@ def attempt(binary, tmp, exe):
         moved = -sum(e["dy"] for e in gesture["events"] if e["momentum"] == 0)
         system = -sum(e["dy"] for e in gesture["events"] if e["momentum"])
         y0 = w.y()
-        posted = post(exe, tmp, gesture, w.pid)
+        try:
+            posted = post(exe, tmp, gesture, w.pid)
+        except Covered as e:
+            return "unjudged", f"flick: {e}"
         time.sleep(2.5)  # the glide lasts about 1.1 s
         lift = posted["first"] + 0.06
         troubles = w.troubles(posted["first"], lift + 1.5)
@@ -148,6 +162,8 @@ def attempt(binary, tmp, exe):
                    "frames_after_lift": len(w.frames(lift)), "posted": posted["posted"]}
         if troubles:
             return "unjudged", f"the window did not draw throughout ({', '.join(troubles)}): {json.dumps(figures)}"
+        if max(f["y"] for f in w.frames(posted["first"])) < y0 + moved - 1:
+            return "unjudged", f"the fingers' movement was not all delivered: {json.dumps(figures)}"
         return "judged", figures
     finally:
         w.close()

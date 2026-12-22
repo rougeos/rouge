@@ -7,8 +7,9 @@
 // GESTURE.json: {"events": [{"t", "dy", "phase", "momentum"}]}: t in seconds from the start; dy in
 // points (> 0 moves the content down, towards its top); phase (the fingers', CGScrollPhase) 128
 // may-begin, 1 began, 2 changed, 4 ended, 8 cancelled, 0 none; momentum (CGMomentumScrollPhase)
-// 0 none, 1 begin, 2 continue, 3 end. Prints {"posted", "first", "last"}, times in seconds of the
-// system's uptime.
+// 0 none, 1 begin, 2 continue, 3 end. Prints {"posted", "first", "last", "top"}: times in seconds of
+// the system's uptime, and the owners of the front window under the point, read before the first
+// event and after the last (another window over ours takes the events).
 import AppKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -41,12 +42,24 @@ guard let r = frame else {
     exit(3)
 }
 let at = CGPoint(x: r.midX, y: r.midY)
+
+// The front window under the point: its owner's process and name.
+func top(at p: CGPoint) -> String {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    for w in list where (w[kCGWindowLayer as String] as? Int) == 0 {
+        if let b = w[kCGWindowBounds as String] as? [String: Any], let r = CGRect(dictionaryRepresentation: b as CFDictionary), r.contains(p) {
+            return "\((w[kCGWindowOwnerPID as String] as? Int) ?? 0) \((w[kCGWindowOwnerName as String] as? String) ?? "?")"
+        }
+    }
+    return "0 none"
+}
 let source = CGEventSource(stateID: .hidSystemState)
 func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
 func number(_ e: [String: Any], _ k: String) -> Double { (e[k] as? Double) ?? Double((e[k] as? Int) ?? 0) }
 
 CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
 usleep(400_000)
+let before = top(at: at)
 let start = uptime() + 0.05
 var posted: [Double] = []
 for e in events {
@@ -65,4 +78,5 @@ for e in events {
     ev.post(tap: .cghidEventTap)
     posted.append(uptime())
 }
-print("{\"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0)}")
+let after = top(at: at)
+print("{\"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"]}")
