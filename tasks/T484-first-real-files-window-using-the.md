@@ -5,8 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:04Z
-waiting: the owner
+updated: 2026-12-22T15:14Z
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -43,10 +42,12 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T15:00Z agent, iteration 4: Folders now come first in both sort directions. The scrolling list has 8 pt of padding at the top and bottom, up from 4 pt.
   - Try clicking Name and scrolling the short Home list. Bounce is enabled even when all rows fit.
   - your turn: Does this leave enough space around the list?
+- 2026-12-22T15:10Z owner: Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later.
+- 2026-12-22T15:10Z agent, state: Design approved for the first version. I’ll keep this layout for implementation.
 
 ## Done when
 
-- [ ] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- [x] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
 - [ ] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
 
 ## Log
@@ -98,3 +99,17 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
   - Sent the proposed values to the Kit coordinator and table agent.
 - 2026-12-22T15:00Z Signed the shared preview 27488466 and Files 47680d6e. Type check passed. Off-screen Home shows five folders first in light and dark. No interaction or workflow checks during design.
 - 2026-12-22T15:04Z Waiting on owner feedback for iteration 4. Kit confirmed the proposed 8 pt inset and the separate Files row height. Both listeners are active.
+- 2026-12-22T15:10Z The owner, 2026-12-22, approving iteration 4
+  - “Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later.”
+  - Apps/Files, Browse Home on kit/files-window at 47680d6e. The 980 × 600 window uses a 200 pt sidebar, 26 pt table rows and an 8 pt vertical inset inside the scrolling list.
+  - The table bounces when short. Both columns use full foreground. Folders sort first in either direction and show filled accent icons. Files use neutral filled icons. The sidebar keeps outlines.
+  - Notified Kit and Apps immediately on receipt. Verification and landing remain open.
+- 2026-12-22T15:10Z checked: A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- 2026-12-22T15:11Z Checking the approved design against shared Table work and preparing Linux coverage with a generated Home. T492 still limits workflow concurrency. No workflow requested.
+- 2026-12-22T15:12Z The 15:10 UTC approval started a fresh coordinator turn without a chat prompt. The backup received it at 15:10:38 and the coordinator wake was accepted at 15:10:40. The Files agent acknowledged it at 15:10:43. Both board and agentcom subscriptions were live again.
+  - Checked the approved light and dark renders at 47680d6e. Assigned real-window checks on a generated Home. Kit confirmed the 8 pt inset and the two icon options.
+- 2026-12-22T15:12Z Replaced the temporary Table work with the shared changes from b8fbef7e after merging main into the Files branch. Resolved the changes log by retaining both entries. No active Kit workflow for this branch.
+- 2026-12-22T15:13Z Signed and pushed b490c248 with the skip marker. Added files-home in shard 1 and registered the 18 unit checks. Started targeted Linux preflight 20261222-151317-1f5e.
+  - The headless check records each drawn frame through opening Documents and exercises the watch using created and removed files.
+- 2026-12-22T15:13Z The approved design and verification scope are recorded on main in d470c034. Split cache checks into T483 so that the window work can proceed in parallel.
+- 2026-12-22T15:14Z All 18 Files checks passed locally. App type checking and shard partition passed, 58 parts in 4 shards. Coordinating invalidation and ambiguous filename handling with T483.

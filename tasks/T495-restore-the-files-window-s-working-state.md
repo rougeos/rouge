@@ -5,7 +5,7 @@ status: in-progress
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:43Z
+updated: 2026-12-22T15:13Z
 parent: T117
 ---
 
@@ -45,3 +45,7 @@ Build the storage and test it against fixtures separately from the preview desig
 - 2026-12-22T13:42Z On Linux arm64 at 2c9dc334 all nine cache tests passed. The state suite stopped before testing because the shared workspace only has the macOS esbuild binary. Looking for a matching preinstalled Linux binary.
 - 2026-12-22T13:43Z All 18 tests passed in 4.44 s on Linux arm64 with Node 24.22.3 at 2c9dc334. Same behavior as macOS, including the test renderer deprecation warning. Used a disposable Linux esbuild 0.28.2 binary after verifying its archive against the workspace lockfile. No installation, source changes or fixtures left behind.
 - 2026-12-22T13:43Z Integrated into kit/files-window. The preview fixture is unchanged. Automatic rebinding to restored windows needs Kit T423 and T426. Actual app verification follows the T484 design round.
+- 2026-12-22T15:12Z Reviewed the Files commit at 47680d6e. Reported the missing ancestor-watch case, a pending refresh that can show stale rows on entry, and repeated row reconstruction to the Files agent. Source review only.
+- 2026-12-22T15:13Z Sent the coordinator the proposed T486 handoff. Keep one process cache and bind a fresh window only on activation. Restoring an exact key still needs Kit.
+  - The benchmark should check the first presented row names and count after a change with no window. The existing benchmark measures cache access.
+  - Also flagged Linux filenames whose decoded labels collide as a selection and navigation case.

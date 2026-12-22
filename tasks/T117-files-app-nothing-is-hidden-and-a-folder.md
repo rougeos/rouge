@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T14:53Z
+updated: 2026-12-22T15:12Z
 ---
 
 ## Goal
@@ -52,3 +52,5 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T14:46Z The T484 design thread has a new iteration with filled icons. The Files defaults omit Pictures and Music. Existing entries stay visible. OS incorporated the feedback in T493.
   - Kit took T521 for the column option and is building the kept process under T486. Files waits to declare that field until it lands.
 - 2026-12-22T14:53Z T484 iteration 3 covers text, spacing and folder icon color. T523 carries the shared changes to Kit. Added image thumbnails to the roadmap as T524.
+- 2026-12-22T15:12Z The first design review passed in T484. The real window is entering verification, with the shared table changes in T521 and T523.
+  - An independent review in T495 covers recovery and the transition to a process that can keep Home warm with no window. Kit T486 has measured a demo. The actual first correct Files frame remains to be measured.
