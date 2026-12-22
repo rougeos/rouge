@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:36Z
+updated: 2026-12-22T14:45Z
 ---
 
 ## Goal
@@ -112,3 +112,12 @@ Lean: 1
   - @rouge-kit/react: <Window onClose>, one at a time, and isWindowlessStart().
   - A part lifetime (shard 2), on sway and under our compositor.
   - Proving it on the remote machine (run 20261222-143643-10ba): the lifetime and closing parts, the typecheck, the protocol tests.
+- 2026-12-22T14:43Z Step 1 proven on the remote machine, then pushed once for its workflow run: b3b1039e, [x86_64].
+  - Remote runs 20261222-143643-10ba and 20261222-143945-ffcc: the lifetime part passes on sway and under our compositor (9 s), closing passes as it is (sway and ours), the typecheck, the protocol tests and the declaration tests pass.
+  - Measured (tests/bench/lifetime.py, arm64, CPU painter, a window of 40 rows, ten rounds): reopen with its content remounted 6.8 ms median (6.2 to 10.7); cold start 37.0 ms not declaring, 51.1 ms declaring (the launcher's new start for the allocator's pools costs about 14 ms); a windowless start opened at once 61.0 ms.
+  - Private memory 34.2 MB open, 32.9 MB kept. The check's bound is 48 MB (kit/docs/ci.md says why).
+  - Found on the way: every app, not only kept ones, would hold about 50 MB less private memory with two allocator pools. Not changed here: it is for the coordinator to place.
+- 2026-12-22T14:45Z Step 1 (the kept process) read by the coordinator at b3b1039e: the backend's close hook and the window request, the protocol's new event and request with their tests, the launcher (the field, the refusals, the one new start for the allocator), the React package's <Window> and its claim in the reconciler, the docs for an app's author and what the check judges (15 checks: kept with no window on sway and under our compositor, reopen under a time bound, memory under 48 MB, quit and ended with and without a window, a windowless start, the two refusals, an app without the field unchanged).
+  - The agent's figures (remote machine, the workflow's container, arm64, CPU painter): a reopen 6.8 ms to the first frame with content against 37 ms cold (51 ms cold with the field: the one new start for the allocator costs about 14 ms, which a unit file that sets the variable saves); private memory 34.2 MB open, 32.9 MB kept.
+  - Accepted in shape. Asked before it lands: no new start in dev mode; a line that only Linux is checked; a line on what a program the app starts inherits. Its run (x86_64 too) is queued behind the runner cap; the coordinator reads it.
+  - Step 2 (the launch that reaches the running app) has its go, on a branch of its own so that no push cancels step 1's run. The agent's finding that every app would hold about 50 MB less with two allocator pools is T522.
