@@ -487,6 +487,7 @@ Lean: 1
   - On origin/main (ac2210f5): FAIL image-resolver: os/files/kit-launcher/node-modules.mjs refuses FETCH_HEAD's tree: workspace apps/settings: no package.json (171 ms).
   - kit/docs/ci.md: the stage in the unit row of the checks' table, with its time and why it exists.
   - No workflow run yet: the kit coordinator gives one for the fix and the guard together.
+- 2026-12-22T18:25Z The guard is written (kit/t257-resolver-guard): a stage of kit's unit suite copies the commit's tree clean, builds a stand-in for the build tools from the lock, and runs the image's own resolver on it. On the remote machine it fails on main's tree with the resolver's message (apps/settings has no package file) and passes with the apps coordinator's fix, in 0.2 to 0.4 s. It names the resolver's file if it moves or its arguments change, as the OS coordinator asked. Its one workflow run is given.
 
 ## Result
 
