@@ -541,6 +541,23 @@ mod tests {
         }
     }
 
+    /// Waits, at most `ms`, for what wakes the loop's writable watch (the
+    /// socket writable, or the piece's end closed): true if it came.
+    ///
+    /// A close is a hang-up only once no process holds a copy of the
+    /// piece's end. The tests of this binary run in parallel and two of them
+    /// fork it (`a_closed_end_is_an_error_never_a_signal`, and shell.rs's
+    /// `a_socket_end_on_0_to_2_is_moved_above_them`): their child holds a
+    /// copy of every descriptor until it exits. So a test asks for the
+    /// hang-up as the loop does, at the wake it brings, never at once after
+    /// the close (T446: about 4% of closes were not a hang-up at once with a
+    /// thread forking beside them; every one was by the wake).
+    fn woken(ours: &UnixStream, ms: i32) -> bool {
+        let mut p = libc::pollfd { fd: ours.as_raw_fd(), events: libc::POLLOUT, revents: 0 };
+        // SAFETY: one valid pollfd.
+        unsafe { libc::poll(&mut p, 1, ms) > 0 }
+    }
+
     #[test]
     fn a_hang_up_drops_the_end_even_with_nothing_to_write() {
         let (ours, theirs) = pair().unwrap();
@@ -553,11 +570,29 @@ mod tests {
         assert!(q.pending.is_none() && q.out.is_empty());
         assert!(!hung_up(&ours), "not hung up while the piece holds its end");
         drop(theirs);
+        assert!(woken(&ours, 5000), "the close wakes the watch");
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
         // And what the loop reports as an error drops it too.
         let (ours, _theirs) = pair().unwrap();
         let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
         assert_eq!(on_writable(&mut q, &ours, true), Wake::Drop);
+    }
+
+    /// What a fork that has not exited yet does (T446), made sure of: a
+    /// copy of the piece's end is not a hang-up and wakes nothing while the
+    /// socket is full; its close is, and the end is dropped at that wake.
+    #[test]
+    fn a_copy_of_the_pieces_end_holds_the_hang_up_until_it_closes() {
+        let (ours, theirs) = pair().unwrap();
+        fill(&ours);
+        let copy = theirs.try_clone().unwrap();
+        drop(theirs);
+        assert!(!hung_up(&ours), "a copy is open: not a hang-up");
+        assert!(!woken(&ours, 0), "a full socket with its reader's end open wakes nothing");
+        drop(copy);
+        assert!(woken(&ours, 5000), "the last close wakes the watch");
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
+        assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
     }
 
     #[test]
@@ -575,10 +610,16 @@ mod tests {
     fn a_closed_end_is_an_error_never_a_signal() {
         let (ours, theirs) = pair().unwrap();
         drop(theirs);
-        // SAFETY: the child calls only signal, send and _exit.
+        // Full if a copy of the piece's end is still open somewhere, so that
+        // `woken` waits for its close; nothing is sent if there is none.
+        fill(&ours);
+        // SAFETY: the child calls only signal, poll, send and _exit.
         let pid = unsafe { libc::fork() };
         if pid == 0 {
             unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+            // The hang-up first, as the loop would see it (`woken`): another
+            // test's fork may still hold a copy of the piece's end.
+            woken(&ours, 5000);
             let r = Sender(&ours).write(b"x\n");
             unsafe { libc::_exit(if r.is_err() { 0 } else { 1 }) }
         }
