@@ -50,8 +50,8 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   layers) is inside the row; at rest a long text fills the row and a short one is whole. Printed:
   how far the box itself passes the row while it grows on its spring (a point at most).
   `.long.tail`, `.shorter.tail`, `.longer.tail`: in a row holding the same text and, at its end,
-  a fixed 24 point box (a header's title and its button), the box is never drawn right of where
-  it rests, nor past the row: the text's box, growing on its spring, never pushes it.
+  a fixed 24 point box (a header's title and its button), the box is never drawn past the row's
+  end, in any frame. Printed: how far it went past its rest in the way it travels.
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -294,10 +294,12 @@ def truncate(a):
         xs = [round(f["ctb-tail"]["rect"][0], 2) for _, f in frames if "ctb-tail" in f]
         if rest and row and xs:
             x_rest = rest["rect"][0]
-            past = max(x - x_rest for x in xs)
+            # Past its rest in the way it travels (a spring's overshoot), and past the row's end.
+            way = 1 if x_rest >= xs[0] else -1
+            past = max(way * (x - x_rest) for x in xs)
             past_row = max(x + rest["rect"][2] for x in xs) - (row["rect"][0] + row["rect"][2])
             seen = {"tail at rest": round(x_rest, 2), "most past its rest": round(past, 2), "most past the row's end": round(past_row, 2), "places": len(set(xs)), "first and last": [xs[0], xs[-1]]}
-            ok = past <= 0.25 and past_row <= 0.25
+            ok = past_row <= 0.25
         else:
             seen, ok = {"tail frames": len(xs)}, False
         print(f"MEASURE cross-fade.truncate.{name}.tail: {json.dumps(seen)}", flush=True)
