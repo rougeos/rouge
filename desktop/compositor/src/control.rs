@@ -817,9 +817,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
-                    // The desktop's choice: not one the blur's return would undo.
-                    state.material_global.off_for_failure = false;
-                    state.material_global.set_drawn(on);
+                    // The desktop's choice: not one the blur's return would undo. On, while
+                    // the blur is off for a failure, is left to its return (render.rs): the
+                    // clients are not told on and then off again.
+                    if !(on && state.material_global.off_for_failure) {
+                        state.material_global.off_for_failure = false;
+                        state.material_global.set_drawn(on);
+                    }
                     if let Some(f) = f {
                         state.backend.set_material_freeze(f);
                     }

@@ -625,11 +625,13 @@ shares no build with the renderer.
   - A blur is kept and made again only when what is behind it changes where it is read; at rest
     nothing is drawn. Whether it changed is one walk of the elements behind, however many of
     them commit.
-  - A blur that fails draws what the material drew before. After three failures in a row a
-    material is drawn without until its size or the scale changes; the log says so once a
-    streak, with a count. After 16 in a row and none drawn, none is drawn and the clients are
-    told, until one blur tried again (after 10 s, doubling to 5 minutes) is drawn. The check's
-    `set_material` `fail` makes every blur fail, and its `retry_ms` shortens the first wait.
+  - A blur that fails draws what the material drew before, where it is now. A material whose
+    blur fails three times while others are drawn is drawn without until its size or the scale
+    changes. Three failures in a row with none drawn between, anywhere (one window alone too),
+    turn the blur off and the clients are told; the log says so once a streak, with a count.
+    One blur of a material taking part is tried again after 10 s, the wait doubling at each
+    failure up to 5 minutes (schedule.rs, `Health`). The check's `set_material` `fail` makes
+    every blur fail, and its `retry_ms` shortens the first wait.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1074,7 +1076,10 @@ What a client can and cannot do today:
     nothing owed.
   - Room for the pictures is given in the same order: at most four screens' worth of pictures
     of the materials seen at once (`KEPT_OUTPUTS`), the shell's and the focused window's first,
-    the ones furthest back drawn without (no picture, nothing owed, no frame asked).
+    the ones furthest back drawn without (no picture, nothing owed, no frame asked). One drawn
+    without for room stays so while the order of the scene is the same, for up to a second
+    (`ROOM_KEEP_MS`): another client resizing does not make its blur come and go frame by frame
+    (G1).
   - The limit that follows, stated and accepted: at most 64 materials and at most four screens'
     worth of pictures seen at once, the shell's and the focused window's first in both. An app
     that puts 64 material surfaces, or four screens' worth of them, in front of another window
@@ -1085,22 +1090,46 @@ What a client can and cannot do today:
     materials that want a blur, the oldest claim goes first (back to front within one), until
     either bound; one region is never more than one output, so the first always fits.
   - A material owed a blur gets it within 32 frames; a scene where nothing changes stops asking
-    for frames within a stated number of them (schedule.rs, its header and its tests).
-  - A blur that fails draws what the material drew before; after three in a row the material is
-    drawn without until its size or the scale changes. The log says so once a streak, with its
-    count. After 16 failures in a row and none drawn, the blur is taken as failing everywhere:
-    none is drawn, and the clients are told (state 0). One blur is tried again after 10 s, the
-    wait doubling at each failure up to 5 minutes; one that is drawn ends it, and the clients
-    are told it is on again.
+    for frames within a stated number of them (schedule.rs, its header and its tests). A
+    material only idle (in no frame) or hidden keeps no claim: back, it claims anew (C2).
+  - A picture is kept with the place where it was made. Owed, or kept still through a frozen
+    move, it is drawn where the material is now, and it is owed until a blur is made there
+    (C1).
+  - A blur that fails draws what the material drew before. One count, in the cache: blurs failed
+    in a row with none drawn between, anywhere. A material failing while others are drawn is
+    given up by itself after three (drawn without until its size or the scale changes). Three in
+    a row with none drawn between turn the blur off (one window alone too, F1): none is drawn,
+    and the clients are told (state 0). The log says so once a streak, with its count.
+  - Once off, one blur of a material taking part is tried again after 10 s (B1). A try that
+    fails doubles the wait, up to 5 minutes. One that is drawn turns the blur on, and the clients
+    are told only after a whole frame with none failing. The wait goes back to 10 s only once the
+    blur has stayed on for as long as the wait it served; off again before that, it doubles. So
+    what the clients are told changes at most once a wait (F2). A material hidden is decided
+    before its fit is compared, so being covered does not end a give-up (F3).
   - Every rectangle list made from a client's (its pieces seen, its inside, its edges, the
     cpu blur's) stops past 64 pieces; what is behind a material is recorded as its first 256
     elements and a fingerprint of the rest, where a change past the cap is a change.
   - The kept pictures and the passes' scratch together hold at most four outputs' worth of pixels
-    (`KEPT_OUTPUTS`), a new picture counted beside the old one it replaces. An idle picture gives
-    way only to a blur that is then done. The scratch is freed when no material is left.
+    (`KEPT_OUTPUTS`), counted as they are live through the frame (E1 to E3): everything that
+    goes is freed before the first blur; the blurs are made back to front, each new picture
+    beside the old one it replaces; an old picture that cannot be reused goes first. The unit
+    model replays that order and checks the peak. An idle picture gives way only to a blur that
+    is then done. The scratch is freed when no material is left.
+  - At most 256 entries are kept (four times `PLANNED_MAX`), the least recently seen first out,
+    and a picture is charged at least 16 KiB whatever its pixels (H1).
+  - A material's place may lie partly or wholly past the output (a window dragged off, a popup
+    whose client asks for no adjustment). The damage it adds is clipped to the output, where it
+    was and where it is (H3).
   - 16 rectangles a surface and a radius from 0 to 32 points are checked where they enter, as
     protocol errors.
-  - The managers bound are kept by id: binding many costs each the same (S5).
+  - The managers bound are kept by id, one table entry each. Binding any global many times
+    costs more than its count, wl_compositor as much as this one: measured, 20,000 binds of
+    either take 9 to 14 times as long as 5,000. It is the whole compositor's question, or the
+    Wayland library's (task T582), not this protocol's; the check judges what this global adds
+    over binding wl_compositor as many times (S5).
+  - A limit, accepted: a client in front of a material can change what is seen of it each frame
+    by moving an opaque surface over it. That costs no blur (what is in front is drawn over the
+    picture), and it is no more than any window in front can do to what is behind it (G2).
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same bounds (S3). A frozen drag held still asks for
     no frame, and its end asks for one (C4).
@@ -1371,14 +1400,17 @@ client's tint over the colour with its saturation raised, or not, within 4. The 
 until a commit. A rectangle's own corners are cut; the window's corner band shows no blur past the
 tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's material, and six
 protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
-request after the surface is gone). A blur failing every frame is tried three times and given
-up until its size changes; six failing at once are taken as failing everywhere, the clients told;
-a blur tried again that fails, and then, made to fail no more, one drawn: back by itself. A client gone leaves no picture kept, and a second at rest
+request after the surface is gone). One window whose blur fails every frame turns the blur off
+after three, the clients told, none given up by itself; a blur tried again that fails, and then,
+made to fail no more, one drawn, and the clients told once: back by itself. A client gone leaves
+no picture kept, and a second at rest
 draws no frame and no blur. Eight materials of about an output each are blurred at most twice a
 frame, within four outputs held, and then rest. Two parts side by side show no seam (scale 1 and
 1.5), a material over another settles to the blur of the other's tint, a part one point from the
-window's corner is cut by its outline, sixteen copies of a rectangle cost about one (judged on
-pixman, printed on OpenGL ES), and many managers bound cost each the same. On pixman, a client
+window's corner is cut by its outline, sixteen copies of a rectangle cost about one of them (the
+least of a bench's frames; judged on pixman, printed on OpenGL ES), and what binding this global
+20,000 times adds over binding wl_compositor as often is at most eight times what 5,000 add, and
+50 ms. On pixman, a client
 moving its own rectangle is never frozen; a move let go and taken again within a frame is judged
 by its own choice, and a frozen drag held still draws no frame. pixman's one blur at scale 2 is
 printed, not judged. The scheduler's own cases, each reader's arrangement by name and a randomized

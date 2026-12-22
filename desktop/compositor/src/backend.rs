@@ -159,17 +159,16 @@ impl Backend {
         shrink.blur_pixman.set_held(held, move_no);
     }
 
-    /// Whether the blur's programs could not be made, or it failed everywhere (blur.rs,
-    /// `Cache::failed`):
-    /// the clients are then told it is not drawn.
+    /// Whether the clients are told the blur is not drawn: its programs could not be made, or
+    /// it failed (blur.rs, `Cache::told_off`; schedule.rs, `Health`).
     pub fn material_failed(&self) -> bool {
         match self {
-            Backend::Headless(h) => h.shrink.blur_gles.failed || h.shrink.blur_pixman.failed,
-            Backend::Udev(u) => u.shrink.blur_gles.failed || u.shrink.blur_pixman.failed,
+            Backend::Headless(h) => h.shrink.blur_gles.told_off() || h.shrink.blur_pixman.told_off(),
+            Backend::Udev(u) => u.shrink.blur_gles.told_off() || u.shrink.blur_pixman.told_off(),
         }
     }
 
-    /// How long until a blur failing everywhere is tried again (blur.rs, `Retry`), if it is.
+    /// How long until a blur is tried again while it is off (schedule.rs, `Health`), if it is.
     pub fn material_retry_in(&self) -> Option<Duration> {
         let shrink = match self {
             Backend::Headless(h) => &h.shrink,
@@ -408,6 +407,9 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
         let mut times = Vec::with_capacity(n);
         let mut failed = None;
+        // The least blur of the bench's frames (blur.rs, `Stats::least_blur_ms`).
+        h.shrink.blur_gles.stats.least_blur_ms = 0.0;
+        h.shrink.blur_pixman.stats.least_blur_ms = 0.0;
         let run = (|| -> Result<(), String> {
             for _ in 0..n {
                 let mut tracker = OutputDamageTracker::from_output(&output);

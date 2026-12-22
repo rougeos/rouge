@@ -88,7 +88,7 @@ use smithay::{
 };
 
 use crate::render::{BG, OutElem, OutElems};
-use crate::schedule::{Decision, In, PLANNED_MAX, Scene, State, step, taking_part};
+use crate::schedule::{Decision, Health, In, PLANNED_MAX, Scene, State, Told, step, taking_part};
 
 type Rect = Rectangle<i32, Physical>;
 
@@ -609,62 +609,12 @@ const TIMES: usize = 5;
 /// The elements behind a material recorded one by one; the rest by a fingerprint, where any
 /// change is a change (N6 of the second look).
 const BEHIND_MAX: usize = 256;
-/// Blurs failing in a row, whatever the material, past which the blur is taken as failing
-/// everywhere: materials are drawn without and the clients told (`Cache::failed`).
-const SYSTEMIC_FAILS: u64 = 16;
-
-/// After a failure everywhere, the first wait before one blur is tried again, and the most the
-/// wait grows to (doubling at each try that fails).
-const RETRY_FIRST: Duration = Duration::from_secs(10);
-const RETRY_MAX: Duration = Duration::from_secs(300);
-
-/// When a blur failing everywhere is tried again. The instants are inputs: no clock here.
-#[derive(Clone, Debug)]
-pub struct Retry {
-    first: Duration,
-    wait: Duration,
-    at: Option<Instant>,
-}
-
-impl Default for Retry {
-    fn default() -> Self {
-        Retry { first: RETRY_FIRST, wait: RETRY_FIRST, at: None }
-    }
-}
-
-impl Retry {
-    /// The failure everywhere begins at `now`: the first try after the first wait.
-    fn start(&mut self, now: Instant) {
-        self.wait = self.first;
-        self.at = now.checked_add(self.wait);
-    }
-
-    fn due(&self, now: Instant) -> bool {
-        self.at.is_some_and(|a| now >= a)
-    }
-
-    /// The try at `now` failed: the next after twice the wait, at most `RETRY_MAX` (or the first
-    /// wait, if the check made that longer).
-    fn failed(&mut self, now: Instant) {
-        self.wait = self.wait.saturating_mul(2).min(RETRY_MAX.max(self.first));
-        self.at = now.checked_add(self.wait);
-    }
-
-    /// Its time came with nothing to try (no material seen): the same wait again, so that a
-    /// failed session with none asks for no frame in between.
-    fn postpone(&mut self, now: Instant) {
-        self.at = now.checked_add(self.wait);
-    }
-
-    fn clear(&mut self) {
-        self.at = None;
-    }
-
-    /// How long until the next try, if one is set.
-    fn left(&self, now: Instant) -> Option<Duration> {
-        self.at.map(|a| a.saturating_duration_since(now))
-    }
-}
+/// The most entries kept (materials taking part now, and those whose pictures are idle): past
+/// it, the least recently seen go first (reader two's H1).
+const ENTRIES_MAX: usize = 4 * PLANNED_MAX;
+/// The least a picture is charged, whatever its pixels: a texture costs more than its pixels
+/// (reader two's H1), so that many tiny pictures meet the bound too.
+const PICTURE_MIN: usize = 16 * 1024;
 
 /// The median of a window's last blurs' times; 0 when there are none.
 fn median(times: &[f64]) -> f64 {
@@ -804,18 +754,17 @@ pub struct Cache<T> {
     frame_no: u64,
     /// Another frame is wanted soon (schedule.rs's answer, a failed blur, or a grab's end).
     refresh: bool,
-    /// The blur's programs could not be made, or it failed everywhere (`SYSTEMIC_FAILS`):
-    /// nothing is blurred, and the clients are told (state 0).
-    pub failed: bool,
+    /// The blur's programs could not be made: nothing is blurred, and the clients are told.
+    no_programs: bool,
+    /// The blur's health: off after failures, tried again, what the clients are told
+    /// (schedule.rs, `Health`).
+    health: Health,
     /// The check's: every blur fails (`set_fail`).
     fail: bool,
-    /// Blurs failed in a row, whatever the material, and whether the log said so; whether
-    /// `failed` came from them.
-    streak: u64,
-    streak_said: bool,
-    systemic: bool,
-    /// While `systemic`: when one blur is tried again.
-    retry: Retry,
+    /// The failures in a row the log has said (one line a streak, with its count).
+    fails_said: u64,
+    /// When the cache began: `Scene::ms`.
+    born: Instant,
     pub stats: Stats,
 }
 
@@ -831,12 +780,11 @@ impl<T> Default for Cache<T> {
             move_no: 0,
             frame_no: 0,
             refresh: false,
-            failed: false,
+            no_programs: false,
+            health: Health::default(),
             fail: false,
-            streak: 0,
-            streak_said: false,
-            systemic: false,
-            retry: Retry::default(),
+            fails_said: 0,
+            born: Instant::now(),
             stats: Stats::default(),
         }
     }
@@ -849,8 +797,10 @@ pub struct Stats {
     pub blurs: u64,
     /// Materials in a frame that took no part (past `PLANNED_MAX`), since start.
     pub over: u64,
-    /// The last blur's time, in ms, and the last prepass's (all of its blurs).
+    /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
+    /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
+    pub least_blur_ms: f64,
     pub last_prepass_ms: f64,
     /// Pictures kept, and the bytes they and the passes' scratch pictures hold.
     pub kept: usize,
@@ -897,27 +847,46 @@ impl<T> Cache<T> {
         self.move_no = move_no;
     }
 
-    /// The check's: every blur fails, or none is made to. A failure everywhere that came from
-    /// it ends as any other, by a blur tried again (`Retry`).
+    /// The check's: every blur fails, or none is made to. Off for failures, the blur comes
+    /// back as it always does, by a blur tried again (schedule.rs, `Health`).
     pub fn set_fail(&mut self, fail: bool) {
         self.fail = fail;
     }
 
-    /// The check's: the first wait before a blur failing everywhere is tried again.
+    /// The check's: the first wait before a blur is tried again.
     pub fn set_retry_first(&mut self, first: Duration) {
-        self.retry.first = first;
+        self.health.first = first;
     }
 
-    /// How long until a blur failing everywhere is tried again, if it is: the caller draws a
-    /// frame then.
+    /// How long until a blur is tried again, while it is off: the caller draws a frame then.
     pub fn retry_in(&self, now: Instant) -> Option<Duration> {
-        if self.failed && self.systemic { self.retry.left(now) } else { None }
+        self.health.retry_in(now)
     }
 
-    /// The entries of surfaces gone or not in a frame for `KEEP`.
+    /// The clients are to be told the blur is not drawn: its programs could not be made, or it
+    /// failed (until a whole frame after a try that succeeds).
+    pub fn told_off(&self) -> bool {
+        self.no_programs || !self.health.told_on()
+    }
+
+    /// The entries of surfaces gone or not in a frame for `KEEP`; past `ENTRIES_MAX`, the
+    /// least recently seen.
     fn sweep(&mut self) {
         let now = Instant::now();
         self.entries.retain(|_, e| e.surface.upgrade().is_ok() && now.duration_since(e.seen_at) < KEEP);
+        self.bound_entries();
+    }
+
+    fn bound_entries(&mut self) {
+        if self.entries.len() <= ENTRIES_MAX {
+            return;
+        }
+        let mut by_age: Vec<(Instant, ObjectId)> = self.entries.iter().map(|(k, e)| (e.seen_at, k.clone())).collect();
+        by_age.sort_by_key(|(t, _)| *t);
+        let extra = self.entries.len() - ENTRIES_MAX;
+        for (_, k) in by_age.into_iter().take(extra) {
+            self.entries.remove(&k);
+        }
     }
 
     fn finish(&mut self, t0: Instant) {
@@ -931,6 +900,11 @@ impl<T> Cache<T> {
 /// The bytes of a picture of `at`.
 fn picture_bytes(at: Rect) -> usize {
     (at.size.w.max(0) as usize).saturating_mul(at.size.h.max(0) as usize).saturating_mul(4)
+}
+
+/// What a material's picture of `at` is charged: its bytes, at least `PICTURE_MIN`.
+fn charged(at: Rect) -> usize {
+    picture_bytes(at).max(PICTURE_MIN)
 }
 
 fn chain_bytes(s: Size<i32, Physical>, levels: usize) -> usize {
@@ -1127,11 +1101,11 @@ fn look_of<T>(m: &MaterialElement<T>, p: &Plan) -> u64 {
 /// what changed. `out`: the pass's pixels.
 pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
     let any = elems.iter().any(|e| matches!(e, OutElems::Material(_)));
-    if any && !cache.failed && !programs(r) {
-        // Drawn without, and the clients told (state.rs, after the frame).
-        cache.failed = true;
+    if any && !cache.no_programs && !programs(r) {
+        // Drawn without, and the clients told (render.rs, after the frame).
+        cache.no_programs = true;
     }
-    if any && (!cache.failed || cache.systemic) {
+    if any && !cache.no_programs {
         // The blur's taps read between texels.
         let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
         let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
@@ -1148,9 +1122,10 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
 }
 
 /// The prepass: what the renderer observes, schedule.rs's `taking_part` and `step`, then the
-/// actions carried out back to front. `masked`: the picture holds the coverage (pixman:
-/// reused only with the same mask, and the move rule); `scratch_most`: the most the passes'
-/// scratch pictures hold, kept aside from the pictures' bound.
+/// actions carried out: what goes is freed first, then the blurs back to front. `masked`: the
+/// picture holds the coverage (pixman: reused only with the same mask, and the move rule);
+/// `scratch_most`: the most the passes' scratch pictures hold, kept aside from the pictures'
+/// bound.
 #[allow(clippy::too_many_arguments)]
 fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<R::TextureId>, masked: bool, scratch_most: usize, mut blur: F)
 where
@@ -1166,48 +1141,32 @@ where
     cache.stats.materials = idx.len();
     cache.stats.planned = 0;
     cache.stats.seen = 0;
-    if idx.is_empty() {
-        // No material left: the passes' scratch pictures go too.
-        let now = Instant::now();
-        if cache.systemic && cache.retry.due(now) {
-            cache.retry.postpone(now);
-        }
-        cache.scratch = Scratch::default();
-        cache.finish(t0);
-        return;
-    }
-    if cache.failed {
-        // Failing everywhere: one blur tried again when its time comes, its picture not drawn;
-        // a success ends it, and the next frame draws them all.
-        let now = Instant::now();
-        if cache.systemic && cache.retry.due(now) {
-            let out_rect = Rectangle::from_size(out);
-            let found = idx.iter().find_map(|&i| plan(elems, i, out_rect, scale).map(|p| (i, p)));
-            if found.is_none() {
-                cache.retry.postpone(now);
-            }
-            if let Some((i, p)) = found
-                && let OutElems::Material(m) = &elems[i]
-            {
+    let out_rect = Rectangle::from_size(out);
+    // 1. Which take part (schedule.rs): the others draw nothing, hold nothing, cost nothing.
+    let ranks: Vec<u8> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { m.rank } else { 2 }).collect();
+    let part = taking_part(&ranks, PLANNED_MAX);
+    let now = Instant::now();
+    if cache.no_programs || cache.health.off() {
+        // Off: one blur tried again when its time comes, on the first seen of those taking
+        // part, its picture not drawn; one that succeeds turns it on for the next frame
+        // (schedule.rs, `Health`).
+        if !cache.no_programs && cache.health.due(now) {
+            let found = idx.iter().zip(&part).filter(|(_, p)| **p).find_map(|(&i, _)| plan(elems, i, out_rect, scale).map(|p| (i, p)));
+            let res = found.and_then(|(i, p)| {
+                let OutElems::Material(m) = &elems[i] else { return None };
                 let (parts, outline) = (m.parts.clone(), m.outline);
                 let ins = inside(&parts, outline.as_ref());
                 let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
-                let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, i)..], &job) };
-                match res {
-                    Ok(_) => {
-                        cache.failed = false;
-                        cache.systemic = false;
-                        cache.streak = 0;
-                        cache.streak_said = false;
-                        cache.retry.clear();
-                        cache.refresh = true;
-                        tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told");
-                    }
-                    Err(e) => {
-                        cache.retry.failed(now);
-                        tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", cache.retry.wait.as_secs_f64());
-                    }
+                Some(if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, i)..], &job).map(|_| ()) })
+            });
+            cache.health.tried(now, res.as_ref().map(|r| r.is_ok()));
+            match res {
+                Some(Ok(())) => {
+                    cache.refresh = true;
+                    tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told once a whole frame has none failing");
                 }
+                Some(Err(e)) => tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", cache.health.wait().as_secs_f64()),
+                None => {}
             }
         }
         // None is drawn, none is kept.
@@ -1222,9 +1181,12 @@ where
         cache.finish(t0);
         return;
     }
-    // 1. Which take part (schedule.rs): the others draw nothing, hold nothing, cost nothing.
-    let ranks: Vec<u8> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { m.rank } else { 2 }).collect();
-    let part = taking_part(&ranks, PLANNED_MAX);
+    if idx.is_empty() {
+        // No material left: the passes' scratch pictures go too.
+        cache.scratch = Scratch::default();
+        cache.finish(t0);
+        return;
+    }
     let over = part.iter().filter(|p| !**p).count();
     if over > 0 {
         cache.stats.over = cache.stats.over.saturating_add(over as u64);
@@ -1234,7 +1196,6 @@ where
         }
     }
     let mut taking: Vec<(usize, ObjectId)> = Vec::new();
-    let now = Instant::now();
     for (k, &i) in idx.iter().enumerate() {
         let OutElems::Material(m) = &mut elems[i] else { continue };
         if !part[k] {
@@ -1250,8 +1211,9 @@ where
         m.damage = entry.bag.snapshot();
         taking.push((i, m.key.clone()));
     }
+    // At most `ENTRIES_MAX`: those taking part are seen now, so the others go first.
+    cache.bound_entries();
     // 2. What the renderer observes of each, then the frame's transition (schedule.rs).
-    let out_rect = Rectangle::from_size(out);
     let plans: Vec<Option<Plan>> = taking.iter().map(|(i, _)| plan(elems, *i, out_rect, scale)).collect();
     let pos: HashMap<Id, usize> = taking.iter().enumerate().map(|(t, (i, _))| (elems[*i].id().clone(), t)).collect();
     let mut ins: Vec<In<ObjectId>> = Vec::with_capacity(taking.len());
@@ -1268,12 +1230,10 @@ where
             continue;
         };
         let mask = masked.then(|| Mask::of(p.at, &el.parts, el.outline.as_ref(), &p.seen));
+        // `entry.at` is where its picture was made (never moved with it): a picture is drawn
+        // where the material is now, but it shows what was behind where it was made.
         let reusable = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && (!masked || entry.mask == mask);
-        let stale = entry.tex.is_none()
-            || entry.scale != scale
-            || entry.at != p.at
-            || (masked && entry.mask != mask)
-            || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
+        let stale = !reusable || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
         let behind: Vec<usize> = if p.behind.more > 0 {
             (t + 1..taking.len()).collect()
         } else {
@@ -1284,7 +1244,7 @@ where
             rank: el.rank,
             seen: true,
             area: i64::from(p.region.size.w).saturating_mul(i64::from(p.region.size.h)),
-            bytes: picture_bytes(p.at),
+            bytes: charged(p.at),
             fit: (p.at.size.w, p.at.size.h, scale.to_bits()),
             stale,
             pic: if entry.tex.is_some() { entry.bytes } else { 0 },
@@ -1310,6 +1270,7 @@ where
         move_no: cache.move_no,
         freeze: cache.freeze,
         again: cache.again,
+        ms: u64::try_from(now.saturating_duration_since(cache.born).as_millis()).unwrap_or(u64::MAX),
         mats: &ins,
         idle: &idle,
     };
@@ -1323,15 +1284,25 @@ where
     st.given_up = st.given_up.saturating_add(acts.given_up as u64);
     st.planned = taking.len();
     st.seen = ins.iter().filter(|m| m.seen).count();
+    // 3. What goes is freed before the first blur: the idle evicted, the pictures of those
+    // that keep none, and the old pictures that go first.
     for k in &acts.evicted {
         if let Some(e) = cache.entries.get_mut(k) {
             e.tex = None;
             e.bytes = 0;
         }
     }
-    // 3. The actions, back to front: the pictures made, and the elements given them.
-    let Cache { entries, scratch, stats, fail, streak, streak_said, refresh, failed, systemic, retry, .. } = cache;
-    let (mut ok_any, mut failed_any) = (false, false);
+    for (t, (_, key)) in taking.iter().enumerate() {
+        if (acts.drop[t] || acts.drop_first[t])
+            && let Some(e) = cache.entries.get_mut(key)
+        {
+            e.tex = None;
+            e.bytes = 0;
+        }
+    }
+    // 4. The blurs, back to front, and each element given its picture.
+    let Cache { entries, scratch, stats, fail, health, fails_said, refresh, .. } = cache;
+    let mut failed_any = false;
     for t in (0..taking.len()).rev() {
         let i = taking[t].0;
         let OutElems::Material(el) = &elems[i] else { continue };
@@ -1342,17 +1313,15 @@ where
         let p = plans[t].as_ref();
         match (dec, p) {
             (Decision::Blur, Some(p)) => {
-                if acts.drop_first[t] {
-                    entry.tex = None;
-                    entry.bytes = 0;
-                }
                 let ins = inside(&parts, outline.as_ref());
                 let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
                 let tm = Instant::now();
                 let res = if *fail { Err("made to fail by the check".into()) } else { blur(r, scratch, &elems[start(elems, i)..], &job) };
+                health.blur(res.is_ok());
                 match res {
                     Ok(tex) => {
-                        entry.bytes = picture_bytes(p.at);
+                        // The new picture made beside the old, which goes now.
+                        entry.bytes = charged(p.at);
                         entry.tex = Some(tex);
                         entry.at = p.at;
                         entry.scale = scale;
@@ -1361,63 +1330,55 @@ where
                         entry.behind = behind_of(elems, i, p.region, scale);
                         entry.mask = masks[t].clone();
                         entry.last = Some(true);
-                        ok_any = true;
                         stats.blurs = stats.blurs.saturating_add(1);
                         stats.last_blur_ms = tm.elapsed().as_secs_f64() * 1000.0;
+                        stats.least_blur_ms = if stats.least_blur_ms > 0.0 { stats.least_blur_ms.min(stats.last_blur_ms) } else { stats.last_blur_ms };
                         entry.times.push(stats.last_blur_ms);
                         if entry.times.len() > TIMES {
                             entry.times.remove(0);
                         }
+                        if *fails_said > 1 {
+                            tracing::warn!("material: {fails_said} blurs had failed in a row; one is drawn again");
+                        }
+                        *fails_said = 0;
                     }
                     Err(e) => {
                         entry.last = Some(false);
                         failed_any = true;
                         stats.failed = stats.failed.saturating_add(1);
-                        *streak = streak.saturating_add(1);
-                        if !*streak_said {
-                            *streak_said = true;
+                        if *fails_said == 0 {
                             tracing::warn!("material: a blur could not be drawn ({e}); the failures that follow are counted");
                         }
-                        // What it drew before, if it still has it there; else nothing.
-                        if entry.tex.is_some() && entry.at == p.at && entry.scale == scale {
-                            bump = false;
-                            drew = entry.drawn;
-                        } else {
+                        *fails_said = fails_said.saturating_add(1);
+                        // What it drew before, if it still has it (moved with it); else
+                        // nothing.
+                        let keeps = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && (!masked || entry.mask == masks[t]);
+                        if !keeps {
                             entry.tex = None;
                             entry.bytes = 0;
                             drew = 0;
-                            bump = entry.drawn != 0;
                         }
+                        bump = drew != entry.drawn;
                     }
                 }
             }
-            (Decision::Keep, Some(p)) => {
-                if acts.frozen[t] {
-                    entry.at = p.at;
-                } else {
-                    // Nothing behind changed where it is read: what changed elsewhere is
-                    // taken as seen.
-                    entry.behind = p.behind.clone();
-                }
+            (Decision::Keep, Some(p)) if !acts.frozen[t] => {
+                // Nothing behind changed where it is read: what changed elsewhere is taken as
+                // seen.
+                entry.behind = p.behind.clone();
             }
-            (Decision::Defer, Some(p)) => {
-                if acts.drop[t] {
-                    entry.tex = None;
-                    entry.bytes = 0;
-                } else {
-                    entry.at = p.at;
-                }
-            }
-            (Decision::Without | Decision::GivenUp, _) => {
-                entry.tex = None;
-                entry.bytes = 0;
-            }
-            // Hidden: its picture, if any, is idle.
+            // Kept frozen, owed (drawn where it is now from where it was made), drawn without
+            // (freed above), hidden (its picture idle): nothing more.
             _ => {}
         }
         if bump {
+            // Where it was and where it is, each within the output: a material's place may
+            // lie past it (a window dragged partly off, a popup the client placed so).
             let was = entry.geo.unwrap_or(geo);
-            entry.bag.add([was.merge(geo)]);
+            let on = [was, geo].into_iter().filter_map(|g| g.intersection(out_rect)).reduce(|a, b| a.merge(b));
+            if let Some(d) = on {
+                entry.bag.add([d]);
+            }
         }
         entry.geo = Some(geo);
         entry.drawn = drew;
@@ -1427,7 +1388,8 @@ where
                 let ins = inside(&parts, outline.as_ref());
                 let opaque = opaque_of(ins.as_deref(), &p.seen, geo);
                 let edges_px = edges(&parts, outline.as_ref(), ins.as_deref());
-                (entry.tex.clone().map(|tx| (tx, entry.at)), ins.unwrap_or_default(), edges_px, opaque)
+                // Drawn where the material is now.
+                (entry.tex.clone().map(|tx| (tx, p.at)), ins.unwrap_or_default(), edges_px, opaque)
             }
             _ => (None, Vec::new(), Vec::new(), Vec::new()),
         };
@@ -1440,18 +1402,12 @@ where
             el.edges = edges_px;
         }
     }
-    if ok_any {
-        if *streak > 1 {
-            tracing::warn!("material: {streak} blurs had failed in a row; one is drawn again");
+    match health.end_frame(Instant::now()) {
+        Told::Off(n, wait) => {
+            tracing::warn!("material: {n} blurs failed in a row and none was drawn between; materials are drawn without their blur and the clients told, until a blur tried again in {} s is drawn", wait.as_secs_f64());
         }
-        *streak = 0;
-        *streak_said = false;
-    }
-    if *streak >= SYSTEMIC_FAILS && !*failed {
-        *failed = true;
-        *systemic = true;
-        retry.start(Instant::now());
-        tracing::warn!("material: {streak} blurs failed in a row and none was drawn; materials are drawn without their blur and the clients told, until a blur tried again is drawn");
+        Told::On => tracing::warn!("material: a whole frame drawn with no blur failing; the clients are told the blur is drawn again"),
+        Told::Same => {}
     }
     *refresh |= acts.again || failed_any;
     cache.finish(t0);
@@ -2125,39 +2081,6 @@ mod tests {
         let changed = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, |_, _, _| false);
         assert!(!changed);
         count
-    }
-
-    /// The coordinator's second point on 940a38450: a failure everywhere is not for ever. One
-    /// blur is tried again after 10 s, the wait doubling at each failure up to 5 minutes.
-    #[test]
-    fn a_failure_everywhere_is_tried_again_ever_later() {
-        let t0 = Instant::now();
-        let s = Duration::from_secs;
-        let mut r = Retry::default();
-        assert!(!r.due(t0) && r.left(t0).is_none(), "nothing set before it begins");
-        r.start(t0);
-        assert!(!r.due(t0 + s(9)) && r.due(t0 + s(10)), "the first try after 10 s");
-        let mut now = t0 + s(10);
-        let mut waits = Vec::new();
-        for _ in 0..8 {
-            r.failed(now);
-            let w = r.left(now).unwrap();
-            waits.push(w.as_secs());
-            assert!(!r.due(now + w - Duration::from_millis(1)) && r.due(now + w));
-            now += w;
-        }
-        assert_eq!(waits, [20, 40, 80, 160, 300, 300, 300, 300]);
-        // Nothing to try when it comes: the same wait again, not doubled.
-        r.postpone(now);
-        assert_eq!(r.left(now), Some(s(300)));
-        r.clear();
-        assert!(!r.due(now + s(1000)) && r.left(now).is_none(), "a success clears it");
-        // The check's shorter first wait.
-        let mut q = Retry { first: Duration::from_millis(300), ..Default::default() };
-        q.start(t0);
-        assert!(q.due(t0 + Duration::from_millis(300)));
-        q.failed(t0);
-        assert_eq!(q.left(t0), Some(Duration::from_millis(600)));
     }
 
     #[test]

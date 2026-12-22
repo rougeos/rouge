@@ -229,27 +229,46 @@ slower CPU than the build machine's for pixman.
     frame: an owed material is blurred within 32 frames.
   - Room for pictures in the same order (`step`, before the order of claims): the seen
     materials' pictures counted by rank, then front to back, while within `KEPT_OUTPUTS`; the
-    ones past it are drawn without.
+    ones past it are drawn without. One drawn without for room stays so while the scene's order
+    is the same, for up to a second (`ROOM_KEEP_MS`), so that another client's resizing does not
+    make its blur flicker.
   - The limit accepted: at most 64 materials and at most four screens' worth of pictures seen
     at once, the shell's and the focused window's first in both, the ones furthest back drawn
     without. An app that puts 64 material surfaces, or four screens' worth, in front of another
     window denies that window its blur while they are in front, the shell's and the focused
     window's excepted. There is no fairness by app.
   - At most four outputs' worth of pixels held, the kept pictures and the passes' scratch
-    together (`KEPT_OUTPUTS`, 64 MB at 2560x1600), a new picture counted beside the old one it
-    replaces (the old one goes first when both do not fit). An idle picture (of a material not
-    drawn in the frame) gives way only to a blur that is then done. The scratch goes when no
-    material is left; pictures not used for a second go.
+    together (`KEPT_OUTPUTS`, 64 MB at 2560x1600), counted as they are live through the frame:
+    what goes is freed before the first blur, the blurs are made back to front, each new picture
+    beside the old one it replaces, and an old picture that cannot be reused goes first. The
+    unit model replays that order and checks the peak. An idle picture (of a material not drawn
+    in the frame) gives way only to a blur that is then done. The scratch goes when no material
+    is left; pictures not used for a second go.
+  - At most 256 entries (four times `PLANNED_MAX`), the least recently seen first out; a picture
+    is charged at least 16 KiB, whatever its pixels.
+  - A picture keeps the place where it was made. Owed, or kept through a frozen move, it is drawn
+    where the material is now and stays owed until it is made there. A material only idle or
+    hidden keeps no claim.
   - Another frame is asked only while a material is owed, or when a picture behind a material
     changed and that one did not blur after it. A static scene asks none after a stated number
     of frames: stacked materials within the budget settle in 1, N stacked whole outputs in
     ceil(N / 2), each blurred once (the header of `schedule.rs` gives the general bound).
-  - A blur that fails draws what was drawn before; after three in a row the material is drawn
-    without until its size or the scale changes, said once a streak. After 16 in a row and
-    none drawn, nothing is blurred and the clients are told (state 0), until one blur tried
-    again (after 10 s, the wait doubling to 5 minutes) is drawn; then they are told it is on.
+  - A blur that fails draws what was drawn before. One count: blurs failed in a row with none
+    drawn between, anywhere. Three in a row turn the blur off (one window alone too), and the
+    clients are told (state 0), said once a streak. A material failing while others are drawn
+    is drawn without after three until its size or the scale changes; being hidden does not end
+    that.
+  - Once off, one blur of a material taking part is tried again after 10 s, the wait doubling at
+    each failure up to 5 minutes. One that is drawn turns the blur on; the clients are told after
+    a whole frame with none failing. The wait goes back to 10 s only after the blur has stayed
+    on as long as the wait it served, so what clients are told changes at most once a wait.
   - Every rectangle list made from a client's stops past 64 pieces; what is behind a material
-    is recorded as its first 256 elements and a fingerprint of the rest.
+    is recorded as its first 256 elements and a fingerprint of the rest. A material's place may
+    lie past the output; the damage it adds is clipped to the output.
+  - Accepted: a client in front of a material can change what is seen of it each frame by
+    moving an opaque surface over it. It costs no blur, and any window in front can do as much.
+  - Binding the managers many times costs more than their count, as binding wl_compositor does
+    (task T582, the compositor's or the library's); the check judges what this global adds.
   - Pixman's frozen pictures are only for a move by the compositor's own grab, set where the
     scene is built: a client that moves its own rectangles is blurred again, within the bounds.
     A frozen drag held still asks for no frame; the grab's end asks one.

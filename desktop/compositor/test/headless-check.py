@@ -10474,15 +10474,20 @@ def materials(renderer, target, work):
             p.close()
             probes.remove(p)
             # Reader two's S6: sixteen copies of one rectangle cost about one.
+            # Like with like (one of radius 32 against sixteen copies of it),
+            # each the least blur of the bench's frames: load only adds.
             p, wid = new(f"toplevel 240 160 {LIGHT}")
             times = []
-            for rects in ("0 0 240 160 0", " ".join(["0 0 240 160 32"] * 16)):
+            # The first, of radius 0, is printed only (what the check once compared).
+            for rects in ("0 0 240 160 0", "0 0 240 160 32", " ".join(["0 0 240 160 32"] * 16)):
                 p(f"material win rects {rects}")
                 p("material win commit")
                 wait_for(lambda: stats()["kept"] >= 1, 3)
                 ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
-                times.append(stats()["last_blur_ms"])
-            seen = f"{name}: one rectangle's blur {times[0]:.2f} ms, sixteen copies of it {times[1]:.2f} ms (overlap)"
+                times.append(stats()["least_blur_ms"])
+            seen = (f"{name}: one rectangle's blur (radius 32) {times[1]:.2f} ms, sixteen copies of it {times[2]:.2f} ms, "
+                    f"the least of six frames; one of radius 0 {times[0]:.2f} ms (overlap)")
+            times = times[1:]
             if renderer == "pixman":
                 check(times[1] <= 2.5 * times[0] + 1.0, seen)
             else:
@@ -10490,25 +10495,34 @@ def materials(renderer, target, work):
             p.close()
             probes.remove(p)
             # Reader two's S5: many managers bound by one client cost each the
-            # same (four times as many, about four times as long). Each the
-            # least of three rounds: load on the machine only ever adds time,
-            # so the least is the nearest to the cost itself. A client a round.
-            rounds = []
-            for _ in range(3):
-                pm, _ = new("toplevel 100 80 777777")
-                rounds.append((pm("material managers 5000", timeout=30), pm("material managers 20000", timeout=60)))
-                pm.close()
-                probes.remove(pm)
+            # same. Binding any global many times grows faster than its count
+            # (T582, the whole compositor's), so what is judged is what this
+            # global adds over binding wl_compositor as many times in the same
+            # round: four times as many, at most about four times as much
+            # more. Each the least of three rounds, a client each: load on the
+            # machine only ever adds time.
             ms = lambda a: float(a.split()[1]) if a.startswith("ok") else None
-            fews, manys = [ms(f) for f, _ in rounds], [ms(m) for _, m in rounds]
-            ok = None not in fews and None not in manys
-            t_few, t_many = (min(fews), min(manys)) if ok else (None, None)
+            figs = {}
+            for what in ("material", "compositor"):
+                for n in (5000, 20000):
+                    t = []
+                    for _ in range(3):
+                        pm, _ = new("toplevel 100 80 777777")
+                        t.append(ms(pm(f"binds {what} {n} every", timeout=60)))
+                        pm.close()
+                        probes.remove(pm)
+                    figs[what, n] = t
+            ok = all(None not in t for t in figs.values())
+            least = {k: min(t) for k, t in figs.items()} if ok else {}
+            add_few = max(0.0, least[("material", 5000)] - least[("compositor", 5000)]) if ok else None
+            add_many = least[("material", 20000)] - least[("compositor", 20000)] if ok else None
             t0 = time.monotonic()
             ask(ctl, {"cmd": "windows"})
             gone = time.monotonic() - t0
-            check(ok and t_many <= 8 * t_few + 50 and gone < 1.0,
-                  f"{name}: 5000 managers bound in {fews} ms, 20000 in {manys} ms; the least {t_few} and {t_many} "
-                  f"(at most 8 x {t_few} + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
+            check(ok and add_many <= 8 * add_few + 50 and gone < 1.0,
+                  f"{name}: binds, least of three (ms): material 5000 {figs[('material', 5000)]}, 20000 {figs[('material', 20000)]}; "
+                  f"wl_compositor 5000 {figs[('compositor', 5000)]}, 20000 {figs[('compositor', 20000)]}; what the material adds: "
+                  f"{add_few} at 5000, {add_many} at 20000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
             if renderer == "pixman":
                 # Reader two's S3: a client moving its own rectangle by a
                 # point a frame is not a move: never frozen, blurred live.
@@ -10624,61 +10638,40 @@ def materials(renderer, target, work):
             check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
             p.close()
             probes.remove(p)
-            # A blur that fails every frame: tried three times, then drawn
-            # without and tried no more until its size changes; one line of
-            # the log a second, with a count.
+            # One window alone whose blur fails every frame (reader two's F1):
+            # three failures in a row with none drawn between turn the blur
+            # off, the clients told (state 0) and the log saying it once; none
+            # is given up by itself (that is for one failing while others are
+            # drawn, a unit case of schedule.rs). It comes back by itself: one
+            # blur tried again after a wait (10 s, shortened here to 0.3 s by
+            # the check's `retry_ms`), doubling at each failure; the check's
+            # switch is turned off, the try is drawn, and the clients are told
+            # after a whole frame with none failing, once.
             p, wid = new(f"toplevel 240 160 {LIGHT}")
             p("material win rects 0 0 240 160 0")
             p("material win commit")
             wait_for(lambda: stats()["kept"] >= 1, 3)
-            said = lambda: sum("could not be drawn" in l for l in open(logname, errors="replace"))
-            s0, l0 = stats(), said()
-            ask(ctl, {"cmd": "set_material", "on": True, "fail": True})
-            ask(ctl, {"cmd": "bench", "frames": 20, "reblur": True}, timeout=120)
-            s1, l1 = stats(), said()
-            ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
-            ask(ctl, {"cmd": "bench", "frames": 5, "reblur": True}, timeout=120)
-            s2 = stats()
-            p("material win rects 0 0 200 160 0")
-            p("material win commit")
-            tried = wait_for(lambda: stats()["blurs"] > s2["blurs"], 3)
-            check(s1["failed"] - s0["failed"] == 3 and s1["given_up"] - s0["given_up"] == 1 and l1 - l0 == 1
-                  and s2["blurs"] == s1["blurs"] and s2["failed"] == s1["failed"] and bool(tried),
-                  f"{name}: a blur failing every frame over 20 frames: {s1['failed'] - s0['failed']} tries, "
-                  f"{s1['given_up'] - s0['given_up']} given up, {l1 - l0} lines of the log; then not tried at the same size "
-                  f"({s2['blurs'] - s1['blurs']} blurs, {s2['failed'] - s1['failed']} failures); tried again at a new size: {bool(tried)} (failing)")
-            p.close()
-            probes.remove(p)
-            # Failing everywhere: six materials failing every frame are 16
-            # failures in a row by the third frame; then none is drawn and
-            # the clients are told (state 0). It comes back by itself: one
-            # blur tried again after a wait (10 s, shortened here to 0.3 s by
-            # the check's `retry_ms`), doubling at each failure; the check's
-            # switch is turned off, and then the try is drawn.
-            six = [new(f"toplevel 160 100 {LIGHT}") for _ in range(6)]
-            for q, _ in six:
-                q("material win rects 0 0 160 100 0")
-                q("material win commit")
-            wait_for(lambda: stats()["kept"] >= 6, 3)
             in_log = lambda what: sum(what in l for l in open(logname, errors="replace"))
-            told, tried, again = (lambda: in_log("failed in a row and none was drawn"),
-                                  lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"))
-            t0, r0, a0 = told(), tried(), again()
+            told, tried, again, told_on = (lambda: in_log("failed in a row and none was drawn between"),
+                                           lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"),
+                                           lambda: in_log("the clients are told the blur is drawn again"))
+            s0, t0, r0, a0, o0 = stats(), told(), tried(), again(), told_on()
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
-            ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
             off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 3)
-            t1 = told()
-            # Still failing at the first try (0.3 s), then at the next (0.6 s later).
+            s1, t1 = stats(), told()
+            # Still failing at the first try (0.3 s).
             failed_try = wait_for(lambda: tried() > r0, 3)
             # Blurs made to fail no more: that alone does not end it; the next try does.
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
             back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
-            check(bool(off) and t1 - t0 == 1 and bool(failed_try) and bool(back) and again() - a0 == 1,
-                  f"{name}: blurs failing everywhere: drawn turned off {bool(off)}, said {t1 - t0} times; a try "
-                  f"that failed {bool(failed_try)}; back by itself {bool(back)}, said {again() - a0} times (failing everywhere)")
-            for q, _ in six:
-                q.close()
-                probes.remove(q)
+            check(bool(off) and t1 - t0 == 1 and s1["failed"] - s0["failed"] == 3 and s1["given_up"] == s0["given_up"]
+                  and bool(failed_try) and bool(back) and again() - a0 == 1 and told_on() - o0 == 1,
+                  f"{name}: one window whose blur fails every frame: off {bool(off)} after {s1['failed'] - s0['failed']} failures, "
+                  f"said {t1 - t0} times, {s1['given_up'] - s0['given_up']} given up; a try that failed {bool(failed_try)}; "
+                  f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
+            p.close()
+            probes.remove(p)
             # The bounds where they enter, as protocol errors.
             for cmds, word in ((["material win ints 1 2 3"], "too_many"),
                                (["material win rects " + " ".join(["0 0 10 10 0"] * 17)], "too_many"),
