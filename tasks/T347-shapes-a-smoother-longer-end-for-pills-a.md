@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T08:36Z
+updated: 2026-12-22T08:37Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -90,3 +90,8 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 - 2026-12-22T08:36Z The owner settled the round in the thread (2026-12-22T08:36Z): 'Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest.'
   - So: the longer, smoother end at 0.25 on the bar's black pills only (the overlay's and the now-playing one); every other pill keeps today's end.
   - The coordinator's rulings for phase 2: the style value keeps the name corner-smoothing-* (style key cornerSmoothing), and the 0.25 lives once, as a theme value named for its place (bar-pill), so the two pills cannot drift apart. The renderer's change is a patch on our fork, above the two that went on tonight; it lands after them.
+- 2026-12-22T08:37Z Phase 2 started on the coordinator's word (2026-12-22T08:36Z):
+  - the utility corner-smoothing-* with one theme value, bar-pill (0.25), on the overlay's pill and the now-playing pill; other pills untouched;
+  - the renderer patch rebased on the fork's pin-2026-12-22f;
+  - checks: the two pills' pictures, zero difference elsewhere, resolver and conformance lines, Rust's tiwi!;
+  - merge origin/main first.

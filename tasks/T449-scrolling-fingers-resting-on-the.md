@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:31Z
+updated: 2026-12-22T08:37Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -93,3 +93,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - The fix: the compositor keeps the touchpad whose hold is in progress; another's begin and end are not forwarded; the hold is cancelled before each grab, on a session pause and on the touchpad's removal; only one- and two-finger holds are told to a client; no unwrap. 11 of 11 on both renderers after it, and three unit tests.
   - A session pause cannot be made in the headless check; it is covered by unit tests of the rule only.
   - The delta is with both outside readers once more, since it is a new rule.
+- 2026-12-22T08:37Z Second outside review, both readers, on 6910cc5c: no end or cancel reaches a client with no begin in any order they could construct, and a client can cause nothing.
+  - To fix (both readers): the record of the hold in progress can starve other touchpads if a device never sends its end (a glitch, or a system sleep with fingers down), and the same touchpad's next begin was dropped. The rule becomes: the latest begin wins.
+  - To fix (both readers): the checks for a grab cancelling a hold would pass with the cancel removed; they now read the cancel before the physical end is sent, and are proven by removing a cancel once.
+  - Smaller: two more checks tightened; the cancel at a pause moved after the grab is unset; a popup grab opened from the keyboard while the pointer rests over another client's surface (a hold begun then goes to that client until the pointer moves), fixed if it is a few lines and written in the security notes if not.
