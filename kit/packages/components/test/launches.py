@@ -35,7 +35,9 @@ process of the session may make them. Checked:
   anything), none while the window is open, and the app's code sees no `gc` at any launch, in its
   realm or in a context it makes. Each round is judged by the time from the release's arming to
   the launch's arrival, as the app saw both; a round between the two (RELEASE_SURE_MS of either
-  side) judges nothing. The main thread is not looked at: an app that runs without a window runs
+  side) judges nothing. The collection's pause (`collect_ms`, its worst in the line) cannot fall
+  while a window's frame is owed: it runs only with no window open nor claimed, a launch's arrival
+  holding it. The main thread is not looked at: an app that runs without a window runs
   in the worker model only, so no code of the app runs there, and the launcher's realm on it was
   made before the flag was set and is given no `gc`.
 
@@ -67,8 +69,8 @@ DECLARED_SIZE = [520, 340]
 # of this check comes from the same control group, so the checks of one process pause past it.
 PER_SECOND = 10
 # The collection at rest's wait (react's release.ts, RELEASE_AFTER_MS), and how far from it a
-# launch must come for its round to judge: past the wait and the collection's own 12 ms at most
-# (T541, job 15), or before it by a poll's and a call's start.
+# launch must come for its round to judge: past the wait and the collection's own 15 ms at most
+# (T541, job 17), or before it by a poll's and a call's start.
 RELEASE_AFTER_MS = 50
 RELEASE_SURE_MS = 15
 # The gaps from the window's going to the next Activate: at once (before the wait ends), past the
@@ -423,7 +425,7 @@ def kept_release(work):
         sighted = sorted({(n["gc"], n["contextGc"]) for n in notes})
         open_ran = [e["release"]["ran"] - prev["release"]["ran"] for prev, e in zip(s.events("launch"), s.events("shown")) if "release" in prev and "release" in e]
         check("launches.kept-release", bool(owned) and not problems and not gaps and sighted == [("undefined", "undefined")]
-              and not any(open_ran), {"rounds": rounds, "unjudged_gaps_s": gaps, "gc_seen": sighted, "ran_while_opening": open_ran,
+              and not any(open_ran), {"worst_collect_ms": max([r["collect_ms"] for r in rounds] or [0]), "rounds": rounds, "unjudged_gaps_s": gaps, "gc_seen": sighted, "ran_while_opening": open_ran,
                                       "problems": problems[:3], "stderr": s.stderr()[-400:] if problems else None})
     finally:
         s.stop()

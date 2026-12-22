@@ -30,10 +30,11 @@ Each entry says what changed, and one of:
 ## 2026-12-22
 
 - **Note. A kept app gives its JavaScript heap back at its last close** (T541). Nothing to change.
-  An app that runs without a window now has its worker's heap collected once, 50 ms after its
-  window's tree is released, unless a launch, a window or the process's end comes first; the
-  next open is not slower (8 to 12 ms of the worker's time, with no window to draw). Files held
-  41 to 44 MB at rest after 60 closes with it, against 115 to 123 MB. What the app keeps across
+  An app that runs without a window now has its worker's heap collected once (a full
+  collection), 50 ms after its window's tree is released, unless a launch, a window or the
+  process's end comes first (an action that shows no window holds it only while it is handled);
+  the next open is not slower (4 ms of the worker's time, with no window to draw). Files held
+  52 MB at rest after 60 closes with it, against 115 to 123 MB. What the app keeps across
   the close (a cache above the `<Window>`) stays and is not collected: keep only what makes the
   next window fast. The app's code never sees a `gc`. See app-structure.md, "An app that runs
   without a window".

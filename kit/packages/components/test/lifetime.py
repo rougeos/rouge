@@ -24,8 +24,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   takes its rows with it).
 - **rest**: a page of 1,000 buttons opened and closed REST_CLOSES times, kept between, its
   private memory read with no collection of the check's own (what the machine holds): after the
-  last close within REST_ROOM_KB of the REST_FROM-th, and a collection at rest asked at each close
-  (T541: the framework gives the worker's heap back at the last close; react's release.ts).
+  last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
+  the framework collects the worker's heap at the last close; react's release.ts). Its cycles
+  reopen at once, which holds each of their closes' collection.
 - **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
@@ -117,7 +118,7 @@ LIST_FROM = 10
 LIST_ROOM_KB = 4 * 1024
 # The rest case (T541): the page of the cycles case, its memory read as it is, with no collection
 # of the check's own: the worker's heap is what the framework's collection at rest gave back
-# (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 44 with it.
+# (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 52 with it.
 REST_CLOSES = 60
 REST_FROM = 10
 REST_ROOM_KB = 8 * 1024
@@ -372,7 +373,9 @@ def rest_on_sway(work):
         last_kb = rest_kb()
         last = s.cmd("rest")
         secs = round(time.monotonic() - t, 1)
-        check("lifetime.sway.rest", last_kb - from_kb <= REST_ROOM_KB and last.get("releases") == REST_CLOSES,
+        # Each cycle reopens at once, so its close's collection is held (react's release.ts); the
+        # reads wait past it, so each read follows one.
+        check("lifetime.sway.rest", last_kb - from_kb <= REST_ROOM_KB and at_from.get("releases", 0) >= 1 and last.get("releases", 0) > at_from.get("releases", 0),
               {"start_kb": start_kb, f"close_{REST_FROM}_kb": from_kb, f"close_{REST_CLOSES}_kb": last_kb, "growth_kb": last_kb - from_kb,
                "room_kb": REST_ROOM_KB, "collections": last.get("releases"), "held": last.get("held"), "max_collection_ms": last.get("maxMs"), "s": secs})
         print("  lifetime.sway.rest " + json.dumps({"from": at_from, "last": last}), flush=True)
