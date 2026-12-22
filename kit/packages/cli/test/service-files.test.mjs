@@ -15,7 +15,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   const f = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true }, { installed: "/usr/lib/rouge/apps/files" });
   assert.deepEqual(Object.keys(f), ["applications/com.rougeos.Files.desktop", "dbus-1/services/com.rougeos.Files.service", "systemd/user/app-com.rougeos.Files.service"]);
   const unit = f["systemd/user/app-com.rougeos.Files.service"];
-  assert.match(unit, /^ExecStart=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/files --bundle \/usr\/lib\/rouge\/apps\/files\/dist\/app\.mjs --windowless$/m);
+  assert.match(unit, /^ExecStart=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/files --bundle \/usr\/lib\/rouge\/apps\/files\/dist\/app\.mjs --windowless --from-bus$/m);
   assert.match(unit, /^Environment=MALLOC_ARENA_MAX=2$/m);
   assert.match(unit, /^Slice=app\.slice$/m);
   assert.match(unit, /^Type=exec$/m);
@@ -30,6 +30,7 @@ test("an app that runs without a window starts with none, with two pools, and co
 test("an app without the field starts with its window, without the pools, and is not restarted", () => {
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
   assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
+  assert.match(unit, /^ExecStart=.* --from-bus$/m);
   assert.deepEqual(keys(unit), ["Description", "Type", "Slice", "ExecStart", "TimeoutStopSec"]);
 });
 
@@ -62,4 +63,13 @@ test("every unit runs in app.slice, the group the owner check names (kit_core::l
 test("the files carry no window flag: the started app reads its size and title bar from its declaration (T561)", () => {
   const f = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true, size: [980, 600], titleBar: "hidden" }, { installed: "/usr/lib/rouge/apps/files" });
   for (const text of Object.values(f)) assert.doesNotMatch(text, /--size|--title-bar|KIT_TITLE_BAR/);
+});
+
+test("the kinds the app opens are its desktop entry's MimeType, and an app that opens none has none (T558)", () => {
+  const files = serviceFiles({ id: "com.rougeos.Files", name: "Files", opens: ["inode/directory"] }, { installed: "/usr/lib/rouge/apps/files" });
+  assert.match(files["applications/com.rougeos.Files.desktop"], /^MimeType=inode\/directory;$/m);
+  const two = serviceFiles({ id: "com.rougeos.View", name: "View", opens: ["image/png", "text/*"] }, { installed: "/usr/lib/rouge/apps/view" });
+  assert.match(two["applications/com.rougeos.View.desktop"], /^MimeType=image\/png;text\/\*;$/m);
+  const none = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" });
+  assert.doesNotMatch(none["applications/com.rougeos.Tasks.desktop"], /MimeType/);
 });

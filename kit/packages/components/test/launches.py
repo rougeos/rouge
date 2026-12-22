@@ -532,12 +532,102 @@ def activated(work):
             wait_for(lambda: owner_pid() is None, 5, 0.05)
 
 
+def from_bus(work):
+    """Started by the bus with `--from-bus`, as the image's unit starts an app (T558, step 4): the
+    call the bus holds is the app's first launch, and the start waits for it before any of the
+    app's code runs. A refused open answers the error, shows nothing and evaluates no bundle; an
+    accepted one opens; a start with no call (one of its unit by hand) acts as `activate`."""
+    d = os.path.join(work, "from-bus")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "package.json"), "w") as f:
+        json.dump({"name": "launches-from-bus", "private": True, "kit": PLAIN}, f)
+    base = os.path.join(work, "from-bus-paths")
+    os.makedirs(os.path.join(base, "folder"), exist_ok=True)
+    note = os.path.join(base, "note.txt")
+    with open(note, "w") as f:
+        f.write("a note\n")
+    out = os.path.join(d, "launches.jsonl")
+    script = os.path.join(d, "start.sh")
+    with open(script, "w") as f:
+        f.write("#!/bin/sh\n")
+        for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME"):
+            f.write(f"export {k}='{os.environ.get(k, '')}'\n")
+        f.write(f"export LAUNCHES_OUT='{out}' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1\nunset KIT_NEW_INSTANCE\ncd '{d}'\n")
+        f.write(f"exec '{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{d}/app.err'\n")
+    os.chmod(script, 0o755)
+    services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+    os.makedirs(services, exist_ok=True)
+    service = os.path.join(services, ID + ".service")
+    with open(service, "w") as f:
+        f.write(f"[D-BUS Service]\nName={ID}\nExec={script}\n")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+
+    def events():
+        try:
+            return [json.loads(l) for l in open(out) if l.strip()]
+        except OSError:
+            return []
+
+    def first_calls():
+        try:
+            return [json.loads(l) for l in open(os.path.join(d, "app.err"), errors="replace") if '"first-call"' in l]
+        except OSError:
+            return []
+
+    def stop():
+        pid = owner_pid()
+        if pid:
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+        wait_for(lambda: owner_pid() is None, 5, 0.05)
+
+    try:
+        # A refused open, the app not running: the bus starts it for the call, which is answered.
+        code, said = gdbus("Open", f"['file://{note}']", "{}")
+        gone = wait_for(lambda: owner_pid() is None, 5, 0.02)
+        time.sleep(0.3)
+        check("launches.from-bus.refused", code != 0 and "KindNotOpened" in said and bool(gone) and events() == [],
+              {"call": [code, said[-200:]], "ended": bool(gone), "app": events(), "first_call": first_calls()[-1:]})
+
+        # An accepted open: the call is the app's one launch (not an activate before it).
+        code, said = gdbus("Open", f"['file://{base}/folder']", "{}")
+        pid = owner_pid()
+        window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
+        got = wait_for(lambda: [e["launch"] for e in events() if e.get("event") == "launch"] or None, 5, 0.02)
+        check("launches.from-bus.accepted", code == 0 and bool(window) and got == [{"kind": "open", "paths": [f"{base}/folder"]}],
+              {"call": [code, said[-200:]], "window": window, "launches": got, "first_call": first_calls()[-1:]})
+        stop()
+
+        # No call: the unit started by hand. The start acts as `activate` once the bound is past.
+        before = len([e for e in events() if e.get("event") == "launch"])
+        t = time.monotonic()
+        p = subprocess.Popen([script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        pid = wait_for(owner_pid, 10, 0.02)
+        window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
+        ms = round((time.monotonic() - t) * 1000)
+        got = [e["launch"] for e in events() if e.get("event") == "launch"][before:]
+        fc = first_calls()[-1:]
+        check("launches.from-bus.no-call", bool(window) and got == [{"kind": "activate"}] and bool(fc) and fc[0].get("came_ms") is None,
+              {"window": window, "launches": got, "start_to_window_ms": ms, "first_call": fc})
+        stop()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    finally:
+        os.remove(service)
+        stop()
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept, opens, activated):
+        for part in (plain, together, kept, opens, activated, from_bus):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run

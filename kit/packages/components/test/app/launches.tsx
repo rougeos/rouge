@@ -4,7 +4,8 @@
 // each, with the time it came. An app that runs without a window opens it on a launch.
 //
 // Its exported actions (the folder's package.json): `quit` asks the app to quit, as its Quit
-// command would; `echo` takes a text and only writes it down.
+// command would; `echo` takes a text and only writes it down. `{"event":"evaluated"}` is written
+// as the bundle is evaluated, so that a check can tell that none of the app's code ran (T558).
 import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { useEffect, useState, type FC } from "react";
@@ -20,6 +21,8 @@ const OUT = process.env.LAUNCHES_OUT ?? "";
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
 };
+
+note({ event: "evaluated" });
 
 //
 // Style.

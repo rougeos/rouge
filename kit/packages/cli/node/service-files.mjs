@@ -8,12 +8,17 @@
 // Writes three files under DIR, at the paths they have under /usr/share and /usr/lib:
 //
 // - applications/<id>.desktop: the app's desktop entry, `DBusActivatable=true`: a launcher that
-//   knows the interface calls the app on the session bus; one that does not runs its Exec.
+//   knows the interface calls the app on the session bus; one that does not runs its Exec. The
+//   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
+//   before it asks an app to open a file.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
 //   as systemd escapes a unit name, no instance, never a launcher's name before the id), in
-//   app.slice. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
+//   app.slice. It starts with `--from-bus` (T558): the call the bus holds, or the launch a start
+//   through the unit hands over, is the app's first launch, checked before any of the app's code
+//   runs; with none (the unit started by hand, at sign-in, after a crash) it goes on as a start
+//   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
 //   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
 //   launcher's new start), and is started again after a crash, three times a minute at most; an
 //   app without the field starts with its window and ends with it, and is not restarted.
@@ -58,6 +63,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "Type=Application",
       `Name=${name}`,
       `Exec=${start}`,
+      ...(decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []),
       "DBusActivatable=true",
       "",
     ].join("\n"),
@@ -83,7 +89,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // call until the name is owned), and a start through the unit waits for the name.
       "Type=exec",
       "Slice=app.slice",
-      `ExecStart=${start}${kept ? " --windowless" : ""}`,
+      `ExecStart=${start}${kept ? " --windowless" : ""} --from-bus`,
       ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1"] : []),
       "TimeoutStopSec=5",
       "",
