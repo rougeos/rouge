@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:39Z
+updated: 2026-12-22T10:53Z
 ---
 
 ## Goal
@@ -149,3 +149,15 @@ The first step is a design, not code: what waits for what (presses and keys held
   - New on Linux (agent): a key held down across the 10-second limit comes up cleanly. A click held behind a slow handler, then a click on a row and a flick: the row is right 6 of 6, and fails 6 of 6 without the rule.
   - Blocking: after a held click the flick's glide is 2 to 26% longer than a flick alone. The agent is tracing it. If the fix is not small, the fallback is that a scroll never waits and cancels a held press.
   - Not built unless a test fails: never holding a press that starts a window drag or a drag out.
+- 2026-12-22T10:52Z Changes after the coordinator's decision of 10:39 (branch at e2b87c3e and after):
+  - The hold is Linux only for now: set_input_hold does nothing elsewhere. The macOS side data is out of the patch; it stays in the branch's history (commit 10359900). Notes for the macOS task are in kit/docs/threads.md, under "macOS, not held yet".
+  - The patch is regenerated on the fork's head i: 309 lines added in 7 files.
+  - Remote run 20261222-104523-f3c8, patch on i:
+  - held-scroll.travel PASS. Every flick, held or alone, travels 1586.6 pt, within 0.1 pt. The earlier FAIL was the test tool's own timing: its scroll times were its own clock, which the renderer reads as no time, so the speed came from when the events arrived (8 to 12 ms apart on a loaded machine). The tool now stamps a flick on the compositor's clock.
+  - A trace of the replayed scroll events showed they keep the times they were made at, 8 to 12 ms apart, not bunched.
+  - held-typing.ime PASS: A, B, an input method's commit and C, against a 150 ms answer, read abéc. With input-method events taken out of the hold, it FAILS: aébc, the commit ahead of the held B.
+- 2026-12-22T10:53Z Held input, state at 10:52Z (the agent's report, not yet read in a run by the coordinator):
+  - The flick that travelled further after a held click was the test tool's clock, not the hold: its scroll events carried a clock the renderer rejects, so arrival times were used. With a flick command stamped on the right clock, 12 of 12 trials land within 0.2 pt, alone and held. The patch did not change.
+  - Input method on Wayland: a commit between held keys keeps its place (field 'abéc'); with input-method events taken out of the hold the check fails ('aébc').
+  - The patch is Wayland only now: 309 lines, 29 of them in files that exist upstream. The macOS half is T467.
+  - Left: one check of a window drag right after a click under our compositor, then the landing run.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:47Z
+updated: 2026-12-22T10:49Z
 ---
 
 ## Goal
@@ -418,3 +418,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T10:45Z base/kit-root merged to main as 2d1085a0: the desktop's elements at 152a5462, with framed corners at 18 checked by G7.
 - 2026-12-22T10:47Z Next pin: not yet named (main is moving for about an hour). It will carry T371, T440, the resize areas' second design (T448, f3dd2aa5), the command system's ids, and maybe the hold gesture.
   - G7 addition to build at that pin: a pointer 2 points inside a framed window's right edge shows the resize cursor, and 5 points outside it does not, read from the control socket's test_motion.
+- 2026-12-22T10:49Z G7 at the next pin (kit coordinator, #1858), built on 'pin: go':
+  - On the framed demo, at the middle of its right edge, the real pointer reads a resize shape 2 points inside the visible edge and the arrow 5 points outside. The picture alone judges; no compositor change.
+  - The cursor step's existing spot moves from 4 points outside to 2: since f3dd2aa5 the band runs 4 outside to 3 inside, so 4 sits on the boundary. The step's text will say so.
