@@ -356,7 +356,7 @@ class Probe:
         try:
             self.p.stdin.write(line + "\n")
             self.p.stdin.flush()
-        except OSError:
+        except (OSError, ValueError):  # gone, or closed already
             return "(probe gone)"
         r, _, _ = select.select([self.p.stdout], [], [], timeout)
         return self.p.stdout.readline().strip() if r else "(no answer)"
@@ -366,12 +366,14 @@ class Probe:
         whatever state they are in (T578): a line left in the input pipe's
         buffer by a write to a client that had already gone was flushed
         again when Python finalized the file, and printed a broken pipe's
-        traceback that no check counted."""
-        try:
-            self.p.stdin.write("quit\n")
-            self.p.stdin.flush()
-        except OSError:
-            pass
+        traceback that no check counted. A second close (a step's own,
+        then its run's) only waits."""
+        if not self.p.stdin.closed:
+            try:
+                self.p.stdin.write("quit\n")
+                self.p.stdin.flush()
+            except OSError:
+                pass
         for f in (self.p.stdin, self.p.stdout):
             try:
                 f.close()
