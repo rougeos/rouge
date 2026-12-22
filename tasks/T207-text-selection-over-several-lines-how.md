@@ -5,9 +5,8 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T10:43Z
+blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
 ---
 
 ## Goal
@@ -33,6 +32,10 @@ Two cases to confirm:
 2. Change something (say what)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T09:02Z option 2: Change something (say what); Let's not round text selection. (Said to the coordinator in chat, 2026-12-22.)
 
 ## Done when
 
@@ -166,3 +169,37 @@ Lean: 1
   - Main's renderer pin is 64c5dbfc. 866 shared pictures unchanged; four new.
   - Not yet in the owner's canvas: the Mac module is rebuilt once, together with the scrolling change (T220), then the three points go to the owner.
 - 2026-12-22T00:23Z asked: A selection over several lines is now one shape, as you asked: rounded only at its first and last lines, and every line but the last runs to the edge. To try: Components / Text area / "Text area: selection over several lines". Two cases to confirm: - one whole line selected with its line break runs to the edge - two selections that do not touch are two shapes, each with four rounded corners (1: Right as it is; 2: Change something (say what))
+- 2026-12-22T09:02Z answered: option 2 (Change something (say what)); Let's not round text selection. (Said to the coordinator in chat, 2026-12-22.)
+- 2026-12-22T09:02Z The owner, 2026-12-22, to the coordinator: 'Let's not round text selection.'
+  - So: a selection's highlight has square corners everywhere, within one line and over several. The rest stays as built: one shape over several lines, each line run to the edge.
+  - Given to an agent: the renderer's highlight radius goes to zero for fields and for selectable text, the pictures and caret.md follow, and the compare entry's note says it.
+- 2026-12-22T09:04Z started
+- 2026-12-22T09:07Z Where the radius lives: a 2 pt constant in the renderer, written four times
+  - runs.rs push_selection and push_field_selection, positioned.rs, the paint snapshot's field.rs
+  - No setting reaches it: a renderer patch is needed. Plan: one process-wide setting, default 2 pt, our backend sets 0
+- 2026-12-22T09:12Z Branch kit/t207-square-selection. Renderer patch written (in a clone of the fork at pin-2026-12-22f, under the worktree's build/):
+  - SelectionStyle::set_corner_radius(pt) / corner_radius(), one relaxed atomic, default 2 pt unchanged
+  - read by all four places that drew 2 pt: push_field_selection, push_selection, positioned text, the frame snapshot's boxes
+  - selection_shape.py now asserts square corners (1ce5c505); remote run 20261222-091241-ab86 on main's renderer, to see it fail
+- 2026-12-22T09:16Z Seen failing on main's renderer (remote run 20261222-091241-ab86, 1ce5c505): 16 of 16 at scale 1 and 16 of 16 at scale 2, light and dark
+  - each fails only its corner property (outer ends, one line's four, the two shapes' four); edges, joins and seams hold
+- 2026-12-22T09:18Z Patch handed to the coordinator: kit/patches/rune/proposed/selection-corner-radius.patch (on pin-2026-12-22f, 4 files +32 -5), note in kit/patches/rune/README.md
+  - Kit side on 21b32aef: token --selection-radius 0px, theme::selection_radius, paint::selection_look before each runtime is made; docs caret.md, changes.md, tokens.md, the compare entry's note
+  - The one-shape code stays: with the default 2 pt it keeps others' joins square; its edge extension is what kit uses
+  - Remote run 20261222-091729-f37c: the check on the tag plus the patch (path overrides in its container)
+- 2026-12-22T09:22Z Remote 20261222-091729-f37c (tag pin-2026-12-22f + the patch): selection_shape 16 PASS, 0 FAIL at scale 1 and at scale 2, light and dark
+  - Pictures looked at: the check's 2x pictures (three lines light and dark, one line, two shapes apart), every corner square
+  - Coordinator pushed the patch: fork 9944ebd3, tag pin-2026-12-22g; main's pin reaches it with T457's h. Landing waits on that
+- 2026-12-22T09:22Z The renderer's change is on our fork (9944ebd3, tag pin-2026-12-22g): one setting for every selection highlight's corner radius, 2 pt by default, set to 0 by our backend. Read by the coordinator before the push: 32 lines in four files.
+  - The check (selection_shape, corners of eight cases, light and dark): 16 of 16 fail on main's renderer at scale 1 and at 2, on the corners alone; 16 of 16 pass with the patch (the agent's remote runs).
+  - The value is a named constant on the Rust side, not a theme token: the owner's word is that selections are not rounded.
+  - It lands after the macOS scrolling fix (T457), whose pin will contain this patch.
+- 2026-12-22T09:26Z The coordinator looked at the check's 2x pictures from the patched build: a selection over three lines and one over a line's end and the next line. Every corner is square; each line still runs to the edge and the joins are as before.
+- 2026-12-22T09:32Z Coordinator's decision: square corners are a constant of the core (theme::SELECTION_RADIUS = 0), not a token (150c30e5)
+  - Pictures that change: 0 of 772 (remote 20261222-092227-807b: snapshots.sh at scale 2 with radius 0 and 2 on one patched build, sha1 compare); no canvas entry starts with a selection
+  - Waiting for main's pin to reach the patch (T457's pin h) before the landing run
+- 2026-12-22T09:32Z blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
+- 2026-12-22T09:43Z Handed back to the coordinator before the landing run: branch kit/t207-square-selection at 150c30e5
+  - Left: after main's pin holds 9944ebd3, merge main, move the patch out of proposed/ (note 'In the pin'), one unmarked commit, push with [x86_64], read the run
+- 2026-12-22T10:43Z Merged kit/t347-pill-ends (cd6f209e; renderer pin-2026-12-22i, which holds the patch as 9944ebd3, tag g) and pushed 3ab3d6e6 with [x86_64]
+  - Patch file moved out of proposed/, note 'In the pin'; selection_shape.py runs in part caret (parts/060-caret.sh), shard 4

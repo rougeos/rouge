@@ -1,0 +1,10 @@
+[09:58:56] E10 part c ['1024', 'sync', 'mixed']; kernel 7.4.0; btrfs-progs v7.3
+[09:58:58] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.4.0; btrfs-progs v7.3
+[09:58:59] c margin 1024.0 MiB, compress=zstd:1,discard=sync : used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1030.7 MiB
+[09:59:09] c rounds: ['r0: 142 files, stopped by Disk quota exceeded', 'r1: 83 files, stopped by Disk quota exceeded', 'r2: 68 files, stopped by Disk quota exceeded', 'r3: 138 files, stopped by Disk quota exceeded', 'r4: 57 files, stopped by Disk quota exceeded', 'r5: 70 files, stopped by Disk quota exceeded', 'r6: 70 files, stopped by Disk quota exceeded', 'r7: 2 files, stopped by Disk quota exceeded', 'r8: 61 files, stopped by Disk quota exceeded', 'r9: 5 files, stopped by Disk quota exceeded', 'r9 small files: Disk quota exceeded at 0', 'r10 large files: Disk quota exceeded', 'r10 small files: No such file or directory at 0', 'r11 large files: Disk quota exceeded', 'r11 small files: No such file or directory at 0']
+[09:59:09] c after 10 s: read-only False; partition free 893.9 MiB; image allocated 2134.2 MiB; quota usage 2048.6 MiB; kernel lines: 0 []
+[09:59:09] c umount rc 0 
+[09:59:10] c probes (64 MiB accepted by write() without fsync, one a round): 7 accepted, 0 missing or different after the remount []
+[09:59:10] c verdict margin 1024.0 MiB: 27 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[09:59:10] c scrub: Error summary:    no errors found
+[09:59:11] teardown done; loops left: 0, maps left: 0

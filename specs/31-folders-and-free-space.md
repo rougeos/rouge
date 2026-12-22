@@ -303,6 +303,46 @@ The owner asked whether we could carry the out-of-tree btrfs per-file encryption
 
 **What it means for this proposal (the orchestrator's reading):** per-file encryption on btrfs is not close, and when it comes it will not give us today's sign-out guarantee without more work. So option 4(a) is worth building in full, not as a stopgap.
 
+## 5b. What resizing costs on a used folder, and a limit by quota in its place (T452, measured 2026-12-22)
+
+The owner asked what the resizing of D155 costs, why files have to be moved at all, and whether the size could simply be set and "virtualized". Three experiments answer with numbers. They ran on the build machine (kernel 7.2, a virtual disk) and the decisive ones again on the lab PC (the product's kernel 7.4, NVMe). Where the two differ, the lab PC's numbers are given.
+
+**E9: the design as built, on a folder that has been used.** A folder is "aged" by sessions of writing files of mixed sizes, deleting at random, rewriting inside large files and signing out with the service's own shrink, until its data chunks are part full (5 to 11 of them under 75 % used).
+
+| Folder (lab PC) | Sign-out shrinks that shrank | Seconds | Written during the shrink | Ends above its target by |
+| --- | --- | --- | --- | --- |
+| 10 GiB, new, half full | 10 of 10 | 0.02 to 2.6 | up to 1.6 GiB | 0 to 1 GiB |
+| 10 GiB, aged, half full | 7 of 10 | 0.5 to 3.0 | up to 3.7 GiB | 2 to 4 GiB |
+| 10 GiB, aged, 80 % full | 2 of 10 | 0.4 to 1.8 | up to 1.8 GiB | all of it, most times |
+| 100 GiB, aged, half full | 4 of 6 | 4.3 to 10.1 | 3.2 to 12 GiB | 7 to 40 GiB |
+
+- The cost grows with the folder. At 100 GiB two of six sign-outs ran into the 10 s limit and gave nothing back, after writing gigabytes.
+- Most of what is written is written by tries that btrfs then refuses: a refused shrink has already moved data. The service tries its target, then steps up; each step moves more.
+- An aged folder cannot reach used + 128 MiB. btrfs refuses below about one data chunk above what is used, and a balance first does not change that (measured on the build machine: 5 s and 1.4 GiB moved, still refused).
+- A program writing 50 MB/s in the folder during a shrink saw no error; its slowest fsync was 0.16 s on the lab PC (2.8 s once on the build machine).
+
+**E10: a limit by quota in place of a limit by size.** The folder's file system is as large as the image, the image is sparse, and a simple quota on the person's subvolume is the limit. Changing a limit then moves nothing.
+
+- **The refusal is clean.** Buffered writes, writes with fsync and direct writes are refused at the write; a memory map gets SIGBUS. Nothing was accepted and refused later.
+- **With the folder's options as built (discard in the background, metadata kept twice) it does not hold.** The partition was filled so that only the folder's remaining allowance plus a margin was free. The folder went read-only at every margin up to half its limit on the build machine (5 of 5 runs at 1 GiB), and in 2 of 3 runs on the lab PC. On the build machine a 64 MiB write that `write()` had accepted was gone after a remount, twice: E1's loss.
+- **With discard at every commit and single metadata it held in every run:** 6 on the build machine, and 6 on the lab PC with files of mixed sizes at the limit, each with a margin of 256 MiB or 1 GiB. With no margin it went read-only.
+- **Freed space does not all come back.** Over 30 rounds of writing and deleting, the partition kept 2 to 2.5 GiB more than the image held, still growing (0.1 GiB with the image's loop in direct I/O). The quota would let the folder write that space again. So something still has to watch the partition's real free space and lower limits: the 5-second loop does not go away.
+- The quota counts metadata once where it is stored twice, and counts compressed sizes: tiny files with large attributes took 2.2 times the limit on the partition.
+- It needs the mapping to pass discards, which reverses A2 of the account service's spec (what a reader of the disk learns about free blocks).
+
+Twelve clean runs are not a proof, and what fails when the margin is wrong is the failure this whole design exists to prevent: a folder that goes read-only and an accepted write that is lost. The built design's failure is milder: it keeps more space than it needs and writes too much at sign-out.
+
+**E11: the 5-second pass.** One pass with nothing to do is about 21 system calls and under a millisecond. But it asks the partition for a commit twice, so while anything writes on the machine the whole partition commits up to every 5 s where btrfs alone would every 30 s. Read in the source and confirmed by tracing a copy; how many more commits that makes in practice was not measured cleanly.
+
+**What follows (the orchestrator's reading).**
+
+- D155 stays until the owner decides otherwise: nothing here loses data. The quota design is not ready to replace it.
+- Three changes inside D155 would remove most of the cost, none built yet:
+  - the shrink reads where the folder's data chunks end and picks a size btrfs can accept, where today it tries sizes that are refused after moving data;
+  - the full shrink at sign-out only where it gives something to someone (another account exists, or an update is waiting for room); otherwise only the empty end is cut, which moves nothing;
+  - the pass commits only after the service's own resizes.
+- Not measured: a folder of several hundred GiB, a year of real use where this was 4 sessions, power cut during a quota run, and the quota design on a partition that other things fill.
+
 ## 6. Not verified
 
 - **Whether btrfs guarantees** that writing into set-aside NOCOW space never needs new metadata space. E2 found no failure in five rounds with metadata full; a mailing-list thread titled "fallocate does not prevent ENOSPC on write" exists, but its content could not be read (the page refused the fetch).
@@ -328,5 +368,11 @@ In [experiments/31-disk-full](experiments/31-disk-full/), with the scratch path 
 | E6: allocate at sign-in and trim at sign-out, one piece against 1 MiB pieces | `e6-allocate-at-signin-leak.sh` | `e6-whole.out`, `e6-steps.out` |
 | E7 (T188): piece size against time and metadata on 1 TB, against the leak over 30 cycles (punch at the exact end, or from the next multiple of the piece), and the partition's metadata nearly full | `e7-piece-size.py` | `e7.out` |
 | E8 (T188, round two): why a folder grown to 1 TB refuses a shrink to its target (a 1 GiB data chunk made while it was large, which btrfs does not move to a size that cannot hold it whole), and what a refused try costs | `e8-shrink-floor.sh` | `e8.out` |
+| Shared helpers for E9 to E11, in Python (the same rig; the image, its mapping, the service's shrink ladder and its budget) | `lib.py` | |
+| E9 (T452): the built design's shrink on an aged folder against a new one, at 20, 50 and 80 % use; variants (the smallest size btrfs takes, a balance first, 256 MiB chunks, a partition of another size) | `e9-aged-shrink.py` | `e9-young.out`, `e9-aged.out`, `e9-variants.out`; lab PC: `e9-lab-aged-50.out`, `e9-lab-aged-80.out`, `e9-lab-young-50.out`, `e9-lab-aged-50-100g.out` |
+| E10 (T452): a limit by simple quota: the refusal (a), the image against the limit (b), the promise with the partition filled (c), freed space coming back (d), the cost with snapshots (e) | `e10-quota.py` | `e10a.out` to `e10e.out`; lab PC, part c with mixed sizes: `e10c-lab-*.out` |
+| E11 (T452): what one pass of the 5-second loop does | `e11-loop-cost.py` | `e11.out` (spoilt by other runs on the machine, as it says) |
 
 The environment: a Linux build machine (an OrbStack machine on a Mac), kernel 7.2.12, as root, with loop-mounted scratch file systems of 4 to 70 GiB (sparse; E7: 64 GiB and 1 TB; E8: 1 TB) under a scratch folder in the machine's home. That folder was deleted afterwards, with no loop device, mapping or mount left.
+
+E9 and E10's part c were also run on the lab PC (x86_64, kernel 7.4.0, NVMe), as root, with nobody signed in, in a scratch folder on the machine's own subvolume, removed afterwards.

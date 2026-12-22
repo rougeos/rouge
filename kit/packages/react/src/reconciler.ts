@@ -3,6 +3,8 @@
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, type ReactNode } from "react";
+// intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
+import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
 import { runClosing } from "./closing.ts";
@@ -322,8 +324,8 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
-    if (p.autoFocus) w.autofocus = true;
   }
+  if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {
     if (p.glyph) {
       if (share && isSharing && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
@@ -845,6 +847,11 @@ export function render(element: ReactNode) {
     reportThreadEnd();
     // Events go to the load of this module that holds the window (the thread's, above).
     host.connect((json) => thread.dispatch?.(json));
+    // The text engine draws in the app's language (D217): Han's regional forms and the font a
+    // script falls back to follow it. Sent before the first commit, and again on each change.
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()) }));
+    sendLanguage();
+    onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {

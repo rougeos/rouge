@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:18Z
+updated: 2026-12-22T10:33Z
 waiting: the owner
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
@@ -91,3 +91,4 @@ The round's preview now lets the owner compare the three. This task takes the an
   - The new read gave wait and interrupt wrong times (0 and 63 ms); 1e37cf1f keeps their earlier read (260 and 126 ms in 50815150125), the heading read for replace only.
   - Posted to the thread as a note (no new question).
 - 2026-12-21T16:18Z No answer in the thread for two hours after iteration 1; still waiting (the wait is started again).
+- 2026-12-22T10:33Z Still no answer to iteration 1 (posted 2026-12-21 14:18Z); the round waits on the owner. Thread wait started again.
