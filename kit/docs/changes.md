@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. Filled icons in a table** (T521). On the first column, use
+  `filledIcon: row => row.isFolder ? folder : file` to draw filled twins.
+  The existing `icon` callback continues to draw outlines.
+
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."
