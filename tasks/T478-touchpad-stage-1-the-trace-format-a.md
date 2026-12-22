@@ -1,11 +1,11 @@
 ---
 id: T478
 title: Touchpad, stage 1: the trace format, a recorder, a replay and a probe app
-status: in-progress
+status: done
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:07Z
+updated: 2026-12-22T16:27Z
 ---
 
 ## Goal
@@ -72,3 +72,16 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - The coordinator's reading, not yet proven: the pointer's reset before a replay falls before log 1 starts and after log 2 starts, so it is the check's order, not the replay. The agent was woken to prove which, fix it without a sleep and without loosening the comparison, run the step 20 times on the remote machine, then push once.
 - 2026-12-22T15:02Z The coordinator's report: run 51072780593 failed in the touchpad job, the twice-equal check on both renderers (log 2 had one more event, a move to the window's middle, first). The four compositor parts passed. Investigating.
 - 2026-12-22T15:07Z The failure's cause, as read from the probe's code: before replay 2 the pointer moves inside the window, so the compositor sends a motion (before replay 1 it only enters, which the log does not write). The probe takes its next command as soon as its input is readable, and the compositor flushes a client's events after it has answered the control request, so the log could start before the probe had read that move. It passed 40 of 40 on the remote machine at d936e883 (18 cores, and pinned to one core): there the flush always won. Fix (7e0ba4e9, not pushed): log and log-stop start with a roundtrip; the check reads the pointer's place from the client before each replay. A deterministic reproduction (the probe's reading held with freeze) is running on the remote machine before and after the fix, then 20 runs a renderer. Merged origin/main (2862fb2c): under desktop/ main changed only docs, none of this branch's files.
+- 2026-12-22T15:13Z The failure is reproduced and fixed, pushed as 2862fb2c; desktop run 51092373871 is queued.
+  - Reproduction, deterministic, on the remote machine at d936e883: with the probe's reading held (freeze) across the move to the middle and the log's start, the log began with that move, the same extra first event as on the runner. Unheld, nothing was logged. On that machine the compositor's flush always came before the probe's next command (40 of 40 passes, free and pinned to one core); on the runner it did not.
+  - Fix (7e0ba4e9): the probe's log and log-stop start with a roundtrip, so everything the compositor sent before them has been read first; the check asks the client for the pointer's place before each replay. The comparison is as strict as before.
+  - With the fix: the held case logs nothing; touchpad_replay passed 20 of 20 on pixman and 20 of 20 on gles.
+  - Merged origin/main (2862fb2c): under desktop/ main changed only three proposal documents, none of this branch's files; nothing merged from both sides.
+- 2026-12-22T16:04Z Read by the coordinator and landed on main (67b19e04), from run 51092373871 on 2862fb2c: the new touchpad job 122 s, green; its replay lines pass on both renderers (two replays give the client the same 67 events, the scrolls end in their stops, the tap's and the press's clicks, the pinch left out and said so); the compositor's four parts 525, 653, 523 and 739 PASS, no FAIL, no UNJUDGED. The merge with main's later changes to the control socket was clean; main's desktop run on the merged tree is read next.
+- 2026-12-22T16:07Z What comes next on this line, decided by the coordinator: stage 3 (the compositor's glide engine) does not start before the owner answers T479, its input side included. The recordings it will need on real hardware are asked of the Mac coordinator, who read the request against its area's rules and found it clean (the kernel's ordinary input events, kept untracked); the commands are passed on. The gestures themselves are the owner's, at a time of their choosing.
+- 2026-12-22T16:27Z Main's desktop run 51104177419 on 67b19e04 (the merged tree) read by the coordinator: the touchpad job 131 s, 31 PASS; the compositor's four parts 525, 654, 523 and 740 PASS; no FAIL, nothing unjudged.
+- 2026-12-22T16:27Z done
+
+## Result
+
+Stage 1 is on main as 67b19e04: a trace format, a recorder, a replay through the compositor and a probe, with the replay checked on both renderers in the desktop workflow's own job. Read on the branch's run and on main's run of the merged tree. Stage 3 waits for the owner's answer on T479; recordings on real hardware are asked of the Mac coordinator.

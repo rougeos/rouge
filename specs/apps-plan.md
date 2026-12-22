@@ -2,12 +2,15 @@
 
 Apps owns working versions of the [first-party apps](17-first-party-apps.md). The coordinator watches the `apps` area of the [board](14-task-board.md) and receives local messages as `apps-coordinator`. Keep an active wait on the Apps area and the current design thread during review (T487, T525). Kit continues the Settings design round (T372) and Quick Look (T102).
 
+For apps we ship, use `com.rougeos` as the namespace and confirm it with the owner before the first release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). Files uses `com.rougeos.Files` for both its app ID and its private data directory (T495).
+
 ## Order of work
 
 1. **Files first (T118, T117).** The owner chose Files on 2026-12-22. Opening a folder and opening a new window should feel instant. The owner deferred the next app choice until after the first Files review.
 2. **Build the first read-only Files window in `apps/files/`.** Kit landed the root workspace and [generator](../kit/docs/making-an-app.md) in T244. Review the existing design with the owner before visual verification.
    - T483 reads actual directories and keeps a bounded local cache fresh. Measure cold opens, likely subfolders, the first click of a double click and warm opens after closing the last window. Treat pointer prediction as a candidate.
    - The owner approved [Browse Home](16-files-app.md#first-read-only-window) in T484 on 2026-12-22. Check the real read-only window against a generated Home, including names beginning with a dot, changes on disk and folders first in either sort direction. OS T493 covers standard folder names. Kit T521 and T523 cover filled icons, table contrast, padding and per-row icon color.
+   - T526 checks that two Linux filenames that decode to the same text still have distinct rows and can each be opened and restored. Include this in the first read-only listing.
    - **Image thumbnails (T524).** After the basic listing, generate thumbnails for visible images without delaying the first rows. Coordinate decoding with Preview and Quick Look.
    - T485 traces the launch path with no open window. Measure to the first frame containing the correct rows. Kit T486 covers reopening a window in a running app ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). Check Linux watcher behavior in T483 independently of the window design.
    - **Design for reopening from the first screen (T412).** Review restoration in the reference app (T413), window placement with the desktop (T414), drafts across upgrades (T415) and deriving onboarding from saved answers (T425). T495 starts with the Files database. Exercise two window keys opening in reverse order, selection, sorting and the difference between closing a window and quitting. Desktop placement stays with Kit. [Spec 10](10-reactive-data.md#reopening-with-work-intact) covers the app checks. Kit tracks window identity (T423), restoring apps after a restart (T426) and seamless app updates (T112).

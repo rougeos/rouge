@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:45Z
+updated: 2026-12-22T15:55Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -51,6 +51,16 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-22T12:44Z agent, iteration 4: One more choice for you, from your answer on T343 ('We'll have a page in the settings, or about or something with all the notices').
   - I placed a Notices row (the licenses of the software and data the system ships) in About This Computer, which sits under Updates & Backup; typing 'licenses', 'open source' or 'legal' finds it. Only placed, not designed.
   - your turn: notices in About This Computer inside Settings, also reachable from the system's About window (my lean), or only in the About window?
+- 2026-12-22T15:51Z owner: - Sidebar is too messy. No item should have a subtitle that takes two lines.
+  - Content should be full height, like the messages app.
+  - Have you looked at screenshots to tweak the result? Please be your own critique and do a first pass of improvements.
+- 2026-12-22T15:51Z agent, state: working on it: one-line sidebar, full-height content, then my own critique pass from the stills; about 30 minutes
+- 2026-12-22T15:55Z agent, iteration 5: Your three remarks, done. Open 'Settings: ten rooms' (and any other entry: all 19 changed).
+  - Sidebar: every area has one line under its name, written to fit and never cut, naming what the title does not already say ('VPN, Sharing, Printers'; 'About This Computer'). Every row is the same height.
+  - Content runs the window's full height, as in Messages: the card starts under the window's top edge, and Back and the page's name sit on the line of the window's lights.
+  - My own pass, from the stills: the page's big icon and title are gone (the name is in that header), and so are the small tiles on each section heading. The only tile left is the area's, in the sidebar. An app's page now has Back, and no longer shows its size twice.
+  - The test without search is unchanged for the ten rooms (79 steps, nothing with no obvious place). 'By what you want to do' lost 5 places with its shorter lines.
+  - your turn: is the sidebar calm enough now, or should the second line go entirely?
 
 ## Done when
 
@@ -105,3 +115,10 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Screen & Look now offers the size in five steps and nothing about how it is drawn.
   - The open choice it was (AREAS.md §6, number 6) is gone; notices is now choice 6.
   - Commit 6f9f143d on the branch. All 19 entries render. The Screen & Look stills were checked in light and dark.
+- 2026-12-22T15:51Z Owner, 2026-12-22, in the thread: "Sidebar is too messy. No item should have a subtitle that takes two lines. Content should be full height, like the messages app. Have you looked at screenshots to tweak the result? Please be your own critique and do a first pass of improvements."
+- 2026-12-22T15:51Z Quiet because the round waits on the owner: iteration 4 is posted in the thread and nothing is owed by the agent until they answer.
+- 2026-12-22T15:55Z Iteration 5 posted (owner's remarks of 15:51Z).
+  - One-line sidebar lines written by hand; content full height as in Messages, with Back and the page's name on the lights' line.
+  - Own pass: no page title block, no tiles on section headings, Back on an app's page, size shown once.
+  - Test: ten rooms unchanged (79, 0 wrong, 0 no place); By what you want to do now 5 with no obvious place.
+  - All 19 entries render; read in light and dark: ten rooms, updates, app's page, battery, pane layout, search, home first, by what you want to do.
