@@ -129,14 +129,17 @@ def settle(a):
         pass
 
 
-def open_menu(a, ctl, w):
-    """Presses the trigger; returns (ms from the press to the first frame, the trace's line)."""
+def open_menu(a, ctl, w, again=True):
+    """Presses the trigger; returns (ms from the press to the first frame, the trace's line). A
+    press that only gave the window back its focus (after one on the desktop) is made again."""
     b = find(a.tree(), "edge")["bounds"]
     n = len(lines(a, "overlay-first-frame"))
     t0 = time.time() * 1000
     click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
     got = wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 5, 0.005)
     if not got:
+        if again and not is_open(a):
+            return open_menu(a, ctl, w, False)
         return None, None
     line = lines(a, "overlay-first-frame")[n]
     f = fields(line)
@@ -164,7 +167,10 @@ def menu_rect(a, w, surfaces):
         if not p:
             return None
         return [w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"]]
-    b = find(a.tree(), MENU)["bounds"]
+    n = find(a.tree(), MENU)
+    if not n:
+        return None
+    b = n["bounds"]
     return [w["x"] + b[0], w["y"] + b[1], b[2], b[3]]
 
 
@@ -192,7 +198,6 @@ def run(work, surfaces, offsets):
         result["window"] = w
         if surfaces:
             check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
-        rss_before = rss_of(a.p.pid)
         # The press to the first frame, TRIES times; Escape closes it each time.
         times, builds, escapes = [], [], 0
         for _ in range(TRIES):
@@ -213,7 +218,9 @@ def run(work, surfaces, offsets):
         check(f"os.{path}.opens", len(times) == TRIES, {"opened": len(times), "tries": TRIES, "log": lines(a, "kit: overlay")[-3:]})
         check(f"os.{path}.escape", escapes == len(times) and escapes > 0, {"closed": escapes, "of": len(times)})
 
-        # Where it is, and the memory with it open.
+        # Where it is, and the memory with it open, against the same app warm with it closed.
+        time.sleep(0.3)
+        rss_before = rss_of(a.p.pid)
         open_menu(a, ctl, w)
         time.sleep(0.3)
         rss_open = rss_of(a.p.pid)

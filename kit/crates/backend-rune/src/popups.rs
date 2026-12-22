@@ -92,9 +92,11 @@ pub(crate) fn bind(window: &WindowHandle) {
     }
     let mut host = PopupHost::new();
     host.bind_window(window.clone());
+    // The popups' own events (a configure, input) are read on the thread that holds the tree,
+    // with its state: a wake alone runs nothing until the window's next frame.
     host.set_waker(|| {
         if let Some(h) = crate::HANDLE.get() {
-            h.app.wake()
+            h.update_if(poll)
         }
     });
     eprintln!("kit: overlays in surfaces of their own: on (native popups here: {})", host.is_native_supported());
@@ -131,10 +133,26 @@ pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
     measured.opacity(0.0).inert().on_layout_any(move |r, tx: &mut Tx| {
         let size = [r[2], r[3]];
         let changed = ST.with(|s| s.borrow_mut().sizes.insert(id, size) != Some(size));
-        if !changed {
-            tx.live_only();
+        tx.live_only();
+        if changed {
+            trace(id, "sized");
+            // The view runs again with the size known, and opens or resizes the popup.
+            if let Some(h) = crate::HANDLE.get() {
+                h.update_if(|_h, _tx| true)
+            }
         }
     })
+}
+
+/// A step of an overlay's opening, with the time since the view first asked for it
+/// (KIT_OVERLAY_TRACE).
+fn trace(id: NodeId, what: &str) {
+    if tracing() {
+        let ms = ST.with(|s| s.borrow().since.get(&id).map(|t| t.elapsed().as_secs_f64() * 1e3));
+        if let Some(ms) = ms {
+            eprintln!("kit: overlay-step id={id} {what} ms={ms:.2}");
+        }
+    }
 }
 
 /// An overlay is drawn in the window in this build (KIT_OVERLAY_TRACE): a new one's first frame
@@ -257,6 +275,9 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
                         .return_focus_on_dismiss(w.overlay.restore);
                     match host.open(&spec) {
                         PopupOutcome::Native(handle) => {
+                            if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
+                                eprintln!("kit: overlay-step id={id} opened ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
+                            }
                             let inset = host.effective_shadow_insets(handle.id());
                             host.set_content(handle.id(), root(w.content.clone(), inset));
                             s.shown.insert(id, Shown { popup: handle.id(), asked });
