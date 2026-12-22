@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back held-typing held-drag)
+  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back held-typing held-drag held-scroll)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -63,6 +63,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --c
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fallbackFonts.tsx --css app.css --out dist/fallbackFonts.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry wordBreaks.tsx --css app.css --out dist/wordBreaks.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry backToBack.tsx --css app.css --out dist/backToBack.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry heldScroll.tsx --css app.css --out dist/heldScroll.mjs
 # The Tasks app, for the typing part (held-typing).
 if want held-typing; then (cd "$kit/apps/tasks" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs); fi
 (cd "$kit/packages/live-query/test/app" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry oneRender.tsx --css "$kit/packages/components/test/app/app.css" --out dist/oneRender.mjs)
@@ -236,6 +237,9 @@ if want back-to-back; then part timeout 300 python3 packages/components/test/bac
 # with every core busy.
 if want held-typing; then part timeout 300 python3 packages/components/test/held_typing.py || failed=$((failed + $?)); fi
 if want held-drag; then part timeout 300 python3 packages/components/test/held_drag.py || failed=$((failed + $?)); fi
+# A click held behind a slow answer, then a flick at once: the click lands on the row it was made
+# on, and the flick glides as far as an unheld one (T444).
+if want held-scroll; then part timeout 300 python3 packages/components/test/held_scroll.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then part timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

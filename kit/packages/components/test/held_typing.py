@@ -25,6 +25,10 @@ and how long after that the app had answered everything sent before it.
 - `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
   kept and land after it, in order, and a click made while the window is drawn busy is not
   (the busy layer takes it, as before the hold).
+- `key-past-limit`: "#" stalls the app for 13 s, past the busy limit and the 10 s of type-ahead
+  after it, while the key K is held down for 11.8 s. The held press and its repeats are dropped
+  at the limit, the release is not: once the app is back the field holds "#" alone and nothing
+  repeats, and one press of K then types one "k".
 
 Each line gives, for key presses and for releases apart: how many were held, and the spread of
 the hold (with the renderer's hold, the time an input spent in it; with `KIT_INPUT_HOLD=0`, the
@@ -325,6 +329,45 @@ def stall_case():
         b.stop()
 
 
+def past_limit_case():
+    """A key held down through the whole type-ahead: the app stalls 13 s, past the busy limit and
+    the 10 s after it. The held key and its repeats are dropped at the limit, its release is not:
+    no stuck repeat once the app is back, and the next press of the key types it once."""
+    b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env={"KIT_HOLD_TRACE": "1"})
+    try:
+        b.wait_first_frame()
+        b.wait_sockets()
+        b.inspect.idle(5)
+        time.sleep(0.3)
+        x, y = centre(b, "b2b-slow-field")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.4)
+        clear()
+        b.inspect.idle(5)
+        value = lambda: (find(b.tree(), "b2b-slow-field") or {}).get("value") or ""
+        subprocess.run(["wtype", "#"], timeout=10)
+        time.sleep(0.3)
+        pointer("key", 37, "down")
+        time.sleep(11.8)
+        pointer("key", 37, "up")
+        b.inspect.idle(8)
+        time.sleep(0.5)
+        after_stall = value()
+        pointer("key", 37, "down")
+        time.sleep(0.05)
+        pointer("key", 37, "up")
+        b.inspect.idle(5)
+        time.sleep(1.5)
+        last = value()
+        seen = {"after_stall": after_stall, "after_one_press": last}
+        ok = after_stall == "#" and last == "#k"
+        print("{} held-typing.key-past-limit: {}".format("PASS" if ok else "FAIL", json.dumps(seen)), flush=True)
+        return ok
+    finally:
+        b.stop()
+
+
 def main():
     failed = 0
     folder = os.path.join(RUN, "held-typing-tasks")
@@ -361,6 +404,7 @@ def main():
         b.stop()
     failed += not double_case()
     failed += not stall_case()
+    failed += not past_limit_case()
     failed += not repeat_case(True)
     failed += not repeat_case(False)
     return failed

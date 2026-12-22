@@ -46,6 +46,8 @@ const SLOW_MS = 150;
 const SLOW_FIELD_MS = 30;
 const SLOW_SLIDER_MS = 12;
 const STALL_MS = 1600;
+// Past the busy limit and the 10 s of type-ahead after it (held_typing.py, `key-past-limit`).
+const LONG_STALL_MS = 13000;
 const SHORT_STALL_MS = 900;
 
 //
@@ -92,7 +94,8 @@ const App: FC = () => {
     setCorner(v);
   };
   const onText = (v: string) => {
-    const until = performance.now() + (v.endsWith("!") ? STALL_MS : answer === "slow" ? SLOW_MS : SLOW_FIELD_MS);
+    const until =
+      performance.now() + (v.endsWith("#") ? LONG_STALL_MS : v.endsWith("!") ? STALL_MS : answer === "slow" ? SLOW_MS : SLOW_FIELD_MS);
     while (performance.now() < until) {
       // The app's work before it answers a change.
     }
