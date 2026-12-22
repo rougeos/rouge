@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:00Z
+updated: 2026-12-22T13:03Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - Main's crates (remote 20261222-125459-0233): 8 FAIL, among them range.template.typing (14 x [627, 600] for 14 keys), range.template.end ([655, 600]), range.template.typing.sent ([629, 601]).
   - The fix, the commit before the last change of order (remote 20261222-125112-440e): every check passed but range.template.end, which saw nothing because the template list opens at its end. The check now reaches the end from the middle; its rerun on the remote was lost (the machine's queue), so the workflow judges it.
   - Pushed with [x86_64], main merged: d8a76d3a, run 51063511027.
+- 2026-12-22T13:03Z Settled, 13:03Z: the 190 a second (up to 1,228 in one second) belonged to the held-input branch alone. Its hold rebuilt the tree after each answer from the app, and each build sent the list's Range again, which made the hold wait again. main has no such loop. What is main's, and what this task fixes: one Range for each build of the list with an unchanged range, and the empty range past the end. The check rebuilds the tree several times at rest and expects no Range event.

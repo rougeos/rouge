@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:30Z
+updated: 2026-12-22T13:03Z
 blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
 ---
 
@@ -224,3 +224,12 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Keys and clicks are made through that stream; each must reach the app within 50 ms.
   - With j's verdict, on remote run 20261222-122405-1da0: FAIL. Not one of 10 keys or 10 clicks reached the app during the phase (stream at 45 events a second). With the stream off, all arrived within 0 to 24 ms.
   - The fix is 82398a89: the verdict, act and idle wait only for the answer to the last input (busy.rs, input_made). The run with it is in progress.
+- 2026-12-22T13:03Z The Range stream in Messages comes from the hold at j's verdict, not from main (remote run 20261222-124601-7f92):
+  - A held click makes the verdict ask the app. The pong calls a redraw that rebuilds the tree, and the rebuilt list sends its Range again (T471's fault: one Range a build). That Range makes the next verdict wait and ask again: about one turn a millisecond.
+  - Without the hold, and with the new verdict, no process sent even 300 Range events, and the prototypes part had no FAIL line.
+  - After the fix (82398a89), on remote runs 20261222-122405-1da0 and 20261222-123905-57ce:
+  - the prototypes, prototypes-settled, settled, back-to-back and held parts pass;
+  - held-stream: keys reach the app in 0 to 23 ms and clicks in 17 to 47 ms, through a stream of 45 events a second. With j's verdict, keys arrived 6 s late or not at all, and no click arrived.
+- 2026-12-22T13:03Z The stream of Range events explained, 13:03Z (the agent's remote runs, read from the log of every event, batch and answer): it happens only with the hold as first built, never on main. A held click made the hold ask the app; the answer found nothing outstanding and rebuilt the window's tree; the rebuilt list sent its Range again (one for each build, T471's fault); that unanswered Range made the hold wait and ask again. One turn a millisecond, up to 1,228 Range events in a second, while the app committed 55 times in its whole life.
+  - With the hold off, or with the new rule (a Range never makes an input wait), no process sent even 300 and the prototypes part had no failing line.
+  - Decided by the coordinator: the hold's wake becomes a plain wake of the loop and not a rebuild, with a check that bounds the tree builds over a held wait; the stream check gets a margin a hosted runner can hold.
