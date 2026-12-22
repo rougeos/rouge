@@ -819,6 +819,20 @@ served by our backend on the renderer's bus client, not by `single_instance` (se
 container cannot make a Flatpak's scope. The part `launches` checks the rest, each refusal by its
 error's name.
 
+Launch to the first frame on screen, warm against cold, measured with `tests/bench/launches.py`
+on the remote build machine's container (sway, the CPU painter, the part's test app, ten rounds
+each) **(M)**:
+
+| From | To the first frame | Median (range) |
+| --- | --- | --- |
+| `Activate` on the bus to the app running with no window (gdbus's own start included) | its window | 6.7 ms (5.2 to 12.3) |
+| A second `kit-react start` of that app, which hands the launch over and ends (a Node start included) | its window | 38.6 ms (37.1 to 55.7) |
+| A cold start: no process, `kit-react start` | its window | 53.3 ms (51.2 to 55.6) |
+
+So the launcher and the dock call the bus, never a second start: a call is about eight times
+faster than a cold start, and a second start pays a Node start to forward. On a real GPU and on the
+image after sign-in, the figures are T485's and the OS coordinator's to take.
+
 Two outside readings were worked on the same branch, each fix after a check seen to fail without
 it **(M)**: paths passed as given, decoded exactly, an escaped slash refused; the owner never a
 sandbox's process and, with the image's unit, exactly its group; a sandbox told by its root too;
