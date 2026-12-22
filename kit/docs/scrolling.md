@@ -437,11 +437,14 @@ go on by our glide's distance for the launch the window measured (within 5%), or
 event is not dropped; where the machine's session does not take posted input it says UNJUDGED,
 and the fork's gate runs it in the macOS test VM instead (`patches/rune/README.md`, step 5).
 
-Replayed through a real window in the macOS test VM, the owner's recorded strokes (16 lifts at
-200 to 12,000 pt/s) glide 250 to 1,650 pt past the fingers at the fixed pin, about half the sum
-of the system's momentum for each, and the older pin did the same with the same events (its
-lifts at 2,000 to 6,600 pt/s went on 150 to 700 pt). At the port's pin, without the patch, every
-one stops at 0.
+Against the older pin (before the move to upstream's head), for the same strokes: in the owner's
+recording at that pin (2026-12-21), each fast lift went on, until the next touch, by what our
+physics gives for the movements the window took (within 10% for 11 lifts of 1,600 to 3,400 pt/s;
+less where the list's end came first), and the fixed window matches that physics within a point.
+Replayed through a real window in the macOS test VM, the owner's strokes of 2026-12-22 glide 250
+to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without the patch. A replay
+is not an exact copy: the system merges and re-times posted events, which changes the speed a
+stroke is measured at, so a few replayed lifts went much further than the recording's.
 
 ## The system's glide events (history)
 
