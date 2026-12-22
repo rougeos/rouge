@@ -89,9 +89,17 @@ test("the standard commands follow each platform", () => {
   assert.equal(km.shortcut("app.settings", "mac"), "Mod+,");
 });
 
-test("a command id is dotted lower-case words", () => {
-  assert.throws(() => command("NewFile", { title: "New" }), /not a command id/);
+test("a command id is lower case and dotted, camelCase inside a part (D220), and a wrong one is told its spelling", () => {
+  assert.equal(command("file.newFolder", { title: "New Folder" }).id, "file.newFolder");
+  assert.equal(command("go.back", { title: "Back" }).id, "go.back");
+  assert.equal(command("view.asColumns2.wide", { title: "Wide" }).id, "view.asColumns2.wide", "more than two parts, digits inside");
+  assert.throws(() => command("file.new-folder", { title: "New Folder" }), /"file\.new-folder" is not a command id .*: write "file\.newFolder"/);
+  assert.throws(() => command("go.enclosing-folder", { title: "Enclosing Folder" }), /write "go\.enclosingFolder"/);
+  assert.throws(() => command("File.NewFolder", { title: "New Folder" }), /write "file\.newFolder"/);
+  assert.throws(() => command("edit.select_all", { title: "Select All" }), /write "edit\.selectAll"/);
+  assert.throws(() => command("NewFile", { title: "New" }), /not a command id .*such as "file\.newFolder"/, "one part: no spelling to suggest");
   assert.throws(() => command("file", { title: "New" }), /not a command id/);
+  assert.throws(() => command("file..new", { title: "New" }), /not a command id .*: write "file\.new"/);
+  assert.throws(() => command("file.2up", { title: "New" }), /not a command id .*such as/, "a part that starts with a digit");
   assert.throws(() => command("file.new", { title: " " }), /no title/);
-  assert.equal(command("file.new-folder", { title: "New Folder" }).id, "file.new-folder");
 });

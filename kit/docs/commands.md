@@ -29,15 +29,15 @@ Three commands, the table, the menus:
 import { command, defineShortcuts, input, item, separator, submenu, type MenuBarMenu, type MenuItem } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
-const NewNote = command("file.new-note", { title: t`New Note` });
-const ToggleStar = command("note.toggle-star", { title: t`Star` });
-const SetColor = command("note.set-color", { title: t`Color`, input: input<{ readonly color: string }>() });
+const NewNote = command("file.newNote", { title: t`New Note` });
+const ToggleStar = command("note.toggleStar", { title: t`Star` });
+const SetColor = command("note.setColor", { title: t`Color`, input: input<{ readonly color: string }>() });
 
 // Every command has an entry, or the type checker names the one missing.
 const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
-  "file.new-note": "Mod+N",
-  "note.toggle-star": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
-  "note.set-color": "none",          // it takes an input: a key cannot give one
+  "file.newNote": "Mod+N",
+  "note.toggleStar": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
+  "note.setColor": "none",          // it takes an input: a key cannot give one
 });
 // Alternates, when a command has more than one key, are an optional third argument:
 // defineShortcuts(commands, table, { "file.open": "Mod+Down" }).
@@ -97,7 +97,7 @@ The names, in one place:
 
 | Piece | Where | What it is |
 | --- | --- | --- |
-| `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case, dotted, at least two parts (`file.new-folder`); a bad id or an empty title throws when the module loads. |
+| `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case, dotted, at least two parts (`file.newFolder`); a bad id or an empty title throws when the module loads. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
 | `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
 | `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. |
@@ -275,7 +275,7 @@ is the next step of D80 and is not built (the desktop prototype calls the regist
 {
   "platform": "other",
   "commands": [
-    { "id": "file.new-folder", "title": "New Folder", "shortcuts": ["Shift+Mod+N"],
+    { "id": "file.newFolder", "title": "New Folder", "shortcuts": ["Shift+Mod+N"],
       "isEnabled": true, "isClaimed": true, "handlers": 1, "hasConflict": false }
   ],
   "menus": [ { "title": "File", "items": [ … resolved items … ] } ],
@@ -295,9 +295,9 @@ What exists today in the Rust interface is `tiwi!` (in `crates/kit-macros`) and 
 **proposed**, except its `tiwi!` block, which the workflow compiles and compares with the TSX's.
 
 ```rust
-static NEW_NOTE: Command = command("file.new-note", "New Note");
-static TOGGLE_STAR: Command = command("note.toggle-star", "Star");
-static SET_COLOR: Command<Color> = command("note.set-color", "Color").input::<Color>();
+static NEW_NOTE: Command = command("file.newNote", "New Note");
+static TOGGLE_STAR: Command = command("note.toggleStar", "Star");
+static SET_COLOR: Command<Color> = command("note.setColor", "Color").input::<Color>();
 
 fn keymap() -> Keymap {
     shortcuts![                                   // a macro: a missing command fails the build
@@ -343,10 +343,10 @@ runtime exists, with the TSX package calling it, rather than to write them twice
 ## The owner's choices
 
 1. **What a developer writes.** Is this the shape you want?
-   - (a) As built: `command("file.new-folder", { title: "New Folder" })`, `defineShortcuts(commands,
+   - (a) As built: `command("file.newFolder", { title: "New Folder" })`, `defineShortcuts(commands,
      table, alternates)` with the table a record keyed by id, `useCommandHandler(c, run, { isEnabled
      })`, `useCommand(c)`, `<CommandScope name>`, and in Rust a `shortcuts!` macro.
-   - (b) Shortcuts beside the declaration: `command("file.new-folder", { title, shortcut: "Mod+Shift+N"
+   - (b) Shortcuts beside the declaration: `command("file.newFolder", { title, shortcut: "Mod+Shift+N"
      })`, with the completeness check moved to a test.
    - (c) As (a), with the handler hook named `useCommandHandler` kept but the control hook renamed
      `useCommandState`.
@@ -357,8 +357,8 @@ runtime exists, with the TSX package calling it, rather than to write them twice
    - (b) Log it everywhere (as built today).
    - (c) Throw everywhere.
 3. **The ids' form.**
-   - (a) As built: lower case, dotted, a group then a name, hyphens inside a part (`file.new-folder`,
-     `go.enclosing-folder`, `edit.select-all`).
+   - (a) As built: lower case, dotted, a group then a name, hyphens inside a part (`file.newFolder`,
+     `go.enclosingFolder`, `edit.selectAll`).
    - (b) Reverse-DNS with the app's id in front (`org.example.files.new-folder`), so commands of
      several apps can share one namespace in the shell.
    - (c) camelCase parts (`file.newFolder`).

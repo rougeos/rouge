@@ -255,7 +255,7 @@ def files_checks(a):
     head, sub = title()
     key("ctrl+shift+n")
     head2, sub2 = title()
-    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.new-folder" and by_key[0].get("isEnabled")
+    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.newFolder" and by_key[0].get("isEnabled")
           and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
           and any(x.startswith("untitled folder") for x in rows()),
           {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
@@ -946,8 +946,8 @@ def desktop_checks(a):
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
     click(a, f"{D}-bar-files-file")
     settle()
-    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.new-window").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-file.new-folder")
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.newWindow").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-file.newFolder")
     settle()
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
