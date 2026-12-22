@@ -5,8 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:45Z
-waiting: the owner
+updated: 2026-12-22T15:54Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -114,6 +113,7 @@ Lean: 1
   - Why a menu is easier: our menus are drawn by the app, inside its own window (they are kept within the window's edges). What is behind a menu is the app's own drawing, which it already holds, so blurring it is one more step in its own paint.
   - What is behind a window is the desktop and other apps' windows. An app never sees those pixels; only the compositor does, so only the compositor can blur them. That is T530.
   - A menu that went past the window's edge would be a surface of its own, and would need the compositor for the same reason.
+- 2026-12-22T15:54Z owner: Ok. Ship it.
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:46Z
+updated: 2026-12-22T15:52Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -76,3 +76,7 @@ The section is a visual change, so it is designed with the owner first in the fo
   - The values: a Reports row under All Tasks (newspaper icon, no count); days newest first as 'Wednesday, December 16' over the areas that wrote; one area at a time under a segmented control in the board's order, coordinator at the row's end, the area kept across days; filter and search drawn disabled in Reports; a report's first level-one heading left out.
   - Verification starts now: the reports folder read and watched, checks seen to fail first, the workflow.
 - 2026-12-22T15:46Z checked: A design round with the owner: the Reports section shown in the focused canvas over made-up reports (several days, four areas, a day with one area missing, a long report); the owner's words recorded; the owner has said it is right.
+- 2026-12-22T15:52Z The reading of the folder, on kit/t447-reports at ec7281e9 ([skip ci]):
+  - The reports folder is found beside the task folder (REPORTS_DIR for tests), read before the first frame and watched: the folder and each day's folder by file events, a re-scan every 2 s as the safety net.
+  - Checks written: report.test.mjs (parsing, the rows, the watch, task links, the day's title); reports.* in behaviour.py (select Reports, a day, an area, a wrong report, a task link, a report written and removed while open, none yet, the pseudo-language); layout.mjs now reads the day rows.
+  - Unit run with each check's failure first (the app before the watch, and five mutations) started on the remote machine.

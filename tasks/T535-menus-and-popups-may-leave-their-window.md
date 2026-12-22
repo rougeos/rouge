@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:47Z
+updated: 2026-12-22T15:51Z
 ---
 
 ## Goal
@@ -30,3 +30,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 
 - 2026-12-22T15:47Z started
 - 2026-12-22T15:47Z assigned: t535-overlay-surfaces
+- 2026-12-22T15:51Z Read the overlays doc, the core's and the backend's overlay code, and the renderer's popup host at our pin.
+  - The renderer already has out-of-window popups: PopupHost, an xdg_popup on Wayland (grab, positioner with flip/slide/resize, reposition, nested chains, shadow insets, passive input), a non-activating NSPanel child window on macOS (flipped and clamped to the screen's visible frame, keys routed without making it key).
+  - Each popup is its own child runtime with its own state type and a size fixed when it opens; our overlay subtree lives in the window's tree, with handlers bound to the backend's Host. That gap is the design's main question.
+  - Popups hang off a toplevel only: none off a layer surface yet (the menu bar, T430).

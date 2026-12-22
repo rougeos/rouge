@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:46Z
+updated: 2026-12-22T15:51Z
 ---
 
 ## Goal
@@ -208,3 +208,15 @@ Lean: 1
   - 4, serving left true when the thread cannot start: set false. Not testable from outside.
   - D227 (com.rougeos): the launch names move in the same commit. ENDING and every Refusal are com.rougeos.Launch.*; the examples in the proposal, app-structure's Launches section and service-files' tests use com.rougeos.Files. Test app ids and the rest of the tree are left for T533.
   - Run 154643-f634 started: the checks and the bench, at 2402e1de.
+- 2026-12-22T15:50Z Run 154643-f634 at 2402e1de passed, and run c7d779b8's launcher tests:
+  - kit-core: launch tests 20 of 20.
+  - The launcher's tests: 22 of 22, once the last pattern was moved to com.rougeos (c7d779b8).
+  - The addon builds, tsc passes; launches, lifetime and closing: all pass.
+  - Bench tests/bench/launches.py, ten rounds each, sway and the CPU painter, in the remote container:
+  - Activate on the bus to a windowless app, to its first frame: median 6.7 ms (5.2 to 12.3).
+  - A second kit-react start that forwards: median 38.6 ms (37.1 to 55.7).
+  - A cold start: median 53.3 ms (51.2 to 55.6).
+  - In section 9 at 9b3e1c01.
+- 2026-12-22T15:51Z Step 2, the coordinator's reading of the reworked bus and rules files, whole, at 84aeb772: one fault of the rework (a refusal for a caller that could not be read was remembered whatever its cause, so one failure of the app's own credentials connection would refuse that caller, most likely the shell, for as long as the app ran) and three smaller points. All four are worked at 9b3e1c01, with a test that failed before the fix; the launch interface's error names moved to com.rougeos (D227).
+  - The two files at 9b3e1c01 went back to the second outside reader once, from an empty folder, every project name replaced; its findings follow.
+  - Bench on the remote machine, CPU painter, ten rounds each, launch to first frame: an Activate on the bus to an app running with no window 6.7 ms median, a second start that hands the launch over 38.6 ms, a cold start 53.3 ms.

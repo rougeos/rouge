@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T15:44Z
+updated: 2026-12-22T15:49Z
 ---
 
 ## Goal
@@ -35,3 +35,7 @@ A check that fails by the order of two lines written in one millisecond costs a 
   - the fix with the same delay: 5 of 5 pass, 1 closed noted before 2 open (from the kernel's hang-up at accept).
   - the fix, 30 runs: 0 failures, 47 PASS each. behaviour.sh --only shape on the fix: 47 PASS, 0 FAIL.
   - The 30-run counts are run by hand of shape.py (the part's run()), in one session; the delayed variants were scratch copies, not committed.
+- 2026-12-22T15:49Z Remote leftovers: none of mine on the slot (the script wrote to the container's /tmp only). Reported to the coordinator; waiting for its review.
+- 2026-12-22T15:49Z Landed on main, test file only, [skip ci]. Read by the coordinator: the check still fails when the app keeps its probe connection while it opens the window's (connection 1 is not hung up when 2 is accepted), and no longer when two threads of the check's own proxy note a close and an open microseconds apart.
+  - Proof read: on the remote machine at 4 CPUs, main's check with the race forced fails 5 of 5 in the form of the CI failure, the fix passes 5 of 5 with the same delay and 30 of 30 without.
+  - Left open until a run on main has passed with it.

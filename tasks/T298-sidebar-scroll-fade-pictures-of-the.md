@@ -5,8 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T14:11Z
-waiting: the owner
+updated: 2026-12-22T15:55Z
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -56,6 +55,23 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - Enlarged crops of both ends are in the checkout's build/t298/round1 folder (index.html).
   - My reading of your answer: the bar runs only along the panel's straight side, between the two corners.
   - Your turn: is Inside: radius the alignment you meant? Or the curve's end, or other numbers?
+- 2026-12-22T15:49Z owner: On the panel lines for some reason doesn't actually look like "on the panel's lines". It looks like it goes beyond. Could we tweak it to be on the panel lines -2px or something?
+- 2026-12-22T15:49Z agent, state: seen
+- 2026-12-22T15:50Z agent, state: working on it: the bar 2 pt inside the panel's lines, a few minutes
+- 2026-12-22T15:54Z agent, iteration 2: Iteration 2: Scroll bar ends has two new values, Lines − 1 and Lines − 2, which keep each end 1 or 2 pt inside the panel's lines.
+  - Close the preview and open it again (it picks up the change on reopening), then pick Lines − 2 in Scroll bar ends. Scroll a sidebar to its top or bottom to bring the bar up.
+  - Values now: Lines (today) · Lines − 1 · Lines − 2 · Radius (10) · Curve (12.5).
+  - I took your 2px as 2 points (4 device pixels on your screen). If you meant 2 device pixels, that is Lines − 1.
+  - Why Lines looks beyond the panel: the thumb's top is exactly level with the panel's top line (measured: 0.0 pt). But the panel's corner is rounded, so the panel's side next to the bar only starts about 10 pt lower. The thumb sits beside the curve, which makes it read as higher than the panel.
+  - Measured at scale 2, the same light and dark, opaque and translucent:
+  - Lines − 2: thumb 2.0 pt below the panel's top line and 2.0 pt above its bottom line (10 above the window's bottom). It is 80 pt long.
+  - Lines − 1: 1.0 and 1.0 (9 above the window's bottom), 80 long.
+  - Enlarged crops are in the checkout's build/t298/round2 folder (index.html).
+  - Your turn: is Lines − 2 right, or another number?
+- 2026-12-22T15:54Z agent: A correction: if the preview is already open, it has likely updated by itself (hot reload); reopening is only needed if the new values don't appear.
+- 2026-12-22T15:55Z owner: Let's go for Lines -2 for now.
+  - Also, I think there's too much space above the first header (favorites).
+- 2026-12-22T15:55Z agent, state: seen
 
 ## Done when
 
@@ -102,3 +118,9 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - The card's edge matches its straight side within 2 levels from 10.0 pt in at each end (opaque pictures; the translucent ones cannot be read so, the backdrop shows through).
   - Crops and table in the main checkout's gitignored build/t298/round1/.
 - 2026-12-22T14:11Z Waiting on the owner's reply to iteration 1 since 13:11Z (no message in the thread after an hour). Nothing running meanwhile; the branch stays at cdf68a3b.
+- 2026-12-22T15:50Z The owner, in the thread, 2026-12-22T15:49Z:
+  - "On the panel lines for some reason doesn't actually look like \"on the panel's lines\". It looks like it goes beyond. Could we tweak it to be on the panel lines -2px or something?"
+  - Working on it: a value 2 pt inside the panel's lines at each end (and 1 pt beside it, to compare), in the same switch.
+- 2026-12-22T15:54Z Iteration 2 posted (branch at 398e01f6, [skip ci]): Lines − 1 and Lines − 2 in the switch, after the owner's remark of 15:49Z.
+  - Measured on 24 pictures (remote build machine, scale 2): Lines − 2 puts the thumb 2.0 pt inside the card's top and bottom lines (10 above the window's bottom), 80 long; Lines − 1, 1.0 and 1.0 (9), 80 long.
+  - Crops in the main checkout's gitignored build/t298/round2/.
