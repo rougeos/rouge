@@ -1,0 +1,249 @@
+diff --git a/crates/rune-host/src/input/time.rs b/crates/rune-host/src/input/time.rs
+index b2b8d384..ba4d923d 100644
+--- a/crates/rune-host/src/input/time.rs
++++ b/crates/rune-host/src/input/time.rs
+@@ -124,7 +124,19 @@ fn native(kind: Kind) -> Option<Instant> {
+     matches.then(|| since_boot(crate::time::now(), NSProcessInfo::process_info().system_uptime(), timestamp))
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
++/// On Wayland, a scroll's moment from the compositor's own time for it (`wayland::input_time`),
++/// so that a flick read together after a long frame keeps the spacing its glide is launched from,
++/// as the native timestamp gives on macOS. Other input, and X11, Windows and the web, take the
++/// moment the host got to the event.
++#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
++fn native(kind: Kind) -> Option<Instant> {
++    match kind {
++        Kind::Wheel => winit::unix::wayland::input_time(),
++        _ => None,
++    }
++}
++
++#[cfg(not(any(unix, target_os = "macos", target_os = "ios", target_os = "android")))]
+ fn native(_: Kind) -> Option<Instant> { None }
+ 
+ /// The `Instant` of an `NSEvent` timestamp, in seconds since boot like `uptime`, the system
+diff --git a/crates/rune-window/src/unix/mod.rs b/crates/rune-window/src/unix/mod.rs
+index 88309935..2c3abdee 100644
+--- a/crates/rune-window/src/unix/mod.rs
++++ b/crates/rune-window/src/unix/mod.rs
+@@ -39,6 +39,10 @@ use crate::window::WindowId;
+ #[derive(Debug)]
+ pub(crate) enum QueuedEvent {
+     Window { window_id: WindowId, event: WindowEvent },
++    /// A window event with the moment it happened, from the protocol's own time (a scroll's
++    /// axis frame): delivered with that moment as its input time (`wayland::input_time`).
++    #[cfg_attr(not(any(feature = "wayland", feature = "wayland-core")), allow(dead_code))]
++    TimedWindow { window_id: WindowId, event: WindowEvent, at: std::time::Instant },
+     #[cfg(any(feature = "wayland-full", feature = "x11"))]
+     Device { device_id: DeviceId, event: DeviceEvent },
+     /// Keeps `InnerSizeWriter`'s shared cell alive across `ScaleFactorChanged` delivery so the
+@@ -65,6 +69,12 @@ impl EventSink {
+         self.events.push_back(QueuedEvent::Window { window_id, event });
+     }
+ 
++    /// Enqueues `event` with `at`, the moment it happened.
++    #[cfg_attr(not(any(feature = "wayland", feature = "wayland-core")), allow(dead_code))]
++    pub(crate) fn push_window_event_at(&mut self, event: WindowEvent, window_id: WindowId, at: std::time::Instant) {
++        self.events.push_back(QueuedEvent::TimedWindow { window_id, event, at });
++    }
++
+     /// Enqueues [`WindowEvent::Resized`] while dropping any earlier superseded queued resize for
+     /// `window_id` after the most recent scale-factor or close/destroy barrier for that window.
+     #[cfg_attr(not(any(feature = "wayland", feature = "wayland-core")), allow(dead_code))]
+diff --git a/crates/rune-window/src/unix/wayland/event_loop.rs b/crates/rune-window/src/unix/wayland/event_loop.rs
+index a836995b..b43f3f8b 100644
+--- a/crates/rune-window/src/unix/wayland/event_loop.rs
++++ b/crates/rune-window/src/unix/wayland/event_loop.rs
+@@ -583,6 +583,9 @@ impl WaylandEventLoopCore {
+             for ev in events {
+                 match ev {
+                     QueuedEvent::Window { window_id, event } => app.window_event(&active, window_id, event),
++                    QueuedEvent::TimedWindow { window_id, event, at } => {
++                        super::with_input_time(at, || app.window_event(&active, window_id, event))
++                    }
+                     #[cfg(any(feature = "wayland-full", feature = "x11"))]
+                     QueuedEvent::Device { device_id, event } => app.device_event(&active, device_id, event),
+                     QueuedEvent::ScaleFactorChanged { window_id, scale_factor, size_cell } => {
+diff --git a/crates/rune-window/src/unix/wayland/frame_callback_tests.rs b/crates/rune-window/src/unix/wayland/frame_callback_tests.rs
+index 5cc3e0bb..96438b4e 100644
+--- a/crates/rune-window/src/unix/wayland/frame_callback_tests.rs
++++ b/crates/rune-window/src/unix/wayland/frame_callback_tests.rs
+@@ -363,7 +363,8 @@ fn wayland_frame_callback_paces_redraws_and_recovers_on_unsuspend_and_close() {
+         .borrow_mut()
+         .events_sink
+         .drain()
+-        .filter(|ev| matches!(ev, QueuedEvent::Window { event: WindowEvent::MouseWheel { .. }, .. }))
++        .filter(|ev| matches!(ev, QueuedEvent::Window { event: WindowEvent::MouseWheel { .. }, .. }
++            | QueuedEvent::TimedWindow { event: WindowEvent::MouseWheel { .. }, .. }))
+         .count();
+     assert_eq!(wheel_count, 2);
+ 
+diff --git a/crates/rune-window/src/unix/wayland/mod.rs b/crates/rune-window/src/unix/wayland/mod.rs
+index f072a927..6fe55738 100644
+--- a/crates/rune-window/src/unix/wayland/mod.rs
++++ b/crates/rune-window/src/unix/wayland/mod.rs
+@@ -27,6 +27,26 @@ use crate::dpi::{LogicalSize, PhysicalSize};
+ use crate::event::DeviceId;
+ use crate::window::WindowId;
+ 
++thread_local! {
++    static INPUT_TIME: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
++}
++
++/// When the window event being delivered on this thread happened, from the compositor's own time
++/// for it, when it has one (a scroll's axis frame). A host stamps the input with it in place of
++/// the moment it got to the event, as it does with the native timestamp on macOS, so that
++/// events read together after a long frame keep their own spacing.
++pub fn input_time() -> Option<std::time::Instant> {
++    INPUT_TIME.with(std::cell::Cell::get)
++}
++
++/// Delivers `f` with `at` as [`input_time`].
++pub(crate) fn with_input_time<R>(at: std::time::Instant, f: impl FnOnce() -> R) -> R {
++    let before = INPUT_TIME.with(|c| c.replace(Some(at)));
++    let out = f();
++    INPUT_TIME.with(|c| c.set(before));
++    out
++}
++
+ /// Dummy Wayland device ID matching winit's single-device convention.
+ pub(crate) const WAYLAND_DEVICE_ID: DeviceId = DeviceId(1);
+ 
+diff --git a/crates/rune-window/src/unix/wayland/seat/axis.rs b/crates/rune-window/src/unix/wayland/seat/axis.rs
+index 5470b0d2..9e47c200 100644
+--- a/crates/rune-window/src/unix/wayland/seat/axis.rs
++++ b/crates/rune-window/src/unix/wayland/seat/axis.rs
+@@ -44,6 +44,47 @@ pub(crate) struct PendingAxisFrame {
+     pub(crate) horizontal: AxisFrame,
+     pub(crate) vertical: AxisFrame,
+     pub(crate) source: Option<AxisSource>,
++    /// When the frame's newest axis or stop event happened (`EventClock`).
++    pub(crate) at: Option<std::time::Instant>,
++}
++
++/// The compositor's event times (milliseconds, of a base the protocol leaves undefined) on this
++/// process's clock. An event happened at its time plus the shortest delay yet seen between an
++/// event's time and the moment it was read: events read late, together, after a long frame,
++/// keep their own spacing, and none is placed after the moment it was read.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub(crate) struct EventClock {
++    /// The newest time seen, and it in microseconds on a line that carries on past the 32-bit
++    /// wrap.
++    last: Option<(u32, i64)>,
++    /// The shortest delay seen: the moment read, in microseconds since `origin`, less the time.
++    offset: Option<i64>,
++}
++
++impl EventClock {
++    /// The moment an event stamped `time` happened, read at `now`.
++    pub(crate) fn at(&mut self, time: u32, now: std::time::Instant) -> std::time::Instant {
++        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
++        let origin = *ORIGIN.get_or_init(|| now);
++        let Some(read) = now.checked_duration_since(origin).and_then(|d| i64::try_from(d.as_micros()).ok()) else {
++            return now;
++        };
++        let line = match self.last {
++            // A time far behind the newest is another clock: start again.
++            Some((t, line)) if (time.wrapping_sub(t) as i32) > -1000 => line + i64::from(time.wrapping_sub(t) as i32) * 1000,
++            _ => {
++                self.offset = None;
++                i64::from(time) * 1000
++            }
++        };
++        if self.last.is_none_or(|(_, l)| line >= l) {
++            self.last = Some((time, line));
++        }
++        let offset = self.offset.map_or(read - line, |o| o.min(read - line));
++        self.offset = Some(offset);
++        let ahead = u64::try_from(read - (line + offset)).unwrap_or(0);
++        now.checked_sub(std::time::Duration::from_micros(ahead)).unwrap_or(now)
++    }
+ }
+ 
+ /// Converts a Wayland `wl_pointer::axis_value120` delta into `LineDelta` detents.
+diff --git a/crates/rune-window/src/unix/wayland/seat/pointer.rs b/crates/rune-window/src/unix/wayland/seat/pointer.rs
+index a0db6ec4..55c5bbf4 100644
+--- a/crates/rune-window/src/unix/wayland/seat/pointer.rs
++++ b/crates/rune-window/src/unix/wayland/seat/pointer.rs
+@@ -42,7 +42,7 @@ use super::super::shm::ShmBuffer;
+ use super::super::state::WaylandState;
+ use super::super::window::WindowPointerRef;
+ use super::super::{WAYLAND_DEVICE_ID, make_window_id};
+-use super::axis::{PendingAxisFrame, translate_axis_frame};
++use super::axis::{EventClock, PendingAxisFrame, translate_axis_frame};
+ 
+ /// User data attached to each `WlPointer`.
+ #[derive(Debug, Clone)]
+@@ -66,6 +66,8 @@ pub(crate) struct PointerState {
+     pub(crate) pending_axis: PendingAxisFrame,
+     pub(crate) has_pending_axis: bool,
+     pub(crate) scroll_phase: TouchPhase,
++    /// The compositor's times for this pointer's events, on this process's clock.
++    pub(crate) clock: EventClock,
+ }
+ 
+ impl PointerState {
+@@ -91,6 +93,7 @@ impl PointerState {
+             pending_axis: PendingAxisFrame::default(),
+             has_pending_axis: false,
+             scroll_phase: TouchPhase::Ended,
++            clock: EventClock::default(),
+         }
+     }
+ 
+@@ -180,10 +183,11 @@ fn flush_axis_frame(state: &mut WaylandState, seat_id: &rune_wayland::backend::O
+     if let Some((delta, phase, source)) =
+         translate_axis_frame(frame, scale, framed, &mut ptr.scroll_phase)
+     {
+-        state.events_sink.push_window_event(
+-            WindowEvent::MouseWheel { device_id: WAYLAND_DEVICE_ID, delta, phase, source },
+-            window_id,
+-        );
++        let event = WindowEvent::MouseWheel { device_id: WAYLAND_DEVICE_ID, delta, phase, source };
++        match frame.at {
++            Some(at) => state.events_sink.push_window_event_at(event, window_id, at),
++            None => state.events_sink.push_window_event(event, window_id),
++        }
+     }
+ }
+ 
+@@ -308,13 +312,15 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
+                     }
+                 }
+             }
+-            wl_pointer::Event::Motion { surface_x, surface_y, .. } => {
++            wl_pointer::Event::Motion { time, surface_x, surface_y } => {
+                 let position = LogicalPosition::new(surface_x, surface_y);
+                 let window_id = state
+                     .seats
+                     .get_mut(&seat_id)
+                     .and_then(|s| s.pointer.as_mut())
+                     .and_then(|p| {
++                        // Every timed event teaches the clock, so that a scroll read late has it.
++                        p.clock.at(time, std::time::Instant::now());
+                         p.position = position;
+                         p.surface
+                     });
+@@ -381,8 +387,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
+                     window_id,
+                 );
+             }
+-            wl_pointer::Event::Axis { axis: WEnum::Value(axis), value, .. } => {
++            wl_pointer::Event::Axis { time, axis: WEnum::Value(axis), value } => {
+                 if let Some(ptr) = state.seats.get_mut(&seat_id).and_then(|s| s.pointer.as_mut()) {
++                    ptr.pending_axis.at = Some(ptr.clock.at(time, std::time::Instant::now()));
+                     match axis {
+                         Axis::HorizontalScroll => ptr.pending_axis.horizontal.add_absolute(value),
+                         Axis::VerticalScroll => ptr.pending_axis.vertical.add_absolute(value),
+@@ -400,8 +407,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
+                     ptr.has_pending_axis = true;
+                 }
+             }
+-            wl_pointer::Event::AxisStop { axis: WEnum::Value(axis), .. } => {
++            wl_pointer::Event::AxisStop { time, axis: WEnum::Value(axis) } => {
+                 if let Some(ptr) = state.seats.get_mut(&seat_id).and_then(|s| s.pointer.as_mut()) {
++                    ptr.pending_axis.at = Some(ptr.clock.at(time, std::time::Instant::now()));
+                     match axis {
+                         Axis::HorizontalScroll => ptr.pending_axis.horizontal.stop = true,
+                         Axis::VerticalScroll => ptr.pending_axis.vertical.stop = true,

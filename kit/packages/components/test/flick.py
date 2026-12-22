@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""A flick goes as far when the app reads it late as when it reads it at once (T404).
+
+Our apps launch the glide after a finger scroll from the speed of the last movements: each
+movement's distance over the time since the one before (kit/docs/scrolling.md, "Launch"). On
+macOS the times are the events' own. On Linux they were the moments the app read the events, so
+an app busy drawing a frame read a flick's movements together, and the flick went less far or
+did not glide at all. With the compositor's own time for each scroll event, the app's reading
+time no longer matters.
+
+Under our compositor, headless with its test input, at scale 2: a long list (test/app/flick.tsx)
+is flicked by finger movements sent through the control socket's `test_scroll`, each with its
+own time (`time_us`, on the clock the compositor's own input times use). Each stroke is sent
+three ways:
+
+- `paced`: each movement sent at its time, as an idle app reads them;
+- `frames`: the movements due in each 25 ms sent together at its end, as an app drawing a frame
+  every 25 ms reads them;
+- `burst`: the whole stroke sent at once after its lift, as an app stuck in one long frame
+  reads it.
+
+The list's travel, stroke and glide, is read from the inspect tree once the app is idle. Each
+late reading must travel within TOLERANCE of the paced one. A paced flick must glide (go more
+than GLIDES times its stroke), so that the comparison is not between two strokes without a glide.
+
+The strokes are made up, in the shapes of a person's flicks on a laptop's touchpad as the input
+library reports them: movements about every 8 ms, in the library's units (about 10.5 a millimeter).
+
+    python3 packages/components/test/flick.py              # after building test/app/flick.tsx
+    python3 packages/components/test/flick.py --table      # also print each reading
+
+The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on main, where a missing
+one is a FAIL. Each check prints PASS or FAIL with what it saw; the exit status is the number of
+failures."""
+import os, shutil, signal, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from behaviour import check, failures  # noqa: E402
+from kitapp import App, find  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "flick.mjs")
+SCALE = 2
+OUTPUT = (900, 700)  # points
+APP_SIZE = "600x600"
+LIST, CONTENT = "flick-scroll", "flick-content"
+# Strokes: (name, [(ms, amount), ...], the lift's ms). Made up, in the shapes of recorded ones.
+STROKES = [
+    # A short hard flick: four movements, the fingers still speeding up as they lift.
+    ("flick-short", [(0, 40), (8, 48), (16, 56), (24, 60)], 31),
+    # A flick of six movements that eases off before the lift.
+    ("flick", [(0, 30), (8, 38), (16, 44), (24, 46), (32, 46), (40, 40)], 47),
+    # A medium stroke.
+    ("medium", [(8 * i, a) for i, a in enumerate([10, 12, 14, 16, 18, 20, 22, 22, 22, 20, 18, 16])], 96),
+]
+FRAME_MS = 25
+TOLERANCE = 0.10  # of the paced travel
+GLIDES = 1.5
+TABLE = "--table" in sys.argv
+
+
+def start(work, name):
+    rt = os.path.join(work, name)
+    os.mkdir(rt, 0o700)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path = os.path.join(rt, "compositor.log")
+    log = open(log_path, "w")
+    comp = subprocess.Popen(
+        [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * SCALE}x{OUTPUT[1] * SCALE}", "--scale", str(SCALE),
+         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders"],
+        cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, name + ".control")
+    if not wait_for(lambda: os.path.exists(ctl), 15):
+        raise RuntimeError("the compositor did not start: " + open(log_path, errors="replace").read()[-2000:])
+    return comp, log, log_path, rt, ctl
+
+
+def stop(comp, log, log_path):
+    comp.send_signal(signal.SIGTERM)
+    try:
+        comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+    log.close()
+    saved = os.path.join(KIT, "tests", "results", "flick")
+    os.makedirs(saved, exist_ok=True)
+    shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def the_window(ctl):
+    ws = [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+    return ws[0] if len(ws) == 1 else None
+
+
+def top(a):
+    """The content's top in window points, once the app is idle (its glide over)."""
+    a.inspect.idle(8)
+    n = find(a.tree(), CONTENT)
+    return n["bounds"][1] if n and n.get("bounds") else None
+
+
+def now_us():
+    # The compositor's own input times are CLOCK_MONOTONIC (smithay's InputTime::now), as is
+    # Python's monotonic clock on Linux: one clock for the pointer's moves and the scrolls.
+    return int(time.monotonic() * 1e6)
+
+
+def send(ctl, dy, at_us):
+    r = ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": float(dy), "time_us": at_us})
+    if not r.get("ok"):
+        raise RuntimeError(f"test_scroll: {r}")
+
+
+def replay(ctl, moves, lift, how):
+    """Sends one stroke, `how` it would be read, each movement with its own time."""
+    events = moves + [(lift, 0)]
+    t0 = time.monotonic() + 0.05
+    base = int(t0 * 1e6)
+    if how == "paced":
+        for ms, dy in events:
+            time.sleep(max(0.0, t0 + ms / 1000 - time.monotonic()))
+            send(ctl, dy, base + ms * 1000)
+        return
+    # Read late: each batch is sent at the end of the frame its events fall in (`frames`), or
+    # everything after the lift (`burst`).
+    batches = {}
+    for ms, dy in events:
+        due = lift if how == "burst" else (ms // FRAME_MS + 1) * FRAME_MS
+        batches.setdefault(max(due, ms), []).append((ms, dy))
+    for due in sorted(batches):
+        time.sleep(max(0.0, t0 + due / 1000 - time.monotonic()))
+        for ms, dy in batches[due]:
+            send(ctl, dy, base + ms * 1000)
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        where = os.path.relpath(COMPOSITOR, KIT)
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("flick.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            return len(failures)
+        print(f"UNJUDGED flick: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        return 0
+    if not os.path.exists(BUNDLE):
+        check("flick.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
+        return len(failures)
+    work = tempfile.mkdtemp(prefix="kit-flick-", dir="/tmp")
+    comp, log, log_path, rt, ctl = start(work, "flick")
+    a = None
+    try:
+        a = App(bundle=BUNDLE, size=APP_SIZE, n=0, painter="cpu", env={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": "flick"}, cwd=KIT)
+        a.wait_first_frame(30)
+        a.wait_sockets()
+        w = wait_for(lambda: the_window(ctl), 10)
+        lst = find(a.tree(), LIST)
+        if not w or not lst:
+            check("flick.ready", False, {"window": w, "list": bool(lst)})
+            return len(failures)
+        # The compositor's mapping at its default: the movements as sent (scroll.rs, Feel).
+        ask(ctl, {"cmd": "set_scrolling", "gain": "default"})
+        feel = ask(ctl, {"cmd": "scrolling"})
+        x, y, lw, lh = lst["bounds"]
+        cx, cy = w["x"] + x + lw / 2, w["y"] + y + lh / 2
+        ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy + 1})
+        ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy})
+        time.sleep(0.3)
+        for name, moves, lift in STROKES:
+            stroke = sum(dy for _, dy in moves)
+            went = {}
+            for how in ("paced", "frames", "burst"):
+                # A pointer move first, as a person's hand gives before a scroll.
+                ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy + 1})
+                ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy})
+                time.sleep(0.2)
+                before = top(a)
+                replay(ctl, moves, lift, how)
+                time.sleep(0.3)
+                after = top(a)
+                went[how] = None if before is None or after is None else before - after
+                if TABLE:
+                    print(f"  {name:12s} {how:7s} stroke {stroke:6.1f} travel {went[how]}")
+            paced = went["paced"]
+            check(f"flick.{name}.paced-glides", paced is not None and paced > GLIDES * stroke,
+                  {"stroke": stroke, "travel": paced and round(paced, 1), "feel": feel})
+            for how in ("frames", "burst"):
+                late = went[how]
+                ok = paced and late is not None and abs(late / paced - 1) <= TOLERANCE
+                check(f"flick.{name}.{how}", bool(ok),
+                      {"paced": paced and round(paced, 1), how: late and round(late, 1),
+                       "ratio": paced and late is not None and round(late / paced, 3), "stroke": stroke})
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path)
+        shutil.rmtree(work, ignore_errors=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
