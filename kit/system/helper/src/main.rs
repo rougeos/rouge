@@ -37,8 +37,12 @@ fn main() -> ExitCode {
         })
         .expect("a thread for the input");
 
+    // One thread runs everything. The bus connection's start uses Tokio's pool for a blocking
+    // call or two; its threads end as soon as they are done (by default one waits ten seconds and
+    // then wakes to end), so that at rest the helper is this thread and the input's.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
+        .thread_keep_alive(std::time::Duration::from_millis(1))
         .build()
         .expect("a runtime of one thread");
     runtime.block_on(power::run());

@@ -1,0 +1,190 @@
+# The helper for system values
+
+`kit-system FAMILY` is the framework's helper process for system values (D228; the study is
+[docs/proposals/system-values.md](../docs/proposals/system-values.md)). An app does not run it by
+hand: the package [`@rouge-kit/system`](../packages/system) starts one per family at the first
+watch of one of its values, and ends it after the last, by closing its input.
+
+It is a child of the app, on a pipe. It opens no socket and takes no name on a bus, and holds no
+privilege of its own: it reads the system bus as the app's user. (So it is not a service for the
+outside-review rule of `agents/outside-reviews.md`; that changes if it ever gains a socket or a
+bus name.)
+
+## The protocol
+
+Lines of JSON on its standard output, one a message.
+
+- The first line is `{"protocol":1,"family":"power"}`. The package refuses a helper of another
+  number, and does not start it again: its values stay unknown, and the reason is on the app's
+  standard error.
+- Then a line for a source each time what it holds changes:
+  `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
+  to ask: none running, or no system bus at all, as in a sandbox), or `"state":"unknown"` (it
+  could not read it for another reason, said on its standard error).
+- Its standard input is how it is ended: closed, the helper ends. A write to a value, when a
+  family takes one, will come as a line there.
+- When it ends for any other reason (the bus went, it failed), every value of its family is
+  unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
+  end to 30, and 1 again once one has run a minute.
+
+Nothing in the helper polls. Between two changes its two threads sleep in a read: the runtime's
+on the bus, the other on its input. The check below counts their wakeups.
+
+## The families
+
+### `power`
+
+One source, `power.battery`, read from the power service (UPower) on the system bus: its display
+device, which sums up the machine, and the first battery that powers the machine, for what only a
+battery says. The helper subscribes to every signal under the service's objects and to its name's
+changes of owner, and reads the whole state again after each one; so the service going is a
+`noService` line, and its coming back (a restart, a reconnect) is read again.
+
+The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
+is not the same as no service), `percentage` (0 to 100), `state` (`charging`, `discharging`,
+`empty`, `full`, `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the
+battery's capacity now against its design, 0 to 100) and `chargeCycles`. Each is `null` where
+the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
+
+## How it is built and checked
+
+A Cargo workspace of its own, with its own `Cargo.lock`: none of its crates enters kit's
+workspace, the renderer's build or the compositor's. It builds with the toolchain kit's build
+uses (`rust-toolchain.toml`).
+
+```sh
+cd kit/system
+cargo build --release --locked              # target/release/kit-system, and the stand-in
+cargo test --release --locked               # the value's rules (helper/src/power.rs)
+python3 tests/power.py target/release       # the family against the stand-in, on a private bus
+python3 tests/licences.py --metadata        # the crates against the list below
+```
+
+- `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
+  `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
+  service, a value, a change, what is not known as null, the battery device gone, no battery, the
+  service going and coming back, the bus going, no bus at all, the input closed; and at rest no
+  line and not one wakeup of any of the helper's threads in 10 seconds.
+- `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
+  lock and this file, with no network (the unit job); with it, it also compares each licence with
+  the one cargo reads from the crate itself.
+
+Where the app finds it: `KIT_SYSTEM_HELPER` if set; else `kit-system` beside the framework's
+native module (the folder of `KIT_ADDON`), where the framework will install it; else, in a
+checkout, this workspace's `target/release/kit-system`. Not found, its values stay unknown and the
+app says so once on its standard error.
+
+## Crates
+
+What is asked for, and nothing more:
+
+- `zbus` 5 with its default features off and `tokio` on: the bus, on Tokio rather than its default
+  executor, whose pool thread wakes twice a second for ever (measured in the study, section 7).
+- `tokio` 1 with its default features off and `rt`, `sync`, `time`: a runtime of one thread.
+- `futures-lite` 2 (already one of zbus's): to merge two streams of messages.
+- `serde_json` 1: the lines.
+
+zbus's `tokio` feature turns on more of Tokio than the helper uses: `fs`, `io-util`, `net`,
+`process`, `rt-multi-thread`, `signal` (through `signal-hook-registry`) and `tracing`. zbus asks
+for them in its own manifest for its socket, its address forms and its process launcher, and
+offers no finer choice; the code is compiled, but the helper starts none of it but the Unix
+socket, and builds no multi-threaded runtime.
+
+The list of record. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
+version, when one here is not in the lock, or when a licence offers no MIT, Apache-2.0, ISC, BSD
+or Unicode choice. An update of the lock changes this list in the same commit, after the
+framework's coordinator has seen the new crates and their licences.
+
+These 58 are built, the same on x86_64 and aarch64:
+
+| Crate | Version | Licence |
+| --- | --- | --- |
+| `async-broadcast` | 0.7.2 | MIT OR Apache-2.0 |
+| `async-recursion` | 1.2.0 | MIT OR Apache-2.0 |
+| `async-trait` | 0.1.92 | MIT OR Apache-2.0 |
+| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `bytes` | 1.12.2 | MIT |
+| `endi` | 1.1.1 | MIT |
+| `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
+| `enumflags2_derive` | 0.7.12 | MIT OR Apache-2.0 |
+| `equivalent` | 1.0.3 | Apache-2.0 OR MIT |
+| `errno` | 0.3.15 | MIT OR Apache-2.0 |
+| `event-listener` | 5.4.2 | Apache-2.0 OR MIT |
+| `event-listener-strategy` | 0.5.4 | Apache-2.0 OR MIT |
+| `fastrand` | 2.5.0 | Apache-2.0 OR MIT |
+| `futures-core` | 0.3.34 | MIT OR Apache-2.0 |
+| `futures-io` | 0.3.34 | MIT OR Apache-2.0 |
+| `futures-lite` | 2.7.0 | Apache-2.0 OR MIT |
+| `hashbrown` | 0.17.2 | MIT OR Apache-2.0 |
+| `hex` | 0.4.3 | MIT OR Apache-2.0 |
+| `indexmap` | 2.15.0 | Apache-2.0 OR MIT |
+| `itoa` | 1.0.19 | MIT OR Apache-2.0 |
+| `libc` | 0.2.192 | MIT OR Apache-2.0 |
+| `linux-raw-sys` | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| `memchr` | 2.8.4 | Unlicense OR MIT |
+| `mio` | 1.2.6 | MIT |
+| `ordered-stream` | 0.2.1 | MIT OR Apache-2.0 |
+| `parking` | 2.2.1 | Apache-2.0 OR MIT |
+| `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT |
+| `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 |
+| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
+| `quote` | 1.0.47 | MIT OR Apache-2.0 |
+| `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| `serde` | 1.0.230 | MIT OR Apache-2.0 |
+| `serde_core` | 1.0.230 | MIT OR Apache-2.0 |
+| `serde_derive` | 1.0.230 | MIT OR Apache-2.0 |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 |
+| `serde_repr` | 0.1.21 | MIT OR Apache-2.0 |
+| `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 |
+| `socket2` | 0.6.7 | MIT OR Apache-2.0 |
+| `syn` | 2.0.119 | MIT OR Apache-2.0 |
+| `syn` | 3.0.10 | MIT OR Apache-2.0 |
+| `tokio` | 1.55.0 | MIT |
+| `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| `toml_edit` | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 |
+| `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
+| `tracing` | 0.1.45 | MIT |
+| `tracing-attributes` | 0.1.32 | MIT |
+| `tracing-core` | 0.1.37 | MIT |
+| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
+| `uuid` | 1.29.3 | Apache-2.0 OR MIT |
+| `winnow` | 1.0.5 | MIT |
+| `zbus` | 5.19.0 | MIT |
+| `zbus_macros` | 5.19.0 | MIT |
+| `zbus_names` | 4.3.5 | MIT |
+| `zcheapstr` | 1.4.0 | MIT |
+| `zmij` | 1.0.23 | MIT |
+| `zvariant` | 5.15.1 | MIT |
+| `zvariant_derive` | 5.15.1 | MIT |
+| `zvariant_utils` | 4.2.0 | MIT |
+
+These 23 are in the lock but never built for Linux: they serve other systems (Windows,
+WebAssembly, UEFI) or features and tests that are off. Cargo writes every one a dependency could
+ask for, whatever the target.
+
+| Crate | Version | Licence |
+| --- | --- | --- |
+| `autocfg` | 1.5.2 | Apache-2.0 OR MIT |
+| `bumpalo` | 3.20.4 | MIT OR Apache-2.0 |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 |
+| `futures-task` | 0.3.34 | MIT OR Apache-2.0 |
+| `futures-util` | 0.3.34 | MIT OR Apache-2.0 |
+| `getrandom` | 0.4.4 | MIT OR Apache-2.0 |
+| `js-sys` | 0.3.107 | MIT OR Apache-2.0 |
+| `memoffset` | 0.9.1 | MIT |
+| `once_cell` | 1.21.4 | MIT OR Apache-2.0 |
+| `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| `rustversion` | 1.0.23 | MIT OR Apache-2.0 |
+| `slab` | 0.4.12 | MIT |
+| `tempfile` | 3.27.0 | MIT OR Apache-2.0 |
+| `uds_windows` | 1.2.1 | MIT |
+| `wasi` | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 |
+| `windows-link` | 0.2.1 | MIT OR Apache-2.0 |
+| `windows-link` | 0.101.0 | MIT OR Apache-2.0 |
+| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 |
+| `windows-sys` | 0.101.0 | MIT OR Apache-2.0 |

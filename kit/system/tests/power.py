@@ -65,7 +65,8 @@ daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=
                          f"--address=unix:path={bus_path}"], capture_output=True, text=True, check=True)
 bus_pid = int(daemon.stdout.split()[1])
 address = f"unix:path={bus_path}"
-env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address, DBUS_SESSION_BUS_ADDRESS=address)
+# MALLOC_ARENA_MAX as the framework's launcher sets it for an app, whose environment the helper has.
+env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
 
 
 def start_fake():
