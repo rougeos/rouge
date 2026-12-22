@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:49Z
+updated: 2026-12-22T18:02Z
 ---
 
 ## Goal
@@ -57,3 +57,19 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
   - cross-fade.truncate.*.tail: in every frame of each change, the tail is never right of its rest and never past the row.
   - CROSS_FADE_ONLY=truncate with CROSS_FADE_ROUNDS=n runs the truncation part alone, n times.
   - Job 20261222-174935-13df, one batch: build, pictures, the cross-fade part, the truncation part at 2 and 4 CPUs (ten rounds each, pinned with taskset), then the same without the fix.
+- 2026-12-22T18:01Z Confirming job 20261222-174935-13df (ea7aea18) has finished.
+  - Texts inside the row, the ellipsis at rest, a long text filling the row and a short one whole: all pass in every round (the full part, then 10 rounds each at 2 and 4 CPUs).
+  - The pictures suite passed. Without the fix the truncation checks fail.
+  - The fixed box after the cross-fade is drawn 0.81 to 0.83 pt past the row's end in short-to-long, in all 21 rounds.
+  - The cause is spring-settle's overshoot (bounce 0.15, about 0.6%), on which the box and the tail both move. The layout target is already the room.
+  - The check judged the tail's leftward travel in long-to-short as past its rest; fixed in d6e45bf8.
+  - Put to the coordinator: a spring of the same duration with no bounce for resize animated (a new class), or accept the overshoot and print it.
+- 2026-12-22T18:01Z The confirming job found that a control after a cross-fade whose text grows back passes the row's end by 0.8 pt for a few frames, in every round. The cause is the spring itself: its small bounce overshoots by 0.63% of the distance travelled, and the control follows on the same spring.
+  - Ruled by the coordinator: the curve stays, since the owner settled this motion with its bounce and a change of curve is a design round. The check holds the texts strictly inside the row in every frame, and allows the control and the box no more than the spring's own overshoot of the measured travel plus a quarter point, computed from the theme's bounce and not written by hand; the measured figure is printed. A note tells a row's author that a clipping row can cut such a control by under a point for a few frames.
+- 2026-12-22T18:02Z Coordinator, 18:01Z: keep spring-settle. No new class and no change of curve: the owner settled this motion with its small bounce, and a change to it is a design round.
+  - The check instead (c0b9b1c7, merged with main in 271bbd99, [skip ci]):
+  - The texts drawn stay inside the row in every frame, both layers: strict.
+  - The cross-fade's box, and the fixed box after it in the header's row, may pass the row's end by at most spring-settle's own overshoot of the distance travelled, plus 0.25 pt. The overshoot is read from the theme's bounce: damping ratio 1 - bounce, exp(-ratio pi / sqrt(1 - ratio^2)), 0.63% for 0.15.
+  - A seeded row with the cross-fade's box kept from shrinking (shrink-0) must break that bound.
+  - The README and changes.md say what a row's author does: where a row clips, give it a point of room or do not clip it.
+  - Confirming job 20261222-180243-77ac: the full cross-fade part once, then the truncation part 10 rounds at 2 and 4 CPUs.

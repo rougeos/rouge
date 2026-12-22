@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:54Z
+updated: 2026-12-22T17:58Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - New counters: stats.nodes (the reconciler's map), and an inspect op 'memory' with the core's tables, the backend's editors, and glibc's bytes in use against those it holds free. The lifetime app takes LIFETIME_ROWS (that many buttons, each with a handler) and a 'memory' command (JS heap after a forced collection, the map's count, live HostNodes).
   - The check, kit/packages/react/test/forget.test.mjs, is part of npm test: after a subtree's removal, the map's count is back to its value before the subtree, exactly, and so is the count of live HostNodes.
   - The job measures, at 4 CPUs, thirty cycles with 1,000 buttons, before and after the fix: private memory by mapping, the JS heap, the map, the core's tables and malloc's in-use bytes.
+- 2026-12-22T17:58Z Waiting: job 20261222-175355-913d is fourth in the remote machine's line for a slot (submitted 17:53Z). Meanwhile I'm reading the renderer's close path: release_gpu_when_closed destroys the window and its GPU device on close, and an open recreates them.

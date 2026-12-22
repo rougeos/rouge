@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:52Z
+updated: 2026-12-22T18:07Z
 ---
 
 ## Goal
@@ -59,3 +59,19 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T17:51Z Design corrected per D224 (an app is all TSX or all Rust for now): how the bar reads and sets values is open, T556, a brick before step 2; no crate named. Head ab972750, handed to the coordinator to land. t530-blur: no conflict. Starting the compositor's side of step 1 (keys kept, the capsLock line, keys = system) on kit/t555-caps-lock.
 - 2026-12-22T17:52Z checked: A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
 - 2026-12-22T17:52Z The proposal is on main (kit/docs/proposals/bar-center-piece.md). How the bar reads and sets the values is left open in it, as a brick before step 2 with its own task (T556), since the owner's decision D224 keeps an app all TSX or all Rust for now. Step 1 (Caps Lock) started with the compositor's side: the keys kept, the Caps Lock line on the feed, and which piece may ask for keys.
+- 2026-12-22T17:59Z Step 1, the compositor's side, on kit/t555-caps-lock (598ca5ff, [skip ci], main merged):
+  - keys = system in a piece file (needs feed = yes); while one is declared, the eleven system keys reach no client and go to its feed as event lines, in order, at once; a held level repeats from the compositor (600 ms, 25 a second);
+  - its state line carries capsLock (one line instead of a line of its own: the state stays the latest, and the bar's reader already ignores keys it does not know);
+  - key lines waiting for a piece that does not read: at most 32, the oldest dropped, one log line;
+  - unit tests (parsing, queue order and bound) and a headless step system_keys; README updated.
+  - Remote job 20261222-175913-16d0: build, unit tests, clippy, focus_feed and system_keys on both renderers.
+  - Renderer half: t530-blur says rune::wayland_surface() covers winit windows only; the layer surface's accessor is mine to write, folded into their proposed patch.
+- 2026-12-22T18:04Z Finding: the renderer at our pin (0642cfaf) already sets a layer surface's input region (OverlayInput::Regions, elements marked hit(), committed with the frame). So pointer=regions is framework work only, with no patch and no pin.
+  - Not there: an opaque region for a layer surface. Proposed to the coordinator to hold it until the frame-time measure; if needed, an element flag set with the frame.
+  - Told t530-blur: no layer-surface hunk from T555 for their patch.
+- 2026-12-22T18:05Z A correction, the coordinator's own: the renderer at our pin does limit where a shell piece's surface takes the pointer (its layer surface's input region, set from the elements marked as taking the pointer). The agent read it at the pin; the coordinator's first search had been cut short and read as nothing. So pointer regions are framework work only and step 1 does not wait for the next pin.
+  - The compositor's side of step 1 is written (kit/t555-caps-lock): a piece file may ask for the system keys, eleven level and media keys that then reach no client and go to that piece in order; held level keys repeat from the compositor; Caps Lock travels on the piece's state line. Its remote job is running. Both outside readers read it before it merges.
+- 2026-12-22T18:06Z Coordinator's rulings (#2699): regions are framework work, no pin; opaque region held until the measure; Caps Lock on the state line; keys = system accepted from the command line's folders too; one piece has the keys.
+  - e577a1f0: the first piece by order that asks has the keys, a later one is refused in one log line.
+  - Proposal corrected, head 1dc4fe7e, for the coordinator to land. Renderer copy deleted.
+- 2026-12-22T18:07Z The proposal on main is corrected (d73253f0): pointer regions are in the renderer at our pin, Caps Lock travels on the piece's state line, and one piece has the system keys: the first that asks, in the order the pieces start.

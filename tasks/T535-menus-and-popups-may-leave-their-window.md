@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:52Z
+updated: 2026-12-22T18:06Z
 ---
 
 ## Goal
@@ -84,3 +84,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Popup path, all pass: opens 20/20, Escape 20/20, keys, hover, press, a press on the window (closes, the button not pressed), a press on the desktop, the window closing with it open. It leaves the window at the bottom (y 524 to 654, window bottom 534).
   - Rows added while open: the popup grew from 130 to 226 pt, but the menu was found closed after; run 20261222-175244-38e1 tells whether the check's press caused it.
   - Today's in-window menu under our compositor does not close on a press on the desktop.
+- 2026-12-22T18:06Z Sent t530-blur the popup's hunk for the shared accessor patch (wayland-surface.patch, coordinator #2694): PopupHost::wayland_surface(id), the popup's wl_display and wl_surface while it is open, made inside open before its first commit with a buffer. Not compiled yet: t530-blur's job builds it first.
