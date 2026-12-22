@@ -247,9 +247,9 @@ mod tests {
             card_id_match: "TestCard".to_string(),
             kernel_guard: KernelGuardConfig {
                 kind: KERNEL_GUARD_KIND_ALSA_VOLUME_LOCK.to_string(),
-                unlock_control: "Speaker Volume Unlock".to_string(),
-                activity_control: Some("Speaker Playback Active".to_string()),
-                unlock_magic: 0xdec1_be15,
+                unlock_control: "Synthetic Guard Unlock".to_string(),
+                activity_control: Some("Synthetic Activity Rate".to_string()),
+                unlock_magic: 0x5a5a_c3c3,
                 ping_interval_ms: 80,
                 lease_timeout_ms: 250,
                 poll_timeout_ms: 120,
@@ -318,7 +318,7 @@ mod tests {
         assert!(ctrl.safety.hw_clamp_engaged());
         assert!(mock.last_hw_gain_db.unwrap() <= profile.safe_gain_db);
         assert!(mock.unlock_pings > 0);
-        assert_eq!(mock.last_unlock_magic, Some(0xdec1_be15));
+        assert_eq!(mock.last_unlock_magic, Some(0x5a5a_c3c3));
 
         // Active quiet playback cools down and clears emergency clamp back near 0 dB.
         mock.mode = MockMode::Active {

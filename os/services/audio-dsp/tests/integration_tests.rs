@@ -19,7 +19,7 @@ use rouge_audio_dsp::profiles::{
 };
 use rouge_audio_dsp::safety::SafetyEngine;
 
-const TEST_UNLOCK_MAGIC: u32 = 0xdec1_be15;
+const TEST_UNLOCK_MAGIC: u32 = 0x5a5a_c3c3;
 
 fn temp_test_dir(tag: &str) -> PathBuf {
     let mut dir = std::env::temp_dir();
@@ -51,7 +51,7 @@ impl Default for GuardParams<'static> {
     fn default() -> Self {
         Self {
             kind: "alsa_volume_lock",
-            unlock_control: "Speaker Volume Unlock",
+            unlock_control: "Synthetic Guard Unlock",
             activity_control: None,
             unlock_magic: TEST_UNLOCK_MAGIC,
             ping_interval_ms: 80,

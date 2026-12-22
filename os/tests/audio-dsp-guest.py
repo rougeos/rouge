@@ -124,9 +124,9 @@ def make_synthetic_profile(
         "card_id_match": "NonExistentSynthCard",
         "kernel_guard": {
             "kind": guard_kind,
-            "unlock_control": "Speaker Volume Unlock",
+            "unlock_control": "Synthetic Guard Unlock",
             "activity_control": None,
-            "unlock_magic": 3737239061,
+            "unlock_magic": 1515897795,
             "ping_interval_ms": ping_interval_ms,
             "lease_timeout_ms": lease_timeout_ms,
             "poll_timeout_ms": poll_timeout_ms,
