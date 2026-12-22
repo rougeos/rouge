@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-22T00:56Z
+updated: 2026-12-22T03:06Z
 ---
 
 ## Goal
@@ -228,3 +228,4 @@ D155 already says a system update that needs more than the reserve gets it when 
   - Item 3 checked: the measurement is in os/docs/upstream.md ('Observed, no patch'), the running list the owner asked for; reporting it is the owner's call, said to the owner in my report.
   - Item 2 as written (a reserve floor that follows the running image) was not built, and I think it is not needed in that form: the reserve stays fixed (4 GiB on a disk of 32 GiB or more), today's requirement (2.3 GB) fits inside it with no taking back, and an image that outgrows it gets its room from the request. The floor that exists is the one held while an update runs.
   - base/update-room and its two cache entries (2.0 GB) are deleted, after checking it had no commit main lacks
+- 2026-12-22T03:06Z Coordinator: main's run on the Mac keeper merge (50950952178) is green in 51.4 min, but its dev image is the same as the one the lab machine runs (sha256:89e46be7…): that merge added files of the variant only, and the generic image is rebuilt identical. rouge-update on the lab machine said so and staged nothing. The room and stage steps on hardware therefore wait for the image of 5b85fe66 (fonts), the first that differs

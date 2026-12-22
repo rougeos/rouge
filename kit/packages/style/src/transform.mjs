@@ -19,7 +19,7 @@
 import { parseSync } from "oxc-parser";
 import MagicString from "magic-string";
 import { styledPass, TIWI_MODULE } from "./tiwi-transform.mjs";
-import { intlPass, INTL_MODULE } from "@rouge-kit/intl/transform";
+import { intlPass, INTL_MODULE, unwrappedTextPass } from "@rouge-kit/intl/transform";
 
 const HELPERS = new Set(["cn", "clsx", "classNames", "cx", "twMerge", "classnames"]);
 
@@ -169,6 +169,9 @@ export function transformSource(code, id, resolver, opts = {}) {
   // Messages (@rouge-kit/intl): each <Tr> and t becomes a message value, on this parse, after the
   // class passes, so that an element kept beside a message holds its compiled classes.
   const intl = intlPass({ code, id, program, s, diagnostics });
+  // Text written outside a message: an error in the component library, a warning in an app
+  // (unwrappedLevel in @rouge-kit/intl/transform).
+  unwrappedTextPass({ code, id, program, diagnostics });
 
   if (consts.size === 0 && !usesMerge && !styled.count && !intl.count) return { code, map: null, diagnostics, deps: styled.deps };
   let header = (styled.header ?? "") + intl.header;

@@ -2,10 +2,10 @@
 id: T103
 title: Preview: a built-in viewer for images and PDFs (D168)
 status: queued
-owner: kit coordinator
+owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-18T22:46Z
+updated: 2026-12-22T03:16Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Created by the OS coordinator from the owner's message; the apps coordinator own
 - 2026-12-17T23:27Z Taken by the kit coordinator, who coordinates apps for now; queued, not started. It shares its rendering of each kind of file with Quick Look (T102).
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
+- 2026-12-22T03:16Z assigned: apps coordinator

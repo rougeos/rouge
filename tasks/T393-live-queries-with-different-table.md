@@ -1,0 +1,37 @@
+---
+id: T393
+title: Live queries with different table dependencies can miss a refresh
+status: in-progress
+owner: live-query agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T03:46Z
+parent: T392
+---
+
+## Goal
+
+Apps needs reliable updates when two controllers read the same view. Spec 10 describes a key containing SQL, parameters and table dependencies. Kit currently leaves dependencies out of the entry, unsubscription and hook keys.
+
+Small case from source review, to reproduce in a check
+
+- Let counts_view return the row count of items. Mount useLiveQuery('SELECT id, n FROM counts_view', [], ['counts_view']) followed by the same query with ['counts_view', 'items'].
+- Write an item through LiveDb.run with ['items']. The second subscription declares the dependency but shares the first entry and misses the write.
+- This blocks treating a correctly declared live query as the only source of an app screen's state.
+
+## Done when
+
+- [ ] Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
+- [ ] Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
+
+## Log
+
+- 2026-12-22T03:32Z assigned: live-query agent
+- 2026-12-22T03:32Z started
+- 2026-12-22T03:32Z Read against the source by the coordinator: confirmed. The entry's key is the SQL and the parameters only, so a second reader of the same query with a longer list of tables shares the first reader's entry and its shorter list. Given to an agent with T394, ahead of work that only makes a brick better, since the apps' screens will be built on live queries.
+- 2026-12-22T03:39Z Plan: the key is SQL, parameters and the tables (sorted, duplicates removed) in the entry, the cleanup and the hook; the hook subscribes to the entry it rendered, so a new list of tables re-subscribes. A cleanup removes an entry only if it is still the one under its key.
+- 2026-12-22T03:46Z Tests seen to fail on main's code (remote machine, commit c1e646e0):
+  - narrow then wide: the reader that named items missed the write (0, expected 1); wide then narrow: the narrow reader shared the wide entry.
+  - a mounted reader whose list of tables changed kept its old subscription.
+  - two unsubscriptions of one entry: the second cleanup deleted a newer entry of the same key.
+  - two queries of one table with different columns replaced each other's cached rows on every run (identity lost).

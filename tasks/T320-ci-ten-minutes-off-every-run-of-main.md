@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:21Z
+updated: 2026-12-22T03:06Z
 ---
 
 ## Goal
@@ -84,3 +84,4 @@ About ten minutes off every run of main, from the weekly review (T259).
   - test ends: last at 35.8 (short-3), O 34.8, boot 34.1, short-1 33.2: within 3 min; product half 38.4 and 40.6, after runner waits (lint x86_64 waited 4.7 min for a runner, the org's limit)
   - estimate for main, where the lab and dev chain follows lint: about 45 min against 55.5
 - 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
+- 2026-12-22T03:06Z Coordinator: on main at 5b85fe66 (merge of base/small-1), on full run 50953214811, green in 42.7 min; read in its logs: F1, MS3, T1a and T4a ran and passed. Main's own run follows; the branches and their cache entries are deleted after it

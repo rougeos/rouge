@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T02:21Z
+updated: 2026-12-22T03:06Z
 ---
 
 ## Goal
@@ -55,3 +55,4 @@ Apps on our framework are not fixed by this file (their renderer's fallback goes
   - Found and not in this task: the product images (rouge, rouge-nvidia) carry no Noto family at all, only the TEST stack does; noted on T374
 - 2026-12-22T02:16Z Coordinator: this branch and the other small one (T362's core-dump fix, T373's fonts) are merged together on base/small-1 (2cb025b3, on main at 575b47a1) for one full run, pushed with no job named. I merge both on that run
 - 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
+- 2026-12-22T03:06Z Coordinator: on main at 5b85fe66 (merge of base/small-1), on full run 50953214811, green in 42.7 min; read in its logs: F1, MS3, T1a and T4a ran and passed. Main's own run follows; the branches and their cache entries are deleted after it

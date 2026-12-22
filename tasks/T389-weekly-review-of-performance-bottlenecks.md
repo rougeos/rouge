@@ -1,0 +1,52 @@
+---
+id: T389
+title: Weekly review of performance bottlenecks, the desktop part: the build system and the product (first one)
+status: in-progress
+owner: performance review agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T03:46Z
+---
+
+## Goal
+
+The desktop part's first weekly review of performance bottlenecks (a standing duty of a coordinator; the owner, 2026-12-17:
+
+"once a while (at least once a week), start subagents to review the performance bottlenecks. Both of the build system, and the product itself. We want continuous improvements of all our system."
+
+Two places are measured, not guessed.
+
+The build system:
+- how long a change of the framework or the compositor waits for its verdict (queue, build, each check), from the step times of recent runs, green ones included;
+- what is built or checked that need not be, what the caches hold and miss, what queues behind the organization's job limit.
+
+The product itself:
+- the start of an app (process to first frame), frames while scrolling a long list and during a window animation, input delay, memory of an app and of a shell piece;
+- on Linux through the framework's own benches and inspect interface; nothing is measured on the owner's own Mac but off-screen renders.
+
+The review changes nothing. It ends in a ranked list of cuts, each with its measurement and an estimate of the gain; the coordinator decides which become tasks.
+
+## Done when
+
+- [ ] What was measured is written down, with the figures and how each was taken (a review that finds nothing says what it measured).
+- [ ] A ranked list of cuts for the build system and for the product, each with its measurement, its cost and its expected gain.
+- [ ] The cuts worth doing are tasks on the board, placed in the plan by the coordinator.
+
+## Log
+
+- 2026-12-22T03:26Z started
+- 2026-12-22T03:30Z Fault found while reading runs (not a speed matter, reported at once): since T375 landed (e182ebcf), kit runs on main skip conformance (arm64) and unit-pictures (arm64), the reference architecture's conformance, unit tests and pictures.
+  - Seen on main's runs 50946963709, 50950629507 and 50960673664: 17 or 16 jobs, the arm64 matrix shown as one skipped job; main's 50938803430, before T375, had them.
+  - Cause: test-arm64 in kit.yml has needs: build-arm64 and no if:, so its implicit success() sees the skipped plan job (plan is skipped on main) and skips. The x86_64 tests and the arm64 behaviour shards carry an explicit if: !cancelled() and run.
+  - Branch runs are not affected (plan runs there). The desktop workflow is not affected.
+- 2026-12-22T03:34Z Build system, first figures (kit: 40 runs 00:12 to 03:17Z, 18 complete for the verdict; desktop: 40 runs, 25 with all four parts; jobs and steps read in 7 GraphQL calls):
+  - kit verdict (push to last arm64 result): median 18.1 min, worst 34.9 (17.4 min waiting for runners at 00:49Z). Build arm64 4.5 min median (11.4 at a pin move), then four test jobs of 10 to 13 min each: conformance 12.8, behaviour-1 12.5, unit-pictures 12.3, behaviour-2 11.4, behaviour-3 10.3. The last arm64 job was conformance 8 times, behaviour-1 7, unit-pictures 2.
+  - drift from kit/docs/ci.md: unit-pictures is 12.3 min against the table's 1m33-2m48 plus 2m29-3m08; the pictures stage is now about 10 min, 7.5 of it the prototypes' snapshots (scale 1 and 2). Conformance 12.8 against 9m15-10m16.
+  - desktop verdict: median 7.1 min, worst 16.4 (queue); each part 6.2 to 6.7 min, of which about 1.6 min is its own build (four builds a run).
+  - kit spent 2397 job-minutes in the window: x86_64 1067 (45%), arm64 1235, macOS 82. 689 job-minutes went to failed runs (4 of t042-rebase), where x86_64 failed exactly as arm64 every time.
+- 2026-12-22T03:46Z Product, the demo on Linux (remote machine, main at 156b67c6, tests/bench/bench.sh cpu and shipped painters, 131 s):
+  - start to first frame: wall 62 ms median (41 to 73), CPU 84 ms (cpu painter); 64 ms and 98 ms shipped. Reference, spec 02 section 10.24 (2026-12-15): 53 to 73 ms. Unchanged.
+  - memory at 800x600: 156 MB PSS (cpu painter), 186 MB shipped; each further app 85 to 89 MB. Reference: 121 MB, further 79 to 85 MB (same method, another machine).
+  - idle: 0.07% CPU but 38 wake-ups a second, against 2.6 to 4 in the reference. The cause, read in the code: the busy watchdog (kit-busy, crates/backend-rune/src/busy.rs) sleeps 20 ms in a loop whatever the state, 50 wake-ups a second when nothing runs.
+  - one-row change in 1,000 rows: 7.3 ms write to frame (ref 5 to 17); 200 keys typed, none lost.
+  - Waiting since 03:41Z for a remote slot (both held by other agents) for the canvas-control timing the coordinator asked for; going on with the report meanwhile.

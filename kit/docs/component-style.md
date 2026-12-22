@@ -172,8 +172,12 @@ New text is written localized (D95, D217; how, in
   that advice otherwise.
 - **A prop that takes text is typed `Text`** (from `@rouge-kit/intl`: a string or a message),
   never `string`; a component hands it on as it is.
-- The component library's own words are still in `strings.ts` until the plan's second stage
-  (`kit/docs/proposals/localization.md`, section 9.2).
+- **The library's own words are messages too**, each a `t` at its use, as the prop's default
+  (`` closeLabel = t`Close` ``). Text outside a message is an error in the library and a warning
+  in an app (`unwrappedLevel` in `packages/intl/src/transform.mjs`); a canvas entry and a test
+  keep their own text.
+- **An id or a key is never made from what is shown**: `sourceOf(text)` gives a text's English
+  as written, the same in every language (a menu's test id, a menu item's value).
 
 ## Files and parts
 

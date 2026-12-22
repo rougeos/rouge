@@ -71,7 +71,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Text
 
-43. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components) An app's text is written localized: `<Tr>`, `` t`…` ``, `` t.string`…` ``, `plural`, no table of strings and no English put together by hand. **(check:** the Tasks app's pseudo-language run, `pseudo.every-text-bracketed`**)** [component-style](component-style.md#text)
+43. The library shows no fixed text: its words are messages, each a `t` at its use. **(check:** the build's unwrapped-text check, an error in the library, and `pseudo-entries`**)** [component-style](component-style.md#text) An app's text is written localized: `<Tr>`, `` t`…` ``, `` t.string`…` ``, `plural`, no table of strings and no English put together by hand. **(check:** the Tasks app's pseudo-language run, `pseudo.every-text-bracketed`**)** [component-style](component-style.md#text)
 44. Buttons and settings are in title case; a button's label is one line and may truncate, never wrap. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [components](../design/components.md#2-button)
 45. Text in the chrome is not selectable unless the design opts it in. [components](../design/components.md#02-text)
 
@@ -102,6 +102,10 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 62. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
 63. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
 64. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
+
+## For the apps
+
+65. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
 
 ## What the checks cover
 

@@ -136,6 +136,9 @@
 //!   cursor-frames MS                             the cursor surface committed again (damage, no new buffer)
 //!                                                with a frame callback each time the last one is done, for
 //!                                                MS ms: "done N"
+//!   cursor-hot HX HY                             the cursor surface set again with this hot spot: "ok"
+//!   cursor-offset DX DY                          the last cursor picture attached again in a new buffer with
+//!                                                wl_surface.offset DX DY, committed: "ok"
 //!   cursor-again                                 the last cursor-xcursor picture attached again in a new
 //!                                                buffer, committed: "released N", the buffers released so far
 //!   cursor-hide                                  wl_pointer.set_cursor with no surface: "ok"
@@ -358,6 +361,8 @@ struct Win {
     kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
     /// A child surface (`subsurface`), desynchronized.
     child: Option<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
+    /// Many child surfaces (`subsurfaces`), kept alive.
+    many: Vec<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
     draw: Draw,
     /// For `fractional`: the objects that tell its scale and size it.
     fractional: Option<(WpFractionalScaleV1, WpViewport)>,
@@ -443,7 +448,7 @@ fn main() {
                     let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
                     (m.get_fractional_scale(&surface, &cx.qh, ()), v.get_viewport(&surface, &cx.qh, ()))
                 });
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw, fractional };
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
                 cx.state.within = flags.contains(&"within");
                 cx.state.bounds = None;
@@ -475,7 +480,7 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
-                    let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw: Draw::One, fractional: None };
+                    let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
@@ -604,6 +609,8 @@ fn main() {
             }
             ["cursor", rgb] => {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
+                let c = u32::from_str_radix(rgb, 16).unwrap() | 0xff00_0000;
+                cx.state.cursor_px = Some((16, 16, c.to_le_bytes().repeat(16 * 16)));
                 let buf = cx.buffer(16, 16, u32::from_str_radix(rgb, 16).unwrap());
                 surface.attach(Some(&buf), 0, 0);
                 surface.damage_buffer(0, 0, 16, 16);
@@ -688,6 +695,28 @@ fn main() {
                     }
                 }
                 format!("done {}", cx.state.done - start)
+            }
+            ["cursor-hot", hx, hy] => {
+                // The current cursor surface set again with this hot spot.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&s), hx.parse().unwrap(), hy.parse().unwrap());
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-offset", dx, dy] => {
+                // The last picture again in a new buffer, moved by
+                // wl_surface.offset: the hot spot moves by minus the offset.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                let (w, h, px) = cx.state.cursor_px.clone().expect("a cursor picture");
+                let buf = cx.buffer_of(w, h, &px);
+                s.offset(dx.parse().unwrap(), dy.parse().unwrap());
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["cursor-again"] => {
                 let s = cx.state.cursor.clone().expect("a cursor surface");
@@ -799,6 +828,34 @@ fn main() {
                 wn.child = Some((s, ss));
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["subsurfaces", n, x, y, w, h] => {
+                // `n` opaque children stacked at one place, one buffer
+                // shared, applied with the parent's commit (synchronized).
+                let n: usize = n.parse().unwrap();
+                let (x, y, w, h): (i32, i32, i32, i32) = (x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let buf = cx.buffer(w, h, 0x777777);
+                let wn = win.as_mut().unwrap();
+                for _ in 0..n {
+                    let s = cx.compositor.create_surface(&cx.qh, ());
+                    let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                    ss.set_position(x, y);
+                    s.attach(Some(&buf), 0, 0);
+                    s.damage_buffer(0, 0, w, h);
+                    s.commit();
+                    wn.many.push((s, ss));
+                    // A round trip now and then: the socket's buffer is not
+                    // filled faster than the compositor reads it.
+                    if wn.many.len().is_multiple_of(100) && cx.queue.roundtrip(&mut cx.state).is_err() {
+                        break;
+                    }
+                }
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => format!("ok {}", wn.many.len()),
+                    Err(e) => format!("dead {e}"),
+                }
             }
             ["subsurface-size", w, h] => {
                 let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
