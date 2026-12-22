@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:07Z
+updated: 2026-12-22T02:27Z
 ---
 
 ## Goal
@@ -99,3 +99,14 @@ It is the look of every window on the first machine the owner tries.
   - PASS already: the three geometry triggers (grown with no new buffer, shrunk over a subsurface, grown over an opaque subsurface): the root's crop changes size with the geometry, so the damage tracker redraws its old and new area. The fix is made all the same (the cut's damage follows the cut).
   - PASS: an ARGB buffer through a viewport is cut like an XRGB one (1 of 255); wp_single_pixel_buffer is not offered.
 - 2026-12-22T02:07Z The desktop run on the pushed head 120d6ac3 (run 50948491629): success, all four parts.
+- 2026-12-22T02:27Z The fixes, each against its check (remote machine, OpenGL ES on llvmpipe and pixman):
+  - Overlap, an opaque subsurface over the root's corner: a surface is no longer drawn in a corner where one of the same window in front of it is opaque. Largest difference from the curve over the background 27 and 28 before (at 1 and 2), 1 and 1 after.
+  - Overlap, the dark layer: drawn outside the corners only, and in them by the program over what it draws. Largest difference 10 before (the check's first version pressed twice and saw no dark layer: corrected, then run again on the old code), 1 after.
+  - A change of the cut: the old and new corner squares are damaged by the rounded element, measured from the last frame drawn on the output (a picture or a timing pass does not move it on); no full redraw. Damage of a radius flip: 522148 pixels before (more than the 480000 of the output), 88160 after, mostly the shadow, which is redrawn. A resize step: 80352 both.
+  - A window that starts or stops being cut is still drawn in full once: one frame.
+  - Pixman: square corners and radius_drawn 0 when a subsurface reaches a corner (was the root's pixels there, radius_drawn 16); also for a format other than ARGB or XRGB and a geometry outside the buffer. The corner copies are keyed on the geometry too.
+  - radius_drawn is what the last frame drew: 0 with no painter on pixman (was 16). One existing check (the radius bounded by half the side) now waits for a frame before reading it.
+  - The dark layer's pixel is freed when the window answers again.
+  - squares() saturates: the unit test at the far ends of the coordinates panicked (overflow), and passes now.
+  - Limits in the README: wp_single_pixel_buffer (not offered, comment where the globals are made; the check sees it absent); external textures cannot be reached headless; two translucent surfaces over each other in a corner are each cut.
+  - The screen's renderer is chosen once at start (udev.rs) and never replaced, so shader_corners set once holds. ShrinkCache::reset sets its age to 0: the next shrink-way frame is composed in full, once.
