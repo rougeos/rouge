@@ -5,8 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:36Z
-waiting: the owner
+updated: 2026-12-22T15:44Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -84,6 +83,11 @@ Lean: 2
   - To try: Previous / Next on the 1440 screen, then hover the item on both screens.
   - Not verified: the live motion; I can only render still frames. Your older now-playing and notch entries are unchanged.
   - Your turn: does the title change slide smoothly now, and does the notch's panel feel the same as the bar's?
+- 2026-12-22T15:39Z owner: The text change move is still glitchy. Analyze it frame by frame if you must.
+  - The notch transition is good.
+  - Let's try using filled icons for the speaker/brightness/keyboard/mic/screen.
+- 2026-12-22T15:39Z agent, state: seen
+- 2026-12-22T15:39Z agent, state: seen; analyzing the text change frame by frame, filled icons next
 
 ## Done when
 
@@ -174,3 +178,8 @@ Lean: 2
   - The owner's existing now-playing, notch and T344 entries render the same pictures and trees as before.
   - Not verified: the live motion (only held frames render here).
 - 2026-12-22T15:36Z The width jump the owner saw was not the prototype's setting alone: the cross-fade control animates only its own box, and the boxes around it took the new size at once. Fixed in the round's entry by asking for motion on those boxes; the gap in the control is its own task, T532.
+- 2026-12-22T15:39Z Owner, 2026-12-22T15:39Z, on iteration 4:
+  - "The text change move is still glitchy. Analyze it frame by frame if you must."
+  - "The notch transition is good."
+  - "Let's try using filled icons for the speaker/brightness/keyboard/mic/screen."
+- 2026-12-22T15:44Z Frame recording of the title change started on the remote build machine (run 20261222-154433-eec4, branch at 2ca7b394: iteration 4 plus test ids only), analysis only, as the coordinator agreed.

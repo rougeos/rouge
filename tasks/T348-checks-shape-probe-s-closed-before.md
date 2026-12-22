@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T15:27Z
+updated: 2026-12-22T15:44Z
 ---
 
 ## Goal
@@ -29,3 +29,9 @@ A check that fails by the order of two lines written in one millisecond costs a 
   - The app closes the probe's connection before it connects the window's (backend-rune shape.rs: the probe's Connection is dropped when wl::probe returns, before window.rs opens the window), but within microseconds, so both threads wake together and either may append first. The log 0.038 s 2 open, 0.038 s 1 closed is that: the accepting thread ran first.
   - Fix (f9518042, branch kit/t348-shape-probe, [skip ci]): at each accept, every earlier connection whose client has already hung up (POLLRDHUP, set in the kernel by the client's close, before its connect) is noted closed first, under one lock with every other note; a close is noted once; the compositor closing first is told apart. The check judges by place in the list, not by time. No sleep, no bound.
   - Proof running on the remote machine (20261222-152731-a001), 4 CPUs as a runner: main's check and the fix 30 times each, and each with a 5 ms delay put in the reading thread (5 runs each), which forces the race.
+- 2026-12-22T15:44Z Proof, remote run 20261222-152731-a001 at f9518042, 4 CPUs (taskset), as a runner:
+  - main's check, 30 runs: 0 failures. The race was not reproduced naturally in 30 (two sightings in CI so far).
+  - main's check with a 5 ms delay put in the reading thread before it notes the close (forces the race): 5 of 5 runs fail closed-before-window, e.g. 0.024 s 2 open, 0.024 s 1 closed, the CI failure's shape.
+  - the fix with the same delay: 5 of 5 pass, 1 closed noted before 2 open (from the kernel's hang-up at accept).
+  - the fix, 30 runs: 0 failures, 47 PASS each. behaviour.sh --only shape on the fix: 47 PASS, 0 FAIL.
+  - The 30-run counts are run by hand of shape.py (the part's run()), in one session; the delayed variants were scratch copies, not committed.

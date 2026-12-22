@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:35Z
+updated: 2026-12-22T15:46Z
 ---
 
 ## Goal
@@ -200,3 +200,11 @@ Lean: 1
   - C11, C12: taken, with 13 and 2.
   - C13: taken, saturating times (in the rate's test).
   - C14, C15: documented, in section 4.
+- 2026-12-22T15:38Z Sent the kit coordinator the list and the counts: 15 new checks (10 kit-core, 3 launches, 2 JS). Head 84aeb772, every push [skip ci]. The warm-against-cold bench, run 153515-a8a4, is queued.
+- 2026-12-22T15:46Z The kit coordinator's reading of bus.rs and launch.rs at 84aeb772: one fault and three smaller points.
+  - 1, a refusal remembered whatever its cause (our own connection failing too): taken. launch::Read and is_remembered decide it, and bus.rs carries the read's reason out. Check a_refusal_is_remembered_only_from_an_answer_about_the_caller, seen to fail at 2cd0ec8e (run 154449-8885), fixed in 2402e1de.
+  - 2, an undumpable process (a program with file capabilities) is UnknownCaller: taken as documentation. Section 4's limits, item 6; T519's image test gets the shell's own launch and a capability check.
+  - 3, flatpak- parts take the host's session helper and portal: taken as documentation, in is_sandboxed's comment and section 4. On purpose.
+  - 4, serving left true when the thread cannot start: set false. Not testable from outside.
+  - D227 (com.rougeos): the launch names move in the same commit. ENDING and every Refusal are com.rougeos.Launch.*; the examples in the proposal, app-structure's Launches section and service-files' tests use com.rougeos.Files. Test app ids and the rest of the tree are left for T533.
+  - Run 154643-f634 started: the checks and the bench, at 2402e1de.

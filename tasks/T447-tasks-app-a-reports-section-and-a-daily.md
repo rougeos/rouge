@@ -5,8 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:53Z
-waiting: the owner
+updated: 2026-12-22T15:46Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -37,11 +36,14 @@ The section is a visual change, so it is designed with the owner first in the fo
   - The area you pick stays when you select another day; an area with no report that day says so. Close the preview and open it again to see it.
   - Still open from iteration 1: in Reports the task filter and search are drawn disabled (not hidden), and each report's own first heading is left out.
   - your turn: yes, or what to change
+- 2026-12-22T15:46Z owner: Yes. Ship it. No need to overthink this one.
+- 2026-12-22T15:46Z agent, state: seen
+- 2026-12-22T15:46Z agent: Thank you: the design is frozen at a8bee1ef. I'm writing the folder reading and the checks now; landing is the coordinator's.
 
 ## Done when
 
 - [ ] The rule is in AGENTS.md and agents/coordinators.md with the owner's words, the form in reports/README.md, and the other coordinators are told.
-- [ ] A design round with the owner: the Reports section shown in the focused canvas over made-up reports (several days, four areas, a day with one area missing, a long report); the owner's words recorded; the owner has said it is right.
+- [x] A design round with the owner: the Reports section shown in the focused canvas over made-up reports (several days, four areas, a day with one area missing, a long report); the owner's words recorded; the owner has said it is right.
 - [ ] After the owner's word: the section reads the main checkout's reports/ folder and follows changes to it as the task list does; a task id in a report opens that task; checks written and seen to fail first; the workflow green on the exact head.
 - [x] A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.
 - [ ] Checked by the coordinator and on main; the owner's Tasks app restarted on it.
@@ -67,3 +69,10 @@ The section is a visual change, so it is designed with the owner first in the fo
   - "One area at a time is fine."
   - So a day shows one area's report under a segmented control of the areas; the one-after-the-other layout goes.
 - 2026-12-22T13:53Z Iteration 2 posted (a8bee1ef, pushed with [skip ci]): one area at a time, the area kept across days; looked at off-screen in light and dark.
+- 2026-12-22T15:46Z The owner declared the design right, 2026-12-22T15:46Z, answering iteration 2:
+  - "Yes. Ship it. No need to overthink this one."
+  - Settled, in the owner's words: "One area at a time is fine." (13:52Z).
+  - The entry as it stands: Prototypes/Tasks, 'Tasks: reports' and its four states, branch kit/t447-reports at a8bee1ef.
+  - The values: a Reports row under All Tasks (newspaper icon, no count); days newest first as 'Wednesday, December 16' over the areas that wrote; one area at a time under a segmented control in the board's order, coordinator at the row's end, the area kept across days; filter and search drawn disabled in Reports; a report's first level-one heading left out.
+  - Verification starts now: the reports folder read and watched, checks seen to fail first, the workflow.
+- 2026-12-22T15:46Z checked: A design round with the owner: the Reports section shown in the focused canvas over made-up reports (several days, four areas, a day with one area missing, a long report); the owner's words recorded; the owner has said it is right.

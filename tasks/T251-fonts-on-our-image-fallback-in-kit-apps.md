@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T15:35Z
+updated: 2026-12-22T15:40Z
 waiting: the owner
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
@@ -74,6 +74,20 @@ Lean: 1
   - Pressing once more may work: the button should then say building or starting for a few seconds. If it still does nothing, the coordinator will open it for you.
 - 2026-12-22T15:35Z agent: Open Preview is fixed (the coordinator found it: the preview script stopped silently before doing anything). Press it once more: it opens a fresh window with Iteration 2, Noto Sans included.
   - your turn: Noto as the primary interface font, or as the fallback behind Inter
+- 2026-12-22T15:37Z owner: Ok so clearly we want Inter. Can you search online if there are other fonts than noto that would look closer to inter to use as a fallback?
+- 2026-12-22T15:37Z agent, state: seen
+- 2026-12-22T15:37Z agent, state: searching for fallback fonts closer to Inter, script by script
+- 2026-12-22T15:40Z agent: Searched. Inter itself covers Latin, Greek and Cyrillic only; for the other scripts, what exists (all SIL Open Font License 1.1, all measured from their release files):
+  - Thai: Inter Thai, by Grab (inter-font-extensions 1.0). Drawn from Inter itself: same metrics, variable 100 to 900, looped and loopless, about 150 KB. The closest match of all. Also Khmer and Myanmar.
+  - Korean: Pretendard 1.3.9. Its Hangul is redrawn to sit with Inter, and its Latin is Inter. Variable 45 to 930, 6.7 MB.
+  - Japanese: Pretendard JP, the same project with kana and kanji (a 106 MB archive; not measured).
+  - Chinese (Simplified, Traditional, Hong Kong): no Inter-matched open font found. Noto Sans CJK stays. (Sarasa UI pairs Inter with Han characters, but they are the same drawings as Noto's.)
+  - Arabic: nothing drawn from Inter. Closest in spirit: Vazirmatn (low contrast, made beside Roboto; variable 100 to 900; 241 KB) and IBM Plex Sans Arabic (8 static weights, SemiBold included; about 240 KB each).
+  - Hebrew: IBM Plex Sans Hebrew (8 static weights, about 100 KB each) is a grotesque like Inter; Noto Sans Hebrew is close too. Heebo (Roboto-based) is another.
+  - Devanagari: IBM Plex Sans Devanagari: its headline sits at 0.70 em, near Inter's capitals (0.73); Noto's at 0.62. 8 static weights, about 360 KB each.
+  - Every other script (Bengali, Tamil, Ethiopic, Armenian, Georgian and the rest): no Inter-matched option. Noto stays there.
+  - What each would cost: a font element of ours in the image (freedesktop-sdk carries none of them), and its files in the repository (your call per font).
+  - your turn: do you want to see them? I can add one line of each script, in each candidate beside Noto and next to Inter, to this preview (files kept out of the repository, as Noto Sans was).
 
 ## Done when
 
@@ -148,3 +162,16 @@ Lean: 1
   - So the preview script stopped before its first step or was not started. Nothing of the branch runs before that point; the script and the button are main's. Passed to the coordinator.
   - The branch's fix for "Noto not found" is in place (32f80f13).
 - 2026-12-22T15:35Z The coordinator fixed Open Preview on main (the preview script ended with status 141 before doing anything: a pipe closed early with 211 worktrees). Told the owner to press it once more.
+- 2026-12-22T15:37Z The owner, 2026-12-22T15:37Z, in the thread, after the preview: "Ok so clearly we want Inter. Can you search online if there are other fonts than noto that would look closer to inter to use as a fallback?"
+  - Settled: Inter stays the primary interface font; Noto Sans is not chosen as primary.
+  - Next: a search for fallback fonts closer to Inter than Noto, script by script (no font named in any request but the fonts themselves).
+- 2026-12-22T15:37Z The coordinator read the owner's line in the thread, 2026-12-22T15:37Z: "Ok so clearly we want Inter." Inter stays the interface font; Noto's place is the fallback for what Inter lacks. The owner then asked for fallback fonts closer to Inter than Noto; the agent researches candidates (license, scripts, metrics against Inter's, size) and adds no font file. The decision is recorded once the fallback is settled.
+- 2026-12-22T15:40Z Correction to the log of iteration 1: the Noto Sans file drawn (unhinted/slim-variable-ttf/NotoSans[wght].ttf) has a weight axis of 400 to 700, not 100 to 900. It covers every weight the preview draws (400, 500, 600, 700), so the pictures stand. The release's full variable file, NotoSans[wdth,wght].ttf, goes from 100 to 900. The entry's note is corrected (b2… on the branch, [skip ci]).
+- 2026-12-22T15:40Z Fallback research for the owner, posted in the thread (commit of the note's correction: e938807e). Measured from release files kept untracked in the worktree's build/t251/research.
+  - Thai: Inter Thai (Grab, inter-font-extensions 1.0, OFL), from Inter itself, variable 100 to 900, looped and loopless, about 150 KB.
+  - Korean: Pretendard 1.3.9 (OFL), Hangul redrawn for Inter, variable 45 to 930, 6.7 MB. Japanese: Pretendard JP (not measured).
+  - Chinese: no Inter-matched open font; Noto Sans CJK stays.
+  - Arabic: Vazirmatn (OFL, variable 100 to 900, 241 KB) or IBM Plex Sans Arabic (OFL, 8 static weights).
+  - Hebrew: IBM Plex Sans Hebrew (OFL, 8 static weights) or Noto Sans Hebrew. Devanagari: IBM Plex Sans Devanagari (headline 0.70 em against Inter's capitals 0.73; Noto 0.62).
+  - Every other script: Noto stays.
+  - Offered a visual comparison in the preview; waiting for the owner.

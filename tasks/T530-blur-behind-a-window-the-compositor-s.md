@@ -1,11 +1,11 @@
 ---
 id: T530
 title: Blur behind a window: the compositor's part of the material
-status: queued
-owner: coordinator
+status: in-progress
+owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:46Z
 ---
 
 ## Goal
@@ -21,3 +21,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - [ ] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
 - [ ] The owner has seen a real window whose chrome shows the wallpaper through, and said whether it is right
 - [ ] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+
+## Log
+
+- 2026-12-22T15:44Z The owner, 2026-12-22T15:41Z, in T061's thread: "The material, opaque. But we need the blur asap, so let's prioritize that." Moved to the front of the plan; an agent starts on it now: a short design, a first build the owner can see, then the checks.
+- 2026-12-22T15:46Z assigned: t530-blur
+- 2026-12-22T15:46Z started

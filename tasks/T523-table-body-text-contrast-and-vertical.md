@@ -5,9 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:35Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T15:47Z
 parent: T484
 ---
 
@@ -23,17 +21,21 @@ The owner, 2026-12-22, on Files T484
 
 The table's text: which white (and black)?
 
-You approved the Files preview, where the table's text is pure white in dark and pure black in light (100%).
+You asked: "Does macOS use pure black white?" No. macOS's standard text color, the one a Finder list's file names use, is black at 85% in light and white at 85% in dark (the system's published values; not measured today).
 
-The component library has one primary text color, at 90%: the sidebar's rows, titles and labels all use it. It was set when you asked for white and black sidebar rows instead of grays.
+Our library's primary text is at 90%, so it is already a little stronger than macOS's. The sidebar's rows, titles and labels use it.
 
-So in a Files window the table would be the one place a little brighter than the sidebar next to it. The base table is being built with the library's primary for now; your answer flips one value.
+The Files preview you approved drew the table's text pure (100%). The base table is built with the library's primary (90%) for now; your answer flips one value.
 
-1. The table uses the library's primary text color, like the sidebar (90%)
+1. The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%)
 2. Make the library's primary text pure black and white everywhere (100%), tables included
 3. Only the table's text is pure black and white
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T15:47Z option 1: The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%)
 
 ## Done when
 
@@ -90,3 +92,10 @@ Lean: 1
 - 2026-12-22T15:34Z The nested-scroll fact, measured by the agent (remote run 20261222-153033-09b1): a table that fits, with bounce on, inside a scrolling page takes the whole trackpad gesture (the page moves 0 pt, the table stretches 21 pt); without bounce the same gesture scrolls the page. So bounce stays off by default in the base table, and an app whose table fills its window turns it on, as Files does.
 - 2026-12-22T15:35Z Nested scroll, measured (remote 20261222-153033-09b1): a short table in a 500 pt page; two fingers over it toward the end. With shouldBounce the table stretched 21 pt and the page did not move; without it the page scrolled 120 pt. A mouse wheel scrolls the page either way.
   - The default stays off (coordinator); the measurement is in the prop's doc (44596fb4).
+- 2026-12-22T15:45Z answered: Does macOS use pure black white?
+- 2026-12-22T15:46Z The owner asked in the answer field, 2026-12-22T15:45Z: "Does macOS use pure black white?"
+  - The coordinator's answer: no. macOS's standard text color (the system's label color, which a Finder list's file names use) is black at 85% in light and white at 85% in dark; its secondary is at about 50% and 55%. These are the system colors' published values, not measured today.
+  - Ours: primary at 90%, so already a little stronger than macOS's; secondary at 58%.
+  - The question is asked again with this in it.
+- 2026-12-22T15:46Z asked: The table's text: which white (and black)? You asked: "Does macOS use pure black white?" No. macOS's standard text color, the one a Finder list's file names use, is black at 85% in light and white at 85% in dark (the system's published values; not measured today). Our library's primary text is at 90%, so it is already a little stronger than macOS's. The sidebar's rows, titles and labels use it. The Files preview you approved drew the table's text pure (100%). The base table is built with the library's primary (90%) for now; your answer flips one value. (1: The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%); 2: Make the library's primary text pure black and white everywhere (100%), tables included; 3: Only the table's text is pure black and white)
+- 2026-12-22T15:47Z answered: option 1 (The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%))
