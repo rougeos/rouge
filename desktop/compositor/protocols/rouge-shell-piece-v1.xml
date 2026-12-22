@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_shell_piece_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_shell_piece_v1" version="1">
+    <description summary="what a piece of the shell draws, for the compositor to draw only that">
+      Offered only to the shell's own pieces: the connections the compositor
+      made itself and handed to a process it started from the shell's
+      folders. Any other client never sees the global. A piece's layer
+      surface may be larger than what it draws, so that something can grow
+      out of it with no wait for a configure (the menu bar's surface reaches
+      below the bar for the pill that grows from it). With this request the
+      piece says which part it draws into, and the compositor draws nothing
+      of the surface outside it: no blending of clear pixels over what
+      changes under them.
+
+      The declared part is a limit, never trusted to be exact: whatever the
+      piece draws outside it is cut away. So a piece that declares too little
+      loses its own pixels, nothing else. Input is not changed by it: where
+      the surface takes presses is its input region (wl_surface.set_input_region),
+      as before.
+
+      What a client of the shell could do with it, and what it gets:
+      - Give rectangles outside its surface, empty or negative, or numbers
+        near the limits of an int: each coordinate is brought into -65536 to
+        65536 where it enters, empty and negative rectangles are dropped, and
+        the rest is intersected with the surface's size each time it is drawn.
+      - Give many rectangles: more than 8 means the whole surface, as if
+        none were given (the compositor's work stays bounded; a piece that
+        needs more draws the whole surface). An array whose length is not a
+        whole number of rectangles is a protocol error (bad_rects).
+      - Name a surface that is not one of its layer surfaces: a protocol
+        error (bad_surface).
+      - Flood the request: each one only replaces the pending set; it is
+        made current at the surface's next commit, and a commit that
+        changes nothing recomputes nothing.
+    </description>
+
+    <enum name="error">
+      <entry name="bad_rects" value="0" summary="the array's length is not a multiple of 16 bytes"/>
+      <entry name="bad_surface" value="1" summary="the surface has no layer-shell role"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="the object goes; what each surface declared stays with that surface"/>
+    </request>
+
+    <request name="set_drawn">
+      <description summary="the part of a layer surface the piece draws into">
+        Rectangles in the surface's own coordinates, in logical points from
+        its top-left corner: an array of int32 quadruples, x, y, width and
+        height, in the host's byte order, at most 8 of them (more: the whole
+        surface). Their union is the part the compositor draws, for this
+        surface and its subsurfaces (a subsurface is cut by the same
+        rectangles, in the parent surface's coordinates); popups are not
+        cut. An empty array is the whole surface again, the default.
+
+        Double-buffered: it applies with the surface's next commit, so the
+        part drawn never disagrees with what the buffer holds. It stays until
+        another set_drawn and commit, or until the surface is destroyed.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="rects" type="array"/>
+    </request>
+  </interface>
+</protocol>
