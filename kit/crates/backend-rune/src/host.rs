@@ -162,7 +162,9 @@ impl Host {
                 }
             }
             Effect::InputRemoved(id) => {
-                self.editors.remove(&id);
+                if let Some(e) = self.editors.remove(&id) {
+                    crate::autocorrect::set_correcting(e.model_id(), false);
+                }
             }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}

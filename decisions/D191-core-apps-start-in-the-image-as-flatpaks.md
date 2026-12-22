@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D403]
 refines: [D34, D203]
 specs:
   - specs/03-app-model.md
@@ -90,7 +90,7 @@ Run in an aarch64 VM of the dev image, with a read-only file system standing in 
 
 **Sizes, measured.** The Flathub runtime and its graphics extension are 99.8 % and 100 % identical, byte for byte, to files already in our image, because both are built from the same freedesktop-sdk release. The image keeps one copy of identical files. So the image would grow by about 50 MiB on disk, not by the 1.4 GB estimated above, as long as the runtime and the base are the same release (a runtime of another release shares 15 % and costs about 950 MiB). That argues for building the runtime from our own pin of freedesktop-sdk, which keeps the two identical by construction. Estimated from it, not built: the installer grows by 20 to 50 MiB; an OS update carries nothing more when the runtime has not changed, about 380 MiB when it has.
 
-**What "the newer copy runs" needs from us** (not built; the choice is with the owner on T288):
+**What "the newer copy runs" needs from us** (not built; the owner chose the first on 2026-12-22, recorded in [D403](D403-older-account-copy-deleted-at-sign-in.md)):
 
 1. A sweep at sign-in that sets aside an account's copy of an app, a runtime or an extension when it is not newer than the image's, with a rule in the store that it installs only into the account and only something newer than the image's. No change to Flatpak. The coordinator's lean.
 2. A fourth patch to Flatpak that picks the newest copy at every start. Nothing stored and every way of starting covered, at the cost of a change of meaning carried against every Flatpak release.

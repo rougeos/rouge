@@ -1,13 +1,11 @@
 ---
 id: T395
 title: Hybrid apps: components written in Rust, used fully typed from TypeScript (study and proposal)
-status: in-progress
+status: done
 owner: hybrid apps study agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:52Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:28Z
 ---
 
 ## Goal
@@ -47,11 +45,15 @@ Nothing was measured at run time: no bridge is built, and the weeks are estimate
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T13:27Z wrote: Let's not do this for now. We'll tackle hybrid apps later. We can support full Rust or full TSX for the time being, and find the correct shape for hybrid once we have more miles on the framework.
+
 ## Done when
 
 - [x] A proposal in kit/docs/proposals/, read by the coordinator: the options, each with what a developer writes on both sides, how the types are produced, what it costs at build and at run time, and what it asks of the framework.
 - [x] A small worked example written out on both sides (the Rust component and the TSX that uses it), and, if cheap, a throwaway prototype of the type generation.
-- [ ] The owner's choices put to the owner through the inbox, with a recommendation.
+- [x] The owner's choices put to the owner through the inbox, with a recommendation.
 
 ## Log
 
@@ -83,3 +85,14 @@ Lean: 1
   - It departs from spec 13 section 6 (proposed, Q77), which put the component on the interface thread; the spec changes only on the owner's answer.
   - Nothing measured at run time: no bridge was built. Every size of work is an estimate.
 - 2026-12-22T03:52Z asked: Hybrid apps: where should a component written in Rust run when the screen around it is TSX? The proposal is kit/docs/proposals/hybrid-components.md, with a worked example on both sides. What a developer writes is the same in every option: a Rust file with a props struct, imported from TSX by its file name, its props checked by TypeScript. A prototype generated the types from the compiled Rust and TypeScript caught nine wrong uses out of nine. Unless you say otherwise, I take these with it: - the types are generated from the compiled Rust, and the generated files are committed with a check that they are current; - an app's Rust ships as one small library, loaded by the shared framework; - at first a Rust component takes its data as props, and controllers stay in TSX; - the shape is decided now and built when the Rust interface is started, as its first user (D203 put that later). Nothing was measured at run time: no bridge is built, and the weeks are estimates. (1: On the app's thread, beside React. A Rust handler that calls a TSX handler shows both changes in one frame. No app code on the thread that draws. No change to the core. It is the runtime an app with no Node will use. Cost: a Rust drag waits while a TSX handler is busy, as TSX does (scrolling and motion do not). About 4 weeks after the Rust interface.; 2: On the interface thread, in the core (what the spec proposes today). A Rust interaction never waits for JavaScript. Cost: a call from Rust to TSX lands a frame or more later, so one update can show in two steps; app code runs on the thread that draws, and a slow component stalls the window. About 5 to 6 weeks.; 3: As WebAssembly on the app's thread. Like the first, with no native code in the app. Cost: no database or files from Rust, and it is not the path to an app without Node.)
+- 2026-12-22T13:27Z answered: Let's not do this for now. We'll tackle hybrid apps later. We can support full Rust or full TSX for the time being, and find the correct shape for hybrid once we have more miles on the framework.
+- 2026-12-22T13:28Z checked: The owner's choices put to the owner through the inbox, with a recommendation.
+- 2026-12-22T13:28Z done
+
+## Result
+
+Deferred by the owner, 2026-12-22: "Let's not do this for now. We'll tackle hybrid apps later. We can support full Rust or full TSX for the time being, and find the correct shape for hybrid once we have more miles on the framework."
+
+Recorded as D224. An app is all TSX or all Rust for now.
+
+The study is on main as kit/docs/proposals/hybrid-components.md, with a status line saying none of its options is chosen. It is the starting point when the question is opened again (Q77 stays open, marked deferred).

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:58Z
+updated: 2026-12-22T14:43Z
 ---
 
 ## Goal
@@ -52,3 +52,11 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - 58/58 unit tests pass (python3 -I -B), 0 surviving mutants, live M1 verified (29 files, 0.7 SAFE / 1.5 OK); handed to os-coordinator for final diff check
 - 2026-12-22T12:58Z OS coordinator: the fixes for the outside reviews are read and cleared for push (commits eae5b7b4 and 27c81566). Run by the coordinator: 58 tests pass, each of the reader's reproductions fails closed, and every reverted fix that applies turns a test red. The reviews of this piece are done; it merges with the Touch ID service on one variant build
 - 2026-12-22T12:58Z T462 reviews 100% COMPLETE (#1961): os-coordinator cleared eae5b7b4 + 27c81566 for push with no further review rounds needed; pushed 27c81566 to base/variant-apple. Waiting on T463's parallel outside readings to finish so one combined warm variant=apple CI build covers and merges both T462 and T463.
+- 2026-12-22T13:31Z Dispatched combined warm variant=apple CI run 50990960880 on base/variant-apple (29b686d2) covering both T462 and T463.
+- 2026-12-22T13:31Z Correction: combined warm variant=apple CI run ID on base/variant-apple (29b686d2) is 51070171278 (not 50990960880).
+- 2026-12-22T13:59Z Coordinator: the variant's build 51070171278 failed after 12 minutes on the extractor's element, which had no shell in its build sandbox ('Staged artifacts do not provide command sh'): its build dependencies named Python only. The Mac coordinator's fix ae8a74f5 (two lines, the dependencies of rouge/update.bst) read and cleared for push; the build is started again
+- 2026-12-22T14:00Z Pushed cleared commit ae8a74f5 to base/variant-apple (adding public-stacks/runtime-gnu.bst to build-depends and runtime-minimal.bst to depends in fwextract.bst) and dispatched base.yml run 51076187875 (variant=apple, variant-only=true).
+  - In failed run 51070171278, variants/apple/config.bst built and cached, fwextract.bst fetched (eae5b7b4) and failed immediately on missing sh, and concurrent fetches completed for biometrics.bst (224ff9f2), machine-secret.bst, and kernel.bst before BuildStream stopped; biometrics.bst had not yet reached its build step.
+- 2026-12-22T14:43Z Local BuildStream build of variants/apple/fwextract.bst caught that pinning eae5b7b4 failed test_n5_n13_systemd_units_hardening because the unit hardening lines it checks landed in the next commit 27c81566.
+  - Updated fwextract.bst pin to 27c81566 in unpushed commit 51ec6472; local BuildStream build of variants/apple/fwextract.bst (10e1b85e, 1s, 58/58 unit tests + shebang/import guard) and variants/apple/config.bst (05fca556) both SUCCESS with 0 disallowed paths; handed to os-coordinator for pre-push clearance.
+- 2026-12-22T14:43Z OS coordinator cleared 16e136c2 and 51ec6472; pushed fast-forward to base/variant-apple and dispatched base.yml run 51085814323 (variant=apple, variant-only=true).

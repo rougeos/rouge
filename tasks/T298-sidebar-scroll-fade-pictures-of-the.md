@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:11Z
+updated: 2026-12-22T14:11Z
 waiting: the owner
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
@@ -101,3 +101,4 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - Inside: radius: thumb ends 10.0 pt from the card's top and bottom lines (18 above the window's bottom), 76 long. Inside: curve's end: 12.5 (20.5), 75 long. On the panel's lines: 0 (8), 81, as before.
   - The card's edge matches its straight side within 2 levels from 10.0 pt in at each end (opaque pictures; the translucent ones cannot be read so, the backdrop shows through).
   - Crops and table in the main checkout's gitignored build/t298/round1/.
+- 2026-12-22T14:11Z Waiting on the owner's reply to iteration 1 since 13:11Z (no message in the thread after an hour). Nothing running meanwhile; the branch stays at cdf68a3b.
