@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T07:42Z
+updated: 2026-12-22T08:00Z
 ---
 
 ## Goal
@@ -177,3 +177,9 @@ Three choices are yours; the options here are the recommended set and the main a
 - 2026-12-22T07:42Z The focus scope's design, from the commands agent, read and accepted by the coordinator: a scope marked as a focus scope is in play for keys and the menu bar only while the focus is in it, or was last in it among its neighbors, as a native window with several panels behaves. Two panels that each handle Delete are then not a conflict; two handlers in one panel still are.
   - It needs nothing new in the core or the renderer.
   - The coordinator's conditions: the throw judges a settled state (a panel swapped in one update must not throw), roles are spelled like ids, and a window gives a panel the focus at start so that the menu bar is right from the first frame.
+- 2026-12-22T08:00Z Ids, the throw and focus scopes are built and pushed (kit/t094-choices, 5dc30eed).
+  - Unit: 38 commands tests pass on the branch; on main's src the new id, throw and focus tests fail (4 failures), and the type test fails on main's types (7 unused @ts-expect-error).
+  - tsc 0, core tree test passes (autoFocus on any element).
+  - Docs: commands.md (Ids, Focus scopes, Resolution, the owner's choices as D220), changes.md (two Act, two New/Note entries), review-checklist line 55 and a new 59.
+  - Files: its sidebar and table are now two focus scopes; the table handles Select All.
+  - Behaviour checks written: apps/canvas/test/commands.py (part commands, shard 3), focus-at-start list modes, Files and desktop Select All; first remote run started.

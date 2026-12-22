@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:46Z
+updated: 2026-12-22T08:12Z
 blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
 ---
 
@@ -57,3 +57,17 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - touchpad.rs: Settings::DEFAULT, with the reason beside it, and a new unit test of the default (a tap clicks, tap and drag told off, the rest on). The other unit tests no longer assume all four on.
   - README and the touchpad proposal's table say the new default.
   - The headless check's touchpad step expects it, and also sets tap and drag on and back off.
+- 2026-12-22T07:57Z Resume agent: desktop run 51003536045 on 43cfc6fe is red, but not from this change. Main's flaky feed test failed in part 1: feed.rs:556, left Done, right Drop, the fault T446 fixes, not yet on main.
+  - T370's own checks pass. The seven touchpad unit tests are ok, the new default test among them.
+  - The headless touchpad step passes on both renderers (parts 2 and 4), with the new default read back.
+  - Parts 2, 3 and 4: 'PASS: 0 failed'.
+  - Not run: part 1's clippy and headless steps, stopped by the unit test failure.
+  - Next: merge main once T446 is on it, then one run on that head.
+- 2026-12-22T08:11Z Resume agent: main merged (d3e610a5, with T446). Desktop run 51005926072 on that exact head is green, read line by line.
+  - Unit tests: 72 passed, among them the new default test.
+  - Clippy: clean.
+  - Headless check: parts 1 to 4 each 'PASS: 0 failed'; no FAIL or UNJUDGED line.
+  - The touchpad step reads back the new default on both renderers.
+  - Ready for the coordinator. The trial on the laptop is the Mac coordinator's.
+- 2026-12-22T08:12Z On main as c1a10f11 (2026-12-22), landed by the coordinator from kit/t370-tap-drag-off d3e610a5 on desktop run 51005926072, read: 72 unit tests passed with the_default_taps_to_click_without_tap_and_drag among them; parts 1 and 2 'PASS: 0 failed' with no FAIL or UNJUDGED line.
+  - Not verified: a tap on real hardware with the default. The Mac coordinator has the commit for its compositor swap on the laptop; the task closes on the owner's word.

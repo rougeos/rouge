@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T06:50Z
+updated: 2026-12-22T08:30Z
 ---
 
 ## Goal
@@ -141,3 +141,4 @@ Lean: 1
   - The guide's ordinary sections name only rouge-update; bootc's commands are in one section headed for developers of the OS, each with the command of ours to use instead.
   - Recorded with the merge: D185 has a section on what is built and what the coordinator chose while building it; Q172 (a) is answered by it.
   - Left on this task, the second stage: nothing before the owner's answers on the report (Q129) and the error signature (Q172 b). Settings' warning is the apps' work, from status --json
+- 2026-12-22T08:30Z Coordinator: no agent is at work here. The first stage is on main (8b889f27); its run there (50994435055) started late because it queued behind the run before it, and is in progress; I read it when it ends, then try back and --again on the lab PC. The second stage (the report, the error signature) does not start before the owner's answers (Q129, Q172 b)

@@ -2568,6 +2568,182 @@ def shapes(renderer, target, work):
         stop(comp, log)
 
 
+# T448: the corner radius of a server frame (decorations.rs, FRAME_RADIUS)
+# and of the checks' shaped windows, the one place each is said here; what
+# follows from a radius is computed (corner_cross, corner_reach).
+FRAME_RADIUS = 10
+SHAPE_RADIUS = 10
+
+
+def corner_cross(r):
+    """How far from the rectangle's corner, on each axis, the continuous
+    corner of radius r crosses the diagonal: a superellipse of 1.25 r, of
+    exponent 2^1.5 (corners.rs, `sd_continuous`; a window large enough that
+    its corner is no pill's)."""
+    return 1.25 * r * (1 - 2 ** (-1 / 2 ** 1.5))
+
+
+def corner_reach(r):
+    """How far along an edge, from the rectangle's corner, a corner's
+    diagonal grip reaches (grips.rs): max(1.25 r, 8) + 8."""
+    return max(1.25 * r, 8) + 8
+
+
+def corner_grips(renderer, target, work):
+    """T448: a window's grips follow its rounded outline (src/grips.rs). On a
+    shaped window (SHAPE_RADIUS) and on a server frame (FRAME_RADIUS, the
+    values that follow from it computed): a diagonal resize from
+    the notch between the curve and the rectangle's corner, and from beside
+    each corner along each of its two edges; a press 1 point inside the curve
+    on the corner's diagonal reaches the client; the band and notch of a
+    window behind take no press that falls on the window in front; and the
+    top 4 points of a maximized window's bar are its bar (a drag there takes
+    it out of the zoom), not nothing. Each check names its point."""
+    rt = os.path.join(work, renderer + "-grips")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-grips", env)
+    probes = []
+    # From a radius: a point of the notch (half way to where the curve
+    # crosses the diagonal), one point inside the curve on the diagonal, and
+    # how far along an edge a point beside the corner is (2 points short of
+    # the diagonal's reach).
+    def notch(r):
+        return corner_cross(r) / 2
+
+    def deep(r):
+        return corner_cross(r) + 1 / math.sqrt(2)
+
+    def along(r):
+        return corner_reach(r) - 2
+
+    def windows():
+        return ask(ctl, {"cmd": "windows"})["windows"]
+
+    def byid(i):
+        return next(w for w in windows() if w["id"] == i)
+
+    def new(cmds, rgb="3355aa"):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in windows()}
+        pr(f"toplevel 300 200 {rgb}")
+        for c in cmds:
+            pr(c)
+        pr("frame 300")
+        return pr, next(w["id"] for w in windows() if w["id"] not in before)
+
+    def buttons(pr):
+        return int(pr("pointer").split()[3])
+
+    def outline(i):
+        """The outline's rectangle: a server frame's whole frame, else the geometry."""
+        w = byid(i)
+        f = w.get("frame") or w
+        return f["x"], f["y"], f["width"], f["height"]
+
+    def corners_of(x, y, w, h):
+        """Each corner: its point, the way into the window on x and y, its name."""
+        return [((x, y), (1, 1), "top-left"), ((x + w, y), (-1, 1), "top-right"),
+                ((x + w, y + h), (-1, -1), "bottom-right"), ((x, y + h), (1, -1), "bottom-left")]
+
+    def diagonal(pr, i, px, py, sx, sy, what):
+        """A drag of 10 points outward on both axes from (px, py): both sides
+        of the corner move by 10, and the client sees no press."""
+        x0, y0, w0, h0 = outline(i)
+        b0 = buttons(pr)
+        ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10 * sx, "to_y": py - 10 * sy})
+        pr("frame 500")
+        time.sleep(0.1)
+        x1, y1, w1, h1 = outline(i)
+        want = (x0 - 10 * (sx > 0), y0 - 10 * (sy > 0), w0 + 10, h0 + 10)
+        check((x1, y1, w1, h1) == want and buttons(pr) == b0,
+              f"{name}: {what} at {px:.2f},{py:.2f}: a diagonal resize, {x0},{y0} {w0}x{h0} to {x1},{y1} {w1}x{h1} (want {want}), "
+              f"{buttons(pr) - b0} button events to the client (T448)")
+
+    try:
+        for kind, r, cmds in (("shaped", SHAPE_RADIUS, [f"shape radius {SHAPE_RADIUS}", "shape commit"]), ("framed", FRAME_RADIUS, ["decoration server", "frame 500"])):
+            pr, i = new(cmds)
+            check(kind != "framed" or byid(i).get("decorated"), f"{name}: the {kind} window has its frame: {byid(i)} (T448)")
+            for k in range(4):
+                x, y, w, h = outline(i)
+                (cx, cy), (sx, sy), corner = corners_of(x, y, w, h)[k]
+                # The notch: inside the rectangle (a far side's last point is
+                # under it), outside the curve.
+                diagonal(pr, i, cx + sx * notch(r), cy + sy * notch(r), sx, sy, f"{kind}, the {corner} notch")
+                x, y, w, h = outline(i)
+                (cx, cy), _, _ = corners_of(x, y, w, h)[k]
+                # Beside the corner, 3 points out of the vertical edge and
+                # `along` along it; then out of the horizontal edge and along it.
+                diagonal(pr, i, cx - sx * 3, cy + sy * along(r), sx, sy, f"{kind}, beside the {corner} corner along its side edge")
+                x, y, w, h = outline(i)
+                (cx, cy), _, _ = corners_of(x, y, w, h)[k]
+                diagonal(pr, i, cx + sx * along(r), cy - sy * 3, sx, sy, f"{kind}, beside the {corner} corner along its {'top' if sy > 0 else 'bottom'} edge")
+            # 1 point inside the curve, on the diagonal of a corner of the
+            # content: the client's (a framed window's top corners are its
+            # bar's, so its bottom ones).
+            x, y, w, h = outline(i)
+            for (cx, cy), (sx, sy), corner in corners_of(x, y, w, h)[(2 if kind == "framed" else 0):]:
+                b0 = buttons(pr)
+                px, py = cx + sx * deep(r), cy + sy * deep(r)
+                ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+                b1 = buttons(pr)
+                check(b1 > b0 and outline(i) == (x, y, w, h),
+                      f"{name}: {kind}, 1 point inside the {corner} curve on its diagonal ({px:.2f},{py:.2f}): the client's press, {b1 - b0} button events, "
+                      f"no resize: {outline(i)} (T448)")
+            pr.close()
+            probes.remove(pr)
+
+        # A window in front wins over the band and the notch of one behind.
+        pa, a = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "aa5533")
+        pb, b = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "33aa55")
+        ax, ay, aw, ah = outline(a)
+        bx, by, bw, bh = outline(b)
+        # B moved (Control and Command held) so that its content covers A's
+        # top-left corner and the band around it; the drag raises it.
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": bx + 150, "y": by + 100, "to_x": bx + 150 + (ax - 60 - bx), "to_y": by + 100 + (ay - 60 - by)})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        pb("frame 300")
+        bx, by, bw, bh = outline(b)
+        front = [w["id"] for w in windows()]
+        check((bx, by) == (ax - 60, ay - 60), f"{name}: the front window over the corner of the one behind: {bx},{by}, the other at {ax},{ay}, order {front} (T448)")
+        n, l = notch(SHAPE_RADIUS), along(SHAPE_RADIUS)
+        for px, py, what in ((ax + n, ay + n, "notch"), (ax - 3, ay + l, "band beside the corner"), (ax + l, ay - 3, "band above, beside the corner")):
+            ba, bb = buttons(pa), buttons(pb)
+            ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10, "to_y": py - 10})
+            pa("frame 300")
+            check(outline(a) == (ax, ay, aw, ah) and outline(b) == (bx, by, bw, bh) and buttons(pb) > bb and buttons(pa) == ba,
+                  f"{name}: the behind window's {what} under the front window ({px},{py}): the front client's press ({buttons(pb) - bb} events), "
+                  f"the behind one unchanged {outline(a)} ({buttons(pa) - ba} events) (T448)")
+        pa.close()
+        pb.close()
+        probes.clear()
+
+        # A maximized window's bar to its edges: a drag from its top 2
+        # points takes it out of the zoom, as from anywhere on the bar.
+        pr, i = new(["decoration server", "frame 500"])
+        pr("maximize")
+        pr("frame 500")
+        m = byid(i)
+        f = m.get("frame") or {}
+        ok = m.get("maximized") and f
+        if ok:
+            ask(ctl, {"cmd": "test_drag", "x": f["x"] + f["width"] // 2, "y": f["y"] + 2, "to_x": f["x"] + f["width"] // 2, "to_y": f["y"] + 102})
+            pr("frame 500")
+            time.sleep(0.2)
+        u = byid(i)
+        check(ok and not u.get("maximized"),
+              f"{name}: a maximized window's bar, 2 points from its top: a drag there takes it out of the zoom, was {m.get('maximized')} {f}, now maximized {u.get('maximized')} (T448)")
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
 def shape_review(renderer, target, work):
     """T120 stage 4, the outside reviews' round on rouge_window_shape_v1.
     Each check names its point (1 to 7, the review's numbering)."""
@@ -6986,6 +7162,20 @@ def cursors(renderer, target, work):
                 move(cx, cy)
                 ok = wait_for(lambda: shows("nesw-resize", cx, cy)[0], 3)
                 check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
+                # T448: the grips follow the rounded outline, and the cursor
+                # with them: the notch, beside a corner along each edge, and
+                # past the corner's reach the plain edge (all from the
+                # frame's radius, FRAME_RADIUS).
+                fw = f["width"]
+                n, l, past = corner_cross(FRAME_RADIUS) / 2, corner_reach(FRAME_RADIUS) - 2.5, corner_reach(FRAME_RADIUS) + 4
+                for px, py, want, what in ((f["x"] + n, f["y"] + n, "nwse-resize", "the top-left notch"),
+                                           (f["x"] + l, f["y"] - 3, "nwse-resize", "beside the top-left corner along the top"),
+                                           (f["x"] + fw - l, f["y"] - 3, "nesw-resize", "beside the top-right corner along the top"),
+                                           (f["x"] - 3, f["y"] + f["height"] - l, "nesw-resize", "beside the bottom-left corner along the left"),
+                                           (f["x"] + past, f["y"] - 3, "ns-resize", "past the top-left corner's reach along the top")):
+                    move(px, py)
+                    ok = wait_for(lambda: shows(want, px, py)[0], 3)
+                    check(ok, f"{at}: over our frame, {what} ({px},{py}): {want}: {shows(want, px, py, False)[1]} (T448)")
             else:
                 check(False, f"{at}: a server frame for the edges' check: {window(ctl)}")
         finally:
@@ -8357,8 +8547,8 @@ def scrolling(renderer, target, work):
 def touchpad(renderer, target, work):
     """T370 (D200): the touchpads' settings are read and set through the
     control socket (`touchpad`, `set_touchpad`): the defaults read back
-    (tap to click, tap and drag, natural scrolling and disable while typing,
-    all on), one set alone keeps the others, wrong values are refused and
+    (tap to click, natural scrolling and disable while typing on, tap and
+    drag off: T370), one set alone keeps the others, wrong values are refused and
     change nothing, and `default` puts the defaults back. The headless
     backend has no device, so none is listed; what each setting does on a
     device is the unit tests' (touchpad.rs)."""
@@ -8367,14 +8557,17 @@ def touchpad(renderer, target, work):
     name = f"{renderer}: touchpad"
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad")
     names = ("tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing")
-    on = {n: True for n in names}
+    on = dict({n: True for n in names}, tap_and_drag=False)
     try:
         t = ask(ctl, {"cmd": "touchpad"}).get("touchpad", {})
         check(t.get("settings") == on and t.get("default") == on and t.get("devices") == [],
-              f"{name}: the settings read back, all on by default, no device headless: {t}")
-        r = ask(ctl, {"cmd": "set_touchpad", "tap_to_click": False})
+              f"{name}: the settings read back, the defaults (tap and drag off, the rest on), no device headless: {t}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": True})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_and_drag=True),
+              f"{name}: tap_and_drag set on alone, the others kept: {r}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": False, "tap_to_click": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False),
-              f"{name}: tap_to_click set off alone, the others kept: {r}")
+              f"{name}: tap_and_drag back off and tap_to_click off: {r}")
         r = ask(ctl, {"cmd": "set_touchpad", "natural_scrolling": False, "disable_while_typing": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: two set at once: {r}")
@@ -8385,7 +8578,7 @@ def touchpad(renderer, target, work):
         check(t["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: a refused set changes nothing: {t['settings']}")
         r = ask(ctl, {"cmd": "set_touchpad", "default": True})
-        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts the defaults back: {r}")
     finally:
         stop(comp, log)
 
@@ -9004,6 +9197,8 @@ STEP_SECONDS = {
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
     "focus_after_menu": (8, 8),
+    # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
+    "corner_grips": (17, 17),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -9092,7 +9287,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

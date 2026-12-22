@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:56Z
+updated: 2026-12-22T08:21Z
 ---
 
 ## Goal
@@ -38,3 +38,26 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - So the painter's pieces are in use and the first reading (the fallback frame) is very likely wrong. What is left: a framed window's lower corners are not cut, and perhaps its lower shadow not drawn, on a real GPU or everywhere.
   - Given to the compositor's agent, with the OS coordinator's offer of further readings from the session.
 - 2026-12-22T07:56Z started
+- 2026-12-22T08:00Z The cause, read from the lab picture's pixels (not a guess): the corners are cut, at the wrong radius.
+  - Demo's bottom corners, row by row, fit the design's continuous corner at radius 10 exactly (insets 7 4 3 2 1 1 1 0); its top corners are 10 too. Tasks' fit radius 18 exactly (14 10 8 7 5 4 4 3 2 2 1 1 1 1). The scale is 1.
+  - So the shader cuts a framed window's bottom corners on that GPU (candidates a, b, c ruled out). FRAME_RADIUS in decorations.rs is 10 and is documented as "the design's window radius", which has been 18 (`rounded-window`) since 2026-12-16; the frame came on 2026-12-19.
+  - At 10 points on a 2560-pixel screen, next to a window at 18, the bottom corners read as square; the top ones look round because Tasks' larger corners sit right behind them.
+  - The lower shadow is there (d): just below Demo the background is about 7 levels darker than 80 pixels further down, fading over about 80 pixels, the same strength as Tasks' shadow at its lower edge. Faint on that dark background, not absent.
+  - Asked the OS coordinator for the windows and scale answers and the renderer lines, to confirm from the session.
+- 2026-12-22T08:01Z Confirmed from the live session (the OS coordinator's readings, 08:00Z): Tasks' shape radius is 18 and its radius drawn 18; Demo is framed with the server's frame; the output's scale is 1; the renderer is OpenGL ES on the vendor's driver; no line says the rounding shader failed or that a window's corners stay square.
+  - So the cause is the frame's radius, 10 where the design's window radius is 18. The fix: FRAME_RADIUS 18, and the bar's start and end pieces at least as wide as the corner (they are 12 points, the mask would be cut at 12).
+- 2026-12-22T08:11Z The check first, seen failing: on branch kit/t450-framed-corners, 9db12044 adds to the server frames' step a check that a framed window's four corners are at radius 18 (pixels outside the corner at 18 and inside it at 10, one inside both, and the top row's edge where the bar's end pieces meet the middle).
+  - Run 51006024258: FAIL on pixman and on OpenGL ES, the only two failures; every sample drawn as at radius 10.
+  - The remote build machine cannot build the compositor: its container has no development files for libseat, libinput, libudev or gbm. Checked with pkg-config there; the compositor's checks are run on the desktop workflow only.
+  - The fix, 9e7d2d70: FRAME_RADIUS 18, the bar's start and end pieces as wide as the corner (they were 12 points, so the middle piece would have drawn the rest of the corner uncut), the old corner check's inside samples moved past the larger corner, the README and window-frames.md. decorations.rs is touched in its two constants only, not in the hit test.
+- 2026-12-22T08:20Z The fix's run is green: run 51007707461 on 9e7d2d70, the four parts of the desktop workflow, 1813 PASS lines and no FAIL.
+  - The T450 check passes on pixman and on OpenGL ES, as do the frame's older corner and shadow checks. One UNJUDGED line, the frame time on a loaded runner, unrelated.
+  - Left for the OS coordinator after the next image with this on main: on the lab machine, Demo's four corners at the same size as Tasks', and its bar's top corners whole where the end pieces meet the middle.
+  - One consequence: a shadow piece for radius 18 is over the piece's bound (512 pixels a side) at a drawing scale above about 2.09, so between that and 2.24 a framed window gets the shadow made in code, where at 10 it had the painter's. Shaped windows at 18 already had that limit.
+- 2026-12-22T08:21Z Cause found by the compositor agent (2026-12-22), by measurement on the lab machine's picture: the corners are cut, at the wrong radius.
+  - Row by row, the Demo window's corners fit the design's continuous corner at radius 10 exactly, top and bottom; the Tasks window's fit radius 18. The server frame's constant was 10, though the design's window radius has been 18 since 2026-12-16.
+  - At 10 points beside a window at 18, on that screen, the lower corners read as square. The lower shadow is there, about as strong as the Tasks window's; it is faint on that background.
+  - Fix on kit/t450-framed-corners (9e7d2d70, desktop run 51007707461 green as reported): the frame's radius is 18 and the bar's end pieces are that wide. A headless check was seen failing first on both renderers, so no real GPU is needed to catch it again.
+  - Lands after T448, which reads the same constant for where a window resizes.
+  - Noted, no work now: above a drawing scale of about 2.09 a framed window's shadow is made in code, since a piece for radius 18 passes the painter's 512-pixel bound; and the VM's graphics test never shows a framed window's lower edge.
+  - Both of the coordinator's earlier readings (the fallback frame; a GPU refusing the cut) were wrong.

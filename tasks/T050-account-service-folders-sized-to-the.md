@@ -5,9 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-22T07:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T08:01Z
 ---
 
 ## Goal
@@ -39,6 +37,10 @@ Lean: 1. It matters only on machines shared by several people, so it can wait be
 1. Live with it for now; the safe trim is a task for later
 2. Live with it for good; no trim
 3. Build the safe trim now, before other work
+
+## Answer
+
+- 2026-12-22T08:01Z wrote: Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.
 
 ## Done when
 
@@ -245,3 +247,7 @@ Lean: 1. It matters only on machines shared by several people, so it can wait be
   - The rerun's verdict job is red for a fault of the workflow (it did not find a single job's results file), corrected on main.
   - Left open here: the owner's answer on the trim's cost, and the check on the lab desktop with a signed-in session (the account service's own lab checks are done: T188's log)
 - 2026-12-22T07:47Z reworded: Account storage: when a signed-out person's folder holds more disk than its files need, do we build the step that gives it back? Background. Each person's folder is one large encrypted file on the disk, with its own file system inside. When the person deletes files, the space is free inside their folder, but the large file does not get smaller by itself. What gives space back today: at sign-out the service shrinks the folder and cuts off the end of the large file, within a time limit. That is safe, and it is on main since 2026-12-18. What was removed: a second step, the trim, which also gave back the free space in the middle of the large file. Five reviews in a row found ways it could lose data, so it was taken out. What it costs. A signed-out folder keeps somewhat more disk than its files need, until that person signs in again. Measured once (write 4 GiB, delete 3 GiB, sign out): 1957 MiB kept instead of 1116, so about 840 MiB more. Who notices. With one person on the machine: nobody. With several: each signed-out person can hold a few hundred MiB that the others cannot use. The step can be built safely later (done after the folder is closed, where only the service can reach it). It adds a step, and a way to fail, to every sign-out. Lean: 1. It matters only on machines shared by several people, so it can wait behind the bricks. (1: Live with it for now; the safe trim is a task for later; 2: Live with it for good; no trim; 3: Build the safe trim now, before other work)
+- 2026-12-22T08:01Z unblocked
+- 2026-12-22T08:01Z Coordinator: the owner, 2026-12-21, after asking how the resizing works and what it costs: 'Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.'
+  - So the question on the trim is withdrawn from the inbox until T452 has its measurements (what resizing costs on an aged folder; whether a limit by quota could replace it; whether the 5-second loop can go). It is asked again then, with the numbers
+- 2026-12-22T08:01Z answered: Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.

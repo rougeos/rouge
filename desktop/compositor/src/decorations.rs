@@ -19,8 +19,8 @@
 //!   it draws (the damage tracker follows buffers).
 //! - **Input.** The compositor alone answers a press on the frame, so a
 //!   frame works when its app does not answer: a drag on the bar moves the
-//!   window, `EDGE_BAND` points outside the frame (and the bar's top
-//!   `TOP_GRIP` points) resize it, a double press on the bar zooms it, a
+//!   window, the band around its rounded outline (and the bar's top
+//!   points) resize it (grips.rs), a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
 //!   answering it is only logged: Force Quit is stage 5). Minimize waits
@@ -46,7 +46,7 @@ use smithay::{
 use crate::{
     frames::Frame,
     painter::{Appearance, BAR_END, BAR_MIDDLE, BAR_START, BUTTON, CORNER_MASK, Key, TITLE, fallback_px},
-    state::{Comp, EDGE_BAND, WinData, win_id},
+    state::{Comp, WinData, win_id},
 };
 
 /// A server frame's corner radius, in points: the design's window radius
@@ -72,8 +72,6 @@ const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
 const TITLE_INSET: i32 = 72;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
-/// The bar's top points that resize from the top edge.
-const TOP_GRIP: f64 = 4.0;
 /// Two presses on a bar within this time are a double press.
 const DOUBLE_PRESS: Duration = Duration::from_millis(500);
 
@@ -294,28 +292,10 @@ impl Comp {
         } else {
             return None;
         };
-        let bar = if deco { bar_rect(content) } else { Rectangle::default() };
-        let (x0, y0) = (f.loc.x as f64, f.loc.y as f64);
-        let (x1, y1) = (x0 + f.size.w as f64, y0 + f.size.h as f64);
-        let resizable = !is_maximized(w);
-        if !(pos.x >= x0 - EDGE_BAND && pos.x < x1 + EDGE_BAND && pos.y >= y0 - EDGE_BAND && pos.y < y1 + EDGE_BAND) {
-            return None;
-        }
-        let mut edges = 0;
-        if pos.x < x0 {
-            edges |= 4;
-        } else if pos.x >= x1 {
-            edges |= 8;
-        }
-        if pos.y < y0 + if inside(bar, pos) { TOP_GRIP } else { 0.0 } {
-            edges |= 1;
-        } else if pos.y >= y1 {
-            edges |= 2;
-        }
-        if edges != 0 {
-            return resizable.then_some(Part::Edges(edges));
-        }
-        (deco && inside(bar, pos)).then_some(Part::Bar)
+        // The outline's radius: ours for a server frame, the shape's own
+        // (0 when maximized) for a shaped window. grips.rs decides.
+        let (bar, radius) = if deco { (Some(bar_rect(content)), FRAME_RADIUS) } else { (None, self.shape_radius(w).unwrap_or(0)) };
+        crate::grips::grip(f, radius as f64, bar, !is_maximized(w), pos)
     }
 
     /// A window's three buttons, where they are (global): a server frame's
@@ -368,6 +348,12 @@ impl Comp {
             if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
                 return WinHit::Frame(w.clone(), Part::Button(i as u32));
             }
+            // A grip is outside the outline the person sees, so before the
+            // client's surface, which covers the corners' notches (grips.rs).
+            let part = self.frame_part(w, pos);
+            if let Some(edges @ Part::Edges(_)) = part {
+                return WinHit::Frame(w.clone(), edges);
+            }
             // The client's surfaces, inside what its mode lets be seen of
             // them (mode.rs: a too-large buffer is cropped).
             let clip = self.mode_clip(w);
@@ -376,7 +362,7 @@ impl Comp {
             {
                 return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
             }
-            if let Some(part) = self.frame_part(w, pos) {
+            if let Some(part) = part {
                 return WinHit::Frame(w.clone(), part);
             }
             if self.mode_backdrop(w).is_some_and(|b| inside(b, pos)) {
