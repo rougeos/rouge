@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:57Z
+updated: 2026-12-22T08:10Z
 ---
 
 ## Goal
@@ -77,3 +77,16 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - The second patch (a script's fallback before the symbol families) is dropped: the agent's earlier reading was wrong, and nothing fails without it.
   - The probe's reference pictures are now drawn the real way, through fallback, so that a match is the same pixels.
   - Noted, no task: with a Devanagari face as the interface font itself, the i-sign is placed after its consonant instead of before. No app can reach that today (an element chooses only mono or italic, and the interface font is always Inter). It becomes a fault to fix the day an app or a setting can choose a family.
+- 2026-12-22T08:10Z The probe on the image's fonts, before and after the sans-serif patch, the references now drawn by fallback. Image: rouge-dev sha256:decb18f361ae... (latest on 2026-12-22).
+  - With the patch, every line of the page is same pixels in the face we intend (Japanese at 500 nearest, 0.006 against 0.118). That is 27 of 27 named, all four CJK, emoji, and:
+  - Arabic: Noto Sans Arabic Regular, Medium, Bold at 400, 500, 600 (before: DejaVu Sans).
+  - Hebrew: Noto Sans Hebrew Regular, Medium, Bold (before: DejaVu Sans).
+  - Thai: Noto Sans Thai Regular, Medium, Bold (before: FreeSerif).
+  - Devanagari: Noto Sans Devanagari Regular, Medium, Bold (before: FreeSans).
+  - Drawn alone (--only ar,he,th,hi), the same, 12 of 12.
+  - The symbol-family patch is dropped (coordinator, 2026-12-22): nothing on the image needs it.
+  - The fonts are spread over 12 of the image's 103 layers (252 MB compressed). Pulling the whole image and keeping only the fonts took 81 to 84 s on the remote. What is kept packs to 112 MB with zstd.
+  - Committed on kit/t371-fonts (df96ddfb, [skip ci]):
+  - the part image-fonts (shard 3), with the workflow steps that carry the fonts as an artifact keyed by digest;
+  - the patch file proposed/fallback-query-sans-serif.patch, with its note;
+  - the language request (intl to the renderer to the text engine), with its tests.
