@@ -133,6 +133,9 @@ The port is 47 commits on upstream's head, 2,561 commits past the old base.
   font loaded before drawing (T356).
 - **Written at the move:** `8f5f1541`, an instant scroll to the end that commits the rows its
   passes mount at once (the desktop's first frame, D70).
+- **Added at the move, from `patched`:** `1ae1efae`, a finger or continuous Wayland scroll in
+  surface points, one for one (T369). At the port the factor lives in upstream's own Wayland code
+  (`rune-window`'s `unix/wayland/seat/axis.rs`) and in the layer-shell machine (`rune-host`).
 
 ## What proves each patch
 
@@ -216,6 +219,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
+| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`; at the port `1ae1efae`): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it, and at the port without `1ae1efae` | T369 |
 
 ## Worth offering upstream
 
