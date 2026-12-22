@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:12Z
+updated: 2026-12-22T08:14Z
 ---
 
 ## Goal
@@ -65,3 +65,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - Accepted, to fix: holds from two touchpads can overlap (an end from the first ends the second's hold); the README's paragraph on what a client learns is corrected (delivery follows the pointer's focus, which a grab can keep; a hold tells resting fingers, which scrolling does not); the probe client's hold subscription made idempotent.
   - Also asked of the agent: a hold in progress when a grab starts or the session is paused must end or be cancelled.
   - The prompt sent had every empty pair of parentheses removed by my own cleaning step; the reader noticed and read around it. The second reader is still running.
+- 2026-12-22T08:14Z Outside review, second reader, on the same head: it would not merge as it is.
+  - Its main finding: nothing tracks the hold in progress, so a focus change, a destroyed surface or a grab between a begin and its end can leave one client with a begin never ended and give another an end it has no begin for.
+  - The two readers disagree on whether the library already prevents this. The agent settles it from the library's source at our pin and with headless checks written first (focus change, no surface, destroyed surface, grabs, two begins, a stray end, a paused session); what fails is fixed by the compositor keeping the hold in progress itself.
+  - Also accepted: no unwrap on the seat's pointer; only holds of one or two fingers are told to a client for now (the coordinator's call: three and more stay with the compositor until its own gestures are designed); a huge test time must not panic.

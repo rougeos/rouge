@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T08:12Z
+updated: 2026-12-22T08:14Z
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
@@ -264,3 +264,4 @@ Lean: 1
   - "Adding the \"in progress\" ring above the control center items shifts their content. That shouldn't be the case."
   - "I still don't like the notification design at all. The various texts need more space in between them. Is it just one font size? The button placement doesn't work. Maybe fade two lines like macOS does? The notification settings button should be a regular size button."
   - Passed to the coordinator, not this change: "I think we should start work on standardizing the padding/margin options used throughout kit. Have the coordinator have a new task+agent for that. Things are all over the place right now."
+- 2026-12-22T08:14Z The owner's remark for the coordinator (standardizing padding and margins) is now T454, with its own agent: an audit and a proposal first.
