@@ -254,6 +254,13 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
+/// JavaScript thread: the app has finished what it does on `closing` (its handlers have settled):
+/// the process may end now, before the bound (kit_core::backend::CLOSING_BOUND).
+#[napi]
+pub fn closing_done() {
+    backend().closing_done()
+}
+
 /// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
 /// starts holds it: a shell piece's display connection and the compositor's feed
 /// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main
@@ -275,6 +282,34 @@ pub fn close_on_exec(fd: i32) -> bool {
     {
         let _ = fd;
         false
+    }
+}
+
+/// Dev setting (T343): which form of the autocorrect rule corrects in this process while the
+/// owner chooses one: `measured` (the default), `common-typos` or `common-slips`
+/// (crates/autocorrect). Set from the canvas; not an interface to write an app against, and
+/// removed (or made a system setting) once the owner has chosen.
+#[napi]
+pub fn dev_autocorrect_variant(name: String) -> Result<()> {
+    let variant = match name.as_str() {
+        "measured" => kit_autocorrect::Variant::Measured,
+        "common-typos" => kit_autocorrect::Variant::CommonTypos,
+        "common-slips" => kit_autocorrect::Variant::CommonSlips,
+        _ => return Err(Error::from_reason(format!("no autocorrect variant {name:?}"))),
+    };
+    kit_autocorrect::set_variant(variant);
+    Ok(())
+}
+
+/// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
+/// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
+/// the owner can try the rule by typing in the canvas; it is loaded here. Never on our OS.
+/// Removed with `dev_autocorrect_variant`.
+#[napi]
+pub fn dev_autocorrect_stand_in(on: bool) {
+    kit_autocorrect::set_dev_stand_in(on);
+    if on && !cfg!(target_os = "linux") {
+        let _ = kit_autocorrect::Library::global().words("en-US");
     }
 }
 

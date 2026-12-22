@@ -51,11 +51,17 @@ impl Host {
         // (the first such field the batch creates), unless it is inside an element that ignores
         // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
         // only when a modal opens; a window's first field would otherwise wait for a click (T353).
+        // A focusable element that asks (a list, the panel a window starts in) follows the same
+        // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
         for fx in self.tree.take_effects() {
             match &fx {
-                Effect::InputCreated(id) if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) => asks_focus = Some(*id),
+                Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
+                    if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
+                {
+                    asks_focus = Some(*id)
+                }
                 Effect::Focus(_) | Effect::Blur => moves_focus = true,
                 _ => {}
             }
@@ -156,8 +162,12 @@ impl Host {
                 }
             }
             Effect::InputRemoved(id) => {
-                self.editors.remove(&id);
+                if let Some(e) = self.editors.remove(&id) {
+                    crate::autocorrect::set_correcting(e.model_id(), false);
+                }
             }
+            // Taken above, with the batch's other askers.
+            Effect::AutoFocusCreated(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

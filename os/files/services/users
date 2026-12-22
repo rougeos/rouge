@@ -14,6 +14,10 @@
 # Existing users of ours: none (the account service runs as root; people's
 # accounts are 1000 and up, from the service's records).
 #
+# A hardware variant's own service (os/docs/hardware-variant.md): its user is
+# rouge-<variant>-<service> and its element is the variant's,
+# variants/<variant>/<service>.bst.
+#
 # name             number  service (its element)
 rouge-example      850     services/example/example.bst
 

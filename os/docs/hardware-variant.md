@@ -99,6 +99,7 @@ Each needs its own element in your folder, installing under the paths below, nam
 | D-Bus system services | `/usr/share/dbus-1/system.d/<bus name>.conf` and `/usr/share/dbus-1/system-services/<bus name>.service`. They are named after the bus name, not your variant, so your `allowed-paths` lists each one by its exact path, no wildcard |
 | polkit | Actions `/usr/share/polkit-1/actions/<action>.policy`, each by its exact path in `allowed-paths` as for D-Bus; rules `/usr/share/polkit-1/rules.d/NN-rouge-<name>.rules` |
 | Services of your own | `/usr/lib/systemd/system/rouge-<name>-*`, presets `NN-rouge-<name>.preset`, programs under `/usr/libexec/rouge/variants/<name>/` |
+| The user of a service of your own | `/usr/lib/sysusers.d/rouge-<name>-<service>.conf`: one user, `rouge-<name>-<service>`, with a number the OS coordinator registers in `os/files/services/users` (its element there is yours, `variants/<name>/<service>.bst`), no home folder and no login shell. Its unit is `rouge-<name>-<service>.service`. The variant job runs `os/tools/service-check users` on your image: the number, and every `rouge-*` unit covered by the register (the units you run as root by one `reserved rouge-<name>` line). The unit's hardening is not checked by a tool for a variant: write it to [service.md](service.md), "The unit", and it is read at the merge |
 | Data | `/usr/lib/rouge/variants/<name>/`, `/usr/share/rouge/variants/<name>/` |
 | Licences | `/usr/share/licenses/<thing>/` |
 
@@ -172,6 +173,16 @@ It reads the owners maps of the TEST image built without and with your variant (
 The guard of spec 24 section 12.12 checks that every driver for a disk or its controller, and every module's dependencies, are in the initramfs; otherwise nothing is sealed. Its list is `os/files/bootc/initramfs-required-<arch>`. A variant whose machines boot from other controllers ships its own, `os/files/variants/<name>/initramfs-required`, in the same format: one module a line, `#` comments. Sealing (`os/tools/seal-image`) and the variant's job use it in place of the architecture's list when the image's `os-release` says `VARIANT_ID=<name>` or `test-<name>` (your image elements set that). Start from the aarch64 list and change what your machines need; `pages16k`'s is that list less one line, to show the mechanism. The drivers themselves get into the initramfs through your dracut drop-in.
 
 ## Building it
+
+**Build a new or changed element locally before you push it.** In the build machine, through the shared lock, for the elements you changed:
+
+```sh
+build/locks/heavy bst -o arch aarch64 -o variant <name> build variants/<name>/<element>.bst
+```
+
+It takes under a minute for a small element and shows what a run shows after a place in the queue: a missing build dependency, a pin older than the files the element's own test reads, a test that assumes it is not in the sandbox. A source pinned at a commit that is not pushed yet builds from a local mirror. Why it is a rule: on 2026-12-22 three such faults, each of one or two lines, cost three runs of the Apple variant in a row, 12 to 35 minutes each, on a day the queue was 45 minutes long; the local build found the third in 29 seconds.
+
+In the build sandbox your tests run as uid 0 in a user namespace that has that one id, with no network: a test must not change a file's owner, need a second user, or expect not to be root.
 
 There is no build on push yet. A build is started by hand, on `main` or on a branch that has your change:
 

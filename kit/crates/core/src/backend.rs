@@ -106,6 +106,13 @@ pub fn min_size_from_env() -> Option<(f32, f32)> {
 /// sidebar and a content column.
 pub const DEFAULT_MIN_SIZE: (f32, f32) = (420.0, 400.0);
 
+/// How long the app has, from [`crate::protocol::Event::Closing`], to finish a write it holds
+/// before its process ends (docs/app-structure.md, "When the process ends"). A write takes well
+/// under a millisecond and the event's round trip a few; the bound is far above both and below
+/// what a person closing a window, an update or the end of a session would notice. Agreed with
+/// the apps' coordinator (T432): it stands until an app shows a write held longer than 100 ms.
+pub const CLOSING_BOUND: Duration = Duration::from_millis(200);
+
 /// The smallest size a window states to the platform: the app's declared `minSize` when it has
 /// one; else [`DEFAULT_MIN_SIZE`] lowered, on each axis, to the size the window opens at, so a
 /// small window opens as asked and cannot be made smaller than it opened. Always a size: a
@@ -195,33 +202,6 @@ impl GlideLaunch {
     }
 }
 
-/// How much of the fingers' speed goes into the return when they lift past an end while still
-/// pulling (a flick at the top of a list): the default is a native list's, fitted on its returns
-/// under the owner's fingers (T331); the earlier value, which pushed the stretch about 9% deeper
-/// after such a flick, stays a switch away in the canvas (kit/docs/scrolling.md, "A lift past an
-/// end"). A process-wide setting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LiftReturn {
-    /// As a native list returns: 0.273 of the fingers' speed. The default.
-    #[default]
-    Native,
-    /// As before T331: 0.31, the carry of a glide that reaches an end.
-    Earlier,
-}
-
-impl LiftReturn {
-    pub fn name(self) -> &'static str {
-        match self {
-            LiftReturn::Native => "native",
-            LiftReturn::Earlier => "earlier",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<LiftReturn> {
-        [LiftReturn::Native, LiftReturn::Earlier].into_iter().find(|l| l.name() == s)
-    }
-}
-
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
     /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.
@@ -293,6 +273,10 @@ pub trait Backend: Sync {
 
     /// Closes the window.
     fn quit(&self);
+
+    /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
+    /// end now, before [`CLOSING_BOUND`].
+    fn closing_done(&self) {}
 
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.

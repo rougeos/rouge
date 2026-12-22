@@ -8,5 +8,5 @@ export { Select } from "./select.ts";
 export { t, plural, ordinal, select, type MessageOptions, type PluralForms, type SelectForms } from "./t.ts";
 export { Msg, msg, isMsg, MESSAGE, sourceOf, type Text } from "./msg.ts";
 export { useLocale, type Locale } from "./useLocale.ts";
-export { currentLanguage, setLanguage, type Language } from "./language.ts";
+export { currentLanguage, setLanguage, onLanguageChange, languageTag, type Language } from "./language.ts";
 export { parseMessage, writeMessage, formatMessage, MessageSyntaxError, type Message, type FormattedPart } from "./messageFormat.ts";

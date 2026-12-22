@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T09:05Z
+updated: 2026-12-22T15:02Z
 ---
 
 ## Goal
@@ -448,6 +448,31 @@ Lean: 1
   - The background app itself came with stage 3, whose sizes are in this log above.
 - 2026-12-21T09:05Z checked: The desktop's background installed as a piece with its generated declaration;
 - 2026-12-21T09:05Z done
+- 2026-12-22T08:52Z t257-image: the root-workspace pin is named (main at 152a5462, T244 stage 2). Preparing the element changes for the new layout, the resolver, and G7's lower-corner check; no push before the kit coordinator's 'pin: go'.
+- 2026-12-22T08:55Z t257-image: the root-workspace pin (152a5462) is prepared on base/kit-root and committed locally, waiting for the kit coordinator's 'pin: go'.
+  - The resolver lays out the workspace from the repository's root and takes one trailing /*. Its 7 unit tests pass, and 9 fail against the old resolver.
+  - The three elements run it on the root.
+  - The lock's 127 outside packages are unchanged, so the npm sources stand.
+  - G7 judges a framed window's lower corners against 18.
+- 2026-12-22T09:03Z t257-image: base/kit-root pushed (794ab75d, the root-workspace pin 152a5462) on the kit coordinator's 'pin: go'. Full run 51017273529, no job named.
+- 2026-12-22T09:51Z t257-image: paused at the owner's request (09:51Z): nothing local runs; only the wait on GitHub run 51017273529 continues.
+- 2026-12-22T10:08Z t257-image: run 51017273529 (pin 152a5462) was red on G7's new corner check only. The test was at fault: the window opened with --title-bar hidden has no frame of ours.
+  - Fixed in b668f3b9: the session's demo is closed, and a framed demo is opened and kept.
+  - Full run 51029963631.
+  - The resolver's unit test runs in both lint jobs, about 0.3 to 0.6 s.
+- 2026-12-22T10:44Z t257-image: run 51029963631 on base/kit-root (pin 152a5462, the root workspace) is green, every job. Ready for the OS coordinator's merge.
+  - G7 passes every check: the lower corners read 18.25 and 18.0 against 18, and the console switch passes.
+- 2026-12-22T10:45Z t257-image: base/kit-root merged to main as 2d1085a0 by the OS coordinator (desktop at 152a5462; the npm workspace at the root). Main's run is 51037532333.
+- 2026-12-22T10:47Z t257-image: build/t257/ cleaned on the kit coordinator's word: 5.2 GB deleted. Only the last run's report remains (run-51029963631, 7 MB), kept until the lab machine's look at the corners is logged.
+- 2026-12-22T11:10Z t257-image: the owner's pause is lifted (11:10Z). Nothing of mine was waiting on it. Next: the next desktop pin on the kit coordinator's 'pin: go'.
+- 2026-12-22T12:39Z The five elements pinned to 3f53d06b on base/kit-hold; full run 51059433370.
+- 2026-12-22T12:44Z For the pin that brings T343 (OS coordinator, #1945): the element that installs the framework's native module installs each word list's NOTICE as /usr/share/licenses/<that element>/data/<set>/NOTICE, in the same commit, said in the message to the OS coordinator.
+  - 3f53d06b does not bring T343 (no NOTICE file in the tree yet), so nothing for this pin.
+- 2026-12-22T13:25Z T343's autocorrect is on main as 21acae15 (kit coordinator, #1995).
+  - For the first pin that includes it: kit/crates/autocorrect/data/NOTICE goes under /usr/share/licenses/<element>/data/<set>/NOTICE, in the commit that moves the pin.
+  - tests/data/NOTICE is build-time only and does not ship.
+  - No pin is asked for today.
+- 2026-12-22T15:02Z Pin 3f53d06b on main as 65d8a8a5. Next pin: autocorrect's data NOTICE under /usr/share/licenses/<element>/data/<set>/NOTICE.
 
 ## Result
 

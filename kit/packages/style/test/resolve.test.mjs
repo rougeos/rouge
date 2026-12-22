@@ -174,6 +174,11 @@ test("borders: sides, hairlines, dashes; continuous corners", () => {
   assert.deepEqual(resolve("border").style, { bw: 1 });
   assert.deepEqual(resolve("border border-dashed").style, { bw: 1, bstyle: "dashed" });
   assert.deepEqual(resolve("rounded-xl corner-continuous").style, { radius: 12, curve: "continuous" });
+  // A pill's longer, smoother end: theme values only (T347).
+  const smoothing = (s) => design.resolveClasses(s.split(" "));
+  assert.deepEqual(smoothing("rounded-full corner-continuous corner-smoothing-bar-pill").style, { radius: 9999, curve: "continuous", cornerSmoothing: 0.25 });
+  assert.deepEqual(smoothing("corner-smoothing-nope").issues.map((i) => i.cls), ["corner-smoothing-nope"]);
+  assert.deepEqual(smoothing("corner-smoothing-[0.25]").issues.map((i) => i.cls), ["corner-smoothing-[0.25]"]);
   assert.deepEqual(resolve("rounded-t-xl").style.corners, [12, 12, 0, 0]);
   assert.deepEqual(resolve("scroll-bar-inset-t-[52px] scroll-bar-inset-b-2").style, { bar_top: 52, bar_bottom: 8 });
   assert.deepEqual(resolve("scroll-bar-inset-x-1 scroll-bar-edge-[2px]").style, { bar_start: 4, bar_end: 4, bar_edge: 2 });

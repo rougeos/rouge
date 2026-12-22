@@ -120,10 +120,10 @@ A push that changes `apps/`, the root's `package.json` or its lock starts kit's 
 - **Clean install**: the conformance check `clean-install` installs the workspace from the lock
   (`npm ci`) in a copy, creates an app under `apps/` there, installs it (`npm install`, which must
   add exactly its two lines to the lock), and loads every canvas entry of `kit/` and `apps/`.
-- **Behaviour**: its check as a part of `kit/packages/components/test/behaviour.sh` (a line that
-  builds it and runs `test/check.py`, as the part `template` does for an app it creates in
-  `apps/`), and the part in one shard of `kit/tests/ci/behaviour-shards`, the shorter of 2 and 3.
-  A part in no shard fails the run.
+- **Behaviour**: its check as a part of `kit/packages/components/test/behaviour.sh`: a file of
+  its own in `kit/packages/components/test/parts/` that builds it and runs `test/check.py`, as the
+  part `template` does for an app it creates in `apps/`, and declares its shard, the shortest
+  ([ci.md](ci.md), "The behaviour shards"). A part in no shard fails the run.
 - **Unit tests**, when it has some: a `test` script in its `package.json`; `npm test` at the root
   runs every workspace's.
 - **Pictures**: `kit/packages/components/test/snapshots.sh` takes pictures of named folders only

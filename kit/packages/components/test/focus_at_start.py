@@ -8,6 +8,10 @@ TextInput has shouldAutoFocus, once the window is the active one:
   after the first frame: the focus stays on the other, and what is typed lands there;
 - scoped: a field that asks, first in the tree but inside a container that ignores focus at start
   (`ignoresAutoFocus`), and the field after it outside: the outside one takes the focus;
+- list: a list that asks (List's `shouldAutoFocus`, the panel a window starts in; T094) has the
+  focus;
+- list-scoped: that list first in the tree inside a container that ignores focus at start, and a
+  field after it outside: the field takes the focus, the list does not;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
 its test input; the binary as painter.py finds it, else that half is UNJUDGED). In each case the
@@ -152,6 +156,15 @@ def case(host, mode):
         a.wait_first_frame(60)
         a.wait_sockets()
         is_active = wait(lambda: host.active(a), 10)
+        if mode == "list":
+            has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-list")], 3)
+            check(name, bool(is_active) and bool(has_focus), {"window active": bool(is_active), "focused": focused(a)})
+            return
+        if mode == "list-scoped":
+            has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-field")], 3)
+            inside = [i for i in focused(a) if str(i).startswith("fs-inside-list")]
+            check(name, bool(is_active) and bool(has_focus) and not inside, {"window active": bool(is_active), "focused": focused(a)})
+            return
         if mode == "scoped":
             came = wait(lambda: any(str(n).startswith("fs-field") for n in ids(a)), 5)
             has_focus = wait(lambda: [i for i in focused(a) if str(i).startswith("fs-field")], 3)
@@ -322,7 +335,7 @@ def canvas_cases():
 
 
 def main():
-    for mode in ("first", "later", "taken", "scoped"):
+    for mode in ("first", "later", "taken", "scoped", "list", "list-scoped"):
         case(Sway(), mode)
     if not os.access(COMPOSITOR, os.X_OK):
         # As painter.py: on arm64 the workflow always builds it and leaves `required` beside it.
@@ -331,7 +344,7 @@ def main():
         else:
             print(f"UNJUDGED focus-at-start.ours: no compositor binary at {COMPOSITOR}", flush=True)
     else:
-        for mode in ("first", "later", "taken", "scoped"):
+        for mode in ("first", "later", "taken", "scoped", "list", "list-scoped"):
             ours = Ours()
             try:
                 case(ours, mode)

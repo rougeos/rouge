@@ -84,7 +84,8 @@ jobs:
     needs: plan
     name: integrity ${{ matrix.group }} (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    # Longest group measured: 28 min (product). Three times that, rounded.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}

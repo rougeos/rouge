@@ -45,8 +45,8 @@ pub const fn _iowr<T>(ty: u32, nr: u32) -> u32 {
 pub const SEP_KEY_IOC_MAGIC: u32 = 0xB1;
 pub const SEP_KEY_IFACE_VERSION: u32 = 4;
 
-pub const SEP_KEY_FEATURE_DERIVE: u32 = 0x40;
-pub const SEP_KEY_FEATURE_CLEAR: u32 = 0x80;
+pub const SEP_KEY_FEATURE_DERIVE: u32 = 0x4000_0000;
+pub const SEP_KEY_FEATURE_CLEAR: u32 = 0x8000_0000;
 
 pub const SEP_KEY_DERIVE_SHARED_LEN: usize = 32;
 pub const SEP_KEY_DERIVE_MACHINE_KEY: u32 = 0x1;
@@ -110,8 +110,8 @@ pub struct SepKeyClear {
 }
 
 pub const SEP_KEY_GET_INFO: u32 = _ior::<SepKeyInfo>(SEP_KEY_IOC_MAGIC, 0x20);
-pub const SEP_KEY_DERIVE: u32 = _iowr::<SepKeyDerive>(SEP_KEY_IOC_MAGIC, 0x2b);
-pub const SEP_KEY_CLEAR: u32 = _iowr::<SepKeyClear>(SEP_KEY_IOC_MAGIC, 0x2c);
+pub const SEP_KEY_DERIVE: u32 = _iowr::<SepKeyDerive>(SEP_KEY_IOC_MAGIC, 0x70);
+pub const SEP_KEY_CLEAR: u32 = _iowr::<SepKeyClear>(SEP_KEY_IOC_MAGIC, 0x71);
 
 // ============================================================================
 // Compile-time ABI size assertions matching kernel `static_assert!` verbatim
@@ -131,8 +131,10 @@ mod tests {
     #[test]
     fn exact_ioctl_numbers_match_linux_uapi() {
         assert_eq!(SEP_KEY_GET_INFO, 0x8010_B120);
-        assert_eq!(SEP_KEY_DERIVE, 0xC86C_B12B);
-        assert_eq!(SEP_KEY_CLEAR, 0xC010_B12C);
+        assert_eq!(SEP_KEY_DERIVE, 0xC86C_B170);
+        assert_eq!(SEP_KEY_CLEAR, 0xC010_B171);
+        assert_eq!(SEP_KEY_FEATURE_DERIVE, 0x4000_0000);
+        assert_eq!(SEP_KEY_FEATURE_CLEAR, 0x8000_0000);
     }
 
     #[test]

@@ -1,0 +1,76 @@
+Spelling: whether loaded dictionaries accept a list of words (T343, stage 2)
+
+`rune::spell::accepted_in(language, words) -> Option<Vec<bool>>`: for a correction rule outside
+the renderer (kit's `kit-autocorrect`) to ask which of its candidates the user's dictionary of a
+language accepts, learned words included. On Linux with the `hunspell` feature it reads the
+dictionaries the checker has already loaded; it never loads or parses one and never waits on a
+lock (`try_lock`, `try_read`), so it can be called from an interface thread: `None` when no
+dictionary of that language is loaded, when the state or a dictionary is busy, and on every other
+platform. Additive: nothing that exists changes.
+
+It names neither dictionary crate (`spellbook` on `patched`, `rune-hunspell` on
+`patched-2026-12-21`), and its context is common to both tips, so the one file applies to both:
+checked with `git apply --check` on b928a1ff (`patched`) and 43560130 (`patched-2026-12-21`).
+Its body was type-checked against `spellbook` 0.4.2 in a stand-in with the same types; it was not
+compiled inside the fork (the renderer is not built for a proposal, and its tests never are).
+
+--- a/crates/rune-spell/src/lib.rs
++++ b/crates/rune-spell/src/lib.rs
+@@ -782,5 +782,25 @@
+     found.truncate(MAX_SUGGESTIONS);
+     found
+ }
+ 
++/// Whether each of `words` is accepted by the platform checker's dictionaries of `language` that
++/// are already loaded, the user's learned words included: `None` where there are none (no
++/// dictionary of that language loaded yet, or a platform whose checker this does not reach, which
++/// is every one but Linux with the `hunspell` feature), and when a dictionary is busy. It never
++/// loads a dictionary and never waits, so it may be called from an interface thread; a caller
++/// treats `None` as "not known". For a correction rule outside Rune that asks which of its
++/// candidates the user's dictionary accepts. `language` is a tag (`en-US`) or a bare language
++/// (`en`), which matches every loaded regional dictionary of it.
++pub fn accepted_in(language: &str, words: &[&str]) -> Option<Vec<bool>> {
++    #[cfg(all(target_os = "linux", feature = "hunspell"))]
++    {
++        linux::accepted_in(language, words)
++    }
++    #[cfg(not(all(target_os = "linux", feature = "hunspell")))]
++    {
++        let _ = (language, words);
++        None
++    }
++}
++
+ /// Adds `word` to the user's dictionary so the platform spell checker no longer marks it as
+--- a/crates/rune-spell/src/linux.rs
++++ b/crates/rune-spell/src/linux.rs
+@@ -266,6 +266,29 @@
+ pub(super) fn learn(word: &str) {
+     backend().learn(word);
+ }
+ 
++/// Whether each of `words` is accepted by the dictionaries of `language` that are already
++/// loaded, learned words included; `None` when none is loaded or when the state or a dictionary
++/// is busy. It never loads or parses a dictionary and never waits for a lock, so a caller on an
++/// interface thread does not stall. `language` is a tag as the dictionaries carry them (`en-US`)
++/// or a bare language (`en`), which matches every loaded regional one.
++#[cfg_attr(not(all(target_os = "linux", feature = "hunspell")), allow(dead_code))]
++pub(super) fn accepted_in(language: &str, words: &[&str]) -> Option<Vec<bool>> {
++    let dicts: Vec<_> = {
++        let state = backend().state.try_lock().ok()?;
++        state
++            .dicts
++            .iter()
++            .filter(|d| d.tag == language || d.tag.split('-').next() == Some(language))
++            .map(|d| Arc::clone(&d.dict))
++            .collect()
++    };
++    if dicts.is_empty() {
++        return None;
++    }
++    let guards = dicts.iter().map(|d| d.try_read().ok()).collect::<Option<Vec<_>>>()?;
++    Some(words.iter().map(|w| guards.iter().any(|g| g.check(w))).collect())
++}
++
+ #[cfg_attr(not(all(target_os = "linux", feature = "hunspell")), allow(dead_code))]
+ pub(super) fn available() -> Vec<String> {
