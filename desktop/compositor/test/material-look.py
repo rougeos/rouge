@@ -76,7 +76,7 @@ def picture(ctl):
 def save(out, name, ctl, scale, box, also_print):
     """The picture of `box` (points), at the output's pixels."""
     w, h, rows = picture(ctl)
-    x0, y0, bw, bh = (int(v * scale) for v in box)
+    x0, y0, bw, bh = (round(v * scale) for v in box)
     bw, bh = min(bw, w - x0), min(bh, h - y0)
     data = png(bw, bh, crop(rows, x0, y0, bw, bh))
     with open(os.path.join(out, name), "wb") as f:
@@ -104,7 +104,7 @@ def scene(renderer, scale, target, work, out, also_print):
     listener.listen(2)
     pc = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     # The mode in pixels: the same scene in points at every scale.
-    hc.SIZE = (SIZE[0] * scale, SIZE[1] * scale)
+    hc.SIZE = (round(SIZE[0] * scale), round(SIZE[1] * scale))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     shells = ["--shell", f"{pc} --connect {sock}"]
     if renderer == "pixman":
@@ -235,7 +235,7 @@ def main():
             for s in a.scale.split(","):
                 print(f"{r} at scale {s}", flush=True)
                 try:
-                    scene(r, int(s), a.target, work, a.out, a.print)
+                    scene(r, float(s) if "." in s else int(s), a.target, work, a.out, a.print)
                 except Exception as e:  # one scene's failure does not hide the others'
                     print(f"  FAILED: {e!r}", flush=True)
     finally:
