@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T15:46Z
+updated: 2026-12-22T16:59Z
 ---
 
 ## Goal
@@ -97,3 +97,5 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
   - First correct draw p50/p95 ms. Hinted sidebar 14.07/15.88, changed before opening 16.04/18.56, warm sidebar 13.91/15.88. All showed the complete 20 visible rows on the first change every time. Unhinted Desktop 14.04/16.45 always showed an empty intermediate list.
   - Predicted double-click 17.74/23.28 and warm double-click 19.39/21.75 both gave complete first changes. Startup 70.75/74.99, with Home and two favorite watches observed on all 30 starts. Hints remove the intermediate draw at little measured change to startup or latency.
   - The cache can still read and then discard an oversized favorite. Hints stop after the first visible set and run one at a time. Reopen after closing all windows and measuring first display presentation still depend on Kit.
+- 2026-12-22T16:59Z Kit landed the shared Table in 8197b0d9. Reviewed the Files diff against its main parent. Only the Files app, its lock entries and one behavior test registration differ.
+  - Authorized one combined workflow with the Settings test fixtures. The Files preview remains on its own branch.
