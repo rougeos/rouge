@@ -886,8 +886,12 @@ impl Comp {
         (out.w, out.h.saturating_sub(bar).max(1)).into()
     }
 
-    /// The output in the popup's parent's coordinates. The popup's offsets
-    /// are the client's numbers: the sums saturate rather than overflow.
+    /// Where a popup is kept, in its parent's coordinates: a window's within
+    /// the usable area (the output less the reserving pieces, as windows are
+    /// placed), so that a menu slides or flips off the bar and the dock rather
+    /// than under them, as a menu does on macOS; a layer surface's (the bar's
+    /// own menus) within the whole output. The popup's offsets are the
+    /// client's numbers: the sums saturate rather than overflow.
     pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
@@ -896,11 +900,11 @@ impl Comp {
             (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
         }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
-        let out = self.output_rect();
-        let mut target = out;
+        let mut target = self.output_rect();
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
+            target = self.usable_rect();
             target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
         } else {
             let map = layer_map_for_output(&self.output);
