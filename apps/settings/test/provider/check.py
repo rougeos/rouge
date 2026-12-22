@@ -9,8 +9,8 @@ from atspi import Client
 from kitapp import App, find
 from behaviour import key, wait_for
 
-# AT-SPI state numbers. Role 62 is the toggle button in Kit's controls fixture.
-CHECKED, FOCUSED = 4, 12
+# AccessKit exposes a Switch as AT-SPI ToggleButton (62), whose on state is Pressed.
+FOCUSED, PRESSED = 12, 20
 
 
 def verify(app, client, path, expected, checked):
@@ -23,11 +23,13 @@ def verify(app, client, path, expected, checked):
     switch = wait_for(snapshot, tries=30)
     assert switch and switch["role"] == "switch" and switch["label"] == "Mail", app.tree()
     assert "focused" in switch["states"] and ("checked" in switch["states"]) == checked, switch
-    # Query the very same accessible object after every transition.
+    # The inspect tree and the accessibility bus update independently. Wait for
+    # this status on both before reading the original accessible object.
+    assert wait_for(lambda: client.find(expected)), client.tree()
     control = client.node(path)
     assert control["name"] == "Mail" and control["role"] == "62" and "Action" in control["ifaces"], control
-    assert FOCUSED in control["states"] and (CHECKED in control["states"]) == checked, control
-    assert client.find(expected), client.tree()
+    assert FOCUSED in control["states"] and (PRESSED in control["states"]) == checked, control
+    assert snapshot() == switch, app.tree()
     print("PASS", expected, control, flush=True)
 
 
