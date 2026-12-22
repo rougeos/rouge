@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:58Z
+updated: 2026-12-22T03:07Z
 ---
 
 ## Goal
@@ -109,3 +109,4 @@ Lean: 1
 - 2026-12-22T02:51Z Base run 50948750014 (this branch's image, [updates] [lint]): lint passes (self-test); updates B passes, all six: B4's --again took 0.5 s with 0 bytes received; B5 shows the one left unreferenced by bootc after the restart, A kept; B6 noticed. F and P pass; MS and I still running.
 - 2026-12-22T02:58Z Base run 50948750014 ([updates] [lint]) green: lint, updates B, MS, I, F, P and the verdict.
   - Commit 60edfa3c (the stop's findings in staged()'s docstring) pushed with no job words: the full run for the merge.
+- 2026-12-22T03:07Z Merged origin/main (ddd5c947, T320's CI cuts) into base/update-back: f64dc8b8, no conflict; rouge-update, lab-tag and ci-plan self-tests pass locally. Pushed with no job words: full run 50960196688 (replaces 50958722484).
