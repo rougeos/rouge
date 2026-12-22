@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:06Z
+updated: 2026-12-22T00:25Z
 ---
 
 ## Goal
@@ -90,3 +90,5 @@ Lean: 1
 - 2026-12-22T00:06Z Agent at work (stage A, branch base/update-back). Read: rouge-update, updates.py, bootc 1.17.6 source for rollback, status, staging and finalize.
   - Findings from bootc's source: staging writes the new entry and the booted one (boot.rs 1821-1858), so the kept version after a later update is the one that ran, and the one left drops out at finalize. bootc rollback drops a staged update, and a second rollback reverts a queued one. A version the machine holds cannot be staged again (update.rs validate_update, do_upgrade).
   - /var and /etc are in memory on our image (systemd.volatile=state, transient /etc), so the record goes on the @machine subvolume, which both versions mount.
+- 2026-12-22T00:25Z Commit 3ef772e2 on base/update-back ([skip ci]): rouge-update back, --again, --auto, status [--json]; the record on @machine; staging by the digest decided on; tests B1 to B6 (updates part B) and the self-test's table and paths.
+  - Self-test: 83 T265 checks pass; grafted onto main's rouge-update they fail (39 failed before it stopped on a name main lacks). The check 'a stop asked just before the updater starts' was seen failing on this branch's first form (the check came before the stop handler's helper was made) and passes after.

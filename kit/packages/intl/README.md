@@ -1,0 +1,68 @@
+# @rouge-kit/intl
+
+Text written in English where it is shown, as messages that can be translated. The design is
+[docs/proposals/localization.md](../../docs/proposals/localization.md); what is decided of it is
+D95 (the names `Tr`, `t` and `t!`, and an implementation of our own) and D217 (MessageFormat 2,
+ids made from the English, named values only, and a message value from `t`). This is stage 1 of
+its build plan (section 9.2): English, and a pseudo-language made from the English.
+
+```tsx
+<Title><Tr>Welcome back</Tr></Title>
+<Status><Tr>Last synced by {name}</Tr></Status>
+<Hint><Tr><Plural value={count} _0="No tasks" one="# task" other="# tasks" /> in this list</Tr></Hint>
+<SearchField placeholder={t`Search tasks`} />
+clipboard.write(t.string`Copied from ${source}`);
+```
+
+- `<Tr>` for the text of a text element; `` t`…` `` for a prop, a default or a constant: both give
+  a message value (`Msg`), formatted where it is shown. `` t.string`…` `` gives text at once, for
+  code that is not ours; it does not follow a later change of language.
+- `Plural`, `Ordinal` and `Select` inside `<Tr>`, and their function forms `plural`, `ordinal`
+  and `select` inside `t`. `#` is the number. `_0` is exactly zero; `other` is always required.
+- `id`, `context` and `note` (`<Tr context="verb">`, `` t({ context: "verb" })`Open` ``): an id
+  of your own, a context that tells two equal English texts apart (part of the id), a note for
+  the translator (not part of the id).
+- `useLocale()` gives the language and the direction. In stage 1 the language is chosen when the
+  app starts: `KIT_LANG=pseudo-long` shows every message accented, lengthened and bracketed,
+  `⟦Šåvé····⟧`, so that text that was never wrapped is the text without brackets.
+
+The build turns each `<Tr>` and `t` into a message value with its id and named values; where the
+build did not run, they draw the English as written.
+
+## The part of MessageFormat 2 that is supported
+
+Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the build writes it from
+`<Tr>` and `t`, and translators and agents read and fill it. This implementation is our own
+(D95), and reads and writes this subset:
+
+**Supported**
+
+- Text, with `\\`, `\{`, `\}` and `\|` as escapes.
+- A value, `{$name}`, and a literal, `{|text|}` or `{42}`.
+- Three functions: `:integer` and `:number` (with `select=plural`, the default, `select=ordinal`
+  or `select=exact`) and `:string`.
+- Markup: `{#name}…{/name}` around words, and `{#name/}` standing alone. Tags must open and close
+  in order; an unclosed tag is an error, though MF2 allows it.
+- A choice: `.input {$name :function}` declarations, then `.match` on one or more of them, with
+  one variant per line, `key key {{pattern}}`. A key is a number (an exact value), a name (a
+  plural category or a case) or `*`, and a variant whose keys are all `*` is required. An exact
+  value is preferred over its plural category, as MF2 selects.
+- A pattern quoted as `{{…}}` in a message with no choice.
+- The canonical form, from which ids are made: a plain pattern as it is (quoted only when it
+  would read as a declaration); otherwise `.input` lines, a `.match` line and one line per
+  variant, each separated by one space.
+- English's plural rules and number formatting (CLDR's, through the platform's `Intl`), and the
+  pseudo-language.
+- A value that is missing shows as `{$name}`, and a choice on it takes the `*` variant, as MF2's
+  fallback has it.
+
+**Not supported** (each an error that names it)
+
+- `.local` declarations.
+- Any other function: `:date`, `:time`, `:datetime`, `:currency`, `:percent`, `:unit`, custom
+  ones (`:kit:relative` and its siblings come with formatting in the core, stage 3).
+- A function with no value before it (`{:integer}`).
+- An option whose value is a variable (`{$n :number minimumFractionDigits=$digits}`).
+- Options on markup, and attributes (`@name=value`) anywhere.
+- Bidirectional isolation and the other text-direction marks (with right-to-left, later).
+- Other languages' rules and catalogs (stage 4).

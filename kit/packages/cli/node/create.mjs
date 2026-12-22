@@ -5,8 +5,10 @@
 //
 // What changes in the copy, and nothing else:
 // - package.json: the package's name and description, and the declaration's `id` and `name`;
-// - the name "Template" (the window's title, the canvas subgroup) becomes the app's name, and the
-//   identifier `Template` (the window's component and its props) the name in PascalCase;
+// - the name "Template" (the window's title, a message, and the canvas subgroup) becomes the
+//   app's name, and the identifier `Template` (the window's component and its props) the name in
+//   PascalCase; a message's id is made from its text when the app is built (@rouge-kit/intl), so
+//   the copy's title has an id of its own and no id is written in a file;
 // - the word `template` (the window's file names, the imports of them, test ids) becomes the name
 //   in lower camel case;
 // - the paths that climb to the framework's folder (tsconfig.json's `extends`, app.css's design
@@ -111,6 +113,7 @@ export function createApp({ folder, id, name }) {
       text = text
         .replaceAll('"Template"', JSON.stringify(name))
         .replaceAll('"Apps/Template"', JSON.stringify(`Apps/${name}`))
+        .replaceAll("t`Template`", `t\`${name}\``)
         .replace(/\bTemplate/g, pascal)
         .replace(/\btemplate\b/g, camel);
       if (f === "tsconfig.json") text = text.replace('"../../tsconfig.json"', JSON.stringify(climb(dir, "tsconfig.json")));

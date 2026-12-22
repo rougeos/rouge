@@ -5,7 +5,9 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:36Z
+updated: 2026-12-22T00:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,21 @@ The owner, 2026-12-18: "Let's do a test of a new style of button just for when u
 Today a button on a window's translucent chrome is drawn with the same translucent gray fill as on an opaque surface (and a bare icon button with none), so over a wallpaper it takes the wallpaper's tone.
 
 To try: a button style for translucent material with a solid white fill, and a second with the small raise the segmented control's selected segment has.
+
+## Choice
+
+Buttons on a translucent material, the trial you asked for.
+
+To see: Lab / Materials / "Buttons on a material: solid and raised (try)": the Files window over a light and a dark part of a wallpaper.
+
+The switch shows today's buttons, a solid fill, and the same fill raised with the selected segment's shadow. Nothing outside this entry has changed.
+
+1. Solid and raised, on every translucent material
+2. Solid, not raised
+3. Keep today's
+4. Something else (say what)
+
+Lean: 1
 
 ## Done when
 
@@ -40,3 +57,4 @@ To try: a button style for translucent material with a solid white fill, and a s
 - 2026-12-18T10:07Z Landed on main as 125e359a (run 50270068346 read: arm64 green; two hunks in the button file resolved by the coordinator to the branch's side, which is main's lines plus the surface condition; the entry's group set to Lab/Materials, where the cleanup put the other materials entries).
   - The raised side's picture in light read: the solid buttons stand clearly on the material over both wallpaper parts. The entry is a new file: it appears in the owner's canvas at the next restart.
 - 2026-12-18T10:36Z T180's choice landed: an icon button is the primary ink at rest everywhere, so the try's own ink rule for icon buttons is gone from Button.tsx (the text button's label rule stays).
+- 2026-12-22T00:23Z asked: Buttons on a translucent material, the trial you asked for. To see: Lab / Materials / "Buttons on a material: solid and raised (try)": the Files window over a light and a dark part of a wallpaper. The switch shows today's buttons, a solid fill, and the same fill raised with the selected segment's shadow. Nothing outside this entry has changed. (1: Solid and raised, on every translucent material; 2: Solid, not raised; 3: Keep today's; 4: Something else (say what))

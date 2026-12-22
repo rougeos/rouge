@@ -11,7 +11,7 @@ import type { Previewer } from "./preview.ts";
 import type { Replier } from "./thread.ts";
 import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
 import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
 
@@ -133,7 +133,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
-  const listEmpty = isEmpty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
+  const listEmpty = isEmpty ? "" : s.search ? t`No Matches` : s.view === "inbox" ? t`Nothing Waiting on You` : t`No Tasks`;
   // The task list, then the details: in their own cards, or both in one card.
   const list = (
     <ListPane role="none" $panels={panels}>
@@ -153,11 +153,11 @@ export const TasksBody: FC<TasksBodyProps> = props => {
     <Main role="none">
       {isEmpty ? (
         <Empty role="status" testID={`${testID}-empty`}>
-          <EmptyTitle>{strings.noTasks}</EmptyTitle>
-          <EmptyText>{strings.noTasksDetail}</EmptyText>
+          <EmptyTitle><Tr>No Tasks</Tr></EmptyTitle>
+          <EmptyText><Tr>Task files in this folder show here as they are written.</Tr></EmptyText>
         </Empty>
       ) : s.shown == null ? (
-        <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
+        <Empty role="status" testID={`${testID}-none`}><EmptyTitle><Tr>No Task Selected</Tr></EmptyTitle></Empty>
       ) : (
         <DetailsScroll key={s.shown} testID={`${testID}-details-scroll`}>
           <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} onReply={onReply} onPreview={onPreview} />
@@ -168,7 +168,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   return (
     <Body role="none">
       <Lists role="none">
-        <Sidebar label={strings.sidebar} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
+        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>

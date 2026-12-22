@@ -1,0 +1,47 @@
+---
+id: T378
+title: Other toolkits' apps: how far a theme of ours can bring GTK and Qt toward our look
+status: in-progress
+owner: toolkit look agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T01:38Z
+---
+
+## Goal
+
+The owner, 2026-12-21:
+
+"Think to check: to what extend we can pass a custom theme to GTK apps so that they match our design a little more (font size, colors)."
+
+A study, with pictures: how far the look of other toolkits' apps (GTK 4 with and without libadwaita, GTK 3, and Qt in short) can be brought toward ours from outside the app, on our desktop and inside Flatpak's sandbox.
+
+What it must answer:
+
+- what each toolkit takes from the system today: the font and its size, light or dark, the accent color, the cursor, the icon theme, the scale of text, and through which channel (the settings portal, files in the account, the environment)
+- what a theme of ours can change beyond that (colors, radii, control sizes, the header bar), how much each toolkit allows, and what its developers say about it
+- what breaks: apps that ship their own styles, updates of the toolkit, the sandbox
+- what it costs to keep up
+
+## Done when
+
+- [ ] A written study in desktop/docs/proposals/, every claim marked with its source, with the options and a recommendation
+- [ ] Pictures of the same few real apps before and after, under our compositor, at scale 1 and 2, light and dark, from a build machine
+- [ ] The questions that are the owner's, each with options
+- [ ] What the base system would have to ship or set, said to its coordinator
+
+## Log
+
+- 2026-12-22T01:02Z Started: reading the design tokens, the portal specs and the remote machine docs; branch kit/t378-toolkit-look.
+- 2026-12-22T01:04Z Base system's answer (os coordinator, read on main's image): no portal backend at all (nothing serves the Settings portal); GTK 3 and gsettings schemas in the image, no GTK 4, libadwaita, Qt or dconf (gsettings is in-memory only); no settings.ini, no toolkit variables, no kdeglobals; icons hicolor only; Inter not installed; one Flatpak global override (our file policy) under the D190 ceiling.
+- 2026-12-22T01:13Z Read the sources: GTK 4 (main) takes its Wayland settings from the Settings portal only since 4.21/4.22 (no GSettings fallback; with a portal, its built-in defaults beat settings.ini); GTK 3 reads the portal only in a sandbox, else GSettings; libadwaita reads the portal first, maps any accent to the nearest of its nine (ours -> yellow #c88800).
+  - Started the remote run 20261222-011257-0876: Fedora container, our compositor headless, a Settings backend of ours (Python) behind the portal frontend, apps: adwaita-1-demo, gnome-calculator, gtk4-widget-factory, gtk3-widget-factory, a PyQt6 and a PyQt5 window.
+- 2026-12-22T01:28Z Pictures under way (run 20261222-012737-52ed): our compositor built in the container (20 s) and runs headless; no root there, so the packages (GTK 4.22, libadwaita 1.9, GTK 3.24, Qt 6.11, Qt 5.15, xdg-desktop-portal 1.22) are unpacked into a folder, not installed; a Settings backend of ours (about 80 lines of Python) behind the real portal frontend now answers.
+  - Measured inside the libraries: GTK 4's own theme uses no CSS variable and almost no named color in its rules (so named colors cannot recolor plain GTK 4 apps); libadwaita's uses variables 749 times; adw-gtk3 reads libadwaita's named colors.
+  - Flatpak cannot run in this container (bubblewrap refused: no user namespaces); the sandboxed case will be argued from Flatpak's source.
+- 2026-12-22T01:38Z Pictures taken and read (74, scale 1 and 2, light and dark), on our own compositor, headless.
+  - Settings through a portal of ours: Inter, the button order (close, minimize, zoom on the left) and dark reach libadwaita, GTK 4 and Qt 6 (Qt: dark only).
+  - Accent: libadwaita rounds our light accent to its yellow #c88800 and our dark one (#d08700, hue 71) to its ORANGE #ed5b00.
+  - A 60-line gtk.css of our tokens gives libadwaita exactly our colors (sampled: #ececec, #ffffff, #f0b100; dark #262626, #121212, #d08700); with the adw-gtk3 theme it reaches plain GTK 4 and GTK 3 too.
+  - Qt: the built-in kde platform theme with a kdeglobals of our tokens gives Qt 6 and Qt 5 our font and colors; the portal platform theme gives Qt 6 dark only.
+  - Precedence: with a portal on the bus GTK 4 ignores settings.ini; without one it reads it. GTK 3 on Wayland takes font and button layout from gsettings (schema defaults) over settings.ini, and has no dark without a theme named -dark.

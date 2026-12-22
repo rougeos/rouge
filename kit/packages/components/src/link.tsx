@@ -8,6 +8,7 @@ import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { usePressable } from "./usePressable.ts";
 import type { ForcedState } from "./preview.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -17,7 +18,7 @@ interface LinkProps {
   readonly children: ReactNode;
   readonly isDisabled?: boolean;
   /** Its accessible name, when its words are not enough. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly testID?: string;
   /** Inside a <Preview>: draw it pressed or focused from the keyboard. */
   readonly forceState?: readonly ForcedState[];

@@ -10,6 +10,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useId, useRef, useState, type FC, type ReactNode } from "react";
 import { useMetrics } from "./scale.ts";
 import { Shortcut } from "./shortcut.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -29,7 +30,7 @@ let lastClosed = 0;
 
 export interface TooltipProps {
   /** The text. */
-  readonly label: string;
+  readonly label: Text;
   /** A shortcut shown after the text. */
   readonly shortcut?: string;
   readonly side?: "top" | "bottom" | "start" | "end";

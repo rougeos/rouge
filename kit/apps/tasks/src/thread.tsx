@@ -6,7 +6,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
 import { logTime } from "./format.ts";
-import { strings } from "./strings.ts";
+import { t } from "@rouge-kit/intl";
 import { latestIteration, type ThreadEntry } from "./thread.ts";
 
 //
@@ -134,9 +134,9 @@ export const Thread: FC<ThreadProps> = props => {
   const latest = latestIteration(entries);
 
   return (
-    <Layout role="list" aria-label={strings.designRound} testID={testID}>
+    <Layout role="list" aria-label={t`Design Round`} testID={testID}>
       {entries.map((e, i) => {
-        const who = e.who === "owner" ? strings.you : strings.agent;
+        const who = e.who === "owner" ? t.string`You` : t.string`Agent`;
         const when = logTime(e.at, now, offset);
         if (e.kind === "state") {
           return (
@@ -146,7 +146,7 @@ export const Thread: FC<ThreadProps> = props => {
         const isLatest = e.kind === "iteration" && e.iteration === latest;
         const tone = e.kind !== "iteration" ? "message" : isLatest ? "latest" : "earlier";
         const badge = e.kind === "iteration" && e.iteration != null
-          ? `${strings.iteration(e.iteration)}${isLatest ? ` · ${strings.latest}` : ""}`
+          ? (isLatest ? t.string`Iteration ${e.iteration} · Latest` : t.string`Iteration ${e.iteration}`)
           : undefined;
         return (
           <Entry key={i} role="listitem" aria-label={[who, badge, when, ...e.lines].filter(Boolean).join(", ")} $tone={tone} testID={`${testID}-${i}`}>

@@ -1,11 +1,11 @@
 ---
 id: T289
 title: Display scale: examples to look at, exact beside shrunk, and the 1 pt line
-status: in-progress
+status: done
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:13Z
+updated: 2026-12-22T00:16Z
 ---
 
 ## Goal
@@ -57,3 +57,10 @@ and draft the decision record for the two trial choices.
   - exact against drawn-at-2-and-shrunk left open, both offered by the compositor (T292). D205 marked refined_by D208 with a pointer under its status and in What stays open;
   - rows in decisions/README.md and specs/open-questions.md;
   - Decided note in spec 02 10.8; kit plan line. Pushed 3e19cd7a [skip ci]. D208 was free on origin/main and on every remote branch, kit/t203-notifications included.
+- 2026-12-22T00:16Z done
+
+## Result
+
+Closed after the board review of 2026-12-22.
+The examples are on main (123f5fe3): Lab / Display scale, 'Exact and shrunk' at 1.25, 1.5 and 1.75, and 'The 1 pt line', with the pixel check and D205.
+The comparison the owner asked for has moved to the real thing: both ways run on the image and were tried on a laptop's own panel on 2026-12-21 (T292).

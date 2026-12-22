@@ -2,12 +2,13 @@
 // they come from).
 import type { Icon as IconData } from "@rouge-kit/icons";
 import type { ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 /** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
 export type MenuEntry =
   | {
     readonly value: string;
-    readonly label: string;
+    readonly label: Text;
     readonly icon?: IconData;
     readonly shortcut?: string;
     readonly isDisabled?: boolean;

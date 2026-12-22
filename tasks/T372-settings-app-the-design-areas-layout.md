@@ -5,7 +5,9 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:08Z
+updated: 2026-12-22T01:19Z
+waiting: the owner
+preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
 
 ## Goal
@@ -23,6 +25,29 @@ What already bears on it:
 - What the system already has or has decided that needs a place: display scale and its two ways (D-records of T268, T292), the touchpad (T370) and scroll feel (T369), Command or Control shortcuts (T094), the appearance other toolkits read through the portal (T340), accounts and sign-in, updates, autocorrect's switches and learned words (D216), languages (D217), the principles on background apps and on camera and microphone indicators.
 
 The app itself, when it is built, is the apps coordinator's; this task is the design.
+
+## Thread
+
+- 2026-12-22T00:33Z agent, iteration 1: The first round: three ways to organize Settings, the macOS reference to beat, search, and the first screens.
+  - First try: open 'Settings: ten rooms' and type, without clicking: dark, bigger text, mouse speed, rollback, agents. Return opens the first result with the setting marked. (I could not press keys here myself; if nothing happens until you click once, tell me.)
+  - The test, 56 things people open Settings for, without search (steps in all, wrong first look, no obvious place):
+  - Ten rooms: 77 steps, 0 wrong, 0 nowhere.
+  - Home first: 71 steps, 0 wrong, 0 nowhere.
+  - By what you want to do: 79 steps, 6 wrong, 0 nowhere.
+  - As macOS does it: 79 steps, 6 wrong, 14 nowhere.
+  - Caveat: I wrote both the rooms and the words people would look for, so the zeros are partly by construction; it needs a hallway test with people. The table is in AREAS.md beside the prototype.
+  - Agents are in 'Apps, Agents & Privacy' (in the room's name), and typing 'agents' finds them in every candidate.
+  - Also to judge: the pane layout (panels or the classic form), the area icons (colored tiles or plain lines), the display's size in five steps with its two ways of drawing.
+  - your turn: which organization (my lean: ten rooms), and what in any screen is wrong?
+- 2026-12-22T00:35Z agent, iteration 2: A small change while you look: in the sidebar, the line under each area that says what it holds now wraps to two lines instead of being cut, so it reads whole (it is what the test credits for 'no obvious place: 0').
+  - your turn: the questions of iteration 1 stand: which organization (my lean: ten rooms), and what in any screen is wrong?
+- 2026-12-22T01:19Z agent, iteration 3: The battery, as you asked: its level over time, what used it, and its health. See 'Settings: battery in each organization' and 'Settings: battery: an afternoon, ten days, a desktop'.
+  - Two ranges, the last 24 hours and the last 10 days: the level with charging in a lighter green, and the screen-on time under it. Press an hour (try 3 PM) and the list of what used the battery shows that hour.
+  - What used it: each app with its share and what it did, then 'The Screen and the System' for what no app can be given, with a note that these are estimates.
+  - Health, where the battery reports it: a plain 'Normal', the capacity against when new, the charge cycles. Also 'Limit Charging to 80%', where the hardware supports it.
+  - On a desktop with no battery, my lean: the room becomes 'Power & Storage' with the power mode and sleep only.
+  - Search finds it from 'battery health', 'cycle count', 'battery usage', 'drain'. The test has two more items (what drained it this afternoon, is it worn out): one step in every organization.
+  - your turn: do the charts read right, and is the desktop's room right?
 
 ## Done when
 
@@ -42,3 +67,21 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - So macOS's settings are not the model for the organization: the map starts from what a person is looking for, and the structure and the layout are the design problem of this task, with search as a first-class way in. Given to the agent.
 - 2026-12-22T00:08Z Changed course on the owner's note (passed on by the coordinator): the organization and search are the design problem; macOS is the reference to beat, not the model.
   - Outline sent to the coordinator: a list of 52 things people go to settings for, three candidate structures (ten rooms; flat things; home first) tested against it, and search over an index of every setting.
+- 2026-12-22T00:33Z preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage
+- 2026-12-22T00:34Z First round posted (iteration 1). Branch kit/t372-settings-design, commit 13f8a3b4 [skip ci].
+  - 17 canvas entries under Prototypes/Settings: three organizations (ten rooms, home first, by what you want to do), the macOS reference, search, pane layout (compare), area icons (compare), and ten screens in the lead.
+  - Map, comparison, test table, search index and the list for T279: kit/apps/prototypes/settings/AREAS.md.
+  - Checked: type-check clean; every entry rendered off-screen in light and dark and read.
+  - Not checked: typing with no click first (no synthetic input allowed here).
+- 2026-12-22T00:34Z The coordinator rendered the round's 17 entries off-screen from 13f8a3b4 and looked at three (ten rooms, home first, search): they draw as described. Asked of the agent for its next push: plain names for two made-up devices, and the sidebar's second lines readable whole (they are cut in almost every row). Typing with no click could not be verified by anyone but the owner.
+- 2026-12-22T00:35Z Coordinator's three changes done (b8f19190 [skip ci]): plainer made-up names; the sidebar's second line wraps to two lines and is never cut (iteration 2); where settings are stored is now an open point for the coordinators in AREAS.md, not an owner's choice.
+- 2026-12-22T01:13Z Owner, 2026-12-21, to the coordinator: 'For the settings (but that might be an OS thing too), on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware.'
+  - Passed to the Settings design agent (a Battery screen in the prototype, over invented data: the level over the last day and the last ten days, what used it, and health where the hardware reports it) and to the base system's and the Mac hardware coordinators (who records the level over time, and what health the hardware gives).
+- 2026-12-22T01:13Z For the Battery screen: the Mac hardware coordinator reports that the laptop gives capacity now against design capacity and a cycle count through the kernel's standard power-supply interface, and also charge limits there (a start and an end threshold), which would allow a 'limit charging to 80%' setting later. The base system's coordinator holds the data side as a task of its own, queued; the standard power service is in the image.
+- 2026-12-22T01:14Z Owner, 2026-12-22 (passed on by the coordinator): "For the settings (but that might be an OS thing too), on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware."
+  - Adding it as the round's next iteration: level over two ranges with charging marked, screen-on time, what used the battery, health, a charge limit where the hardware supports it, and the desktop with no battery.
+- 2026-12-22T01:19Z preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+- 2026-12-22T01:19Z Iteration 3, the battery (09c7d1d8 [skip ci]): level over 24 hours and 10 days with charging marked, screen-on time, what used it per hour or day, health where reported, a charge limit where supported, and the desktop without a battery.
+  - Two new canvas entries; the map's battery entry lists the data each part needs from the base system.
+  - Charts drawn from views (no chart component in the framework); noted for T279.
+  - Checked: type-check clean; both entries rendered off-screen in light and dark and read.
