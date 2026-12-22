@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
+  (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
+  on the elements inside it marked `takesPointer`; `reservedThickness` keeps windows out of only
+  that part of the thickness, from the edge. For the menu bar, whose surface will be taller than
+  the bar for what grows out of it. A piece declaring `takesSystemKeys` (with `readsShellFeed`)
+  is told of the system keys and Caps Lock on the compositor's feed; only the menu bar does.
+  Nothing changes for an app with a window.
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over

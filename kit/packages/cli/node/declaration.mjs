@@ -15,6 +15,10 @@
 //   to the shell's pieces (the focused window, docs/shell-surfaces.md, "The compositor's feed");
 //   `kit-react shell-piece` then writes `feed = yes` in its piece file, and the compositor hands
 //   it the feed. Default false: the development strip, the background and the painter never have it.
+// - `takesSystemKeys`: with `readsShellFeed`, true for the one piece that is told on its feed of
+//   the system keys (volume, the lights, the media keys) and of Caps Lock, which no app then gets
+//   (T555; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
+//   `keys = system`. Only the menu bar.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
 // - `runsWithoutWindow`: true for an app whose process stays when the person closes its window,
@@ -107,6 +111,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
   if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
   if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.takesSystemKeys !== undefined && typeof kit.takesSystemKeys !== "boolean") throw new Error(`${file}: kit.takesSystemKeys must be true or false`);
+  if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
   if (kit.runsWithoutWindow === true && kit.hasWindow === false) throw new Error(`${file}: kit.runsWithoutWindow is for an app with a window (kit.hasWindow is false)`);
   if (kit.actions !== undefined) {
@@ -131,7 +137,7 @@ export function readDeclaration(dir = process.cwd()) {
   }
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
-    readsShellFeed: kit.readsShellFeed ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
+    readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
