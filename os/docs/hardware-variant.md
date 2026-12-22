@@ -174,6 +174,16 @@ The guard of spec 24 section 12.12 checks that every driver for a disk or its co
 
 ## Building it
 
+**Build a new or changed element locally before you push it.** In the build machine, through the shared lock, for the elements you changed:
+
+```sh
+build/locks/heavy bst -o arch aarch64 -o variant <name> build variants/<name>/<element>.bst
+```
+
+It takes under a minute for a small element and shows what a run shows after a place in the queue: a missing build dependency, a pin older than the files the element's own test reads, a test that assumes it is not in the sandbox. A source pinned at a commit that is not pushed yet builds from a local mirror. Why it is a rule: on 2026-12-22 three such faults, each of one or two lines, cost three runs of the Apple variant in a row, 12 to 35 minutes each, on a day the queue was 45 minutes long; the local build found the third in 29 seconds.
+
+In the build sandbox your tests run as uid 0 in a user namespace that has that one id, with no network: a test must not change a file's owner, need a second user, or expect not to be root.
+
 There is no build on push yet. A build is started by hand, on `main` or on a branch that has your change:
 
 ```sh

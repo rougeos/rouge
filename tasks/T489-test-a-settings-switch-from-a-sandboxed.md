@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T15:43Z
 parent: T398
 ---
 
@@ -45,3 +45,24 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 - 2026-12-22T13:37Z OS confirmed the two-way pipe on the x86_64 development image in T494. The shell fixture completed 1,000 exchanges. Use pipe closure to detect exit because the instance list can lag.
 - 2026-12-22T13:38Z The bounded asynchronous check found Kit push run 51071191695 queued for 17ead84e. Verified all five commit signatures. Reported the run to the coordinator for follow-up.
 - 2026-12-22T13:40Z The coordinator took over the bounded workflow wait. T494 checked the image’s private channel. Native focus and search still depend on the page design in Kit T372.
+- 2026-12-22T14:46Z Kit run 51071191695 was still queued after 69 minutes at 14:45 UTC. Its arm64 build passed in 4m27s. The remaining jobs have not run. Asked Kit about the current queue policy. No rerun or new push.
+- 2026-12-22T14:48Z Keeping the existing run for the planned T491 test landing. Kit estimates about two hours total in the current queue. No rerun or replacement. The previous timed wait is over.
+- 2026-12-22T15:12Z At 15:11 UTC run 51071191695 on 17ead84e was in progress. Plan, arm64 build, compositor and unit pictures passed. Five arm64 jobs were running in this workflow, conformance and four behavior parts. Still waiting for their verdict.
+- 2026-12-22T15:13Z Kit measured 13 simultaneous jobs across the repository at 15:12 UTC in T492. Its sample waited 15 to 20 minutes for a runner. No second run requested.
+- 2026-12-22T15:19Z Reviewed the test branch. It isolates a synthetic signed package and exercises both the successful and rejected switch updates. The added row is deployment metadata. Native focus, search and rendering the updated row remain open.
+- 2026-12-22T15:22Z At 15:22 UTC the arm64 behavior part 2 failed in run 51071191695. The second open and first close were both logged at 38 ms, in reverse order. Kit already tracks that race in T348. The branch changes only the synthetic Settings tests.
+  - Eight jobs passed and the last behavior verdict was queued. The latest T492 reading was 13 simultaneous jobs across the repository. Reported the recurrence to Kit. No landing or new push.
+- 2026-12-22T15:24Z Native focus and search can proceed separately from the Settings design by using a synthetic host. Check one stable switch through confirmation, refusal and timeout, and a local index during provider replacement and removal.
+  - The current deployment fixture checks metadata. Rendering a second row and attaching it to real Settings still need separate checks.
+- 2026-12-22T15:32Z 15:32 UTC check of Kit run 51071191695 on 17ead84e. Eight jobs passed. Only behaviour-2 failed, at the T348 check with both events at 38 ms.
+  - The final arm64 behaviour verdict was still queued. Skipped the conditional rerun because the run had not finished.
+- 2026-12-22T15:33Z Started a separate synthetic host from 17ead84e on kit/settings-provider-host. The original workflow branch stays unchanged.
+  - Plan a stable controlled Switch with status read from the provider session, and a metadata-only index for deployment changes while the provider is stopped.
+- 2026-12-22T15:35Z Signed 94246980 on separate branch kit/settings-provider-host with workflow skipped. The fixture built without warnings and all 11 Node tests passed, including search during provider stop, update, rollback and removal.
+  - The headless Kit remote trial 20261222-153533-371e will check real keyboard focus and AT-SPI with the same synthetic provider. The original workflow branch is unchanged.
+- 2026-12-22T15:38Z Remote run 20261222-153533-371e still queued after three minutes. The separate CI status timer remains active.
+- 2026-12-22T15:42Z At 15:42 UTC Kit run 51071191695 completed with only the T348 failure and the aggregate verdict. The trial branch remained at 17ead84e. GitHub accepted one failed-jobs-only rerun under T492.
+- 2026-12-22T15:42Z The headless trial 20261222-153533-371e was queued behind the two remote slots for seven minutes at 15:42 UTC. No workflow was requested for that branch. The native focus and AT-SPI result is unknown.
+- 2026-12-22T15:43Z Coordinator took over the existing failed-jobs retry and synthetic host trial 20261222-153533-371e. The latter has been in the two-slot remote queue for seven minutes. Next bounded check at 16:03 UTC. No duplicate job.
+- 2026-12-22T15:43Z The local Kit test host observed the same Mail switch node and role across all three edits. Each produced pending, then on, refused or unavailable with the correct value. The local hook cannot check native focus or AT-SPI.
+  - Verified the 94246980 SSH signature and clean branch diff. The coordinator took over the remote result and CI rerun.

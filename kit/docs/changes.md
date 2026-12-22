@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
+  `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
+  - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of
+    its element, that is at every run of the view: one per commit anywhere in the app, and one
+    per key while typing. Measured on 600 rows with a commit every 50 ms: 18 events a second, all
+    the same range; Messages, sending in its long conversation, `[601, 600]` at each run of its
+    view. The app's commits were not changed by it: no loop. Now the range is sent only when it
+    changes.
+  - At a list's end, the range is the last rows a viewport holds, ending at the row count. Its
+    first row is never past its last: a list whose rows are taller than their estimate told
+    `[627, 600]` before. The range is empty only for an empty list (`0, 0`).
+  - Checked by the behaviour part `range` (`packages/components/test/range.py`).
 - **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
   `crates/autocorrect/README.md`).
   - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
@@ -46,7 +58,19 @@ Each entry says what changed, and one of:
   - In the apps today: the Tasks app's text areas (a new task's goal, the thread's message, a
     choice's text) and the Messages prototype's draft now correct on Linux; nothing changes for
     them on a Mac. The fields that already set `spelling="off"` are unchanged.
-
+- **Note. The request `{"op":"lift-return"}` is gone** (T331). It set, for a whole process, how
+  far a list springs on after fingers lift past its end; its earlier, deeper value was a switch in
+  the canvas's "Glide and stretch" entry, which the owner removed (2026-12-22: "The native setting
+  feels right: remove the switch"). A native list's return is now the only one, as it was by
+  default. No app in the repository sent it; one that does gets an "unknown request" answer.
+- **Note. The light window shadow is macOS's size, as the dark one already was** (T155;
+  design/tokens.md, "The window's shadow against macOS's"). Nothing to change.
+  - `shadow-window` in light is one layer, 0 18 41 at 42%: it reaches 51 points below the window
+    instead of 83. `shadow-window-inactive` in light is 0 7 17 at 24%: a little darker and larger
+    than before (18 points instead of 13). Dark is unchanged.
+  - Every light picture with a window in it changes around the window's edge.
+  - The largest window shadow is now 59 points in both appearances, so the compositor asks each
+    window's shadow piece with room for 59 points instead of 104 (`SHADOW_REACH_MAX`).
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."

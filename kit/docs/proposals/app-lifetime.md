@@ -1,9 +1,9 @@
 # An app that outlives its last window, and a launch that reaches it (T486)
 
-**Status: proposal, 2026-12-22.** Design and measurement only: nothing of it is built. The kit
-coordinator accepted its direction on items 2 and 4 the same day; the rest is for its review,
-and the questions in section 10 are the owner's. Nothing here changes a decision in `specs/` or
-`decisions/`: what would change one is proposed in section 8.
+**Status: accepted by the owner, 2026-12-22 (D225); nothing of it is built yet.** The owner said
+yes to the six leans of section 10, adding that an app ends when its last window closes unless it
+shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
+this document stays as the design, with its measurements and the steps of the build.
 
 How claims are marked:
 
@@ -11,6 +11,10 @@ How claims are marked:
 - **(R)** read in a file of ours or of the renderer at our pin; the file is named.
 - **(S)** read in a public specification (the freedesktop specifications, the Wayland protocols).
 - **(A)** assumed, not checked: each says what would check it.
+- **(T512)** seen on our image: the development image of main on the lab PC (x86_64, systemd
+  261.5, the session bus a dbus-daemon started with `--systemd-activation`), with a stand-in app,
+  by the base system's coordinator in task T512. Not checked on aarch64, nor with a real app of
+  ours.
 
 ## Why
 
@@ -286,7 +290,7 @@ not passed on today), `Open` reaches `App::on_open_files` for `file://` URIs and
 
 | | D-Bus application interface | Our socket only | The compositor as broker |
 | --- | --- | --- | --- |
-| A Flatpak app | The same: Flatpak lets an app own its id on the bus and exports its service files (A: check on the image with T091's test app) | No: a sandbox has a runtime folder of its own, so the launcher would need to know each sandbox's path (A) | Needs Flatpak apps to speak our protocol: they do not |
+| A Flatpak app | The same: a Flatpak app may own its own id and names under it, and no other name **(T512)**; that Flatpak exports its service files is (A) | No: a sandbox's runtime folder holds only its own entries and the bus proxy, not the host's sockets **(T512)**, so the launcher would need to know each sandbox's path | Needs Flatpak apps to speak our protocol: they do not |
 | Other toolkits' apps | The same: GTK's and Qt's single-instance apps use this interface (A: GTK's `GApplication` with `G_APPLICATION_HANDLES_OPEN`, Qt with KDBusService) | No | No |
 | Who can call it | Any unsandboxed process of the person; a sandboxed one only for names its manifest may talk to (section 4, "Who can call it") | Any process of the person that can reach the folder | Whatever the compositor allows |
 | Start on demand | The bus, through a service file that names a systemd user unit | Needs a launcher that tries the socket, then starts the app | The compositor starts processes: it does for shell pieces, not for apps |
@@ -345,9 +349,10 @@ process that any local process can reach goes to both before it merges.
 
 **Who.** The session bus is the person's. Every unsandboxed process of the person can call any
 name on it: that is "the person" for our services (D183), the same trust as a launch from the
-launcher. A Flatpak app's bus goes through Flatpak's filter, which lets it talk only to the names
-its manifest lists (`--talk-name`) **(A: Flatpak's documented sandbox permissions; check on the
-image)**. A sandboxed app has no reason to call another app directly: it opens files and links
+launcher. A Flatpak app's bus goes through Flatpak's filter: from inside the image tests' app, a
+call to another program's name fails (`ServiceUnknown`, the proxy's refusal), and so does asking
+for its credentials; the only names it sees are the bus, the two portals and connection ids
+**(T512)**. A manifest may widen that (`--talk-name`). A sandboxed app has no reason to call another app directly: it opens files and links
 through the portal, whose backend is ours and is unsandboxed.
 
 **What each call can cause, and the bounds the framework keeps** (before the app's code sees it):
@@ -357,18 +362,46 @@ through the portal, whose backend is ours and is unsandboxed.
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
 | `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | `file://` only (other schemes refused, unless the app declares them); at most 64 URIs and 4,096 bytes each; each made absolute and normalised, never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
-| The socket (renderer's) | The same three, from a process that can reach the runtime folder | The same bounds; not reachable from a sandbox **(A: Flatpak does not mount the host's runtime folder; check)** |
+| The socket (renderer's) | The same three, from a process that can reach the runtime folder | The same bounds; not reachable from a sandbox: its runtime folder holds only `app`, `bus`, `doc`, `flatpak-info`, `p11-kit` and `.flatpak` **(T512)** |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
 exported, any permission (identity only ever restricts, D183), the keyboard without a token, and
 anything the caller could not have done by launching the app itself.
 
 **Refused callers.** The framework answers only unsandboxed callers: it reads the caller's
-process from the bus (`GetConnectionCredentials`, with its process descriptor where the bus gives
-one, so that a reused number cannot pass **(A: dbus-daemon's version on the image)**) and refuses
-a caller in a Flatpak scope (`app-flatpak-*.scope`, spec 32, section 1.1). This restricts and
-grants nothing, so it fits D183. An app that wants sandboxed apps to reach it opens a portal of
+process from the bus (`GetConnectionCredentials`, which on the session bus gives `ProcessFD`
+beside `ProcessID`, so that a reused number cannot pass **(T512)**) and refuses a caller in a
+Flatpak scope (`app-flatpak-*.scope`, spec 32, section 1.1). A sandboxed caller's connection is
+its bus proxy's, a process of Flatpak's that runs inside the app's own scope (T512;
+`os/docs/service.md`): so the refusal reads the caller's control group, through the process
+descriptor, and never its executable, which is the proxy's and says nothing of the app. This
+restricts and grants nothing, so it fits D183. An app that wants sandboxed apps to reach it opens a portal of
 ours, never its bus name.
+
+**A name taken first.** The session bus has no policy for names: any unsandboxed program of the
+person can own any free name, so an app's id can be taken by another program before the app
+starts **(T512)**. The unit's `BusName=` does not prevent it: it only makes the image's unit fail
+to become active. A launch would then be talking to that program: it would get the paths the
+person asked to open and the activation token, and could put up a window that looks like the app.
+What our launchers do (the launcher, the dock, the forwarding `kit-react start`), before they send
+any path or token:
+
+- ask the bus for the name's owner's credentials, take its process descriptor, and read that
+  process's control group through it;
+- compare it with the unit the image ships for that id (`app-<id>.service` in `app.slice`,
+  section 4 below). Only if they match is the call sent, with its paths and its token;
+- if they differ, send nothing, and tell the person that the app could not be opened because
+  another program holds its name, naming that program as D88 asks (its unit, or the app a Flatpak
+  scope names), with a way to end it; once it is ended, the image's unit is started again.
+
+What it protects against, said exactly: a mistake or a confused program of the person's own (a
+development build or a second copy left running with the same id), and a sandboxed app whose own
+id is the same as ours (a Flatpak may own its id, and its scope is `app-flatpak-<id>-<n>.scope`,
+not the image's unit). It is not a defence against a hostile unsandboxed program: that program is
+the person as far as our services can tell (D183), can already read every path Files can, and
+could place itself in a group named after the app (spec 32, section 1). The trust level stays
+"the person's own programs"; the owner's condition that no unauthorized program runs outside a
+sandbox (Q170, T276) is what narrows it.
 
 **Paths a caller could not read.** An unsandboxed caller is the person and could read any path
 Files can; a sandboxed caller is refused. So `Open` lends no reading to anyone. What Files shows
@@ -407,9 +440,10 @@ StartLimitIntervalSec=60
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
-  after its id, as spec 32's rule (section 1.1) needs, and not under the bus's own unit **(A: our
-  session bus, dbus-daemon, passes activation to systemd when `SystemdService=` is set; check on
-  the image)**. `Exec=/bin/false` is the usual way to say that only systemd starts it.
+  after its id, as spec 32's rule (section 1.1) needs, and not under the bus's own unit: a call
+  to the stand-in's name started its unit, whose control group was
+  `.../user@1000.service/app.slice/…`, and with `Exec=/bin/false` the bus did not start it by
+  itself **(T512)**.
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
   one (`app-<id>.service`) is for the OS coordinator (A: the freedesktop naming allows it for an
   activated service).
@@ -417,7 +451,8 @@ StartLimitIntervalSec=60
   delivers once the app owns its name. The same unit serves sign-in (Q1) and a restart after a
   crash.
 - The environment is the user manager's, where the compositor put `WAYLAND_DISPLAY` (spec 34,
-  section 3, item 2) **(R)**.
+  section 3, item 2) **(R)**: the activated unit had `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`,
+  `XDG_SESSION_ID`, `XDG_DATA_HOME` and the bus's address **(T512)**.
 
 Races:
 
@@ -426,8 +461,9 @@ Races:
   lock: one binds, the other forwards **(R)** `instance/linux.rs`.
 - **A launch while the app is closing** (a quit, within its 200 ms): the process gives up its bus
   name first thing when `closing` begins, so the next call starts the unit again; systemd starts
-  it once the stopping process has gone **(A: a start job queued behind a stop of the same unit
-  waits for it; check)**. The renderer holds a launch that reaches the socket meanwhile and starts
+  it once the stopping process has gone: a call sent 0.5 s into the stand-in's stop was held and
+  answered by a new process 2.5 s later, and a plain start during a stop waited and ended active
+  **(T512)**. The renderer holds a launch that reaches the socket meanwhile and starts
   the app again after **(R)**. For a kept app, closing the last window is no longer a quit, so
   this race is only on a quit or the end of the session.
 
@@ -547,8 +583,9 @@ Each a task to create, in the area named.
 **The session (area os, spec 34):**
 
 1. D-Bus activation through systemd: the session bus starts a `SystemdService=` unit in the user
-   manager, with the manager's environment. Check on the image; spec 34, section 4, says the bus
-   is dbus-daemon.
+   manager, with the manager's environment. Done: seen on x86_64 in T512 (with the process
+   descriptor, the Flatpak filter and a start behind a stop); aarch64 and a real app of ours
+   remain.
 2. The unit's name for a single-instance app: `app-<id>.service` with no instance, in spec 32's
    naming (section 1.1). Agree or give the name.
 3. If the owner says yes to Q1: start the windowless system apps' units at sign-in, after

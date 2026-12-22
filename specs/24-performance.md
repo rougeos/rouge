@@ -443,7 +443,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `podman-auto-update.service` | podman | Pulls newer images for containers that ask for it | 87 ms (plus the network wait) | **disabled** (12.1) |
 | **Containers** | | | | |
 | `podman.service` | podman | The root podman API service, started at boot | 31 ms | not needed: `podman.socket` starts it on the first request; enabled by preset-all |
-| `podman.socket` | podman | Root podman API socket | – | unsure: depends on whether dev environments use root or rootless podman |
+| `podman.socket` | podman | Root podman API socket | – | off since 2026-12-22: containers are per person only (D400) |
 | `podman-clean-transient.service` | podman | Prunes podman's transient storage at boot | 186 ms | not needed: `/var` is new at every boot on our image, so there is nothing to prune; enabled by preset-all |
 | `podman-auto-update.timer` | podman | Runs the auto-update daily | – | not needed today (no container asks for it); it waits for the network when it fires, not at boot |
 | `netavark-dhcp-proxy.service`, `.socket` | netavark | DHCP proxy for containers on macvlan networks | 39 ms | not needed at boot: the service is enabled as well as its socket, so it starts at boot instead of on demand; enabled by preset-all |

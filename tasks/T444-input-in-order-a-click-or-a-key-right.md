@@ -5,8 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:45Z
-blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+updated: 2026-12-22T16:12Z
+blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
 ## Goal
@@ -251,3 +251,19 @@ The first step is a design, not code: what waits for what (presses and keys held
   - On main's first click: 0 lost in 480 tries neither confirms nor refutes the explanation; the intermittent on main is left to its own task.
 - 2026-12-22T13:45Z Remote run 20261222-133430-b6c1 on the merged head, no trace, was clean: prototypes 312 PASS, prototypes-settled 19, back-to-back 9, held-typing 12, held-stream 3, with no FAIL, UNJUDGED or KNOWN line.
   - The landing run is 51072870709, on af9f0d52 [x86_64].
+- 2026-12-22T13:49Z Run 51072870709 is waiting for a runner: since the organization's plan changed at 13:25Z, x86_64 jobs get almost none (the coordinator, T492). It is read every five minutes; nothing is pushed, re-run or cancelled to move it.
+- 2026-12-22T13:58Z Remote run 20261222-134907-fbe1 on the landing head af9f0d52, run twice:
+  - held-stream passed both times: worst key 15.3 and 19.5 ms against 50, worst click 43.7 and 40.5 ms against 100, through 48 to 49 events a second.
+  - held-wait-sleeps passed both times, with the view built 2 times over the wait.
+- 2026-12-22T14:11Z blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
+- 2026-12-22T15:56Z The landing run 51072870709 (af9f0d52) failed on arm64, behaviour-1, on two settled lines (a picture between two states: Files opening a folder, 1 of 11 samples; Messages changing conversation, 1 of 9); every other job passed; x86_64 did not run. The same two lines as in run 51045342957.
+  - The agent's reading, not yet shown: with the hold, a press's own state (the row selected) is drawn as a frame before the release is handled, and the check's zero-gap click used to hide it.
+  - The piece's fourth return, questioned by the coordinator before another round: the in-between pictures are to be saved and shown to be the press's state every time; the check is then made to click as a person does and to accept only that picture in between, with a seeded bad frame seen to fail; the delay the hold adds after a real click and a fast double click is measured. A failure on anything new after that stops the work for an outside reading of the design.
+- 2026-12-22T16:12Z Landing run 51072870709 (af9f0d52) failed on arm64: settled.files.open-folder and settled.messages.change-conversation in behaviour-1. Every other job passed, the macOS job included.
+  - Remote run 20261222-155629-7345 ran prototypes-settled six times in each of four settings:
+  - 2 CPUs, hold on: a FAIL in 5 of 6 runs.
+  - 2 CPUs, hold off: 0 of 6.
+  - 4 CPUs, hold on: 3 of 6.
+  - 4 CPUs, hold off: 0 of 6.
+  - The bad pictures' figures match CI's exactly (70,348 and 192,802 pixels from the settled picture).
+  - So the hold makes these two lines fail. These are the same two lines that failed in 51045342957, and the starvation was not their cause. What the in-between picture shows is being captured next.

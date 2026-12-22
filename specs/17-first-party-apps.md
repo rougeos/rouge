@@ -25,6 +25,7 @@ Across the apps:
 - **Adapters.** The apps that hold data from outside services reach them through adapters, so that providers and backends can be added.
 - **Reactive data (D41, D209).** Most apps read saved state through live SQLite queries in controller hooks. Apps outside JavaScript need comparable schema and migration tooling. [Spec 10](10-reactive-data.md) separates current support from proposals.
 - **Resume the user's work ([D501](../decisions/D501-restoring-work-in-apps.md)).** Design each app for reopening with the same windows, layout and unfinished work. Derive progress from facts already saved. [Spec 10](10-reactive-data.md#reopening-with-work-intact) gives examples and checks.
+- **Sidebar scrolling.** In every app, sidebar contents fade at the top and bottom edges of the scrolling area (owner, 2026-12-22, T298). Kit's shared `Sidebar` is responsible for the effect. Files uses it for Favorites.
 - **One architecture, ideally.** "Ideally we re-use a single arch for a lot of these apps": libraries, adapters and sync designed once (Q209).
 - **Accounts once, in Settings.** An account added in Settings populates the apps that can use it.
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).

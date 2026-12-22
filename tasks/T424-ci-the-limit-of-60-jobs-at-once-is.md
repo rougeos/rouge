@@ -5,7 +5,7 @@ status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T13:30Z
+updated: 2026-12-22T15:13Z
 ---
 
 ## Goal
@@ -55,3 +55,8 @@ On busy nights we reach the organization's limit of 60 CI jobs at once: jobs on 
   - GitHub's published limit for the plan is 500 standard jobs at once; it has not been seen reached, and the next busy night is the measurement.
   - At the minute of the change every branch run in progress was cancelled (13:25Z, five runs, main's left alone). That the change caused it is inferred from the time. The base's cancelled jobs are running again on the same run
 - 2026-12-22T13:30Z done
+- 2026-12-22T14:31Z Coordinator: found after the change. The limit went down, not up: 86 jobs at once an hour before, about 5 right after, rising by one about every ten minutes (10 at 14:25 UTC), all labels together; jobs start 40 to 50 minutes late.
+  - GitHub's page on trials says a trial of the Enterprise plan does not include the plan's job concurrency, and that an organization brought into a trial enterprise has it disabled. One public report of the same curve exists, unanswered by GitHub. Whether ours is a trial cannot be read with the agents' token.
+  - My question to the owner gave 500 as a fact and did not say this: I had not read the page on trials. Recorded in D401, 'Found afterwards', with the rules for the time it lasts in agents/ci.md. The owner's words on it are in T492
+- 2026-12-22T14:33Z Coordinator: as relayed by the desktop coordinator at 14:33Z (its message, the owner's words as it gives them, logged by it on T492): the account's page shows 11 jobs in use of a limit of 180, 'slowly increasing'. So the shown limit is 180, not 500, and the number running agrees with what both coordinators measured. At one more about every ten minutes, 60 at once is about eight hours away if the rate holds; not known whether it does
+- 2026-12-22T15:13Z Coordinator: the cap as measured by the desktop coordinator from job records: 13 jobs at once at 15:12Z (5 at 13:30Z, 10 at 14:25Z); a job created at 14:51Z started 15 to 20 minutes later. Rising about one every 15 minutes
