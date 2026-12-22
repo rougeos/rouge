@@ -329,6 +329,10 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
+shard 3: 16 s on the remote machine. Its job also fetches the fonts before the container starts
+(see "What is carried, and where"). Reading them from the registry, the first time a digest is
+seen, took 90 s on arm64 (run 51010311369), when behaviour-3 took 12m44s.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
@@ -525,6 +529,12 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
+- Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
+  (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
+  Only the shard that runs the part fetches it. When none exists, that shard reads the dev
+  image pinned in `tests/ci/image_fonts.py` from the registry (2.1 GB streamed, about 80 s on
+  the remote machine) and keeps only the fonts. A failed read makes the part UNJUDGED with the
+  reason.
 - Nothing goes in the repository's Actions cache: the OS builds need all of it.
 
 ## What stays local

@@ -4,16 +4,18 @@
 It starts the probe app (packages/components/test/app/fontProbe.tsx, built to a bundle) once as an
 app starts, with our own fonts as the interface font, and takes a picture of each line
 (fp-<key>-<weight>, lines.json beside this file). Then, for every candidate face, it starts the app
-again with that one face as the interface font and takes the same pictures: a line drawn in that
-face directly. A line's face is the candidate whose ink equals the first run's, pixel for pixel. The
-renderer is not asked anything, so the probe reads any pin the same way.
+again with a fontconfig that holds that one face and nothing else, and takes the same pictures: a
+line drawn the way the first run drew it, by the renderer's fallback, in the only face it can find.
+A line's face is the candidate whose ink equals the first run's, pixel for pixel. The renderer is
+not asked anything, so the probe reads any pin the same way.
 
 The candidates for a line: every upright, normal-width face that covers all of the line's
 characters (fc-list) and is in a file holding a face of: the family the renderer's own fontconfig
 query gets for the line's script (queries.py), one of the first families fc-match sorts for the
 line's characters (with the language the renderer gives the line: ja for kana, ko for Hangul,
 zh-CN for Han alone when no language is set), or the family we intend (lines.json). Each is
-copied out to a file of its own and renamed (face_file).
+copied out to a file of its own (face_file), into a folder that the candidate's fontconfig lists
+alone (fonts_conf).
 
 It needs python3, node, fc-list, fc-match and libfontconfig, and a Wayland session the app can open a window in.
 No Pillow: the pictures are read here.
@@ -76,9 +78,9 @@ def line_call(path, req, timeout=30):
 
 
 class App:
-    """One start of the probe app, with `fonts` as its interface font files (None: as given)."""
+    """One start of the probe app, with `fontconfig` as its fontconfig file (None: the system's)."""
 
-    def __init__(self, args, appdir, run_dir, name, fonts):
+    def __init__(self, args, appdir, run_dir, name, fontconfig):
         os.makedirs(run_dir, exist_ok=True)
         self.sock = os.path.join(run_dir, f"{name}.sock")
         if os.path.exists(self.sock):
@@ -90,8 +92,8 @@ class App:
             env["KIT_FONT_INTERFACE"] = args.interface_fonts
         if args.code_fonts:
             env["KIT_FONT_CODE"] = args.code_fonts
-        if fonts is not None:
-            env["KIT_FONT_INTERFACE"] = fonts
+        if fontconfig is not None:
+            env["FONTCONFIG_FILE"] = fontconfig
         self.err_path = os.path.join(run_dir, f"{name}.err")
         self.err = open(self.err_path, "w")
         self.p = subprocess.Popen([args.node, args.cli, "start", "--app", appdir, "--size", SIZE],
@@ -347,11 +349,11 @@ def name_table(family, style):
     return struct.pack(">HHH", 0, len(names), 6 + 12 * len(names)) + records + strings
 
 
-def face_file(face, family, dir):
-    """This face alone, in a file of its own whose family is `family`: copied out of a collection
-    when it is in one, and renamed so that the renderer cannot add the faces that the system
-    installs under its own family name (it would pick among them by weight, as it does for a
-    fallback, and two faces of one family could not be told apart)."""
+def face_file(face, dir):
+    """This face alone, in a file of its own, under its own family name: copied out of a collection
+    when it is in one (a CJK collection holds the faces of four regions, which fontconfig would
+    choose among by language), and named Regular, so that two faces of one family cannot be told
+    apart by name, only by their weight and pixels."""
     path, index = face["file"], face["index"] & 0xFFFF
     with open(path, "rb") as f:
         data = f.read()
@@ -359,6 +361,7 @@ def face_file(face, family, dir):
     version, count = struct.unpack(">IH", data[off:off + 6])
     recs = [struct.unpack(">4sIII", data[off + 12 + 16 * i:off + 28 + 16 * i]) for i in range(count)]
     tables = {tag: data[o:o + n] for tag, _, o, n in recs}
+    family = face["family"]
     tables[b"name"] = name_table(family, "Regular")
     p = 1
     while p * 2 <= len(tables):
@@ -374,6 +377,15 @@ def face_file(face, family, dir):
     with open(out, "wb") as f:
         f.write(head + table_dir + body)
     return out
+
+
+def fonts_conf(dir):
+    """A fontconfig file that lists `dir` and nothing else: no system font, and none of the
+    system's rules, so that every fallback the renderer asks for gets the one face in `dir`."""
+    path = os.path.join(dir, "fonts.conf")
+    with open(path, "w") as f:
+        f.write(f'<?xml version="1.0"?>\n<fontconfig>\n  <dir>{dir}</dir>\n  <cachedir>{dir}/cache</cachedir>\n</fontconfig>\n')
+    return path
 
 
 # ---- The run.
@@ -436,13 +448,15 @@ def main():
         first.stop()
     drawn_ink = {id: ink(p) for id, p in drawn.items()}
 
-    # Each candidate face as the interface font.
+    # Each candidate face, the only one fontconfig has.
     def try_face(item):
         n, (k, face) = item
         lines = [l["key"] for l in LINES if any(key(f) == k for f in by_line[l["key"]])]
         mine = [f"fp-{k}-{w}" for k in lines for w in WEIGHTS]
-        file = face_file(face, f"Font Probe {n}", faces_dir)
-        app = App(args, appdir, runs, f"face-{n}", file)
+        alone = os.path.join(faces_dir, str(n))
+        os.makedirs(alone)
+        face_file(face, alone)
+        app = App(args, appdir, runs, f"face-{n}", fonts_conf(alone))
         try:
             app.ready()
             d = os.path.join(runs, f"face-{n}")
