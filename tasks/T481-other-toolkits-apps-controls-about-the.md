@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:34Z
+updated: 2026-12-22T14:08Z
 ---
 
 ## Goal
@@ -35,3 +35,8 @@ The aim is rough parity of size, not our look: a button, a text field, a header 
   - Flatpak names the app to the compositor through wp_security_context_v1 (sandbox engine, app id, instance id); our compositor does not implement it yet.
   - The measuring run (a GTK 4, libadwaita, GTK 3 and Qt 6 window measured by the toolkits themselves, at output scales 1, 0.75, 2 and 1.5) is queued on the remote machine: both slots busy.
 - 2026-12-22T13:34Z Waiting on the remote machine: its two slots are busy with other kit runs (an idle-caret check and an app-lifetime build); my run is queued (20261222-132919-4cbb). Writing the document meanwhile; nothing else can run these apps (nothing on the Mac).
+- 2026-12-22T14:08Z First table (our compositor, headless; ratios to ours, same at scale 1 and 2):
+  - libadwaita: button and field 34 (1.42x), header bar 46 (1.21x our title bar), boxed row 55 (2.29x), sidebar row 36 (1.29x our 28), menu item 32 (1.33x), text 14.7 px (1.13x).
+  - Our font alone: text 1.00x, heights unchanged (GTK's heights are fixed min-heights). Same in plain GTK 4 and GTK 3 (button 34).
+  - Qt 6 Fusion: 1.04x at defaults, 1.00x with our font through kdeglobals.
+  - Told the coordinator: the font alone does not close the gap for GTK; it does for Qt.

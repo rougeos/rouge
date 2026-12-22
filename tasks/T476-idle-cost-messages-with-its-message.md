@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:00Z
+updated: 2026-12-22T14:11Z
 ---
 
 ## Goal
@@ -63,3 +63,15 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
   - So shape (b), the blur's result kept in that buffer, would save about 2 ms of 8.5: about 25% CPU left, not under 2%. Shape (a) is needed: damage tracked inside the layer, so a blink step repaints and composites the caret's tiles only.
 - 2026-12-22T14:00Z The agent measured one blink step in its fixture, 8.5 ms: the card's own buffer repainted whole 4.6 ms (of which the blur about 2 ms), compositing its 247 of 304 tiles 2.9 ms, hashing 0.9 ms. Keeping the blurred result alone would remove about 2 ms and leave about a quarter of a processor.
   - The coordinator's decision: damage tracked inside a layer that has its own buffer (the general fix, about 200 to 300 lines in the renderer fork), since anything that changes inside a window's card pays the same, not only a caret. First, within the hour: whether upstream has done this since our pin, and which painter draws on each of our targets. Conditions on the patch: a counter and a check that fails on the unpatched pin, the whole picture suite byte-identical, a scroll under the header not slower, the kept buffers' memory measured and their release stated.
+- 2026-12-22T14:03Z The short look the coordinator asked for, before writing the patch:
+  - Upstream: the costly CPU path is ours, the fork's commit 93be2be1 (the CPU painter draws a backdrop blur inside a layer through a buffer of its own, T061). Upstream's CPU painter has no such path, and upstream's head (7f958c37) changed those files once since our base, unrelated.
+  - Painters: kit ships the renderer's default (CpuFirst::Auto). It hands over to a hardware GPU after the first frame, and stays on the CPU painter at idle only with a software GPU. So the image on real GPU hardware and the Mac build draw on the GPU painter, which this patch does not touch; a VM without a GPU and all our checks draw on the CPU painter.
+  - The GPU painter's 13.7% against 2.2% is the same structure in other code (rune-render-fx layers): a second patch. Upstream's 7dfd412e (12-22) reuses unchanged layers' GPU targets but not those holding a backdrop blur.
+  - Asked the coordinator which to write first.
+- 2026-12-22T14:04Z A correction to the entry above. The agent's short look found that the 38% is the CPU painter's cost, and a machine with a real GPU leaves the CPU painter after its first frame (the renderer's default, which neither the framework nor the image changes). So on a laptop with a real GPU, and in the Mac build, the CPU fix would give nothing; it helps a VM without a GPU and our own checks, which draw on the CPU.
+  - The GPU painter's 13.7% was read on a software GPU, so what a real GPU machine pays is not known.
+  - The CPU path that costs is our own fork commit (the CPU painter drawing a backdrop blur inside a layer), not upstream's; upstream has since added reuse of an unchanged layer's GPU target, though not for a layer holding a backdrop blur.
+  - The coordinator's changed decision: measure on a real GPU first (the macOS test VM's Metal device by the agent; one reading on real Linux hardware asked of the other coordinators), then design the GPU fix if it costs real time. The CPU fix is not written now.
+- 2026-12-22T14:11Z The coordinator's new order (13:04Z): the GPU first, and the CPU patch is not written now. Measure on a real GPU before designing anything (the macOS test VM, through Metal), write the reading a coordinator with real Linux hardware can take on the image, and design the GPU fix only if a blinking caret costs real time there.
+  - Started on the macOS test VM, in a folder of its own: the module built from kit/T476-idle-caret with the probe's scratch line (the frame's path, damage, GPU time). The fixture (card clipped, card drawn as a layer; caret inside or outside), the Messages test entry (drawn window frame) and the Messages app window (main.tsx, what the image ships), 30 s each.
+  - Found meanwhile, from the remote's earlier readings: the Messages app window (main.tsx) does not pay on the CPU painter. With its field focused and the caret blinking, 10 frames a second: 0.4 to 0.5% (run 20261222-122309-47b4). Only the test entry, whose window frame is drawn inside a stage as on the canvas, pays 25 to 45%.

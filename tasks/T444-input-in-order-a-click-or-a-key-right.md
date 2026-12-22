@@ -5,8 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:58Z
-blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+updated: 2026-12-22T14:11Z
+blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
 ## Goal
@@ -255,3 +255,4 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T13:58Z Remote run 20261222-134907-fbe1 on the landing head af9f0d52, run twice:
   - held-stream passed both times: worst key 15.3 and 19.5 ms against 50, worst click 43.7 and 40.5 ms against 100, through 48 to 49 events a second.
   - held-wait-sleeps passed both times, with the view built 2 times over the wait.
+- 2026-12-22T14:11Z blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
