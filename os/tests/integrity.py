@@ -2996,6 +2996,13 @@ def t_play():
                f"HOME=/home/{u} XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus "
                f"LANG=en_US.UTF-8")
 
+        # The strip started with KIT_SHELL_TRACE=1, so that its surface's
+        # start (renderer, layout, paint) is read on the image: the machine's
+        # folder holds the image's piece file with the command prefixed by
+        # env (a later folder's file of the same name replaces the piece).
+        v.run("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d && "
+              "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/shell.d/dev-strip.shell "
+              "> /etc/rouge/shell.d/dev-strip.shell && chmod 644 /etc/rouge/shell.d/dev-strip.shell", check=True)
         rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=6)
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
@@ -3130,9 +3137,18 @@ def t_play():
         _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
         _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
                          "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
+        # The strip's start, in the journal's monotonic seconds beside ours'
+        # start: ours' lines on the strip, the strip's surface traced
+        # (KIT_SHELL_TRACE, wall clock ms), its first frame (T351, T390).
+        _, strip_lines = v.run(f"echo ours started at $({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic "
+                               f"rouge-compositor.service) us; journalctl -b _UID={uid} --no-pager -o short-monotonic | "
+                               "grep -a -E 'dev-strip|kit: shell trace|\"event\":\"first-frame\"|usable area|READY=1' "
+                               "| cut -c1-260 | head -40", timeout=60)
         ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
                   f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{piece}"
-                  f"\n--- ours' journal on READY and the usable area\n{ready}")
+                  f"\n--- ours' journal on READY and the usable area\n{ready}"
+                  f"\n--- the strip's start (started with KIT_SHELL_TRACE=1 from /etc/rouge/shell.d), every first-frame "
+                  f"line of the session's apps beside it:\n{strip_lines}")
 
         # The strip is light beside light windows (T330): its colour against
         # Tasks' sidebar, the same chrome tone, 8 by 8 pixels 16 points in
