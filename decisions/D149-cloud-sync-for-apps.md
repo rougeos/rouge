@@ -6,7 +6,7 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D500]
 refines: [D139]
 specs:
   - specs/00-vision.md
@@ -46,6 +46,8 @@ The orchestrator's observations.
 - **A self-hosted server (D150) means the protocol is a public interface,** whatever the licence of our own server.
 
 ## Relation to other decisions
+
+[D500](D500-account-providers-and-protocol-adapters.md) adds the owner’s direction of 2026-12-21. Our adapters will use the signed-in system account without a second account setup. The authorization design remains open (Q501).
 
 - D139: cloud services may be closed. D150: the same services, self-hosted.
 - D116 (backup) is separate: backup restores a machine, sync keeps machines in step.

@@ -17,6 +17,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 ## Open
 
+- **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.
 - **Q31** (the OS coordinator's): whether `apps` and `config` show in the file manager. D90 bears on it: nothing is hidden where the Files app shows a folder.

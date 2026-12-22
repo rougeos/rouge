@@ -6,6 +6,8 @@
 
 [Settings ships in the image](03-app-model.md) and has no privileges of its own (D203). The user adds an online account once and can use it in [several apps](17-first-party-apps.md) (D92). The [local account service](26-account-service.md) signs the person into the machine. That is a different responsibility.
 
+[D500](../decisions/D500-account-providers-and-protocol-adapters.md) adds a distinction between an account package and a reusable protocol adapter. Apple and Google each have an account package. Users can add several accounts from one provider where supported. Our own future services use the signed-in system account without a second setup. Mail reaches the protocol components selected for its accounts. See [how an account connects to several apps](19-adapters.md).
+
 Everything below is proposed.
 
 ## Who owns the page
@@ -17,7 +19,7 @@ Keep one Settings app responsible for the window, navigation, search, accessibil
 | A machine setting such as Wi-Fi, updates or local users | The component ships a Kit page in the image. Settings assembles these pages at build time. | The relevant [OS service](../os/docs/service.md) checks the caller and applies the change. |
 | A personal integration such as an online account | An approved first-party Flatpak supplies the page through a sandboxed process. Settings draws its controls with Kit. | A service for the signed-in person manages the account. The desktop and OS mediate access to shared resources. |
 
-Ship the personal integration as an ordinary app Flatpak with two entry points. One runs only while the page is open. The other handles opted-in background work under the session supervisor. Closing Settings ends the first and leaves the second alone.
+Ship the personal integration as an ordinary app Flatpak with two entry points. One runs only while the page is open. The other handles provider-specific work under the session supervisor. It can connect an account to separately delivered protocol adapters. Closing Settings ends the first and leaves the second alone.
 
 For example, an update to an Apple account provider could add a Calendar selection list, fix a sync problem and change a troubleshooting flow in one release. It could use any control and operation the installed system already supports. A new control type, new privileged operation or driver would still require support in the image.
 
