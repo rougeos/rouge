@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:08Z
+updated: 2026-12-22T16:13Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -225,6 +226,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - your turn: nothing, unless you want another change before it lands
 - 2026-12-22T16:08Z owner: During the lock out animation, the end is too brutal.
 - 2026-12-22T16:08Z agent, state: seen
+- 2026-12-22T16:09Z agent: One quick question so I change the right one: is it the end of locking (the lock screen coming back over the desktop) that is too brutal, or the end of signing in?
+- 2026-12-22T16:09Z agent, state: merged main for the landing; rebuilding the preview's module, about 3 minutes: if you open the preview meanwhile, close it and open it again after
+- 2026-12-22T16:13Z agent, state: preview rebuilt after merging main: close it and open it again if it was open. Waiting for your answer on which end is too brutal (locking or signing in)
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:03Z
+updated: 2026-12-22T16:09Z
 ---
 
 ## Goal
@@ -52,3 +52,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The macOS test VM is mine to use under its rules, for section 10's observations and the child panel later; macOS material opaque until the owner rules.
   - Section 2's list agreed; tooltips included if no visible lag.
 - 2026-12-22T16:03Z unblocked
+- 2026-12-22T16:08Z (d) Which painter the behavior checks run on, read from the code:
+  - kit/tests/lib/kitapp.py: App(painter="cpu") by default, which sets RUNE_CPU_FIRST=only: the software painter. 43 check files use it; only drawn_on.py and gpu_pictures.py ask for the GPU (lavapipe), and the shell checks the shipped setting.
+  - The renderer's popup host refuses to open on Wayland without a live GPU device (rune-shell popup/wayland/wire.rs, open_for_window: NoSurfaceRenderer), so on the CPU painter every popup falls back in the window.
+  - So as the checks run today the new path would never be exercised in CI. What it takes: a CPU frame path for popups (P0), the CPU painter drawing a popup's scene into wl_shm buffers as it already does for windows (rune-host platform/cpu_frames/wayland.rs), chosen when the window paints on the CPU.
+- 2026-12-22T16:09Z Read from the code by the agent: the workflow's behaviour checks draw on the CPU painter, and the renderer's popup host refuses without a live GPU device, so the new path would be unchecked in CI and absent on machines that draw on the CPU. The coordinator's ruling: popups on the CPU painter become a needed renderer patch, gating the default together with screen readers; the spike on software Vulkan comes first, to prove the model cheaply.

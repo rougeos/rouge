@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:48Z
+updated: 2026-12-22T16:12Z
 parent: T484
 ---
 
@@ -105,3 +105,9 @@ Lean: 1
   - secondary label: 50% in light, 55% in dark; tertiary: 26% and 25%;
   - the text color of text a person edits (a text field's or a text view's own text): pure black and pure white.
   - So the 85% told to the owner holds for tables and labels; the one place macOS is pure is edited text.
+- 2026-12-22T16:12Z The tables tree, recorded again (c58dcd06):
+  - cause of the split: assistive.py run on its own in a scale-2 session, whose output is 960 by 540 pt, smaller than the test windows; the rows it cuts off read as not showing. behaviour.sh's session is at scale 1, as the workflow's;
+  - tables.txt is now recorded through behaviour.sh: against main only one row fewer in view in each 300 pt table; the wide table is as on main;
+  - three passes of the tables, lists, table-columns and assistive parts, 189 PASS 0 FAIL each (remote 20261222-155051-977a);
+  - assistive.py now refuses a session not at scale 1, and its doc and the rune README say the trees are recorded through behaviour.sh.
+  - Workflow run 51096458417: behaviour-4 failed on assistive.tree.tables as predicted (the earlier recording). Final proof of c58dcd06: remote 20261222-161231-bcaa.

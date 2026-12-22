@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:00Z
+updated: 2026-12-22T16:11Z
 ---
 
 ## Goal
@@ -223,3 +223,9 @@ Lean: 1
 - 2026-12-22T16:00Z Step 2, the second outside reader's one re-read (the reading is in the main checkout's untracked build/t486/review-b2.md): five of the nine first faults hold as fixed; it found a way past the sandbox check through a process that has exited and not been reaped, a group name with a newline, the cost a refused caller can still impose, a refusal remembered after a failure that passes (the coordinator's own ruling, reversed), bodies decoded before a bound of their own, and ten correctness points.
   - The coordinator's rulings are sent: fourteen fixes taken, all small; the others stated as limits in the design's section 4. One claim of the reader about where Flatpak's proxy runs is not taken on its word and becomes a thing to observe in the image test (T519).
   - The next diff is read by the coordinator; nothing goes back to the outside reader.
+- 2026-12-22T16:10Z Step 1's red run (lifetime.sway.kept, then inspect.idle timing out): the cause read from the code, not yet reproduced.
+  - The wait is on the window the app has just closed on purpose. The renderer keeps its host, and idle needs a presented frame with nothing stale.
+  - The app's unmount after the close makes the host stale. With the CPU painter there is no offscreen fallback (it needs a GPU), so it is a race with the window's teardown.
+  - To reproduce at 2 and 4 CPUs (taskset) once the remote machine answers again: unreachable since about 16:10.
+  - Step 2, second reading's re-read: the checks are pushed (14f752ff), and the fixes are written locally, waiting for the checks' run.
+- 2026-12-22T16:11Z Step 1's run 51085737390 (b3b1039e) read by the coordinator: every job green but arm64 behaviour-2, one line: the lifetime check waited for idle on the window the app had just closed and timed out after 5 s; the checks after it did not run. The agent's reading from the code: on the CPU painter that wait succeeds only if the app's unmount reaches the window before its surface is torn down, a race a slower runner loses; the product is not at fault. The coordinator's ruling: reproduce and force it first; the fix is the check's (no idle wait on a closed window; memory steady instead, bound argued); no second run, step 1 lands on this run plus remote proof of the whole lifetime part five times at 2 and at 4 CPUs on the merged head.
