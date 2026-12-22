@@ -2,7 +2,7 @@
 // One bundle, chosen by SHELL_TEST_MODE; both draw white in light and black in dark, from the
 // system's appearance alone:
 //   window  an ordinary window
-//   bar     a top bar of 28 points that reserves its height
+//   bar     a top bar 28 points thick that reserves its height
 import type { FC } from "react";
 import { render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -37,7 +37,7 @@ const Page = tiwi.view`
 
 const App: FC = () =>
   MODE === "bar" ? (
-    <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved>
+    <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={28}>
       <Bar />
     </ShellSurface>
   ) : (

@@ -6,7 +6,12 @@ the session's first windows are. On each renderer (pixman, gles):
 
 - READY=1 comes, and by then the strip's exclusive zone counts: the usable area that READY's log
   line names is the one the strip leaves once it is shown;
-- the window opened at READY lies above the strip: its bottom at or above the strip's top.
+- the window opened at READY lies above the strip: its bottom at or above the strip's top;
+- the strip's space is reserved at its first commit, before it has drawn anything (T390): that
+  commit, which carries no buffer, already holds its exclusive zone, and the usable area shrank
+  before the strip's first frame was presented (the strip says when, with KIT_SHELL_TRACE), and
+  before its first commit with a buffer when the compositor logged one (it logs commits only
+  until READY=1, which the strip's zone now lets out before the strip draws).
 
 The window asks for a frame taller than what the strip leaves (as the image's first two windows
 did): placed against the whole screen it would reach behind the strip.
@@ -20,7 +25,7 @@ Linux:
     python3 packages/components/test/session_start.py   # after behaviour.sh's builds
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, time
+import datetime, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -65,6 +70,14 @@ def wait_for(pred, timeout=10.0, step=0.1):
         time.sleep(step)
 
 
+def stamp(line):
+    """The time at the head of a line of the compositor's log, in seconds, or None."""
+    m = re.search(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+)Z", line)
+    if not m:
+        return None
+    return datetime.datetime.fromisoformat(m.group(1)[:26]).replace(tzinfo=datetime.timezone.utc).timestamp()
+
+
 def usable(line):
     """(x, y, w, h) from a log line that names the usable area, or None."""
     m = re.search(r"usable area (?:is now )?(-?\d+),(-?\d+) (\d+)x(\d+)", line)
@@ -80,7 +93,8 @@ def pieces(work):
     with open(launcher, "w") as f:
         # A piece from a folder gets PATH=/usr/bin and little else (the compositor's README): the
         # launcher names node and the native module itself, as /usr/bin/kit-react does on the image.
-        f.write("#!/bin/sh\n" + (f"export KIT_ADDON={addon}\n" if addon else "") + f'exec {node} {CLI} "$@"\n')
+        # KIT_SHELL_TRACE: the strip says when its first frame was presented (T390).
+        f.write("#!/bin/sh\nexport KIT_SHELL_TRACE=1\n" + (f"export KIT_ADDON={addon}\n" if addon else "") + f'exec {node} {CLI} "$@"\n')
     os.chmod(launcher, 0o755)
     folder = os.path.join(work, "shell.d")
     os.mkdir(folder)
@@ -148,6 +162,21 @@ def run(renderer, work):
         top_of_strip = after and after[1] + after[3]
         check(tag + ".first-window", w is not None and top_of_strip is not None and bottom <= top_of_strip,
               f"the window opened at READY: {w and (w['x'], w['y'], w['width'], w['height'])}, bottom {bottom}; the strip from {top_of_strip}")
+        # The strip's space at its first commit, before its first frame (T390).
+        lines = text()
+        commits = [l for l in lines if "shell process `dev-strip`: a layer surface committed" in l]
+        first = next((l for l in commits if "(first true," in l), None)
+        zone = re.search(r"exclusive zone Some\(Exclusive\((\d+)\)\)", first or "")
+        check(tag + ".zone-at-first-commit", first is not None and "buffer false" in first and zone is not None and int(zone.group(1)) > 0
+              and usable(first) == after,
+              f"the strip's first commit: {first and first[first.find('a layer surface'):]}")
+        shrank = next((stamp(l) for l in lines if "the usable area is now" in l and usable(l) == after), None)
+        drawn = next((stamp(l) for l in commits if "buffer true" in l), None)  # None: after READY=1
+        presented = next((stamp(l) for l in lines if "`dev-strip`" in l and "first frame presented after the show" in l), None)
+        ms = lambda a, b: None if a is None or b is None else round((b - a) * 1000, 1)  # noqa: E731
+        check(tag + ".zone-before-first-frame", shrank is not None and presented is not None and shrank <= presented and (drawn is None or shrank <= drawn),
+              f"the usable area shrank {ms(shrank, presented)} ms before the strip's first frame was presented, and "
+              f"{ms(shrank, drawn)} ms before its first commit with a buffer (None: not logged, after READY=1)")
     finally:
         if app:
             app.send_signal(signal.SIGTERM)
