@@ -4,8 +4,10 @@ display, and an ordinary window sits among them. Each surface runs in its own pr
 process for now), from test/app/shell.tsx:
 
 - a background under a window: the display shows it where the window is not, the window where it is;
-- a top bar that reserves its height: a tiled window starts below it, and when the bar's layout
-  makes it taller, the window moves down with it;
+- a top bar that reserves its declared thickness: a tiled window starts below it, and when the
+  bar declares itself thicker, the window moves down with it; content taller than the thickness is
+  clipped and said once, the window staying where it was; a bar that reserves space and declares no
+  thickness is not shown, and says why (T390);
 - a surface over everything with pointer="none": a press on it reaches the window under it;
 - a panel with keyboard="whileShown": typed keys go to it, and once it is unmounted they go to the
   window again;
@@ -272,12 +274,46 @@ def bar_check(w):
         r2 = window_y_once_moved(w, 44, 10)
         surf = s.tree()["children"][0]
         check("shell.bar-reserves-its-height", r1["y"] == 28, {"window": r1})
-        check("shell.bar-reserve-follows-layout", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
+        check("shell.bar-reserve-follows-thickness", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
+        # Content taller than the thickness: clipped, said once, the reservation unchanged.
+        taller = "more than its thickness of 44; it is clipped"
+        with open(state, "w") as f:
+            f.write('{"barHeight": 44, "contentHeight": 60}')
+        said = wait_for_line(s, taller, 10)
+        with open(state, "w") as f:
+            f.write('{"barHeight": 44, "contentHeight": 70}')
+        time.sleep(1.0)
+        r3 = window_rect(w.p.pid)
+        lines = [l for l in open(s.err_path).read().splitlines() if "more than its thickness" in l]
+        check("shell.bar-taller-content-clipped-and-said-once", said and len(lines) == 1 and r3["y"] == 44,
+              {"lines": lines, "window": r3})
     finally:
         sway("[pid=%d]" % w.p.pid, "floating", "enable")
         s.stop()
         log_tail(s)
         time.sleep(0.3)
+
+
+def wait_for_line(a, text, timeout):
+    """Whether `text` appears in the app's standard error within `timeout` seconds (bounded)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if text in open(a.err_path).read():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def bar_undeclared_check(w):
+    """A bar that reserves space and declares no thickness: not shown, with the reason said."""
+    s = shell("bar", 9, {"SHELL_TEST_UNDECLARED": "1"})
+    try:
+        said = wait_for_line(s, "reserves space along its edge, so it declares its thickness", 20)
+        children = s.tree().get("children") or []
+        check("shell.bar-undeclared-not-shown", said and children == [], {"said": said, "surfaces": children})
+    finally:
+        s.stop()
+        log_tail(s)
 
 
 def overlay_check(w):
@@ -372,8 +408,8 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, overlay_check, panel_check, delayed_check,
-                  unavailable_check):
+        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, bar_undeclared_check, overlay_check, panel_check,
+                  delayed_check, unavailable_check):
             try:
                 f(w)
             except Exception as e:

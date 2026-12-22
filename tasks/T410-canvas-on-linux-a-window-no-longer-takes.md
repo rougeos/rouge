@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:27Z
+updated: 2026-12-22T04:39Z
 ---
 
 ## Goal
@@ -55,3 +55,13 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - On the remote machine both fail with main's canvas code (420x400, 528x400; the group 75 s) and pass with the fix (the group 31 s).
   - New behaviour part window-size (shard 2): five rounds of a grow right after a shrink, on sway and on our compositor; and a size below the minimum, given the minimum and logged.
   - The compositor cannot be built in the remote's container (no libudev), so its half runs in the workflow.
+- 2026-12-22T04:36Z The race, proven, and our compositor read.
+  - Behaviour window-size, grow-after-shrink, five rounds on the renderer's socket. Under sway at the pin: 4 and 5 rounds of 5 end at the shrink (remote runs 20261222-042742, -042941).
+  - With the proposed patch, built through a cargo path patch of all 59 renderer crates: 5 of 5 grow on sway and on ours.
+  - Our compositor at the pin as it is: 5 of 5 grow; the minimum 420x400 holds there too, with the log line.
+  - Proposed patch: kit/patches/rune/proposed/wayland-stale-floating-configure.patch, with its note in the README. The coordinator is asked whether it goes on the fork.
+- 2026-12-22T04:39Z macOS, checked on the macOS test VM (the module built from this branch, the lists app at 1000x700, minimum 420x400):
+  - Every size asked is given as asked, below the minimum too: 528x288 and 248x148. AppKit holds only a person's resize to the minimum.
+  - Grow right after shrink: 5 of 5 grow. No log line, since nothing is clamped.
+  - Written in shell-surfaces.md and in the changes.md Note.
+  - Pushed 42daa33c with [painter], for the workflow run: arm64, macOS, and the compositor for shard 2. window-size.sway.grow-after-shrink is expected to fail until the patch is on the pin.

@@ -127,6 +127,23 @@ click. Now:
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
   with the thread.
 
+**When the app cannot load** (T384). A start whose app never loads ends at once, with one line
+that names the file and says why (`kit-react start: …` or `kit-react dev: …`) and a failing exit
+code, in each thread model and in dev mode (`packages/cli/node/start-failure.mjs`):
+- a bundle or entry that cannot be read (it does not exist, it is a folder, no permission) is
+  found before any window opens;
+- a module that throws while loading is caught by the thread that loaded it, which writes the line
+  and ends the process with status 1 through the native module (`exitNow`, `_exit`). In the worker
+  model that thread is the worker: the launcher starts it from a few lines of text (`APP_WORKER`
+  in `launch.mjs`, Node's `eval`) that import the bundle, not from the bundle's file. Text and
+  not a file of its own because on the image the launcher is one bundled file with nothing beside
+  it (`os/elements/kit/launcher.bst`); the part `start-failures` builds it that way and starts
+  apps through it. Closing the window would not do: the renderer then ends the process itself,
+  with status 0, and nothing after the drawing loop runs.
+Before, such a start opened a window that stayed blank, printed nothing and never ended: the
+worker's error was an event for a thread that runs no JavaScript. The check is the behaviour part
+`start-failures` (`packages/cli/test/start_failures.py`).
+
 In dev mode an error nothing caught (a throw in a timer, a promise nobody awaited) does not end
 the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
 (`packages/cli/node/dev-worker.mjs`). A built app ends on one, and its window shows it.

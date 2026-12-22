@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:30Z
+updated: 2026-12-22T04:39Z
 ---
 
 ## Goal
@@ -86,3 +86,9 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - Those runs were the pin, built again. So their differences from the first run (a flick of 972 points, then 1904, 1906 and 1616) are the variation of the same unpatched app from one run to the next.
   - That variation is the fault itself: the travel depends on when the app reads the events.
   - Run again with the patch applied and checked: 20261222-043036-71a4.
+- 2026-12-22T04:39Z The renderer patch is proven in the rig. Remote run 20261222-043419-f1b9, with the patch applied and checked.
+  - Each stroke travels the same whether the app reads it at once, a frame late or all after the lift: the shortest flick 2098.9, 2099.0 and 2098.9 points; the six-movement flick 1650.0, 1650.1 and 1650.1; the medium stroke 679.3, 679.2 and 679.2.
+  - That is exactly what the offline model of our physics gives (2099, 1650, 679), so the model behind the curve's table now holds on Linux too, not only against the macOS recordings.
+  - The check now also holds each stroke to that travel (within 3%). At the pin it fails, with travels that change from run to run.
+  - The patch, its note and its row in the table of what proves each patch are on the branch (3d22852d, 0614164a). The patch is with the coordinator to read.
+  - Kit run 50973738100 is going; flick should fail in shard 2 at the pin, and nothing else.

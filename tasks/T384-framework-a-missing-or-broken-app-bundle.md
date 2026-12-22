@@ -1,11 +1,11 @@
 ---
 id: T384
 title: Framework: a missing or broken app bundle fails the start loudly instead of leaving a blank window
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:19Z
+updated: 2026-12-22T04:39Z
 ---
 
 ## Goal
@@ -72,3 +72,16 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
   - Among those is the canvas control server's exit hook (packages/canvas/node/control/server.mjs), which removes the session record and its socket and logs control-closed. Records whose process is gone are cleaned when sessions are next listed (session.mjs checks that the pid is alive), but the socket file stays.
   - No app state is saved on close anywhere in kit or apps/ (searched for exit, beforeExit, closed and SIGTERM handlers). So nothing is lost, but the canvas's cleanup and the Closed event are dead. That is for the coordinator to make a task of if wanted.
   - Pushed 0798f275 and started a run with the macOS job (kit/tests/tools/ci macos).
+- 2026-12-22T04:36Z Run 50971001294 on kit/t384-missing-bundle head 0798f275 passed on arm64 (build, unit and pictures, conformance, behaviour 1 to 3, the shard check) and on the macOS compile. x86_64 was not run.
+  - All 12 start-failures checks PASS in behaviour-3, lone.starts and lone.throws included. main's pseudo-entries part passes beside it.
+  - Ready for the coordinator to land.
+- 2026-12-22T04:39Z Landed on main (36ccbae7), read by the coordinator on run 50971001294 (arm64 and the macOS compile green; x86_64 follows on main's run).
+  - The first form would have broken every app on the image: the image's launcher is one bundled file, and the fix named a second file beside it. Sent back; the check came first (the launcher built exactly as the image's element builds it, into an empty folder, then an app started through it) and was seen to fail on that form.
+  - The form that landed: the worker starts from a few lines of text inside the launcher; no second file, nothing changed under the base system's folder. Start time unchanged (50.5 ms from the source tree, 49 ms from the one file, median of 20).
+  - Known and accepted: closing a window now ends the process at once, so code after the drawing loop no longer runs (nothing saves state there today). The canvas control server's socket file is left behind on close; a follow-up task.
+- 2026-12-22T04:39Z checked: The cause named: where the start path swallows a missing or unreadable bundle, and whether a bundle that throws while loading is swallowed the same way
+- 2026-12-22T04:39Z done
+
+## Result
+
+A start that cannot load its app's bundle (missing, unreadable, or throwing while it loads) ends within a second with one line naming the path and status 1, from the source tree and from the image's one-file launcher. On main at 36ccbae7. What runs when a window closes is followed in T432.

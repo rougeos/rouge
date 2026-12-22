@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:23Z
+updated: 2026-12-22T04:40Z
 parent: T391
 ---
 
@@ -54,3 +54,4 @@ A small check can mount two controllers reading the same ordered list and anothe
   - a 2 KB draft written into one row with a list of 300 rows live: the whole transaction (commit, notice, re-run) median 0.21 ms, p95 0.35 ms; 1 query re-run a write (the draft's; the list is not re-run, as T393's key keeps each query on its own tables). With 1000 rows: median 0.05 ms.
   - an edit of one row of the list re-runs the list: median 0.88 ms, p95 1.31 ms at 300 rows; 0.70 ms and 1.66 ms at 1000.
   - the commit alone, measured on a second database, is within the noise of these (0.1 to 0.5 ms). The React render and the frame are not in it.
+- 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.

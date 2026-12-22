@@ -251,8 +251,23 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
-/// Close the window (the launcher then exits the process).
+/// Close the window (the renderer then ends the process, with status 0).
 #[napi]
 pub fn quit() {
     backend().quit()
+}
+
+/// Any thread: end the process at once with `status`, after the caller has written why (a start
+/// whose app cannot load, T384: `packages/cli/node/start-failure.mjs`). Closing the window would
+/// end it with 0, and a worker's `process.exit` ends only its thread. `_exit`, not
+/// `std::process::exit`: the teardown that `exit` runs on the calling thread can fault while
+/// another thread still uses what it tears down, as `kit_backend_rune::shell::unavailable` says.
+#[napi]
+pub fn exit_now(status: i32) {
+    unsafe extern "C" {
+        fn _exit(status: i32) -> !;
+    }
+    // SAFETY: `_exit` is in every C library this builds against, takes any status, and does not
+    // return.
+    unsafe { _exit(status) }
 }

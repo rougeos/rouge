@@ -188,7 +188,7 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     let mut t = Tree::default();
     apply(
         &mut t,
-        r#"[["c",1,"shell_surface",{"shell":{"name":"menu-bar","level":"aboveWindows","edge":"top","reserves":true}}],
+        r#"[["c",1,"shell_surface",{"shell":{"name":"menu-bar","level":"aboveWindows","edge":"top","reserves":true,"thickness":28}}],
             ["c",2,"view",{}],["a",1,2,0],["a",0,1,0],
             ["c",3,"shell_surface",{"shell":{"name":"launcher","level":"aboveAll","keyboard":"whileShown"}}],["a",0,3,0]]"#,
     );
@@ -211,4 +211,12 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     // A bad level is a bad prop.
     apply(&mut t, r#"[["c",7,"shell_surface",{"shell":{"name":"x","level":"top"}}]]"#);
     assert!(!t.take_warnings().is_empty());
+    // Reserving space with no declared thickness: said, and not a surface (T390), until a patch
+    // declares it.
+    apply(&mut t, r#"[["c",8,"shell_surface",{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true}}],["a",0,8,0]]"#);
+    assert!(t.take_warnings().iter().any(|w| w.contains("strip") && w.contains("thickness")));
+    assert_eq!(t.shell_surfaces().len(), 1);
+    apply(&mut t, r#"[["u",8,{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true,"thickness":33}}]]"#);
+    assert!(t.take_warnings().is_empty());
+    assert_eq!(t.shell_surfaces().iter().map(|(id, s)| (*id, s.reserved())).collect::<Vec<_>>(), vec![(3, None), (8, Some(33))]);
 }
