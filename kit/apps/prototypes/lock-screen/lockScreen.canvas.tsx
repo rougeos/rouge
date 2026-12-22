@@ -361,7 +361,7 @@ const Live: FC = () => {
   const [machine, setMachine] = useState<LockMachine>("laptop");
   const [curveName, setCurveName] = useState("soft landing");
   const [lengthName, setLengthName] = useState("1 s");
-  const [timeName, setTimeName] = useState("text");
+  const [timeName, setTimeName] = useState("lit");
   const [person, setPerson] = useState<LockUser>(USERS[0]!);
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
