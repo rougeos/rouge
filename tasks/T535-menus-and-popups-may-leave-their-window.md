@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:06Z
+updated: 2026-12-22T18:23Z
 ---
 
 ## Goal
@@ -85,3 +85,13 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Rows added while open: the popup grew from 130 to 226 pt, but the menu was found closed after; run 20261222-175244-38e1 tells whether the check's press caused it.
   - Today's in-window menu under our compositor does not close on a press on the desktop.
 - 2026-12-22T18:06Z Sent t530-blur the popup's hunk for the shared accessor patch (wayland-surface.patch, coordinator #2694): PopupHost::wayland_surface(id), the popup's wl_display and wl_surface while it is open, made inside open before its first commit with a buffer. Not compiled yet: t530-blur's job builds it first.
+- 2026-12-22T18:10Z Reported the spike's a to d to the coordinator (agentcom #2727). Remote run 20261222-175244-38e1 agrees with the one before:
+  - press to first frame: window 22.4 ms, popup 58.4 ms, +36.0 ms (2.2 frames at 60 Hz) on lavapipe;
+  - memory: +0 kB in the window, +960 kB for the popup.
+  - The rows step: the popup grows from 130 to 226 pt, then is found closed. Run 20261222-181003-9a34 traces why.
+- 2026-12-22T18:10Z The spike's figures, from the agent (our compositor headless, the app on the software GPU painter, one menu at the bottom right of a small window, twenty tries each): every handler works through the popup path (opens, Escape, keys, pointer, a press outside, the window closing with it open), and the menu leaves the window (it ends 120 pt below the window's bottom).
+  - Press to the menu's first frame: 22.4 ms in the window, 58.4 ms in a popup, 36 ms more, 2.2 frames at 60 Hz. About 19 ms of it is waiting for the window's next layout before the popup's size and anchor are known. Memory: 0.9 MB more while the menu is open, nothing kept after.
+  - Ruled by the coordinator: the path stays behind its switch; before it can be the default, the menu's size comes from the overlay's own layout in the same frame, and the bound is one frame at 60 Hz over the in-window menu, measured on a real GPU. Painting popups on the cpu painter comes next, since the checks run there.
+  - Found on the way: today's in-window menu does not close on a press on the desktop under our compositor (T560).
+- 2026-12-22T18:11Z Coordinator's rulings on a to d (#2728): a accepted as the popup path's checks; b a fault to name first; c (+36 ms) goes to the owner, P3 required before the default, its design in half a page before P0's code; the bound for the default is one frame on a real GPU. The in-window menu not closing on a desktop press is T560, sent with its line and steps.
+- 2026-12-22T18:23Z Remote run 20261222-181003-9a34: the rows step in the window passes (130 to 193 pt, stays open). In a popup it grows 130 to 226 pt; the 'closed' reading was the check's: the window's copy of a popup's menu takes no input and is not in the inspect tree, so is_open was false on that path from the start. Fixed: a popup is judged open from the backend's trace (opened, not closed or dismissed since). Also a name clash in the check stopped both paths after their last step. Run 20261222-182326-69cf has the fixes and the step-by-step timing.

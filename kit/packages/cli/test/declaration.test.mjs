@@ -82,3 +82,8 @@ test("the launcher's environment follows the declaration", () => {
     process.env = saved;
   }
 });
+
+test("an id whose unit name would be over systemd's 255 bytes is refused when the app is built or started", () => {
+  assert.throws(() => withApp({ id: `io.rouge.a${"-b".repeat(60)}` }, readDeclaration), /255/);
+  assert.equal(withApp({ id: `io.rouge.${"a".repeat(230)}` }, readDeclaration).id.length, 239);
+});
