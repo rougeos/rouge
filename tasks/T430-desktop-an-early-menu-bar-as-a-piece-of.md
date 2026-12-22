@@ -110,3 +110,14 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T09:51Z Paused per the owner's request relayed by kit-coordinator (#1800): no local build, snapshot or npm job of this task is running; only the board and message listeners. Nothing local starts until the resume.
 - 2026-12-22T11:10Z The pause is lifted (owner, relayed by kit-coordinator #1872). Nothing of this task needs local work now: still waiting for the owner's word on the design in the thread.
 - 2026-12-22T12:09Z The laptop trial, state at 12:09Z (the Mac coordinator's answer): the laptop's running system is still an image from before the desktop pin the bar needs; its compositor is already main's. What is in the way is one build of the Mac variant, waiting on the OS coordinator's reading of two other pieces of that branch, expected today; about 20 minutes once pushed. The Mac coordinator then starts the laptop on it and says so, and the trial bundle is started beside the session. The design round in the thread stays the owner's.
+- 2026-12-22T12:09Z The laptop trial's steps, written down, not built (kit-coordinator #1912). The laptop is waiting for a variant build that holds desktop pin 152a5462 (mac-coordinator #1914).
+  - Build, by this agent on the remote build machine, in about 2 minutes:
+  - a branch kit/t430-menubar-trial made from 152a5462 (the image's pin for the launcher, the native module and the play set), with only kit/apps/shell-menubar/ taken from kit/t430-menubar;
+  - npm ci; in kit/apps/shell-menubar the build of src/main.tsx to dist/app.mjs, and kit-react shell-piece --name menu-bar --installed /run/rouge-menubar-trial --order 20 --reserves;
+  - checked: the piece file holds reserves = yes and feed = yes; a tarball of package.json, dist/app.mjs and menu-bar.shell, with its sha256, under this worktree's build/.
+  - On the laptop, by the Mac coordinator, as root:
+  - the bundle in /run/rouge-menubar-trial/ (package.json, dist/app.mjs), folders 755 and files 644;
+  - /etc/rouge/shell.d/ made 755, with menu-bar.shell in it at 644, both root's (the compositor skips a folder or file anyone else can write);
+  - the compositor restarted, since the folders are read at its start; its log names the piece menu-bar and its feed.
+  - What the owner should see: a black bar 28 points high across the top, windows placed below it, the focused app's name at its start (Tasks, Demo; any other app by its id), the battery and the date and time at its end.
+  - Ending the trial: remove the piece file, its folder and the bundle, then restart the compositor. /etc and /run are rebuilt at every boot anyway.
