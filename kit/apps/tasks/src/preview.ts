@@ -7,6 +7,7 @@
 import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { t } from "@rouge-kit/intl";
 
 export type PreviewTarget =
   /** The focused canvas: these entries, run from the branch's worktree on this machine. */
@@ -122,12 +123,12 @@ export function previewerFor(root: string): Previewer {
     },
     open: (tid, target) => new Promise((done, fail) => {
       if (!/^T\d+$/.test(tid)) {
-        return fail(new Error(`not a task id: ${tid}`));
+        return fail(new Error(t.string`not a task id: ${tid}`));
       }
       if (target.kind === "page") {
         const url = pageUrl(tid);
         if (!url) {
-          return fail(new Error("the page's address is not on this machine"));
+          return fail(new Error(t.string`the page's address is not on this machine`));
         }
         execFile("open", [url.href], { timeout: 20_000 }, (err) => (err ? fail(new Error(err.message)) : done()));
         return;

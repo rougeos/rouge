@@ -875,7 +875,7 @@ def unbracketed(text, corpus, defaults):
     out = []
     for piece in re.split(r"\0| · |, ", text):
         piece = " ".join(piece.split()).strip(" ,·:;()")
-        if piece and not piece.isdigit() and piece not in corpus and not any(d.match(piece) for d in defaults):
+        if any(c.isalpha() for c in piece) and piece not in corpus and not any(d.match(piece) for d in defaults):
             out.append(piece)
     return out
 
@@ -885,15 +885,21 @@ def pseudo_checks(folder):
     a message, so every text it draws or announces is bracketed, accented and longer; what is not
     is the folder's own (titles, owners, the files' text). A text written outside a message shows
     here, in the app's English."""
-    # The files' text with its lines joined, as a paragraph is drawn.
-    corpus = " ".join(" ".join(open(os.path.join(folder, f)).read().split()) for f in os.listdir(folder) if f.endswith(".md"))
+    # The files' names and text, with the lines joined as a paragraph is drawn, and again as
+    # the Markdown is drawn: a link as its text and its address, no marks of emphasis or code.
+    files = [f for f in os.listdir(folder) if f.endswith(".md")]
+    text = " ".join(" ".join(open(os.path.join(folder, f)).read().split()) for f in files)
+    drawn = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
+    drawn = re.sub(r"\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)", "", drawn)
+    corpus = "\n".join([*files, text, drawn])
     defaults = library_defaults()
     a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
     seen, bracketed, bad = set(), 0, {}
 
     def read(where):
         nonlocal bracketed
-        for n in walk(a.tree()):
+        # The root is the window, named by the session, not by the app.
+        for n in walk(a.tree())[1:]:
             for k in ("label", "placeholder"):
                 v = n.get(k)
                 if not isinstance(v, str) or not v or (k, v) in seen:
