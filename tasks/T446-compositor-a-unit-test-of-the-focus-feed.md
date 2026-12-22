@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:28Z
+updated: 2026-12-22T07:36Z
 ---
 
 ## Goal
@@ -39,3 +39,9 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
   - A new test makes sure of the copy case: a copy open is no hang-up and wakes nothing on a full socket; its close wakes the watch and the end is dropped.
   - The forked child of 'a closed end is an error' also waits for the hang-up before its write, for the same reason.
   - For this branch only, the workflow runs the whole unit suite 200 times in a row; that loop comes out before landing.
+- 2026-12-22T07:36Z Resume agent: desktop run 51000458576 on 5bcdc93a is green, read line by line.
+  - Unit tests: 71 passed, among them the new feed test.
+  - 'T446: 200 runs of the whole suite in a row passed', in 13 s. The whole suite each time, so beside the two tests that fork.
+  - Headless check: parts 1 to 4 ran 21, 21, 18 and 19 of the 79 steps, each 'PASS: 0 failed'.
+  - The 200-run loop is taken out again (head 7 lines below); a run on that exact head follows.
+  - Not measured: how often main's version of the test failed in that same loop. The reproduction's rate (about 4% of closes with a forking thread) is from the scratch program.

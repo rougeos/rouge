@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T07:35Z
+updated: 2026-12-22T07:36Z
 ---
 
 ## Goal
@@ -169,3 +169,4 @@ Three choices are yours; the options here are the recommended set and the main a
   - The answer to the owner's question: scopes exist and follow the component tree, and one can be disabled or modal. A scope that is in play only while its panel has the focus is not built: today an app enables it from focus by hand. It is built now, since throwing on two handlers is only right once two panels handling one command is not a conflict.
   - Work from here, with a new agent: ids to camelCase parts everywhere; the throw in development; focus-following scopes; then the remaining prototypes and the Tasks app moved onto the system.
 - 2026-12-22T07:35Z assigned: commands agent
+- 2026-12-22T07:36Z started
