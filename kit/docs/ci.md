@@ -377,7 +377,11 @@ code at the pin), and the link against the system frameworks. Then one check run
 there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its window
 `crates/backend-rune/examples/mac_flick.rs`), a flick posted through the system's event tap with
 the system's momentum after the lift, which must glide on our physics. It needs the runner's
-session to take posted input with its times; where it does not, it says UNJUDGED with the
+session to take posted input with its times, and Reduce Motion off: GitHub's macOS runners
+have it on, under which a lift makes no glide by design, so the step turns it off first (and the
+check reads it again). The runner draws on the CPU (its GPU refuses the renderer's shaders) and
+merges posted movements, so the check judges against the launch the window measured from the
+events it took. Where the session does not let it judge, it says UNJUDGED with the
 reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
 pass, and the fork's gate then runs the check in the macOS test VM (`patches/rune/README.md`,
 step 5). It adds about 3 minutes to the job (its window's build, 140 s on a fresh runner, and
