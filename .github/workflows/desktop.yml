@@ -6,7 +6,8 @@
 # in the matrix and N the matrix's size, so that every step runs in exactly one job whatever the
 # matrix holds). Each job builds for itself (about a minute, no slower than fetching a shared
 # build); the unit tests, clippy and the theme's check run in the first, whose part is the
-# shortest. No x86_64 job yet. It saves nothing to the Actions cache.
+# shortest. No x86_64 job yet. It saves nothing to the Actions cache. On a branch, a first job
+# (`plan`, a few seconds) ends the run when the branch changes nothing here against main (T375).
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
@@ -36,8 +37,56 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Whether the run does anything (T375). On main always, and then this job is skipped. On a
+  # branch, when it was started by hand, or when the branch changes, against main (three dots:
+  # from the merge base), a file of this workflow's own paths (`on.push.paths` above, kept the same
+  # in `ours()` below). A push's path filter reads the push's files, and a merge of main into a
+  # branch brings main's: without this, such a merge started the whole run for a branch that
+  # changed nothing here. If the comparison cannot be read, it runs.
+  plan:
+    name: plan
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+    - id: plan
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EVENT: ${{ github.event_name }}
+        # What the branch is compared with.
+        BASE: main
+      run: |
+        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$GITHUB_SHA" --jq '(.files | length | tostring), .files[].filename') \
+          && n=$(head -1 <<<"$files") || n=error
+        ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
+          case "$1" in
+            desktop/compositor/*.md) return 1 ;;
+            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|.github/workflows/desktop.yml) return 0 ;;
+          esac
+          return 1
+        }
+        why=
+        if [ "$EVENT" = workflow_dispatch ]; then why="started by hand"
+        elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
+        elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
+        else
+          while read -r f; do
+            if [ -n "$f" ] && ours "$f"; then why="the branch changes $f"; break; fi
+          done < <(tail -n +2 <<<"$files")
+        fi
+        if [ -n "$why" ]; then
+          echo "run=true" >> "$GITHUB_OUTPUT"; echo "compositor jobs: yes ($why)"
+        else
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          echo "compositor jobs: no. Against $BASE this branch changes nothing of this workflow's paths ($n files changed, none here), so nothing is built or checked; a merge of main brings the other part's files into the push, which started this run. Start a run by hand to have it anyway."
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
+
   compositor-arm64:
     name: compositor (arm64, part ${{ matrix.part }})
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
