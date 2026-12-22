@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:49Z
+updated: 2026-12-22T12:52Z
 ---
 
 ## Goal
@@ -82,3 +82,9 @@ Lean: 1
 - 2026-12-22T12:48Z started
 - 2026-12-22T12:49Z The owner, 2026-12-22, to the coordinator, on their answer: "I meant 'we'll tweak further later TOO'. For now we can go with the proposed values."
   - So the proposed light values land as they are; a later round on the window shadows, light and dark, is the owner's to open.
+- 2026-12-22T12:52Z Started on kit/t155-light-shadow from main c0a9e56e.
+  - shadow-window and shadow-window-inactive take the light values the owner chose (0 18 41 at 42%, and 0 7 17 at 24%), in the same layer as dark's, with light-dark colors; dark draws as before.
+  - The largest window shadow reach is now 59 points in both appearances (light's was 104), so the compositor's SHADOW_REACH_MAX goes from 104 to 59. The piece at scale 2 and radius 18 goes from 489 to 309 pixels a side. Its check, the painter check and the docs are updated.
+  - The input region around a window does not depend on the shadow (the resize band is 8 points, EDGE_BAND).
+  - The canvas entry loses its switch. The window checks now judge light against macOS's as they judge dark, and the elevation check no longer asks the window's light values to be unchanged.
+  - Pushed 944e6e37 [skip ci]; measuring the entry on the remote machine.

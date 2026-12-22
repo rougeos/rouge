@@ -2,10 +2,10 @@
 id: T185
 title: Buttons on translucent material: a solid white style, and a raised one (try)
 status: in-progress
-owner: look agent
+owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:51Z
+updated: 2026-12-22T12:52Z
 ---
 
 ## Goal
@@ -63,3 +63,5 @@ Lean: 1
 - 2026-12-22T12:50Z answered: I kind of like the solid raised version for light mode, but the black version looks bad with the strong black outline around it. We need to go back to the drawing board for the dark mode version before I approve any change. Can you check how macOS did it before liquid glass?
 - 2026-12-22T12:51Z The owner answered, 2026-12-22T12:50Z: "I kind of like the solid raised version for light mode, but the black version looks bad with the strong black outline around it. We need to go back to the drawing board for the dark mode version before I approve any change. Can you check how macOS did it before liquid glass?"
   - Decided by the coordinator on that: nothing of the trial becomes a default. A new agent takes the task as a design round: first how macOS drew a toolbar button in dark before its glass redesign, from public sources only; then three or four dark versions in the same entry, with today's kept as the reference; the owner answers in the thread.
+- 2026-12-22T12:52Z assigned: t185-material-buttons
+- 2026-12-22T12:52Z started

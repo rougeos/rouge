@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:44Z
+updated: 2026-12-22T12:55Z
 ---
 
 ## Goal
@@ -59,3 +59,6 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - The fix so far, on its branch: the last range is kept across builds and clamped (a template list at its end told its app rows 627 to 600 of 600). A new check, 5 failing before and none after, on the remote machine.
 - 2026-12-22T12:44Z The coordinator asks to reconcile the two measurements (190 a second in the prototypes run on the T444 branch, against none at rest on main) before the branch comes for landing.
   - Replaying the prototypes' Messages checks' own steps and state (1000x600, the watched nodes, the sends, the replies, the search, ctrl+End), each phase recorded: Range, commits and frames a second and CPU. On main (with the scratch line so the template list's ranges are seen) and on the fix: remote runs 20261222-124447-17fc and 20261222-124448-763c.
+- 2026-12-22T12:55Z Settled on main, 12:55Z, by replaying the Messages checks step by step (the agent's remote run): one Range for each run of the list's view, the same range each time (18 while sending in the long conversation, for 22 view runs and 5 commits in 2.3 s), and an empty range past the end. Range does not make Messages commit: with the fix the same steps give the same commits and 1 or 2 ranges. No loop that feeds itself.
+  - So the 190 a second seen in the held input's run is not main's: main has no 190 view runs a second in that state. It belongs to the held-input branch, to be confirmed by that agent's run with the hold off.
+  - Found beside it, on main and not Range: Messages at rest with its message field focused uses 25 to 45% of a processor (T476).
