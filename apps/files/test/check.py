@@ -6,6 +6,8 @@ import sys
 import tempfile
 import time
 
+from PIL import Image, ImageStat
+
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
@@ -31,8 +33,14 @@ def exercise(app, home):
         app.inspect.idle(5)
         app.inspect.present()
         mode = "dark" if dark else "light"
-        app.inspect.snapshot(str(KIT / f"tests/results/files-home-{mode}.png"))
-        check(f"files-home.{mode}", rows(app) == ascending, rows(app))
+        picture = KIT / f"tests/results/files-home-{mode}.png"
+        app.inspect.snapshot(str(picture))
+        # The empty part of the table fills most of this window. Check the
+        # rendered appearance as well as the rows in the accessibility tree.
+        with Image.open(picture) as image:
+            luma = ImageStat.Stat(image.convert("L")).median[0]
+        check(f"files-home.{mode}", (luma < 128) == dark and rows(app) == ascending,
+              {"median_luma": luma, "rows": rows(app)})
 
     click(app, "files-table-h-name")
     check("files-home.descending", rows(app) == descending, rows(app))
