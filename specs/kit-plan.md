@@ -94,6 +94,8 @@ Later, not placed (D203, 2026-12-21): the Rust interface, and moving the image's
 
 - **A window restored by a key of its app's across restarts (T423), queued, created by the apps' coordinator:** the app keeps which windows were open and what each showed in its database; the desktop keeps where each was (position, screen, workspace) under the app's identity and the window's key, and puts it back or decides otherwise. Nothing of it exists today: the compositor forgets a closed window, and it drives one screen. Designed together with the seamless-update mechanics (T112, Q165) and with what the standard session-restore protocols do, and shown to the owner before anything is built.
 
+- **The desktop restores apps and their windows on restart (T426), a goal, queued, with T423:** the owner, 2026-12-21, relayed by the apps' coordinator: "The compositor should also be able to restore apps and their windows on restart, like macOS does." One design with T423 and the seamless-update mechanics (T112, Q165): which part remembers and starts the apps again, which restarts count, and the person's control over it. Shown to the owner before anything is built.
+
 Not started on purpose, because nothing builds on them yet: scrolling refinements (T080, T098, T134), list animations (T045), the software painter's gaps (T105, T156), the emoji font (T131), the remaining cursors (T160), the agent mode (T116), windows across monitors (T121, T122). The apps (`apps` area) are held for their own coordinator.
 
 ## Standing
