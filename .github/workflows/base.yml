@@ -25,7 +25,7 @@ on:
   # its own name here, on that branch only. A push that changes only
   # Markdown under os/ starts no run (the pattern with `!`).
   push:
-    branches: [main, base/next]
+    branches: [main, base/next, base/cut-saves]
     paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -193,7 +193,7 @@ jobs:
           # freedesktop-sdk's cache cannot serve (111 min), the kernel and
           # our elements, and at 300 it was cut before its saves (run
           # 51089909796, task T538).
-          minutes: 360
+          minutes: 55
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.minutes }}
     # actions: write, for the housekeeping of GitHub's cache after a save
@@ -823,7 +823,7 @@ jobs:
         - arch: aarch64
           runner: ubuntu-24.04-arm
           # The job's limit, as for x86_64.
-          minutes: 300
+          minutes: 30
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.minutes }}
     # actions: write, for the housekeeping of GitHub's cache after a save
