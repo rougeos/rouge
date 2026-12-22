@@ -192,12 +192,24 @@ panel key; outside presses, the window's deactivation and close watched.
 To check, maybe patch: the panel's level (AppKit's menus sit above other apps' floating windows
 (R)); an input method in a popover's field, the panel never being key; VoiceOver (P2).
 
-To observe in the macOS test VM, so that nothing is copied on recall alone:
+Observed in the macOS test VM (macOS 27, 2026-12-22), with a probe of our own on AppKit's public
+interface and real mouse and key events, a 360 by 240 window near the screen's middle:
 
-- Menu, pop-up button and context menu at a window's right and bottom edges: where each ends.
-- Whether the press that closes a menu reaches the window under it, ours and another app's.
-- Whether the window's controls light under the pointer while a menu is open.
-- How a menu closes, chosen and dismissed.
+- Every menu leaves its window when the screen has the room. A pull-down at the bottom right
+  ends 125 pt below the window. A pop-up button puts its chosen row over the button and also
+  ends below. A context menu 20 pt from the right edge has its top left at the pointer, past the
+  window's right and bottom edges.
+- The menu's window is at the pop-up menu level (101), with a shadow, not opaque, never key; its
+  parent stays key while it is open.
+- A press on the window's own button while a menu is open closes the menu and presses nothing.
+  A press on another app's button closes the menu and does press that button. A press on the
+  desktop closes it.
+- While a menu is open the window's tracking areas get no enter or exit: nothing in the window
+  lights under the pointer.
+- Down lights the first row; Down, Down, Return picks the second.
+- Escape, or a press outside, closes it about 210 ms after the release (a fade). A row chosen
+  with Return closes about 370 ms after (the row blinks, then the fade). Our menus close at once
+  today (D62); that difference is the owner's, not this proposal's.
 
 ## 11. The menu bar (T430)
 
