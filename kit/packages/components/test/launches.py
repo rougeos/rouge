@@ -20,8 +20,13 @@ process of the session may make them. Checked:
   gives a new process that owns the name.
 - **new-instance**: KIT_NEW_INSTANCE=test starts a second process that owns nothing; the launcher
   refuses --new-instance for an app that runs without a window, outside dev mode and tests.
+- **ending**: a call while the app ends (its closing held) is answered with an error that says it
+  did not reach the app, and the app is given nothing more.
+- **activated**: with no process, a call to the name has the bus start the app (a bus service
+  file, as the image's will name its unit), holds the call until the app owns its name, and the
+  app is given it.
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
-  second start's open reaches it. The time from the call to its window's first frame is in the
+  second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
 
 Linux:
@@ -157,7 +162,7 @@ def plain(work):
              gdbus("ActivateAction", "echo", "[<'hello'>]", "{}")]
         s.wait_launches(before + 3)
         check("launches.calls", all(c == 0 for c, _ in r) and s.launches()[before:] == [
-            {"kind": "activate"}, {"kind": "open", "paths": ["/c", "/d"]}, {"kind": "action", "name": "echo", "input": "hello"}],
+            {"kind": "activate"}, {"kind": "open", "paths": ["/a b/../c", "/d"]}, {"kind": "action", "name": "echo", "input": "hello"}],
             {"calls": r, "launches": s.launches()[before:]})
 
         # Refused, each with its name, and none reaches the app.
@@ -170,6 +175,9 @@ def plain(work):
             ("other-host", "NotAFile", ("Open", "['file://otherhost/etc']", "{}")),
             ("unknown-action", "UnknownAction", ("ActivateAction", "delete-everything", "[]", "{}")),
             ("bad-input", "BadInput", ("ActivateAction", "echo", "[]", "{}")),
+            ("bad-escape", "BadPath", ("Open", "['file:///a%+f']", "{}")),
+            ("encoded-slash", "BadPath", ("Open", "['file:///a%2Fb']", "{}")),
+            ("raw-space", "BadPath", ("Open", "['file:///my report']", "{}")),
         ]
         for label, name, call in cases:
             code, said = gdbus(*call)
@@ -192,6 +200,19 @@ def plain(work):
               {"second_alive": second.alive(), "owner_pid": owner_pid(), "first_pid": s.p.pid, "second_pid": second.p.pid,
                "stderr": None if second.alive() else second.stderr()})
         second.stop()
+
+        # A call while the app ends (its closing held 150 ms): known not to have reached it.
+        pause()
+        ending = Started(work, "plain-ending", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1"})
+        wait_for(lambda: owner_pid() == ending.p.pid, 30, 0.05)
+        ending.wait_launches(1)
+        gdbus("ActivateAction", "quit", "[]", "{}")
+        time.sleep(0.05)
+        code, said = gdbus("Activate", "{}")
+        ending.p.wait(5)
+        known = any(n in said for n in ("org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", "io.rouge.Launch.Ending"))
+        check("launches.ending", code != 0 and known and [l["kind"] for l in ending.launches()] == ["activate", "action"],
+              {"status": code, "said": said[-200:], "launches": ending.launches()})
 
         # A start while the app quits: a new process, the name's new owner.
         pause()
@@ -242,6 +263,10 @@ def kept(work):
               {"owned": bool(owned), "no_window_at_start": none_at_start, "call": [code, said], "window": window,
                "handler_to_first_frame_ms": shown[0]["ms"] if shown else None, "call_to_first_frame_ms": outside_ms,
                "stderr": None if window else s.stderr()})
+        code, said = s.again("--windowless")
+        time.sleep(0.3)
+        check("launches.kept.windowless-second", code == 0 and s.launches() == [{"kind": "activate"}],
+              {"status": code, "said": said, "launches": s.launches()})
         code, said = s.again("--open", "/tmp")
         s.wait_launches(2)
         check("launches.kept.second", code == 0 and s.launches()[1:] == [{"kind": "open", "paths": ["/tmp"]}],
@@ -253,12 +278,56 @@ def kept(work):
         s.stop()
 
 
+def activated(work):
+    """Started by the bus for a call to its name (the image's way, without systemd here): the
+    bus holds the call until the app owns its name, and the app is given it."""
+    d = os.path.join(work, "activated")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "package.json"), "w") as f:
+        json.dump({"name": "launches-activated", "private": True, "kit": KEPT}, f)
+    out = os.path.join(d, "launches.jsonl")
+    script = os.path.join(d, "start.sh")
+    with open(script, "w") as f:
+        f.write("#!/bin/sh\n")
+        for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME"):
+            f.write(f"export {k}='{os.environ.get(k, '')}'\n")
+        f.write(f"export LAUNCHES_OUT='{out}' RUNE_CPU_FIRST=only\nunset KIT_NEW_INSTANCE\ncd '{d}'\n")
+        f.write(f"exec '{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --windowless 2>'{d}/app.err'\n")
+    os.chmod(script, 0o755)
+    services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+    os.makedirs(services, exist_ok=True)
+    service = os.path.join(services, ID + ".service")
+    with open(service, "w") as f:
+        f.write(f"[D-BUS Service]\nName={ID}\nExec={script}\n")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+    pid = None
+    try:
+        t = time.monotonic()
+        code, said = gdbus("Activate", "{}")
+        ms = round((time.monotonic() - t) * 1000)
+        pid = owner_pid()
+        window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
+        launches = wait_for(lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else None, 5, 0.02)
+        err = open(os.path.join(d, "app.err"), errors="replace").read()[-600:] if os.path.exists(os.path.join(d, "app.err")) else None
+        check("launches.activated", code == 0 and bool(pid) and bool(window) and launches == [{"kind": "activate"}],
+              {"call": [code, said[-200:]], "call_ms": ms, "owner_pid": pid, "window": window, "launches": launches, "stderr": None if window else err})
+    finally:
+        os.remove(service)
+        if pid:
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+            wait_for(lambda: owner_pid() is None, 5, 0.05)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept):
+        for part in (plain, together, kept, activated):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run

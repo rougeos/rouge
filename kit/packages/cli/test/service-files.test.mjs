@@ -40,3 +40,11 @@ test("refused: no id, no window, a path that is not absolute or holds a blank, a
   assert.throws(() => serviceFiles({ id: "io.rouge.X" }, { installed: "/a b" }), /blank/);
   assert.throws(() => serviceFiles({ id: "io.rouge.X", name: "X\nExec=/bin/sh" }, { installed: "/a" }), /line break/);
 });
+
+test("a unit name over systemd's 255 bytes is refused when the files are made", () => {
+  const long = `io.rouge.${"a".repeat(240)}`;
+  assert.throws(() => serviceFiles({ id: long }, { installed: "/a" }), /255/);
+  // Escaping makes it longer: 60 dashes are 240 bytes in the unit's name.
+  assert.throws(() => serviceFiles({ id: `io.rouge.a${"-b".repeat(60)}` }, { installed: "/a" }), /255/);
+  assert.doesNotThrow(() => serviceFiles({ id: `io.rouge.${"a".repeat(230)}` }, { installed: "/a" }));
+});

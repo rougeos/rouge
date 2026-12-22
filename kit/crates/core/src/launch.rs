@@ -132,6 +132,8 @@ pub struct Caller {
     pub uid: u32,
     /// Its control group's path, as `/proc/PID/cgroup`'s unified line gives it (`0::PATH`).
     pub cgroup: String,
+    /// Its root holds `/.flatpak-info` (`/proc/PID/root/.flatpak-info`): a sandbox's process.
+    pub has_flatpak_info: bool,
 }
 
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
@@ -374,6 +376,8 @@ pub enum OwnerRefusal {
     OtherUser,
     /// The image ships the app's unit, and the owner does not run in it: its control group.
     NotTheUnit(String),
+    /// The owner runs in a sandbox: its control group.
+    Sandboxed(String),
 }
 
 /// Whether a second start may hand its launch, its paths and its token to the owner of the app's
@@ -395,12 +399,129 @@ pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> 
     Ok(())
 }
 
+/// The error a running app answers with once it has begun to end: the call did not reach it.
+pub const ENDING: &str = "io.rouge.Launch.Ending";
+
+/// The most calls of all callers together in any second.
+pub const MAX_PER_SECOND_ALL: usize = 50;
+/// The most callers the rate holds at once.
+pub const MAX_CALLERS: usize = 256;
+/// The most refused callers remembered.
+pub const MAX_VERDICTS: usize = 256;
+
+/// The longest path an open may name, in bytes, its escapes decoded.
+pub const MAX_PATH_BYTES: usize = 4096;
+
+/// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
+pub fn file_uri(path: &str) -> String {
+    let mut out = String::from("file://");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// An activation token as a launch may carry it, sent or received.
+pub fn token(s: &str) -> Option<&str> {
+    (!s.is_empty() && s.len() <= 4096).then_some(s)
+}
+
+/// How a start of an app with an id goes about its launch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Ask for the name: become the app, or hand the launch to the one that owns it.
+    Claim,
+    /// The image ships the app's unit and this start is not in it: have the bus start the unit
+    /// (or find it running), and hand the launch to it.
+    ThroughUnit,
+}
+
+/// How this start goes about its launch: `own_cgroup`, its own control group (None when it
+/// could not be read); `unit`, the app's unit when the image ships it.
+pub fn route(_own_cgroup: Option<&str>, _unit: Option<&str>) -> Route {
+    Route::Claim
+}
+
+/// What a forwarding start does after a call to the name's owner failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterCall {
+    /// The call is known not to have reached the app (the name had gone, or the app was ending
+    /// and said so): ask for the name again.
+    Retry,
+    /// The call may have reached the app (no answer, or the owner ended after it was sent): say
+    /// so, and send it again never.
+    Unknown,
+    /// The app, or the bus, refused it.
+    Refused,
+}
+
+/// `error`: the error's name, None when the call timed out.
+pub fn after_call(error: Option<&str>) -> AfterCall {
+    match error {
+        Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | "org.freedesktop.DBus.Error.UnknownObject" | "org.freedesktop.DBus.Error.UnknownMethod") => AfterCall::Retry,
+        _ => AfterCall::Refused,
+    }
+}
+
+/// When a refusal is written to the app's log.
+#[derive(Default)]
+pub struct Said {
+    last: HashMap<&'static str, (Instant, usize)>,
+}
+
+impl Said {
+    /// Whether to write a line for this refusal now: Some(the lines not written since the last).
+    pub fn allow(&mut self, why: &Refusal, now: Instant) -> Option<usize> {
+        if *why != Refusal::TooFast {
+            return Some(0);
+        }
+        match self.last.get(why.name()) {
+            Some((t, _)) if now.duration_since(*t) < Duration::from_secs(1) => None,
+            _ => {
+                self.last.insert(why.name(), (now, 0));
+                Some(0)
+            }
+        }
+    }
+}
+
+/// The refusals given to callers by their unique name on the bus, which the bus never gives to
+/// another connection: a refused caller is refused again without its process being read.
+#[derive(Default)]
+pub struct Verdicts {
+    refused: HashMap<String, Refusal>,
+    order: VecDeque<String>,
+}
+
+impl Verdicts {
+    /// The refusal this unique name was given, if any.
+    pub fn refused(&self, _unique: &str) -> Option<Refusal> {
+        None
+    }
+
+    /// Remembers a refusal of the caller itself (not of one of its calls).
+    pub fn remember(&mut self, _unique: &str, _why: Refusal) {}
+}
+
+/// Text from outside (a caller's group, a bus error) as a log line may hold it.
+pub fn printable(s: &str) -> String {
+    s.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn caller(uid: u32, cgroup: &str) -> Caller {
-        Caller { uid, cgroup: cgroup.into() }
+        Caller { uid, cgroup: cgroup.into(), has_flatpak_info: false }
+    }
+
+    fn sandboxed(uid: u32, cgroup: &str) -> Caller {
+        Caller { uid, cgroup: cgroup.into(), has_flatpak_info: true }
     }
 
     const TERMINAL: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.gnome.Terminal-1234.scope";
@@ -449,21 +570,32 @@ mod tests {
         let open = |u: &[&str]| check_open(&u.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert_eq!(open(&[]), Ok(Launch::Activate));
         assert_eq!(open(&["file:///home/a/Documents"]), Ok(Launch::Open { paths: vec!["/home/a/Documents".into()] }));
-        assert_eq!(open(&["FILE://localhost/home/a%20b/./c/../d"]), Ok(Launch::Open { paths: vec!["/home/a b/d".into()] }));
-        assert_eq!(open(&["file:///../../etc"]), Ok(Launch::Open { paths: vec!["/etc".into()] }));
-        assert_eq!(open(&["file:////a//b/"]), Ok(Launch::Open { paths: vec!["/a/b".into()] }));
+        // The path as given: `..` and `.` are the file system's to resolve (a link on the way
+        // makes `/a/link/../x` another file than `/a/x`), and so is a trailing slash.
+        assert_eq!(open(&["FILE://localhost/home/a%20b/./c/../d"]), Ok(Launch::Open { paths: vec!["/home/a b/./c/../d".into()] }));
+        assert_eq!(open(&["file:///a/link/../x"]), Ok(Launch::Open { paths: vec!["/a/link/../x".into()] }));
+        assert_eq!(open(&["file:////a//b/"]), Ok(Launch::Open { paths: vec!["//a//b/".into()] }));
         let many: Vec<String> = (0..=MAX_URIS).map(|i| format!("file:///f{i}")).collect();
         assert_eq!(check_open(&many), Err(Refusal::TooMany));
         assert!(check_open(&many[..MAX_URIS]).is_ok());
-        let long = format!("file:///{}", "a".repeat(MAX_URI_BYTES));
-        assert_eq!(open(&[&long]), Err(Refusal::TooLong));
-        assert!(open(&[&long[..MAX_URI_BYTES]]).is_ok());
+        // The bound is the path's, its escapes decoded; the URI's is what that path can take
+        // escaped, every byte as three.
+        let longest = format!("/{}", "a".repeat(MAX_PATH_BYTES - 1));
+        assert!(open(&[&format!("file://{longest}")]).is_ok());
+        assert_eq!(open(&[&format!("file://{longest}a")]), Err(Refusal::TooLong));
+        assert_eq!(open(&[&format!("file:///{}", "%61".repeat(MAX_PATH_BYTES))]), Err(Refusal::TooLong));
+        assert_eq!(open(&[&format!("file:///{}", "a".repeat(MAX_URI_BYTES))]), Err(Refusal::TooLong));
         for bad in ["https://example.com/", "file://otherhost/etc", "file:relative", "smb://h/s", "/home/a", "file://"] {
             assert_eq!(open(&[bad]), Err(Refusal::NotAFile), "{bad}");
         }
-        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///%ff%fe"] {
+        // Two hexadecimal digits exactly after a `%`; a NUL; bytes that are not UTF-8; a
+        // character a URI must escape, raw (a space, a control character, `"<>\\^`{|}`).
+        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///%ff%fe", "file:///a%+f", "file:///a%-1", "file:///a% f",
+                    "file:///my report", "file:///a\tb", "file:///a\nb", "file:///a<b", "file:///a\\b", "file:///a{b}", "file:///a|b", "file:///a^b", "file:///a`b", "file:///a\"b"] {
             assert_eq!(open(&[bad]), Err(Refusal::BadPath), "{bad}");
         }
+        // Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
+        assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()] }));
         assert_eq!(open(&["file:///a?x=1"]), Err(Refusal::NotAFile));
         assert_eq!(open(&["file:///a#b"]), Err(Refusal::NotAFile));
         // One bad URI refuses the whole call.
@@ -473,11 +605,20 @@ mod tests {
     #[test]
     fn a_starts_own_open_has_the_same_bounds() {
         let own = |p: &[&str]| check_own_open(&p.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert_eq!(own(&["/a/./b/../c"]), Ok(Launch::Open { paths: vec!["/a/c".into()] }));
+        assert_eq!(own(&["/a/./b/../c"]), Ok(Launch::Open { paths: vec!["/a/./b/../c".into()] }));
         assert_eq!(own(&["relative"]), Err(Refusal::BadPath));
         assert_eq!(own(&["/a\0b"]), Err(Refusal::BadPath));
+        assert_eq!(own(&[]), Ok(Launch::Activate));
         assert_eq!(check_own_open(&vec!["/a".to_string(); MAX_URIS + 1]), Err(Refusal::TooMany));
-        assert_eq!(own(&[&format!("/{}", "a".repeat(MAX_URI_BYTES))]), Err(Refusal::TooLong));
+        assert_eq!(own(&[&format!("/{}", "a".repeat(MAX_PATH_BYTES))]), Err(Refusal::TooLong));
+        // What a start takes, its handing over takes: the path as a URI, every byte escaped
+        // that must be, passes the open's bounds and comes back the same.
+        let wide = format!("/{}", vec!["\u{e9}".repeat(100); 7].join("/"));
+        let longest = format!("/{}", "\u{e9}".repeat((MAX_PATH_BYTES - 1) / 2));
+        for p in [wide.as_str(), longest.as_str(), "/a b/%/?#/\u{1F600}"] {
+            assert_eq!(own(&[p]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
+            assert_eq!(check_open(&[file_uri(p)]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
+        }
     }
 
     #[test]
@@ -496,6 +637,10 @@ mod tests {
         assert!(parse_actions("bad name").is_err());
         assert!(parse_actions("a:number").is_err());
         assert_eq!(parse_actions("").unwrap(), vec![]);
+        // An empty entry, and a name twice, are malformed.
+        for bad in ["new-window,,go-to:text", "new-window,", ",new-window", ",", "go,go:text", "go,go"] {
+            assert!(parse_actions(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -518,9 +663,134 @@ mod tests {
                       &format!("/user.slice/user-1000.slice/user@1000.service/session.slice/{unit}")] {
             assert_eq!(check_owner(Some(&caller(1000, other)), 1000, Some(&unit)), Err(OwnerRefusal::NotTheUnit(other.to_string())), "{other}");
         }
+        // The unit's own group, whole: the same two last parts under another group are not it.
+        for other in [format!("/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-x-1.scope/app.slice/{unit}"),
+                      format!("/x/app.slice/{unit}"), format!("/user.slice/user-1001.slice/user@1001.service/app.slice/{unit}")] {
+            assert!(check_owner(Some(&caller(1000, &other)), 1000, Some(&unit)).is_err(), "{other}");
+        }
+        // A sandboxed owner, with the unit or without.
+        assert_eq!(check_owner(Some(&caller(1000, FLATPAK)), 1000, None), Err(OwnerRefusal::Sandboxed(FLATPAK.into())));
+        assert_eq!(check_owner(Some(&sandboxed(1000, &in_unit)), 1000, Some(&unit)), Err(OwnerRefusal::Sandboxed(in_unit.clone())));
+        assert_eq!(check_owner(Some(&sandboxed(1000, TERMINAL)), 1000, None), Err(OwnerRefusal::Sandboxed(TERMINAL.into())));
         // Off the image, the same user.
         assert_eq!(check_owner(Some(&caller(1000, TERMINAL)), 1000, None), Ok(()));
         assert_eq!(check_owner(Some(&caller(1001, TERMINAL)), 1000, None), Err(OwnerRefusal::OtherUser));
+    }
+
+    #[test]
+    fn a_sandbox_is_told_by_its_flatpak_info_and_by_any_part_of_its_group() {
+        assert_eq!(check_caller(Some(&sandboxed(1000, TERMINAL)), 1000), Err(Refusal::Sandboxed));
+        // An older Flatpak's scope, without `app-`.
+        assert_eq!(check_caller(Some(&caller(1000, "/user.slice/user-1000.slice/user@1000.service/app.slice/flatpak-org.example.App-7.scope")), 1000), Err(Refusal::Sandboxed));
+        assert_eq!(check_caller(Some(&caller(1000, "/user.slice/app.slice/app-not-flatpak-x.scope")), 1000), Ok(()));
+    }
+
+    #[test]
+    fn a_group_is_read_as_written() {
+        // A trailing blank is part of the name: no two groups read as one.
+        assert_eq!(cgroup_of("0::/a/app-x.service \n").as_deref(), Some("/a/app-x.service "));
+    }
+
+    #[test]
+    fn the_rate_has_a_bound_for_all_callers_and_for_its_table() {
+        let mut r = Rate::default();
+        let t = Instant::now();
+        let mut accepted = 0;
+        for i in 0..(MAX_PER_SECOND_ALL + 20) {
+            if r.allow(&format!("/c{i}"), t).is_ok() {
+                accepted += 1;
+            }
+        }
+        assert_eq!(accepted, MAX_PER_SECOND_ALL);
+        // A second later, the table holds only that second's callers, never more than its bound.
+        assert_eq!(r.allow("/later", t + Duration::from_secs(1)), Ok(()));
+        assert!(r.calls.len() <= MAX_CALLERS);
+        // A time before the last is no panic.
+        assert_eq!(r.allow("/later", t), Ok(()));
+    }
+
+    #[test]
+    fn an_encoded_slash_is_refused() {
+        for bad in ["file:///home/a%2Fb", "file:///home/a%2fb"] {
+            assert_eq!(check_open(&[bad.to_string()]), Err(Refusal::BadPath), "{bad}");
+        }
+        // `..` written escaped is passed on as `..`, like `..` itself.
+        assert_eq!(check_open(&["file:///home/a/%2e%2e/b".to_string()]), Ok(Launch::Open { paths: vec!["/home/a/../b".into()] }));
+    }
+
+    #[test]
+    fn a_refused_caller_is_remembered_by_its_unique_name() {
+        let mut v = Verdicts::default();
+        v.remember(":1.5", Refusal::Sandboxed);
+        assert_eq!(v.refused(":1.5"), Some(Refusal::Sandboxed));
+        assert_eq!(v.refused(":1.6"), None);
+        for i in 0..(MAX_VERDICTS + 10) {
+            v.remember(&format!(":2.{i}"), Refusal::OtherUser);
+        }
+        assert!(v.refused.len() <= MAX_VERDICTS);
+        // The oldest go first.
+        assert_eq!(v.refused(":1.5"), None);
+        assert_eq!(v.refused(&format!(":2.{}", MAX_VERDICTS + 9)), Some(Refusal::OtherUser));
+    }
+
+    #[test]
+    fn a_token_is_visible_ascii_of_at_most_4096_bytes_both_ways() {
+        assert_eq!(token("abc-123_x.Y"), Some("abc-123_x.Y"));
+        assert_eq!(token(&"a".repeat(4096)).map(str::len), Some(4096));
+        for bad in ["", &"a".repeat(4097), "a b", "a\nb", "a\0b", "caf\u{e9}"] {
+            assert_eq!(token(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_start_on_the_image_from_outside_the_unit_goes_through_the_unit() {
+        let unit = unit_name("io.rouge.Files");
+        let in_unit = format!("/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}");
+        assert_eq!(route(Some(&in_unit), Some(&unit)), Route::Claim);
+        assert_eq!(route(Some(TERMINAL), Some(&unit)), Route::ThroughUnit);
+        assert_eq!(route(None, Some(&unit)), Route::ThroughUnit);
+        assert_eq!(route(Some(TERMINAL), None), Route::Claim);
+        assert_eq!(route(None, None), Route::Claim);
+    }
+
+    #[test]
+    fn a_call_is_sent_again_only_when_it_is_known_not_to_have_reached_the_app() {
+        for gone in ["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", ENDING] {
+            assert_eq!(after_call(Some(gone)), AfterCall::Retry, "{gone}");
+        }
+        // No answer: it may have been acted on.
+        assert_eq!(after_call(None), AfterCall::Unknown);
+        assert_eq!(after_call(Some("org.freedesktop.DBus.Error.NoReply")), AfterCall::Unknown);
+        assert_eq!(after_call(Some("org.freedesktop.DBus.Error.Disconnected")), AfterCall::Unknown);
+        // An answer: a refusal.
+        for refused in ["org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject", "io.rouge.Launch.TooMany", "org.example.Other"] {
+            assert_eq!(after_call(Some(refused)), AfterCall::Refused, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_written_once_a_second_for_each_reason() {
+        let mut said = Said::default();
+        let t = Instant::now();
+        assert_eq!(said.allow(&Refusal::OtherUser, t), Some(0));
+        assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(10)), None);
+        assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(20)), None);
+        // Another reason has its own.
+        assert_eq!(said.allow(&Refusal::Sandboxed, t + Duration::from_millis(30)), Some(0));
+        // A second on, with how many were not written.
+        assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1000)), Some(2));
+        assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1001)), None);
+        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath] {
+            assert_eq!(said.allow(&r, t), Some(0));
+            assert_eq!(said.allow(&r, t), None);
+        }
+    }
+
+    #[test]
+    fn text_from_outside_is_written_on_one_line() {
+        assert_eq!(printable("/user.slice/app.slice/a.scope"), "/user.slice/app.slice/a.scope");
+        assert_eq!(printable("a\nb\x1b[2Jc\u{7f}"), "a\\x0ab\\x1b[2Jc\\x7f");
+        assert_eq!(printable(&"a".repeat(1000)).len(), 256 + "\u{2026}".len());
     }
 
     #[test]

@@ -42,11 +42,16 @@ export function onLaunch(handler: LaunchHandler): () => void {
   };
 }
 
+/** The most launches that wait for a first handler: an app that never registers one (one that
+ *  only ever shows its window) holds no more than these, the oldest dropped first. */
+const MAX_WAITING = 64;
+
 /** The backend's `launch`: every handler is called, or it waits for the first. */
 export function runLaunch(launch: Launch): void {
   const l = launches();
   if (l.handlers.size === 0) {
     l.waiting.push(launch);
+    if (l.waiting.length > MAX_WAITING) l.waiting.shift();
     return;
   }
   for (const h of l.handlers) call(h, launch);

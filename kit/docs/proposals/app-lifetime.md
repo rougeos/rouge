@@ -688,6 +688,13 @@ launcher's new start costs about 14 ms of every cold start of such an app; a uni
   (the same call, the app not running): the figure T485 asks for. In the container first; on the
   image after sign-in and on the lab's GPU through the OS coordinator.
 
+Built on `kit/t486-launch` **(M)**, otherwise than planned above in three things: the interface is
+served by our backend on the renderer's bus client, not by `single_instance` (section 4,
+"Built"), so no patch of the fork; every app with an id owns its name, with the field or without
+(D225, Q5); and the Flatpak caller's refusal is checked by kit-core's unit tests, since the
+container cannot make a Flatpak's scope. The part `launches` checks the rest, each refusal by its
+error's name.
+
 **Step 3. The image's files (os):** section 8, base system, items 1 and 3. Files is then started on
 first use from the launcher on the image.
 

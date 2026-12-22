@@ -73,6 +73,10 @@ const App: FC = () => {
   );
 };
 
-onClosing((reason) => note({ event: "closing", reason }));
+onClosing(async (reason) => {
+  note({ event: "closing", reason });
+  // Held for the launches' check of a call that comes while the app ends.
+  if (process.env.LAUNCHES_SLOW_CLOSING === "1") await new Promise((r) => setTimeout(r, 150));
+});
 
 render(<App />);

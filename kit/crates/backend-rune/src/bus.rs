@@ -153,6 +153,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>) -> Forward {
         return Forward::Done(Claim::Refused(match why {
             OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
             OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
+            OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({cgroup}): nothing was sent to it"),
             OwnerRefusal::NotTheUnit(cgroup) => format!("{id} is held on the session bus by another program ({cgroup}), not by the app's own {unit}: nothing was sent to it; end that program and start the app again"),
         }));
     }
@@ -291,7 +292,7 @@ fn caller_of(conn: &Connection, unique: &str) -> Option<Caller> {
     let cgroup = launch::cgroup_of(&std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?)?;
     // The descriptor still names that process: it did not end (and its number go to another)
     // while its group was read.
-    (pid_of(pidfd) == Some(pid)).then_some(Caller { uid, cgroup })
+    (pid_of(pidfd) == Some(pid)).then_some(Caller { uid, cgroup, has_flatpak_info: false })
 }
 
 /// The process a process descriptor names, from its `fdinfo`: None once that process has ended.
