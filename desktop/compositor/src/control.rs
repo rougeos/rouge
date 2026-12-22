@@ -243,12 +243,20 @@ extern "C" fn on_fatal(sig: i32, info: *mut libc::siginfo_t, _: *mut libc::c_voi
 /// Listen at `path`, which must be inside `runtime` (the user's own 0700
 /// folder). The socket is made with mode 0600 from the start (umask 0177),
 /// so it is never open to others and never changed after.
-pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+/// The control socket's path with its folder resolved, if that folder is
+/// inside `runtime` (XDG_RUNTIME_DIR); an error to refuse it otherwise. Made
+/// first at start, before anything that can take time, and again by
+/// `listen`.
+pub fn inside_runtime(path: &Path, runtime: &Path) -> std::io::Result<std::path::PathBuf> {
     let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?.canonicalize()?;
     if !dir.starts_with(runtime.canonicalize()?) {
         return Err(std::io::Error::other(format!("must be inside {}", runtime.display())));
     }
-    let path = dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?);
+    Ok(dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?))
+}
+
+pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+    let path = inside_runtime(path, runtime)?;
     // A socket left by a compositor that was killed is replaced; anything
     // else at that path is not touched.
     if let Ok(m) = std::fs::symlink_metadata(&path) {
