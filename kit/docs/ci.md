@@ -56,7 +56,7 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
-| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
+| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -211,6 +211,24 @@ workflow's own token, not the agents' shared budget). Its lists:
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
 
+- **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
+  the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
+  holds the rule to its floors, `crates/autocorrect/tests/floors.sh`; a fetch that fails fails it):
+  anything under `crates/autocorrect/`, and `.github/workflows/kit.yml`. Not on `main`'s pushes:
+  the floors move only with the rule or its lists, which a branch has already shown. `[autocorrect]`
+  in a commit message, or the Actions page with `autocorrect` ticked (on `main` too: the weekly
+  performance review runs it so), asks for it.
+- **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
+  container and runs `cargo check --locked -p kit-node-host` in the dev profile,
+  `tests/ci/suite.sh debug-check`): the macOS list above, since it is what the native module is
+  compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
+  builds with the release profile, so code compiled only with debug assertions (the renderer's
+  verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
+  renderer on 2026-12-22 left it uncompilable, unseen for a day. 2m17s a job, the check 85 s
+  with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
+  stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
+  about 2.3 runner-minutes a run.
+
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
 
@@ -317,6 +335,8 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `blur` | 24 to 28 s | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
+| `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |
+| `bar-center` (the bar's middle as one system: the overlay's pill and the now-playing panel, the title change frame by frame, T194) | 12 s on the remote machine, 2026-12-22, its test app built with the prototypes' | 1 |
 | `tasks`, `worker` | 57 s and 42 s | 1 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
@@ -409,6 +429,17 @@ machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard
 about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
 own last line, with its test app built before the session; it is in shard 1, the shortest
 without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
+`lifetime` (T486: an app that runs without a window, 15 short app starts, on sway and under our
+compositor) needs the compositor and is in shard 2: 8 to 9 s in the workflow's container on the
+remote machine (arm64), where `closing` took 2 s. Its memory bound, 48 MB of private memory for
+the kept process with no window, is set from that container's figures: 32.9 to 34.7 MB in three
+runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
+figure the first workflow run gives, and for the framework's own growth; what the bound is there
+to catch is the allocator's pools coming back, which put the same process at about 88 MB.
+
+`menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
+in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
+beside `shell` and `shell-feed`, for the same reason as `commands`.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

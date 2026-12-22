@@ -29,6 +29,167 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
+  - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
+    never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a
+    placeholder that opens nothing yet) and the focused app's name; at its end, the battery when
+    the machine has one, then the date and time.
+  - The name comes from the compositor's feed (`readsShellFeed`). Our apps are named from a small
+    table in the bar (`focusedAppName.tsx`); any other app is shown by the id its window gave. An
+    app that wants its name there sets the same `kit.id` it already declares; a new app of ours
+    gets its line in that table until the shell reads installed declarations.
+  - `kit/tests/lib/kitapp.py`: `App` takes `pass_fds`, descriptors the app inherits (the bar's
+    check hands it a feed that way). A check that starts an app needs nothing new.
+  - Its check is the behaviour part `menubar` (shard 1).
+
+- **Note. A Sidebar with `scrollFade`: its rows start on the content panel's top line, and its
+  scroll bar ends 2 points inside the panel's lines** (T298; `packages/components/src/sidebar.tsx`,
+  `FADE_TOP_INSET`, `FADE_BAR_INSET`). Nothing to change.
+  - The owner, 2026-12-22: "Let's go for Lines -2 for now." and "Let's do 0 for now."
+  - The list's content inset above its first row is 0 (it was 4), so the first section's title
+    sits 4 points higher. In the unified layout the bar's thumb stops 2 points below the
+    content card's top line and 2 points above its bottom line (it was on the lines), which is
+    10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
+
+- **Note. What surrounds an animated size follows only when given the same spring** (T532;
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
+  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
+  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
+  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+
+- **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
+  - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as
+    their filled twins, in the outline's place, size and ink, on a selection too. A glyph with no
+    filled twin keeps its outline. Without it nothing changes. Canvas: "Table: filled icons".
+
+- **Act. Removed: `TableColumn.tone`** (T523; `table.tsx`). Every cell of a table is now in the
+  primary ink (the owner, 2026-12-22, in the Files round: "Let's have the table content text be
+  white, not grey (change base component)."), which reverses the lighter columns of 2026-12-18.
+  - What to do: delete `tone: "secondary"` from your columns; the type checker names each one.
+  - A selected row keeps its ink and a disabled row its dimmed text, as before.
+
+- **New. A table's icons can take a tone by row: `TableColumn.iconTone`** (T523).
+  - `iconTone: (row) => "primary" | "secondary" | "accent"` on the column that has `icon`: the
+    icon's ink at rest, `secondary` by default (today's look). A fixed set, never a free color.
+  - On a selected row: on the accent (with the focus) the icon takes the selection's ink and on
+    the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without
+    the focus, an inactive window) it keeps its own tone, so a selected folder stays in the accent.
+  - Both are opt-in: an app's table keeps outline icons in the secondary ink until its column
+    sets `isIconFilled` and `iconTone` (kit's Files prototype has not, and stays as it was).
+    Canvas: "Table: filled icons".
+
+- **Note. A table's rows have an 8 pt inset above the first and below the last** (T523; the owner,
+  2026-12-22: "The table should have a little bit of y padding (change base component).", then
+  "More y padding.").
+  - It is inside the scrolling content: the rows scroll under the header through it, Home and End
+    and the keyboard's move to the first or the last row show it, and the scroll bar's track keeps
+    its ends. It is not a prop: an app that added its own padding around a table's rows drops it.
+  - Row heights do not change (20, 24 and 28 pt by size). Pictures of tables move down 8 pt.
+
+- **New. A shell piece's inspect tree holds its content, and the requests take a surface** (T543;
+  `crates/backend-rune`, `docs/backend.md`, "The inspect interface"). For the authors of shell
+  pieces and of their checks.
+  - `tree`: each `shellSurface` node now holds the surface's content, as a window's tree does
+    (roles, test ids, labels, states, bounds in the surface's points). A check finds a test id or
+    reads a text in a piece with `find`, instead of reading the display's pixels.
+  - `act`, `idle`, `drawn` and `snapshot` take `"surface"`, the surface's name
+    (`app.inspect.idle(5, surface="menu-bar")` in `kitapp`). Without one they take the one surface
+    shown, and answer an error when none or several are. Name the surface in a piece's checks, so
+    that a second surface in the same app does not break them.
+  - On a surface, `act` sends a press only, as a pointer press at the node; `focus` answers an
+    error. `snapshot` answers an error: a surface's picture is what the display shows there,
+    `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
+
+- **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
+  write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
+  still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.
+  - What was seen: a query first read inside `transaction`, after a write in it, kept what it
+    read when the transaction threw. Its next read gave rows that were never saved, and a reader
+    that subscribed to it kept them until the next write to its tables. Readers made before the
+    transaction were not affected.
+  - Now such a query is run again as the rollback happens: its next read is what SQLite holds, and
+    a reader subscribed meanwhile is told. A nested transaction that throws does the same for
+    what was read inside it, which then reads the outer one's state.
+  - A query that cannot run after the rollback (it read a table the transaction made) gives its
+    error to its readers. The caller of `transaction` always gets the transaction's own error.
+  - A transaction that commits is unchanged: no extra run, and a query first read inside it shows
+    what was committed. A workaround in an app (reading outside the write first) can stay.
+- **Fix. A flick glides under Reduce Motion** (T469; docs/scrolling.md, "Under Reduce Motion").
+  Nothing to change in an app.
+  - With the system's Reduce Motion on, a list stopped dead where the fingers lifted, and did not
+    stretch past its end. Now it glides, stretches and returns as it does with the setting off.
+    That is on a touchpad, a mouse that scrolls with phases and a touch screen, on Linux and macOS.
+  - The owner, 2026-12-22: "Glide as usual: the glide is the person's own gesture, not an
+    animation we start".
+  - What an app starts still jumps under the setting: a scroll asked by code, a scroll into view,
+    a wheel click's smooth step, a fling asked by code.
+- **Act. CrossFade's `whileChanging` is removed** (T342; D214, refined).
+  - An app that passes it deletes the prop. Nothing else changes.
+  - A change during a cross-fade now always waits for it to end and then goes to the latest:
+    the behaviour the owner chose, and what the default did before.
+  - The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
+  - In this repository, the now-playing prototype's title was the one user; it now uses the
+    control with no prop. There is no `apps/` folder on `main` yet, so no app uses it.
+
+- **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
+  without a window").
+  - Declare `"runsWithoutWindow": true` in the `kit` section of the app's `package.json`. The
+    person's close of its window then closes the window and leaves the process, with everything
+    the app holds (a cache, live queries, watches), so that its next window opens at once.
+  - Render the window's content inside a `<Window onClose={…}>` from `@rouge-kit/react`. Rendered,
+    the window opens; removed, it closes. In `onClose` the person has closed it: remove the
+    `<Window>` (and retire the window, D501). One window at a time for now.
+  - `onClosing` then gets `"quit"` and `"ended"`, never `"closed"`. `kit-react start --windowless`
+    starts the app with no window, and `isWindowlessStart()` says so.
+  - Who: our own system apps (Files first). An app without the field sees no change, and a
+    `<Window>` in it only renders its content.
+  - Not yet: a launch that reaches the running app (opening a folder in it), several windows, a
+    status icon for apps that are not ours. They come as the next steps of
+    `docs/proposals/app-lifetime.md`, section 9.
+
+- **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
+  `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
+  - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of
+    its element, that is at every run of the view: one per commit anywhere in the app, and one
+    per key while typing. Measured on 600 rows with a commit every 50 ms: 18 events a second, all
+    the same range; Messages, sending in its long conversation, `[601, 600]` at each run of its
+    view. The app's commits were not changed by it: no loop. Now the range is sent only when it
+    changes.
+  - At a list's end, the range is the last rows a viewport holds, ending at the row count. Its
+    first row is never past its last: a list whose rows are taller than their estimate told
+    `[627, 600]` before. The range is empty only for an empty list (`0, 0`).
+  - Checked by the behaviour part `range` (`packages/components/test/range.py`).
+
+- **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
+  `crates/autocorrect/README.md`).
+  - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
+    words (`"check"`), and a `SearchField` does nothing (`"off"`). A secure field is always off,
+    whatever it is given.
+  - What correcting does: when a word ends (a space, Return or punctuation), a slip is replaced
+    only when one correction is near certain ("becasue" becomes "because"). Backspace or Undo
+    right after gives back what was typed, and that word is then left alone in that place.
+  - To turn it off in a field: `spelling="check"` to mark only, or `spelling="off"` for nothing.
+    Do so for a field whose text is not prose, even in a text area (code, a list of names or
+    identifiers). The Rust interface takes the same value.
+  - Where: on our OS (and any Linux with the checker's dictionaries). On macOS nothing is
+    corrected yet: the system's own correction is not built. The canvas entry "Text fields:
+    autocorrect" stands a word list in for the dictionary there, as a dev setting.
+  - In the apps today: the Tasks app's text areas (a new task's goal, the thread's message, a
+    choice's text) and the Messages prototype's draft now correct on Linux; nothing changes for
+    them on a Mac. The fields that already set `spelling="off"` are unchanged.
+- **Note. The request `{"op":"lift-return"}` is gone** (T331). It set, for a whole process, how
+  far a list springs on after fingers lift past its end; its earlier, deeper value was a switch in
+  the canvas's "Glide and stretch" entry, which the owner removed (2026-12-22: "The native setting
+  feels right: remove the switch"). A native list's return is now the only one, as it was by
+  default. No app in the repository sent it; one that does gets an "unknown request" answer.
+- **Note. The light window shadow is macOS's size, as the dark one already was** (T155;
+  design/tokens.md, "The window's shadow against macOS's"). Nothing to change.
+  - `shadow-window` in light is one layer, 0 18 41 at 42%: it reaches 51 points below the window
+    instead of 83. `shadow-window-inactive` in light is 0 7 17 at 24%: a little darker and larger
+    than before (18 points instead of 13). Dark is unchanged.
+  - Every light picture with a window in it changes around the window's edge.
+  - The largest window shadow is now 59 points in both appearances, so the compositor asks each
+    window's shadow piece with room for 59 points instead of 104 (`SHADOW_REACH_MAX`).
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."

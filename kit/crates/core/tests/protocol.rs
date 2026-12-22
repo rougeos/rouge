@@ -1,6 +1,6 @@
 //! The protocol's encoding: batches, events and requests, as docs/protocol.md gives them.
 
-use kit_core::backend::{GlideLaunch, LiftReturn};
+use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
 use serde_json::{Value, json};
 
@@ -139,6 +139,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
+    assert_eq!(v(Event::WindowClosed), json!({"t": "windowclosed"}));
 }
 
 #[test]
@@ -152,16 +153,17 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()) });
     assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None });
     assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None });
+    assert_eq!(Request::decode(r#"{"op":"window","open":true}"#).unwrap(), Request::Window { open: true });
+    assert_eq!(Request::decode(r#"{"op":"window","open":false}"#).unwrap(), Request::Window { open: false });
+    assert!(Request::decode(r#"{"op":"window"}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"chosen"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Chosen });
     assert!(Request::decode(r#"{"op":"launch","launch":"0.2"}"#).is_err());
     assert_eq!(GlideLaunch::default(), GlideLaunch::Native);
-    assert_eq!(Request::decode(r#"{"op":"lift-return","lift":"native"}"#).unwrap(), Request::LiftReturn { lift: LiftReturn::Native });
-    assert_eq!(Request::decode(r#"{"op":"lift-return","lift":"earlier"}"#).unwrap(), Request::LiftReturn { lift: LiftReturn::Earlier });
-    assert!(Request::decode(r#"{"op":"lift-return","lift":"0.31"}"#).is_err());
-    assert_eq!(LiftReturn::default(), LiftReturn::Native);
+    // The lift's return has no switch since T331: a native list's, the physics' own.
+    assert!(Request::decode(r#"{"op":"lift-return","lift":"native"}"#).is_err());
 }
 
 #[test]

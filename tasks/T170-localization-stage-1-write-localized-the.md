@@ -1,13 +1,11 @@
 ---
 id: T170
 title: Localization, stage 1: write localized (the package, the transform, the Tasks app)
-status: in-progress
+status: done
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T04:42Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:15Z
 parent: T165
 ---
 
@@ -28,13 +26,17 @@ One question it raised: is an app's name translated?
 2. An app's name is fixed: the same in every language
 3. Decide per app, later
 
+## Answer
+
+- 2026-12-22T13:14Z option 1: An app's name is a message: our own apps' names can be translated, as macOS does
+
 ## Done when
 
 - [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
 - [x] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
 - [x] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
 - [x] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
-- [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
+- [x] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -152,3 +154,16 @@ One question it raised: is an app's name translated?
   - Ready for the coordinator to land.
 - 2026-12-22T04:09Z Follow-up on main: the seven locals named t beside an imported t are renamed (three of them printed a warning at each start of the Tasks app and the canvas), a workspace check fails on any such diagnostic, and kit/docs/changes.md has stage 2's entry for app authors. Landed on run 50966142585, read green on every job on both architectures. The apps coordinator is told. Stage 3 waits for the owner.
 - 2026-12-22T04:42Z Main's run on the warnings follow-up (50969466874, f9c2630b) was red on one check, animated-number.burst.never-blank, which this change does not touch; it also failed on another branch's x86_64 the same hour. Followed in T433.
+- 2026-12-22T13:14Z answered: option 1 (An app's name is a message: our own apps' names can be translated, as macOS does)
+- 2026-12-22T13:15Z checked: AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
+- 2026-12-22T13:15Z done
+
+## Result
+
+Localization's first stage is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English.
+
+It raised one question, and the owner answered it, 2026-12-22: "An app's name is a message: our own apps' names can be translated, as macOS does."
+
+That is what the code already did (the window titles 'Tasks' and 'Template' are messages). It is now a rule in kit/docs/component-style.md, under Text, and a refinement in D217's record.
+
+The working rules and the component rules say new text is written localized; the landing runs were read by the coordinator when each part landed.

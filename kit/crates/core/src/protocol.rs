@@ -382,7 +382,8 @@ pub enum Event {
     /// `wheel` says it came from a wheel rather than a pinch.
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
-    /// The rows a virtual list shows, from `first` up to `last` (exclusive).
+    /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
+    /// change; `first <= last <= count`, empty only for an empty list (T471).
     #[serde(rename = "range")]
     Range { id: NodeId, first: usize, last: usize },
     /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
@@ -426,6 +427,11 @@ pub enum Event {
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
+    /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
+    /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
+    /// process goes on. Never sent to any other app, whose window's close ends its process.
+    #[serde(rename = "windowclosed")]
+    WindowClosed,
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -509,12 +515,13 @@ pub enum Request {
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
     /// `{"op":"launch","launch":"chosen"|"native"}`.
     Launch { launch: crate::backend::GlideLaunch },
-    /// How much of the fingers' speed a lift past an end carries into the return, for the whole
-    /// process (T331; the default is `native`): `{"op":"lift-return","lift":"native"|"earlier"}`.
-    LiftReturn { lift: crate::backend::LiftReturn },
     /// The delay of the recent drags, from each pointer input to the frame that showed it, with
     /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
     Drags,
+    /// An app that runs without a window opens it (`true`) or closes it (`false`), after the
+    /// batches sent before this request are applied, so that the window's first frame draws
+    /// them: `{"op":"window","open":true}`. An error for any other app.
+    Window { open: bool },
 }
 
 impl Request {
@@ -530,13 +537,12 @@ impl Request {
             "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
+            "window" => Request::Window {
+                open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
-            }
-            "lift-return" => {
-                let l = v.get("lift").and_then(Value::as_str).unwrap_or("");
-                Request::LiftReturn { lift: crate::backend::LiftReturn::parse(l).ok_or_else(|| format!("unknown lift return {l}"))? }
             }
             o => return Err(format!("unknown request {o}")),
         })
@@ -548,6 +554,7 @@ impl Request {
 #[serde(rename_all = "lowercase")]
 pub enum ClosingReason {
     /// The person closed the app's last window (its close button, the window menu, a shortcut).
+    /// Never for an app that runs without a window, whose window's close leaves its process.
     Closed,
     /// The app was asked to quit with its windows open: its Quit command, the Dock, its own call.
     Quit,

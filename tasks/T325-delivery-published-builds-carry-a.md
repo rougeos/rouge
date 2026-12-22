@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T11:33Z
+updated: 2026-12-22T17:13Z
 ---
 
 ## Goal
@@ -56,3 +56,27 @@ Lean: 1
 - 2026-12-21T11:32Z answered: option 1 (From the commit)
 - 2026-12-21T11:32Z started
 - 2026-12-21T11:33Z Coordinator: the owner's answer read here: 'From the commit'. Recorded in D194, spec 25 and the tracker. N is the count of every commit reachable from the built commit (git rev-list --count), my choice over the count along main's own line: it rises with every new head by construction, even if a merge is once made the wrong way round. Today's head by it: 1.20261221.2124. The version stays out of the image's files for now, for the cost of a file that changes at every commit, no longer for reproducibility. Queued behind T262
+- 2026-12-22T13:09Z Coordinator: an agent starts on this now, on branch base/versions (the Mac had room for one more piece, and yesterday's trial of going back on the lab PC showed every version reading '0.1').
+  - Its brief: the label is set from the built commit, in no file of the image; a version tag and the Release's title at the publishing jobs, from main only; the updater shows it; a helper that parses and orders versions.
+  - My lean, for it to check: set the label after the build and before the push, by a rewrite of the image's config that touches no layer
+- 2026-12-22T13:09Z started
+- 2026-12-22T13:16Z Agent started on branch base/versions (worktree build/worktrees/versions). Findings from reading:
+  - bootc 1.17.6 status reads the version from the config label org.opencontainers.image.version (composefs status.rs), so the label is what shows for running and staged.
+  - seal-image is where every published image takes its final form (lab.yml for rouge-lab and the x86_64 rouge-dev, dev.yml for the aarch64 one); the label can be rewritten there after layerkeep reseal, config and manifest only, no layer, and the composefs digest is computed from the root, not the config.
+  - A history-only fetch for N: git fetch --filter=tree:0 --unshallow, 0.7 s from the Mac for 2795 commits; to be measured on a runner.
+  - A consequence to handle: with a version per commit, a commit that changes no file of the image publishes a new manifest with the same composefs digest, and bootc 1.17.6 refuses to switch to it ('Target image has the same fs-verity digest as the existing Booted deployment', update.rs and switch.rs), so rouge-update would fail where today it says there is nothing new. Plan: seal-image also labels the composefs digest, and rouge-update treats a target with the files of a version on the disk as that version.
+- 2026-12-22T13:29Z Commit 2a17af14 on base/versions, pushed with [updates] [lint] [dev]: run 51069679756.
+  - rouge_version.py (parse, order, show, compute; self-test), oci-labels (label rewrite of config and manifest; self-test), seal-image's SEAL_VERSION and composefs label, the plan job's version, lab-tag's version tag, the Release's title, rouge-update's labels and same-files rule, updates R1 and the arm64 dev start read the version.
+  - Checked before the push: self-tests of rouge-update, rouge_version, oci-labels, lab-tag, dev-publish, dev-start, ci-plan all pass; lab-tag's version tag rehearsed against a registry in a Linux machine (written, kept on a second pass, a wrong label stops); skopeo reads a config by digest as rouge-update now does.
+- 2026-12-22T13:46Z Waiting: run 51069679756 has been queued since 13:29Z (16 minutes at 13:45Z), no job started; likely the organization's runner limit. Writing the docs meanwhile.
+- 2026-12-22T13:59Z Run 51069679756, job plan: version 1.20261222.2788 for 2a17af14. The history-only fetch took 363 ms on the runner, and the whole version step under 1 s (the plan job took 6 s). No GitHub API call.
+- 2026-12-22T14:28Z Waiting on runners: in run 51069679756 the five updates jobs (plain ubuntu-24.04) have been queued since about 13:56Z, more than 30 minutes at 14:28Z; both images built (x86_64 in 19 min). No action taken; waiting.
+- 2026-12-22T14:30Z Stopped on the coordinator's word: run 51069679756 is to be cancelled for runner room; no push, no re-run from me. What stands without a run:
+  - Branch base/versions: 2a17af14 (pushed; the code) and bc0634bd (docs only, committed locally, NOT pushed, on the coordinator's no-push word). 17 files, +989 -111 against 0362f79f.
+  - Self-tests passing: rouge_version.py, oci-labels (13 checks), rouge-update (in the Linux machine, under the light lock), lab-tag, dev-publish (version tags in pruning, the Release title), dev-start.py (booted version), ci-plan. bash -n on seal-image; the four workflows parse as YAML.
+  - Rehearsal against a registry on localhost in the Linux machine: lab-tag --profile dev rehearse wrote rouge-dev:1.20261222.2787 to the index, then the moving tag; a second pass kept both; a version that is not the image's label stopped the job; skopeo reads the config by digest as rouge-update does.
+  - From the run before its cancel: plan gave 1.20261222.2788 for 2a17af14; the history-only fetch took 363 ms; both images built.
+  - Not yet proved: the updates job (R1: both versions in bootc status, the same-files case), the lab's double seal with the version, the dev rehearsal on the runner, the arm64 boot showing the version; items 1 and 2 need main.
+  - Open points, for the coordinator and the owner: the os-release constant (VERSION_ID and PRETTY_NAME still read 0.1), D194's 'anything that does not match is refused' against 'unversioned orders lowest', no git tag per release, repro.yml seals with no version.
+- 2026-12-22T15:13Z Coordinator: change of plan on the run. I had meant to cancel run 51069679756 once its image-products job finished, to give its five waiting test jobs' runners to landings. That job was still running at 15:13Z (64 minutes), and meanwhile the queue moved: the updates jobs got runners by themselves and the run's later jobs started. Cancelling now would throw away work in progress, so the cancel is called off and the run is left to finish; I read its result. The docs commit bc0634bd stays unpushed until then (a push would cancel the run)
+- 2026-12-22T17:13Z Coordinator: run 51069679756 at 17:13Z: 14 jobs green (both images, lint aarch64, the five updates parts and their verdict, the three dev jobs on aarch64). One left, image products x86_64, in its build step since 14:09Z: it started just after the cache was evicted (T538) and is building Node, the kernel and what freedesktop-sdk's cache cannot serve from nothing; the lab job and the dev jobs on x86_64 wait behind it. Left alone: three hours of build are in it. Order from here: the Mac variant's merge goes to main first; then this branch takes main, gets its docs commit and one full run with no jobs named (the rule for the last run before a merge); then the merge

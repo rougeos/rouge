@@ -5,9 +5,8 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:09Z
-blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.
-waiting: the owner
+updated: 2026-12-22T17:45Z
+blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -40,6 +39,77 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - On the desktop, the start of the bar now shows the name of the app whose window has the focus, as the compositor reports it. It is in the bar's semibold, as in the prototype, and shows nothing when no window has the focus. It was tried on Linux with a test session.
   - The preview has no compositor behind it, so it shows made-up apps; 'Menu bar: every case' adds one more case, an app whose name is a pile of accent marks, kept inside its box.
   - Still yours to answer from iteration 1: a percentage beside the battery or not, the battery icon's four steps, and the clock's form (day, date and time).
+- 2026-12-22T13:45Z owner: - We'll need an equivalent of the Apple menu all the way to the left.
+  - Let's try a battery icon with a fill bar inside rather than discrete steps. Also, that icon is very small, let's see more icons from the same set next to it (Wifi/Sound) to judge if the scale is right.
+- 2026-12-22T13:45Z agent, state: seen
+- 2026-12-22T13:46Z agent, state: Working on it: a system menu at the far left, a battery with a fill bar, and Wi-Fi and sound beside it in the canvas to judge the scale.
+- 2026-12-22T13:50Z agent, iteration 3: System menu, battery and the icons' scale, in "Menu bar: on the laptop's screen":
+  - System menu: a mark at the far left, before the app's name. We have no mark of our own, so the System menu knob switches among five from the same icon set (hexagon, circle dot, aperture, flower, asterisk). It opens nothing yet. What should it hold? About this computer, settings, sleep, restart, shut down, lock, log out?
+  - Battery: a body with a bar inside, filled to the level. When charging, a bolt is cut through it. Try the Case knob: Charging (46%), Full, Low (8%).
+  - Scale: Wi-Fi and sound sit beside the battery, from the same set (canvas only; the bar has no such items yet). The Icon size knob gives 16 pt (the prototype's), 18 and 20.
+  - Waiting for: which mark, which size, and whether the battery reads right.
+- 2026-12-22T13:51Z agent: One note on the system menu: the five marks are stand-ins from the icon set. A real mark of our own would be its own design task, not part of this bar.
+- 2026-12-22T13:52Z agent: Added one entry, "Menu bar: battery levels": the battery at 0, 5, 20, 50 and 100%, charging and not, at 16, 18 and 20 pt, to compare the sizes side by side.
+- 2026-12-22T14:13Z owner: Let's try a filled icon for sound, and a thicker icon for Wifi (with only 3 bands).
+- 2026-12-22T14:13Z agent, state: seen
+- 2026-12-22T14:13Z agent, state: Working on it: filled sound, thicker Wi-Fi with three bands.
+- 2026-12-22T14:14Z agent, iteration 4: Sound and Wi-Fi in "Menu bar: on the laptop's screen" (both still canvas only):
+  - Sound: the set's filled twin.
+  - Wi-Fi: three bands, two knobs. Wi-Fi: three arcs without the dot (the default), or the set's dot and two arcs (which sits low in its box). Wi-Fi stroke: 2.25 (the default), 2.5, or 1.75 (the set's, the battery's).
+  - Waiting for: which Wi-Fi form and stroke. Also still open from iteration 3: the mark, the icon size, and the battery.
+- 2026-12-22T14:15Z agent: The battery can be made to match whichever Wi-Fi weight you pick: the new Battery outline knob sets it to 1.75, 2.25 or 2.5.
+- 2026-12-22T14:59Z owner: Wifi icon looks ridiculous. Take inspiration from macOS wifi icon, and adapt to our icon library.
+- 2026-12-22T14:59Z agent, state: seen
+- 2026-12-22T14:59Z owner: Also if possible: make battery icon slightly wider.
+- 2026-12-22T14:59Z agent, state: Working on it: a Wi-Fi of our own in the shape of macOS's (a wedge and two bands on one centre), with the set's round ends.
+- 2026-12-22T15:01Z agent, iteration 5: Wi-Fi redrawn, battery wider, in "Menu bar: on the laptop's screen":
+  - Wi-Fi: our own glyph in the macOS shape: a wedge and two bands on one centre, all on the same 90 degree angle. It is a filled shape like the sound icon, with our set's round ends, on its 24 unit grid. Still canvas only. I removed the two Wi-Fi knobs from the last round.
+  - Battery: wider. The body runs from 1 to 19.5 instead of 2 to 18, the same height as before, and the tip is a unit nearer. The bolt is re-centred. "Menu bar: battery levels" shows it at every level.
+  - Waiting for: the Wi-Fi and the battery's width. Also still open: the mark, the icon size, and the battery outline's weight.
+- 2026-12-22T15:12Z owner: Ok. That's better. I think the Wifi icon can be just a little taller. And we'll go with the asterisk for the left menu icon as a temporary placeholder.
+- 2026-12-22T15:12Z agent, state: seen
+- 2026-12-22T15:12Z agent, state: Working on it: Wi-Fi a little taller, the asterisk as the system menu's mark.
+- 2026-12-22T15:13Z agent, iteration 6: Asterisk and a taller Wi-Fi:
+  - System menu: the asterisk is now the bar's mark (a temporary placeholder) and the mark knob is gone. It follows the Battery outline knob's weight, as the battery does.
+  - Wi-Fi: a little taller, 15.5 units from its point to the top instead of 14. The wedge and bands are a touch thicker, so the proportions stay.
+  - Still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's new width, and whether the design is right as a whole.
+- 2026-12-22T15:15Z owner: The wifi icon is too wide, and still not tall enough. I want the bottom edge to align with the speaker's bottom edge.
+- 2026-12-22T15:15Z agent, state: seen
+- 2026-12-22T15:17Z agent, iteration 7: Wi-Fi narrower and taller, its point on the speaker's bottom edge:
+  - Its lowest point now sits exactly on the filled speaker's bottom edge.
+  - It reaches about as high as the speaker's top.
+  - A new Wi-Fi spread knob sets how far it fans either side of vertical: 26°, 30° (the default) or 35°. The last try was 45°. At 26° and 30° it reaches the speaker's height; at 35° it is a little shorter, to keep it inside the icon's box.
+  - Waiting for: which spread. Also still open: the icon size, the battery outline's weight, the battery's width.
+- 2026-12-22T15:29Z owner: Clicking open preview doesn't do anything.
+- 2026-12-22T15:29Z agent, state: seen
+- 2026-12-22T15:30Z agent, state: Looking into why Open Preview does nothing.
+- 2026-12-22T15:31Z agent: About Open Preview: the preview window from 7:14 this morning was still running when you pressed. On macOS 27 the button cannot bring a window that is already open to the front; that is a known gap. The window sits in the Dock and in Command-Tab under the name "node".
+  - That window has since closed, so pressing Open Preview now should open a fresh one with the latest changes.
+  - If it still does nothing, say so here and I'll take it to the coordinator.
+- 2026-12-22T15:35Z agent: A correction to what I wrote about Open Preview: I was wrong about the cause. The coordinator reproduced it: the button's script was ending silently before doing anything, which had nothing to do with a window already being open. It is fixed now. Press Open Preview once more.
+- 2026-12-22T15:47Z owner: Wifi new height is good. Make it a little wider.
+- 2026-12-22T15:47Z agent, state: seen
+- 2026-12-22T15:47Z agent, state: Working on it: Wi-Fi a little wider at the same height.
+- 2026-12-22T15:48Z agent, iteration 8: Wi-Fi a little wider, same height:
+  - It fans 33° either side of vertical instead of 30°. The height you kept is unchanged, and its point still sits on the speaker's bottom edge. The spread knob is gone.
+  - Your turn: is the width right? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T15:58Z owner: Have the wifi icon be just a little less tall. Take the height from the lower band, which shouldn't be that much taller than the others.
+- 2026-12-22T15:58Z agent, state: seen
+- 2026-12-22T15:59Z agent, state: Working on it: a shorter wedge, the Wi-Fi a little less tall.
+- 2026-12-22T15:59Z agent, iteration 9: Wi-Fi a little less tall, the height taken from the lower band:
+  - The wedge at the bottom is now 5 units tall instead of 7: a little more than a band, which is 3.6.
+  - The two upper bands and the gaps are unchanged, so the icon is 16.6 units tall instead of 19. Its point still sits on the speaker's bottom edge.
+  - To keep the width you asked for last time, it now fans 38° either side instead of 33°.
+  - Your turn: is the Wi-Fi right now? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T16:03Z owner: It's a little too low. Center it vs the sound.
+- 2026-12-22T16:03Z agent, state: seen
+- 2026-12-22T16:04Z agent, iteration 10: Wi-Fi centred on the sound:
+  - It now sits halfway between the speaker's top and bottom, raised about 0.7 units, roughly half a pixel at 16 pt.
+  - Its size and shape are unchanged.
+  - Your turn: is the Wi-Fi right now? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T16:19Z owner: Ok that's good. Ship it. Icon size 16.
+- 2026-12-22T16:19Z agent, state: seen
+- 2026-12-22T16:19Z agent: Thank you. Now the bar's checks and packaging, then the coordinator lands it. Each of these icons will be 16 pt in the bar.
 
 ## Done when
 
@@ -121,3 +191,89 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - the compositor restarted, since the folders are read at its start; its log names the piece menu-bar and its feed.
   - What the owner should see: a black bar 28 points high across the top, windows placed below it, the focused app's name at its start (Tasks, Demo; any other app by its id), the battery and the date and time at its end.
   - Ending the trial: remove the piece file, its folder and the bundle, then restart the compositor. /etc and /run are rebuilt at every boot anyway.
+- 2026-12-22T13:46Z started
+- 2026-12-22T13:46Z Owner, in the thread, 2026-12-22:
+  - "We'll need an equivalent of the Apple menu all the way to the left."
+  - "Let's try a battery icon with a fill bar inside rather than discrete steps. Also, that icon is very small, let's see more icons from the same set next to it (Wifi/Sound) to judge if the scale is right."
+  - Working on iteration 3.
+- 2026-12-22T13:50Z Iteration 3 pushed (8bd6ae9e, [skip ci]):
+  - system menu's mark at the far left (knob: five of the icon set's; opens nothing yet);
+  - battery drawn here as one glyph on the set's battery: a bar filled to the level, a bolt cut through it when charging (the set has only four steps);
+  - Wi-Fi and sound beside it in the canvas only, icon size knob 16/18/20.
+  - Checked: tsc clean; off-screen render of both entries looked at.
+- 2026-12-22T13:50Z blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
+- 2026-12-22T13:52Z Battery glyph read at 1x, as the coordinator asked (0, 5, 20, 50, 100%, charging and not, at 16, 18 and 20 pt):
+  - with the narrowest bar at 0.75 units, 5% could not be told from 0%; raised to 1.5 units (one pixel at 16 pt and 1x), and 5% now shows;
+  - 20, 50 and 100% read; the bolt reads at 18 and 20 pt and is small but legible at 16.
+  - New entry "Menu bar: battery levels". Pushed as da43c038 [skip ci].
+- 2026-12-22T14:13Z Owner, in the thread, 2026-12-22: "Let's try a filled icon for sound, and a thicker icon for Wifi (with only 3 bands)."
+- 2026-12-22T14:14Z Iteration 4 pushed (c5f6206c, [skip ci]):
+  - sound filled (the set's twin);
+  - Wi-Fi in three bands, as three arcs or as dot and two arcs, at stroke 1.75, 2.25 or 2.5 (canvas knobs; default three arcs at 2.25).
+  - Checked: tsc clean; off-screen render looked at.
+- 2026-12-22T14:15Z Pushed 9a1e609a [skip ci]: the battery's outline follows the icon context's stroke; a canvas knob Battery outline (1.75 default, 2.25, 2.5), at the coordinator's request, so that the battery can match the Wi-Fi's weight. Rendered once at 2.5 and charging, and looked at it.
+- 2026-12-22T14:59Z Owner, in the thread, 2026-12-22: "Wifi icon looks ridiculous. Take inspiration from macOS wifi icon, and adapt to our icon library."
+- 2026-12-22T15:00Z Owner, in the thread, 2026-12-22: "Also if possible: make battery icon slightly wider."
+- 2026-12-22T15:01Z Iteration 5 pushed (1c1aad2b, [skip ci]):
+  - Wi-Fi: a glyph of our own, a wedge and two bands on one centre (half angle 45 degrees, wedge 4.8, bands 2.8 thick, gaps 1.8, outer radius 14), filled, round ends; canvas only; the earlier Wi-Fi knobs removed;
+  - battery wider: body 1 to 19.5, tip at 22.5, bolt re-centred.
+  - Checked: tsc clean; all three entries rendered off screen at 1x and looked at, enlarged.
+- 2026-12-22T15:12Z Owner, in the thread, 2026-12-22: "Ok. That's better. I think the Wifi icon can be just a little taller. And we'll go with the asterisk for the left menu icon as a temporary placeholder."
+  - Settled: the system menu's mark is the icon set's asterisk, as a temporary placeholder.
+- 2026-12-22T15:13Z Iteration 6 pushed (f23bf39c, [skip ci]): asterisk folded in as the system menu's mark (knob removed); the canvas's Wi-Fi 15.5 tall (was 14), wedge 5.3, bands 3, gaps 2.1. Checked: tsc clean; three entries rendered at 1x and looked at, enlarged.
+- 2026-12-22T15:15Z Owner, in the thread, 2026-12-22: "The wifi icon is too wide, and still not tall enough. I want the bottom edge to align with the speaker's bottom edge."
+- 2026-12-22T15:17Z Iteration 7 pushed (f3eb1d47, [skip ci]): the canvas's Wi-Fi with its point on the speaker's bottom edge (21.31), reaching 19 (26 and 30 degrees) or 17 (35), narrower than the 45 degrees before; knob Wi-Fi spread, default 30. Checked: tsc clean; each spread rendered at 1x and looked at, enlarged, beside the speaker.
+- 2026-12-22T15:31Z The owner, in the thread: "Clicking open preview doesn't do anything."
+  - Read: the preview opened at 7:14 (first frame in its log). Its status file and build log were not touched after that, so the press found the window's process still alive and only asked macOS to bring it forward. macOS 27 refuses that: it is the known open item in kit/docs/design-rounds.md.
+  - That process has since ended (no crash report, no error in its log), so the next press starts a fresh window.
+  - I opened nothing myself.
+- 2026-12-22T15:35Z Correction: my reading of the Open Preview failure was wrong. The coordinator reproduced the real cause: preview-mac's first line piped the worktree list through head under pipefail, and with 211 worktrees it ended with status 141 before doing anything. It is fixed on main. I told the owner to press once more.
+- 2026-12-22T15:47Z Owner, in the thread, 2026-12-22: "Wifi new height is good. Make it a little wider."
+  - Settled: the Wi-Fi's height (reach 19, its point on the speaker's bottom edge).
+- 2026-12-22T15:48Z Iteration 8 pushed (54503ecf, [skip ci]): the canvas's Wi-Fi at 33 degrees (was 30), reach 19 kept; the spread knob removed. Checked: tsc clean; the three entries rendered at 1x and looked at, enlarged.
+- 2026-12-22T15:59Z Owner, in the thread, 2026-12-22: "Have the wifi icon be just a little less tall. Take the height from the lower band, which shouldn't be that much taller than the others."
+- 2026-12-22T15:59Z Iteration 9 pushed (dffe076b, [skip ci]): the canvas's Wi-Fi with a wedge of 5 (was 7), bands 3.6, gaps 2.4, so 16.6 high (was 19); half angle 38 degrees to keep the width (0.8 to 23.2). Checked: tsc clean; rendered at 1x and looked at, enlarged.
+- 2026-12-22T16:04Z Owner, in the thread, 2026-12-22: "It's a little too low. Center it vs the sound."
+- 2026-12-22T16:04Z Iteration 10 pushed (edba7adb, [skip ci]): the canvas's Wi-Fi centred on the filled speaker's middle (12.0) instead of resting on its bottom edge. Checked: tsc clean; rendered at 1x and looked at, enlarged.
+- 2026-12-22T16:19Z Owner, in the thread, 2026-12-22: "Ok that's good. Ship it. Icon size 16."
+  - The design is declared right, as of iteration 10.
+  - Settled: status icons at 16 pt (the prototype's), the battery outline at the set's 1.75 (no change asked), the wider battery, the asterisk as the system menu's placeholder, sound filled; the Wi-Fi glyph as in iteration 10 (canvas only: the bar has no network item yet).
+  - Next: the checks, the packaging list, the changes entry and the workflow's verdict.
+- 2026-12-22T16:20Z The owner declared the design right, 2026-12-22T16:19Z, read by the coordinator in the thread: "Ok that's good. Ship it. Icon size 16." The coordinator's go for the checks: the two glyphs of our own stay in the bar's folder for this landing (the shared set is a later task); proof of the merged head on the remote machine in one job, then one workflow run on the coordinator's word; the packaging list goes to the image's agent through the coordinator.
+- 2026-12-22T16:24Z Checks written and pushed (e2f8a610, [skip ci]):
+  - the behaviour part menubar (shard 1, kit/apps/shell-menubar/test/menubar.py): shown, reserves its height, never takes the keyboard (also after a press on the bar), name from a fake feed, clock in a fixed zone, battery only with one;
+  - kitapp.App takes pass_fds; changes.md entry; the canvas tidied to the settled values.
+  - The batched proof job for the remote machine is ready, with a keyboard=whileShown build of the bar to show the keyboard check fails on it. The remote machine could not be reached at 16:4x UTC; trying again shortly.
+- 2026-12-22T16:25Z Remote proof job submitted once: run 20261222-162522-3084 at e2f8a610 (build, type check, shard guard, the menubar part with its time, the same part on a keyboard=whileShown build of the bar, the pictures suite). Packaging list sent to the coordinator for the image's agent.
+- 2026-12-22T16:35Z First proof run 20261222-162522-3084 (e2f8a610), read:
+  - passed: npm ci, build, typecheck, the shard guard, the pictures suite (786 pictures);
+  - menubar part, 13 s: reserves its height PASS, never takes the keyboard PASS; on the keyboard=whileShown build, never-takes-the-keyboard FAILS (field empty), as it must;
+  - menubar.shown, the name and the clock FAILED: a shell app's inspect tree lists its surfaces only (crates/backend-rune/src/shell.rs), so no testID inside the bar can be read. The battery check passed only because of that, so it is dropped.
+  - Changed: the name and the clock are now read from the display's pixels (db4a922d). Second, smaller run submitted: 20261222-163520-cffe.
+- 2026-12-22T16:36Z The first remote proof (20261222-162522-3084): the build, the type check, the shard guard and the pictures suite pass; the bar reserves its 28 pt and never takes the keyboard, and that check fails on a build of the bar that takes it. Three checks could not work: a shell app's inspect tree lists only its surfaces, so no text inside the bar can be read; the battery check had passed for that reason only and is removed. The name and the clock are now read from pixels. The coordinator: the bar lands with those, saying plainly what they do not check; reading a shell piece's content is T543.
+- 2026-12-22T16:39Z Name check's bounds argued from the font, as the coordinator asked (4f6a05f4, [skip ci]).
+  - Inter at 13 and weight 600: the advances (hmtx with HVAR) sum to 37.9 px for "Tasks" and 118.8 px for "org.example.Other".
+  - Bounds: 30 to 40 and 111 to 121. That is 8 below the advances for bearings, kerning and antialiased edges, and 2 above for rounding.
+  - The part's header and the check's docstring say what the pixel checks do not check: the name's words, the clock's words, the battery. T543 (the inspect tree describes a shell surface's content) replaces them.
+  - Nothing to close on the remote machine (coordinator: the tool's sweep closes its own windows).
+- 2026-12-22T16:55Z Second proof run 20261222-163520-cffe (at db4a922d), on the remote machine: all five checks of the part pass.
+  - shown (1920 x 28, black, mark ink at columns 19 to 28), reserves-its-height (window at y 28), never-takes-the-keyboard (field abcxyz), name-follows-the-feed (Tasks 36 px, org.example.Other 117 px, none 0), clock-follows-the-zone (407 and 393 lit pixels, different).
+  - The measured widths are inside the font-argued bounds of 4f6a05f4 (30 to 40, 111 to 121).
+  - Built with keyboard whileShown, the bar fails never-takes-the-keyboard only (field empty), as it should.
+  - Part time: 4 s by behaviour.sh, 16 s with the bar's build; added to kit/docs/ci.md (shard 1).
+  - Not verified: the name's and clock's words, the battery (T543), the compositor-restart behaviour, our own compositor (sway only).
+- 2026-12-22T16:56Z Second remote proof passed (163520-cffe): the bar's five checks pass, and a bar built to take the keyboard fails only that check. The name's measured widths (36 and 117 px) fall inside bounds argued from the font. The coordinator gave the go for the one workflow run.
+- 2026-12-22T16:58Z Workflow run started on the coordinator's word: run 51116298447 on be308a72 (main merged at d26324b4).
+  - The plan: the arm64 jobs and the compositor's build, then x86_64 after the arm64 tests (the branch changes package-lock.json); no macOS job.
+- 2026-12-22T17:13Z Workflow run 51116298447 on be308a72: the jobs that count (arm64) passed.
+  - Build 4m15s, conformance 10m41s, unit-pictures 9m52s, the four behaviour shards 9m21s to 10m15s, the shards check passed.
+  - The part menubar in behaviour-1: all five checks PASS, 14 s.
+  - x86_64 still running after arm64, as planned.
+- 2026-12-22T17:38Z Workflow run 51116298447 on be308a72 passed whole, x86_64 included (its seven jobs 4m50s to 10m40s); no macOS job (no Rust changed).
+  - The part's arm64 time, 14 s, is in kit/docs/ci.md (a Markdown-only push, no run).
+- 2026-12-22T17:39Z Landed on main as 3f948386, on run 51116298447 (head be308a72, every job green on both architectures). The coordinator read six test logs: 0 FAIL, 0 UNJUDGED; the bar's lines on arm64 and x86_64: shown at 1920 by 28, the window placed at y 28, the field keeps the keyboard, the name follows the focus (36 px, 117 px, none), the clock follows the zone.
+  - The packaging list is with the image's agent for the next desktop pin; the Mac and OS coordinators are told.
+  - Not checked: our own compositor (the checks ran under sway), a compositor restart, the laptop. Open: the image, the laptop trial, the glyphs into the shared icon set (a task of its own), the checks moved to text (T543).
+- 2026-12-22T17:40Z Landed by the coordinator as 3f948386 on run 51116298447. The packaging list is with the image's agent. Staying reachable for the laptop trial.
+- 2026-12-22T17:40Z Laptop trial: the bar comes with the image's pin, prepared by the image's agent; this agent builds nothing for it and answers the Mac coordinator's findings (coordinator's word).
+- 2026-12-22T17:45Z The image's agent prepared the next desktop pin (3f948386) on a base branch: the launcher's element builds the menu bar and installs its piece (order 20, reserving its height), the autocorrect lists and their notice are installed with it, and the image's integrity test gains a check for the bar (black at the screen's middle column for 20 to 40 rows, the first windows' tops at or under it). The OS coordinator reads the files before the push.

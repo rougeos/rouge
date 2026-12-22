@@ -41,6 +41,14 @@ pub struct WindowSpec {
     /// to the display ([`crate::shell`]). Where none can be had, the process exits with
     /// [`crate::shell::UNAVAILABLE_EXIT`].
     pub shell: bool,
+    /// The app runs without a window (`kit.runsWithoutWindow` in its declaration;
+    /// docs/app-structure.md, "An app that runs without a window"): the person's close of its
+    /// window closes the window and leaves the process ([`crate::protocol::Event::WindowClosed`]),
+    /// and the app opens and closes its window itself ([`crate::protocol::Request::Window`]).
+    pub runs_without_window: bool,
+    /// With `runs_without_window`, the process starts with no window (`kit-react start
+    /// --windowless`): the app opens one when it wants it.
+    pub starts_windowless: bool,
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").
@@ -199,33 +207,6 @@ impl GlideLaunch {
 
     pub fn parse(s: &str) -> Option<GlideLaunch> {
         [GlideLaunch::Chosen, GlideLaunch::Native].into_iter().find(|l| l.name() == s)
-    }
-}
-
-/// How much of the fingers' speed goes into the return when they lift past an end while still
-/// pulling (a flick at the top of a list): the default is a native list's, fitted on its returns
-/// under the owner's fingers (T331); the earlier value, which pushed the stretch about 9% deeper
-/// after such a flick, stays a switch away in the canvas (kit/docs/scrolling.md, "A lift past an
-/// end"). A process-wide setting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LiftReturn {
-    /// As a native list returns: 0.273 of the fingers' speed. The default.
-    #[default]
-    Native,
-    /// As before T331: 0.31, the carry of a glide that reaches an end.
-    Earlier,
-}
-
-impl LiftReturn {
-    pub fn name(self) -> &'static str {
-        match self {
-            LiftReturn::Native => "native",
-            LiftReturn::Earlier => "earlier",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<LiftReturn> {
-        [LiftReturn::Native, LiftReturn::Earlier].into_iter().find(|l| l.name() == s)
     }
 }
 

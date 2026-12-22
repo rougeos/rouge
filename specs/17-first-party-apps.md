@@ -25,6 +25,7 @@ Across the apps:
 - **Adapters.** The apps that hold data from outside services reach them through adapters, so that providers and backends can be added.
 - **Reactive data (D41, D209).** Most apps read saved state through live SQLite queries in controller hooks. Apps outside JavaScript need comparable schema and migration tooling. [Spec 10](10-reactive-data.md) separates current support from proposals.
 - **Resume the user's work ([D501](../decisions/D501-restoring-work-in-apps.md)).** Design each app for reopening with the same windows, layout and unfinished work. Derive progress from facts already saved. [Spec 10](10-reactive-data.md#reopening-with-work-intact) gives examples and checks.
+- **Sidebar scrolling.** In every app, sidebar contents fade at the top and bottom edges of the scrolling area (owner, 2026-12-22, T298). Kit's shared `Sidebar` is responsible for the effect. Files uses it for Favorites.
 - **One architecture, ideally.** "Ideally we re-use a single arch for a lot of these apps": libraries, adapters and sync designed once (Q209).
 - **Accounts once, in Settings.** An account added in Settings populates the apps that can use it.
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
@@ -33,12 +34,13 @@ Across the apps:
 
 ## Account packages and protocol adapters (D500, owner, 2026-12-21)
 
-Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Delivery of shared protocols remains open (Q500).
+Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Shared protocols ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)).
 
-## How they are built and delivered (D203, owner, 2026-12-21)
+## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
-- On Rouge, most apps ship individually as signed Flatpaks from our registry. They depend on the shared, signed framework Flatpak. The OS team owns the registry format and signing setup (T245).
+- On Rouge, most apps ship individually as signed Flatpaks from our registry. Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
+- First-party releases carry two signatures for key rotation. The registry format remains open in OS T245. Use local signed repositories in delivery trials until it is settled.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 - For core Flatpaks, [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) sets the direction. An offline copy ships in the image. An account can receive a newer version from the registry between OS releases. T288 covers how to select the newer copy and whether the store can use this arrangement.
 

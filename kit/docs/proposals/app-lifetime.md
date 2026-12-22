@@ -1,0 +1,743 @@
+# An app that outlives its last window, and a launch that reaches it (T486)
+
+**Status: accepted by the owner, 2026-12-22 (D225); nothing of it is built yet.** The owner said
+yes to the six leans of section 10, adding that an app ends when its last window closes unless it
+shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
+this document stays as the design, with its measurements and the steps of the build.
+
+How claims are marked:
+
+- **(M)** measured for this proposal; the conditions are given with it.
+- **(R)** read in a file of ours or of the renderer at our pin; the file is named.
+- **(S)** read in a public specification (the freedesktop specifications, the Wayland protocols).
+- **(A)** assumed, not checked: each says what would check it.
+- **(T512)** seen on our image: the development image of main on the lab PC (x86_64, systemd
+  261.5, the session bus a dbus-daemon started with `--systemd-activation`), with a stand-in app,
+  by the base system's coordinator in task T512. Not checked on aarch64, nor with a real app of
+  ours.
+
+## Why
+
+The apps' coordinator has started the Files app (T117; T483 a watched folder cache, T484 the
+first real window, T485 the first frame when no window is open). The owner's requirement for it
+(2026-12-17, D91):
+
+> As much as possible we should aim for instant load time when opening a folder. [...] This
+> should also be the case when no Files window are visible, so that opening a window is always
+> INSTANT.
+
+And, the same day, on D85:
+
+> The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app,
+> as its such a core part of the DE.
+
+Today an app has one window, in one process. Closing that window ends the process after its
+closing handlers (T432, `onClosing` with the reason `closed`, at most 200 ms). A second launch
+starts a second process. Nothing lets a running app be asked to open a window. **(R)**
+`kit/packages/cli/node/launch.mjs`, `kit/crates/backend-rune/src/closing.rs`.
+
+What Files needs, in its coordinator's order (agentcom, 2026-12-22):
+
+1. the process and its cache survive the last window's close, and a launch reopens a window in
+   that process;
+2. a launch that opens a given folder in the running app;
+3. several windows in one process;
+4. started at sign-in, before any launch.
+
+The cache itself is JavaScript in the app's worker, behind a controller with synchronous
+snapshots (T483). Its coordinator asked for a comparison of a resident process against a separate
+watcher process on three figures: the time to the first correct contents after the last close,
+idle memory and processor, and the number of watches.
+
+## In one page
+
+- **An app declares that it runs without a window** (`kit.runsWithoutWindow: true` in its
+  `package.json`). Its process then stays when its last window closes. An app that does not
+  declare it sees no change at all: no bus name, no new event, the same `onClosing`.
+- **The whole process stays**, its JavaScript, its renderer and its cache, with the window's
+  drawing parts released. Measured in the container: with two allocator arenas the kept process
+  holds 35.5 MB private, about 18 MB more than a bare Node helper (17.0 MB); a cache of 10,000
+  entries adds about 18 MB to either. A window comes back in 1.3 to 5.9 ms, against 63 ms for a
+  cold start in the container and about 0.8 s for a first start on the image. A helper process
+  would save those 18 MB and cost every first window a cold start.
+- **A launch reaches the running app over the session bus**, through the freedesktop application
+  interface (`Activate`, `Open`, `ActivateAction`). The renderer already serves it. The session
+  starts the app on demand through a D-Bus service file and a user unit in `app.slice`, which are
+  files of the image (area os). Flatpak apps and other toolkits' apps are launched the same way.
+- **What a launch carries:** open or bring forward a window; open these paths; run one action
+  the app exports. Restoring a window by its key is reserved for the session (T426).
+- **Focus comes only with an activation token** (xdg-activation), minted by our compositor for
+  the client that has the person's input. A window that arrives without one opens without the
+  keyboard and asks for attention. Our compositor has no such protocol yet and focuses every new
+  window when it maps: that is a compositor task.
+- **Several windows in one process** are the third step. The smallest build is one window,
+  reopened: a launch while the window is open brings it forward or navigates it.
+- **A windowless app that crashes** is started again by its unit, windowless, within a limit. One
+  that hangs is found by the next launch, which says so with the app's name and offers to end it.
+
+## 1. Staying alive
+
+### What an app says, and where
+
+| | A field of the declaration | A call at run time | Both |
+| --- | --- | --- | --- |
+| How | `kit.runsWithoutWindow: true` in `package.json` | `keepRunning(true)` from `@rouge-kit/react` | The field says the app may; a call may end it sooner |
+| Known before the process starts | Yes: the image's build, the session and the system's background list can read it | No | Yes |
+| Cost | One field, read by `kit-react start` (`declaration.mjs`) | A state the backend must change while running | Both |
+
+**Recommendation: the field, and nothing at run time for now.** The session needs to know it
+before the process exists: to write the D-Bus service file and the unit (section 4), to start the
+app windowless at sign-in if the owner wants that (section 10, Q1), and to tell the system's
+background list what to expect (spec 32, section 3.1). A run-time switch is only needed by an app
+that stays for a while (a transfer running), which is the status icon's case (D173) and comes
+with T108.
+
+The field implies that the app is single-instance and owns its id on the session bus (section 4).
+A separate field, `kit.isSingleInstance`, is proposed for apps that do not stay but should receive
+a second launch (Q5); the smallest build does not need it.
+
+### Who may
+
+Holding the rule is not the framework's job: an app that skips the framework (a plain Node
+process, another toolkit) can stay alive anyway. The rule is held by the system (spec 32,
+section 3.1): a subject with live processes and no mapped window, after a grace period, is ended
+unless it shows a status icon (D173, answer 5) or is one of our own system apps (D85's
+refinement). The framework's part:
+
+- It honours the field for any app.
+- Our own system apps are, as the OS coordinator proposed (spec 32, section 3.1), the ids the
+  image's build writes for apps under `/usr/lib/rouge/apps`. Nothing a person installs can be on
+  that list. Which first-party apps are on it is Q2.
+- For an app that is not on the list, the field will mean "and shows a status icon while it has
+  no window". The status icon is T108's design (Q200, whose icon). This proposal leaves room for
+  it and builds nothing of it: when T108 lands, the framework shows the icon for such an app
+  itself, so that an app cannot run windowless without it.
+
+What "seen" means for the others, in spec 32's words: "a subject with live processes and no
+mapped window". Our kept process stays in its unit in `app.slice`, so it is that subject, found
+from the user manager's units and the compositor's window table, as spec 32 has it. Nothing in
+this design hides a process from that list.
+
+## 2. Where the state lives
+
+### The options
+
+- **A. The whole process stays,** the window hidden and its renderer kept.
+- **B. The whole process stays, the window's drawing parts released:** the GPU device, the
+  swap chain and the renderer's caches for the window. The renderer has this as one call,
+  `App::release_gpu_when_closed` **(R)** `rune-host/src/app/run.rs`.
+- **C. A helper process holds the cache;** the UI process ends with its window, and each new
+  window is a new UI process that asks the helper for the listing.
+- **C'. A desktop service holds the folder cache** for Files and for the open and save panels.
+  D91 leaves "where the cache lives" open (Q206). The cost is that of C, shared.
+
+### What was measured
+
+**(M)** On the remote build machine, in the workflow's container (Fedora, aarch64, 18 processors),
+sway headless at scale 1, the demo app (`kit/apps/demo`) at 800x600, Node 26.15. The windows drew
+on the CPU in both painter settings: this container has no GPU path for a window, so B's GPU
+release is not measured here. A probe in the backend (two commits on this branch, reverted in
+06d7c0b5: `crates/backend-rune/src/t486_probe.rs` and `tests/bench/t486_lifetime.py`) turned on
+the renderer's `keep_running` and `release_gpu_when_closed`, closed the window as the compositor
+does (`swaymsg kill`), and reopened it through `AppHandle::open`. Runs 20261222-132831-0e20 and
+20261222-133655-5409. Private dirty memory is the figure to compare: proportional size (PSS) moves
+with what else shares the pages.
+
+| State | Private dirty | PSS | Threads |
+| --- | --- | --- | --- |
+| Open, idle | 88.9 MB | 141 MB | 30 |
+| Last window closed, process kept (A) | 88.0 MB | 139 MB | 18 |
+| The same, then `malloc_trim(0)` | 87.9 MB | 139 MB | 18 |
+| Closed, GPU released on close (B, CPU path) | 87.5 MB | 163 MB | 18 |
+| Open, idle, `MALLOC_ARENA_MAX=2` | 36.6 MB | 89 MB | 30 |
+| **Closed, kept, `MALLOC_ARENA_MAX=2`** | **35.5 MB** | **86 MB** | 18 |
+| Helper (C): Node, idle | 17.0 MB | 50 MB | 7 |
+| Helper (C): Node holding 10,000 entries with their attributes, 100 folders watched | 35.2 MB | 77 MB | 7 |
+
+By kind of mapping, closed and kept: 77.6 MB of anonymous mappings (the C library's per-thread
+arenas, as T323 found for a shell piece), 7.2 MB of the main heap, 1.6 MB of the node binary,
+0.9 MB of our native module. With two arenas the anonymous mappings fall to 21.6 MB.
+
+Processor while closed: no measurable time over 10 s and no wake-up of our own (the busy watchdog
+parks since T416) **(M)**.
+
+| First frame | Median (min to max) |
+| --- | --- |
+| Reopen in the kept process, request to the first frame drawn (A, 7 reopens) | 1.7 ms (1.3 to 5.7) |
+| The same with the GPU released on close (B, CPU path) | 5.2 ms (4.7 to 5.9) |
+| The same with two arenas | 2.6 ms (1.7 to 3.6) |
+| Cold start in the container, warm disk cache: spawn to the first frame with the app's content (7 starts) | 63 ms (58 to 74) |
+| Cold start of a shell piece on our image in a VM, after the compositor's ready (`kit/docs/on-our-image.md`, T242) | 829 ms **(R)** |
+| First start on macOS with stale shader libraries (T465) | 5 to 7 s **(R)** |
+
+The reopen reuses the React tree as it was: the probe has no way to ask the app for a fresh
+screen. A real reopen mounts the window's content again (section 6), which costs a React render
+of one screen: the canvas measured 39 ms for its heaviest entry (1,667 elements) and under two
+frames for the median one (`kit/docs/perf-review/2026-12-22.md`) **(R)**. A folder of Files is
+far lighter than the heaviest entry. To be measured in the smallest build (section 9).
+
+### On a GPU, and on the image
+
+Not measured here. T323's figures on the lab PC (an Nvidia card, our session) are the estimate
+until then **(R)** `tools/task show T323`:
+
+- a shell piece on the GPU: 240 MB PSS, 168 MB private, of which the GPU's user drivers take
+  108 MB PSS (most of it the driver's code, file pages the kernel can drop), the driver's system
+  memory 12 MB, and 74 MiB of the card's own memory;
+- each further piece about 120 MB private;
+- two arenas saved about 9 MB on one piece there.
+
+So on a GPU, A keeps a device, its driver's allocations and some card memory for a window nobody
+sees. B gives those back, at the price of making the device again on reopen. How to measure it:
+the same probe, or the smallest build's own bench (section 9), on the lab PC through the base
+system's coordinator (asked through the kit coordinator), reading private dirty, the card's memory
+(`nvidia-smi`) and the reopen time with and without B; and the cold start on the image after
+sign-in in the VM, as `kit/docs/on-our-image.md` measured the piece.
+
+### What it points to
+
+**Recommendation: B, with two arenas.**
+
+- Against C: with two arenas, C saves about 18 MB (35.5 MB for the kept process without a cache,
+  against 17.0 MB for Node alone; the cache costs either the same, about 18 MB for 10,000
+  entries). Without two arenas it would save about 71 MB. It costs every first window a cold
+  start (63 ms in the container, about 0.8 s on the image after sign-in) plus moving the listing
+  from the helper, and it splits Files into two programs. The owner asked for an instant window;
+  C cannot give one.
+- Against A: B gives back the GPU's share where there is a GPU, which A keeps for a window nobody
+  sees. Its reopen costs a few milliseconds more on the CPU path (5.2 against 1.7 ms); on a GPU,
+  making a device again costs more, to be measured. If that measure is large, a window held
+  closed for a short time (seconds) and released after is the middle way the renderer already
+  offers for minimized windows (`release_gpu_when_minimized`).
+- Two arenas are a process-wide setting, made at start (`MALLOC_ARENA_MAX`, or `mallopt` before
+  the first threads). They cut 52 MB of a kept process and the same of an open one. Their cost to
+  frame times is not measured: that measurement belongs with T323's cuts, and the kept app should
+  take the setting whatever T323 decides for the others, since it spends most of its life idle.
+- C' stays possible later for the open and save panels: nothing here prevents Files from serving
+  its cache to them.
+
+What a kept, windowless process can still release, in order of size: the allocator's arenas
+(above), the GPU device and the window's surfaces (B), the renderer's glyph and image caches, and
+the app's own data for the window (the app's part, told by the window's close, section 6). The
+JavaScript heap is small (7 MB in the demo, `kit/docs/perf-review/2026-12-22.md`) and not worth a
+collection of its own.
+
+## 3. Several windows in one process
+
+### What it takes
+
+The renderer has it: `Tx::open_shared_window` opens a second native window on the same app
+state, with its own view function, retained tree, focus, clocks and accessibility tree; closing it
+drops only that window **(R)** `rune-el/src/el/tx/window.rs`. Our framework has one window in
+every layer:
+
+- **React** (`packages/react`): one root, which is the window. Proposed: a `<Window>` element.
+  An app renders zero or more of them, each with a `key` (the window's opaque key, D501 and
+  T423), a title and its size, and an `onClose` for the person's close. Closing a window is the
+  app removing its `<Window>`. An app that renders no `<Window>` gets today's implicit one, so
+  existing apps are unchanged.
+- **The protocol** (`crates/core/src/protocol.rs`): no window in any operation or event. Needed:
+  a window's root created and closed, and every event (keys, pointer, focus, close, resize, the
+  appearance) carrying its window.
+- **Core:** one tree with several roots, one per window, and each window's overlays and focus.
+- **The backend:** one renderer window per root (`open_shared_window`), its view built from its
+  root; `closing.rs` turns only the last window's close into the process's end, as its own comment
+  already says; inspect, the canvas control and the behaviour checks address a window.
+- **Commands and the menu bar** (D220): the focused window's scope.
+
+This is the size of a brick of its own, larger than the rest of this proposal together.
+
+### Can the smallest build do without it
+
+Yes: **one window, reopened.** A launch while the window is open brings it forward, or, for
+"open this folder", navigates it. What that costs Files:
+
+- no "New Window" until this brick lands. Its coordinator had counted on a second process for it.
+  With a single-instance app, a second process means opting one launch out of the single instance:
+  a cold start, its own cache (35 MB and more) and its own watches for each window, and a process
+  that no later launch reaches. Not recommended: it gives the owner's "same for new window open"
+  the cold start the whole design avoids.
+- the app's root should already render its window as a `<Window>` with its key, so that several
+  windows later are more of the same rather than a rewrite.
+
+**Recommendation:** the smallest build reopens one window; `<Window>`, with at most one at a time,
+is its interface; several windows are the next brick, Files' third priority.
+
+## 4. A launch that reaches the running app
+
+### The options
+
+- **D-Bus, the freedesktop application interface** **(S)** (the Desktop Entry specification,
+  "D-Bus Activation"): the app owns its id as a name on the session bus and serves
+  `org.freedesktop.Application` with `Activate(platform_data)`, `Open(uris, platform_data)` and
+  `ActivateAction(name, parameter, platform_data)`. A desktop entry with `DBusActivatable=true`
+  says so, and a D-Bus service file lets the bus start the app.
+- **A socket of our own** in the runtime folder.
+- **The compositor as the broker:** the launcher asks the compositor, which finds or starts the
+  app and tells it over a protocol of ours.
+
+What exists: the renderer's `single_instance(id)` does the first two together **(R)**
+`rune-shell/src/open_url/instance.rs`, `instance/linux.rs`, `instance/dbus.rs`. The first process
+binds `$XDG_RUNTIME_DIR/rune-instance-<id>.sock` (which decides who is first, one launch at a time
+under a lock beside it), then owns the id on the session bus and serves the interface. A later
+launch connects, hands its arguments and its activation token over, and exits. A process that has
+died leaves a socket that refuses the connection and is taken over; one that hangs is taken over
+too. A launch that arrives while the first is quitting is held and starts the app again once that
+process has let go. `Activate` and `ActivateAction` reach `App::on_reopen` (the action's name is
+not passed on today), `Open` reaches `App::on_open_files` for `file://` URIs and
+`App::on_open_url` for links. Our build has the renderer's `dbus` feature on **(R)**
+`kit/Cargo.toml`.
+
+| | D-Bus application interface | Our socket only | The compositor as broker |
+| --- | --- | --- | --- |
+| A Flatpak app | The same: a Flatpak app may own its own id and names under it, and no other name **(T512)**; that Flatpak exports its service files is (A) | No: a sandbox's runtime folder holds only its own entries and the bus proxy, not the host's sockets **(T512)**, so the launcher would need to know each sandbox's path | Needs Flatpak apps to speak our protocol: they do not |
+| Other toolkits' apps | The same: GTK's and Qt's single-instance apps use this interface (A: GTK's `GApplication` with `G_APPLICATION_HANDLES_OPEN`, Qt with KDBusService) | No | No |
+| Who can call it | Any unsandboxed process of the person; a sandboxed one only for names its manifest may talk to (section 4, "Who can call it") | Any process of the person that can reach the folder | Whatever the compositor allows |
+| Start on demand | The bus, through a service file that names a systemd user unit | Needs a launcher that tries the socket, then starts the app | The compositor starts processes: it does for shell pieces, not for apps |
+| What we build | Little: the renderer serves it; the files are generated | The same, less | A protocol, a broker, and the start of every app moved into the compositor |
+
+**Recommendation: the D-Bus application interface, served by the renderer, started on demand by
+the session through systemd.** The socket stays as the renderer uses it, to decide which process
+is first and to hold a launch that comes during a quit; it is not an interface we offer. The
+compositor is not the broker: it would have to know every toolkit, and it would put the start of
+apps into the one process that must never wait on one (D86).
+
+### What a launch carries
+
+| A launch | The call | What the app gets |
+| --- | --- | --- |
+| Open the app (the launcher, the dock, a second `kit-react start`) | `Activate` | "activate": bring its window forward, or open one |
+| Open these folders or files | `Open` with `file://` URIs | "open", with the paths |
+| One of the app's exported actions ("New Window" when there are several windows) | `ActivateAction` | "action", with its name and its typed input |
+| Restore the window with this key (the session, T426) | reserved | "restore", with the key: the app's own opaque text, minted by the app (D501; T423 designs the key and its handoff, not this proposal) |
+
+Each carries the launch's activation token in `platform_data` (`activation-token`), which the
+framework uses for the window it shows or raises; the app never sees it.
+
+In `@rouge-kit/react` (the names a developer writes; the Rust interface takes the same names when
+it is built, spec 13, section 5):
+
+```ts
+// The app's launches, the first included: the paths it was started with, or none.
+onLaunch((launch: Launch) => { … }): () => void;
+
+type Launch =
+  | { readonly kind: "activate" }
+  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "action"; readonly name: string; readonly input: unknown };
+```
+
+Called in a controller's effect, like `onClosing`. An app with no handler gets the framework's
+default: show the window. A start by the session with no launch (sign-in, a restart after a crash)
+gives no launch event: the app starts windowless and waits.
+
+**What a second launch from a terminal does:** `kit-react start --app DIR` for an app that is
+already running hands its arguments to the first process over the socket and exits 0 at once, as
+the renderer does. There is no terminal in the product (pillar 6); on development images it is
+how the strip and agents start apps. A flag `--new-instance`, for development and tests only,
+starts a second process beside the first, with no bus name.
+
+**What the launcher and the dock call:** `Activate` or `Open` on the app's id, on the bus, with a
+token they asked the compositor for (section 5); never a process of their own. A second
+`kit-react start` costs a Node start (10 to 20 ms on the image, `kit/docs/on-our-image.md`
+**(R)**) just to forward; a bus call does not.
+
+### Who can call it, and what they can cause
+
+This section is written to be read by the outside reviewers (`agents/outside-reviews.md`): a
+process that any local process can reach goes to both before it merges.
+
+**Who.** The session bus is the person's. Every unsandboxed process of the person can call any
+name on it: that is "the person" for our services (D183), the same trust as a launch from the
+launcher. A Flatpak app's bus goes through Flatpak's filter: from inside the image tests' app, a
+call to another program's name fails (`ServiceUnknown`, the proxy's refusal), and so does asking
+for its credentials; the only names it sees are the bus, the two portals and connection ids
+**(T512)**. A manifest may widen that (`--talk-name`). A sandboxed app has no reason to call another app directly: it opens files and links
+through the portal, whose backend is ours and is unsandboxed.
+
+**What each call can cause, and the bounds the framework keeps** (before the app's code sees it):
+
+| Call | What a caller can cause | Bounds |
+| --- | --- | --- |
+| `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
+| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | `file://` only (other schemes refused, unless the app declares them); at most 64 URIs and 4,096 bytes each; each made absolute and normalised, never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
+| `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
+| The socket (renderer's) | The same three, from a process that can reach the runtime folder | The same bounds; not reachable from a sandbox: its runtime folder holds only `app`, `bus`, `doc`, `flatpak-info`, `p11-kit` and `.flatpak` **(T512)** |
+
+**What a caller can never reach this way:** the app's data or database, any command that is not
+exported, any permission (identity only ever restricts, D183), the keyboard without a token, and
+anything the caller could not have done by launching the app itself.
+
+**Refused callers.** The framework answers only unsandboxed callers: it reads the caller's
+process from the bus (`GetConnectionCredentials`, which on the session bus gives `ProcessFD`
+beside `ProcessID`, so that a reused number cannot pass **(T512)**) and refuses a caller in a
+Flatpak scope (`app-flatpak-*.scope`, spec 32, section 1.1). A sandboxed caller's connection is
+its bus proxy's, a process of Flatpak's that runs inside the app's own scope (T512;
+`os/docs/service.md`): so the refusal reads the caller's control group, through the process
+descriptor, and never its executable, which is the proxy's and says nothing of the app. This
+restricts and grants nothing, so it fits D183. An app that wants sandboxed apps to reach it opens a portal of
+ours, never its bus name.
+
+**A name taken first.** The session bus has no policy for names: any unsandboxed program of the
+person can own any free name, so an app's id can be taken by another program before the app
+starts **(T512)**. The unit's `BusName=` does not prevent it: it only makes the image's unit fail
+to become active. A launch would then be talking to that program: it would get the paths the
+person asked to open and the activation token, and could put up a window that looks like the app.
+What our launchers do (the launcher, the dock, the forwarding `kit-react start`), before they send
+any path or token:
+
+- ask the bus for the name's owner's credentials, take its process descriptor, and read that
+  process's control group through it;
+- compare it with the unit the image ships for that id (`app-<id>.service` in `app.slice`,
+  section 4 below). Only if they match is the call sent, with its paths and its token;
+- if they differ, send nothing, and tell the person that the app could not be opened because
+  another program holds its name, naming that program as D88 asks (its unit, or the app a Flatpak
+  scope names), with a way to end it; once it is ended, the image's unit is started again.
+
+What it protects against, said exactly: a mistake or a confused program of the person's own (a
+development build or a second copy left running with the same id), and a sandboxed app whose own
+id is the same as ours (a Flatpak may own its id, and its scope is `app-flatpak-<id>-<n>.scope`,
+not the image's unit). It is not a defence against a hostile unsandboxed program: that program is
+the person as far as our services can tell (D183), can already read every path Files can, and
+could place itself in a group named after the app (spec 32, section 1). The trust level stays
+"the person's own programs"; the owner's condition that no unauthorized program runs outside a
+sandbox (Q170, T276) is what narrows it.
+
+**Paths a caller could not read.** An unsandboxed caller is the person and could read any path
+Files can; a sandboxed caller is refused. So `Open` lends no reading to anyone. What Files shows
+of a path is shown to the person, never answered to the caller.
+
+**Rate.** The renderer queues each request onto the drawing loop and collapses window requests.
+Beyond that, at most 10 requests a second from one caller are acted on, the rest dropped with one
+line in the app's log **(proposed; the number to be set by the behaviour check)**.
+
+### Starting on demand, and races
+
+The image ships, for each app that runs without a window (generated by the build from the
+declaration, as `kit-react shell-piece` writes a piece's file **(R)** `packages/cli/node/piece.mjs`):
+
+```ini
+# /usr/share/applications/io.rouge.Files.desktop (excerpt)
+[Desktop Entry]
+DBusActivatable=true
+
+# /usr/share/dbus-1/services/io.rouge.Files.service
+[D-BUS Service]
+Name=io.rouge.Files
+Exec=/bin/false
+SystemdService=app-io.rouge.Files.service
+
+# /usr/lib/systemd/user/app-io.rouge.Files.service
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=5
+[Unit]
+StartLimitBurst=3
+StartLimitIntervalSec=60
+```
+
+- The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
+  after its id, as spec 32's rule (section 1.1) needs, and not under the bus's own unit: a call
+  to the stand-in's name started its unit, whose control group was
+  `.../user@1000.service/app.slice/…`, and with `Exec=/bin/false` the bus did not start it by
+  itself **(T512)**.
+- The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
+  one (`app-<id>.service`) is for the OS coordinator (A: the freedesktop naming allows it for an
+  activated service).
+- The unit starts the app **windowless**: the window comes from the launch's call, which the bus
+  delivers once the app owns its name. The same unit serves sign-in (Q1) and a restart after a
+  crash.
+- The environment is the user manager's, where the compositor put `WAYLAND_DISPLAY` (spec 34,
+  section 3, item 2) **(R)**: the activated unit had `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`,
+  `XDG_SESSION_ID`, `XDG_DATA_HOME` and the bus's address **(T512)**.
+
+Races:
+
+- **Two launches at once:** the bus holds both calls until the name is owned and starts one unit;
+  systemd merges the two start jobs. Two `kit-react start` from a terminal meet at the renderer's
+  lock: one binds, the other forwards **(R)** `instance/linux.rs`.
+- **A launch while the app is closing** (a quit, within its 200 ms): the process gives up its bus
+  name first thing when `closing` begins, so the next call starts the unit again; systemd starts
+  it once the stopping process has gone: a call sent 0.5 s into the stand-in's stop was held and
+  answered by a new process 2.5 s later, and a plain start during a stop waited and ended active
+  **(T512)**. The renderer holds a launch that reaches the socket meanwhile and starts
+  the app again after **(R)**. For a kept app, closing the last window is no longer a quit, so
+  this race is only on a quit or the end of the session.
+
+## 5. Coming to the front
+
+What exists:
+
+- **The renderer** binds `xdg_activation_v1`, asks a token for its own surface, reads
+  `XDG_ACTIVATION_TOKEN` at start, and activates a window with a token handed to it
+  (`AppHandle::activate`, a launch's token) **(R)** `rune-window/src/unix/wayland/state.rs`,
+  `window/mod.rs`, `rune-host/src/app/handle.rs`.
+- **Our compositor** has no activation protocol, and focuses every new window when it maps, so
+  any client can take the keyboard and the clipboard by opening a window **(R)**
+  `desktop/compositor/README.md`, "Security notes" and "Not in it yet".
+
+What the compositor needs (a compositor task):
+
+1. **The protocol**, `xdg_activation_v1` **(S)**: a client asks a token, giving the serial of an
+   input event it was sent and its surface; the compositor gives it one; another client presents
+   it with its surface to be activated.
+2. **When a token is worth something:** issued for a serial of a key or button press that the
+   client received while it had the keyboard, among its recent ones (the rule the compositor
+   already keeps for a popup's grab **(R)**); used once; a few seconds old at most; void as soon
+   as the person gives input to another client after it was made.
+3. **Who mints tokens:** only the compositor. The launcher and the dock are pieces of the shell:
+   they ask for one when the person presses an app, like any client with an input serial. An app
+   asks for one to hand to another (Files opening a file in another app). The session's relaunch
+   after a restart (T426) has no input: its windows open without the keyboard, which is right.
+4. **A window that maps without a valid token** opens without the keyboard, above the others or
+   behind them as placement decides, and asks for attention: its dock icon is marked (when the
+   dock exists) and the window's title shows it. It never takes the keyboard from the window the
+   person is typing in (D86). A popup or dialog of the client that has the keyboard is not a new
+   window and keeps today's rule.
+5. **The change of today's rule** (focus at map) touches every client: a GTK app started from a
+   terminal on a development image, with no token, would open without the keyboard. The order is
+   the compositor coordinator's to choose; this proposal only needs that our launches carry tokens
+   from the day the compositor honours them (Q4).
+
+## 6. Starting and stopping
+
+**Starting.** Two ways, the same unit:
+
+- **On first use** (the default): the first launch starts the app through the bus. The first
+  window after sign-in pays a cold start; every one after is warm.
+- **At sign-in:** the session starts the unit, windowless, so that even the first window is warm.
+  For our system apps only: D85's exemption covers what starts at sign-in, and D173's dialog
+  (answer 4) is for the others. It costs the kept process's memory from sign-in on (35.5 MB
+  private plus the cache, measured above), and the start's processor time during sign-in, when the
+  desktop is coming up (D86). Whether Files does it is Q1.
+
+**Stopping:**
+
+| Why | How | What the app gets |
+| --- | --- | --- |
+| The person quits it | With a window: its Quit command. Windowless: from the task manager, or the dock's menu when it exists; the session stops its unit | With a window: `onClosing("quit")`. Windowless: `"ended"` (the unit's stop is a signal) |
+| Memory runs short | The memory guard (spec 32, section 2.2): an app with no window and no work to lose is the first to end, before any pause and dialog (Q3) | `"ended"` |
+| An update | The image's update restarts the machine (bootc). A kept app of another source (a Flatpak updated in place) is restarted windowless by the session after the update (D170's mechanics, Q165) | `"ended"`, then a new start, windowless |
+| The session ends | Its unit is stopped with the rest | `"ended"` |
+
+**`onClosing`'s reasons, once "closed" no longer ends the process.** For an app that declares
+`runsWithoutWindow`:
+
+- `"closed"` never comes: the last window's close does not end the process. The window's close
+  is the `<Window>`'s `onClose` (section 3), where the app retires the window from its open set
+  (D501: an explicit close retires it).
+- `"quit"` comes when the app is asked to quit while it has a window.
+- `"ended"` comes on a signal, as today, whatever the app's windows: a stop of its unit, memory,
+  the session's end.
+- The window's close also tells the app to let go of what only the window needed: it unmounts
+  the window's content, so that a reopened window shows the state the app chooses (Files: the
+  folder of the launch, or its default), not the closed window's. The data the cache holds stays.
+
+**An app that does not declare it:** nothing changes. One window, the process ends when it closes
+with `"closed"`, no bus name, no `onLaunch` events, a second launch starts a second process.
+
+## 7. When it goes wrong
+
+- **A crash while windowless.** The unit restarts it, windowless, after a second, at most three
+  starts in a minute (the same limits as the compositor's unit, spec 34, section 3). Past the
+  limit the unit is left failed, and the next launch starts it again (a launch resets it). The
+  person sees nothing; the next window may be cold. A crash while a window is open: the window
+  goes, and the person sees it go, as today; the unit restarts the app windowless, and the window
+  comes back only if the person launches it again or the session restores it (T426).
+- **A hang of the app's JavaScript.** The bus is served on a thread of the renderer's, not the
+  app's, so a launch is still answered: the window opens, drawn by the interface thread, and shows
+  the busy state over its last frame (D72; `crates/backend-rune/src/busy.rs`) **(R)**. The
+  compositor's "not answering" applies to it as to any window.
+- **A hang of the interface thread** (or the whole process): a launch's call is not answered. The
+  launcher waits a short time (2 s proposed; a kept app answers in milliseconds), then says that
+  the app is not responding, naming it (D88's rule), with a way to end it: the session stops its
+  unit (`TimeoutStopSec=5`, then it is killed), and a new launch starts it again. The person is
+  never left waiting on the app (D84). Without a launch nobody notices; a systemd watchdog
+  (`WatchdogSec=`, pinged from the drawing loop) would, at the cost of a wake-up every few seconds
+  in an idle app (D119): not proposed for the smallest build.
+- **The desktop always takes priority** (D86): the kept app is in `app.slice` like any app, below
+  the session for processor and memory, and paused with the others by the memory guard. Its
+  watches are its own (inotify's per-user limits are the person's; Files' budget, Q206).
+- **A message that something is in use names the app** (D88): a kept Files must not hold a
+  removable volume busy. inotify watches do not keep a volume from being unmounted **(A: the
+  kernel removes them with `IN_UNMOUNT`; check in T483)**, but an open folder does: the cache
+  reads a folder and closes it, never holds it open while windowless.
+
+## 8. What it asks of others
+
+Each a task to create, in the area named.
+
+**Compositor (area kit, the compositor's coordinator):**
+
+1. `xdg_activation_v1`, with the token rules of section 5 (an input serial, single use, a short
+   life, void on later input elsewhere), and the launcher's and the dock's tokens.
+2. A new window without a valid token maps without the keyboard and asks for attention; the order
+   of the change for other clients is the compositor's (Q4).
+3. The compositor's window table per app id, read by the session's background service (spec 32,
+   section 3.1): already its own; to agree the interface with the OS coordinator when that service
+   is built. Nothing new for this proposal.
+
+**The session (area os, spec 34):**
+
+1. D-Bus activation through systemd: the session bus starts a `SystemdService=` unit in the user
+   manager, with the manager's environment. Done: seen on x86_64 in T512 (with the process
+   descriptor, the Flatpak filter and a start behind a stop); aarch64 and a real app of ours
+   remain.
+2. The unit's name for a single-instance app: `app-<id>.service` with no instance, in spec 32's
+   naming (section 1.1). Agree or give the name.
+3. If the owner says yes to Q1: start the windowless system apps' units at sign-in, after
+   `graphical-session.target`, and stop them with the session.
+4. The memory guard's order (spec 32, section 2.2): a windowless system app with no work to lose
+   is ended before the pause and the dialog, if the owner says yes to Q3.
+
+**The base system (area os):**
+
+1. Ship, for each app that declares `runsWithoutWindow`, the desktop entry with
+   `DBusActivatable=true`, the D-Bus service file and the user unit of section 4, generated by the
+   build from the app's declaration (the framework's command writes them; the element installs
+   them).
+2. The image's list of our own system apps (spec 32, section 3.1), which the session's background
+   service reads: the ids of `/usr/lib/rouge/apps`, or the narrower list of Q2.
+3. A check in the image's tests: an activated app runs in its unit in `app.slice`, a second
+   activation reaches the same process, a Flatpak app's `Activate` works the same way (T091's test
+   app), and a sandboxed caller is refused by one of ours.
+
+## 9. The smallest build
+
+Steps, each landing on its own, each with its checks. A new behaviour check goes in a part, and
+the part in a shard (`kit/docs/ci.md`).
+
+**Step 1. The kept process (kit).**
+
+- `kit.runsWithoutWindow` in the declaration (`declaration.mjs`).
+- The backend: `keep_running` and `release_gpu_when_closed` for such an app; the window's close
+  becomes the window's own event, not a quit (`closing.rs`); the allocator's two arenas set at
+  the start for such an app (in the launcher, before the native module starts its threads).
+- `@rouge-kit/react`: `<Window>` with at most one at a time; its `onClose`.
+- `kit-react start --windowless`.
+- Checks, a part `lifetime` in the behaviour suite: the last window closed leaves the process
+  running with no window; a reopen draws the window's content again; `onClosing` gets `"quit"` and
+  `"ended"` and never `"closed"`; an app without the field is unchanged (`closing`'s part still
+  passes as is); the kept process's private memory under a bound, set from the measure.
+- Measured, in the bench (`tests/bench`): reopen to the first frame with the window's content
+  (remounted), against a cold start to the same frame; private memory open and kept.
+
+Built on `kit/t486-app-lifetime` **(M)**, measured with `tests/bench/lifetime.py` in the
+workflow's container on the remote machine (arm64, CPU painter, the behaviour suite's test app: a
+window of 40 rows), ten rounds each:
+
+| From | To the first frame with the content | Median (range) |
+| --- | --- | --- |
+| a start, the app not declaring the field | its window | 37.0 ms (35.5 to 42.5) |
+| a start, the app declaring it (the launcher's one new start for the allocator's pools included) | its window | 51.1 ms (48.4 to 57.4) |
+| a start with `--windowless`, opened as soon as it listens | its window | 61.0 ms (54.7 to 66.1) |
+| the command, the window closed by the person and the process kept | its window again, the content mounted again | 6.8 ms (6.2 to 10.7) |
+
+Private memory (smaps' Private_Dirty) 34.2 MB with the window open, 32.9 MB kept with none. The
+launcher's new start costs about 14 ms of every cold start of such an app; a unit file that sets
+`MALLOC_ARENA_MAX=2` itself (step 3) saves it.
+
+**Step 2. A launch that reaches it (kit).**
+
+- `single_instance(id)` for an app with the field, before the window opens; the renderer's
+  `on_reopen`, `on_open_files` and its action handler turned into `onLaunch`; the bounds and the
+  caller check of section 4 (in the backend, before the app's code). The renderer passes no action
+  name on today: a small patch of our fork, written into `kit/patches/rune/README.md`.
+- The name given up at the start of `closing`.
+- `kit-react service-files`: writes the desktop entry, the service file and the unit from the
+  declaration.
+- Checks, a part `launches`: a second `kit-react start` exits 0 and the first shows its window; a
+  bus `Activate` and `Open` with a folder reach `onLaunch`; two launches at once give one process;
+  a launch during a quit gives a new process after it; a caller in a scope named as a Flatpak's is
+  refused; more than 64 URIs, a scheme other than `file`, an action not exported are refused;
+  an app without the field owns no name.
+- Measured: launch to the first frame with content, warm (`Activate` to a kept app) against cold
+  (the same call, the app not running): the figure T485 asks for. In the container first; on the
+  image after sign-in and on the lab's GPU through the OS coordinator.
+
+**Step 3. The image's files (os):** section 8, base system, items 1 and 3. Files is then started on
+first use from the launcher on the image.
+
+**Step 4. Activation tokens (compositor):** section 8, compositor, items 1 and 2. Until it lands, a
+launch's window takes the keyboard by today's rule.
+
+**Step 5. Several windows (kit):** section 3. Files' third priority.
+
+**Step 6. At sign-in (os),** if the owner says yes to Q1.
+
+T483 to T485 stand on steps 1 and 2: the cache lives in the kept process, a launch with a folder
+opens it in the window, the first frame is measured warm against cold. Step 3 puts it on the image.
+
+## 10. Questions that are the owner's
+
+**Q1. Is Files started at sign-in, or on first use?**
+
+1. At sign-in, windowless: even the first window after sign-in is instant. Costs the kept
+   process's memory from sign-in (about 36 MB private plus the cache) and a start during sign-in.
+2. On first use: the first window after sign-in is a cold start (about 0.8 s on the image, to be
+   measured with Files), every later one is instant.
+
+Lean: 1, for Files only, since the owner asked for "always INSTANT".
+
+**Q2. Which of our apps may stay running with no window and no indicator?**
+
+1. Files only, for now, others added by name.
+2. Every first-party app shipped in the image.
+
+Lean: 1. The exemption was given for Files as "such a core part of the DE"; Mail or Messages
+staying for their sync is a different case, better asked when they need it.
+
+**Q3. When memory runs short, may a windowless system app be ended without asking, before the
+pause and the dialog?**
+
+1. Yes: it holds no work (it writes as it goes), and it comes back on the next launch, cold.
+2. No: it is listed in the dialog like any app.
+
+Lean: 1.
+
+**Q4. A window that opens without an activation token: what does the person see?**
+
+1. It opens without the keyboard and asks for attention (its dock icon marked, its title showing
+   it); it never takes the keyboard from the window the person types in.
+2. As today: it takes the keyboard when it maps.
+
+Lean: 1. It also changes what an app of another toolkit started without a token does.
+
+**Q5. Are our apps one process with several windows (as on macOS), and single-instance?**
+
+1. Yes, every app of ours: a second launch reaches the first process.
+2. Only the apps that run without a window.
+
+Lean: 1. Each further app process measured 85 to 89 MB PSS (`kit/docs/perf-review/2026-12-22.md`)
+**(R)**, so a window per process costs that per window.
+
+**Q6. How does the person quit a windowless Files?**
+
+1. Like Finder: Files has no Quit; closing its windows is enough, and the task manager can end it.
+2. Files has Quit like any app.
+
+Lean: 1.
+
+## Sources
+
+- **Ours:** `kit/packages/cli/node/launch.mjs`, `cli.mjs`, `declaration.mjs`, `piece.mjs`;
+  `kit/crates/backend-rune/src/lib.rs`, `closing.rs`, `window.rs`, `busy.rs`, `present.rs`;
+  `kit/docs/app-structure.md` ("When the process ends"); `kit/docs/perf-review/2026-12-22.md`;
+  `kit/docs/on-our-image.md`; `kit/docs/shell-surfaces.md`; `desktop/compositor/README.md`;
+  `specs/10-reactive-data.md`, `specs/13-app-framework.md`, `specs/17-first-party-apps.md`,
+  `specs/32-guarantees-base-system.md`, `specs/34-session.md`; `os/files/kit-play/rouge-dev-app`;
+  decisions D85, D86, D88, D91, D173, D183 (in spec 32), D213, D501; tasks T108, T117, T323, T426,
+  T432, T465, T483 to T485.
+- **The renderer at our pin** (cb0f6aa1): `rune-host/src/app/run.rs` (`windowless`,
+  `keep_running`, `release_gpu_when_closed`, `release_gpu_when_minimized`),
+  `rune-host/src/app/handle.rs` (`open`, `show`, `hide`, `activate`, `close`),
+  `rune-el/src/el/tx/window.rs` (`open_shared_window`), `rune-shell/src/open_url/instance.rs`
+  and `instance/` (single instance, the socket, the bus interface), `rune-window/src/unix/wayland/`
+  (xdg-activation).
+- **Specifications:** the freedesktop Desktop Entry specification (D-Bus activation and the
+  `org.freedesktop.Application` interface); the D-Bus specification (service files,
+  `SystemdService=`); the `xdg-activation-v1` Wayland protocol. Read for understanding; no code
+  of another project was copied.

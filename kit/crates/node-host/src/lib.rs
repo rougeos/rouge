@@ -16,7 +16,9 @@
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
 //! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
 //! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar);
-//! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env).
+//! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env);
+//! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it
+//! `KIT_WINDOWLESS=1` starts it with none (kit_core::backend::WindowSpec).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -51,6 +53,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         // The launcher sets these from the app's declaration (`kit` in package.json).
         app_id: std::env::var("KIT_APP_ID").ok().filter(|s| !s.is_empty()),
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
+        runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
+        starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
     }
 }
 
@@ -285,7 +289,35 @@ pub fn close_on_exec(fd: i32) -> bool {
     }
 }
 
-/// Close the window (the renderer then ends the process, with status 0).
+/// Dev setting (T343): which form of the autocorrect rule corrects in this process while the
+/// owner chooses one: `measured` (the default), `common-typos` or `common-slips`
+/// (crates/autocorrect). Set from the canvas; not an interface to write an app against, and
+/// removed (or made a system setting) once the owner has chosen.
+#[napi]
+pub fn dev_autocorrect_variant(name: String) -> Result<()> {
+    let variant = match name.as_str() {
+        "measured" => kit_autocorrect::Variant::Measured,
+        "common-typos" => kit_autocorrect::Variant::CommonTypos,
+        "common-slips" => kit_autocorrect::Variant::CommonSlips,
+        _ => return Err(Error::from_reason(format!("no autocorrect variant {name:?}"))),
+    };
+    kit_autocorrect::set_variant(variant);
+    Ok(())
+}
+
+/// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
+/// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
+/// the owner can try the rule by typing in the canvas; it is loaded here. Never on our OS.
+/// Removed with `dev_autocorrect_variant`.
+#[napi]
+pub fn dev_autocorrect_stand_in(on: bool) {
+    kit_autocorrect::set_dev_stand_in(on);
+    if on && !cfg!(target_os = "linux") {
+        let _ = kit_autocorrect::Library::global().words("en-US");
+    }
+}
+
+/// Quit the app: its process ends, with status 0, after its `closing` (reason `quit`).
 #[napi]
 pub fn quit() {
     backend().quit()

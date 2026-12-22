@@ -50,12 +50,27 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
+  /** Dev setting (T343): the autocorrect rule's form in this process, while the owner chooses
+   *  (absent from older modules). Set by the canvas only. */
+  devAutocorrectVariant?(name: string): void;
+  /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
+   *  cannot be asked (macOS). Set by the canvas only. */
+  devAutocorrectStandIn?(on: boolean): void;
 }
 
 export function loadHost(): NativeHost {
   const g = globalThis as any;
   if (!g.__kitHost) g.__kitHost = createRequire(import.meta.url)(addonPath());
   return g.__kitHost;
+}
+
+/**
+ * Whether this process was started with no window (`kit-react start --windowless`), for an app
+ * that runs without one (docs/app-structure.md, "An app that runs without a window"): its first
+ * tree then renders no `<Window>`, until something asks for one. False for every other start.
+ */
+export function isWindowlessStart(): boolean {
+  return process.env.KIT_WINDOWLESS === "1";
 }
 
 /**

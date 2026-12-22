@@ -115,6 +115,14 @@ env:
   # the restored entry lacked: a pull costs about 0.8 s an element (387 in
   # 5.1 min, run 50221684577), a save 2.5 to 4 minutes (task T138).
   FDSDK_ALL_RESAVE_MIN: 10
+  # The fdsdk-all entries (4 to 5 GB for each architecture) save only
+  # downloads from the public cache, about 10 minutes of an image job. When
+  # the repository's cache limit is 10 GB they must be 'false': they push
+  # out what costs one to two hours to build again (our own elements, Node,
+  # the kernel, what freedesktop-sdk's cache cannot serve), as on
+  # 2026-12-22 (task T538). The limit reads 50 GB since then
+  # (gh api repos/OWNER/REPO/actions/cache/storage-limit).
+  FDSDK_ALL_SAVE: 'true'
 
 jobs:
   # Which of the jobs below this run has (os/tools/ci-plan, task T327): on
@@ -535,7 +543,8 @@ jobs:
           "$FDSDK_ALL_KEY"|"$FDSDK_ALL_KEY"-run-*) held=yes ;;
           *) held=no ;;
         esac
-        if [ "$held" = no ]; then mode=first
+        if [ "$FDSDK_ALL_SAVE" != true ]; then mode=none
+        elif [ "$held" = no ]; then mode=first
         elif [ "$n" -lt "$FDSDK_ALL_RESAVE_MIN" ]; then mode=none
         elif [ "$GITHUB_REF" = refs/heads/main ]; then mode=resave
         else

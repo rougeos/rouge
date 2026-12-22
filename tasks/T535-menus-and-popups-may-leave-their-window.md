@@ -1,0 +1,86 @@
+---
+id: T535
+title: Menus and popups may leave their window: an overlay in a surface of its own
+status: in-progress
+owner: t535-overlay-surfaces
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T17:52Z
+---
+
+## Goal
+
+The owner, 2026-12-22, to the coordinator, after reading in the material's round (T061) why a menu is blurred by the app itself: "I don't think it should be a requirement that menus are drawn within window's edge. That's not how macOS works."
+
+Today every menu, select list, popover and tooltip is drawn inside its window: near an edge it flips or shifts to stay inside (kit/docs/overlays.md, "Not built yet"). The core has no way to put an overlay in a surface of its own.
+
+To design and build: an overlay that needs more room than its window gives opens in a surface of its own, placed against its anchor and free to leave the window, as on macOS. On our desktop that is a popup of the window (placed and dismissed by the compositor's rules, which exist); on macOS a child window.
+
+It is also what the menu bar needs: a menu dropped from the bar cannot be drawn inside the bar (T430).
+
+It meets blur behind windows (T530): outside its window a menu's material has only the compositor to blur what is behind it.
+
+## Done when
+
+- [ ] A written design: which overlays leave the window and when, the core's primitive, placement and flipping against the screen instead of the window, focus, keys and dismissal across surfaces, the submenu's safe triangle, shadows and the material, what macOS does
+- [ ] Built on our desktop and on macOS, with behaviour checks on both; nothing of the renderer or of a windowing protocol in what a developer writes
+- [ ] The owner has opened a menu that leaves its window on both systems and said it is right
+
+## Log
+
+- 2026-12-22T15:47Z started
+- 2026-12-22T15:47Z assigned: t535-overlay-surfaces
+- 2026-12-22T15:51Z Read the overlays doc, the core's and the backend's overlay code, and the renderer's popup host at our pin.
+  - The renderer already has out-of-window popups: PopupHost, an xdg_popup on Wayland (grab, positioner with flip/slide/resize, reposition, nested chains, shadow insets, passive input), a non-activating NSPanel child window on macOS (flipped and clamped to the screen's visible frame, keys routed without making it key).
+  - Each popup is its own child runtime with its own state type and a size fixed when it opens; our overlay subtree lives in the window's tree, with handlers bound to the backend's Host. That gap is the design's main question.
+  - Popups hang off a toplevel only: none off a layer surface yet (the menu bar, T430).
+- 2026-12-22T16:01Z Design written and pushed: kit/docs/proposals/overlay-surfaces.md on kit/t535-overlay-surfaces (9c071e9d, [skip ci]).
+  - Proposed: every anchored overlay (menu, submenu, select, context menu, popover, tooltip) always in its own surface; dialogs stay in the window. No new field for developers.
+  - Built on the renderer's popup host, each popup a small runtime fed from the window's tree; five renderer patches proposed, two needed first (handlers reaching the window's state; popups seen by screen readers).
+  - Seam with T530 agreed with its agent: one rounded rect per popup through its material request, set before the first commit; the opaque form when blur is not drawn.
+  - Nothing measured yet: costs are worked out (one to two frames later than today; about 4 MB a menu at scale 2), measured after building.
+  - Waiting on the coordinator's ruling; owner's questions listed in section 14.
+- 2026-12-22T16:01Z blocked: Waiting on the kit coordinator's ruling on the design (kit/docs/proposals/overlay-surfaces.md); nothing of the build starts before it.
+- 2026-12-22T16:03Z The design read and ruled on by the coordinator (kit/docs/proposals/overlay-surfaces.md on the work branch): every anchored overlay in a surface of its own is the plan, on the renderer's own popup host with the node kept in the window's tree; proven first by a spike of one menu at a window's edge, with its delay to first frame measured against today's. First to settle: which painter the workflow's checks run on, since the popup host needs a GPU device.
+  - The path stays behind an internal switch until blur behind a popup exists (T530), so no menu loses its material; screen readers seeing the popup gates the switch. The material of a menu on macOS is the owner's, asked when that stage starts.
+- 2026-12-22T16:03Z The coordinator's rulings, 2026-12-22T16:03Z:
+  - Satellite model accepted to try, proven first by a spike: one dropdown at a small window's right and bottom edges on our desktop, behind an internal switch; showing handlers through P1, rows changing after open, press to first frame against in-window (20 tries each) and memory measured.
+  - First of all: which painter the workflow's behavior checks run on, read from the workflow, and what the popup host would need to work on the CPU painter.
+  - The surface path does not become the default on our desktop before blur behind a popup exists (T530); until then behind a platform setting. No owner question about opaque menus.
+  - P1 first. P2 gates making it the default, not the first landing. P3 after the numbers. P4 one accessor shared with t530-blur. P5 second stage.
+  - The compositor's constraint to the usable area is mine, its own commit with a headless check step; not in the spike.
+  - The macOS test VM is mine to use under its rules, for section 10's observations and the child panel later; macOS material opaque until the owner rules.
+  - Section 2's list agreed; tooltips included if no visible lag.
+- 2026-12-22T16:03Z unblocked
+- 2026-12-22T16:08Z (d) Which painter the behavior checks run on, read from the code:
+  - kit/tests/lib/kitapp.py: App(painter="cpu") by default, which sets RUNE_CPU_FIRST=only: the software painter. 43 check files use it; only drawn_on.py and gpu_pictures.py ask for the GPU (lavapipe), and the shell checks the shipped setting.
+  - The renderer's popup host refuses to open on Wayland without a live GPU device (rune-shell popup/wayland/wire.rs, open_for_window: NoSurfaceRenderer), so on the CPU painter every popup falls back in the window.
+  - So as the checks run today the new path would never be exercised in CI. What it takes: a CPU frame path for popups (P0), the CPU painter drawing a popup's scene into wl_shm buffers as it already does for windows (rune-host platform/cpu_frames/wayland.rs), chosen when the window paints on the CPU.
+- 2026-12-22T16:09Z Read from the code by the agent: the workflow's behaviour checks draw on the CPU painter, and the renderer's popup host refuses without a live GPU device, so the new path would be unchecked in CI and absent on machines that draw on the CPU. The coordinator's ruling: popups on the CPU painter become a needed renderer patch, gating the default together with screen readers; the spike on software Vulkan comes first, to prove the model cheaply.
+- 2026-12-22T16:16Z Coordinator (#2333): P0 (popups on the CPU painter) is needed, not optional; it gates the default with P2. Order: P1 and the spike on lavapipe for both paths (a, b, c), then P0. c is read as the difference between the paths in frames, not lavapipe's absolute times. The recipe for building a proposed patch is to be written into kit/patches/rune/README.md, after asking t440-declined-click how it built its patches.
+- 2026-12-22T16:26Z Spike written and pushed (kit/t535-overlay-surfaces, 12644bbb, [skip ci]); not yet compiled.
+  - 68748e94: the recipe for building kit with a proposed renderer patch, in kit/patches/rune/README.md (from t440-declined-click's way).
+  - 8b4906ed: P1, kit/patches/rune/proposed/popup-parent-state.patch, with its note.
+  - 12644bbb: the backend's feature overlay-surfaces (crates/backend-rune/src/popups.rs), behind KIT_OVERLAY_SURFACES=1; the test app test/app/overlaySurfaces.tsx and the check test/overlay_surfaces.py, which runs both paths under our compositor and measures press to first frame, 20 tries.
+  - The remote build machine cannot be reached (16:5x UTC, two tries): the patched build waits for it.
+- 2026-12-22T16:34Z Observed in the macOS test VM (macOS 27.0.1), with a probe of our own (AppKit's public interface, real mouse and key events), a 360x240 window whose bottom is at y 370 of an 800-point visible frame:
+  - A pull-down at the window's bottom right: its menu opens below the button and ends 125 pt below the window's bottom. A pop-up button: its menu puts the chosen row over the button and also ends below the window. A context menu at 20 pt from the right edge: its top left at the pointer, past the window's right and bottom edges. Every menu leaves its window when the screen has the room.
+  - The menu's window: level 101 (pop-up menu), with a shadow, not opaque, never key; the parent window stays key while it is open.
+  - A press on the window's own button while a menu is open closes the menu and does not press the button. A press on another app's button closes the menu and does press that button. A press on the desktop closes it.
+  - While a menu is open the window's tracking areas get no enter or exit: nothing in the window lights under the pointer.
+  - Down, Down, Return picks the second row (Down first lights the first row). Escape, or a press outside, closes it about 210 ms after the release (its fade); a row chosen by Return closes about 370 ms after (the row's blink, then the fade).
+- 2026-12-22T16:36Z P4 agreed with t530-blur (#2402): one patch file, theirs (kit/patches/rune/proposed/wayland-surface.patch on kit/t530-blur-behind). I send them my hunk as a diff after the spike: the popup host's wl_surface of a popup (rune-shell, popup/wayland), with its own check. For the popup path: the menu's area is never marked opaque in the surface's opaque region, and the material's rects are set before the popup's first commit with a buffer, so the first frame is already blurred.
+- 2026-12-22T16:47Z Remote run 20261222-164737-c988 submitted (one batched job: the native module with P1 and the feature overlay-surfaces, the compositor with its shell step, the type check, the spike on both paths). main's renderer pin moved to pin-2026-12-22l; P1 applies on it unchanged (69ac9b9d).
+- 2026-12-22T16:59Z Remote run 20261222-164737-c988 (177 s, warm): P1 compiles with the backend's feature; the compositor's shell step passes with the new popup (52 ms: a window's popup that would reach over the bar slides below it).
+  - In-window path, lavapipe under our compositor: opens 20/20, Escape 20/20, keys, hover and press pass; press to first frame median 23.1 ms (19.0 to 212.5).
+  - Popup path: the popup is placed and leaves the window (menu at y 524 to 654, window bottom at 534); a press on the window's button and one on the desktop close it, the button not pressed; the window closing with it open ends the app cleanly in 20 ms.
+  - But the popup's first frame came about 5 s after the view asked for it, every time: the popup host's events and the view's second pass waited for a later frame. So opens, keys, hover, press and longer failed on that path. Fix: the host's waker steps the popups on the tree's thread, and the overlay's measured size runs the view again at once.
+- 2026-12-22T17:13Z Remote run 20261222-165915-47b9: the popup path's Escape and keys now pass (Down, Return picks the first row in the popup, through P1). Still about 5 s from the view to the popup: the trace shows the size known 17 to 24 ms after the view, but the popup opened only at the next input event (the check's retry press). The anchor's place was read with the view's layout read, which did not run the view again. Next: the anchor read after layout from the measured copy's handler (Tx::read_layout), which runs the view again; a trace line for each view.
+- 2026-12-22T17:35Z Remote run 20261222-171310-8b59: on the popup path the handlers now all work through P1: keys (Down, Return), hover (the pointer's row, then Return), a press on a row, Escape, a press on the window (closes, presses nothing), a press on the desktop, the window closing. The trace shows why the popup still waited about 5 s: its size and its anchor were known 22 ms after the view, but the window does not run its view again for a layout, so it opened at the next input. Next run (20261222-173537-f920): the popup opens from the read after the layout itself.
+- 2026-12-22T17:45Z Remote run 20261222-173537-f920: the popup now opens about 25 ms after the view asks for it (size and anchor known after the window's next layout, 19 ms; open to placed 6 ms), against 2 to 3 ms for the in-window menu. The check stopped on a trace line without its times (fixed: such a try is not counted). Seen on today's in-window menu under our compositor: a press on the desktop does not close it (os.window.desktop).
+- 2026-12-22T17:52Z Remote run 20261222-174549-4b58, both paths on lavapipe under our compositor, 20 tries each:
+  - Press to the menu's first frame: in the window median 22.8 ms (18.6 to 227.9); in a popup median 62.3 ms (55.6 to 268.8); difference +39.5 ms, 2.4 frames at 60 Hz. From the view: 2.6 ms against 27.7 ms (the popup waits for the window's next layout for its size, then 6 ms from open to placed).
+  - Memory (RSS, warm app, menu open against closed): +0 kB in the window, +896 kB for the popup.
+  - Popup path, all pass: opens 20/20, Escape 20/20, keys, hover, press, a press on the window (closes, the button not pressed), a press on the desktop, the window closing with it open. It leaves the window at the bottom (y 524 to 654, window bottom 534).
+  - Rows added while open: the popup grew from 130 to 226 pt, but the menu was found closed after; run 20261222-175244-38e1 tells whether the check's press caused it.
+  - Today's in-window menu under our compositor does not close on a press on the desktop.

@@ -178,6 +178,11 @@ New text is written localized (D95, D217; how, in
   keep their own text.
 - **An id or a key is never made from what is shown**: `sourceOf(text)` gives a text's English
   as written, the same in every language (a menu's test id, a menu item's value).
+- **An app's own name is a message** (the owner, 2026-12-22, answering T170: "An app's name is a
+  message: our own apps' names can be translated, as macOS does"): a first-party app writes its
+  name as `` t`Tasks` `` in its window title and wherever else it shows it, so that a language may
+  give it its own word. Another maker's app decides for itself; nothing translates a name its
+  app wrote as plain text.
 
 ## Files and parts
 

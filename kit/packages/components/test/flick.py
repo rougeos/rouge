@@ -27,6 +27,14 @@ own times under the compositor's default mapping (kit/docs/scrolling.md, "As a n
 the launch's average and the cubic glide, written out). A change to the compositor's default
 mapping or to the glide moves it, and the numbers are changed with it, on purpose.
 
+Then the same paced strokes with reduced motion asked for through inspect's `reduced_motion`, the
+hook the renderer reads for the system's Reduce Motion (T469): each must travel within
+EXPECTED_WITHIN of its paced travel with it off (`flick.NAME.reduced-motion`), since the glide
+is the person's own gesture, not an animation we start (the owner, 2026-12-22). And a scroll
+asked by code, a glide of CODE_GLIDE_MS, must still jump under it (`flick.code-scroll.jumps`),
+where with it off it is still under way after CODE_LOOK_MS (`flick.code-scroll.glides`, which
+shows that the check can tell).
+
 The strokes are made up, in the shapes of a person's flicks on a laptop's touchpad as the input
 library reports them: movements about every 8 ms, in the library's units (about 10.5 a millimeter).
 
@@ -71,6 +79,7 @@ FRAME_MS = 25
 TOLERANCE = 0.10  # of the paced travel
 GLIDES = 1.5
 TABLE = "--table" in sys.argv
+CODE_STEP, CODE_GLIDE_MS, CODE_LOOK_MS = 3000.0, 600, 120
 
 
 def start(work, name):
@@ -113,6 +122,27 @@ def top(a):
     a.inspect.idle(8)
     n = find(a.tree(), CONTENT)
     return n["bounds"][1] if n and n.get("bounds") else None
+
+
+def content_top_now(a):
+    """The content's top in window points as drawn now, without waiting for the app to be idle."""
+    n = find(a.tree(), CONTENT)
+    return n["bounds"][1] if n and n.get("bounds") else None
+
+
+def code_scroll(a, lst_top):
+    """A scroll asked by code, CODE_STEP points down as a glide of CODE_GLIDE_MS: where the list is
+    CODE_LOOK_MS after it was asked, and where it rests; both as the distance left to go."""
+    a.inspect.idle(8)
+    top0 = content_top_now(a)
+    offset = lst_top - top0
+    target = offset + CODE_STEP
+    a.inspect.call("scroll", id=LIST, y=target, glide=CODE_GLIDE_MS)
+    time.sleep(CODE_LOOK_MS / 1000)
+    soon = lst_top - content_top_now(a)
+    a.inspect.idle(8)
+    end = lst_top - content_top_now(a)
+    return {"asked": round(target, 1), "after_ms": CODE_LOOK_MS, "left_then": round(target - soon, 1), "left_at_rest": round(target - end, 1)}
 
 
 def now_us():
@@ -180,6 +210,7 @@ def main():
         ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy + 1})
         ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy})
         time.sleep(0.3)
+        paced_off = {}
         for name, moves, lift in STROKES:
             stroke = sum(dy for _, dy in moves)
             went = {}
@@ -196,6 +227,7 @@ def main():
                 if TABLE:
                     print(f"  {name:12s} {how:7s} stroke {stroke:6.1f} travel {went[how]}")
             paced = went["paced"]
+            paced_off[name] = paced
             check(f"flick.{name}.paced-glides", paced is not None and paced > GLIDES * stroke,
                   {"stroke": stroke, "travel": paced and round(paced, 1), "feel": feel.get("scrolling")})
             check(f"flick.{name}.paced-travel", paced is not None and abs(paced / EXPECTED[name] - 1) <= EXPECTED_WITHIN,
@@ -206,6 +238,32 @@ def main():
                 check(f"flick.{name}.{how}", bool(ok),
                       {"paced": paced and round(paced, 1), how: late and round(late, 1),
                        "ratio": paced and late is not None and round(late / paced, 3), "stroke": stroke})
+        # Reduce Motion (T469): the owner, 2026-12-22: "Glide as usual: the glide is the person's
+        # own gesture, not an animation we start".
+        lst_top = lst["bounds"][1]
+        off = code_scroll(a, lst_top)
+        check("flick.code-scroll.glides", off["left_then"] > 1 and abs(off["left_at_rest"]) <= 1, off)
+        a.inspect.call("reduced_motion", on=True)
+        try:
+            for name, moves, lift in STROKES:
+                ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy + 1})
+                ask(ctl, {"cmd": "test_motion", "x": cx, "y": cy})
+                time.sleep(0.2)
+                before = top(a)
+                replay(ctl, moves, lift, "paced")
+                time.sleep(0.3)
+                after = top(a)
+                went = None if before is None or after is None else before - after
+                base = paced_off.get(name)
+                if TABLE:
+                    print(f"  {name:12s} reduced travel {went} (off: {base})")
+                check(f"flick.{name}.reduced-motion", bool(base) and went is not None and abs(went / base - 1) <= EXPECTED_WITHIN,
+                      {"travel": went and round(went, 1), "off": base and round(base, 1), "within": EXPECTED_WITHIN,
+                       "stroke": sum(dy for _, dy in moves)})
+            on = code_scroll(a, lst_top)
+            check("flick.code-scroll.jumps", abs(on["left_then"]) <= 1 and abs(on["left_at_rest"]) <= 1, on)
+        finally:
+            a.inspect.call("reduced_motion", on=None)
     finally:
         if a:
             a.stop()

@@ -1,0 +1,26 @@
+# Our touchpad library and its tools (D222, T478): its own workspace and lock
+# file, a member of neither the compositor's nor kit's, so that it shares no
+# build with either and can be built and tested alone.
+[workspace]
+resolver = "3"
+members = ["trace", "replay", "record"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a number read back is the number written, to the bit (the default
+# parser can be one unit off in the last place, and a replay must be exact).
+serde_json = { version = "1", features = ["float_roundtrip"] }
+libc = "0.2"
+rouge-touchpad-trace = { path = "trace" }
+
+# The release profile with overflow checks on, as the compositor's: what
+# would wrap in a tool panics in the check instead.
+[profile.checked]
+inherits = "release"
+overflow-checks = true

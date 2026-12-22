@@ -6,7 +6,7 @@
 //! `set_desktop_corners` (development tools: the display's scale, the
 //! finger's scrolling, the touchpads, where a window resizes and the
 //! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
-//! `test_scroll`, `test_hold` and `close`,
+//! `test_scroll`, `test_axis`, `test_hold` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -21,6 +21,10 @@
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
+//!   {"cmd":"display_properties"}  each connector of the screen's device:
+//!                       its properties, its CRTC's and primary plane's,
+//!                       and its EDID's colour (display_props.rs); read
+//!                       only; headless, none and why
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
 //!   {"cmd":"touchpad"} the touchpads' settings (touchpad.rs), the defaults,
@@ -62,7 +66,11 @@
 //!                       answers what it is now
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! `test_motion` (to a place, or by an amount as a touchpad moves the
+//! pointer), `test_button`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
+//! `test_axis` (one axis frame sent as given, past scroll.rs: a value of 0
+//! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
@@ -120,6 +128,10 @@ enum Request {
     Frames,
     /// Each output's scale, its default and why.
     Scale,
+    /// The screen's connectors, their CRTC and primary plane: their
+    /// properties as the kernel gives them, and what the EDID says of
+    /// colour (display_props.rs, T537). Read only.
+    DisplayProperties,
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
     /// The touchpads' settings (touchpad.rs).
@@ -171,13 +183,16 @@ enum Request {
     TestClick { x: f64, y: f64, slow_frame_ms: Option<u64> },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
-    /// The pointer moved to (x, y), no button changed; answers the cursor
-    /// shown there, whether a client has the pointer, and a frame's edges.
-    TestMotion { x: f64, y: f64 },
+    /// The pointer moved to (x, y), or by (dx, dy) as a touchpad's motion
+    /// moves it (T478: a trace's replay), no button changed; answers the
+    /// cursor shown there, whether a client has the pointer, and a frame's
+    /// edges. `time_us` as for `test_scroll`.
+    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, time_us: Option<u64> },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
-    TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool> },
+    /// `time_us` as for `test_scroll`.
+    TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool>, time_us: Option<u64> },
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
@@ -193,6 +208,12 @@ enum Request {
     /// `time_us`: the event's time, in microseconds (default: now), so that
     /// a check can give a stroke an exact speed.
     TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64>, time_us: Option<u64> },
+    /// One axis frame sent to the client under the pointer as given, with
+    /// no feel and no rule of a device's: a value of 0 stays a value; a stop
+    /// goes on each axis named (`stop_x`, `stop_y`), in the same frame. For
+    /// T479's check of what other toolkits do with a glide sent as finger
+    /// frames and its stop held back.
+    TestAxis { source: String, dx: Option<f64>, dy: Option<f64>, stop_x: Option<bool>, stop_y: Option<bool>, v120_y: Option<f64>, time_us: Option<u64> },
     /// A touchpad's hold, as the input library gives it (scroll.rs, Hold):
     /// `phase` begin with `fingers` (1 to 5), or end, `cancelled` or not;
     /// `time_us` as for `test_scroll`; `device`: which of the check's
@@ -635,6 +656,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Scale => json!({"ok": true, "outputs": [scale_report(state)]}),
+        Request::DisplayProperties => {
+            let mut v = state.backend.display_properties();
+            v["ok"] = json!(true);
+            v
+        }
         Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
@@ -794,6 +820,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
+            | Request::TestAxis { .. }
             | Request::TestHold { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
@@ -823,9 +850,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
-        Request::TestButton { x, y, state: which, button, still } => {
+        Request::TestButton { x, y, state: which, button, still, time_us } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
+            let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             let out = state.output_rect();
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             let st = match which.as_str() {
@@ -834,9 +862,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "state is press or release"}), None),
             };
             if still != Some(true) {
-                state.pointer_to(pos, InputTime::now());
+                state.pointer_to(pos, time);
             }
-            state.button_input(button.unwrap_or(BTN_LEFT), st, InputTime::now());
+            state.button_input(button.unwrap_or(BTN_LEFT), st, time);
             json!({"ok": true})
         }
         Request::TestQuietOver => {
@@ -860,10 +888,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestMotion { x, y } => {
+        Request::TestMotion { x, y, dx, dy, time_us } => {
             let out = state.output_rect();
+            // To a place, or by an amount from where the pointer stands, as
+            // the seat moves it for a touchpad's motion (udev.rs).
+            let (x, y) = match (x, y, dx, dy) {
+                (Some(x), Some(y), None, None) => (x, y),
+                (None, None, Some(dx), Some(dy)) if dx.is_finite() && dy.is_finite() && dx.abs() <= 1e6 && dy.abs() <= 1e6 => {
+                    let at = state.seat.get_pointer().unwrap().current_location();
+                    (at.x + dx, at.y + dy)
+                }
+                _ => return (json!({"ok": false, "error": "x and y, or dx and dy (numbers within a million)"}), None),
+            };
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
-            state.pointer_to(pos, smithay::backend::input::InputTime::now());
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            state.pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).
@@ -908,6 +947,41 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time });
+            json!({"ok": true})
+        }
+        Request::TestAxis { source, dx, dy, stop_x, stop_y, v120_y, time_us } => {
+            use smithay::backend::input::{Axis, AxisSource, InputTime};
+            use smithay::input::pointer::AxisFrame;
+            let source = match source.as_str() {
+                "finger" => AxisSource::Finger,
+                "continuous" => AxisSource::Continuous,
+                "wheel" => AxisSource::Wheel,
+                _ => return (json!({"ok": false, "error": "source is finger, continuous or wheel"}), None),
+            };
+            let finite = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v.abs() <= 1e6);
+            if ![dx, dy, v120_y].into_iter().all(finite) {
+                return (json!({"ok": false, "error": "amounts are numbers within a million"}), None);
+            }
+            let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
+            let mut frame = AxisFrame::new(time).source(source);
+            if let Some(v) = dx {
+                frame = frame.value(Axis::Horizontal, v);
+            }
+            if let Some(v) = dy {
+                frame = frame.value(Axis::Vertical, v);
+                if let Some(d) = v120_y {
+                    frame = frame.v120(Axis::Vertical, d as i32);
+                }
+            }
+            if stop_x == Some(true) {
+                frame = frame.stop(Axis::Horizontal);
+            }
+            if stop_y == Some(true) {
+                frame = frame.stop(Axis::Vertical);
+            }
+            let pointer = state.seat.get_pointer().unwrap();
+            pointer.axis(state, frame);
+            pointer.frame(state);
             json!({"ok": true})
         }
         Request::TestHold { phase, fingers, cancelled, time_us, device } => {
