@@ -140,6 +140,16 @@ impl Backend {
         shrink.blur_pixman.freeze = freeze;
     }
 
+    /// The check's: every blur fails (blur.rs, `Cache::fail`).
+    pub fn set_material_fail(&mut self, fail: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.fail = fail;
+        shrink.blur_pixman.fail = fail;
+    }
+
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
     pub fn set_material_held(&mut self, held: bool, move_no: u64) {
         let shrink = match self {

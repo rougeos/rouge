@@ -128,7 +128,8 @@ enum Request {
     /// Materials drawn or not; clients are told (material.rs).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
-    SetMaterial { on: bool, freeze: Option<String> },
+    /// `fail` (the check's): every blur fails, to show what a failing blur costs.
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -799,7 +800,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
-        Request::SetMaterial { on, freeze } => {
+        Request::SetMaterial { on, freeze, fail } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -807,12 +808,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some("off") => Ok(Some(Some(false))),
                 Some(_) => Err("freeze: auto, on or off"),
             };
+            // Failing every blur is the check's alone.
+            let freeze = if fail.is_some() && !state.test_input { Err("fail: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
                     state.material_global.set_drawn(on);
                     if let Some(f) = f {
                         state.backend.set_material_freeze(f);
+                    }
+                    if let Some(fail) = fail {
+                        state.backend.set_material_fail(fail);
                     }
                     state.backend.redraw_all();
                     state.schedule_redraw();

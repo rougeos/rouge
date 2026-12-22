@@ -620,7 +620,11 @@ shares no build with the renderer.
     grab is a move of its own. A release and a press within the double press's 0.5 s are a zoom
     by design, so a second move begins only with a slower second press.
   - A blur is kept and made again only when what is behind it changes where it is read; at rest
-    nothing is drawn.
+    nothing is drawn. Whether it changed is one walk of the elements behind, however many of
+    them commit.
+  - A blur that fails is drawn without. After three failures in a row a material is not tried
+    again until its size or the scale changes, and the log says so at most once a second, with
+    a count (the check's `set_material` `fail` makes every blur fail).
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window

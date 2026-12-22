@@ -14,7 +14,10 @@
 //! - **Turns**: the materials that want a blur queue per client, the owed first, the longest
 //!   owed first, then front to back. Each round gives each client one turn, in the order of
 //!   their queues' heads. While another client still has a turn to take, a client takes at
-//!   most half the budget.
+//!   most half the budget. A client stopped at the half stays stopped for the frame, even when
+//!   the other queues then empty: area can be left unspent, and what it wanted is owed and goes
+//!   first in the next frame. Safe, not work-conserving; reopening stopped clients would need a
+//!   second pass with its own end, more than the rule is worth.
 //! - **The oldest always goes**: one region is at most one output (cut to it), and the budget
 //!   is two, so the head with the oldest claim fits in a frame's first turn. So each frame
 //!   resolves the longest owed material, and a material owed is resolved (blurred, or drawn

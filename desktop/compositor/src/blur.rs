@@ -557,6 +557,11 @@ pub const FREEZE_OVER_MS: f64 = 4.0;
 
 /// How many of a window's last blurs `FREEZE_OVER_MS` is judged on.
 const TIMES: usize = 5;
+/// The blurs of one material that may fail in a row before it is drawn without and tried
+/// no more until its size or the scale changes.
+const FAILS_MAX: u32 = 3;
+/// The least time between two lines of the log for failed blurs (the others counted).
+const FAIL_SAID: Duration = Duration::from_secs(1);
 
 /// The median of a window's last blurs' times; 0 when there are none.
 fn median(times: &[f64]) -> f64 {
@@ -633,6 +638,10 @@ struct Entry<T> {
     choice_move: u64,
     /// What its element drew in the last frame.
     drawn: Option<Drawn>,
+    /// Its blurs failed in a row, and (past `FAILS_MAX`) the size and scale it was given up
+    /// at: drawn without, not tried again until one of them changes.
+    fails: u32,
+    given_up: Option<(Size<i32, Physical>, f64)>,
 }
 
 impl<T> Entry<T> {
@@ -656,6 +665,8 @@ impl<T> Entry<T> {
             choice: None,
             choice_move: 0,
             drawn: None,
+            fails: 0,
+            given_up: None,
         }
     }
 }
@@ -700,6 +711,11 @@ pub struct Cache<T> {
     /// The blur's programs could not be made: nothing is blurred, and the
     /// clients are told (state 0).
     pub failed: bool,
+    /// The check's: every blur fails (`set_material`'s `fail`).
+    pub fail: bool,
+    /// The failed blurs' log: when it last said, and how many it has not said since.
+    said: Option<Instant>,
+    unsaid: u64,
     pub stats: Stats,
 }
 
@@ -715,6 +731,9 @@ impl<T> Default for Cache<T> {
             frame_no: 0,
             refresh: false,
             failed: false,
+            fail: false,
+            said: None,
+            unsaid: 0,
             stats: Stats::default(),
         }
     }
@@ -745,6 +764,9 @@ pub struct Stats {
     /// bound, since start.
     pub deferred: u64,
     pub without: u64,
+    /// Blurs that failed, and materials given up after `FAILS_MAX` of them, since start.
+    pub failed: u64,
+    pub given_up: u64,
     #[serde(skip)]
     told_over: bool,
 }
@@ -885,18 +907,30 @@ where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    let sc = Scale::from(scale);
+    let rest = &elems[start(elems, i)..];
+    changed_in(rest.iter().map(|e| e.id()), was, now, |k, since, g| {
+        let local = shift(region, Point::from((g.loc.x.saturating_neg(), g.loc.y.saturating_neg())));
+        rest[k].damage_since(sc, Some(since)).iter().any(|d| d.overlaps(local))
+    })
+}
+
+/// `changed`'s rule over the ids of the elements behind, in the frame's order (`now` was
+/// taken from them in that order): each id is looked at once at most, a cursor going
+/// forward, however many of them committed. `damaged(k, since, geometry)`: whether the
+/// element at `k` drew in the region since `since`.
+fn changed_in<'a>(ids: impl Iterator<Item = &'a Id>, was: &Behind, now: &Behind, mut damaged: impl FnMut(usize, CommitCounter, Rect) -> bool) -> bool {
     if was.len() != now.len() {
         return true;
     }
-    let sc = Scale::from(scale);
+    let mut ids = ids.enumerate();
     for ((wid, wc, wg), (nid, nc, ng)) in was.iter().zip(now) {
         if wid != nid || wg != ng {
             return true;
         }
         if wc != nc {
-            let Some(e) = elems[start(elems, i)..].iter().find(|e| e.id() == nid) else { return true };
-            let local = shift(region, Point::from((ng.loc.x.saturating_neg(), ng.loc.y.saturating_neg())));
-            if e.damage_since(sc, Some(*wc)).iter().any(|d| d.overlaps(local)) {
+            let Some((k, _)) = ids.by_ref().find(|(_, id)| *id == nid) else { return true };
+            if damaged(k, *wc, *ng) {
                 return true;
             }
         }
@@ -1032,6 +1066,14 @@ where
     for (k, m) in mats.iter().enumerate() {
         let (Some(p), OutElems::Material(el)) = (&plans[k], &elems[m.i]) else { continue };
         let Some(entry) = cache.entries.get_mut(&m.key) else { continue };
+        // Given up at this size and scale: drawn without, asking nothing.
+        if let Some(at) = entry.given_up {
+            if at == (p.at.size, scale) {
+                continue;
+            }
+            entry.given_up = None;
+            entry.fails = 0;
+        }
         let mask = masked.then(|| Mask::of(p.at, &el.parts, el.outline.as_ref(), &p.seen));
         let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && (!masked || entry.mask == mask);
         let mut frozen = false;
@@ -1098,7 +1140,7 @@ where
         }
     }
     // 3. The pictures made and the elements given them, back to front.
-    let Cache { entries, scratch, stats, .. } = cache;
+    let Cache { entries, scratch, stats, fail, said, unsaid, .. } = cache;
     let mut never_planned = false;
     for k in (0..mats.len()).rev() {
         let m = &mats[k];
@@ -1120,8 +1162,10 @@ where
                         let reuse = entry.tex.take().filter(|_| items[it].reusable);
                         let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
                         let t = Instant::now();
-                        match blur(r, scratch, &elems[start(elems, m.i)..], &job, reuse) {
+                        let res = if *fail { Err("made to fail by the check".into()) } else { blur(r, scratch, &elems[start(elems, m.i)..], &job, reuse) };
+                        match res {
                             Ok(tex) => {
+                                entry.fails = 0;
                                 entry.bytes = picture_bytes(p.at);
                                 entry.tex = Some(tex);
                                 entry.at = p.at;
@@ -1139,9 +1183,21 @@ where
                                 }
                             }
                             Err(e) => {
-                                tracing::warn!("material: the blur could not be drawn: {e}");
                                 entry.tex = None;
                                 entry.bytes = 0;
+                                entry.fails += 1;
+                                stats.failed += 1;
+                                if entry.fails >= FAILS_MAX {
+                                    entry.given_up = Some((p.at.size, scale));
+                                    stats.given_up += 1;
+                                }
+                                *unsaid += 1;
+                                let now = Instant::now();
+                                if said.is_none_or(|t| now.duration_since(t) >= FAIL_SAID) {
+                                    tracing::warn!("material: {unsaid} blur(s) could not be drawn since the last line: {e}");
+                                    *said = Some(now);
+                                    *unsaid = 0;
+                                }
                             }
                         }
                         entry.owed = None;
@@ -1827,6 +1883,29 @@ pub mod cpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The ids looked at by `changed_in` with `n` elements behind, every one of them
+    /// committed since and none drawn where the material reads.
+    fn looked_at(n: usize) -> usize {
+        let ids: Vec<Id> = (0..n).map(|_| Id::new()).collect();
+        let g = Rect::new((0, 0).into(), (10, 10).into());
+        let was: Behind = ids.iter().map(|id| (id.clone(), CommitCounter::default(), g)).collect();
+        let mut later = CommitCounter::default();
+        later.increment();
+        let now: Behind = ids.iter().map(|id| (id.clone(), later, g)).collect();
+        let mut count = 0;
+        let changed = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, |_, _, _| false);
+        assert!(!changed);
+        count
+    }
+
+    #[test]
+    fn what_changed_behind_is_one_walk_of_the_elements() {
+        // Fifty committing surfaces behind one material, then five hundred: ten times the
+        // looks, not a hundred (one look each).
+        let (few, many) = (looked_at(50), looked_at(500));
+        assert_eq!((few, many), (50, 500));
+    }
 
     #[test]
     fn levels_follow_the_deviation() {

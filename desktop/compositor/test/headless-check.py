@@ -10616,6 +10616,31 @@ def materials(renderer, target, work):
             check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
             p.close()
             probes.remove(p)
+            # A blur that fails every frame: tried three times, then drawn
+            # without and tried no more until its size changes; one line of
+            # the log a second, with a count.
+            p, wid = new(f"toplevel 240 160 {LIGHT}")
+            p("material win rects 0 0 240 160 0")
+            p("material win commit")
+            wait_for(lambda: stats()["kept"] >= 1, 3)
+            said = lambda: sum("could not be drawn" in l for l in open(logname, errors="replace"))
+            s0, l0 = stats(), said()
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True})
+            ask(ctl, {"cmd": "bench", "frames": 20, "reblur": True}, timeout=120)
+            s1, l1 = stats(), said()
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
+            ask(ctl, {"cmd": "bench", "frames": 5, "reblur": True}, timeout=120)
+            s2 = stats()
+            p("material win rects 0 0 200 160 0")
+            p("material win commit")
+            tried = wait_for(lambda: stats()["blurs"] > s2["blurs"], 3)
+            check(s1["failed"] - s0["failed"] == 3 and s1["given_up"] - s0["given_up"] == 1 and l1 - l0 == 1
+                  and s2["blurs"] == s1["blurs"] and s2["failed"] == s1["failed"] and bool(tried),
+                  f"{name}: a blur failing every frame over 20 frames: {s1['failed'] - s0['failed']} tries, "
+                  f"{s1['given_up'] - s0['given_up']} given up, {l1 - l0} lines of the log; then not tried at the same size "
+                  f"({s2['blurs'] - s1['blurs']} blurs, {s2['failed'] - s1['failed']} failures); tried again at a new size: {bool(tried)} (failing)")
+            p.close()
+            probes.remove(p)
             # The bounds where they enter, as protocol errors.
             for cmds, word in ((["material win ints 1 2 3"], "too_many"),
                                (["material win rects " + " ".join(["0 0 10 10 0"] * 17)], "too_many"),
