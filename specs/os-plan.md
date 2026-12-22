@@ -83,6 +83,8 @@ Asked by the apps side, each a task of area `os` naming the app it unblocks (own
 
 Decided and waiting for a first app of ours as a Flatpak: the core apps' read-only installation in the image and the step at sign-in that removes an account's older copy (D191, D403; T515). The store's own permission as a Flatpak is a trial that waits for the apps coordinator to start the store (T516).
 
+Asked by the desktop, from the design for an app that outlives its last window (D225), and waiting for the framework's launch step: the session's part (Files started at sign-in with no window, the memory guard ending a windowless system app first; T518) and the image's part (an app's three launch files installed from its declaration, the list of system apps, the image test; T519). The unit's name is agreed (spec 32).
+
 Waiting behind the bricks: what a sandbox reaches of the kernel (the kernel's log, modules loaded by opening a socket, the keyring), seen in the containers trial (T513).
 
 ## How this plan is kept
