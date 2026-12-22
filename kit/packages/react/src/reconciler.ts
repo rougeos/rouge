@@ -82,13 +82,21 @@ export const stats = thread.stats;
 const presentedWaiters = thread.presentedWaiters;
 const commitListeners = thread.commitListeners;
 
-/** Ask for a `presented` callback for the next commit (for measurements). */
+/**
+ * Ask for a `presented` callback for the next commit: for measurements, and for a control that
+ * times what it does from what is on screen (the animated number's queue). Several callers may ask
+ * for the same commit; each is answered.
+ */
 export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
   thread.notifyNext = true;
   return new Promise((resolve) => {
     const off = (s: number) => {
       commitListeners.delete(off);
-      presentedWaiters.set(s, (ms) => resolve({ seq: s, ms }));
+      const before = presentedWaiters.get(s);
+      presentedWaiters.set(s, (ms) => {
+        before?.(ms);
+        resolve({ seq: s, ms });
+      });
     };
     commitListeners.add(off);
   });
