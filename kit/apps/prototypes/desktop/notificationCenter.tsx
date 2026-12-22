@@ -523,7 +523,8 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         {design === "controls" || design === "column" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
           <Switch isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb}>{S.doNotDisturb}</Switch>
         )}
-        <Button size="small" variant="light" testID={`${testID}-settings`}>{S.settings}</Button>
+        {/* A regular button (the owner, 2026-12-22: "The notification settings button should be a regular size button."). */}
+        <Button variant="light" testID={`${testID}-settings`}>{S.settings}</Button>
       </Footer>
     </ListSide>
   );

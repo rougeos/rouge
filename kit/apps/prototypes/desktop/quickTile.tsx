@@ -15,7 +15,10 @@
 //
 // On, the tile is filled with the accent and its ink is the accent's; off, it is on fill-2;
 // unavailable, it is off and faded, and takes no press; busy (connecting, turning on), it is off
-// with an accent edge and its state line says what is happening, with no motion. A press changes
+// with an accent edge and its state line says what is happening, with no motion. Every state
+// has the same 1.5 pt edge, clear but for busy, so that turning busy moves nothing (the owner,
+// 2026-12-22: "Adding the "in progress" ring above the control center items shifts their
+// content. That shouldn't be the case."). A press changes
 // only the fill (D62: nothing on hover).
 import type { FC, RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -76,15 +79,21 @@ const Wide = tiwi(Row)`
       on: `
         bg-accent
         text-accent-ink
+        border-[1.5px]
+        border-transparent
       `,
       off: `
         bg-fill-2
         text-primary
+        border-[1.5px]
+        border-transparent
       `,
       unavailable: `
         bg-fill-2
         text-primary
         opacity-disabled
+        border-[1.5px]
+        border-transparent
       `,
       busy: `
         bg-fill-2
@@ -192,16 +201,22 @@ const Circle = tiwi(Pressable)`
         bg-accent
         text-accent-ink
         active:bg-accent-active
+        border-[1.5px]
+        border-transparent
       `,
       off: `
         bg-fill-2
         text-primary
         active:bg-fill-3
+        border-[1.5px]
+        border-transparent
       `,
       unavailable: `
         bg-fill-2
         text-primary
         opacity-disabled
+        border-[1.5px]
+        border-transparent
       `,
       busy: `
         bg-fill-2
@@ -239,16 +254,22 @@ const Square = tiwi(Pressable)`
         bg-accent
         text-accent-ink
         active:bg-accent-active
+        border-[1.5px]
+        border-transparent
       `,
       off: `
         bg-fill-2
         text-primary
         active:bg-fill-3
+        border-[1.5px]
+        border-transparent
       `,
       unavailable: `
         bg-fill-2
         text-primary
         opacity-disabled
+        border-[1.5px]
+        border-transparent
       `,
       busy: `
         bg-fill-2

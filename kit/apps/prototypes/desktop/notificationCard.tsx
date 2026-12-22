@@ -56,11 +56,12 @@ const S = strings.notifications;
 
 const PICTURE = 48;
 
-/** The edge fade under the actions (pt): its length, and the band of the body it applies to (its
- *  last line). The header's, under the close control, is in its style: 24 pt long, clear for the
- *  last 24 pt (the control's 20 and a 4 pt gap). */
+/** The edge fade under the actions (pt): its length, and the band of the text it applies to (its
+ *  last two lines of 17 pt and the 2 pt between the title and the body). The header's, under the
+ *  close control, is in its style: 24 pt long, clear for the last 24 pt (the control's 20 and a
+ *  4 pt gap). */
 const FADE = 24;
-const LAST_LINE = 16;
+const LAST_LINES = 36;
 
 /** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
 const guessWidth = (labels: readonly string[]) => labels.reduce((w, l) => w + l.length * 7 + 18, 0) + (labels.length - 1) * 6;
@@ -140,7 +141,7 @@ const Main = tiwi(Pressable)`
   flex-row
   min-w-0
   items-start
-  gap-2.5
+  gap-3
   rounded-lg
   corner-continuous
 
@@ -174,10 +175,20 @@ const Tile = tiwi.view`
   }}
 `;
 
+// Three sizes, and room between them (the owner, 2026-12-22: "The various texts need more space in
+// between them. Is it just one font size?"): the app's name and the time small (11 pt) above,
+// then 4 pt, the title (13 pt, semibold), 2 pt, the body (13 pt), lines of 17 pt.
 const Texts = tiwi(Column)`
   grow
   shrink
   min-w-0
+  gap-1
+`;
+
+// The title and the body: under the actions, its last two lines fade (the owner: "Maybe fade two
+// lines like macOS does?").
+const Lines = tiwi(Column)`
+  gap-0.5
 `;
 
 const Header = tiwi(Row)`
@@ -196,15 +207,26 @@ const AppName = tiwi.text`
   grow
   shrink
   min-w-0
-  text-xs
+  text-[11px]
+  leading-[14px]
+  font-medium
   text-secondary
   truncate
 `;
 
+// Under the controls, the time and the unread mark give way to the close control whole, never
+// cut through a glyph; they keep their room, so nothing moves.
 const Time = tiwi.text`
   shrink-0
-  text-xs
+  text-[11px]
+  leading-[14px]
   text-tertiary
+
+  ${{
+    covered: `
+      opacity-0
+    `,
+  }}
 `;
 
 const TitleLine = tiwi(Row)`
@@ -216,7 +238,8 @@ const Title = tiwi.text`
   grow
   shrink
   min-w-0
-  text-xs
+  text-[13px]
+  leading-[17px]
   font-semibold
   truncate
 
@@ -230,7 +253,8 @@ const Title = tiwi.text`
 // The body's lines: two in a banner and in the column, alike (read at a glance), four in the
 // older center's list; the whole text is in the app.
 const Body = tiwi.text`
-  text-xs
+  text-[13px]
+  leading-[17px]
   text-primary
   whitespace-normal
   truncate-fade
@@ -257,6 +281,12 @@ const Unread = tiwi.view`
   size-1.5
   rounded-full
   bg-accent
+
+  ${{
+    covered: `
+      opacity-0
+    `,
+  }}
 `;
 
 const Picture = tiwi.view`
@@ -310,21 +340,22 @@ const ReplyField = tiwi.view`
 
 // The controls under the pointer (the owner, 2026-12-21: "The controls on hover shouldn't change
 // the layout. Let's have them be on the right, and have them fade the last line of text to their
-// left."): laid over the card's end, in its padding's line (12 pt from the end), each centered
-// on the line it covers: the close control on the header's line (over the time), the actions on
-// the last line of the text. Each sits on the card's own color, which a ramp at its start fades
-// the text into. Nothing under them moves. The controls are 20 pt tall, the lines 16: a control's
-// center is 20 pt from the card's top or bottom edge.
+// left."; then, 2026-12-22: "The button placement doesn't work. Maybe fade two lines like macOS
+// does?"): laid over the card's end, in its padding's line (12 pt from the end): the close control
+// centered on the header's line (14 pt, over the time), the actions centered on the text's last
+// two lines (36 pt), which fade out under them. Nothing under them moves. The controls are 20 pt
+// tall: the close control's top 9 pt from the card's top, the actions' bottom 20 pt from its
+// bottom (12 of padding and the 8 by which the two lines are taller than a control).
 const OverTop = tiwi(Row)`
   absolute
-  top-2.5
+  top-[9px]
   end-3
   items-center
 `;
 
 const OverBottom = tiwi(Row)`
   absolute
-  bottom-2.5
+  bottom-5
   end-3
   items-center
 `;
@@ -390,6 +421,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const isOverlaid = controls !== "always";
   const isShown = controls !== "hover" || isOver || hasKeyboard || isReplying;
   const hasActions = isShown && isOverlaid && !isReplying && notice.actions.length > 0;
+  const isCovered = isShown && isOverlaid;
   const isEdge = isOverlaid && fade === "edge";
   // The actions' width, for the body's last line to fade clear of them: guessed, then measured.
   const actionsRef = useRef<HostNode | null>(null);
@@ -399,7 +431,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
     if (r && Math.abs(r[2] - actionsWidth) > 0.5) setActionsWidth(r[2]);
   }, [hasActions]);
   const bodyFade = isEdge && hasActions
-    ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINE, edge_fade_band_from_e: "b" }
+    ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
     : undefined;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };
@@ -436,15 +468,17 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
           {isSourceHidden ? null : (
             <Header role="none" $faded={isEdge && isShown}>
               <AppName>{source.name}</AppName>
-              {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} /> : null}
-              <Time>{notice.time}</Time>
+              {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} $covered={isCovered} /> : null}
+              <Time $covered={isCovered}>{notice.time}</Time>
             </Header>
           )}
-          <TitleLine role="none">
-            <Title $critical={!!notice.isCritical}>{notice.title}</Title>
-            {isSourceHidden ? <Time>{notice.time}</Time> : null}
-          </TitleLine>
-          <Body style={bodyFade} $place={place}>{notice.body}</Body>
+          <Lines role="none" style={bodyFade}>
+            <TitleLine role="none">
+              <Title $critical={!!notice.isCritical}>{notice.title}</Title>
+              {isSourceHidden ? <Time $covered={isCovered}>{notice.time}</Time> : null}
+            </TitleLine>
+            <Body $place={place}>{notice.body}</Body>
+          </Lines>
         </Texts>
         {notice.pictureSeed === undefined ? null : (
           <Picture role="none" style={{ w: PICTURE, h: PICTURE }}>
