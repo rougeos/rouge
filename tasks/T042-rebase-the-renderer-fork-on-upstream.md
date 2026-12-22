@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T02:16Z
+updated: 2026-12-22T02:30Z
 ---
 
 ## Goal
@@ -467,3 +467,11 @@ Lean: 1
 - 2026-12-22T02:16Z Remote run 20261222-020623-4f9a replayed shard 3's parts in order up to drawn-on, on four processors: drawn-on.gpu passed, first frame in 0.1 s. So the hang does not come from an earlier part; it is something of the runners'.
   - One timing failure there, animated-number.exit-visible.first-render (drawn 95 ms against the rule), on a machine loaded by taskset; not seen in the workflow.
   - Diagnostics run 50951152774 (arm64, 0d433326) is reading the runner's environment, threads and protocol trace.
+- 2026-12-22T02:29Z drawn-on's hang on the runners was the check's own fault, not the renderer's.
+  - Runner evidence (diagnostics run 50951152774): the CPU case had no first frame in 90 s either; processor time flat; every thread asleep; the protocol trace shows the GPU window presented.
+  - drawn_on used the demo's bundle, which shard 3 never builds; the remote machine had a stale copy. A missing bundle opens a blank window that never renders and never exits, with no error (seen on the remote): a kit finding to report.
+  - Fix c56ad4fc: the components' test app. Remote: gpu 0.9 s, cpu 0.1 s, pass. Full run 50954380806 started (x86_64, macOS, painter).
+- 2026-12-22T02:30Z The hang is explained, and it was not the renderer (the port agent, 02:29Z): the new check started the test app on a bundle that its job does not build. On the runner the window opened and stayed blank, every thread asleep, with no error; on the build machine an old copy of that bundle happened to exist, so it passed there. Proof: the same start on a path that does not exist gives the same blank window on the build machine. The check now starts the test app its job builds (GPU first frame 0.9 s, CPU 0.1 s on the build machine); a full run is started.
+  - The blank window on a missing bundle is its own task, T384.
+  - The runner, for the record: 4 processors, 15.9 GB, no GPU device, software Vulkan.
+  - Still asked of the agent before landing: a window that needs the software GPU under default settings seen to draw on the runner, and the cost of a part that compares GPU pictures with CPU ones.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T01:34Z
+updated: 2026-12-22T02:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -105,3 +105,20 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-22T01:34Z Accounts run 50943830722 (part CT alone, on main's x86_64 image from base run 50929931264, scripts from 0ea993d8) failed, as it should.
   - CT1 to CT8 failed for the reasons seen in the VM: no lines in /etc/subuid, a single mapping, the build's chown refused with 'Invalid argument', no image, so nothing to run or keep after the restart, and ID 1002 given again after a wipe.
   - The harness itself works: two boots in 109 s.
+- 2026-12-22T02:25Z Base run 50943916461 (62fd3a53, [accounts]: the x86_64 image and the accounts jobs only) passed in 59.2 min.
+  - Part CT passed in the O job (34.7 min for the whole job; CT itself 389 s with two boots). CT1 3 to CT8 had 48 checks; none failed. The short stress jobs and the verdict passed too.
+  - Values seen: ct1 (1000) got 1879048192:65536, ct2 (1001) got 1879113728; podman unshare's uid_map was '0 1000 1' and '1 1879048192 65536'.
+  - A layer's file chowned to 2000:3000 inside showed on the host as 1879050191:1879051191, and the container's process (1000 inside) as 1879049191.
+  - newuidmap refused another account's range: 'uid range [1-65537) -> [1879113728-1879179264) not allowed'. Writing /etc/subuid was refused.
+  - Sign-out with two containers up took 5.2 s and left no process. After ct2 (1001) was wiped, ct3 got 1002 and 1879179264. After the restart, the ranges and the files' IDs were the same.
+  - Recorded, not judged: Podman's lock /dev/shm/libpod_rootless_lock_UID stays after a sign-out until logind lets the user go, a few seconds later. A sign-in within that time logs errors while Podman refreshes the containers that the sign-out ended; the command still runs.
+  - Not done: a full run (no job named) is the coordinator's to batch. The updates suite was not run, and update or rollback with ranges was not tested in a VM.
+- 2026-12-22T02:25Z Correction to the entry above: 'CT1 3 to CT8' should read 'CT1 to CT8' (48 checks in all).
+- 2026-12-22T02:27Z Coordinator: the agent's report read, and the rule's file (os/accounts/src/subid.rs on base/containers, 62fd3a53). Every account gets 65536 subordinate user and group IDs from a fixed rule on its ID (0x70000000 + (ID - 1000) * 65536, in the block systemd leaves unused, 4094 accounts), nothing stored; the service writes /etc/subuid and /etc/subgid at its start and after each change. Part CT (8 groups, 48 checks) failed on main's image and passes on the branch (run 50943916461, the accounts jobs named).
+  - The diff of the service's sources is with both outside harnesses now (privileged code that any local process can reach), from an empty folder outside the repository.
+  - My rulings so far, for the round that follows the readings: when the list of IDs given this boot cannot be written, creating the account is refused, not logged and carried on; the numbers are a format and get a decision record; spec 26's lines on IDs and on sign-out are mine to change at the merge
+- 2026-12-22T02:33Z Coordinator: both outside readings are in (kept untracked under build/containers/review). The first confirmed the arithmetic and the block against systemd 261's sources and said it would not look for ways around the isolation; the second did that reading. Checked against the code and the lab machine before ruling:
+  - the account name rule already refuses numeric names, ':' and newlines when a record is read, so the injection cases are not reachable today;
+  - the unit has no RuntimeDirectory, so a restart of the service does not empty the list of given IDs;
+  - /var is in memory and the product's journal is volatile, so nothing outside a folder is keyed by an ID across a restart (the TEST image's kept journal is the one exception).
+  - Rulings for the fix round: a stride of 0x40000 between accounts (room to grow a range later; 1023 accounts, IDs 1000 to 2022); no account is created without a range; the list of given IDs and the two files fail closed; a second lock on names in the files; sign-out treats an unreadable /proc as an error and does not wait for zombies; a check of systemd's own ranges in the guest. Declined with reasons: cleaning journals and core dumps at deletion, sparing root processes that hold a user's ID, a tag on the folder
