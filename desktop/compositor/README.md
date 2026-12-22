@@ -489,8 +489,8 @@ shares no build with the renderer.
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
   window as the painter says: each is asked with room for the design's largest reach,
-  `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
-  protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
+  `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), in the
+  protocol's 512 pixels a side (a radius up to 68 points at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
   - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
@@ -729,7 +729,8 @@ shares no build with the renderer.
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
-  `test_scroll`, `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
+  `test/toolkits/`, docs/toolkits.md), `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
@@ -1312,7 +1313,7 @@ line. A cursor's hot spot moved by a buffer offset (T382): a custom cursor drawn
 theme picture recognized at its new hot spot, and offsets at the integer's ends overflow nothing.
 
 Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
-band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit
+band: the design's reach (59 points) accepted and drawn all the way; a reach over the limit
 refused by the painter, and the window has the shadow made in code all the same; and with no
 painter, that shadow, reaching no further than its own 16 points. The control socket's
 `test_shadow` (test input only) shows a window's shadow piece asked exactly as a frame asks it
@@ -1502,3 +1503,20 @@ whole output compiles a variant of its own (about 68 ms on a runner, against the
 timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
+
+### Other toolkits: a check run by hand
+
+`test/toolkits/` runs real GTK 4, Qt 6 (Widgets and Quick), Firefox and Chromium windows under the
+headless backend and reads each one's own scroll position. It tells how far each toolkit's content
+moves for a finger's movement, and whether it adds a glide of its own to the compositor's.
+The findings and how to run it are in `docs/toolkits.md` (T479).
+
+- **What it takes**: Fedora's prebuilt packages, unpacked without root by `fetch.sh`: 456 MB
+  downloaded in about 50 s, 1.4 GB unpacked. A window starts in 1.6 to 3 s. One toolkit with
+  three cases takes 13 to 15 s, so all five take about 75 s plus the download.
+- **Where**: by hand, on the remote build machine (`kit/tests/tools/remote`), in the kit
+  container. Not in the desktop workflow: that is too much download for every run while nothing
+  is built on it yet.
+- **When**: at a release of one of these toolkits, and with any change to how the compositor
+  scrolls other toolkits' windows.
+- It drives the windows with `test_axis`, test input only.

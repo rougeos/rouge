@@ -210,33 +210,6 @@ impl GlideLaunch {
     }
 }
 
-/// How much of the fingers' speed goes into the return when they lift past an end while still
-/// pulling (a flick at the top of a list): the default is a native list's, fitted on its returns
-/// under the owner's fingers (T331); the earlier value, which pushed the stretch about 9% deeper
-/// after such a flick, stays a switch away in the canvas (kit/docs/scrolling.md, "A lift past an
-/// end"). A process-wide setting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LiftReturn {
-    /// As a native list returns: 0.273 of the fingers' speed. The default.
-    #[default]
-    Native,
-    /// As before T331: 0.31, the carry of a glide that reaches an end.
-    Earlier,
-}
-
-impl LiftReturn {
-    pub fn name(self) -> &'static str {
-        match self {
-            LiftReturn::Native => "native",
-            LiftReturn::Earlier => "earlier",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<LiftReturn> {
-        [LiftReturn::Native, LiftReturn::Earlier].into_iter().find(|l| l.name() == s)
-    }
-}
-
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
     /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.

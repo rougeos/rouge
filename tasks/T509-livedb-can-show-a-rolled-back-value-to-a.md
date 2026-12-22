@@ -5,7 +5,7 @@ status: in-progress
 owner: t509-livedb
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:02Z
+updated: 2026-12-22T15:42Z
 parent: T495
 ---
 
@@ -47,3 +47,5 @@ SQLite rolls back, but the new entry still reports the tentative value. This can
   - changes.md entry rewritten: what was seen, nothing to change in an app's code, a query may still be created while a write is open.
 - 2026-12-22T14:01Z checked: A regression check covers first readers created inside a failed transaction, with and without an active subscription.
 - 2026-12-22T14:02Z Waiting on run 51076562639 (36b8764b), queued since 14:01Z: the coordinator says the organization's jobs get almost no runners since 13:25Z. Reading it every five minutes, no re-run, no push.
+- 2026-12-22T15:42Z Still waiting on run 51076562639 (36b8764b): its arm64 jobs were created at 15:10Z and wait for runners (the coordinator's measure: 15 to 20 minutes a job). Next: counts to the coordinator, then merge origin/main, prove the merge on the remote machine, push it once with [skip ci].
+- 2026-12-22T15:42Z Waiting on run 51076562639, queued since 14:26Z behind the account's cap on jobs at once (T492); nothing is owed by the agent meanwhile. The coordinator reads the run when it ends and lands from it.

@@ -31,7 +31,7 @@ while (( $# )); do
   esac
 done
 if [[ -z $dir ]]; then
-  main=$(git -C "$KIT" worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+  main=$(git -C "$KIT" worktree list --porcelain | awk '/^worktree / { if (!n++) print substr($0, 10) }')
   dir=$main/tasks
 fi
 mkdir -p "$dir"

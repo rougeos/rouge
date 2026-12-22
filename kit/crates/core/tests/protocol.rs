@@ -1,6 +1,6 @@
 //! The protocol's encoding: batches, events and requests, as docs/protocol.md gives them.
 
-use kit_core::backend::{GlideLaunch, LiftReturn};
+use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
 use serde_json::{Value, json};
 
@@ -162,10 +162,8 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"chosen"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Chosen });
     assert!(Request::decode(r#"{"op":"launch","launch":"0.2"}"#).is_err());
     assert_eq!(GlideLaunch::default(), GlideLaunch::Native);
-    assert_eq!(Request::decode(r#"{"op":"lift-return","lift":"native"}"#).unwrap(), Request::LiftReturn { lift: LiftReturn::Native });
-    assert_eq!(Request::decode(r#"{"op":"lift-return","lift":"earlier"}"#).unwrap(), Request::LiftReturn { lift: LiftReturn::Earlier });
-    assert!(Request::decode(r#"{"op":"lift-return","lift":"0.31"}"#).is_err());
-    assert_eq!(LiftReturn::default(), LiftReturn::Native);
+    // The lift's return has no switch since T331: a native list's, the physics' own.
+    assert!(Request::decode(r#"{"op":"lift-return","lift":"native"}"#).is_err());
 }
 
 #[test]

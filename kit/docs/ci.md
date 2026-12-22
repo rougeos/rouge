@@ -325,6 +325,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `blur` | 24 to 28 s | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
+| `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |
 | `tasks`, `worker` | 57 s and 42 s | 1 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
