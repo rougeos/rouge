@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:51Z
+updated: 2026-12-22T07:56Z
 waiting: the owner
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
@@ -50,3 +50,6 @@ The section is a visual change, so it is designed with the owner first in the fo
   - Created and done tasks (with each result's first line), the day's log entries by task, the owner's answers and thread messages, what waits on the owner now; --area, --date, --json.
   - Its four tests were seen to fail on main's tool, and pass; the whole tools/task_test.py passes (56 tests, on the Mac).
 - 2026-12-22T07:51Z checked: A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.
+- 2026-12-22T07:56Z The task tool's day command is on main (f7be124a), landed by the coordinator after running its 56 tests and trying it on the day's board.
+  - Iteration 1 of the Reports section looked at by the coordinator in the agent's off-screen render (the main entry, light): the row under All Tasks, the days newest first with their areas, the day's reports one after the other with task ids as links. The toolbar's status filter and search stay drawn above it; the agent asks the owner about them.
+  - The first real report exists: reports/2026-12-21/kit.md.

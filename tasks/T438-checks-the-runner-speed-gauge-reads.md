@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:51Z
+updated: 2026-12-22T07:55Z
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
 ## Done when
 
 - [ ] The gauge's ratio follows a real render's within 15% over at least ten arm64 and ten x86_64 conformance jobs, read from the runs.
-- [ ] speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
+- [x] speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
 
 ## Log
 
@@ -53,3 +53,4 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - The first job: gauge 5.73 (0.97) against Panning 26.2 (0.97).
   - Gauge over Panning across the two jobs: 0.219 and 0.199. With the old gauge, the same arm64 runners gave 0.31 to 0.49 for Panning renders of 38 to 41 ms.
   - Two arm64 jobs so far; ten are needed.
+- 2026-12-22T07:55Z checked: speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
