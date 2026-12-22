@@ -32,7 +32,7 @@
 //! may be replaced between the check and the app's own open, and the app handles what it finds.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use crate::launch::{self, Refusal};
@@ -445,11 +445,6 @@ impl Opens {
     }
 }
 
-/// The database's path for a file of it, for a message.
-pub fn mime_file(dir: &Path, file: &str) -> String {
-    dir.join(file).to_string_lossy().into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -681,6 +676,9 @@ mod tests {
         assert_eq!(r.message(), "/a/x.txt is text/plain, which this app does not open; it opens inode/directory, image/*");
         let r = Refusal::KindNotOpened { path: "/a/x.txt".into(), kind: None, opens: vec!["inode/directory".into()] };
         assert_eq!(r.message(), "/a/x.txt is a file, which this app does not open; it opens inode/directory");
+        // The log is not given the path.
+        assert_eq!(r.logged(), "a path is a file, which this app does not open; it opens inode/directory");
+        assert!(!Refusal::Unreadable { path: "/home/a/secret".into() }.logged().contains("secret"));
         assert_eq!(Refusal::OpensNothing.name(), "com.rougeos.Launch.OpensNothing");
         assert_eq!(Refusal::Unreadable { path: "/gone/x".into() }.name(), "com.rougeos.Launch.Unreadable");
         // A path from outside is printed escaped.

@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
 use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
+use kit_core::opens::Opens;
 use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -85,7 +86,7 @@ static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
 /// start's launch; None for a start with none) to the process that already owns it. No session
 /// bus, or an id that makes no object path: this process is the first, and owns nothing (said in
 /// one line).
-pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Claim {
+pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens) -> Claim {
     let Some(path) = object_path(id) else {
         eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
         return Claim::First;
@@ -127,7 +128,7 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Cla
     // Served before the name is asked for, so that a call that comes with the name finds it (the
     // bus may hand it over while the name is being asked for). Until the name is owned, only a
     // call sent to the name is taken: one sent to this start's unique name gets `Ending`.
-    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, credentials));
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, opens, credentials));
 
     let deadline = Instant::now() + HANDOVER_WITHIN;
     let mut is_last = false;
@@ -352,6 +353,8 @@ struct Application {
     id: String,
     shared: Arc<Shared>,
     actions: Vec<Action>,
+    /// What the app declares it opens: an open of anything else is refused here (T558).
+    opens: Opens,
     uid: u32,
     /// A connection of its own for credentials questions, asked while a call is handled; made
     /// again, at most once a second, when it fails.
@@ -371,11 +374,12 @@ enum NotTaken {
 }
 
 impl Application {
-    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, credentials: Connection) -> Self {
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, opens: Opens, credentials: Connection) -> Self {
         Self {
             id: id.to_string(),
             shared,
             actions,
+            opens,
             uid: own_uid(),
             credentials: Mutex::new((Some(credentials), Instant::now())),
             rate: Mutex::new(Rate::default()),
@@ -437,7 +441,7 @@ impl Application {
         if let Some(skipped) = self.said.lock().unwrap().allow(&why, Instant::now()) {
             let from = if cgroup.is_empty() { launch::printable(unique) } else { format!("{} ({})", launch::printable(unique), launch::printable(cgroup)) };
             let more = if skipped > 0 { format!("; {skipped} more refused for this since the last line") } else { String::new() };
-            eprintln!("kit: a launch ({member}) from {from} was refused: {}{more}", why.message());
+            eprintln!("kit: a launch ({member}) from {from} was refused: {}{more}", why.logged());
         }
         MethodError::custom(why.name(), why.message())
     }
@@ -499,7 +503,15 @@ impl Interface for Application {
         launch::check_body(member, args.remaining()).map_err(refuse)?;
         let launch = match member {
             "Activate" => Launch::Activate,
-            "Open" => launch::check_open(&Vec::<String>::decode(args)?).map_err(refuse)?,
+            "Open" => {
+                let launch = launch::check_open(&Vec::<String>::decode(args)?).map_err(refuse)?;
+                // What the app opens, read from the file system (`stat`) on this thread: a path
+                // on a mount that does not answer holds it (docs/proposals/opens.md).
+                if let Launch::Open { paths } = &launch {
+                    self.opens.check(paths).map_err(refuse)?;
+                }
+                launch
+            }
             _ => {
                 // The name first, and the action found by it, before its parameter is decoded.
                 let name = String::decode(args)?;

@@ -34,7 +34,6 @@ const backendArgs = dd >= 0 ? argv.slice(dd + 1) : [];
 const own = dd >= 0 ? argv.slice(0, dd) : argv;
 const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
 const flag = (k) => own.includes(k);
-const all = (k) => own.flatMap((a, i) => (a === k && i + 1 < own.length ? [own[i + 1]] : []));
 
 // A start that cannot begin (no such folder, a bundle that cannot be read, an invalid
 // declaration) ends with one line and a failing code (T384).
@@ -47,10 +46,10 @@ switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
     const { launch } = await import("./launch.mjs");
-    const { resolve } = await import("node:path");
+    const { openPaths } = await import("./open-paths.mjs");
     try {
-      // Against the folder the start was made in, before --app's.
-      const open = all("--open").map((p) => resolve(p));
+      // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
+      const open = openPaths(own, process.cwd());
       if (opt("--app")) process.chdir(opt("--app"));
       await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {

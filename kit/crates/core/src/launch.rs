@@ -158,7 +158,21 @@ impl Refusal {
         }
     }
 
-    /// The error's text, for the caller and the app's log.
+    /// The error's text for the app's log: the caller's, without a path it names (a person's
+    /// file names are not written to the log).
+    pub fn logged(&self) -> String {
+        match self {
+            Refusal::KindNotOpened { kind, opens, .. } => format!(
+                "a path is {}, which this app does not open; it opens {}",
+                kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
+                opens.join(", ")
+            ),
+            Refusal::Unreadable { .. } => "a path could not be read".into(),
+            other => other.message(),
+        }
+    }
+
+    /// The error's text, for the caller.
     pub fn message(&self) -> String {
         match self {
             Refusal::UnknownCaller => "the caller's process could not be read".into(),

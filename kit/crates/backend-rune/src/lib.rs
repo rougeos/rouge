@@ -406,7 +406,7 @@ impl Backend for RuneBackend {
         };
         #[cfg(target_os = "linux")]
         let claim = match id {
-            Some(id) if is_single => bus::claim(id, own.as_ref(), actions),
+            Some(id) if is_single => bus::claim(id, own.as_ref(), actions, kit_core::opens::Opens::from_env()),
             _ => kit_core::backend::Claim::First,
         };
         #[cfg(not(target_os = "linux"))]
