@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:32Z
+updated: 2026-12-22T20:44Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -77,3 +77,6 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - Remote job 20261222-203221-4568 runs the package's tests 50 times on 2 CPUs.
 - 2026-12-22T20:32Z The failed test's cause, found by the agent: after a refused first line the reader went on handing later lines up, so a refused helper's value was stored until its exit cleared it, and the test raced that exit. Not the chunking the coordinator guessed. Fixed with a reader that takes whole lines, lets the first line decide and reads nothing after a refusal; a new test feeds the same bytes whole, split at every position and a byte at a time, for one accepted first line and five refused ones.
   - The rest of the failed run's system stage, as the agent counts it: 29 PASS, 0 FAIL (locks, licences, the 19 power cases with the reconnects, 0 wakeups in the four idle cases), about 37 s on the runner.
+- 2026-12-22T20:40Z Waited about 8 minutes for a remote slot (place 5 in the line) for job 20261222-203221-4568; it runs now on slot 1.
+- 2026-12-22T20:44Z Remote job 20261222-203221-4568: the package's tests 50 times on 2 CPUs, 50 of 50 passed (11 tests each).
+  - Merged main and pushed 9c97ebd3: run 51164936707. A run started by hand a minute earlier on a9a90e53, before the merge, is replaced by it.

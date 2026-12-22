@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:39Z
+updated: 2026-12-22T20:49Z
 ---
 
 ## Goal
@@ -92,3 +92,5 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - Not landed yet: the remote job's output holds 30 Python tracebacks with no failing line beside them, which the coordinator wants explained (a check that died uncounted, or something already on main); and the desktop workflow's run on the merged head is started now.
 - 2026-12-22T20:39Z Merged origin/main (e2cba30f: the renderer pin, the memory fix). Desktop run started by hand on the coordinator's word: 51164162441.
   - The coordinator asks that the 30 tracebacks in the remote headless output be explained before landing: remote job 20261222-203925-1064 places each in its step and painter, at the head and at main's compositor.
+- 2026-12-22T20:49Z Both runs read by the coordinator. Desktop run 51164162441 on the merged head e2cba30f: every part green, 2,543 PASS, 0 FAIL, one frame-time line unjudged for a loaded machine, 109 unit tests, no traceback in any part; the desktop-press lines and the double-press-after-drag lines pass on both painters. Framework run 51150791385 on 1ddd05ab: the 10 focus-dismissal lines pass under our compositor on arm64, the 39 settled lines on both architectures, no failure.
+  - The landing waits only on where the remote job's 30 tracebacks come from.
