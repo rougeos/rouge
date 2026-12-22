@@ -554,7 +554,7 @@ export const FrostCompare = entry("Materials: frost, today and candidates", () =
 // ---------------------------------------------------------------- the frost, to choose
 
 // The design round of T061 (frostRound.tsx): the four surfaces, or the desktop with its windows,
-// under one switch (Today, A, B, C), with sliders for the selected candidate. Light and dark from
+// under one switch (Today, A to H), with sliders for the selected candidate. Light and dark from
 // the canvas's appearance.
 export const FrostChoose = entry("Materials: frost, choose", () => <FrostRound defaultLook="a" defaultView="surfaces" />,
   { group: GROUP, size: [1248, 940], padding: 24, db: `${FILES}\n${MESSAGES}`, now: NOW });

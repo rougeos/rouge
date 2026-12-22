@@ -1,15 +1,15 @@
-// The frost's design round (T061): the looks the owner flips between (today's materials and the
-// candidates A, B and C of material.ts), what each surface is painted with under each look, and a
+// The frost's design round (T061): the looks the owner flips between (today's materials, T061's
+// candidates A, B and C and T127's D to H, all of material.ts, as the desktop example offers them), what each surface is painted with under each look, and a
 // candidate's values as the round's sliders change them. Nothing here is a default: the tokens
 // (kit/design/theme.css) stay as they are until the owner has chosen.
 import { t, type Text } from "@rouge-kit/intl";
-import { BAR, CANDIDATES, POPUP, material, type Candidate } from "./material.ts";
+import { BAR, CANDIDATES, MORE, POPUP, material, type Candidate } from "./material.ts";
 
 //
 // Types.
 //
 
-export type FrostLook = "today" | "a" | "b" | "c";
+export type FrostLook = "today" | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h";
 export type FrostCandidate = Exclude<FrostLook, "today">;
 export type FrostSurface = "menu" | "toolbar" | "sidebar" | "menuBar";
 /** What the round shows: the four surfaces, or the desktop with its windows. */
@@ -35,6 +35,11 @@ export const FROST_LOOKS: { value: FrostLook; label: Text }[] = [
   { value: "a", label: t`A` },
   { value: "b", label: t`B` },
   { value: "c", label: t`C` },
+  { value: "d", label: t`D` },
+  { value: "e", label: t`E` },
+  { value: "f", label: t`F` },
+  { value: "g", label: t`G` },
+  { value: "h", label: t`H` },
 ];
 
 /** Each look in a phrase, shown beside the switch. */
@@ -43,6 +48,11 @@ export const FROST_PHRASES: Readonly<Record<FrostLook, Text>> = {
   a: t`A: macOS's menu as measured: a gray tint, 24 pt, saturation 1.8`,
   b: t`B: today's white tint with macOS's blur and saturation`,
   c: t`C: more see-through: 60% tint, 30 pt, saturation 1.8`,
+  d: t`D: lighter: white at 88% (dark deeper), 24 pt, saturation 2`,
+  e: t`E: the backdrop's color: white at 70%, 30 pt, saturation 2.4`,
+  f: t`F: a tint of the accent: warm white at 84%, 24 pt, saturation 1.8`,
+  g: t`G: white wash, vivid: white at 80%, 30 pt, saturation 2.4`,
+  h: t`H: lighter and opaque, no blur`,
 };
 
 const values = (c: Candidate): FrostValues => ({ base: c.base, tint: c.opacity, blur: c.radius, saturation: c.saturation });
@@ -52,6 +62,11 @@ export const FROST_START: FrostTunings = {
   a: values(CANDIDATES[1]!),
   b: values(CANDIDATES[2]!),
   c: values(CANDIDATES[3]!),
+  d: values(MORE[0]!),
+  e: values(MORE[1]!),
+  f: values(MORE[2]!),
+  g: values(MORE[3]!),
+  h: values(MORE[4]!),
 };
 
 /** Each surface as it is drawn today: frosted-2 for the menu and the menu bar, frosted-1 for a
