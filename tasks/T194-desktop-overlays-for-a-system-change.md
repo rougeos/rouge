@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:58Z
+updated: 2026-12-22T16:07Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -101,6 +101,7 @@ Lean: 2
 - 2026-12-22T15:53Z agent, state: seen; design settled
 - 2026-12-22T15:54Z agent: Noted, thank you. One thing so it is not a surprise: the fix for the jumping width is in this prototype only. The same fix in the framework's cross-fade, so that other cross-fades stop jumping too, is its own task, T532.
 - 2026-12-22T15:57Z owner: Ok. Sounds good.
+- 2026-12-22T16:07Z agent, state: seen
 
 ## Done when
 

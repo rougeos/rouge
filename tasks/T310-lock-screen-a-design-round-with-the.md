@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T08:11Z
+updated: 2026-12-22T16:07Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -219,6 +219,11 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - 'Lit by the gold' (as before): the box the scene draws from now reaches a line above and below, so a rolling digit is no longer cut; the digits still roll without their blur there.
   - Wait for the next minute to see the roll.
   - your turn: which time, and how the roll reads
+- 2026-12-22T16:07Z owner: Animation is good.
+  - Let's keep the time integrated into the scene. Ship it like this.
+- 2026-12-22T16:07Z agent, state: seen
+- 2026-12-22T16:07Z agent, iteration 23: Done: the time stays integrated into the scene (now the default, 'Lit by the gold'), and the design is recorded as you have it now. Nothing else changes; I'm handing it to the coordinator for the checks and the landing.
+  - your turn: nothing, unless you want another change before it lands
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:52Z
+updated: 2026-12-22T16:06Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -80,3 +80,4 @@ The section is a visual change, so it is designed with the owner first in the fo
   - The reports folder is found beside the task folder (REPORTS_DIR for tests), read before the first frame and watched: the folder and each day's folder by file events, a re-scan every 2 s as the safety net.
   - Checks written: report.test.mjs (parsing, the rows, the watch, task links, the day's title); reports.* in behaviour.py (select Reports, a day, an area, a wrong report, a task link, a report written and removed while open, none yet, the pseudo-language); layout.mjs now reads the day rows.
   - Unit run with each check's failure first (the app before the watch, and five mutations) started on the remote machine.
+- 2026-12-22T16:06Z Pushed 92eb82e7 ([x86_64]); its workflow run 51104472352 was started by hand (an empty commit's push starts none). The unit run with the failures first is queued on the remote machine behind other branches' jobs.
