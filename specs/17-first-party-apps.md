@@ -16,6 +16,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
+| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | The proposed first view shows running apps and their resource use. The scope is open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). |
 | App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 

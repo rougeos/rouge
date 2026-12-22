@@ -36,6 +36,7 @@ These are candidate first versions. The [app list](17-first-party-apps.md) holds
 | Browser | Open a URL and navigate back. | Kit's Chromium web view on Rouge, macOS and Windows (D69). |
 | Video player | Play and pause a local file. | Media decoding, a video surface and audio output. |
 | Passwords | Save and retrieve a login. | Keychain (Q180) and the owner's rules for agent access (Q210). |
+| Task Manager (T464) | Show running apps and their CPU and memory use. | Decide which processes to include and what actions to offer (Q503). Coordinate with the desktop’s background activity indicator (D85) and low-memory dialog (D197). |
 | Terminal (later) | Open a shell in the selected development sandbox. | OS session access, Kit support for grid rendering, keyboard input and composition. The system shell is limited to development images. |
 | App store | Search the catalog and inspect permissions. | OS installation and permission interfaces. Store packaging remains open (Q212). |
 

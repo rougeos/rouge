@@ -75,6 +75,14 @@ The owner added Onboarding as a first-party app (T461).
 
 [D501](D501-restoring-work-in-apps.md) already covers resuming from saved answers. The example in [spec 10](../specs/10-reactive-data.md#onboarding-without-a-step-counter) illustrates that behavior. The actual questions and the point at which Onboarding runs remain open (Q502).
 
+## Task manager added on 2026-12-22
+
+The owner added a task manager to the list (T464).
+
+> To add too: task manager type app.
+
+Task Manager is a working title. The owner left the feature set open (Q503).
+
 ## Open
 
 - Q207: music: one app with adapters, or ports of Spotify and Apple Music built on our framework. The owner: "I haven't decided yet".
