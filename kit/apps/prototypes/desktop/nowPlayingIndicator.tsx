@@ -209,11 +209,11 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       ) : null}
       <Middle role="none" $resize={resize} style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
         {isShown ? (
-          <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} onHoverChange={onPlaceHover}>
+          <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>
               <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                 <NowPlayingArtwork track={track} size={16} flip={change} />
-                <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
+                <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
                 <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
               </Item>
             </NowPlayingAway>

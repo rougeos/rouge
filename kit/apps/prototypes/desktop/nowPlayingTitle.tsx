@@ -49,6 +49,9 @@ interface NowPlayingTitleProps {
   readonly isDim?: boolean;
   /** A picture of the change, `at` its share (0 the old track whole, 1 the new one). */
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
+  /** Its box's test id; with each line cross-fading on its own, theirs are `<id>-title` and
+   *  `<id>-artist`. */
+  readonly testID?: string;
 }
 
 //
@@ -159,7 +162,7 @@ const Artist = tiwi.text`
 //
 
 export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
-  const { track, lines, maxWidth, isDim, change } = props;
+  const { track, lines, maxWidth, isDim, change, testID } = props;
   const textChange = useContext(NowPlayingTextChangeContext);
   const h = lines === "one" ? 16 : 32;
   const dim = isDim ? "yes" : "no";
@@ -181,23 +184,23 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   // instantly instead of animating").
   if (textChange === "separate" && !change) {
     return (
-      <Frame role="none" $resize="animated" style={{ h }}>
+      <Frame role="none" $resize="animated" style={{ h }} testID={testID}>
         {lines === "one" ? (
           <Line role="none" style={{ max_w: maxWidth }}>
             <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * TITLE_SHARE) }}>
-              <CrossFade contentKey={track.title} duration={300}><LineTitle $dim={dim}>{track.title}</LineTitle></CrossFade>
+              <CrossFade contentKey={track.title} duration={300} testID={testID && `${testID}-title`}><LineTitle $dim={dim}>{track.title}</LineTitle></CrossFade>
             </Fade>
             <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 }}>
-              <CrossFade contentKey={track.artist} duration={300}><LineArtist>{track.artist}</LineArtist></CrossFade>
+              <CrossFade contentKey={track.artist} duration={300} testID={testID && `${testID}-artist`}><LineArtist>{track.artist}</LineArtist></CrossFade>
             </Fade>
           </Line>
         ) : (
           <Lines role="none">
             <Fade horizontal role="none" style={{ max_w: maxWidth }}>
-              <CrossFade contentKey={track.title} duration={300}><Title $dim={dim}>{track.title}</Title></CrossFade>
+              <CrossFade contentKey={track.title} duration={300} testID={testID && `${testID}-title`}><Title $dim={dim}>{track.title}</Title></CrossFade>
             </Fade>
             <Fade horizontal role="none" style={{ max_w: maxWidth }}>
-              <CrossFade contentKey={track.artist} duration={300}><Artist>{track.artist}</Artist></CrossFade>
+              <CrossFade contentKey={track.artist} duration={300} testID={testID && `${testID}-artist`}><Artist>{track.artist}</Artist></CrossFade>
             </Fade>
           </Lines>
         )}
