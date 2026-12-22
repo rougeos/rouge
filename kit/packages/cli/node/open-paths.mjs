@@ -16,7 +16,9 @@
 //   UTF-8 is refused on every route (on the bus, `NotText`), and Node decodes the command line
 //   with U+FFFD where a byte does not decode: such a path may stand for a name that is not text,
 //   or not be the name on disk at all. That refuses on this route the rare real U+FFFD in a name,
-//   which an open on the bus, whose URIs escape every byte, delivers as it is.
+//   which an open on the bus, whose URIs escape every byte, delivers as it is. Node decodes the
+//   current folder's name the same way, so a relative path (or `--app` folder) from a folder whose
+//   name holds U+FFFD is refused too; an absolute one is taken from there.
 //
 // What kinds the app opens, and whether each path is one, the native module checks next, with the
 // rules an open on the bus is checked by (kit_core::opens).
@@ -58,6 +60,9 @@ export function absoluteStart(argv, cwd) {
     }
     if ((a === "--open" || a === "--app") && i + 1 < own.length) {
       const v = argv[++i];
+      if (a === "--app" && !v.startsWith("/") && cwd.includes(REPLACEMENT)) {
+        throw new Error(`--app ${v}: the folder this start was made in holds U+FFFD in its name, which may stand for bytes that are not UTF-8, so a folder relative to it may not be the one meant: give the app's folder in full`);
+      }
       out.push(a === "--app" ? resolve(cwd, v) : absolute(v, cwd));
     }
   }
@@ -81,6 +86,13 @@ export function openPaths(own, cwd, files = []) {
     if (p.includes(REPLACEMENT)) {
       throw new Error(`${flag}: the path holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may not be the name on disk: open it from Files, or by its file: URI`);
     }
-    return absolute(p, cwd);
+    // Node gives the current folder's name decoded the same way: a relative path from a folder
+    // whose name is not UTF-8 may not name what was meant either. An absolute one is not read
+    // against it.
+    const full = absolute(p, cwd);
+    if (full.includes(REPLACEMENT)) {
+      throw new Error(`${flag} ${p}: the folder this start was made in holds U+FFFD in its name, which may stand for bytes that are not UTF-8, so a path relative to it may not be the name on disk: give the path in full`);
+    }
+    return full;
   });
 }

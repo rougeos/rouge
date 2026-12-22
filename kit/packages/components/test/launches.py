@@ -55,7 +55,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, struct, subprocess, sys, tempfile, time
+import json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -410,7 +410,7 @@ def start_once(folder, *args):
     """A start of the app in `folder` with `args` (text or bytes), to its end: status, what it said."""
     cmd = [NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args]
     cmd = [a if isinstance(a, bytes) else a.encode() for a in cmd]
-    p = subprocess.run(cmd, cwd=folder, env=env(LAUNCHES_OUT=os.path.join(folder, "launches.jsonl")), capture_output=True, timeout=20)
+    p = subprocess.run(cmd, cwd=folder, env=env(LAUNCHES_OUT=os.path.join(os.fsdecode(folder), "launches.jsonl")), capture_output=True, timeout=20)
     return p.returncode, p.stderr.decode(errors="replace").strip()
 
 
@@ -476,7 +476,19 @@ def opens(work):
                                    ("not-utf8", [b"--open", base.encode() + b"/caf\xff"], "U+FFFD"), ("a-flag", ["--open", "--windowless"], "a flag, not a path")]:
             code, said = start_once(s.dir, *args)
             check(f"launches.opens.refused.{label}", code == 1 and words in said and len(said.splitlines()) == 1, {"status": code, "said": said[-300:]})
-        check("launches.opens.refused.none-reached", len(s.launches()) == 3, {"launches": s.launches()[3:]})
+        # From a folder whose name is not UTF-8 (Node gives it with U+FFFD), a relative path is
+        # refused; an absolute one is taken.
+        odd = os.path.join(s.dir.encode(), b"cwd\xff")
+        os.makedirs(os.path.join(odd, b"Item"))
+        shutil.copy(os.path.join(s.dir, "package.json"), os.path.join(os.fsdecode(odd), "package.json"))
+        code, said = start_once(odd, "--open", "Item")
+        check("launches.opens.refused.cwd-not-utf8", code == 1 and "the folder this start was made in holds U+FFFD" in said and len(said.splitlines()) == 1,
+              {"status": code, "said": said[-300:]})
+        code, said = start_once(odd, "--open", f"{base}/real")
+        s.wait_launches(4)
+        check("launches.opens.cwd-not-utf8.absolute", code == 0 and s.launches()[3:4] == [{"kind": "open", "paths": [f"{base}/real"]}],
+              {"status": code, "said": said[-300:], "launches": s.launches()[3:]})
+        check("launches.opens.refused.none-reached", len(s.launches()) == 4, {"launches": s.launches()[4:]})
         pause()
 
         # Names on the bus: one that is not UTF-8 is not text, refused by its name with nothing
@@ -484,8 +496,8 @@ def opens(work):
         os.makedirs(os.path.join(base, "\ufffd"))
         code1, said1 = gdbus("Open", f"['file://{base}/real', 'file://{base}/%FF']", "{}")
         code2, said2 = gdbus("Open", f"['file://{base}/%EF%BF%BD']", "{}")
-        s.wait_launches(4)
-        got = s.launches()[3:]
+        s.wait_launches(5)
+        got = s.launches()[4:]
         check("launches.opens.name.not-text", code1 != 0 and "com.rougeos.Launch.NotText" in said1 and "not text" in s.stderr()
               and all(l.get("paths") != [base + "/real"] for l in got),
               {"status": code1, "said": said1[-200:], "launches": got})
