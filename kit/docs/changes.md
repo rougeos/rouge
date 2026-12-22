@@ -96,6 +96,18 @@ Each entry says what changed, and one of:
 - **Note. A part of the behaviour suite whose script stops says so** (T440;
   `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
   FAIL line naming it, the error, its line and the last check it printed.
+- **New. `corner-smoothing-bar-pill`: the longer, smoother end of the black pills that grow out
+  of the bar** (T347; [design/tokens.md](../design/tokens.md), "The bar's black pills").
+  - What it does: written beside `rounded-full corner-continuous`, each end of the pill runs 1.25
+    times its half height along the long edge instead of once, its curvature growing from nothing
+    where it leaves the edge; the tip stays round. It applies only while the radius is a pill's.
+  - Where it is used: the overlay's pill and the now-playing pill that grow out of the black bar,
+    and the liquid scene's pill, by the owner's choice (owner, 2026-12-22: "Let's go with 0.25
+    for the bigger black pills. Let's keep what we had before for the rest."). It is not a general
+    recommendation: every other pill (buttons, switches, badges, tracks) keeps `rounded-full`
+    as it is.
+  - The utility takes theme values only (`--corner-smoothing-*` in `design/theme.css`); there is
+    no arbitrary `corner-smoothing-[…]` value, and Rust's `tiwi!` takes the same classes.
 - **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
   ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
   - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window

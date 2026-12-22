@@ -260,6 +260,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
 | The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
+| A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
 
 ## Worth offering upstream
 
@@ -1389,6 +1390,68 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
   without one a system's font preferences are ignored.
 - **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
+### Shapes: a pill's longer, smoother end
+
+- **What**: `pill-ends.patch` (this folder; the fork's commit cb0f6aa1, tag pin-2026-12-22i,
+  written against pin-2026-12-22f). `El::pill_end(run, exponent)`: on an element with
+  `continuous_corners` whose radius reaches half its shorter side m, each end of the pill is
+  |x / (run m)|^n + |y / m|^2 = 1 (run 1 to 4, n the exponent, 2 to 8) instead of the superellipse
+  of the half height. The end leaves the long edges with zero curvature and its tip stays round.
+  It is carried as a continuous radius tagged with exponent 2^30 (`rune_paint::pill_end_radius`;
+  11 bits of run and 12 of exponent in the mantissa), so the instance format, its size and every
+  path that does not know it are unchanged: such a radius clamped to half the shorter side reads
+  as today's continuous pill. Every copy of the corner's distance takes it: `clip.wgsl` (the three
+  copies, render core, paint and fx), the light shaders (`common.wgsl`, `glass.wgsl`), the video
+  shader, and the CPU painters (`rune-cpu-boot`, `rune-ref`, `rune-light`'s reference). The
+  element's fill, border, crisp shadow, own rounded clip and an ancestor's clip of its children
+  take the tagged radius (`helpers::continuous_radius`); the occluder cull skips such an element
+  (its end lies inside the circular corners the cull is made of), and the residual-clip shortcut
+  treats it as covering only the same end on the same box. About 200 lines with the unit tests of
+  the tag and the distance (`rune-paint/src/pill_end_tests.rs`, not compiled on our side).
+- **Why**: T347. The owner, in the system overlays round (T344): "I'm not fully satisfied with
+  the shape of the pill though, the rounded corners are still too sharp (nor enough curvature
+  continuity), and they could be a little more elongated." Settled in the round, 2026-12-22:
+  "Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest."
+- **Defaults**: an element without `pill_end` draws exactly as before (the tag is never made, and
+  every changed path takes the old branch); a smaller radius than a pill's, a blurred shadow, a
+  focus ring, an outline, a backdrop blur, an effect slot and a system material on such an
+  element keep the plain continuous pill. The flat-layers fallback of the render core reads a
+  tagged clip as the plain continuous pill too.
+- **Used by**: `kit-backend-rune` (`paint.rs`) for the style value `cornerSmoothing`
+  (`corner-smoothing-bar-pill`), with run 1 + s and exponent 2 + 2s.
+- **Shaders left stale**: the patch changes the WGSL of the render core's uber and core modules,
+  the effects, the light passes and the video shader, and regenerates nothing. The generated
+  copies are stale: `rune-render-core/src/uber_wgsl_gen.rs.inc`, `rune-fx/src/wgsl_gen.rs.inc`,
+  `rune-light/src/wgsl_gen.rs.inc` and `rune-media-surface/src/native_surface/wgsl_gen.rs.inc`
+  (the minified copies for the web, and the BLAKE3 sentinels a compiler-free native build
+  checks), and the Metal libraries. The fork's own freshness tests would fail on them; they are not
+  run (the renderer's suite is never compiled). The same modules were already stale on the pin,
+  since the continuous corners (`4c2d607a` at the port) changed them after upstream's last
+  regeneration, so this patch adds no new miss: on macOS those shaders are compiled from their
+  WGSL at run time, as before. A move to a newer upstream regenerates them or drops them.
+- **Tests**: in the framework, `packages/components/test/pill-ends.mjs` (in the picture suite):
+  on "Pill ends (compare)", each pill's column heights along its ends against the exact outline,
+  today's against the superellipse of the half height and the bar's against its end, at 1x and
+  2x, light and dark, within 0.3 pt, where the two outlines differ by 1 to 2 pt; on the liquid
+  overlay's stills, the scene's pill at rest against the element's alone, within a device pixel
+  along the ends. Without the patch kit does not build (`El::pill_end`).
+- **What a port carries**: 26 files, +342 lines. Nine copies of the corner's distance take the
+  tag before the continuous corner: `clip.wgsl` three times (rune-render-core, rune-paint,
+  rune-fx), rune-light's `common.wgsl` and `glass.wgsl`, the native surface's `video.wgsl`,
+  `rune-cpu-boot`'s `shade.rs`, `rune-ref`'s `sdf.rs` and rune-light's `cpu.rs` (the last two
+  WGSL-free copies keep their own decoding). Beside them: the tag and its distance
+  (`rune-paint/src/pill_end.rs`), `pack_clip_radii`, the field on `VisualRare` with its two
+  equality checks and the clip-only test, `El::pill_end`, the four places the paint build negates
+  a continuous radius, the residual-clip shortcut and the occluder cull. A move that adds a copy
+  of the corner's distance must add the tag there too, and a move that regenerates the shaders
+  regenerates these.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-22: cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91. Main's pin moves
+  from e to i with it; i holds e (32f51fd9, the script fallback, above), f (28df50bc, two fingers
+  resting on a touchpad start a touchpad scroll), g (9944ebd3, one corner radius for every
+  selection highlight), h (17e0db91, a scroll physics that keeps its own glide on macOS) and this
+  patch. g and h change nothing until kit sets them.
 
 ## Open
 

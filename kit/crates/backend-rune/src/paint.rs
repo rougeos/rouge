@@ -344,7 +344,11 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.radius(r)
     }
     if s.curve == Some(CornerCurve::Continuous) {
-        e = e.continuous_corners()
+        e = e.continuous_corners();
+        // A pill's longer, smoother end (corner-smoothing-*); a smoothing of 0 keeps today's end.
+        if let Some(c) = s.corner_smoothing.filter(|c| c.run > 1.0) {
+            e = e.pill_end(c.run, c.exponent)
+        }
     }
     let border_color = || color(s.bc.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::border(dark)));
     let mut widest = 0.0f32;
