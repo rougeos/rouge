@@ -1,15 +1,18 @@
 // The helper's processes, one per family, started at a family's first watch and ended after its
 // last (D228, kit/system/README.md). Nothing is loaded or started for an app that watches nothing:
-// Node's child-process and line-reading modules are taken at the first start.
+// Node's child-process module is taken at the first start.
 //
 // The lines: the helper's first is {"protocol":1,"family":…}; a helper of another number is
-// refused. Each later line is {"source":…,"state":"unknown"|"noService"|"value","value":…}. When
+// refused, and nothing it writes after is read, however its output is cut into chunks
+// (readHelper). Each later line is {"source":…,"state":"unknown"|"noService"|"value","value":…}. When
 // the helper ends, every value of its family is unknown again, and it is started again after a
 // pause (1 s, doubling to 30 s; back to 1 s once a helper has run a minute), while something
 // still watches it. Ending it is closing its input: it ends by itself.
 import type { Source, SystemValue } from "./sources.ts";
 
 const PROTOCOL = 1;
+/** The longest line taken from a helper. */
+const MAX_LINE = 1 << 20;
 const FIRST_PAUSE_MS = 1000;
 const LAST_PAUSE_MS = 30_000;
 const STEADY_MS = 60_000;
@@ -81,6 +84,61 @@ function onLine(family: Family, line: string): void {
   for (const onChange of [...(family.watchers.get(source.name) ?? [])]) onChange();
 }
 
+export interface HelperReader {
+  /** The first line was the protocol's: the lines after it are read. */
+  readonly onAccept: () => void;
+  /** The first line was not the protocol's (`first`, cut short): nothing after it is read. */
+  readonly onRefuse: (first: string) => void;
+  /** A line after an accepted first line. */
+  readonly onLine: (line: string) => void;
+}
+
+/** Reads a helper's output as it comes, in chunks cut anywhere: whole lines only, its first line
+ *  deciding whether any other is read. A line longer than MAX_LINE is a refusal if it is the
+ *  first, and is skipped otherwise. */
+export function readHelper(family: string, on: HelperReader): (chunk: string) => void {
+  let state: "first" | "accepted" | "refused" = "first";
+  let rest = "";
+  let isSkipping = false;
+  const take = (line: string) => {
+    if (state === "accepted") return on.onLine(line);
+    let first: { protocol?: unknown; family?: unknown } = {};
+    try {
+      first = JSON.parse(line);
+    } catch {}
+    if (first.protocol === PROTOCOL && first.family === family) {
+      state = "accepted";
+      on.onAccept();
+    } else {
+      state = "refused";
+      on.onRefuse(line.slice(0, 100));
+    }
+  };
+  return (chunk) => {
+    if (state === "refused") return;
+    rest += chunk;
+    let at: number;
+    while (state !== "refused" && (at = rest.indexOf("\n")) >= 0) {
+      const line = rest.slice(0, at);
+      rest = rest.slice(at + 1);
+      if (isSkipping) {
+        isSkipping = false;
+      } else {
+        take(line);
+      }
+    }
+    if (rest.length > MAX_LINE && state !== "refused") {
+      rest = "";
+      if (state === "first") {
+        state = "refused";
+        on.onRefuse("a first line too long");
+      } else {
+        isSkipping = true;
+      }
+    }
+  };
+}
+
 function start(family: Family): void {
   family.restart = undefined;
   const path = helperPath();
@@ -90,25 +148,20 @@ function start(family: Family): void {
     return;
   }
   const { spawn } = process.getBuiltinModule("node:child_process");
-  const { createInterface } = process.getBuiltinModule("node:readline");
   const startedAt = performance.now();
   const child = spawn(path, [family.name], { stdio: ["pipe", "pipe", "inherit"] });
-  let isFirst = true;
   let isOver = false;
   child.stdin.on("error", () => {});
-  createInterface({ input: child.stdout }).on("line", (line) => {
-    if (!isFirst) return onLine(family, line);
-    isFirst = false;
-    let first: { protocol?: unknown; family?: unknown } = {};
-    try {
-      first = JSON.parse(line);
-    } catch {}
-    if (first.protocol !== PROTOCOL || first.family !== family.name) {
-      log(`${family.name}: the helper at ${path} speaks ${line.slice(0, 100)}, not protocol ${PROTOCOL}; its values stay unknown`);
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", readHelper(family.name, {
+    onAccept: () => {},
+    onRefuse: (first) => {
+      log(`${family.name}: the helper at ${path} speaks ${first}, not protocol ${PROTOCOL}; its values stay unknown`);
       family.isRefused = true;
       child.stdin.end();
-    }
-  });
+    },
+    onLine: (line) => onLine(family, line),
+  }));
   const over = (why: string) => {
     if (isOver) return;
     isOver = true;
