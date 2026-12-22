@@ -36,6 +36,7 @@ import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -54,7 +55,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 export interface SliderProps {
   /** The accessible name (a visible label beside the slider names it as well). */
-  readonly label: string;
+  readonly label: Text;
   readonly value?: number;
   readonly defaultValue?: number;
   readonly min?: number;

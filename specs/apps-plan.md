@@ -10,6 +10,12 @@ Apps owns working versions of the [first-party apps](17-first-party-apps.md). Th
 4. **Prove separate delivery for a packaged app.** Most apps get their own signed Flatpak from our registry and share the framework. T245 covers the framework, registry format and trust setup. T288 covers the offline baseline for core Flatpaks and choosing the newer copy. Files and Settings ship directly in the image ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 5. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. Cover accounts in Settings, provider adapters, sync and [reactive queries](10-reactive-data.md).
 
+## Data and implementation language
+
+Use JavaScript and TSX when they shorten iteration. Most apps will derive the UI from live SQLite queries in controllers. T391 and T392 cover [what Kit supports and a proposal for migrations](10-reactive-data.md). Kit is following up on dependency tracking (T393), transaction failures (T394) and the first render after a click (T396).
+
+For the first app that persists user data, demonstrate an upgrade from an earlier schema and a clean refusal of newer data. Keep the history usable if an app later moves to Rust. Files and the store are candidates. Neither rewrite has a start date. Take repeated needs to Kit with the app tables and examples that justify them.
+
 ## Starting points from T387
 
 These are candidate first versions. The [app list](17-first-party-apps.md) holds the full requirements and platform commitments. The Files and Messages [prototypes](../kit/apps/prototypes/) use sample data. The [Tasks app](../kit/apps/tasks/) already watches a real folder and reconciles missed events.

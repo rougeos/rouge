@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:24Z
+updated: 2026-12-22T03:38Z
 ---
 
 ## Goal
@@ -344,3 +344,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The --cursor-theme line in the session's leader (T106).
   - G7: drawnOn, the typed keys read back, a Japanese double-click on the demo's new field, ours reading the cursor theme; the cursor step's room; the strip's zone wait and timing; the first windows' places in order.
   - main merged in (T320).
+- 2026-12-22T03:29Z G7, for the next pin (kit coordinator's ruling on the strip's zone): the strip starts with KIT_SHELL_TRACE=1 from an /etc/rouge/shell.d copy of its piece file, and the evidence gives its start beside ours' (ours' lines on it, its traced surface, first-frame lines, usable area, READY), in the journal's monotonic time. Committed locally, not pushed.
+- 2026-12-22T03:38Z kit/t299-demo-ja run 50961717861: the jobs that count passed (arm64 build, unit-pictures, conformance, three behaviour shards); x86_64 green so far. Reported to the kit coordinator for landing.

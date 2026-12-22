@@ -71,7 +71,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Text
 
-43. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components) An app's text is written localized: `<Tr>`, `` t`…` ``, `` t.string`…` ``, `plural`, no table of strings and no English put together by hand. **(check:** the Tasks app's pseudo-language run, `pseudo.every-text-bracketed`**)** [component-style](component-style.md#text)
+43. The library shows no fixed text: its words are messages, each a `t` at its use. **(check:** the build's unwrapped-text check, an error in the library, and `pseudo-entries`**)** [component-style](component-style.md#text) An app's text is written localized: `<Tr>`, `` t`…` ``, `` t.string`…` ``, `plural`, no table of strings and no English put together by hand. **(check:** the Tasks app's pseudo-language run, `pseudo.every-text-bracketed`**)** [component-style](component-style.md#text)
 44. Buttons and settings are in title case; a button's label is one line and may truncate, never wrap. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [components](../design/components.md#2-button)
 45. Text in the chrome is not selectable unless the design opts it in. [components](../design/components.md#02-text)
 

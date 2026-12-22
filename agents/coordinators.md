@@ -16,6 +16,20 @@ These apply to coordinators only: the orchestrating session of an area (see Task
 - A merged work branch is deleted. The OS coordinator deletes an OS work branch (`base/<name>`) on GitHub once it is merged into `main`, after checking that it has no commit that `main` lacks, and deletes its entries in the Actions cache with it; it does not ask each time (owner, 2026-12-18, answering task T130: "Yes, delete these eleven, and delete merged OS branches from now on without asking"). This covers the OS area's own branches only; a branch that is not merged is never deleted without asking.
 - The coordinator's watch on the board must be able to wake it (owner, 2026-12-17: "I replied to some tasks. Make sure you're watching the files."). `tools/task listen --as <its name> --area <its area>` runs as a background job of the session, as `agentcom listen` does: it waits until something on the board needs the coordinator (a task nobody has been given, an answer of the owner's, an agent at work that has gone quiet, a message of the owner's in a thread that no agent has read), prints it and exits, and the coordinator starts it again after reading what it printed. It is never a detached process whose output nobody reads; the coordinator checks that it is running whenever it reports to the owner. The first case: three answers sat for minutes on 2026-12-17 because the watch had been started detached. The second: on 2026-12-21 the watch's output went through a filter that held every line until the watch ended (in the harness's shell `grep` is a function over another program, and its `--line-buffered` did not flush), so an answer woke nobody and the owner had to say so again. Since then the board's own tool does the waiting, with no pipe or filter around it (owner, 2026-12-21, on that second case: "Can we build a sort of local util, just like agentcom, that agents can use to interact with tasks without needing to grep/use their own commands?", and: "I guess we already have tools/task tool? So it's just about improving it?"; T366). What a listener has told is kept per name and never goes back, so an event that came while nobody listened is printed at the next start, once. An agent listens on its own task the same way (`--task ID`), and reads the board with `tools/task inbox` and `tools/task status` instead of commands of its own. The older `tools/task watch` still works; if it is ever put through a filter, the filter is the system's own `/usr/bin/grep --line-buffered`.
 
+## Reusing the reference app
+
+The owner authorized reuse of code from the reference app in the Apps session on 2026-12-21 (T391), including the SQLite live queries, caching and synchronous refresh in [spec 10](../specs/10-reactive-data.md).
+
+> We are the owners of that program, and can pull as much as we want from it.
+
+Confirmed to the desktop's coordinator the same day, with how it is to be used:
+
+> Don't just blindly re-use, I'm sure there's potential for improvements. But yes, there are no limits to how much we can pull from [the reference app], it's our app.
+
+So code taken from it is read critically first: what it does well is ported in this repository's style, what can be better is made better, and the report of the work says what was taken and what was changed. The reference app's repository is read only: nothing is changed, built or run there. In tracked files, commits and tasks it stays "the reference app", with no name, path or detail of it beyond the code that is reused.
+
+The repository's usual rules for public files and third-party dependencies still apply.
+
 ## Who covers each area
 
 The owner separated the desktop from apps and hardware on 2026-12-18.

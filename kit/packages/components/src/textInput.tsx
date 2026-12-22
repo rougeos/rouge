@@ -12,9 +12,8 @@ import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
-import { strings } from "./strings.ts";
 import { useInToolbar } from "./toolbar-context.ts";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -54,8 +53,8 @@ export interface TextInputProps {
    *  with the pointer only (not a Tab stop, as on macOS; Escape or Command-A and Delete clear
    *  from the keyboard). Clearing calls `onChange("")`. */
   readonly isClearable?: boolean;
-  /** The clear button's announced name (strings.ts holds the English default). */
-  readonly clearLabel?: string;
+  /** The clear button's announced name. Default: "Clear". */
+  readonly clearLabel?: Text;
   /** Escape clears the field (a search field), then `onCancel` runs; Escape stays in the field. */
   readonly shouldClearOnCancel?: boolean;
   /** Previews only: show the field focused. */
@@ -205,7 +204,7 @@ export const TextInput: FC<TextInputProps> = props => {
   const text = value ?? own;
   const change = (t: string) => { if (value === undefined) { setOwn(t); } onChange?.(t); };
   const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
-    <Clear role="button" aria-label={clearLabel ?? strings.clear} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
+    <Clear role="button" aria-label={clearLabel ?? t`Clear`} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
       <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
     </Clear>
   ) : trailingGiven;
