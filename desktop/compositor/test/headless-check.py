@@ -10092,11 +10092,12 @@ def materials(renderer, target, work):
                     x0, y0, n = round(w["x"] * scale), round(w["y"] * scale), round(12 * scale)
                     blue = max(rows[y][x * 4 + 2] for y in range(y0, y0 + n) for x in range(x0, x0 + n))
                     seen = f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)"
-                    if renderer == "pixman" and scale != int(scale):
-                        # Recorded, not judged: on the cpu painter at a
-                        # fractional scale the window's corners come from
-                        # the painter's pieces resampled, soft already
-                        # without the material (T563).
+                    if renderer == "pixman" and scale != 1:
+                        # Recorded, not judged: on the cpu painter at any
+                        # scale but 1 the window's corners come from the
+                        # painter's pieces resampled (blocks of 2 pixels at
+                        # 2, soft at 1.5), already so without the material
+                        # (T563).
                         print(f"    NOTE {seen}, recorded", flush=True)
                     else:
                         check(blue <= BG[2] + 6, seen)
@@ -10149,10 +10150,12 @@ def materials(renderer, target, work):
             for c in ("shape radius 18", "shape commit"):
                 p(c)
             w = byid(wid)
-            r = p(f"popup-at 100 80 120 80 {LIGHT}")
+            # Centred on (10, 10) of the window, moved by (170, 120): its
+            # centre 130 points or more from the window's edges.
+            r = p(f"popup-at 170 120 120 80 {LIGHT}")
             p("material popup rects 0 0 120 80 0")
             p("material popup commit")
-            ok, got = becomes(w["x"] + 110 + 60, w["y"] + 90 + 40, over(LIGHT, saturate(BG)))
+            ok, got = becomes(w["x"] + 180, w["y"] + 130, over(LIGHT, saturate(BG)))
             check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
             p.close()
             probes.remove(p)
@@ -10231,9 +10234,9 @@ STEP_SECONDS = {
     # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
     # build machine (with the 6,000 subsurfaces of the overlap bound).
     "corners_review": (2, 15),
-    # T530: not yet measured; an estimate from the look's runs (two
-    # compositors, about 40 pictures, a bench of 10 frames of 8 materials).
-    "materials": (25, 25),
+    # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
+    # compositors, 20 pictures), one and a half times that for a runner.
+    "materials": (21, 22),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
