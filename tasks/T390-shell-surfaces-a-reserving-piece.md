@@ -29,3 +29,7 @@ The coordinator's design (an interface change in the framework, not the owner's 
 - [ ] The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
 - [ ] On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T03:28Z started

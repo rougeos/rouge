@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T03:24Z
+updated: 2026-12-22T03:29Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -233,3 +233,8 @@ Lean: 1
   - What the apps coordinator asks stage 2 to cover: a generated sibling app under apps/ in the clean build and in the headless check; the template test's search for its ancestor folder; the Mac focus tool's kit-only root; the root's app and lock paths in both workflows' path filters; the image's resolver, which rejects workspace globs today.
   - Its recommended first app is Files, waiting on the owner's priority in its T118.
 - 2026-12-22T03:24Z started
+- 2026-12-22T03:29Z Stage 2 started on kit/t244-stage2 from main (045d1c43). Surveyed what names kit's lock or node_modules, the image's resolver, both workflows' paths, focus-mac and dev mode's Vite root.
+  - Plan sent to the coordinator: one root package.json and lock, kit's folders listed plus apps/* as a pattern (proposed), every user of the old paths changed, create and check.py for apps/, dev mode rooted at the repository only when an entry is outside kit/, checks that create, install, build, start and read a sibling under apps/.
+- 2026-12-22T03:29Z Stage 2's plan read and agreed by the coordinator (the agent's ten points): one private package.json and one lock at the repository's root, kit's folders listed one by one plus one pattern, apps/*; every tool that named the old paths changed; an app created under apps/; the template check creates, builds, starts and removes a sibling app; the workflow's path filters gain the root's files and apps/.
+  - Ruled: the pattern (one merge conflict between two new apps instead of two); the image's resolver gets a few lines for it from the OS coordinator, on the image branch that pins this commit. Notice given to the OS coordinator, with the workflow change.
+  - It lands after localization stage 2 and after the play image's next pin; the owner's canvas and Tasks app are reopened at landing.

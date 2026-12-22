@@ -5,7 +5,7 @@ status: in-progress
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:26Z
+updated: 2026-12-22T03:30Z
 ---
 
 ## Goal
@@ -35,3 +35,7 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
 ## Log
 
 - 2026-12-22T03:26Z started
+- 2026-12-22T03:30Z Fault found while reading runs (not a speed matter, reported at once): since T375 landed (e182ebcf), kit runs on main skip conformance (arm64) and unit-pictures (arm64), the reference architecture's conformance, unit tests and pictures.
+  - Seen on main's runs 50946963709, 50950629507 and 50960673664: 17 or 16 jobs, the arm64 matrix shown as one skipped job; main's 50938803430, before T375, had them.
+  - Cause: test-arm64 in kit.yml has needs: build-arm64 and no if:, so its implicit success() sees the skipped plan job (plan is skipped on main) and skips. The x86_64 tests and the arm64 behaviour shards carry an explicit if: !cancelled() and run.
+  - Branch runs are not affected (plan runs there). The desktop workflow is not affected.
