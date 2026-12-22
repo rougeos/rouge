@@ -9980,6 +9980,209 @@ def touchpad_replay(renderer, target, work):
         stop(comp, log)
 
 
+def materials(renderer, target, work):
+    """T530: rouge_material_v1 and the blur behind a surface (material.rs,
+    blur.rs). Over a background of one colour, the blur of what is behind
+    is that colour, so each picture is known in advance: the client's tint
+    over the colour with its saturation raised (blur.rs, SATURATION), where
+    the blur is drawn; the tint over the colour itself where it is not.
+    Light, dark and off at scale 1 and 2; the set pending until a commit;
+    a rectangle's own corners; a popup; the bounds as protocol errors; a
+    client gone; the idle line; the bound on a client with many materials;
+    and (pixman) one blur's time at scale 2, recorded and not judged. Each
+    check names its point."""
+    BG = (0x40, 0x70, 0xa0)
+    LIGHT, DARK = "ccffffff", "c21e1e1e"
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    size0 = SIZE
+
+    def saturate(c):
+        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
+
+    def over(tint, c):
+        # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
+        a = int(tint[:2], 16)
+        t = [int(tint[k:k + 2], 16) * a // 255 for k in (2, 4, 6)]
+        return tuple(round(t[k] + c[k] * (255 - a) / 255) for k in range(3))
+
+    def at_scale(scale):
+        global SIZE
+        rt = os.path.join(work, f"{renderer}-material-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-material-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}"))
+        finally:
+            SIZE = size0
+        return rt, listener, comp, ctl, cenv, log
+
+    def run_at(scale):
+        name = f"{renderer} s{scale}"
+        rt, listener, comp, ctl, cenv, log = at_scale(scale)
+        logname = os.path.join(rt, f"{renderer}-material-s{scale}.log")
+        probes = []
+
+        def new(cmd):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            pr(cmd)
+            wid = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
+            return pr, wid
+
+        def byid(i):
+            return next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), None)
+
+        def px(x, y):
+            """The output's pixel at (x, y) in points."""
+            rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            return pixel(rows, round(x * scale), round(y * scale))
+
+        def becomes(x, y, want, timeout=3):
+            got = [None]
+
+            def ok():
+                got[0] = px(x, y)
+                return close(got[0], want, 4)
+            wait_for(ok, timeout, 0.1)
+            return close(got[0], want, 4), got[0]
+
+        def stats():
+            return ask(ctl, {"cmd": "material"})["stats"]
+
+        def logged(word):
+            return any(f"protocol error {word}" in l for l in open(logname, errors="replace"))
+
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 %02x%02x%02x anchor=tblr" % BG)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            for look, tint in (("light", LIGHT), ("dark", DARK)):
+                on, off = over(tint, saturate(BG)), over(tint, BG)
+                p, wid = new(f"toplevel 240 160 {tint}")
+                for c in ("shape radius 18", "shape commit"):
+                    p(c)
+                w = byid(wid)
+                cx, cy = w["x"] + 120, w["y"] + 80
+                st = p("material state")
+                check(st == "drawn 1", f"{name}: the manager tells the blur is drawn: {st} (state)")
+                p("material win rects 0 0 240 160 0")
+                time.sleep(0.3)
+                got = px(cx, cy)
+                check(close(got, off, 4), f"{name}: {look}: set and not committed, nothing yet: {got}, the bare tint {off} (pending)")
+                p("material win commit")
+                ok, got = becomes(cx, cy, on)
+                check(ok, f"{name}: {look}: committed, the tint over the saturated blur: {got}, want {on} (picture)")
+                if look == "light":
+                    # The idle line: at rest, no frame and no blur.
+                    time.sleep(0.3)
+                    f0, b0 = frames(ctl), stats()["blurs"]
+                    time.sleep(1.0)
+                    f1, b1 = frames(ctl), stats()["blurs"]
+                    check((f1 - f0, b1 - b0) == (0, 0), f"{name}: one second at rest: {f1 - f0} frames, {b1 - b0} blurs (idle)")
+                    if scale == 1:
+                        # Pending in the other direction: none until the commit.
+                        p("material win none")
+                        time.sleep(0.3)
+                        got = px(cx, cy)
+                        ok = close(got, on, 4)
+                        p("material win commit")
+                        ok2, got2 = becomes(cx, cy, off)
+                        check(ok and ok2, f"{name}: an empty set holds until its commit: {got}, then {got2} (pending)")
+                        # A rectangle's own corners, and outside it.
+                        p("material win rects 30 30 180 100 24")
+                        p("material win commit")
+                        ok, got = becomes(cx, cy, on)
+                        corner = px(w["x"] + 32, w["y"] + 32)
+                        outside = px(w["x"] + 12, w["y"] + 80)
+                        check(ok and close(corner, off, 4) and close(outside, off, 4),
+                              f"{name}: a rectangle with its radius: inside {got}, in its corner {corner}, outside it {outside} (corners)")
+                    # Off: the clients told, the bare tint; on again.
+                    ask(ctl, {"cmd": "set_material", "on": False})
+                    st = p("material state")
+                    ok, got = becomes(cx, cy, off)
+                    check(st == "drawn 0" and ok, f"{name}: off: the client told {st}, the bare tint {got} (off)")
+                    ask(ctl, {"cmd": "set_material", "on": True})
+                    st = p("material state")
+                    ok, got = becomes(cx, cy, on)
+                    check(st == "drawn 1" and ok, f"{name}: on again: {st}, {got} (off)")
+                    if renderer == "pixman" and scale == 2:
+                        ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
+                        s = stats()
+                        print(f"    NOTE {name}: one blur of a 240x160 pt material: {s['last_blur_ms']:.1f} ms (recorded, not judged)", flush=True)
+                # The client gone: its picture goes with it.
+                p.close()
+                probes.remove(p)
+                kept = wait_for(lambda: stats()["kept"] == 0, 3)
+                check(kept, f"{name}: {look}: the client gone, no picture kept: {stats()['kept']} (gone)")
+            if scale != 1:
+                return
+            # A popup's material, over an opaque window of the background's colour.
+            p, wid = new("toplevel 360 260 %02x%02x%02x" % BG)
+            for c in ("shape radius 18", "shape commit"):
+                p(c)
+            w = byid(wid)
+            r = p(f"popup-at 100 80 120 80 {LIGHT}")
+            p("material popup rects 0 0 120 80 0")
+            p("material popup commit")
+            ok, got = becomes(w["x"] + 110 + 60, w["y"] + 90 + 40, over(LIGHT, saturate(BG)))
+            check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
+            p.close()
+            probes.remove(p)
+            # The bounds where they enter, as protocol errors.
+            for cmds, word in ((["material win ints 1 2 3"], "too_many"),
+                               (["material win rects " + " ".join(["0 0 10 10 0"] * 17)], "too_many"),
+                               (["material win rects 0 0 10 10 33"], "bad_radius"),
+                               (["material win rects 0 0 10 10 -1"], "bad_radius"),
+                               (["material win rects 0 0 10 10 0", "material win second"], "already_has"),
+                               (["material win gone"], "gone")):
+                pe, _ = new("toplevel 100 80 777777")
+                answers = [pe(c) for c in cmds]
+                check(answers[-1].startswith("dead") and wait_for(lambda: logged(word), 2),
+                      f"{name}: {' then '.join(c[:40] for c in cmds)}: a protocol error `{word}`: {answers[-1][:60]} (bounds)")
+            pe, _ = new("toplevel 100 80 777777")
+            a = [pe(c) for c in ("material win rects 0 0 10 10 0", "material win destroy", "material win rects 0 0 20 20 0", "material win commit")]
+            check(a == ["ok"] * 4, f"{name}: destroyed, then a new object for the same surface: {a} (bounds)")
+            for pr in probes:
+                pr.close()
+            probes.clear()
+            # Many materials, each about the output's size: a frame blurs at
+            # most AREA_OUTPUTS outputs' worth, the kept pictures hold at most
+            # KEPT_OUTPUTS (plus the passes' own), and at rest they ask for
+            # no frame.
+            n = 8
+            for k in range(n):
+                pr, _ = new(f"toplevel {SIZE[0] - 40} {SIZE[1] - 40} {LIGHT}")
+                pr(f"material win rects 0 0 {SIZE[0] - 40} {SIZE[1] - 40} 0")
+                pr("material win commit")
+            wait_for(lambda: stats()["materials"] == n, 5)
+            s0, f0 = stats(), frames(ctl)
+            ask(ctl, {"cmd": "bench", "frames": 10, "reblur": True}, timeout=300)
+            s1, f1 = stats(), frames(ctl)
+            out_bytes = SIZE[0] * SIZE[1] * 4
+            blurs, drawn = s1["blurs"] - s0["blurs"], 10 + (f1 - f0)
+            check(s1["materials"] == n and blurs <= 2 * drawn and s1["deferred"] > s0["deferred"] and s1["bytes"] <= 5.5 * out_bytes,
+                  f"{name}: {n} materials of about an output each: {blurs} blurs in {drawn} frames (at most 2 a frame), "
+                  f"{s1['deferred'] - s0['deferred']} put off, {s1['without'] - s0['without']} drawn without, "
+                  f"{s1['bytes'] / out_bytes:.2f} outputs of pictures held (at most 4 kept and the passes') (bound)")
+            quiet = wait_for(lambda: (lambda a: (time.sleep(1.0), frames(ctl) == a)[1])(frames(ctl)), 6, 0)
+            check(quiet, f"{name}: those {n} materials at rest: a second with no frame (bound)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            listener.close()
+
+    for scale in (1, 2):
+        run_at(scale)
+
+
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
@@ -10007,6 +10210,9 @@ STEP_SECONDS = {
     # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
     # build machine (with the 6,000 subsurfaces of the overlap bound).
     "corners_review": (2, 15),
+    # T530: not yet measured; an estimate from the look's runs (two
+    # compositors, about 40 pictures, a bench of 10 frames of 8 materials).
+    "materials": (25, 25),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
@@ -10115,7 +10321,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

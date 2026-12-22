@@ -134,9 +134,10 @@
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
 //!   material win|popup ints N...                 set_rects with these int32 as they are (not whole rects)
-//!   material win|popup none | commit | second | destroy | flood N
+//!   material win|popup none | commit | second | destroy | flood N | gone
 //!                                                an empty set; commit the surface; a second object for it;
-//!                                                destroy it; N set_rects of one rectangle, no commit
+//!                                                destroy it; N set_rects of one rectangle, no commit;
+//!                                                (win) the window's surface destroyed, then a set_rects
 //!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
 //!                                                at wl_surface.preferred_buffer_scale (set_buffer_scale);
 //!                                                fractional, at wp_fractional_scale_v1's (a buffer of
@@ -1053,6 +1054,14 @@ fn main() {
                 if slot.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["second"]) {
                     *slot = Some(mgr.get_material(&surface, &cx.qh, ()));
                 }
+                if matches!(rest, ["gone"]) {
+                    // The window and its surface go; the material object stays, and is asked.
+                    if let Some(wn) = win.take() {
+                        wn.toplevel.destroy();
+                        wn.xdg.destroy();
+                        wn.surface.destroy();
+                    }
+                }
                 let m = slot.clone();
                 let bytes = |v: &[i32]| v.iter().flat_map(|n| n.to_ne_bytes()).collect::<Vec<u8>>();
                 match rest {
@@ -1061,6 +1070,7 @@ fn main() {
                         m.unwrap().set_rects(bytes(&n));
                     }
                     ["none"] => m.unwrap().set_rects(Vec::new()),
+                    ["gone"] => m.unwrap().set_rects(bytes(&[0, 0, 10, 10, 0])),
                     ["commit"] => surface.commit(),
                     ["second"] => {
                         mgr.get_material(&surface, &cx.qh, ());
