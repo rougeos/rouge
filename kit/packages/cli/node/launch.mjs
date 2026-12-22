@@ -25,6 +25,11 @@
 // The app's declaration, the `kit` section of the package.json in the current folder
 // (declaration.mjs), gives its id, its name and whether it has a window.
 //
+// A start that cannot load its app ends with one line naming the file and a failing exit code
+// (start-failure.mjs, T384): a bundle or entry that cannot be read before any window opens (an
+// Error thrown from here, which cli.mjs prints), one that throws while loading once the window
+// is open, from whichever thread loaded it.
+//
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
@@ -35,8 +40,25 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration } from "./declaration.mjs";
+import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// A built app's worker, given to Node as text (`eval`), not as a file: on the image the launcher
+// is one bundled file (os/elements/kit/launcher.bst) with no file of this folder beside it, so a
+// worker file named from here would not exist there. It imports the app's bundle, which then runs
+// in the worker as it would as the worker's own file (the same workerData, argv and environment);
+// a bundle that fails while loading ends the start with the line and the status failStart gives
+// (start-failure.mjs). Text that esbuild leaves alone: `require` here is the worker's own.
+const APP_WORKER = `
+const { workerData } = require("node:worker_threads");
+const { writeSync } = require("node:fs");
+const { pathToFileURL } = require("node:url");
+import(pathToFileURL(workerData.bundle).href).catch((e) => {
+  writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
+  require(process.env.KIT_ADDON).exitNow(1);
+});
+`;
 
 // The design language's fonts (committed in kit/fonts/files), used when they are there and the
 // environment names no others (KIT_FONT_INTERFACE, KIT_FONT_CODE; kit_core::backend::Fonts).
@@ -54,6 +76,9 @@ function defaultFonts() {
 export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
+  const file = resolve(dev ?? bundle);
+  const why = unreadable(file);
+  if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
   const [w, h] = size.split("x").map(Number);
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
@@ -74,21 +99,22 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   if (readDeclaration().hasSurfaces === false) {
     if (dev) throw new Error("an app that draws nothing has no dev mode; build it and start the bundle");
     globalThis.__kitHost = host; // the platform module reuses it
-    await import(pathToFileURL(resolve(bundle)).href);
+    try {
+      await import(pathToFileURL(file).href);
+    } catch (e) {
+      failStart(host, "start", `the app's bundle ${file} failed to load`, e);
+    }
     return;
   }
 
   if (thread === "interface") {
     if (dev) throw new Error("dev mode runs the app in a worker for now (docs/threads.md)");
     globalThis.__kitHost = host; // the platform module reuses it
-    const url = pathToFileURL(resolve(bundle)).href;
+    const url = pathToFileURL(file).href;
     const trace = process.env.KIT_HERE_TRACE ? (m) => process.stderr.write(`kit-here: ${m}\n`) : () => {};
     const start = () => {
       trace("importing the app");
-      import(url).then(() => trace("app loaded"), (e) => {
-        process.stderr.write(`app failed to load: ${e?.stack ?? e}\n`);
-        host.quit();
-      });
+      import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
     // Started from a tick, not from here: this code may be running inside a promise reaction
     // (an awaited import), and promise reactions cannot run while one is running, so the app's
@@ -107,14 +133,19 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     if (process.platform !== "linux") throw new Error("the single-context variant is Linux only");
     globalThis.__kitHost = host; // the platform module reuses it
     host.runOnThread(title, w, h, backendArgs);
-    await import(pathToFileURL(resolve(bundle)).href);
+    try {
+      await import(pathToFileURL(file).href);
+    } catch (e) {
+      failStart(host, "start", `the app's bundle ${file} failed to load`, e);
+    }
     return;
   }
 
   if (thread !== "worker") throw new Error(`unknown thread model: ${thread}`);
-  const workerFile = dev ? resolve(here, "dev-worker.mjs") : resolve(bundle);
-  const worker = new Worker(workerFile, {
-    workerData: { ...devOptions, entry: dev ? resolve(dev) : null, css: css ? resolve(css) : null, launchedAt },
+  // dev-worker.mjs is named by path: dev mode is not on the image.
+  const worker = new Worker(dev ? resolve(here, "dev-worker.mjs") : APP_WORKER, {
+    eval: !dev,
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt },
     env: { ...process.env },
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).
