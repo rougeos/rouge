@@ -77,6 +77,26 @@ fn our_role(rune: &str) -> String {
     }
 }
 
+/// Waits, until `until`, for the app to have answered every event sent to it and every batch it
+/// sent to be applied, and for no input to wait in the renderer's hold; returns what is still
+/// outstanding (busy.rs). The app is asked itself, so that the wait is its answer time (a few
+/// ms), not the watchdog's pace: a check's presses in a row keep their own pace.
+fn answers(until: Instant) -> (u64, u64) {
+    let mut o = crate::busy::outstanding();
+    let mut asked: Option<Instant> = None;
+    // Input the renderer holds for the app's answer came before what waits here, as a person's
+    // click before the next: it goes first.
+    while (o != (0, 0) || crate::busy::input_waiting()) && Instant::now() < until {
+        if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+            crate::busy::ask();
+            asked = Some(Instant::now());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+        o = crate::busy::outstanding();
+    }
+    o
+}
+
 fn convert(v: &Value) -> InspectNode {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     let b = v.get("bounds").and_then(Value::as_array);
@@ -143,23 +163,7 @@ impl Inspector for RuneInspector {
         const ANSWER_WAIT: Duration = Duration::from_secs(2);
         const REFUSED_FOR: Duration = Duration::from_millis(200);
         let start = Instant::now();
-        let waited = || {
-            let mut o = crate::busy::outstanding();
-            let mut asked: Option<Instant> = None;
-            // Input the renderer holds for the app's answer (busy.rs, the input hold) came before
-            // this act, as a person's click before the next: it goes first.
-            while (o != (0, 0) || crate::busy::input_waiting()) && start.elapsed() < ANSWER_WAIT {
-                // The app is asked itself, so that the wait is the app's answer time (a few ms),
-                // not the watchdog's pace: a check's presses in a row keep their own pace.
-                if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
-                    crate::busy::ask();
-                    asked = Some(Instant::now());
-                }
-                std::thread::sleep(Duration::from_millis(2));
-                o = crate::busy::outstanding();
-            }
-            o
-        };
+        let waited = || answers(start + ANSWER_WAIT);
         let mut o = waited();
         let mut answered_at = (o == (0, 0)).then(Instant::now);
         // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
@@ -268,9 +272,20 @@ impl Inspector for RuneInspector {
 
     fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
-        // renderer's own idle does not see them), then the frames their arrival asked for.
+        // renderer's own idle does not see them), then the frames their arrival asked for. And
+        // it includes the app: every event it was sent answered, every batch applied, and no
+        // input held for that answer (busy.rs, the input hold), within the timeout: the
+        // renderer's own idle sees none of them, and a held click is still to come.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
-        self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        // A held input let go sends the app its event: then the app is waited for again.
+        for _ in 0..3 {
+            answers(end);
+            let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
+            self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
+            if (crate::busy::outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
+                break;
+            }
+        }
         if !crate::image::loading() {
             return Ok(());
         }

@@ -13,6 +13,11 @@ and how long after that the app had answered everything sent before it.
 - `tasks-loaded`: the same with every core busy: the numbers.
 - `slow-idle`, `slow-loaded`: a field whose change handler works for 30 ms
   (test/app/backToBack.tsx): the numbers.
+- `repeat`: a key held down for 1.6 s in that field, its handler working for 150 ms a change,
+  longer than the 40 ms between a key's repeats: the repeats that wait for the app's answer
+  coalesce to one, so the typing stops within `REPEAT_STOP_MS` of the key's release. Without the
+  hold (`repeat-without`, `KIT_INPUT_HOLD=0`, the numbers) the app is sent every repeat and goes
+  on typing after the release.
 
 Each line gives, for key presses and for releases apart: how many were held, and the spread of
 the hold (with the renderer's hold, the time an input spent in it; with `KIT_INPUT_HOLD=0`, the
@@ -32,6 +37,9 @@ from key_delay import FIELD, TEXT, TOOL, prepare  # noqa: E402
 KEYS = 45
 GAP_MS = 1000 / 15
 DOWN_MS = 50
+REPEAT_DOWN_S = 1.6
+# One answer the key's release may wait behind (150 ms), one it may need itself, and a margin.
+REPEAT_STOP_MS = 450
 
 
 def now():
@@ -182,6 +190,50 @@ def case(a, name, field, loaded, must_be_zero):
     return ok
 
 
+def repeat_case(hold):
+    """A key held down in the slow field, the app taking 150 ms a change."""
+    name = "repeat" if hold else "repeat-without"
+    env = {"KIT_HOLD_TRACE": "1"} if hold else {"KIT_HOLD_TRACE": "1", "KIT_INPUT_HOLD": "0"}
+    b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env=env)
+    try:
+        b.wait_first_frame()
+        b.wait_sockets()
+        b.inspect.idle(5)
+        time.sleep(0.3)
+        b.action("b2b-answer-slow")
+        b.inspect.idle(5)
+        x, y = centre(b, "b2b-slow-field")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.4)
+        clear()
+        b.inspect.idle(5)
+        typed = lambda: len((find(b.tree(), "b2b-slow-field") or {}).get("value") or "")
+        since = now()
+        subprocess.run(["wtype", "-P", "k"], timeout=10)
+        time.sleep(REPEAT_DOWN_S)
+        subprocess.run(["wtype", "-p", "k"], timeout=10)
+        released = now()
+        at_release = typed()
+        last, grew = at_release, released
+        while now() - released < 4000:
+            time.sleep(0.05)
+            n = typed()
+            if n != last:
+                last, grew = n, now()
+        repeats = sum(1 for e in trace(b, since, "hold") if e.get("kind") == "repeat")
+        seen = {"typed": last, "at_release": at_release, "typing_after_release_ms": round(grew - released),
+                "repeats_reached": repeats, "held_down_s": REPEAT_DOWN_S}
+        if hold:
+            ok = last >= 2 and grew - released <= REPEAT_STOP_MS
+            print("{} held-typing.{}: {}".format("PASS" if ok else "FAIL", name, json.dumps(seen)), flush=True)
+            return ok
+        print("PASS held-typing.{}: the numbers: {}".format(name, json.dumps(seen)), flush=True)
+        return True
+    finally:
+        b.stop()
+
+
 def main():
     failed = 0
     folder = os.path.join(RUN, "held-typing-tasks")
@@ -216,6 +268,8 @@ def main():
         failed += not case(b, "slow-loaded", "b2b-slow-field", True, False)
     finally:
         b.stop()
+    failed += not repeat_case(True)
+    failed += not repeat_case(False)
     return failed
 
 

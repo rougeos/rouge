@@ -3,7 +3,8 @@
 // disabled while the corner is square. The answer control makes the app answer a new corner at
 // once, or after 150 ms of work on its thread, so that the time between a press and the app's
 // answer is long enough to be met every time. The slow field's change handler works for 30 ms
-// before it answers, for typing against a slow app (test/held_typing.py; T444). The slow
+// before it answers (150 ms with the answer control on "After 150 ms"), for typing against a
+// slow app (test/held_typing.py; T444). The slow
 // slider's works for 12 ms a change, longer than a mouse's motion takes to come, for a drag
 // whose every motion sends the app an event (test/held_drag.py; T444); its readout gives the
 // changes of the last drag, the largest step between two, in thousandths of its range, and its
@@ -79,7 +80,7 @@ const App: FC = () => {
     setCorner(v);
   };
   const onText = (v: string) => {
-    const until = performance.now() + SLOW_FIELD_MS;
+    const until = performance.now() + (answer === "slow" ? SLOW_MS : SLOW_FIELD_MS);
     while (performance.now() < until) {
       // The app's work before it answers a change.
     }
