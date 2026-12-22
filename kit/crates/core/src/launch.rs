@@ -177,6 +177,35 @@ impl Caller {
     }
 }
 
+/// What reading a caller's process came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// Read through its process descriptor.
+    Known(Caller),
+    /// The bus answered about the caller, and its process could not be read through it (no
+    /// descriptor, the process ended, or its root could not be read).
+    Unreadable,
+    /// The caller's connection has gone from the bus.
+    Gone,
+    /// Our own question failed: the connection it went on, or its answer in time.
+    Transport,
+}
+
+impl Read {
+    pub fn caller(&self) -> Option<&Caller> {
+        match self {
+            Read::Known(c) => Some(c),
+            _ => None,
+        }
+    }
+}
+
+/// Whether a refusal of the caller itself (rules 1 to 3) is remembered for its unique name
+/// ([`Verdicts`]).
+pub fn is_remembered(_read: &Read) -> bool {
+    true
+}
+
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
 /// process could not be read through a descriptor, nor its root.
 pub fn check_caller(caller: Option<&Caller>, own_uid: u32) -> Result<(), Refusal> {
@@ -820,6 +849,22 @@ mod tests {
         }
         // `..` written escaped is passed on as `..`, like `..` itself.
         assert_eq!(check_open(&["file:///home/a/%2e%2e/b".to_string()]), Ok(Launch::Open { paths: vec!["/home/a/../b".into()] }));
+    }
+
+    #[test]
+    fn a_refusal_is_remembered_only_from_an_answer_about_the_caller() {
+        let sandboxed = Read::Known(caller(1000, FLATPAK));
+        let other = Read::Known(caller(1001, TERMINAL));
+        for read in [&sandboxed, &other, &Read::Unreadable] {
+            assert!(check_caller(read.caller(), 1000).is_err(), "{read:?}");
+            assert!(is_remembered(read), "{read:?}");
+        }
+        // Our own connection failed, or the caller had gone: refused this time, never remembered,
+        // so that the caller is taken on its next call once the connection is back.
+        for read in [&Read::Transport, &Read::Gone] {
+            assert_eq!(check_caller(read.caller(), 1000), Err(Refusal::UnknownCaller));
+            assert!(!is_remembered(read), "{read:?}");
+        }
     }
 
     #[test]
