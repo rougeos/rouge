@@ -5,6 +5,7 @@
 // update being presented.
 import { workerData } from "node:worker_threads";
 import { statSync, writeSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import RefreshRuntime from "react-refresh/runtime";
@@ -183,5 +184,5 @@ try {
   kit = await runner.import(JSX_SOURCE);
   await runner.import("/" + entry.replace(root + "/", ""));
 } catch (e) {
-  failStart(`the app's entry ${entry} failed to load`, e);
+  failStart(createRequire(import.meta.url)(process.env.KIT_ADDON), "dev", `the app's entry ${entry} failed to load`, e);
 }

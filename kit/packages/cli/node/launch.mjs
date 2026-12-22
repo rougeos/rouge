@@ -40,7 +40,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration } from "./declaration.mjs";
-import { failurePrefix, unreadable } from "./start-failure.mjs";
+import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -60,11 +60,9 @@ function defaultFonts() {
 export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
-  const command = dev ? "dev" : "start";
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
-  const loadFailed = (e) => process.stderr.write(`${failurePrefix(command)}the app's bundle ${file} failed to load: ${e?.stack ?? e}\n`);
   const [w, h] = size.split("x").map(Number);
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
@@ -88,8 +86,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     try {
       await import(pathToFileURL(file).href);
     } catch (e) {
-      loadFailed(e);
-      process.exit(1);
+      failStart(host, "start", `the app's bundle ${file} failed to load`, e);
     }
     return;
   }
@@ -98,15 +95,10 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     if (dev) throw new Error("dev mode runs the app in a worker for now (docs/threads.md)");
     globalThis.__kitHost = host; // the platform module reuses it
     const url = pathToFileURL(file).href;
-    let failed = false;
     const trace = process.env.KIT_HERE_TRACE ? (m) => process.stderr.write(`kit-here: ${m}\n`) : () => {};
     const start = () => {
       trace("importing the app");
-      import(url).then(() => trace("app loaded"), (e) => {
-        loadFailed(e);
-        failed = true;
-        host.quit();
-      });
+      import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
     // Started from a tick, not from here: this code may be running inside a promise reaction
     // (an awaited import), and promise reactions cannot run while one is running, so the app's
@@ -116,7 +108,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
         throw new Error("the interface-thread model starts before Node's event loop has (await no I/O before launch)");
       }
       host.runHere(title, w, h, backendArgs, start, process._tickCallback);
-      process.exit(failed ? 1 : 0);
+      process.exit(0);
     }));
   }
 
@@ -128,19 +120,15 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     try {
       await import(pathToFileURL(file).href);
     } catch (e) {
-      loadFailed(e);
-      process.exit(1);
+      failStart(host, "start", `the app's bundle ${file} failed to load`, e);
     }
     return;
   }
 
   if (thread !== "worker") throw new Error(`unknown thread model: ${thread}`);
-  // The worker writes 1 here when the app failed while loading, and closes the window
-  // (start-failure.mjs): this thread reads it once the drawing loop returns.
-  const failed = new SharedArrayBuffer(4);
   const workerFile = resolve(here, dev ? "dev-worker.mjs" : "app-worker.mjs");
   const worker = new Worker(workerFile, {
-    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, command, failed },
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt },
     env: { ...process.env },
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).
@@ -148,5 +136,5 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   });
   worker.on("error", (e) => { process.stderr.write(`worker error: ${e?.stack ?? e}\n`); });
   host.run(title, w, h, backendArgs); // blocks until the window closes
-  process.exit(Atomics.load(new Int32Array(failed), 0) ? 1 : 0);
+  process.exit(0);
 }

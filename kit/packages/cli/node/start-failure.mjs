@@ -3,17 +3,13 @@
 //
 // - `unreadable(file)`: why the launcher cannot read `file` (it does not exist, it is a folder, no
 //   permission), or undefined when it can. Checked before any window opens.
-// - `failStart(message, error)`, in the app's worker thread: the app's module failed while
-//   loading. The launcher's thread is held in the drawing loop and runs no JavaScript, so it
-//   cannot hear the worker's error (docs/threads.md, "When the app's worker ends"): the worker
-//   writes the line itself, marks the start failed in the flag the launcher reads when the loop
-//   returns (`workerData.failed`, shared memory), and closes the window.
-import { workerData } from "node:worker_threads";
+// - `failStart(host, command, message, error)`, on the thread that loaded the app, once a window
+//   may be open: the app's module failed while loading. It writes the line and ends the process
+//   with status 1 through the native module (`exitNow`). Neither closing the window (the renderer
+//   then ends the process with 0) nor a worker's `process.exit` (it ends only the worker) would
+//   do, and in the worker model the launcher's thread, held in the drawing loop, runs no
+//   JavaScript that could hear the worker's error (docs/threads.md, "When the app's worker ends").
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
-import { createRequire } from "node:module";
-
-/** The prefix of every line that ends a start: `kit-react start: ` or `kit-react dev: `. */
-export const failurePrefix = (command) => `kit-react ${command}: `;
 
 export function unreadable(file) {
   let fd;
@@ -29,14 +25,8 @@ export function unreadable(file) {
   }
 }
 
-// How often the worker asks the window to close until the drawing loop has ended: a request made
-// before the window exists is dropped by the native module (its `quit` has no window to close).
-const QUIT_EVERY_MS = 20;
-
-export function failStart(message, error) {
-  writeSync(2, `${failurePrefix(workerData.command)}${message}: ${error?.stack ?? error}\n`);
-  Atomics.store(new Int32Array(workerData.failed), 0, 1);
-  const host = createRequire(import.meta.url)(process.env.KIT_ADDON);
-  host.quit();
-  setInterval(() => host.quit(), QUIT_EVERY_MS);
+export function failStart(host, command, message, error) {
+  // Written at once: a write to a pipe may be asynchronous, and nothing runs after `exitNow`.
+  writeSync(2, `kit-react ${command}: ${message}: ${error?.stack ?? error}\n`);
+  host.exitNow(1);
 }
