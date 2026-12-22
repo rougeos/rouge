@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:48Z
+updated: 2026-12-22T16:22Z
 parent: T484
 ---
 
@@ -105,3 +105,16 @@ Lean: 1
   - secondary label: 50% in light, 55% in dark; tertiary: 26% and 25%;
   - the text color of text a person edits (a text field's or a text view's own text): pure black and pure white.
   - So the 85% told to the owner holds for tables and labels; the one place macOS is pure is edited text.
+- 2026-12-22T16:12Z The tables tree, recorded again (c58dcd06):
+  - cause of the split: assistive.py run on its own in a scale-2 session, whose output is 960 by 540 pt, smaller than the test windows; the rows it cuts off read as not showing. behaviour.sh's session is at scale 1, as the workflow's;
+  - tables.txt is now recorded through behaviour.sh: against main only one row fewer in view in each 300 pt table; the wide table is as on main;
+  - three passes of the tables, lists, table-columns and assistive parts, 189 PASS 0 FAIL each (remote 20261222-155051-977a);
+  - assistive.py now refuses a session not at scale 1, and its doc and the rune README say the trees are recorded through behaviour.sh.
+  - Workflow run 51096458417: behaviour-4 failed on assistive.tree.tables as predicted (the earlier recording). Final proof of c58dcd06: remote 20261222-161231-bcaa.
+- 2026-12-22T16:22Z Run 51096458417 (24483282), read by the coordinator: two red jobs.
+  - behaviour-4: assistive.tree.tables, as predicted (recorded at the wrong scale).
+  - behaviour-3: files.secondary-columns, NOT predicted. My fault: I did not run the prototypes' behaviour part before the push. The check held the old T191 rule (other columns lighter than the name), which the owner's T523 word ends.
+  - Fixed (642537f5): the check is now files.primary-columns: every column equal to the name within 4%, the name within 10% of the primary token over the row's ground, at rest and selected, light and dark. The old rule is seen failing on the new tree in that run (every column 214, dark, at rest).
+  - Searched the checks, pictures and docs for the old rule (the tone, secondary columns, T191's lighter ink): nothing else holds it.
+  - Cause of the assistive split, proven (remote 20261222-161231-bcaa): on its own at scale 1 both trees pass; at scale 2 the check now refuses with its reason.
+  - Main merged (995462e4). Full proof, behaviour-3 and -4 whole, three assistive passes, pictures, type check: remote 20261222-162227-cd1c.

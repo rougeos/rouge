@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:51Z
+updated: 2026-12-22T16:37Z
 ---
 
 ## Goal
@@ -220,3 +220,35 @@ Lean: 1
 - 2026-12-22T15:51Z Step 2, the coordinator's reading of the reworked bus and rules files, whole, at 84aeb772: one fault of the rework (a refusal for a caller that could not be read was remembered whatever its cause, so one failure of the app's own credentials connection would refuse that caller, most likely the shell, for as long as the app ran) and three smaller points. All four are worked at 9b3e1c01, with a test that failed before the fix; the launch interface's error names moved to com.rougeos (D227).
   - The two files at 9b3e1c01 went back to the second outside reader once, from an empty folder, every project name replaced; its findings follow.
   - Bench on the remote machine, CPU painter, ten rounds each, launch to first frame: an Activate on the bus to an app running with no window 6.7 ms median, a second start that hands the launch over 38.6 ms, a cold start 53.3 ms.
+- 2026-12-22T16:00Z Step 2, the second outside reader's one re-read (the reading is in the main checkout's untracked build/t486/review-b2.md): five of the nine first faults hold as fixed; it found a way past the sandbox check through a process that has exited and not been reaped, a group name with a newline, the cost a refused caller can still impose, a refusal remembered after a failure that passes (the coordinator's own ruling, reversed), bodies decoded before a bound of their own, and ten correctness points.
+  - The coordinator's rulings are sent: fourteen fixes taken, all small; the others stated as limits in the design's section 4. One claim of the reader about where Flatpak's proxy runs is not taken on its word and becomes a thing to observe in the image test (T519).
+  - The next diff is read by the coordinator; nothing goes back to the outside reader.
+- 2026-12-22T16:10Z Step 1's red run (lifetime.sway.kept, then inspect.idle timing out): the cause read from the code, not yet reproduced.
+  - The wait is on the window the app has just closed on purpose. The renderer keeps its host, and idle needs a presented frame with nothing stale.
+  - The app's unmount after the close makes the host stale. With the CPU painter there is no offscreen fallback (it needs a GPU), so it is a race with the window's teardown.
+  - To reproduce at 2 and 4 CPUs (taskset) once the remote machine answers again: unreachable since about 16:10.
+  - Step 2, second reading's re-read: the checks are pushed (14f752ff), and the fixes are written locally, waiting for the checks' run.
+- 2026-12-22T16:11Z Step 1's run 51085737390 (b3b1039e) read by the coordinator: every job green but arm64 behaviour-2, one line: the lifetime check waited for idle on the window the app had just closed and timed out after 5 s; the checks after it did not run. The agent's reading from the code: on the CPU painter that wait succeeds only if the app's unmount reaches the window before its surface is torn down, a race a slower runner loses; the product is not at fault. The coordinator's ruling: reproduce and force it first; the fix is the check's (no idle wait on a closed window; memory steady instead, bound argued); no second run, step 1 lands on this run plus remote proof of the whole lifetime part five times at 2 and at 4 CPUs on the merged head.
+- 2026-12-22T16:26Z Waiting on the remote build machine: it has not answered since about 16:20, after a short outage at 16:06-16:11.
+  - Queued and kept, not resubmitted: step 2's proof of the re-read's fixes (161241-7d58 at 633c5617).
+  - Next, one job at a time: step 1's reproduction at the old check, then the proof at 7ac2df6b. That head has the check's fix (d6a4875a) and main merged in; pushed [skip ci].
+  - Meanwhile: the re-read's docs are written (section 4's limits 7 to 12, and the comments softened).
+- 2026-12-22T16:33Z Second reading's re-read, worked at 633c5617. The checks were first seen to fail at 14f752ff (run 160241-8310); run 161241-7d58 passed:
+  - kit-core launch tests 24 of 24; the launcher's tests 23 of 23; addon and tsc fine.
+  - launches all pass, refused.zombie and none-reached included; lifetime and closing pass.
+  - Fates, taken:
+  - S2, the zombie: root opened first, any failure there Unreadable; root skipped when the group says Flatpak. launches.refused.zombie.
+  - S7: one-line group files only (a_group_is_its_one_line_exactly).
+  - Security 3: Questions, 100 a second for all callers (the_questions_about_callers_have_a_bound_for_all_of_them).
+  - Security 4: only Known is remembered (a_refusal_is_remembered_only_from_an_answer_about_the_caller).
+  - Security 5 and correctness 7: bounds per method, padding slack (each_method_has_its_body_bound_before_anything_is_decoded); the action found by its name first (an_action_is_found_by_its_name_before_its_input_is_read).
+  - 3: route refuses an unreadable own group (a_start_on_the_image...); a launcher test that every unit sets Slice=app.slice. Passes since it was already true.
+  - Small: printable's separators and direction controls (text_from_outside_is_written_on_one_line); the invalid id printed safely; MAX_CALLERS removed.
+  - Taken, not testable from outside: 1 (one lock for the gate and deliver), 2's cheap half (Ending before reconnect and question), 5 (an unreadable owner gets a second GetNameOwner), 8c (the owner looked at before StartUnit), 9 (another user before the root).
+  - 10: no change. rune-dbus's poll_until retries EINTR itself (src/poll.rs, line 241); said in a comment.
+  - Documented (section 4 limits 7 to 12, and the comments softened): Security 2, the in-flight question in 2, 4, 6, 8a, 8b, and section 3's items. Item 2 says only Flatpak is detected. Where Flatpak's proxy runs goes to T519 to observe, not taken on the reader's word.
+- 2026-12-22T16:36Z Step 2, after the second reader's re-read: the fixes (633c5617) passed their remote proof (run 161241-7d58: 24 of 24 launch tests, 23 of 23 of the launcher's, the launches part with the new zombie check, lifetime and closing), and the new checks were seen to fail before the fixes (14f752ff). The coordinator read the diff of both source files whole: the gate shared by release and delivery, with its lock order; a caller's root opened as a directory first; another user's caller answered before its root is read; one-line groups; the bound on questions; an unreadable caller not remembered; a start whose own group cannot be read refused at once. It is what was ruled. One limit to add to the proposal: a flood of refused calls from the same person uses up the questions' bound. Step 1 lands first.
+- 2026-12-22T16:37Z The kit coordinator read 9b3e1c01..633c5617 whole: as ruled. Its two small points, in words at b16ff863 [skip ci]:
+  - A flood of calls known to be refused uses up the 100 questions a second, as a limit in section 4 (item 7).
+  - A question is counted even once closing has begun: said in caller()'s comment.
+  - No code change in behaviour.
