@@ -324,7 +324,7 @@ function windowClosedByPerson() {
 }
 
 /** No window open nor wanted. */
-function isClosed() {
+function hasNoWindow() {
   return !thread.windowShown && ![...thread.windows].some((c) => c.isOpen);
 }
 
@@ -332,13 +332,13 @@ function isClosed() {
  *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
  *  collection's time, not at that commit's end. */
 function isAtRest() {
-  return isClosed() && nodes.size === 0;
+  return hasNoWindow() && nodes.size === 0;
 }
 
 /** After the commit that took a closed window's content down: the collection at rest is due
  *  (release.ts), asked if the tree is released by then. */
 function armRelease() {
-  if (!keepsProcess || !releaseDue || !isClosed()) return;
+  if (!keepsProcess || !releaseDue || !hasNoWindow()) return;
   releaseDue = false;
   stats.releaseArmedAt = Date.now();
   releaseSoon(isAtRest, (ms) => {

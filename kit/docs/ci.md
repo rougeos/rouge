@@ -451,7 +451,7 @@ start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 
 kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
 of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60
 times read with no collection of the check's own, needs a collection at rest before each read and
-the 60th close within 16 MB of the tenth: seven runs gave +2.4 to +4.5 MB; with the collection
+the 60th close within 16 MB of the tenth: fourteen runs gave +2.4 to +9.2 MB; with the collection
 off, +30.9 to +62.3 MB (ten runs), and with a full collection in its place, +25.5 to +61.2 MB
 (seven).
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
