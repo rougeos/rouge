@@ -103,6 +103,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 ## Waiting
 
+- **Virtual input devices made by an app (T453, D199):** the compositor never takes one as the seat's keyboard or pointer. Designed with the device approval dialog (Q175), not before: nothing in a sandbox can create one until then.
+
 On the owner: T194 (which design), T041, T061, T135, the design rounds (T310, T203, T291, T347, T342, T343), and the verdicts on looks already shown (T155, T185, T207, T331, T298). On the base system: T209's VM, spec 34 landing, T210's quick loop.
 
 Placed by the owner after window frames and the desktop's first pieces are on the image (D200, 2026-12-21): trackpad feel and scrolling owned by the compositor, one feel for every app (T271); it begins with a design, and the owner leans to a library of our own. Both are on the image since 2026-12-21 (the first run on hardware), so the design started on 2026-12-22, beside T369 and T370, which are its interim on the stock input library.
