@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:23Z
+updated: 2026-12-22T07:24Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
 - [ ] Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
 - [ ] The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:24Z started

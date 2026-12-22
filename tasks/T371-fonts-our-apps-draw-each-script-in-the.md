@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:13Z
+updated: 2026-12-22T07:25Z
 ---
 
 ## Goal
@@ -35,3 +35,18 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
 - 2026-12-22T04:58Z assigned: unassigned
 - 2026-12-22T07:13Z started
 - 2026-12-22T07:13Z Started on kit/t371-fonts from main. First step: the fonts probe at main's pin on the remote machine, with the image's fonts approximated by the box (Fedora's Noto packages) and the image's defaults file (os/files/fonts/52-rouge-fonts.conf). The image itself is not used; the lab machine is not touched.
+- 2026-12-22T07:24Z The probe at main's pin (de03c1af) on the remote machine, with the image's defaults file and Noto unpacked into the box (Fedora's Noto, Noto CJK, Noto Color Emoji), every script against the face we intend:
+  - Japanese, Chinese (Simplified, Traditional), Korean: in their Noto Sans CJK variant, at the weight asked (600 draws Bold, the nearest heavier, as CSS matches).
+  - Emoji: Noto Color Emoji.
+  - Arabic and Hebrew: DejaVu Sans, at every weight (500 too light, 600 Bold), though the renderer's own fontconfig query gets Noto Sans Arabic and Noto Sans Hebrew. Cause in the renderer's source: on Linux its symbol families list starts with DejaVu Sans, and that list is tried before a script's own fallback; DejaVu Sans covers Hebrew and Arabic.
+  - Thai and Devanagari: in their Noto face, but in Bold at 400, 500 and 600. The renderer keeps only some of the family's files ('some cut') and the Regular is not among them.
+  - fc-match with the same file gives Noto Sans Hebrew, Arabic, Thai and Devanagari for sans-serif.
+- 2026-12-22T07:24Z checked: The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
+- 2026-12-22T07:24Z unchecked: The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
+- 2026-12-22T07:24Z Item 1 is not checked: the table above is on Fedora's Noto in the build box, not the image's own fonts. Running it on the image needs a booted TEST image (the Mac VM), which is the coordinator's call.
+- 2026-12-22T07:25Z First reading by the framework agent, on the renderer's current pin with a common font set (not yet the image's own files):
+  - Chinese, Japanese and Korean, and emoji, are drawn in the right faces at the weight asked.
+  - Arabic and Hebrew are drawn in a general symbol font instead of their own face: the symbol fonts are tried before a script's own font, and one of them happens to cover both scripts.
+  - Thai and Devanagari are drawn in the right face but always bold: only the first 16 files of a font family are loaded, and the regular weight is not among them.
+  - Both causes are in the renderer's font code. The fix is two commits on our fork, each with a check seen to fail first; the coordinator ruled that it lands between gates, as any change of our own does (D67).
+  - The image's own fonts are read next, from the published image's files in a container, without booting anything.
