@@ -10595,7 +10595,18 @@ def materials(renderer, target, work):
             r = p(f"popup-at 170 120 120 80 {LIGHT}")
             p("material popup rects 0 0 120 80 0")
             p("material popup commit")
-            ok, got = becomes(w["x"] + 180, w["y"] + 130, over(LIGHT, saturate(BG)))
+            # The pointer's picture is drawn over everything: an earlier case's
+            # drag (stacked) left it at this very point on OpenGL ES (the move
+            # cases, pixman only, take it elsewhere). Shown here on both
+            # painters, then taken away before the popup is judged.
+            want = over(LIGHT, saturate(BG))
+            becomes(w["x"] + 150, w["y"] + 100, want)
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 178, "y": w["y"] + 125})
+            time.sleep(0.2)
+            under = px(w["x"] + 180, w["y"] + 130)
+            print(f"    NOTE {name}: popup: with the pointer at +178,+125 the point +180,+130 is {under}, want {want} away from it", flush=True)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            ok, got = becomes(w["x"] + 180, w["y"] + 130, want)
             if not ok:
                 rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
                 grid = [[pixel(rows, round((w["x"] + gx) * scale), round((w["y"] + gy) * scale)) for gx in range(140, 330, 20)]
