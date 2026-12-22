@@ -836,8 +836,14 @@ const hostConfig: any = {
     forget(child);
     ops.push(["d", 0, child.id]);
   },
+  // React calls this, after the commit, for every host node of a removed subtree, its root and
+  // each descendant (react-reconciler 0.34: detachFiberAfterEffects, for each host component of
+  // the deleted tree); removeChild sees only the root. So each is forgotten here, or a removed
+  // window's descendants would stay reachable with their props (T541).
   detachDeletedInstance(node: Instance) {
-    if (node instanceof HostNode && node.type === "image") releaseBytes(bytesOf(node.props));
+    if (!(node instanceof HostNode)) return;
+    forget(node);
+    if (node.type === "image") releaseBytes(bytesOf(node.props));
   },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {
