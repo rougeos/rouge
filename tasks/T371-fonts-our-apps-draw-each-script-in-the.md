@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:25Z
+updated: 2026-12-22T07:35Z
 ---
 
 ## Goal
@@ -50,3 +50,13 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - Thai and Devanagari are drawn in the right face but always bold: only the first 16 files of a font family are loaded, and the regular weight is not among them.
   - Both causes are in the renderer's font code. The fix is two commits on our fork, each with a check seen to fail first; the coordinator ruled that it lands between gates, as any change of our own does (D67).
   - The image's own fonts are read next, from the published image's files in a container, without booting anything.
+- 2026-12-22T07:35Z The probe at main's pin, on the image's own fonts and fontconfig files.
+  - Read from ghcr.io/rougeos/rouge-dev:latest = sha256:6d055e58ca3b4495f4d15bedf3af7b846dadc113f55fa62fbac137b4b01e82c4 (arm64 manifest sha256:9d497b829899559680f868e61e537ac6db9f6d5453960638cfce8ddf146effe0). Only usr/share/fonts, usr/share/fontconfig and etc/fonts were kept, in a box on the remote machine. 52-rouge-fonts.conf is read, and no face from outside the image is seen.
+  - Correct: Japanese, both Chinese and Korean in their Noto Sans CJK, and Emoji in Noto Color Emoji.
+  - Wrong: Arabic and Hebrew in DejaVu Sans, Thai in FreeSerif, Devanagari in FreeSans.
+  - fc-match sans-serif with each script's characters gives the Noto face every time.
+  - The image differs from Fedora's Noto in two ways. It carries the GNU FreeFont faces (FreeSans, FreeSerif, FreeMono). And each Noto script family has 6 files, so the renderer's cap of 16 files is never reached on the image.
+  - Cause, measured with the renderer's own question (its samples, FcConfigSubstitute, FcDefaultSubstitute, FcFontSort): the query for a script's fallback carries no family and no language. So fontconfig's rules for a language never fire, and the first face that covers the sample wins: DejaVu Sans for Hebrew and Arabic, FreeSerif for Thai, FreeSans for Devanagari.
+  - Add either the script's language or the family sans-serif to that query and each of the four comes out as its Noto face.
+  - On top of that, DejaVu Sans is in the symbol families, which come before a script's fallback. So Hebrew and Arabic need both changes.
+  - The image has a Noto face for every script on the probe's page.
