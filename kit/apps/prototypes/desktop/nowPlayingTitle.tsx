@@ -55,8 +55,18 @@ interface NowPlayingTitleProps {
 // Style.
 //
 
+// Its lines and their places take a new text's width on the cross-fade's own spring when each
+// line cross-fades on its own (`animated`: what is inside follows the curve of the box it is in),
+// or at once.
 const Frame = tiwi.view`
   relative
+
+  ${{
+    resize: {
+      animated: `spring-settle`,
+      instant: ``,
+    },
+  }}
 `;
 
 const Lines = tiwi.view`
@@ -171,7 +181,7 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   // instantly instead of animating").
   if (textChange === "separate" && !change) {
     return (
-      <Frame role="none" style={{ h }}>
+      <Frame role="none" $resize="animated" style={{ h }}>
         {lines === "one" ? (
           <Line role="none" style={{ max_w: maxWidth }}>
             <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * TITLE_SHARE) }}>
@@ -198,7 +208,7 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   if (change) {
     const { from, at } = change;
     return (
-      <Frame role="none" style={{ h }}>
+      <Frame role="none" $resize="instant" style={{ h }}>
         <Layer role="none" style={{ opacity: at, blur: 3 * (1 - at) }}>{text(track)}</Layer>
         <Layer role="none" style={{ abs: [0, 0], opacity: 1 - at, blur: 3 * at }}>{text(from)}</Layer>
       </Frame>
@@ -206,7 +216,7 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
   }
 
   return (
-    <Frame role="none" style={{ h }}>
+    <Frame role="none" $resize="instant" style={{ h }}>
       {textChange !== "before" ? (
         <CrossFade contentKey={track.id} duration={300} resize="instant" whileChanging={textChange === "interrupt" ? "interrupt" : "wait"}>
           {text(track)}

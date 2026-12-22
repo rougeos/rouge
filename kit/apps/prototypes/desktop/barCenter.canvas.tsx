@@ -113,6 +113,9 @@ const MIC_OFF: SystemChange = { kind: "microphone", isMuted: true };
 /** The moments of the stills, as shares of the spring's time (0.3 s). */
 const MOMENTS = [0, 0.1, 0.2, 0.3, 0.45, 1];
 
+/** The moments of the panel coming out, in the bar and around the notch side by side. */
+const PANEL_MOMENTS = [0.1, 0.3, 1];
+
 /** The notes, in three columns under the screens. */
 const NOTES = [
   [
@@ -123,7 +126,8 @@ const NOTES = [
   [
     "A change with the panel out (the pointer over the item, or Panel: Held out), recommended: it shows in the panel's lower row in place of the position, cross-faded, as long as it would have stayed in the pill; the panel stays under the pointer, and closing it ends the change. The alternative (the switch): the change waits, then shows in the pill once the panel has gone back.",
     "The pointer over the item while the pill shows: the pill goes back at once and the panel comes out once it has gone (0.3 s), since the pointer's act wins over a passing status.",
-    "Previous and Next: the title and the artist each have their own cross-blur-fade, and each takes its new width on the control's spring instead of at once.",
+    "Previous and Next, after your note of 15:29: the title and the artist each have their own cross-blur-fade, and the whole item now takes the new width on the cross-fade's spring (0.35 s, bounce 0.15), staying centered: the text's place, the artwork and the level slide instead of jumping. In the panel too.",
+    "Around the notch, the panel now comes out and goes back with the same code and the same curve as in the bar (the 0.3 s spring and its fades); the two sides beside the notch move as the item does.",
   ],
   [
     "The four new overlays, one family with volume and brightness: the same pill, the icon in the same place, then a level or a few words. Keyboard light: a level. Microphone: Microphone Off or On. Caps Lock: On or Off (Off's icon dim). Output: the device's name and its kind's icon, no level.",
@@ -487,7 +491,7 @@ const moments = (caption: (ms: number) => string, base: Omit<StillCase, "caption
 const Stills: FC = () => {
   const out = { playback: "playing" as const, change: VOLUME, panelChange: undefined, crossFrom: undefined, isNotch: false, isPanelOut: false };
   const panelOut = { ...out, change: undefined, isPanelOut: true };
-  const rows: { title: string; cells: StillCase[] }[] = [
+  const rows: { title: string; cells: StillCase[]; height?: number }[] = [
     { title: "Nothing playing, Volume Up: the pill grows from half its size, as you accepted (T344)", cells: moments(ms => `${ms} ms`, { ...out, playback: "none" }, false) },
     { title: "Playing, Volume Up: the same pill, from half its size; the indicator stays in the bar", cells: moments(ms => `${ms} ms`, out, false) },
     { title: "Its time over, the pill goes back into the bar; the indicator never moved", cells: moments(ms => `${ms} ms back`, out, true) },
@@ -502,6 +506,15 @@ const Stills: FC = () => {
         { ...panelOut, caption: "135 ms", hold: { at: 0.45, isReturning: false } },
         { ...panelOut, caption: "At rest", hold: { at: 1, isReturning: false } },
       ],
+      height: 136,
+    },
+    {
+      title: "The panel coming out, in the bar (first three) and around the notch (last three): the same code and the same 0.3 s spring, the two sides beside the notch moving as the item does",
+      cells: [
+        ...PANEL_MOMENTS.map(at => ({ ...panelOut, caption: `In the bar, ${Math.round(at * 300)} ms`, hold: { at, isReturning: false } })),
+        ...PANEL_MOMENTS.map(at => ({ ...panelOut, isNotch: true, caption: `Around the notch, ${Math.round(at * 300)} ms`, hold: { at, isReturning: false } })),
+      ],
+      height: 136,
     },
   ];
 
@@ -512,7 +525,7 @@ const Stills: FC = () => {
         <Column key={r.title} role="none" className="gap-1">
           <Caption>{r.title}</Caption>
           <Strip role="none">
-            {r.cells.map(c => <Still key={c.caption} still={c} width={CELL_W} height={r.title.startsWith("The pointer") ? 136 : 104} />)}
+            {r.cells.map(c => <Still key={c.caption} still={c} width={CELL_W} height={r.height ?? 104} />)}
           </Strip>
         </Column>
       ))}
@@ -574,7 +587,7 @@ export const BarCenterLive = entry(TITLE, () => <Live />,
   { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });
 
 export const BarCenterStills = entry("Desktop: overlays and now playing as one, in stills (try)", () => <Stills />,
-  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken" });
+  { group: GROUP, size: [1904, 1060], padding: 24, background: "sunken" });
 
 export const BarCenterEvery = entry("Desktop: overlays and now playing as one, every overlay (try)", () => <Every />,
   { group: GROUP, size: [1904, 900], padding: 24, background: "sunken" });

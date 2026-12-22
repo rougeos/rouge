@@ -20,7 +20,7 @@ import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
 import { useBarCenter, type BarCenterHolds } from "./useBarCenter.ts";
 import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
-import { NOW_PLAYING_NOTCH_GROW, NOW_PLAYING_RATE, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
+import { NOW_PLAYING_RATE, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import {
   BAR_GROW,
   BAR_H,
@@ -178,7 +178,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
           hasOutline={hasOutline}
           isAnimated={isAnimated}
           rate={NOW_PLAYING_RATE}
-          grow={isReduced ? { ...NOW_PLAYING_NOTCH_GROW, hasBlur: false } : NOW_PLAYING_NOTCH_GROW}
+          grow={grow}
           still={still ? { isShowingTitle: false, hold: isOverlayShown ? undefined : still.hold } : undefined}
           center={center}
           testID={`${testID}-now-playing`}
