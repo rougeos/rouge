@@ -313,11 +313,11 @@ Which exits give the event:
 | --- | --- |
 | the person closed the last window | `"closed"` |
 | the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
-| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. A signal the process was started with ignored (`nohup`, a shell's background job) stays ignored |
 | a crash, SIGKILL, a power cut | none |
 | a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
 | the bound itself, or a second signal | none (it is the end of the event) |
-| on macOS, a logout, restart or shutdown asked by the system | none today: the renderer skips its last step on a session end (T432's report; not verified on the test machine) |
+| on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
 
 With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
 `process.on("SIGTERM")` (or SIGINT, SIGHUP) replaces the framework's catch of that signal: an app

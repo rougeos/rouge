@@ -16,6 +16,8 @@ held write 30 ms after the event and writes why to a file, one throws. Checked:
   (crates/backend-rune/src/closing.rs).
 - **second-signal**: a second SIGTERM while the first waits ends the process at once, by the
   signal, as it would have without the framework.
+- **ignored**: an app started with SIGHUP ignored (as under `nohup`) is still there after a
+  hang-up, and SIGTERM still gives the event.
 - **interface**: the closed window and SIGTERM again with the app on the drawing thread
   (KIT_THREAD=interface, docs/threads.md), where Node's loop is pumped from the renderer's.
 
@@ -115,6 +117,24 @@ def on_sway(work):
                   {"status": code, "ms": ms, "written": w})
         finally:
             a.stop()
+    # Started with the hang-up ignored, as `nohup` starts it: the child inherits the disposition.
+    was = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        a, out = start(work, "sway-ignored")
+    finally:
+        signal.signal(signal.SIGHUP, was)
+    try:
+        os.kill(a.p.pid, signal.SIGHUP)
+        time.sleep(0.5)
+        kept = a.p.poll() is None
+        t = time.monotonic()
+        os.kill(a.p.pid, signal.SIGTERM)
+        code, ms = ended(a, t)
+        w = written(out)
+        check("closing.sway.ignored.SIGHUP", kept and code == 0 and w is not None and w.get("reason") == "ended",
+              {"alive-after-hangup": kept, "then-SIGTERM": {"status": code, "ms": ms, "written": w}})
+    finally:
+        a.stop()
     for mode in ("never", "hang"):
         a, out = start(work, f"sway-{mode}", mode=mode)
         try:

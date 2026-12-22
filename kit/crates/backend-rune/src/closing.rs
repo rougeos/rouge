@@ -37,6 +37,12 @@ static ENDED: AtomicBool = AtomicBool::new(false);
 /// window, so its close ends the process either way; as a quit the window is hidden for the wait
 /// rather than gone, and with it the way to run the app's JavaScript on the interface thread
 /// (node-host's here.rs posts each run of Node's loop through the window's state).
+///
+/// When an app can have several windows, this must change: only the close of its last window
+/// becomes a quit (and notes the reason `closed`); the close of any other returns
+/// `CloseResponse::Close` and gives no `closing` (docs/app-structure.md, "When the process ends":
+/// the event is the process's, not a window's). Posting Node's runs through a window that is still
+/// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     CLOSE_ASKED.store(true, Ordering::Relaxed);
     tx.quit();
@@ -92,7 +98,8 @@ pub(crate) fn done() {
 }
 
 /// Catches the termination, hang-up and interrupt signals once each, for the life of the
-/// process, and turns them into a quit (reason `ended`). Called once, when the drawing loop starts.
+/// process, and turns them into a quit (reason `ended`); one the process was started with
+/// ignored is left ignored. Called once, when the drawing loop starts.
 #[cfg(unix)]
 pub(crate) fn catch_signals() {
     use std::sync::Once;
@@ -129,8 +136,16 @@ pub(crate) fn catch_signals() {
             }
         });
         for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
-            // SAFETY: `on_signal` only calls functions that are safe in a signal handler.
+            // SAFETY: the first call only reads the current action into `old`; `on_signal` only
+            // calls functions that are safe in a signal handler.
             unsafe {
+                // A signal the process was started with ignored stays ignored: an app started
+                // under `nohup` keeps running at the hang-up, and a shell's background job keeps
+                // ignoring Ctrl-C.
+                let mut old: libc::sigaction = std::mem::zeroed();
+                if libc::sigaction(sig, std::ptr::null(), &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
+                    continue;
+                }
                 let mut action: libc::sigaction = std::mem::zeroed();
                 action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
                 action.sa_flags = libc::SA_RESTART;

@@ -308,9 +308,9 @@ fn run_loop(w: WindowSpec) {
     busy::start_watchdog();
     closing::catch_signals();
     set_start(Start::Ready);
+    // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
+    // after the app's last moment (closing.rs).
     app.run();
-    busy::closing();
-    emit(Event::Closed);
 }
 
 impl Backend for RuneBackend {
