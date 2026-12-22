@@ -125,3 +125,8 @@ Lean: 1
 - 2026-12-22T14:48Z Step 2's direction, proposed by the agent and accepted by the coordinator: the backend serves the freedesktop application interface itself, on the renderer's own D-Bus crate, and does not use the renderer's single-instance path. The reason: the caller must be known before any of the app's code runs, and the renderer's path drops the sender; served by us, the caller check and the bounds are one file two outside readers can read whole, and no renderer patch is needed.
   - Its cost: about 300 lines of ours that repeat what the renderer does; nothing of it on macOS yet (an app is not single-instance there for now).
   - The coordinator's conditions: the D-Bus library named in one module only; the checks in a file that names none, with a test for each refusal; the name never taken from another owner; a second start checks who owns the name before it sends anything; the test-only second instance never owns the name; no change on the Mac. The two files go to both outside readers as soon as the caller checks pass.
+- 2026-12-22T14:48Z Step 2's direction settled with the coordinator: our backend serves org.freedesktop.Application on rune-dbus, and the renderer's single_instance is not used, so no renderer patch.
+  - One module holds everything of the bus; a second file holds the caller check and the bounds as plain functions, with unit tests for every refusal: that file and section 4 go to the outside readers.
+  - The name with DO_NOT_QUEUE only. A second start checks the owner before it sends anything.
+  - --new-instance for tests and development only, never for a kept app outside a dev start or the harness.
+  - Linux only; the activation token is kept and dropped until the compositor has the protocol (T511).

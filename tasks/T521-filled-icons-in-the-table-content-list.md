@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:46Z
+updated: 2026-12-22T14:49Z
 parent: T484
 ---
 
@@ -25,3 +25,6 @@ Support the filled variant for a column without changing existing rows or the si
 - 2026-12-22T14:46Z Taken by the kit coordinator on the apps' coordinator's request (the owner asked for filled icons in the Files content list in T484's round).
   - The interface, decided: TableColumn gains isIconFilled (a column's icons drawn as their filled twins; a glyph without one keeps its outline; default as today). The same name Button uses; a column's choice, not a row's.
   - Given to an agent on kit/t521-table-filled-icon, with a canvas entry and its picture. The Files design branch may use the same name for its preview meanwhile. It lands through kit's checks, one arm64 run, proven on the remote machine first (runners are short today).
+- 2026-12-22T14:49Z Added isIconFilled to TableColumn, a canvas entry "Table: filled icons" and the docs (changes.md, design/components.md).
+  - The icon element takes filled as a constant of the row's template; false sends nothing on the wire, so tables without it are unchanged.
+  - Commit a736918a on kit/t521-table-filled-icon, pushed with [skip ci]. Checks on the remote machine next.

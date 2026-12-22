@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:14Z
+updated: 2026-12-22T14:50Z
 ---
 
 ## Goal
@@ -74,3 +74,7 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 - 2026-12-22T13:03Z Settled, 13:03Z: the 190 a second (up to 1,228 in one second) belonged to the held-input branch alone. Its hold rebuilt the tree after each answer from the app, and each build sent the list's Range again, which made the hold wait again. main has no such loop. What is main's, and what this task fixes: one Range for each build of the list with an unchanged range, and the empty range past the end. The check rebuilds the tree several times at rest and expects no Range event.
 - 2026-12-22T13:14Z Run 51063511027 on d8a76d3a (main merged): every arm64 job and macOS passed; the part range ran in shard 3, 12 PASS, 32 s. x86_64 running.
 - 2026-12-22T13:14Z checked: A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
+- 2026-12-22T14:49Z Run 51063511027 on d8a76d3a passed, every job, on both architectures and macOS. Its x86_64 jobs (second attempt, after the runners' plan change) passed: unit-pictures, conformance, behaviour-1 to -4 and the build.
+- 2026-12-22T14:50Z Run 51063511027 on d8a76d3a read by the coordinator: every job passed on arm64, x86_64 (second attempt, after the mass cancel) and macOS; the range part's own lines read on both architectures: 12 PASS each, no Range event told at rest in the middle or at the end, none while typing, idle CPU 0.3 to 0.7% under its bound of 2.0.
+  - Not landed as it is: main gained the autocorrect work after the branch's base, the changes file conflicts, and one source file is merged from both sides, so the landing tree is one no run has seen. A new run is about two hours at today's runner cap (T492).
+  - An exception, argued: the agent merges main, proves the merged head on the remote machine at CI speed (the build, the core tests, the range and autocorrect parts and the list parts that share that file), and the coordinator lands that head; main's own run is then the full check of the combination, read by the coordinator.
