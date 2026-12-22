@@ -5,7 +5,9 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:06Z
+updated: 2026-12-22T01:09Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T165
 ---
 
@@ -13,12 +15,25 @@ parent: T165
 
 Stage 1 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): from the day it lands, every new text is written as <Tr> or t. Waits on the owner's four choices (T165).
 
+## Choice
+
+Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English.
+
+One question it raised: is an app's name translated?
+
+- macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are
+- today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated
+
+1. An app's name is a message: our own apps' names can be translated, as macOS does
+2. An app's name is fixed: the same in every language
+3. Decide per app, later
+
 ## Done when
 
 - [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
 - [x] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
 - [x] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
-- [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
+- [x] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
 
 ## Log
@@ -60,3 +75,43 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - Step 5: component-style.md has a Text section; the review checklist and app-structure.md say new text is written localized. AGENTS.md's line is proposed to the coordinator.
   - Workflow run started on 019fc9be with the x86_64 jobs (the lock file changed).
 - 2026-12-22T00:06Z checked: The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
+- 2026-12-22T00:15Z Main merged into kit/t170-intl (a49d9311). The template app landed there tonight, and is now written localized (97932bdf), as the coordinator asked:
+  - its strings.ts is gone; its words are t and Tr;
+  - kit-react create turns t`Template` into the new app's name. A message's id is computed at build from its text, so no id is written in a file;
+  - the List's label and emptyText props take Text;
+  - making-an-app.md's table now says so.
+  - Remote run: tsc is clean, create's 14 tests pass, and template.sh passes, with the template's check and the created Hello Notes app's check (10 PASS).
+  - The workflow run on 97932bdf is in progress.
+- 2026-12-22T00:44Z Workflow run 50932728747 on 97932bdf: every arm64 job passed, so the run is green.
+  - unit-pictures passed, so the pictures are unchanged.
+  - Behaviour shards 1-3 passed, with the Tasks app's checks and the pseudo check.
+  - Conformance passed, and so did the compositor build.
+  - On x86_64, build and behaviour-3 had passed when this was written; the other x86_64 jobs were still running.
+  - Stage 1 is ready for the coordinator to read and land.
+- 2026-12-22T00:44Z checked: The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
+- 2026-12-22T00:46Z Stage 1 landed on main as 53e531bf (from kit/t170-intl at 97932bdf; kit run 50932728747 green on arm64 and x86_64, pictures unchanged, the pseudo-language check passing). The coordinator read the package's interface and README, the reconciler and style-transform changes, and the run.
+- 2026-12-22T00:46Z Run 50932728747 passed on x86_64 as well: every job is green on both architectures.
+- 2026-12-22T00:48Z asked: Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English. One question it raised: is an app's name translated? - macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are - today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated (1: An app's name is a message: our own apps' names can be translated, as macOS does; 2: An app's name is fixed: the same in every language; 3: Decide per app, later)
+- 2026-12-22T00:49Z Stage 2 started (kit/t170-stage2 from main 335ce7d2), after the coordinator's word:
+  - the library's own words (packages/components/src/strings.ts) and the command titles;
+  - the pseudo check no longer excuses the library's words.
+  - Open question 14 (unwrapped text) has gone to the coordinator, since this stage needs it.
+- 2026-12-22T01:05Z Stage 2 on kit/t170-stage2. The library's own words are messages:
+  - packages/components/src/strings.ts and its export are gone; each default is a t at its use (closeLabel = t`Close`, t`Expand ${name}`, t`${title} Width`);
+  - every text prop in the library is typed Text, and template rows are made text with String();
+  - the Sidebar's unused strings override prop is removed (nothing passed it);
+  - commands: command and menu titles take Text, the standard commands' titles and the key words (KEY_WORDS, context key) are messages, and the commands document sent to the core holds them written as text;
+  - a menu's value and test id come from its title's English (new: sourceOf in @rouge-kit/intl), so they are the same in every language;
+  - the Tasks app's Send Answer title is a message.
+  - Unwrapped text (question 14, built as recommended, pending the owner's word): the build reports text outside a message, as an error in the component library and a warning in an app, nothing in a canvas entry or a test. The level is decided in one place (unwrappedLevel). The library's unit test now runs that check on every source.
+  - The Tasks pseudo check no longer excuses the library's words, and passes (69 texts bracketed).
+  - New behaviour part pseudo-entries (shard 3): every canvas entry of the library and the Tasks app in the pseudo-language, with no library word left in English where the library writes it.
+  - 15 s of snapshots.
+  - Proven by a revert: with the Close, Zoom and No Items defaults put back in English, it failed with 34 findings.
+  - Remote: tsc clean; unit tests of intl (49), commands (25), components (62), style, cli and tasks pass.
+- 2026-12-22T01:09Z Stage 2 is complete on kit/t170-stage2 at 383d42dd.
+  - On the remote machine, pseudo-entries passes as it is (library: 88 entries, Tasks: 16).
+  - It was proven twice by a revert: with the Close, Zoom and No Items defaults back in English, it failed; and with the key words back in English, it failed again.
+  - A scan of the whole tree found no unwrapped text in the library, the Tasks app or the template. It warns in apps/canvas (17 warnings, its own interface: question 16 is open), apps/demo (40), the prototypes (26), dev-strip (2) and web-demo (3).
+  - Workflow run started with the x86_64 jobs: the npm lock changed, since commands now depends on intl.
+  - Waiting on runners: the organization's limit was reached tonight.

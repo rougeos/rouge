@@ -1,11 +1,11 @@
 ---
 id: T174
 title: Checks: the drag bench that drags nothing, and a 0.01 pt flake in control sizes
-status: in-progress
+status: done
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:45Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -42,3 +42,11 @@ Two small faults in the checks, found by agents on 2026-12-18.
 - 2026-12-18T10:12Z canvas.switch now failed on arm64 too, on main's run 50269128083 (the code example entry SmallApp, 6.49 frames in round 1, idle runner): it is its own task, T190.
 - 2026-12-18T11:41Z Main's run 50282002598 passed x86_64 conformance too, canvas.switch included, this once: the late switch is T190's to settle.
 - 2026-12-18T12:45Z With T190 on main, canvas.switch passed on both architectures in run 50292653961.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+The drag bench presses an empty part of the title bar and fails when no frame shows the window moving (b9b31acd, with T135).
+The control-sizes flake came from an icon edge read against a fixed threshold at a fractional position. The icon is now measured by coverage (e01c094f, with T173).
+The late canvas switch went to T190. A one-time hang on exit was not seen again and is not filed.

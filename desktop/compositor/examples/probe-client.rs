@@ -28,6 +28,8 @@
 //!   extra N W H RRGGBB [newbind]                 N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
+//!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
+//!                                                last bounds (as a toolkit that keeps within them)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   move-serial N                                xdg_toplevel.move with that serial
 //!   kfocus                                       where the keyboard is: "kfocus main|other|none"
@@ -93,6 +95,7 @@
 //!   layer-first MS D N                           wait until D frame callbacks and N feedbacks have come in
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
+//!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -291,6 +294,9 @@ struct State {
     /// takes it (`toplevel ... bounds`).
     bounds: Option<(i32, i32)>,
     use_bounds: bool,
+    /// Kept within the bounds at each `frame` (`toplevel ... within`), as a
+    /// toolkit that shrinks its window into the room it is told it has.
+    within: bool,
     /// The order of the events that tell an app about a press and its
     /// window's activation (`order`): kenter, kleave, press, release,
     /// active, inactive (the toplevel's activated state changing). At most
@@ -419,6 +425,7 @@ fn main() {
                 });
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
+                cx.state.within = flags.contains(&"within");
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
                 if flags.contains(&"server") {
@@ -918,10 +925,20 @@ fn main() {
                 let wn = win.as_mut().unwrap();
                 let before = cx.state.done;
                 wn.surface.frame(&cx.qh, ());
-                // Drawn again at the size of the last configure, if it changed.
+                // Drawn again at the size of the last configure, if it
+                // changed; with `within` and no size, shrunk into the bounds.
                 let (cw, ch) = cx.state.size;
-                if cw > 0 && ch > 0 && (cw, ch) != (wn.w, wn.h) {
-                    (wn.w, wn.h) = (cw, ch);
+                let to = if cw > 0 && ch > 0 {
+                    Some((cw, ch))
+                } else if cx.state.within {
+                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw), wn.h.min(bh)))
+                } else {
+                    None
+                };
+                if let Some(to) = to
+                    && to != (wn.w, wn.h)
+                {
+                    (wn.w, wn.h) = to;
                     cx.draw(wn);
                 }
                 wn.surface.damage_buffer(0, 0, 1, 1);
@@ -1271,6 +1288,13 @@ fn main() {
                     _ => "-1".into(),
                 };
                 format!("done {} presented {} discarded {} after {} {}", st.done, st.presented, st.discarded, after(st.done_at), after(st.feedback_at))
+            }
+            ["layer-zone", name, n] => {
+                let (s, l) = &layers[*name];
+                l.set_exclusive_zone(n.parse().unwrap());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {

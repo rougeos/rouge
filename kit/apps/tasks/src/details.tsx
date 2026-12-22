@@ -17,8 +17,8 @@ import { dateSeconds } from "./parse.ts";
 import { fullDate, fullTime, logTime } from "./format.ts";
 import { Markdown } from "./markdown.tsx";
 import { UNASSIGNED } from "./store.ts";
-import { strings } from "./strings.ts";
-import { markOf } from "./marks.ts";
+import { t, Tr } from "@rouge-kit/intl";
+import { markOf, statusName } from "./marks.ts";
 import { useTaskDetails } from "./useTaskDetails.ts";
 
 //
@@ -181,82 +181,82 @@ const RawText = tiwi.text`
 
 export const Details: FC<DetailsProps> = props => {
   const { folder, file, now, offset, testID, onSelect, onAnswer, onReply, onPreview } = props;
-  const { task: t, parent, area } = useTaskDetails(folder, file);
+  const { task, parent, area } = useTaskDetails(folder, file);
   // Log lines show their time in the reader's zone, as the rows do (the file keeps its UTC stamp).
   const time = useCallback((at: number) => logTime(at, now, offset), [now, offset]);
   // A choice for the owner is drawn as a form, and a design round's thread as a thread, not as
   // Markdown (choice.tsx, designRound.tsx).
   const split = useMemo(() => {
-    const c = splitChoice(t?.body ?? "");
+    const c = splitChoice(task?.body ?? "");
     const th = splitThread(c.body);
     return { choice: c.choice, thread: th.thread, body: th.body };
-  }, [t?.body]);
-  if (!t) return null;
+  }, [task?.body]);
+  if (!task) return null;
 
-  if (t.error != null) {
+  if (task.error != null) {
     return (
       <Pane role="none" testID={testID}>
         <Head role="none">
-          <Title role="heading" testID={`${testID}-title`}>{t.file}</Title>
-          <StatusLine role="none" $mark="broken"><Icon icon={MARKS.broken} size={14} /><StatusText>{strings.cannotRead}</StatusText></StatusLine>
+          <Title role="heading" testID={`${testID}-title`}>{task.file}</Title>
+          <StatusLine role="none" $mark="broken"><Icon icon={MARKS.broken} size={14} /><StatusText><Tr>This file cannot be read</Tr></StatusText></StatusLine>
         </Head>
         <Notice role="status" testID={`${testID}-problem`}>
           <NoticeIcon role="none" $danger><Icon icon={triangleExclamationPoint} size={14} /></NoticeIcon>
-          <NoticeText>{t.error}</NoticeText>
+          <NoticeText>{task.error}</NoticeText>
         </Notice>
-        <Section role="heading">{strings.contents}</Section>
-        <Raw role="none"><RawText testID={`${testID}-raw`}>{t.raw ?? ""}</RawText></Raw>
+        <Section role="heading"><Tr>Contents</Tr></Section>
+        <Raw role="none"><RawText testID={`${testID}-raw`}>{task.raw ?? ""}</RawText></Raw>
       </Pane>
     );
   }
 
-  const mark = markOf(t);
+  const mark = markOf(task);
   // Besides the status: waiting on the owner, or blocked for another reason.
-  const extra = t.waiting ? [strings.waitingOnYou] : t.blocked ? [strings.blocked] : [];
-  const status = strings.status[t.status ?? "queued"];
-  const created = t.created ? dateSeconds(t.created) : null;
-  const areaName = area?.name ?? t.area ?? "";
-  const isUnassigned = t.status !== "done" && (t.owner ?? "").trim().toLowerCase() === UNASSIGNED;
+  const extra = task.waiting ? [t`Waiting on You`] : task.blocked ? [t`Blocked`] : [];
+  const status = statusName(task.status);
+  const created = task.created ? dateSeconds(task.created) : null;
+  const areaName = area?.name ?? task.area ?? "";
+  const isUnassigned = task.status !== "done" && (task.owner ?? "").trim().toLowerCase() === UNASSIGNED;
   return (
     <Pane role="none" testID={testID}>
       <Head role="none">
-        <Title role="heading" testID={`${testID}-title`}>{t.title ?? ""}</Title>
+        <Title role="heading" testID={`${testID}-title`}>{task.title ?? ""}</Title>
         <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={[status, ...extra].join(", ")}>
           <Icon icon={MARKS[mark]} size={14} />
-          <StatusText>{[t.tid, status, ...extra].join(" · ")}</StatusText>
+          <StatusText>{[task.tid, status, ...extra].join(" · ")}</StatusText>
         </StatusLine>
       </Head>
-      {t.blocked ? (
+      {task.blocked ? (
         <Notice role="status" testID={`${testID}-blocked`}>
           <NoticeIcon role="none"><Icon icon={circlePause} size={14} /></NoticeIcon>
-          <NoticeText>{`${strings.blocked}: ${t.blocked}`}</NoticeText>
+          <NoticeText><Tr>Blocked: {task.blocked}</Tr></NoticeText>
         </Notice>
       ) : null}
       {isUnassigned ? (
         <Notice role="status" testID={`${testID}-unassigned`}>
           <NoticeIcon role="none"><Icon icon={userRound} size={14} /></NoticeIcon>
-          <NoticeText>{strings.unassignedNotice(areaName)}</NoticeText>
+          <NoticeText><Tr>Unassigned: waiting for the {areaName} coordinator</Tr></NoticeText>
         </Notice>
       ) : null}
       {split.choice ? (
-        <Choice choice={split.choice} tid={t.tid ?? ""} raw={t.body ?? ""} isDone={t.status === "done"} now={now} offset={offset}
+        <Choice choice={split.choice} tid={task.tid ?? ""} raw={task.body ?? ""} isDone={task.status === "done"} now={now} offset={offset}
           onAnswer={onAnswer} testID={`${testID}-choice`} />
       ) : null}
-      {t.preview != null || split.thread !== undefined ? (
-        <DesignRound tid={t.tid ?? ""} raw={t.body ?? ""} preview={t.preview ?? undefined} thread={split.thread ?? []} isDone={t.status === "done"}
+      {task.preview != null || split.thread !== undefined ? (
+        <DesignRound tid={task.tid ?? ""} raw={task.body ?? ""} preview={task.preview ?? undefined} thread={split.thread ?? []} isDone={task.status === "done"}
           now={now} offset={offset} testID={`${testID}-round`} onPreview={onPreview} onReply={onReply} />
       ) : null}
       <Fields role="none">
-        <Field role="none"><Label>{strings.owner}</Label><Value testID={`${testID}-owner`}>{t.owner ?? ""}</Value></Field>
-        <Field role="none"><Label>{strings.area}</Label><Value testID={`${testID}-area`}>{areaName}</Value></Field>
-        <Field role="none"><Label>{strings.created}</Label><Value>{created != null ? fullDate(created) : ""}</Value></Field>
-        <Field role="none"><Label>{strings.updated}</Label><Value testID={`${testID}-updated`}>{t.updated_at != null ? fullTime(t.updated_at, now, offset) : ""}</Value></Field>
-        {t.parent ? (
+        <Field role="none"><Label><Tr>Owner</Tr></Label><Value testID={`${testID}-owner`}>{task.owner ?? ""}</Value></Field>
+        <Field role="none"><Label><Tr>Area</Tr></Label><Value testID={`${testID}-area`}>{areaName}</Value></Field>
+        <Field role="none"><Label><Tr>Created</Tr></Label><Value>{created != null ? fullDate(created) : ""}</Value></Field>
+        <Field role="none"><Label><Tr>Updated</Tr></Label><Value testID={`${testID}-updated`}>{task.updated_at != null ? fullTime(task.updated_at, now, offset) : ""}</Value></Field>
+        {task.parent ? (
           <Field role="none">
-            <Label>{strings.parent}</Label>
+            <Label><Tr>Part of</Tr></Label>
             {parent ? (
-              <Value><Link testID={`${testID}-parent`} onPress={() => onSelect(parent.file)}>{`${t.parent} ${parent.title}`}</Link></Value>
-            ) : <Value testID={`${testID}-parent`}>{t.parent}</Value>}
+              <Value><Link testID={`${testID}-parent`} onPress={() => onSelect(parent.file)}>{`${task.parent} ${parent.title}`}</Link></Value>
+            ) : <Value testID={`${testID}-parent`}>{task.parent}</Value>}
           </Field>
         ) : null}
       </Fields>

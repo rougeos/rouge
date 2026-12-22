@@ -26,9 +26,8 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 | --- | --- |
 | `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`. The scripts `build`, `start` and `dev`, with the window's size and its hidden title bar. |
 | `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
-| `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. |
+| `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
 | `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
-| `src/strings.ts` | Every word the app shows. |
 | `src/helloNotes.canvas.tsx` | Three canvas entries in the app's own subgroup, `Apps/Hello Notes`: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
 | `src/app.css` | The Tailwind entry, with the design tokens. |
 | `tsconfig.json` | Extends `kit/tsconfig.json`: `npx tsc -p apps/notes` type-checks the app alone. |

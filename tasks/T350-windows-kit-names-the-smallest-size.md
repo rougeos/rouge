@@ -1,11 +1,11 @@
 ---
 id: T350
 title: Windows: kit names the smallest size itself, so a small window opens as asked on any renderer
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:26Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -34,3 +34,11 @@ The coordinator's design: kit always passes a minimum of its own. The app's decl
 - 2026-12-21T13:56Z checked: The rule is in kit's backend with the default named in kit, and in the docs where minSize is described
 - 2026-12-21T14:26Z Workflow run 50815610157 on 07255a49 passed: arm64 build, unit-pictures, conformance, both behaviour shards (min-size in shard 2), the partition check, and the macOS compile. x86_64 was not planned for this branch (nothing architecture-specific changed).
 - 2026-12-21T14:26Z Landed on main as dd3531ac (branch head 07255a49, run 50815610157 green on arm64 with the macOS compile; code read by the coordinator). The check resizes as a person does (a held key and a drag), since a compositor's own resize command is held by no window's minimum; kit has no call by which an app resizes its own window, so there was nothing to clamp. At the port's pin the check fails without the change and passes with it.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+Kit always gives a window a minimum size: the app's minSize, or else 420 by 400, lowered to the size the window opens at. On main as dd3531ac.
+window_min_size.py fails without the change and passes with it.
+The port's gate passes with no special case.

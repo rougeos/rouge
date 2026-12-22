@@ -71,7 +71,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Text
 
-43. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components)
+43. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components) An app's text is written localized: `<Tr>`, `` t`…` ``, `` t.string`…` ``, `plural`, no table of strings and no English put together by hand. **(check:** the Tasks app's pseudo-language run, `pseudo.every-text-bracketed`**)** [component-style](component-style.md#text)
 44. Buttons and settings are in title case; a button's label is one line and may truncate, never wrap. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [components](../design/components.md#2-button)
 45. Text in the chrome is not selectable unless the design opts it in. [components](../design/components.md#02-text)
 
@@ -125,7 +125,6 @@ these.
 - Every pressable element has a `testID`; the library's is optional, an app's component's required.
 - A part's `testID` is its component's plus a suffix (`` `${testID}-title` ``).
 - An element that carries no meaning has `role="none"`; titles have `role="heading"` and notices `role="status"`.
-- An app's words come from its own `strings.ts` object (written for the library only).
 - A file opens with a comment that says what it is and cites the design, the decision or the task behind it.
 - Every field of a props interface has a `/** … */` comment.
 - Relative imports carry their `.ts` or `.tsx` extension.

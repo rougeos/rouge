@@ -14,6 +14,7 @@ import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -21,10 +22,10 @@ import { useInToolbar } from "./toolbar-context.ts";
 
 export interface TextInputProps {
   /** Required: the field's accessible name (visible labels are the caller's). */
-  readonly label: string;
+  readonly label: Text;
   readonly value?: string;
   readonly defaultValue?: string;
-  readonly placeholder?: string;
+  readonly placeholder?: Text;
   /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
   readonly variant?: "base" | "light";
   /** The control scale (scale.ts). */
