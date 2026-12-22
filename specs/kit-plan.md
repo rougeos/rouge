@@ -104,6 +104,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 ## Waiting
 
+- **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
+
 - **Virtual input devices made by an app (T453, D199):** the compositor never takes one as the seat's keyboard or pointer. Designed with the device approval dialog (Q175), not before: nothing in a sandbox can create one until then.
 
 On the owner: T194 (which design), T041, T061, T135, the design rounds (T310, T203, T291, T347, T342, T343), and the verdicts on looks already shown (T155, T185, T207, T331, T298). On the base system: T209's VM, spec 34 landing, T210's quick loop.
