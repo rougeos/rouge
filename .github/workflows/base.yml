@@ -1181,6 +1181,12 @@ jobs:
       run: |
         os/tools/variant-check "${VARIANT}" out/owners-generic-aarch64.json "out/owners-${VARIANT}-aarch64.json" 2>&1 | tee out/variant-check.txt
         sudo os/tools/load-image out/rouge-test-aarch64.oci.tar.zst localhost/rouge-test:unsigned
+        # The variant's image against the register of service users, as the
+        # image job reads the generic ones (os/tools/service-check users): a
+        # variant's own service has its registered number, and every rouge-*
+        # unit it adds is covered by a line of os/files/services/users.
+        # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+        sudo podman run --rm -v "$PWD/os:/os:ro" localhost/rouge-test:unsigned python3 -I /os/tools/service-check users / 2>&1 | tee out/variant-users.txt
         # The kernel, against what our user space needs.
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/config' > out/kernel-config.txt
         os/tools/kernel-check out/kernel-config.txt 2>&1 | tee out/kernel-check.txt
