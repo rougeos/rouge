@@ -5,7 +5,7 @@ status: done
 owner: desktop checks agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:41Z
+updated: 2026-12-22T01:57Z
 ---
 
 ## Goal
@@ -63,6 +63,7 @@ The coordinator cancelled the three by hand after checking each branch's differe
 - 2026-12-22T01:40Z checked: A branch that does change the part still gets its full run, and the words in square brackets still add jobs
 - 2026-12-22T01:41Z checked: The OS coordinator is told before the workflow files change; kit/docs/ci.md and AGENTS.md say it
 - 2026-12-22T01:41Z done
+- 2026-12-22T01:57Z Left open by the agent's report, for the coordinator: (1) the first-frame check's 'honest form' (judged in frames, or not judged on a slow runner) was not built, since the failure was a first-use compile and not a slow runner: not needed now, the coordinator's call; (2) the painter step's pool check sometimes runs into its 40-second wait while still passing: the likely cause is in the test (24 painters bind one global; one replaced before it errors never stops). To be looked at with the next change to that step.
 
 ## Result
 
