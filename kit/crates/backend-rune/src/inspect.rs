@@ -145,8 +145,15 @@ impl Inspector for RuneInspector {
         let start = Instant::now();
         let waited = || {
             let mut o = crate::busy::outstanding();
+            let mut asked: Option<Instant> = None;
             while o != (0, 0) && start.elapsed() < ANSWER_WAIT {
-                std::thread::sleep(Duration::from_millis(5));
+                // The app is asked itself, so that the wait is the app's answer time (a few ms),
+                // not the watchdog's pace: a check's presses in a row keep their own pace.
+                if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+                    crate::busy::ask();
+                    asked = Some(Instant::now());
+                }
+                std::thread::sleep(Duration::from_millis(2));
                 o = crate::busy::outstanding();
             }
             o

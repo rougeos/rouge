@@ -152,6 +152,19 @@ pub fn batch_applied() {
     APPLIED.fetch_add(1, Ordering::AcqRel);
 }
 
+/// Asks the app at once whether it has reached every event sent so far, with a ping as the
+/// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
+/// ping, which comes at most every 50 ms.
+pub fn ask() {
+    if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        return;
+    }
+    let sent = SENT.load(Ordering::Acquire);
+    if sent > ANSWERED.load(Ordering::Acquire) {
+        crate::emit(kit_core::protocol::Event::Ping { seq: sent });
+    }
+}
+
 /// The events the app has not answered (none while it is gone, or runs on the interface thread,
 /// where nothing pings it), and the batches it sent that are not applied yet.
 pub fn outstanding() -> (u64, u64) {

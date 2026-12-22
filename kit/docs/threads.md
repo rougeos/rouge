@@ -105,7 +105,9 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - events have waited for the app past the limit. Every event sent to the app is counted;
     while some are unanswered, the watchdog sends a `ping` event carrying the count, at most
     every 50 ms, and the app calls `pong(count)` when it reaches it (events arrive in order, so
-    it has then handled all of them). An idle app gets no pings. A stuck script that no list
+    it has then handled all of them). An idle app gets no pings. The inspect interface's `act`
+    waits for that answer before it acts, and sends a ping of its own meanwhile, at most every
+    50 ms (T440; docs/backend.md). A stuck script that no list
     waits for is covered this way: the press that started it is unanswered. The watchdog polls
     every 20 ms only while events wait (or, in the other model, while a script runs on the
     interface thread), and is parked otherwise, woken by the event that arms it (T416): an idle
