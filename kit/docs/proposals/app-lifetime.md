@@ -92,9 +92,10 @@ background list what to expect (spec 32, section 3.1). A run-time switch is only
 that stays for a while (a transfer running), which is the status icon's case (D173) and comes
 with T108.
 
-The field implies that the app is single-instance and owns its id on the session bus (section 4).
-A separate field, `kit.isSingleInstance`, is proposed for apps that do not stay but should receive
-a second launch (Q5); the smallest build does not need it.
+Every app with an id is single-instance and owns its id on the session bus (section 4; the owner
+said yes to Q5, D225), with the field or without it. An app without the field that is activated
+while it is not running starts, opens its window, and ends with its last window, as before; one
+with the field stays.
 
 ### Who may
 
@@ -296,11 +297,22 @@ not passed on today), `Open` reaches `App::on_open_files` for `file://` URIs and
 | Start on demand | The bus, through a service file that names a systemd user unit | Needs a launcher that tries the socket, then starts the app | The compositor starts processes: it does for shell pieces, not for apps |
 | What we build | Little: the renderer serves it; the files are generated | The same, less | A protocol, a broker, and the start of every app moved into the compositor |
 
-**Recommendation: the D-Bus application interface, served by the renderer, started on demand by
-the session through systemd.** The socket stays as the renderer uses it, to decide which process
-is first and to hold a launch that comes during a quit; it is not an interface we offer. The
-compositor is not the broker: it would have to know every toolkit, and it would put the start of
-apps into the one process that must never wait on one (D86).
+**Recommendation: the D-Bus application interface, started on demand by the session through
+systemd.** The compositor is not the broker: it would have to know every toolkit, and it would put
+the start of apps into the one process that must never wait on one (D86).
+
+**Built (step 2): served by our backend, not by the renderer's `single_instance`**, which drops the
+caller and the action's name, so that the caller's checks can be ours and run before any of the
+app's code. Who is first is decided by the bus alone: the name is asked for without queueing and
+without replacement (`DO_NOT_QUEUE`, never `REPLACE_EXISTING`), and the renderer's socket is not
+used. The bus client is the renderer's own, `rune-dbus` (`kit/patches/rune/README.md` lists what
+we use of it), in one file of the backend (`crates/backend-rune/src/bus.rs`); the rules are plain
+functions in `crates/core/src/launch.rs`, which names no bus library.
+
+Replacing `rune-dbus` would take a client of our own of the same parts (the wire format, the
+authentication with descriptor passing, a blocking call, an object served on a thread): it is
+5,900 lines without its tests **(R)**, of which this design uses a fifth; or a crate from outside,
+a new dependency for the image's review.
 
 ### What a launch carries
 
@@ -324,18 +336,23 @@ onLaunch((launch: Launch) => { … }): () => void;
 type Launch =
   | { readonly kind: "activate" }
   | { readonly kind: "open"; readonly paths: readonly string[] }
-  | { readonly kind: "action"; readonly name: string; readonly input: unknown };
+  | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
-Called in a controller's effect, like `onClosing`. An app with no handler gets the framework's
-default: show the window. A start by the session with no launch (sign-in, a restart after a crash)
-gives no launch event: the app starts windowless and waits.
+Called in a controller's effect, like `onClosing`; the launches that come before the first handler
+(the start's own) wait for it. An app whose window is open has it brought forward by the framework
+before its handler runs; an app that runs without a window opens it in its handler (its
+`<Window>`). An action's input is none or one text, as its declaration says (built: `kit.actions`).
+A start by the session with no launch (sign-in, a restart after a crash) gives no launch event:
+the app starts windowless and waits.
 
-**What a second launch from a terminal does:** `kit-react start --app DIR` for an app that is
-already running hands its arguments to the first process over the socket and exits 0 at once, as
-the renderer does. There is no terminal in the product (pillar 6); on development images it is
+**What a second launch from a terminal does:** `kit-react start --app DIR [--open PATH ...]` for
+an app that is already running hands its launch to the first process on the bus and exits 0, once
+it has checked the owner (below, "A name taken first"); a refused or silent owner ends it with 1
+and one line. There is no terminal in the product (pillar 6); on development images it is
 how the strip and agents start apps. A flag `--new-instance`, for development and tests only,
-starts a second process beside the first, with no bus name.
+starts a second process beside the first, with no bus name (built: refused for an app that runs
+without a window, but in dev mode or under the test harness).
 
 **What the launcher and the dock call:** `Activate` or `Open` on the app's id, on the bus, with a
 token they asked the compositor for (section 5); never a process of their own. A second
@@ -362,7 +379,6 @@ through the portal, whose backend is ours and is unsandboxed.
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
 | `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | `file://` only (other schemes refused, unless the app declares them); at most 64 URIs and 4,096 bytes each; each made absolute and normalised, never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
-| The socket (renderer's) | The same three, from a process that can reach the runtime folder | The same bounds; not reachable from a sandbox: its runtime folder holds only `app`, `bus`, `doc`, `flatpak-info`, `p11-kit` and `.flatpak` **(T512)** |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
 exported, any permission (identity only ever restricts, D183), the keyboard without a token, and
@@ -408,8 +424,18 @@ Files can; a sandboxed caller is refused. So `Open` lends no reading to anyone. 
 of a path is shown to the person, never answered to the caller.
 
 **Rate.** The renderer queues each request onto the drawing loop and collapses window requests.
-Beyond that, at most 10 requests a second from one caller are acted on, the rest dropped with one
-line in the app's log **(proposed; the number to be set by the behaviour check)**.
+Beyond that, at most 10 calls a second from one caller (its control group, so that connecting
+again does not reset it) are acted on; the rest are answered with the error
+`io.rouge.Launch.TooFast`, never dropped silently, and named in the app's log at most once a
+second **(built; checked by `launches.refused.too-fast`)**. Every refusal is an error with a short
+name under `io.rouge.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `TooFast`, `TooMany`,
+`TooLong`, `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+
+**On the image, said exactly.** The forwarding start compares the owner with the unit only when the
+image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
+part of the image's read-only system, so no program of the person can make it so, and no variable
+of the environment decides it. Elsewhere (a development system, the tests' container) the owner
+must be the same user, and nothing more.
 
 ### Starting on demand, and races
 
@@ -431,6 +457,8 @@ SystemdService=app-io.rouge.Files.service
 [Service]
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
+# Only for an app that runs without a window: saves the launcher's one new start (step 1).
+Environment=MALLOC_ARENA_MAX=2
 Restart=on-failure
 RestartSec=1
 TimeoutStopSec=5
@@ -457,14 +485,16 @@ StartLimitIntervalSec=60
 Races:
 
 - **Two launches at once:** the bus holds both calls until the name is owned and starts one unit;
-  systemd merges the two start jobs. Two `kit-react start` from a terminal meet at the renderer's
-  lock: one binds, the other forwards **(R)** `instance/linux.rs`.
+  systemd merges the two start jobs. Two `kit-react start` from a terminal meet at the bus: the
+  first to ask owns the name, the other finds it owned and forwards **(built; `launches.together`)**.
 - **A launch while the app is closing** (a quit, within its 200 ms): the process gives up its bus
   name first thing when `closing` begins, so the next call starts the unit again; systemd starts
   it once the stopping process has gone: a call sent 0.5 s into the stand-in's stop was held and
   answered by a new process 2.5 s later, and a plain start during a stop waited and ended active
-  **(T512)**. The renderer holds a launch that reaches the socket meanwhile and starts
-  the app again after **(R)**. For a kept app, closing the last window is no longer a quit, so
+  **(T512)**. A `kit-react start` that reaches the ending process asks for the name again, up to
+  eight times 50 ms apart, and becomes the app **(built; `launches.quitting`, without a unit)**. A
+  call that reaches the app between its quit and the start of its `closing` is taken and lost with
+  the process: that is a few milliseconds of the app's own thread. For a kept app, closing the last window is no longer a quit, so
   this race is only on a quit or the end of the session.
 
 ## 5. Coming to the front

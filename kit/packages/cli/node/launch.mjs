@@ -220,16 +220,14 @@ function claimInstance(host, decl, { open, windowless, isNewInstance }) {
   else delete process.env.KIT_ACTIONS;
   const isSingle = process.platform === "linux" && !!process.env.KIT_APP_ID && decl.hasWindow !== false && !isNewInstance;
   if (typeof host.claimInstance !== "function") {
-    if (isSingle || open.length > 0) process.stderr.write("kit: the native module has no claimInstance: it is older than this launcher; this start owns nothing
-");
+    if (isSingle || open.length > 0) process.stderr.write("kit: the native module has no claimInstance: it is older than this launcher; this start owns nothing\n");
     return;
   }
   let claim;
   try {
     claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle);
   } catch (e) {
-    process.stderr.write(`kit-react start: ${e.message}
-`);
+    process.stderr.write(`kit-react start: ${e.message}\n`);
     process.exit(1);
   }
   if (claim === "forwarded") process.exit(0);
