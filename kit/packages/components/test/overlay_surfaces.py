@@ -384,6 +384,9 @@ def run(work, surfaces, offsets):
             times.append(ms)
             builds.append(float(f["ms"]))
             parts.append(steps(a, f))
+            if len(times) <= 6:
+                # To line up with the app's trace (its focus changes, its view): the click's wall.
+                print(f"NOTE os.{path}.try id={f.get('id')} click-wall={f['t0']:.1f} press={parts[-1].get('press', -1):.1f}", flush=True)
             key(ctl, ESC)
             if wait_for(lambda: not is_open(a), 3):
                 escapes += 1
