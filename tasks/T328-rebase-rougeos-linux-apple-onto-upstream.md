@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T06:31Z
+updated: 2026-12-22T08:26Z
 ---
 
 ## Goal
@@ -49,3 +49,11 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
 - 2026-12-22T06:30Z checked: Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
 - 2026-12-22T06:30Z OS coordinator: the amended kernel branch (a1d5115b: upstream's numbers untouched, ours moved, compile-time check) read and cleared; pushed by the Mac coordinator with its signed tag. The two commits for base/variant-apple (the keeper's numbers, the pin, three options) read and cleared for push after a merge of main at 4afb77d8
 - 2026-12-22T06:31Z OS coordinator cleared cbaddcb1 and 71100ebe (#1568). Merged origin/main (4afb77d8: desktop 8af969d2 + containers + generic Linux 7.4) into base/variant-apple (signed merge 40c17018), pushed to origin, and started variant=apple variant-only=true CI run 50990960880.
+- 2026-12-22T08:26Z First variant=apple + variant-only=true CI run 50990960880 on base/variant-apple (40c17018, Linux 7.4.0 rouge-apple-7.4.0-rev1 + SEP keeper cbaddcb1 + merged origin/main 4afb77d8) passed 100% GREEN in 113.0 min:
+  - variant apple (aarch64): 112.9 min (job_seconds=6763, cold build_seconds=5912 = 98.5 min, vkernel_cache_hit=none -> saved 0.15 GB own-cache-vkernel on base/variant-apple, min_mem_available_kb=4950900); plan 0.1 min, cache housekeeping 0.1 min, all generic jobs skipped cleanly.
+  - variant-check apple: pass (196,699 generic -> 196,762 variant: same 191,212, replaced 5,486, generated 1, derived 1, variant 5,548).
+  - kernel-check: 16 KiB pages, 7,010 options set, 0 required missing, 7.4.0-rouge-apple, VARIANT_ID=test-apple (APPLE_PMP_T8103=y, APPLE_DART_J713_DCP=y, BT_CENTAURI=m confirmed).
+  - bootc container lint: 17 passed, 1 skipped.
+  - seal-variant: 3,077 signed modules, 860/860 initramfs module deps, 11/11 required storage modules, UKI 7.4.0-rouge-apple.efi (112.1 MB) digest verified (011e7b3a...).
+  - Waiting on bare-metal M1 reboot into m1n1 to boot local 7.4.0 + 4afb77d8 + cbaddcb1 NBD image and confirm kernel start + SEP derive/clear at 0x70/0x71 before merge.
+- 2026-12-22T08:26Z OS coordinator: the variant's run on kernel 7.4 is read: 50990960880 on 40c17018, variant apple alone, green in 113 min (the kernel built from nothing). The merge waits on one thing, as agreed: the Mac coordinator's reading on the M1 (7.4 starts; the keeper's derive and clear answer at the new numbers). That reading waits on the owner restarting the M1 into its boot loader
