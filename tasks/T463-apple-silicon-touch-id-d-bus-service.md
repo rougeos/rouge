@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:43Z
+updated: 2026-12-22T13:07Z
 ---
 
 ## Goal
@@ -44,3 +44,10 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Left, as a closed list for the next pass, which the coordinator reads: the same crash is still reachable while the service starts (a local process can leave a bad message waiting for it, each time it restarts); a frame larger than the drain's cap; a stall of about 20 s when a genuine reply cannot be decoded; one refusal text that tells a person someone else is enrolled; three tests that do not prove what they name.
   - After that pass: the two outside reviews, then one variant build with the firmware extractor
 - 2026-12-22T12:43Z OS coordinator: an open point for when a verification is given a use: a print is bound to a user number, and the account service can give a removed account's number to a new person after a restart. Prints must then be deleted when their account is removed; that hook is the account service's. Nothing consumes a verification today
+- 2026-12-22T12:57Z Round-3 closed-list fixes staged on base/variant-apple (99e89599 + 27ac5f98, unpushed) closing all 7 items from os-coordinator #1941/#1942:
+  - Single unified checked/draining reader from first byte after SASL BEGIN (AddMatch before RequestName, RequestName reply handled inside loop with zero buffering), uncapped stack-chunk oversized draining, compact ByteArray (ay) counting as 1 value + immediate decode error on matched control reply, neutral VerifyStart refusal text, no broadcast on empty owner, tightened tests, and README open points (account-removal UID cleanup + T470)
+  - 33/33 default + 38/38 mock tests pass (debug + release, -D warnings, 454 KiB stripped ELF), live M1 smoke test pass (1.1 OK); handed to os-coordinator for pre-push clearance and outside security readings
+- 2026-12-22T13:07Z OS coordinator: the third pass is checked (five of the seven listed items closed and shown so, no regression) and both outside reviews are back; their text stays in an untracked folder. One harness declined the security reading; the other's prompt was cut by its harness, so a second run covers the half it did not see.
+  - Cut by one rule, since nothing uses a verification yet: fixed now is what a local process without privilege can use against the service or another person, and what would make a trial of the sensor misbehave (signals from peers stopped at the bus, a person learning when another uses the sensor, a released bus name taken for a disconnect, writes after a failed write, 'done' sent before the sensor is free, many groups hitting a limit, and four smaller ones).
+  - Everything else becomes one follow-up task, named in the README as a condition: no consumer is wired before it is closed and the service read again.
+  - One open fact is the base's to find: where Flatpak's bus proxy sits when an app is given a system-bus name. The permission ceiling gives no app this name today
