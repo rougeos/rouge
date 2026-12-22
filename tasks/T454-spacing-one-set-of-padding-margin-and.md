@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:35Z
+updated: 2026-12-22T08:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
@@ -97,3 +97,6 @@ Lean: 1
   - What would change most visibly: a dialog's edge 14/16 to 20 and its body gap 8 to 12; toolbar items 10 to 8 apart; a table's text 18 to 16 from the edge.
   - The coordinator looked at the compare entry's render (light): a window with toolbar, sidebar and table, a settings page, a form in a dialog, a menu and a list, with a switch between today's spacing and scales A, B and C.
 - 2026-12-22T08:35Z asked: Spacing: the audit is done and a proposal is in the preview. Open Preview shows five real screens with a switch between today's spacing and three scales. What was found: 24 different spacing values, and places of one kind that disagree (an icon to its label is anywhere from 3 to 12 pt; a dialog is 14 at the top and 16 at the sides). Five choices, my pick first in each. (1) The scale? (a) 2, 4, 6, 8, 10, 12, 16, 20, 24, 32: covers 94% of today's uses as they are. (b) The same without 10 and 20. (c) 4, 8, 16, 24, 32 only. (2) A dialog's edge? (a) 20 pt, as macOS. (b) 16 pt. (3) Menus, whose icon spacing you tuned by hand (9 and 10 pt)? (a) Keep them as a named exception. (b) Put them on the scale (8 and 8). (4) What a developer writes? (a) Named places (gap between controls, a panel's inset, a row's inset), so two panels cannot disagree. (b) The bare scale, with the rules in the docs. (5) Toolbar items? (a) 8 pt apart, equal to the toolbar's own inset. (b) 10 pt, as today. Nothing changes in any component until you choose. You can answer with five letters, or in the thread while looking. (1: a a a a a: the proposal as it is; 2: My own five letters, in a note; 3: Not yet: I will say more in the thread)
+- 2026-12-22T08:38Z The Rust resolver (the one tiwi! uses) takes named spacing tokens as the TypeScript one does: run once on the Mac with a throwaway crate under build/ that adds --spacing-panel: 12px and --spacing-inset-regular: 8px to the theme.
+  - p-panel, gap-panel, px-inset-regular and ms-panel resolve to the same style objects in both resolvers (ms gives ml, the core's left, as everywhere); an unknown name is refused in both.
+  - So named places need no new feature in the style system, on either side.
