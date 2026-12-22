@@ -129,6 +129,20 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Inter against Noto Sans as the interface font (T251's round), started 2026-12-22 on the owner's word:** "Show me a preview to compare Noto vs Inter for UI." One compare entry in the focused canvas, by its own agent; nothing lands before the owner has chosen.
 
+- **A live query created inside a failed write shows the value that was rolled back (T509), started 2026-12-22, found by the apps' side building Files:** a person can be shown a value that was never saved, and every app's data goes through this layer, so it goes ahead of everything that only improves a brick. A failing test first, then the fix and its siblings, by its own agent.
+
+- **System overlays and now playing as one system (T194's round), started 2026-12-22 on the owner's answer:** "Yes for volume and brightness; show me the other four in that form first; Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive." A design round in the focused canvas by its own agent, beside the bricks; the real piece on the compositor follows the design.
+
+- **An app that outlives its last window (T486): decided (D225), being built, 2026-12-22.** The owner said yes to the design's six points. In order: the kept process with one window reopened (kit, step 1); the launch that reaches the running app (kit, step 2, read by both outside readers before it merges); the image's files and Files at sign-in (base system, asked as tasks); activation tokens (T511); then several windows in one process, a brick of its own and the largest. It unblocks the apps' first app, so it stays ahead of work that only improves a brick.
+- **Activation tokens in the compositor (T511), queued 2026-12-22:** today any program takes the keyboard by opening a window. Needed by T486's launches and a security fault by itself, so it goes ahead of compositor polish; what a window without a token does stays behind a switch until the owner has answered. Both outside readers before it merges.
+- **The redraw of a blurred card on every caret blink (T476): measured, not a product fault, 2026-12-22.** The 38% was the canvas's entry on the CPU painter. An app's own window does not pay on either painter, and on a GPU a caret inside the card costs what a caret costs anywhere (1 to 3% of a processor). No fix is written. The CPU painter's path is T517, queued behind the bricks (the speed of our checks and of the canvas without a GPU). One reading on real Linux hardware closes T476.
+- **The framework-level touchpad probe (T510), queued 2026-12-22:** split from stage 1 (T478); after T478's first parts and the held input (T444) are on main.
+
+- **A flick glides with Reduce Motion on (T469), started 2026-12-22 on the owner's answer:** "Glide as usual: the glide is the person's own gesture, not an animation we start". A small fix by the scroll agent beside the toolkit experiment; a person with the setting on has lists that stop dead today.
+- **Two allocator pools for every app of ours (T522), queued 2026-12-22:** found in T486: an app's process holds about 50 MB less private memory with the C library's pools limited to two, with frames as quick. It only improves a brick, but it is 50 MB an app on every machine for one setting: measured first among such work, then set where it costs no start time (with the base system's coordinator).
+
+- **The base table: primary text, a small vertical inset, an icon tone by row (T523, with T521's filled icons), being built 2026-12-22:** asked by the owner in the Files design round. It is placed ahead of other polish because the first real Files window is being built on this table now, and a control's case is fixed in the library, not around it in the app. One branch and one run for both tasks.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.

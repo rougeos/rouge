@@ -5,7 +5,7 @@ status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:31Z
+updated: 2026-12-22T15:13Z
 parent: T117
 ---
 
@@ -15,7 +15,7 @@ Build the nonvisual folder reader and watched cache for the first read-only File
 
 ## Done when
 
-- [x] Show every entry and serve a warm listing synchronously. Update after directory changes and bound speculative work.
+- [ ] Show every entry and serve a warm listing synchronously. Update after directory changes and bound speculative work.
 - [x] Report an isolated measurement, limits and checks, including closing all readers and reopening.
 
 ## Log
@@ -35,3 +35,7 @@ Build the nonvisual folder reader and watched cache for the first read-only File
 - 2026-12-22T13:31Z Signed 4754a78f. Nine tests pass on Linux arm64 and macOS, strict TypeScript passes. On macOS the cache rechecks watched folder metadata every two seconds after occasional missed change events. Linux uses events. Moving a watched parent now invalidates its subtree.
   - A generated Home with 20,001 real entries retained the same snapshot while handing a startup subscription to the window, then evicted on last unsubscribe. Read and handoff took 8.65 ms on macOS.
   - 100 Linux runs on the shared project mount, median and p95 in microseconds. Cold Home 1384 and 2288. Child hint to ready 1501 and 2384. Preloaded lookup 0.33 and 0.79. Reopen after no readers 1.75 and 5.54. Cold Home median reached 5577 in another run. Cache only, no UI timing.
+- 2026-12-22T13:41Z The Linux reader and watcher fixes are included on the Files window branch. Its app type check caught and corrected the newer Promise API for the ES2023 target. Waiting for the combined landing after T484.
+- 2026-12-22T15:13Z The T495 review identified two cases to reproduce before landing. A restored deep folder may have no watch on its immediate parent. A warm folder can already be refreshing when opened.
+  - Assigned targeted checks and fixes in the cache while T484 checks the real window. Measure whether an unchanged listing can retain its existing rows.
+- 2026-12-22T15:13Z unchecked: Show every entry and serve a warm listing synchronously. Update after directory changes and bound speculative work.

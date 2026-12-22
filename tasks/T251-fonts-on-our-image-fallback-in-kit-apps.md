@@ -5,8 +5,9 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:26Z
+updated: 2026-12-22T13:33Z
 waiting: the owner
+preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
 
 ## Goal
@@ -56,6 +57,11 @@ Lean: 1
   - Noto Sans is drawn from its public release, kept out of the repository for now: adding its files is your call, and only matters if you pick it.
   - One thing the preview will say for each: the image has Inter in every weight, and Noto Sans without SemiBold today.
 - 2026-12-22T13:26Z agent, state: needs a rebuild of the branch's native module, about 4 minutes; the preview is not ready yet
+- 2026-12-22T13:33Z agent, iteration 1: Iteration 1: Inter and Noto Sans on the same screens, side by side, at real size
+  - look at: the window, dialog, menu, form, table, and the type sizes and weights at the bottom (scroll); the switch at the top draws the whole stage in one font, so you can flip in place
+  - Noto here has every weight; the image's Noto has no SemiBold yet, so 600 text (titles, headers) would draw Bold there until it does
+  - not verified: how either looks on the image's own renderer (these are the Mac's pictures)
+  - your turn: Noto as the primary interface font, or as the fallback behind Inter
 
 ## Done when
 
@@ -114,3 +120,10 @@ Lean: 1
   - Noto Sans: NotoSans-v2.015 from notofonts/latin-greek-cyrillic (archive NotoSans-v2.015.zip, SHA-256 0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5).
   - File: NotoSans/unhinted/slim-variable-ttf/NotoSans[wght].ttf, variable on weight (100 to 900), SHA-256 fb53504de62e767a54695416123d68d67f71c9b69722175184ad56e7dd13547b; OFL.txt beside it. Kept untracked in the worktree's build/t251/fonts.
   - x-height: Inter 0.546 em, Noto Sans 0.536 em (from the files' OS/2 tables); cap height 0.728 and 0.714.
+- 2026-12-22T13:33Z preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+- 2026-12-22T13:33Z Preview entry on kit/t251-font-compare (2201215e, signed, [skip ci]): Interface font: Inter and Noto Sans (compare), in Foundations/Type.
+  - The same screens in each font: a window with toolbar (buttons, a segmented control), sidebar and list; the Export dialog with large controls; an open File menu with shortcuts; a settings form (text field, select, switches); a table of numbers; type at each size token (xs to xl) and at 400, 500, 600 and 700, with the telling glyphs, digits, quotes and punctuation.
+  - A switch draws it side by side, or the whole stage in Inter or in Noto Sans; light and dark follow the canvas.
+  - How two fonts reach one window: Noto Sans is registered after Inter (so Inter stays the window's font), and the Noto column sets an inline-only text property, family, carried to the renderer's named family; no class can set it. Scaffolding, not for landing.
+  - Checked in off-screen pictures (scale 1 and 2, light and dark, build/t251/shots-1x and shots-2x in the worktree): Noto is really Noto (R, y, 2 and the serifed capital I differ), in menus and the dialog too; Noto's Medium, Semibold and Bold each differ; nothing clipped. With and without Noto registered, the Toolbar entries' pictures are identical (8 of 8). Without the file, the entry says where it looks and draws Inter only.
+  - x-heights are 2% apart, so no matched-size switch is offered; the entry says so.

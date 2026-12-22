@@ -5,8 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:32Z
-waiting: the owner
+updated: 2026-12-22T15:14Z
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -20,10 +19,35 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:23Z agent, iteration 1: Files opens on a made-up Home folder with dotfiles, joined Back and Forward buttons, and a searchable Name and Kind list.
   - Double-click Projects, then Atlas. Try Back, or open Documents and its empty Receipts folder. This preview reads no personal files.
   - your turn: Does this layout work for the first read-only window? What would you change?
+- 2026-12-22T14:07Z owner: Let's try with filled icons in the full content list maybe?
+  - Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.
+- 2026-12-22T14:44Z agent, state: Trying filled icons in the file list and removing Pictures and Music from Favorites and the sample Home folder.
+- 2026-12-22T14:45Z agent, state: The list currently draws only outlines. I’m working on a filled option for the table. The sidebar keeps its outlines.
+- 2026-12-22T14:45Z agent, iteration 2: The file list now uses filled icons. The sidebar keeps outlines. Pictures and Music are gone from Favorites and the sample folder.
+  - Compare Desktop in the sidebar and in Home. Existing folders will still appear in a real directory.
+  - your turn: Does this weight look right for the list?
+- 2026-12-22T14:51Z owner: - Let's have the table content text be white, not grey (change base component).
+  - The table should have a little bit of y padding (change base component).
+  - The folders should be a different colors than the files.
+  - On the roadmap: image thumbnail generation.
+- 2026-12-22T14:52Z agent, state: Trying stronger text, a little more room between rows and a separate color for folders. I’ll check light and dark together.
+- 2026-12-22T14:54Z agent, iteration 3: The table now uses white text in dark mode and black in light mode. Folders are gold and files stay neutral.
+  - Try both appearances. The table has 4 pt above and below the rows, and each row is 2 pt taller. Image thumbnails are on the roadmap.
+  - your turn: How do the spacing and folder color feel?
+- 2026-12-22T14:58Z owner: - More y padding.
+  - Have the table bounce scroll always.
+  - Sort all folders before files.
+- 2026-12-22T14:58Z agent, state: Received your feedback on padding, scrolling and folder order.
+- 2026-12-22T15:00Z agent, state: Increasing vertical padding and turning on bounce for short lists. Folders will stay above files in both sort directions.
+- 2026-12-22T15:00Z agent, iteration 4: Folders now come first in both sort directions. The scrolling list has 8 pt of padding at the top and bottom, up from 4 pt.
+  - Try clicking Name and scrolling the short Home list. Bounce is enabled even when all rows fit.
+  - your turn: Does this leave enough space around the list?
+- 2026-12-22T15:10Z owner: Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later.
+- 2026-12-22T15:10Z agent, state: Design approved for the first version. I’ll keep this layout for implementation.
 
 ## Done when
 
-- [ ] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- [x] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
 - [ ] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
 
 ## Log
@@ -41,3 +65,51 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:32Z Home remains subscribed during preload until the first real subscriber registers. The app closes its cache on startup or mount failure. Kit schedules the first render after the initial call returns.
   - The spec still maps Home to the user directory beneath the Linux home. Its examples use lowercase XDG folder names, while the preview uses capitalized names.
 - 2026-12-22T13:32Z Signed merge 64f42c5d and startup handoff a477b022 on kit/files-window. No changes to the fixture or visual design. Source review only while the design remains open.
+- 2026-12-22T13:33Z The phase-one off-screen render found two plural counts that need named variables. The app type check also found Promise.withResolvers outside Kit’s ES2023 target.
+- 2026-12-22T13:33Z Signed 23c9c7cb fixes both preview blockers. The app type check passed and one Browse Home entry rendered off screen with the existing native module.
+  - The light image shows Home and all 14 fixture entries, including .archive and .profile. No window opened or interaction tested.
+- 2026-12-22T13:34Z Coordinator reviewed the off-screen fixture from 23c9c7cb. All 14 entries are visible, including .archive and .profile. The real OS standard folders are tracked in T493. Design feedback is still open.
+- 2026-12-22T13:42Z Fast-forwarded kit/files-window to 2c9dc334 from T495. Checking the single Browse Home fixture off screen with the new controller fake.
+- 2026-12-22T13:42Z Browse Home drew successfully off screen at 2c9dc334. The light fixture still shows all 14 entries. No preview fixes needed. The design round remains open.
+- 2026-12-22T13:43Z Compared the two focused snapshots before and after connecting window state. They are byte-for-byte identical. T484 still needs the owner’s design feedback before UI checks.
+- 2026-12-22T14:44Z The owner, 2026-12-22
+  - “Let's try with filled icons in the full content list maybe?”
+  - “Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.”
+- 2026-12-22T14:45Z Removed Pictures and Music from the fixture and the list of default Favorites. The real directory listing keeps every entry.
+  - Table draws outlines only. Requested a Kit change for filled icons in the first column.
+- 2026-12-22T14:45Z The focused off-screen Home fixture shows 12 rows with filled icons and an outline sidebar. Files type checking passed. The Kit preview change is isolated in 80c57e9b for T521 review.
+- 2026-12-22T14:45Z Signed the Files iteration as ce6a3687. Waiting for feedback on iteration 2.
+- 2026-12-22T14:47Z Aligning the temporary table option with Kit’s agreed T521 isIconFilled prop. The illustrated icon choices stay the same.
+- 2026-12-22T14:47Z Signed the T521 preview API adjustment 36dc641f and Files adoption 02b55ae3. The app type check passed and off-screen light and dark images both match iteration 2 byte for byte.
+- 2026-12-22T14:48Z Coordinator reviewed the filled-icon preview and the change to Kit’s planned API. OS has updated the separate default-folder question in T493. No real files are filtered.
+- 2026-12-22T14:52Z The owner, 2026-12-22
+  - “Let's have the table content text be white, not grey (change base component).”
+  - “The table should have a little bit of y padding (change base component).”
+  - “The folders should be a different colors than the files.”
+  - “On the roadmap: image thumbnail generation.”
+- 2026-12-22T14:54Z Signed preview changes cea0d093 for Table and dcc436d7 for Files. Regular rows are 26 pt with a 4 pt vertical inset around the list. Folder icons use the accent at rest.
+  - The app type check passed. The Browse Home fixture drew in both themes with the existing native module. Stopped a native rebuild from an initial theme token trial and used existing utilities instead.
+- 2026-12-22T14:54Z Coordinator checked both appearances in iteration 3. Sent Kit the inset, row height and icon tone choices. T524 tracks image thumbnails.
+- 2026-12-22T14:58Z The board listener woke on the 14:58Z owner reply. Acknowledged in the thread at 14:58:20Z.
+  - The owner, 2026-12-22
+  - “More y padding.”
+  - “Have the table bounce scroll always.”
+  - “Sort all folders before files.”
+- 2026-12-22T15:00Z Trying an 8 pt inset inside the scrolling list. Files sets row height to 26 pt and enables bounce. The shared row height defaults are unchanged. Folder order precedes the name comparison in both directions.
+  - Sent the proposed values to the Kit coordinator and table agent.
+- 2026-12-22T15:00Z Signed the shared preview 27488466 and Files 47680d6e. Type check passed. Off-screen Home shows five folders first in light and dark. No interaction or workflow checks during design.
+- 2026-12-22T15:04Z Waiting on owner feedback for iteration 4. Kit confirmed the proposed 8 pt inset and the separate Files row height. Both listeners are active.
+- 2026-12-22T15:10Z The owner, 2026-12-22, approving iteration 4
+  - “Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later.”
+  - Apps/Files, Browse Home on kit/files-window at 47680d6e. The 980 × 600 window uses a 200 pt sidebar, 26 pt table rows and an 8 pt vertical inset inside the scrolling list.
+  - The table bounces when short. Both columns use full foreground. Folders sort first in either direction and show filled accent icons. Files use neutral filled icons. The sidebar keeps outlines.
+  - Notified Kit and Apps immediately on receipt. Verification and landing remain open.
+- 2026-12-22T15:10Z checked: A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- 2026-12-22T15:11Z Checking the approved design against shared Table work and preparing Linux coverage with a generated Home. T492 still limits workflow concurrency. No workflow requested.
+- 2026-12-22T15:12Z The 15:10 UTC approval started a fresh coordinator turn without a chat prompt. The backup received it at 15:10:38 and the coordinator wake was accepted at 15:10:40. The Files agent acknowledged it at 15:10:43. Both board and agentcom subscriptions were live again.
+  - Checked the approved light and dark renders at 47680d6e. Assigned real-window checks on a generated Home. Kit confirmed the 8 pt inset and the two icon options.
+- 2026-12-22T15:12Z Replaced the temporary Table work with the shared changes from b8fbef7e after merging main into the Files branch. Resolved the changes log by retaining both entries. No active Kit workflow for this branch.
+- 2026-12-22T15:13Z Signed and pushed b490c248 with the skip marker. Added files-home in shard 1 and registered the 18 unit checks. Started targeted Linux preflight 20261222-151317-1f5e.
+  - The headless check records each drawn frame through opening Documents and exercises the watch using created and removed files.
+- 2026-12-22T15:13Z The approved design and verification scope are recorded on main in d470c034. Split cache checks into T483 so that the window work can proceed in parallel.
+- 2026-12-22T15:14Z All 18 Files checks passed locally. App type checking and shard partition passed, 58 parts in 4 shards. Coordinating invalidation and ambiguous filename handling with T483.

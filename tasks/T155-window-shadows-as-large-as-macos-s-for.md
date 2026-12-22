@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T13:26Z
+updated: 2026-12-22T15:08Z
 ---
 
 ## Goal
@@ -112,3 +112,9 @@ Lean: 1
 - 2026-12-22T13:26Z The agent's report, 2026-12-22T13:25Z: head 7739e451 on kit/t155-light-shadow. arm64 passed on run 51063542755 (the painter's and the window-shadow checks included); the compositor's run 51064590349 passed. The run's x86_64 jobs were cancelled from outside at 13:24:56Z with every other branch run; held until the cause is known.
   - The coordinator looked at the before, after and difference pictures of windows on a desktop in light: only the shadow's ring differs, the windows' insides not at all, and the new shadow is tighter and closer under the window.
   - A finding beside it, older than this change: a shadow shows through its own translucent box (T490).
+- 2026-12-22T13:45Z Waiting on runners: the coordinator restarted run 51063542755's cancelled x86_64 jobs at about 13:31Z. At 13:51Z all six were still queued, none started.
+- 2026-12-22T14:33Z x86_64 pictures of run 51063542755 (second attempt) against main's run 51063183671: the same 100 of 782 differ as on arm64, no other. 98 are light; the 2 dark ones are the window-shadows entry, whose layout changed. Every changed pixel is shadow-like, but for the same single rounded pixel.
+- 2026-12-22T15:07Z Run 51063542755 passed on both architectures (the x86_64 test jobs on their second attempt). The window-shadow lines pass on x86_64 as on arm64.
+  - Merged origin/main as 3779bdb3, pushed with [skip ci]: changes.md kept both sides, no source file met. The merged head's checks run on the remote machine (20261222-150737-b6bc).
+- 2026-12-22T15:08Z Run 51063542755 on 7739e451 read by the coordinator: every job green on arm64, x86_64 (second attempt) and macOS. The unit pictures' job on each architecture: 674 PASS, no FAIL, none unjudged; the window shadow lines read on both, the same values: light selected falls under 2% at 50 and 51 pt at the two scales (macOS 52), light unselected at 17 pt (macOS 17), dark selected at 55 (55), dark unselected at 20 (20).
+  - Landing waits on the remote proof of the merge with main (3779bdb3), as T492 says for today.

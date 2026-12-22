@@ -4,7 +4,7 @@
 
 [D500](../decisions/D500-account-providers-and-protocol-adapters.md) refines [D92](../decisions/D092-the-starting-set-of-first-party-apps.md). Apple and Google each have an account package. Support multiple accounts per provider wherever possible. Mail uses reusable OS components for different protocols according to the configured accounts. Future adapters for our own services use the signed-in system account without asking the user to add another account.
 
-[D503](../decisions/D503-offline-protocol-adapters.md) settles delivery of the shared adapters. They ship as signed Flatpaks with an offline baseline in the image.
+[D503](../decisions/D503-offline-protocol-adapters.md) settles delivery of the shared adapters. They ship as signed Flatpaks with an offline baseline in the image. They use the same platform and framework extension as packaged apps ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md), T245).
 
 The rest is a **proposal** for Q209. T405 covers the design. No adapter service has been built.
 
