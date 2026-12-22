@@ -23,6 +23,7 @@ import { Looks } from "./looks.tsx";
 import { LOOKS_NOTE, type LookChoice } from "./look-choices.ts";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
+import { FrostRound } from "./frostRound.tsx";
 
 //
 // Types.
@@ -549,6 +550,13 @@ export const FrostCompare = entry("Materials: frost, today and candidates", () =
     </Samples>
   </Rows>
 ), { group: GROUP, size: [1240, 840] });
+
+// ---------------------------------------------------------------- the frost, to choose
+
+// The design round of T061 (frostRound.tsx): the four surfaces under one switch (Today, A, B,
+// C), with sliders for the selected candidate. Light and dark from the canvas's appearance.
+export const FrostChoose = entry("Materials: frost, choose", () => <FrostRound defaultLook="a" />,
+  { group: GROUP, size: [1232, 900], padding: 24 });
 
 // ---------------------------------------------------------------- frame cost
 
