@@ -5,8 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:16Z
-waiting: the owner
+updated: 2026-12-22T15:18Z
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
 
@@ -90,6 +89,11 @@ Lean: 1
 - 2026-12-22T15:15Z agent, iteration 5: New: G is back to its #161616, and in dark the windows' content panel is darker, #0a0a0a instead of #121212, so the frame stands apart from it. Light is unchanged (white).
   - A fifth slider, Content, dark, sets that gray (from #000000 to #1a1a1a, hex shown); it applies to the Windows view. Dark tone still moves G's frame if you want both.
   - your turn: is #0a0a0a right, or darker or lighter? (Making it the default would change surface-1 in dark for every app; I'll check that with the coordinator before landing.)
+- 2026-12-22T15:18Z agent: To be exact about what the darker content shows: only the windows' content area is darker (a fill of its own); every other place that uses the same dark gray (cards, panels, the solid twins of popups) stays #121212. Making that gray darker everywhere would be a separate change, with its own pictures.
+  - What sits on the content area to check in dark: the Files table's header row, the Messages search and message fields, the gray incoming bubbles, and the Messages header bar, which is drawn to match the old #121212 and so now reads as a faint lighter band over #0a0a0a.
+  - your turn: the content's value, and whether the Messages header should follow it
+- 2026-12-22T15:18Z owner: Ok. For dark let's go with: G, #1e1e1e for dark tone, and #040404 for content.
+- 2026-12-22T15:18Z agent, state: seen
 
 ## Done when
 
@@ -192,3 +196,4 @@ Lean: 1
   - A preview-only field on WindowChrome (contentFill), read by WindowContent, carries it; no token changed.
   - Looked at off screen: G, Windows, dark; type check clean.
 - 2026-12-22T15:16Z The coordinator, on the round's turn at 15:15Z (the owner leaning to look G and asking to darken the content panel in dark rather than lighten G's tint): the preview darkens only the window's content area, with no token changed. The base color it would replace, surface-1, is used in 84 places in 54 files, so a darker content panel is either a fill of its own for the window's content area, or a darker surface-1 for every app. The round shows the first; the second is a change of its own, with its own pictures, and is the owner's to ask for outside the thread.
+- 2026-12-22T15:18Z Scope of the darker content, said in the thread: the preview shows only the windows' content area with a fill of its own (the coordinator's option 1); surface-1 elsewhere unchanged. Pointed out the Messages header (frosted-1, made to match surface-1) as a faint band over #0a0a0a.
