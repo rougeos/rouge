@@ -63,7 +63,8 @@ def main():
                 f.write(text)
 
         load = []
-        for gap, loaded, enabled in [(g, l, False) for l in (False, True) for g in GAPS] + [(0.0, False, True), (0.0, True, True)]:
+        runs = [(g, l, False) for l in (False, True) for g in GAPS] + [(0.0, False, True), (0.0, True, True)]
+        for gap, loaded, enabled in runs if os.environ.get("T440_POINTER", "1") == "1" else []:
             if loaded and not load:
                 load = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() or 4)]
             lost = first_lost = 0
@@ -95,7 +96,7 @@ def main():
 
         # How long the app takes to answer the first click.
         ms = []
-        for _ in range(10):
+        for _ in range(10 if os.environ.get("T440_POINTER", "1") == "1" else 0):
             square()
             pointer("move", int(r10[0]), int(r10[1]))
             t0 = time.time()
@@ -122,7 +123,7 @@ def main():
                             time.sleep(0.05)
                     a.inspect.idle(5)
                     time.sleep(0.1)
-                    subprocess.run(["wtype", "-k", "space", "-s", str(ms), "-k", "Tab"], check=True, timeout=10)
+                    subprocess.run(["wtype", "-k", "space"] + (["-s", str(ms)] if ms else []) + ["-k", "Tab"], check=True, timeout=10)
                     a.inspect.idle(5)
                     time.sleep(0.15)
                     f = focused(a)
