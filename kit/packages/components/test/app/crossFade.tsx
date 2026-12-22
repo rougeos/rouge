@@ -3,9 +3,6 @@
 // every frame. Layers are <id>-<n>, n counting the changes shown.
 //   cf   the text, its box on a spring (the default), between cf-before and cf-after
 //   ci   the same text, its box at once (resize instant), between ci-before and ci-after
-//   cx   the same text, every change at once (interrupt)
-//   cr   the same text, a change replacing a young arrival (replace; young: half the fade)
-//   cy   the same, young for the whole fade
 //   cl   the same text, live (a status)
 //   ca-start, ca-center, ca-end   the same text in 320 point boxes (ca-start-box, …)
 //   ce   an element, keyed: a 24 point square or a 48 by 32 card
@@ -38,8 +35,6 @@ const QUICK = ["Quick one", "Quick two, a longer one", "Quick three"] as const;
 interface LineProps {
   readonly text: string;
   readonly resize?: "animated" | "instant";
-  readonly whileChanging?: "wait" | "interrupt" | "replace";
-  readonly youngMs?: number;
   readonly isLive?: boolean;
   readonly testID: string;
 }
@@ -98,12 +93,12 @@ const Buttons = tiwi(Row)`
 //
 
 const TextLine: FC<LineProps> = props => {
-  const { text, resize, whileChanging, youngMs, isLive, testID } = props;
+  const { text, resize, isLive, testID } = props;
 
   return (
     <Line>
       <Words testID={`${testID}-before`}>Title</Words>
-      <CrossFade resize={resize} whileChanging={whileChanging} youngMs={youngMs} isLive={isLive} testID={testID}>{text}</CrossFade>
+      <CrossFade resize={resize} isLive={isLive} testID={testID}>{text}</CrossFade>
       <Words testID={`${testID}-after`}>end</Words>
     </Line>
   );
@@ -123,9 +118,6 @@ const App: FC = () => {
     <Page key={generation}>
       <TextLine text={text} testID="cf" />
       <TextLine text={text} resize="instant" testID="ci" />
-      <TextLine text={text} whileChanging="interrupt" testID="cx" />
-      <TextLine text={text} whileChanging="replace" testID="cr" />
-      <TextLine text={text} whileChanging="replace" youngMs={250} testID="cy" />
       <TextLine text={text} isLive testID="cl" />
       {(["start", "center", "end"] as const).map((align) => (
         <Box key={align} testID={`ca-${align}-box`}>

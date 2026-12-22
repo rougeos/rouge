@@ -73,7 +73,36 @@ under reduced motion, a short plain fade.
   map it.
 - The hand-written copies in prototypes move to the control when their own rounds end.
 
-## Supersedes and superseded by
+## Refined 2026-12-22 (T342): a change during a cross-fade is held
+
+Decided by the owner in a design round (task T342).
+
+A change that comes while a cross-fade plays waits for it to end, and then the control goes to the
+latest content, skipping those in between. This is now the control's one behaviour: the option
+that chose between ways (`whileChanging`) is removed.
+
+The question came from the now-playing round (T313), where quick presses on Next made the title
+lag behind what changed with it. The owner compared three ways side by side in the control's
+entry:
+
+- **Held**: wait for the fade in progress to end, then go to the latest (the first version's).
+- **At once**: start every change at once, the content that was arriving leaving from where it is.
+- **At once, replacing a young arrival**: put the latest content in place of what is arriving
+  while it is young, and start at once after.
+
+The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
+
+Measured on the workflow's runners with a fade of 250 ms:
+
+- Three changes 60 ms apart: held shows the latest 260 ms after the first, as two fades back to
+  back, and never shows the middle one; at once shows the latest at 126 ms, with up to four
+  layers drawn in one frame; replacing, at about 150 ms.
+- A stream of changes every 5 ms, or every frame: held never drops below half opacity (median
+  0.91); at once was near blank, under half in 53 of 68 frames (median 0.03).
+
+Cost accepted: under quick changes the latest content comes up to one fade later than it could.
+
+
 
 Refines D201. Supersedes nothing.
 
