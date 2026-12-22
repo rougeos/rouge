@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
-use kit_core::bindings::visible_rows;
+use kit_core::bindings::{visible_range, visible_rows};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::{Env, Inherited};
 use rune::{El, Tx, el};
@@ -405,7 +405,21 @@ pub fn watch(h: &Host, seq: u64) {
 static PROBE: std::sync::LazyLock<Mutex<Probe>> = std::sync::LazyLock::new(Default::default);
 
 /// The core sent a `range` event.
-pub fn range_sent(list: NodeId, first: usize, last: usize) {
+/// A virtual list `list` of `count` rows was laid out at `offset` in a viewport of `viewport`
+/// (its scroll's hook, called at every layout): tells the app the rows it shows (`range`), only
+/// when they differ from what it last told it for this list, across builds of the element. Before
+/// T471 the last range sent was kept in the element, which is made anew at every build, so each
+/// run of the view (every commit, every key) sent the app the same range again.
+pub fn report_range(list: NodeId, offset: f32, viewport: f32, est: f32, count: usize) {
+    let range = visible_range(offset, viewport, est, count);
+    if crate::live::shared().ranges.insert(list, range) == Some(range) {
+        return;
+    }
+    range_sent(list, range.0, range.1);
+    emit(Event::Range { id: list, first: range.0, last: range.1 });
+}
+
+fn range_sent(list: NodeId, first: usize, last: usize) {
     let mut p = PROBE.lock().unwrap();
     if p.recording {
         p.ranges.push(json!({"list": list, "first": first, "last": last, "at": now_ms()}));
