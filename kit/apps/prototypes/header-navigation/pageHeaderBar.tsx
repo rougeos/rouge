@@ -3,16 +3,27 @@
 // centre on the line of the window's lights (twice the lights' centre less the card's inset, 28
 // pt with the 44 pt bar), the card's own surface at 80% over a 12 pt backdrop blur (frosted-1),
 // no line under it. So at rest it is the card's color exactly, and what scrolls under it shows
-// through, blurred. Its controls start 12 pt in, as the Settings design's header (T372).
+// through, blurred.
+//
+// Where its controls start (`placement`), put to the owner: at the card's edge, 12 pt in, as the
+// Settings design's header (T372); or on the page's content column (at most 620 pt wide, centered,
+// 24 pt in: pageBody.tsx), so that Back and the title stand on the edge of the panels below them.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { barMetrics, Row, TOOLBAR_INSET, useMetrics } from "@rouge-kit/components";
+
+//
+// Types.
+//
+
+export type HeaderPlacement = "card" | "column";
 
 //
 // Props.
 //
 
 interface PageHeaderBarProps {
+  readonly placement: HeaderPlacement;
   readonly testID: string;
   readonly children: ReactNode;
 }
@@ -26,10 +37,29 @@ const Bar = tiwi(Row)`
   top-0
   inset-x-0
   items-center
-  gap-1
-  px-3
+  justify-center
   bg-frosted-1
   backdrop-blur-[12px]
+`;
+
+const Inner = tiwi(Row)`
+  items-center
+  gap-1
+  h-full
+
+  ${{
+    placement: {
+      card: `
+        grow
+        px-3
+      `,
+      column: `
+        w-full
+        max-w-[620px]
+        px-6
+      `,
+    },
+  }}
 `;
 
 //
@@ -37,12 +67,12 @@ const Bar = tiwi(Row)`
 //
 
 export const PageHeaderBar: FC<PageHeaderBarProps> = props => {
-  const { testID, children } = props;
+  const { placement, testID, children } = props;
   const bar = barMetrics(useMetrics("large").height);
 
   return (
     <Bar role="none" testID={testID} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
-      {children}
+      <Inner role="none" $placement={placement}>{children}</Inner>
     </Bar>
   );
 };

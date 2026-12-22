@@ -6,7 +6,7 @@ import { useCommand } from "@rouge-kit/commands";
 import { IconButton } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
 import { Back } from "./commands.ts";
-import { PageHeaderBar } from "./pageHeaderBar.tsx";
+import { PageHeaderBar, type HeaderPlacement } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
 
 //
@@ -14,6 +14,7 @@ import { PageTitle } from "./pageTitle.tsx";
 //
 
 interface BackHeaderProps {
+  readonly placement: HeaderPlacement;
   readonly title: string;
   readonly testID: string;
 }
@@ -23,11 +24,11 @@ interface BackHeaderProps {
 //
 
 export const BackHeader: FC<BackHeaderProps> = props => {
-  const { title, testID } = props;
+  const { placement, title, testID } = props;
   const back = useCommand(Back);
 
   return (
-    <PageHeaderBar testID={testID}>
+    <PageHeaderBar placement={placement} testID={testID}>
       <IconButton icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()} />
       <PageTitle title={title} align="start" testID={`${testID}-title`} />
     </PageHeaderBar>

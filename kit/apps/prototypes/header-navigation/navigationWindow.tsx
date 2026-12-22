@@ -25,6 +25,7 @@ import { BackHeader } from "./backHeader.tsx";
 import { HistoryHeader } from "./historyHeader.tsx";
 import { PageBody } from "./pageBody.tsx";
 import { PageCommands } from "./pageCommands.tsx";
+import type { HeaderPlacement } from "./pageHeaderBar.tsx";
 import { ParentHeader } from "./parentHeader.tsx";
 import { PathHeader } from "./pathHeader.tsx";
 import { SearchResults } from "./searchResults.tsx";
@@ -51,6 +52,8 @@ const SECTIONS: SidebarSection[] = [
 
 interface NavigationWindowProps {
   readonly pattern: HeaderPattern;
+  /** Where the header's controls start: the card's edge, or the content column's. */
+  readonly placement: HeaderPlacement;
   /** The window's row in the database: two windows with one id show one place. */
   readonly windowId: string;
   /** Where a window with no row yet starts. */
@@ -111,7 +114,7 @@ const PageScroll = tiwi.scroll`
 //
 
 export const NavigationWindow: FC<NavigationWindowProps> = props => {
-  const { pattern, windowId, start, width, height, isInitiallyAtEnd, testID } = props;
+  const { pattern, placement, windowId, start, width, height, isInitiallyAtEnd, testID } = props;
   const registry = useCommandRegistry(PAGE_KEYMAP, PAGE_MENUS);
   const place = usePagePlace(windowId, pattern === "history" ? "history" : "parent", start);
   const [query, setQuery] = useState("");
@@ -136,13 +139,13 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   };
 
   const header = pattern === "back" ? (
-    <BackHeader title={title} testID={`${testID}-header`} />
+    <BackHeader placement={placement} title={title} testID={`${testID}-header`} />
   ) : pattern === "history" ? (
-    <HistoryHeader title={title} testID={`${testID}-header`} />
+    <HistoryHeader placement={placement} title={title} testID={`${testID}-header`} />
   ) : pattern === "path" ? (
-    <PathHeader ancestors={ancestors} title={title} testID={`${testID}-header`} onAncestor={(depth) => place.show(place.path.slice(0, depth + 1))} />
+    <PathHeader placement={placement} ancestors={ancestors} title={title} testID={`${testID}-header`} onAncestor={(depth) => place.show(place.path.slice(0, depth + 1))} />
   ) : (
-    <ParentHeader parentTitle={ancestors[ancestors.length - 1]?.title} title={title} testID={`${testID}-header`} />
+    <ParentHeader placement={placement} parentTitle={ancestors[ancestors.length - 1]?.title} title={title} testID={`${testID}-header`} />
   );
 
   return (

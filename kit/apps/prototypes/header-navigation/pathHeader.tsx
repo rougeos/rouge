@@ -8,7 +8,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon, Pressable, Row } from "@rouge-kit/components";
 import { chevronRight } from "@rouge-kit/icons";
-import { PageHeaderBar } from "./pageHeaderBar.tsx";
+import { PageHeaderBar, type HeaderPlacement } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
 
 //
@@ -25,6 +25,7 @@ export interface Crumb {
 //
 
 interface PathHeaderProps {
+  readonly placement: HeaderPlacement;
   /** The pages that hold this one, the area first. */
   readonly ancestors: readonly Crumb[];
   readonly title: string;
@@ -81,10 +82,10 @@ const Separator = tiwi.view`
 //
 
 export const PathHeader: FC<PathHeaderProps> = props => {
-  const { ancestors, title, testID, onAncestor } = props;
+  const { placement, ancestors, title, testID, onAncestor } = props;
 
   return (
-    <PageHeaderBar testID={testID}>
+    <PageHeaderBar placement={placement} testID={testID}>
       <Path role="navigation" aria-label={title} testID={`${testID}-path`}>
         {ancestors.map((crumb, depth) => (
           <Step key={crumb.id} role="none">

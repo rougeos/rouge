@@ -24,7 +24,6 @@ interface PageTitleProps {
 
 const Layout = tiwi(Row)`
   items-center
-  grow
   shrink
   text-xs
   font-semibold
@@ -34,6 +33,7 @@ const Layout = tiwi(Row)`
   ${{
     align: {
       start: `
+        grow
         px-1
       `,
       center: `
@@ -52,7 +52,7 @@ export const PageTitle: FC<PageTitleProps> = props => {
 
   return (
     <Layout role="heading" aria-label={title} $align={align} testID={testID}>
-      <CrossFade align={align} resize="instant" className="w-full" testID={`${testID}-text`}>{title}</CrossFade>
+      <CrossFade align={align} resize="instant" className="shrink" testID={`${testID}-text`}>{title}</CrossFade>
     </Layout>
   );
 };
