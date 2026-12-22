@@ -181,6 +181,9 @@ Declared once, in the `kit` section of the app's `package.json`:
     528x288 points and was given 528x400, its minimum size 420x400`.
   - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
     (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
+  - On macOS a size asked is given as asked, below the minimum too (AppKit holds only a person's
+    resize to it): seen on the macOS test VM on 2026-12-22, 248x148 asked of a window whose
+    minimum is 420x400, and given.
   - A window cannot change its minimum while it is open: there is no window prop for it.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing

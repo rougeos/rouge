@@ -34,6 +34,15 @@ Each entry says what changed, and one of:
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.
 - **Note. A finger scroll on Linux moves a list by the distance the finger moved** (T369); it was
   about twelve times too far. Nothing to change in an app.
+- **Note. On Linux a window is never smaller than the minimum it states** (T410;
+  [shell-surfaces.md](shell-surfaces.md), `minSize`). The minimum is `kit.minSize` in the app's
+  package.json; without it, 420 by 400, or the size the window opens at where that is smaller.
+  A size asked below it is given the minimum on that axis, and the app's log says so in one line
+  (`kit: the window was asked to be 528x288 points and was given 528x400, …`). The inspect
+  interface's `resize` now answers the size the window was given. On macOS a size asked is given as asked, below the minimum too: the minimum holds only a person's
+  resize (checked on the macOS test VM, T410).
+  A window cannot change its minimum while it is open; say so to the framework's coordinator if
+  an app needs that (a compact mode, a panel that collapses).
 
 ## 2026-12-21
 
