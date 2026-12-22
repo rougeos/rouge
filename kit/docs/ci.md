@@ -83,7 +83,7 @@ canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 3
 later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
 failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
 first times a fixed workload of ours (`tests/lib/speed.mjs`: a JavaScript loop and one React render
-of a fixed tree, each the median of seven) and prints it as `REPORT runner.speed`, with `ratio`:
+of a fixed tree, each the median of fifteen runs after sixteen to warm up, T438) and prints it as `REPORT runner.speed`, with `ratio`:
 its React render time over the figure stored for that architecture's runners in
 `tests/conformance/speed-reference.json`. Every frame-count check prints the ratio beside its
 figures (`speed_ratio`). The check is judged first: a pass prints `PASS`, whatever the ratio (a
@@ -130,6 +130,17 @@ lines are REPORT lines and carry the ratio beside their figures.
   also grown from 27.09 ms (2026-12-19) to about 39 on a runner of the first group: the
   fixture's own cost, not the runner's.
   `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
+- **The gauge warmed up again, 2026-12-22** (T438). The figure that read in two groups on arm64
+  was the gauge's, not the runners': its render takes about twelve runs to reach its steady time,
+  each faster as the engine compiles it (on the remote build machine 14, 8, 7.5, 7, 6.3, 4.6, 3.3
+  ms, then about 2.7), and the gauge timed runs 3 to 9, on that slope, so its median was wherever
+  the compiler had got to. The JavaScript loop, steady from its second run, read 3.17 to 3.25 ms
+  in all seven arm64 jobs while the render read 12.3 to 13.4 or 18.0 to 19.9. It now warms up for
+  sixteen runs and takes the median of fifteen (about 0.3 s more). On the remote machine twelve
+  processes read 4.03 to 5.91 ms before and 2.45 to 3.12 after. The references were derived
+  again for the new figure by the method above, from run 50995637932: arm64 5.73 x 27.09 / 26.2
+  = 5.92, x86_64 6.83 x 25.02 / 28.7 = 5.95, so 5.9 and 6.0. One job each, checked against ten
+  of each architecture on `main` (T438).
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
