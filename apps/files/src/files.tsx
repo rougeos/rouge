@@ -104,10 +104,12 @@ export const Files: FC<FilesProps> = props => {
   const update = (change: Partial<Pick<Visit, "search" | "selected">>) => {
     setVisits(current => current.map((visit, index) => index === at ? { ...visit, ...change } : visit));
   };
+  const selectedCount = shown.length;
+  const count = rows.length;
   const subtitle = snapshot === undefined ? t`Opening…`
     : snapshot.error ? t`Unavailable`
-    : shown.length ? t`${plural(shown.length, { one: "# item selected", other: "# items selected" })}`
-    : t`${plural(rows.length, { one: "# item", other: "# items" })}`;
+    : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
+    : t`${plural(count, { one: "# item", other: "# items" })}`;
 
   return (
     <CommandWindow registry={registry}>

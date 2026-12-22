@@ -24,7 +24,7 @@ class Folder {
   watcher?: FSWatcher;
   retry?: NodeJS.Timeout;
   stamp?: string;
-  pending?: ReturnType<typeof Promise.withResolvers<void>>;
+  pending?: { promise: Promise<void>; resolve: () => void };
   reading = false;
   dirty = false;
 }
@@ -115,7 +115,11 @@ export class FolderCache {
   }
 
   private request(folder: Folder): Promise<void> {
-    folder.pending ??= Promise.withResolvers<void>();
+    if (!folder.pending) {
+      let resolve!: () => void;
+      const promise = new Promise<void>(done => { resolve = done; });
+      folder.pending = { promise, resolve };
+    }
     const { promise } = folder.pending;
     this.pump();
     return promise;
