@@ -11,10 +11,6 @@ back. 34 lifts, at 1,100 to 20,000 points per second, the deepest 244 points pas
   4% at the median and 10% for every lift, and every run follows what the native list drew
   within 2 points (rms, the median of the runs; whole points towards zero as AppKit draws them,
   its drawing lag taken out, the best of 0 to 25 ms for each run).
-- scroll.edge.lifts.earlier: the switch's other side (`SCROLL_LIFT=earlier`, the canvas entry's
-  "Lift past an edge: earlier") still carries 0.31 of the fingers' speed into the return: the
-  median of the same ratios is at least 1.05, so the default cannot change without a check
-  saying so.
 """
 import json
 import math
@@ -27,11 +23,9 @@ FPS = 1000
 LEAD = 0.1  # scroll_trace posts the first event 0.1 s into its trace
 
 
-def trace(tool, ep, lift=None):
+def trace(tool, ep):
     g = {"name": ep["name"], "start": 0, "events": ep["events"]}
     env = dict(os.environ, SCROLL_VIEW_H=str(ep["view_h"]))
-    if lift:
-        env["SCROLL_LIFT"] = lift
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(g, f)
     try:
@@ -49,8 +43,8 @@ def at(samples, t):
     return samples[i][1]
 
 
-def compare(tool, ep, lift=None):
-    s = trace(tool, ep, lift)
+def compare(tool, ep):
+    s = trace(tool, ep)
     best = None
     for lag_ms in range(0, 26):
         lag = lag_ms / 1000
@@ -81,7 +75,3 @@ def run(check, tool, kit):
           {"lifts": len(ratios), "deepest_ours_over_native_median": round(med, 3),
            "least": round(ratios[0], 3), "most": round(ratios[-1], 3),
            "run_rms_pt_median": round(statistics.median(rms), 2), "run_rms_pt_worst": round(max(rms), 2)})
-    earlier = sorted(x for ep in fx["episodes"] for x in compare(tool, ep, "earlier")[1])
-    check("scroll.edge.lifts.earlier", statistics.median(earlier) >= 1.05,
-          {"deepest_ours_over_native_median": round(statistics.median(earlier), 3),
-           "least": round(earlier[0], 3), "most": round(earlier[-1], 3)})

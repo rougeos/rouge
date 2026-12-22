@@ -5,8 +5,9 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:21Z
+updated: 2026-12-22T15:40Z
 waiting: the owner
+preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
 
 ## Goal
@@ -55,6 +56,38 @@ Lean: 1
   - It is opened from this task's Open Preview when the first iteration is posted here.
   - Noto Sans is drawn from its public release, kept out of the repository for now: adding its files is your call, and only matters if you pick it.
   - One thing the preview will say for each: the image has Inter in every weight, and Noto Sans without SemiBold today.
+- 2026-12-22T13:26Z agent, state: needs a rebuild of the branch's native module, about 4 minutes; the preview is not ready yet
+- 2026-12-22T13:33Z agent, iteration 1: Iteration 1: Inter and Noto Sans on the same screens, side by side, at real size
+  - look at: the window, dialog, menu, form, table, and the type sizes and weights at the bottom (scroll); the switch at the top draws the whole stage in one font, so you can flip in place
+  - Noto here has every weight; the image's Noto has no SemiBold yet, so 600 text (titles, headers) would draw Bold there until it does
+  - not verified: how either looks on the image's own renderer (these are the Mac's pictures)
+  - your turn: Noto as the primary interface font, or as the fallback behind Inter
+- 2026-12-22T15:20Z owner: There's an error: Noto not found.
+- 2026-12-22T15:20Z agent, state: seen
+- 2026-12-22T15:23Z agent, iteration 2: Iteration 2: fixed "Noto not found" (the preview took the Tasks app's font list, which has no Noto)
+  - close the preview and open it again: an open window keeps what it started with
+  - look at: the same page as iteration 1, now with the Noto Sans column
+  - your turn: Noto as the primary interface font, or as the fallback behind Inter
+- 2026-12-22T15:30Z owner: Clicking open preview doesn't do anything.
+- 2026-12-22T15:30Z agent, state: seen
+- 2026-12-22T15:31Z agent: Thank you. On this machine the press started nothing: no build, no window, no log line. That is the preview button's side, not this change; I have passed it to the coordinator.
+  - Pressing once more may work: the button should then say building or starting for a few seconds. If it still does nothing, the coordinator will open it for you.
+- 2026-12-22T15:35Z agent: Open Preview is fixed (the coordinator found it: the preview script stopped silently before doing anything). Press it once more: it opens a fresh window with Iteration 2, Noto Sans included.
+  - your turn: Noto as the primary interface font, or as the fallback behind Inter
+- 2026-12-22T15:37Z owner: Ok so clearly we want Inter. Can you search online if there are other fonts than noto that would look closer to inter to use as a fallback?
+- 2026-12-22T15:37Z agent, state: seen
+- 2026-12-22T15:37Z agent, state: searching for fallback fonts closer to Inter, script by script
+- 2026-12-22T15:40Z agent: Searched. Inter itself covers Latin, Greek and Cyrillic only; for the other scripts, what exists (all SIL Open Font License 1.1, all measured from their release files):
+  - Thai: Inter Thai, by Grab (inter-font-extensions 1.0). Drawn from Inter itself: same metrics, variable 100 to 900, looped and loopless, about 150 KB. The closest match of all. Also Khmer and Myanmar.
+  - Korean: Pretendard 1.3.9. Its Hangul is redrawn to sit with Inter, and its Latin is Inter. Variable 45 to 930, 6.7 MB.
+  - Japanese: Pretendard JP, the same project with kana and kanji (a 106 MB archive; not measured).
+  - Chinese (Simplified, Traditional, Hong Kong): no Inter-matched open font found. Noto Sans CJK stays. (Sarasa UI pairs Inter with Han characters, but they are the same drawings as Noto's.)
+  - Arabic: nothing drawn from Inter. Closest in spirit: Vazirmatn (low contrast, made beside Roboto; variable 100 to 900; 241 KB) and IBM Plex Sans Arabic (8 static weights, SemiBold included; about 240 KB each).
+  - Hebrew: IBM Plex Sans Hebrew (8 static weights, about 100 KB each) is a grotesque like Inter; Noto Sans Hebrew is close too. Heebo (Roboto-based) is another.
+  - Devanagari: IBM Plex Sans Devanagari: its headline sits at 0.70 em, near Inter's capitals (0.73); Noto's at 0.62. 8 static weights, about 360 KB each.
+  - Every other script (Bengali, Tamil, Ethiopic, Armenian, Georgian and the rest): no Inter-matched option. Noto stays there.
+  - What each would cost: a font element of ours in the image (freedesktop-sdk carries none of them), and its files in the repository (your call per font).
+  - your turn: do you want to see them? I can add one line of each script, in each candidate beside Noto and next to Inter, to this preview (files kept out of the repository, as Noto Sans was).
 
 ## Done when
 
@@ -106,3 +139,39 @@ Lean: 1
   - system-ui ships as proposed; the owner's choice on Inter changes one block.
 - 2026-12-22T03:05Z From the OS coordinator, 2026-12-22: the image now has its font preferences (its T373): system-ui, sans-serif, serif, monospace, emoji and the Han variants by language resolve as its fonts file says, and the font caches are valid at first use. system-ui is as proposed there; the owner's choice of the interface font, when made here, changes one block of that file.
 - 2026-12-22T13:05Z answered: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
+- 2026-12-22T13:25Z Font compare preview (design round), started on kit/t251-font-compare from origin/main.
+  - Two families in one window need a small framework change: our text style has no named family, though the renderer's does. Proposed the smallest form to the coordinator (an inline-only family property, no Tiwi class) and waiting for its word.
+  - Meanwhile fetching Noto Sans from its public release and writing the entry.
+- 2026-12-22T13:26Z Coordinator's go for the scaffolding on the branch only (no tests; it does not land in this form).
+  - Noto Sans: NotoSans-v2.015 from notofonts/latin-greek-cyrillic (archive NotoSans-v2.015.zip, SHA-256 0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5).
+  - File: NotoSans/unhinted/slim-variable-ttf/NotoSans[wght].ttf, variable on weight (100 to 900), SHA-256 fb53504de62e767a54695416123d68d67f71c9b69722175184ad56e7dd13547b; OFL.txt beside it. Kept untracked in the worktree's build/t251/fonts.
+  - x-height: Inter 0.546 em, Noto Sans 0.536 em (from the files' OS/2 tables); cap height 0.728 and 0.714.
+- 2026-12-22T13:33Z preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+- 2026-12-22T13:33Z Preview entry on kit/t251-font-compare (2201215e, signed, [skip ci]): Interface font: Inter and Noto Sans (compare), in Foundations/Type.
+  - The same screens in each font: a window with toolbar (buttons, a segmented control), sidebar and list; the Export dialog with large controls; an open File menu with shortcuts; a settings form (text field, select, switches); a table of numbers; type at each size token (xs to xl) and at 400, 500, 600 and 700, with the telling glyphs, digits, quotes and punctuation.
+  - A switch draws it side by side, or the whole stage in Inter or in Noto Sans; light and dark follow the canvas.
+  - How two fonts reach one window: Noto Sans is registered after Inter (so Inter stays the window's font), and the Noto column sets an inline-only text property, family, carried to the renderer's named family; no class can set it. Scaffolding, not for landing.
+  - Checked in off-screen pictures (scale 1 and 2, light and dark, build/t251/shots-1x and shots-2x in the worktree): Noto is really Noto (R, y, 2 and the serifed capital I differ), in menus and the dialog too; Noto's Medium, Semibold and Bold each differ; nothing clipped. With and without Noto registered, the Toolbar entries' pictures are identical (8 of 8). Without the file, the entry says where it looks and draws Inter only.
+  - x-heights are 2% apart, so no matched-size switch is offered; the entry says so.
+- 2026-12-22T15:23Z The owner, 2026-12-22T15:20Z, in the thread: "There's an error: Noto not found."
+  - Cause: the preview opened from the Tasks app inherits that app's interface font list, and the launcher keeps a list it inherits, so Noto Sans was never registered. My own pictures set no list, so they did not see it.
+  - Fixed on the branch (32f80f13, [skip ci]): the preview's file is added to an inherited list too.
+  - Checked with an inherited list set as the Tasks app's: Noto Sans is registered and drawn, no error line. No native rebuild needed.
+- 2026-12-22T15:31Z The owner, 2026-12-22T15:30Z, in the thread: "Clicking open preview doesn't do anything."
+  - What this machine shows: the press started no preview. Its status is still the window of 07:20 local (process gone), its log was not written after that, and no preview process was running a minute later.
+  - So the preview script stopped before its first step or was not started. Nothing of the branch runs before that point; the script and the button are main's. Passed to the coordinator.
+  - The branch's fix for "Noto not found" is in place (32f80f13).
+- 2026-12-22T15:35Z The coordinator fixed Open Preview on main (the preview script ended with status 141 before doing anything: a pipe closed early with 211 worktrees). Told the owner to press it once more.
+- 2026-12-22T15:37Z The owner, 2026-12-22T15:37Z, in the thread, after the preview: "Ok so clearly we want Inter. Can you search online if there are other fonts than noto that would look closer to inter to use as a fallback?"
+  - Settled: Inter stays the primary interface font; Noto Sans is not chosen as primary.
+  - Next: a search for fallback fonts closer to Inter than Noto, script by script (no font named in any request but the fonts themselves).
+- 2026-12-22T15:37Z The coordinator read the owner's line in the thread, 2026-12-22T15:37Z: "Ok so clearly we want Inter." Inter stays the interface font; Noto's place is the fallback for what Inter lacks. The owner then asked for fallback fonts closer to Inter than Noto; the agent researches candidates (license, scripts, metrics against Inter's, size) and adds no font file. The decision is recorded once the fallback is settled.
+- 2026-12-22T15:40Z Correction to the log of iteration 1: the Noto Sans file drawn (unhinted/slim-variable-ttf/NotoSans[wght].ttf) has a weight axis of 400 to 700, not 100 to 900. It covers every weight the preview draws (400, 500, 600, 700), so the pictures stand. The release's full variable file, NotoSans[wdth,wght].ttf, goes from 100 to 900. The entry's note is corrected (b2… on the branch, [skip ci]).
+- 2026-12-22T15:40Z Fallback research for the owner, posted in the thread (commit of the note's correction: e938807e). Measured from release files kept untracked in the worktree's build/t251/research.
+  - Thai: Inter Thai (Grab, inter-font-extensions 1.0, OFL), from Inter itself, variable 100 to 900, looped and loopless, about 150 KB.
+  - Korean: Pretendard 1.3.9 (OFL), Hangul redrawn for Inter, variable 45 to 930, 6.7 MB. Japanese: Pretendard JP (not measured).
+  - Chinese: no Inter-matched open font; Noto Sans CJK stays.
+  - Arabic: Vazirmatn (OFL, variable 100 to 900, 241 KB) or IBM Plex Sans Arabic (OFL, 8 static weights).
+  - Hebrew: IBM Plex Sans Hebrew (OFL, 8 static weights) or Noto Sans Hebrew. Devanagari: IBM Plex Sans Devanagari (headline 0.70 em against Inter's capitals 0.73; Noto 0.62).
+  - Every other script: Noto stays.
+  - Offered a visual comparison in the preview; waiting for the owner.

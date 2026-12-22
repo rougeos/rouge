@@ -1,0 +1,29 @@
+---
+id: T515
+title: Core apps in the image: the read-only installation and the step at sign-in that removes an older copy
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-22
+updated: 2026-12-22T14:03Z
+---
+
+## Goal
+
+Our core apps ship inside the OS image as Flatpaks (D191), and the owner has chosen how the image's copy comes to run (D403): an account's copy that is not newer than the image's is deleted at sign-in, data kept.
+
+This task builds that, in order:
+
+- the read-only Flatpak installation in the image, built from our own freedesktop-sdk pin so that its files are the image's (the trial measured about 50 MiB of growth), holding the platform, its graphics extension, the framework extension (D402) and a first app;
+- the step at sign-in that deletes an account's copy of an app, a runtime or an extension when it is not newer than the image's, and never its data;
+- the rule the store will keep, written where the apps coordinator builds against it.
+
+It waits for a first app of ours that exists as a Flatpak, and for where apps are served from (T245, point B).
+
+## Done when
+
+- [ ] An image with the read-only installation: its size, the installer's size, and a new account starting an app with no network, on both architectures
+- [ ] A real update between two images whose app versions differ: the newer runs after sign-in, and the app's data is there
+- [ ] Going back to the older image: the older copy runs, nothing fails
+- [ ] The sign-in step's time measured with ten apps in the account; a test that it never removes data
+- [ ] The apps and desktop coordinators told what the store must keep to

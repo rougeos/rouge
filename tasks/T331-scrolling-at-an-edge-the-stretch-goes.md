@@ -1,11 +1,11 @@
 ---
 id: T331
 title: Scrolling: at an edge the stretch goes farther than a native Mac list's
-status: in-progress
+status: done
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T12:58Z
+updated: 2026-12-22T16:13Z
 ---
 
 ## Goal
@@ -42,7 +42,7 @@ Lean: 1
 - [x] From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
 - [x] The cause of each (the stretch's formula, the glide's speed carried into the edge, the return's start, a view's length used for the limit, an axis)
 - [x] The fix, with a fixture for each case that fails before and passes after, against the native list's recording
-- [ ] A switch in the canvas entry 'Glide and stretch' to compare before and after; the owner has tried it
+- [x] A switch in the canvas entry 'Glide and stretch' to compare before and after; the owner has tried it
 
 ## Log
 
@@ -108,3 +108,20 @@ Lean: 1
   - Fixtures: native-lifts.json and scroll.edge.lifts stay. scroll.edge.lifts.earlier went: it only proved the old setting. LIFT_CARRY stays in scroll_trace, as a plain physics override like REBOUND_CARRY.
   - changes.md gets a Note: request() is public, so an app could have sent lift-return; none in the repository did.
   - Core protocol tests 10 of 10 on the build machine. Pushed with [x86_64].
+- 2026-12-22T13:26Z Run 51063489582 on c8ec4027: arm64 all green; macOS and compositor green.
+  - The scroll, bounce, flick and mac-list lines match main's latest run except for timing and the removed check. scroll.edge.lifts gives the same numbers (median 0.984).
+  - x86_64 built, then its six test jobs were cancelled at about 7m45s, not by this branch. The coordinator is asked.
+- 2026-12-22T15:02Z Main merged into kit/t331-remove-switch, at the coordinator's request (one changes.md conflict, both entries kept; no code change meets main's). It is not pushed to the branch while run 51063489582's second attempt is queued.
+  - The merged head ca691138, on the remote machine: build and type check pass, conformance scroll groups 107 PASS, behaviour flick, hold, scroll-points and autocorrect 37 PASS, nothing failed (runs 20261222-145209-afda and 20261222-145931-6a25).
+- 2026-12-22T15:10Z Run 51063489582, attempt 2: x86_64 green, nothing failed.
+  - behaviour-2 left 10 parts unjudged on x86_64: those jobs have no compositor.
+  - The merged head ca691138 is pushed to kit/t331-remove-switch with [skip ci], for the coordinator to land.
+- 2026-12-22T15:11Z Landed on main as 995c46ae (the merged head ca691138): main gained exactly the branch's 14 files, and kept the list fix that landed before it.
+  - Read by the coordinator: the branch's run 51063489582 on c8ec4027, green on arm64, x86_64 (second attempt) and macOS; arm64's second behaviour shard 350 PASS with flick 12 and hold 6, none failed or unjudged; x86_64 as the agent listed (2,493 PASS, no FAIL; 10 unjudged, the parts that need our compositor's binary, which x86_64 never gets). The remote proof of the merged head: the build, the type check, conformance 107 PASS, behaviour 37 PASS, no failure.
+  - The landing commit starts no run: the day's next landing starts one on main for the lot (T492).
+- 2026-12-22T16:13Z checked: A switch in the canvas entry 'Glide and stretch' to compare before and after; the owner has tried it
+- 2026-12-22T16:13Z done
+
+## Result
+
+The stretch at an edge matches a native list's for the recorded arrivals, with a fixture for each case; the owner tried the compare switch and chose the native setting ("The native setting feels right: remove the switch; Let's do that for now."), so the switch is removed. On main as 995c46ae. Main's kit run 51094405084 on d33469c7 read by the coordinator: every job green on arm64, x86_64 and macOS; per job no FAIL and nothing unjudged on arm64 (on x86_64 the parts that need our compositor are not judged, by design: the compositor is built for arm64 only). Main's two desktop runs (51094405002, 51094517999) green, no FAIL.

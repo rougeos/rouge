@@ -768,7 +768,7 @@ jobs:
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides)
+    - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides, and under reduced motion)
       # T457: the one check that runs a window on macOS. A gesture posted through the system's
       # event tap needs the runner's session to take synthetic input; where it does not, the
       # check says UNJUDGED with the reason, which is not a pass.
@@ -780,23 +780,23 @@ jobs:
           tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
           line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
         else
-          # What the system tells the window about motion, for reading a result (the runtime makes
-          # no glide under reduced motion).
-          # The runner's session has Reduce Motion on, under which a lift makes no glide by design:
-          # turn it off for this check, on a hosted runner only (a throwaway machine; never on a
-          # machine of ours), and say what it reads after. The check itself only reads it.
+          # The runner's session has Reduce Motion on. The check judges the flick as the session has
+          # it and again with reduced motion asked for through the renderer's own hook (T469), so
+          # the session's setting is turned off for the first, on a hosted runner only (a throwaway
+          # machine; never on a machine of ours), and what it reads after is logged. The check
+          # itself only reads it.
           if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
             defaults write com.apple.universalaccess reduceMotion -bool false >>"$KIT_CI_LOGS/mac-flick.log" 2>&1 || true
           fi
           echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1); $(sw_vers -productVersion)" >>"$KIT_CI_LOGS/mac-flick.log"
-          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
+          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | grep -E '^(PASS|FAIL|UNJUDGED) ') || code=$?
           # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
           # line). Not a pass and not a failure of the change: the job stays green, the line goes
           # to the summary as a warning, and the fork's gate runs the check in the macOS test VM
           # (kit/patches/rune/README.md, step 5).
           if [ "$code" = 2 ]; then echo "::warning title=scroll.mac-flick.glides UNJUDGED::${line:0:900}"; code=0; fi
           [ -n "$line" ] || line="FAIL scroll.mac-flick.glides: the check printed nothing (exit $code; mac-flick.log)"
-          line="$line (its window built in ${b}s)"
+          line=$(printf '%s\n' "$line" | sed "s/\$/ (its window built in ${b}s)/")
         fi
         echo "$line"
         echo "$line" >> "$GITHUB_STEP_SUMMARY"

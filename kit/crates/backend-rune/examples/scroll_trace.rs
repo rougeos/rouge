@@ -18,8 +18,13 @@
 //! sizes (a content smaller than the view on an axis: the canvas's stage with a small entry).
 //! An event `{"t", "content": [w, h]}` gives the content a new size there, `{"t", "view": [w, h]}`
 //! the view (a window resized).
+//!
+//! `"layout": "snap"` makes the list's rows 100 points tall, each a snap point (mandatory, at its
+//! start). `"reduced": true` asks for reduced motion through the hook the renderer reads for the
+//! system's setting (`Cx::reduced_motion`). An event `{"t", "scroll_to": y, "glide_ms": ms}` is a
+//! scroll asked by code, a glide of that length (T469).
 
-use rune::{Cx, El, Env, GesturePhase, Runtime, ScrollSpec, WheelEvent, col, el};
+use rune::{Cx, El, Env, GesturePhase, Runtime, ScrollSnapAlign, ScrollSnapType, ScrollSpec, WheelEvent, col, el};
 
 /// The list's size: 500 x 600 points, or `SCROLL_VIEW_H` points tall.
 fn view_size() -> (f32, f32) {
@@ -29,12 +34,26 @@ fn view_size() -> (f32, f32) {
 
 /// The gesture's layout: a vertical list, or a grid that scrolls both ways (`Some(free)`).
 static BOTH: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+/// A list of snap points (`"layout": "snap"`), and reduced motion asked for (`"reduced"`).
+static SNAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static REDUCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// The two-way grid's view and content sizes at the start.
 static GRID: std::sync::OnceLock<((f32, f32), (f32, f32))> = std::sync::OnceLock::new();
 /// The two-way grid's view and content sizes now.
 type Sizes = ((f32, f32), (f32, f32));
 
-fn view(sizes: &Sizes, _: &mut Cx<Sizes>) -> El {
+fn view(sizes: &Sizes, cx: &mut Cx<Sizes>) -> El {
+    if REDUCED.get().copied().unwrap_or(false) {
+        cx.reduced_motion(true);
+    }
+    if SNAP.get().copied().unwrap_or(false) {
+        let mut list = col().key("list").size(view_size().0, view_size().1).scroll(ScrollSpec { stick_bottom: false })
+            .scroll_snap_type(ScrollSnapType::y_mandatory());
+        for _ in 0..280 {
+            list = list.child(el().w_full().h(100.0).scroll_snap_align(ScrollSnapAlign::Start));
+        }
+        return col().size(view_size().0, view_size().1).child(list);
+    }
     if let Some(free) = BOTH.get().copied().flatten() {
         let (v, content) = *sizes;
         return col().size(v.0, v.1).child(
@@ -53,6 +72,8 @@ fn main() {
     let dt = 1.0 / fps;
     let both = (g["layout"].as_str() == Some("both")).then(|| g["panning"].as_str() == Some("free"));
     BOTH.set(both).ok();
+    SNAP.set(g["layout"].as_str() == Some("snap")).ok();
+    REDUCED.set(g["reduced"].as_bool() == Some(true)).ok();
     let pair = |k: &str, d: (f32, f32)| match &g[k] {
         serde_json::Value::Array(a) => (a[0].as_f64().unwrap_or(d.0 as f64) as f32, a[1].as_f64().unwrap_or(d.1 as f64) as f32),
         _ => d,
@@ -79,12 +100,6 @@ fn main() {
     if let (true, Ok(l)) = (ours, std::env::var("SCROLL_LAUNCH")) {
         let launch = kit_core::backend::GlideLaunch::parse(&l).expect("SCROLL_LAUNCH: chosen or native");
         p = kit_backend_rune::with_launch(p, launch);
-    }
-    // SCROLL_LIFT=native|earlier: how much of the fingers' speed a lift past an end carries into
-    // the return under our physics (unset: the default, LiftReturn::default()).
-    if let (true, Ok(l)) = (ours, std::env::var("SCROLL_LIFT")) {
-        let lift = kit_core::backend::LiftReturn::parse(&l).expect("SCROLL_LIFT: native or earlier");
-        p = kit_backend_rune::with_lift(p, lift);
     }
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
@@ -137,6 +152,12 @@ fn main() {
             let size_of = |k: &str| e[k].as_array().map(|r| (r[0].as_f64().unwrap_or(0.0) as f32, r[1].as_f64().unwrap_or(0.0) as f32));
             if let Some(c) = size_of("content") {
                 rt.update(move |s, _| s.1 = c);
+                continue;
+            }
+            if let Some(y) = e["scroll_to"].as_f64() {
+                let ms = e["glide_ms"].as_f64().unwrap_or(300.0) as f32;
+                let glide = rune::ScrollGlide::new().spring(rune::Spring::new(ms / 1000.0, 0.0)).pre_jump(false);
+                rt.update(move |_, tx| tx.scroll_to_glide("list", 0.0, y as f32, glide));
                 continue;
             }
             if let Some(v) = size_of("view") {

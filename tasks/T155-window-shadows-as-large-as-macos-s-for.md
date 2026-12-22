@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T13:04Z
+updated: 2026-12-22T16:13Z
 ---
 
 ## Goal
@@ -100,3 +100,31 @@ Lean: 1
   - The compositor's shadow piece at scale 2 and radius 18: 309 pixels a side instead of 489 (0.38 MB instead of 0.96).
   - Pushed 7739e451 with [x86_64] [painter] for the full run.
 - 2026-12-22T13:04Z The compositor's change (frames.rs and its check) came in the [skip ci] commit, so its workflow did not start on the push. I started it by hand on the branch: desktop run 51064590349. The kit run is 51063542755 at 7739e451.
+- 2026-12-22T13:25Z Run 51063542755 at 7739e451: every arm64 job passed. painter, conformance and unit-pictures pass, and so do the four behaviour shards.
+  - The x86_64 test jobs were cancelled after 6m30s. No push came to the branch, so the cause is not known; I asked the coordinator before starting them again.
+  - The compositor workflow, started by hand (run 51064590349), passed: shadow_reach accepts the 59-point reach at scale 1 and 2.
+  - Pictures, arm64, against main's run 51063183671 (a713353a, the same kit/ tree as this branch's base):
+  - 100 of 782 differ: 96 light pictures with windows, and the window-shadows entry in light and dark at both scales. The entry differs because its layout lost the third column.
+  - No other dark picture differs.
+  - In every one, each changed pixel is the same colour scaled on every channel (a black shadow's opacity), except one pixel rounded at a channel of 10 or 11.
+  - Finding: inside translucent sidebars (Sidebar scroll fade compare, Materials) up to 2 levels change over most of the sidebar. The window's shadow is drawn under the window too, and shows through its translucent material: about .44 under the old light layers against .42 under the new one. The opaque sidebar shows 0 changed.
+  - Three side by side (before, after, difference) are under the worktree's build/t155/.
+- 2026-12-22T13:26Z The agent's report, 2026-12-22T13:25Z: head 7739e451 on kit/t155-light-shadow. arm64 passed on run 51063542755 (the painter's and the window-shadow checks included); the compositor's run 51064590349 passed. The run's x86_64 jobs were cancelled from outside at 13:24:56Z with every other branch run; held until the cause is known.
+  - The coordinator looked at the before, after and difference pictures of windows on a desktop in light: only the shadow's ring differs, the windows' insides not at all, and the new shadow is tighter and closer under the window.
+  - A finding beside it, older than this change: a shadow shows through its own translucent box (T490).
+- 2026-12-22T13:45Z Waiting on runners: the coordinator restarted run 51063542755's cancelled x86_64 jobs at about 13:31Z. At 13:51Z all six were still queued, none started.
+- 2026-12-22T14:33Z x86_64 pictures of run 51063542755 (second attempt) against main's run 51063183671: the same 100 of 782 differ as on arm64, no other. 98 are light; the 2 dark ones are the window-shadows entry, whose layout changed. Every changed pixel is shadow-like, but for the same single rounded pixel.
+- 2026-12-22T15:07Z Run 51063542755 passed on both architectures (the x86_64 test jobs on their second attempt). The window-shadow lines pass on x86_64 as on arm64.
+  - Merged origin/main as 3779bdb3, pushed with [skip ci]: changes.md kept both sides, no source file met. The merged head's checks run on the remote machine (20261222-150737-b6bc).
+- 2026-12-22T15:08Z Run 51063542755 on 7739e451 read by the coordinator: every job green on arm64, x86_64 (second attempt) and macOS. The unit pictures' job on each architecture: 674 PASS, no FAIL, none unjudged; the window shadow lines read on both, the same values: light selected falls under 2% at 50 and 51 pt at the two scales (macOS 52), light unselected at 17 pt (macOS 17), dark selected at 55 (55), dark unselected at 20 (20).
+  - Landing waits on the remote proof of the merge with main (3779bdb3), as T492 says for today.
+- 2026-12-22T15:20Z Merged head 3779bdb3 checked on the remote machine (run 20261222-150737-b6bc): build, typecheck, unit pictures (snapshots 562 PASS 0 FAIL, as the workflow run), autocorrect suite, painter and autocorrect behaviour (58 PASS) all passed.
+  - Against main's theme and shadows entry: 11 of 178 compared pictures differ, all light windows and the shadows entry; no autocorrect picture. That run stopped at 178 of 786, so the comparison is partial; the autocorrect entry draws no window or shadow token.
+  - Sent to the coordinator.
+- 2026-12-22T15:22Z Landed on main as d33469c7, from the merged head 3779bdb3 (the list of changes resolved by hand, both entries kept; the tree equals the branch on every file the change touches).
+  - Read before landing: the branch's run 51063542755, green on both architectures and macOS, and the remote proof of the merged head (run 20261222-150737-b6bc: build, type check, 562 pictures, the painter's and the autocorrect's parts, 0 FAIL).
+  - The coordinator looked at the before and after of the windows on a desktop: the light shadow is tighter and closer to the window, the windows unchanged.
+  - Main's runs 51094405084 (kit) and 51094405002 (desktop) are the check of T471, T331 and T155 together.
+- 2026-12-22T15:23Z Landed on main as d33469c7 (coordinator). Removed my leftovers from the remote slot (about 185 MB) and the local picture downloads.
+- 2026-12-22T16:04Z Main's desktop run 51094405002 on d33469c7, read by the coordinator: the four parts 524, 653, 523 and 739 PASS, no FAIL; the shadow lines pass on both renderers (the active frame's shadow 24 points and no further, the inactive 12, none when maximized). One UNJUDGED, not of this change: the frame-time gauge would not judge on a loaded runner (it measured 2.58 ms mean, 3.11 ms at p95, against a bound of 16.7). The framework's half waits for main's kit run 51094405084, in progress.
+- 2026-12-22T16:13Z Main's kit run 51094405084 on d33469c7 read by the coordinator: every job green on arm64, x86_64 and macOS; per job no FAIL and nothing unjudged on arm64 (on x86_64 the parts that need our compositor are not judged, by design: the compositor is built for arm64 only). Main's two desktop runs (51094405002, 51094517999) green, no FAIL. The task stays open only for the coordinator's own look at the entry from the Mac's renderer, at the next rebuild of the owner's canvas.

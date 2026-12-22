@@ -20,8 +20,8 @@ below it; the three controls are the accent, each a step darker, and grey when i
 has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
-app's, with no "could not paint" (T329: the active one reaches 104 points in light, and a limit
-of 48 had refused it on the image); a shadow asked larger is painted dark under the box; our
+app's, with no "could not paint" (T329: the active one reached 104 points in light then, and a
+limit of 48 had refused it on the image; 59 points in both appearances since T155); a shadow asked larger is painted dark under the box; our
 cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
 pointer, black inside with its white edge (the compositor's built-in arrow is the other way
 round), and a cursor shown by name is painted. Its resident
@@ -393,14 +393,14 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               and comp.poll() is None,
               {"asked": asked, "inside the arrow": inside(), "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:][:2]})
 
-        # Asked large enough for the token's reach (2 × (104 + 18) + 1 points, within the piece's
+        # Asked large enough for the token's reach (2 × (59 + 18) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.
         before = len(lines("could not paint"))
         ask(ctl, {"cmd": "test_piece_clear"})
-        side, sx, sy = 2 * (104 + 18) + 1, 230, -60
+        side, sx, sy = 2 * (59 + 18) + 1, 230, -60
         shown = show(ctl, (4, 18 << 1, side, side, "", sx, sy, False))
         # The column under the box's middle, from its bottom edge down: the darkest of it.
-        column = [(sx + side // 2, y) for y in range(sy + side - 104, min(SIZE[1], sy + side - 104 + 64), 4)]
+        column = [(sx + side // 2, y) for y in range(sy + side - 59, min(SIZE[1], sy + side - 59 + 64), 4)]
 
         def shadowed():
             rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
