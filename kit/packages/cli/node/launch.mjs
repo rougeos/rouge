@@ -25,6 +25,11 @@
 // The app's declaration, the `kit` section of the package.json in the current folder
 // (declaration.mjs), gives its id, its name and whether it has a window.
 //
+// A start that cannot load its app ends with one line naming the file and a failing exit code
+// (start-failure.mjs, T384): a bundle or entry that cannot be read before any window opens (an
+// Error thrown from here, which cli.mjs prints), one that throws while loading once the window
+// is open, from whichever thread loaded it.
+//
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
@@ -35,6 +40,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration } from "./declaration.mjs";
+import { failurePrefix, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -54,6 +60,11 @@ function defaultFonts() {
 export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
+  const command = dev ? "dev" : "start";
+  const file = resolve(dev ?? bundle);
+  const why = unreadable(file);
+  if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
+  const loadFailed = (e) => process.stderr.write(`${failurePrefix(command)}the app's bundle ${file} failed to load: ${e?.stack ?? e}\n`);
   const [w, h] = size.split("x").map(Number);
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
@@ -74,19 +85,26 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   if (readDeclaration().hasSurfaces === false) {
     if (dev) throw new Error("an app that draws nothing has no dev mode; build it and start the bundle");
     globalThis.__kitHost = host; // the platform module reuses it
-    await import(pathToFileURL(resolve(bundle)).href);
+    try {
+      await import(pathToFileURL(file).href);
+    } catch (e) {
+      loadFailed(e);
+      process.exit(1);
+    }
     return;
   }
 
   if (thread === "interface") {
     if (dev) throw new Error("dev mode runs the app in a worker for now (docs/threads.md)");
     globalThis.__kitHost = host; // the platform module reuses it
-    const url = pathToFileURL(resolve(bundle)).href;
+    const url = pathToFileURL(file).href;
+    let failed = false;
     const trace = process.env.KIT_HERE_TRACE ? (m) => process.stderr.write(`kit-here: ${m}\n`) : () => {};
     const start = () => {
       trace("importing the app");
       import(url).then(() => trace("app loaded"), (e) => {
-        process.stderr.write(`app failed to load: ${e?.stack ?? e}\n`);
+        loadFailed(e);
+        failed = true;
         host.quit();
       });
     };
@@ -98,7 +116,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
         throw new Error("the interface-thread model starts before Node's event loop has (await no I/O before launch)");
       }
       host.runHere(title, w, h, backendArgs, start, process._tickCallback);
-      process.exit(0);
+      process.exit(failed ? 1 : 0);
     }));
   }
 
@@ -107,14 +125,22 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     if (process.platform !== "linux") throw new Error("the single-context variant is Linux only");
     globalThis.__kitHost = host; // the platform module reuses it
     host.runOnThread(title, w, h, backendArgs);
-    await import(pathToFileURL(resolve(bundle)).href);
+    try {
+      await import(pathToFileURL(file).href);
+    } catch (e) {
+      loadFailed(e);
+      process.exit(1);
+    }
     return;
   }
 
   if (thread !== "worker") throw new Error(`unknown thread model: ${thread}`);
-  const workerFile = dev ? resolve(here, "dev-worker.mjs") : resolve(bundle);
+  // The worker writes 1 here when the app failed while loading, and closes the window
+  // (start-failure.mjs): this thread reads it once the drawing loop returns.
+  const failed = new SharedArrayBuffer(4);
+  const workerFile = resolve(here, dev ? "dev-worker.mjs" : "app-worker.mjs");
   const worker = new Worker(workerFile, {
-    workerData: { ...devOptions, entry: dev ? resolve(dev) : null, css: css ? resolve(css) : null, launchedAt },
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, command, failed },
     env: { ...process.env },
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).
@@ -122,5 +148,5 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   });
   worker.on("error", (e) => { process.stderr.write(`worker error: ${e?.stack ?? e}\n`); });
   host.run(title, w, h, backendArgs); // blocks until the window closes
-  process.exit(0);
+  process.exit(Atomics.load(new Int32Array(failed), 0) ? 1 : 0);
 }
