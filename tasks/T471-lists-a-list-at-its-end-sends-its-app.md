@@ -1,11 +1,11 @@
 ---
 id: T471
 title: Lists: a list at its end sends its app the same Range event about 190 times a second
-status: in-progress
+status: done
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:59Z
+updated: 2026-12-22T16:13Z
 ---
 
 ## Goal
@@ -94,3 +94,8 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - The landing commit starts no run of its own: the next landing of the day's batch starts one run on main for the lot (T492), which the coordinator reads. Until then main at this commit has been seen whole by no workflow run.
   - Left for later: the check range.virtual.typing.sent passes either way; its tightened form is in the log above.
 - 2026-12-22T14:59Z checked: Checked by the coordinator and on main; the apps' coordinator told.
+- 2026-12-22T16:13Z done
+
+## Result
+
+A list that is not moving sends no Range event, at its end or anywhere; the check that failed before the fix is in the workflow. Main's kit run 51094405084 on d33469c7 read by the coordinator: every job green on arm64, x86_64 and macOS; per job no FAIL and nothing unjudged on arm64 (on x86_64 the parts that need our compositor are not judged, by design: the compositor is built for arm64 only). Main's two desktop runs (51094405002, 51094517999) green, no FAIL.

@@ -5,8 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:05Z
-waiting: the owner
+updated: 2026-12-22T16:39Z
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -82,12 +81,15 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - The gap from the title to Favorites 1 is unchanged in all three (11.5 pt from the letters' bottom to the row). Only the space above the title moves. The window without the fade is not changed by this switch.
   - Measured on an off-screen render at scale 2 (light and dark identical).
   - Your turn: which one? Or another number?
+- 2026-12-22T16:10Z owner: Let's do 0 for now. We'll need to tweak that further later anyway. This is already an improvement. Let the app coordinator know that we should scrollfade in all sidebars.
+- 2026-12-22T16:10Z agent, state: seen
+- 2026-12-22T16:11Z agent: Noted: 0 above Favorites, and the bar 2 pt inside the panel's lines; the entry now opens on both. Your note for the apps coordinator (scroll fade in all sidebars) goes to them through the kit coordinator.
 
 ## Done when
 
 - [x] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
 - [x] A table of the measured distances beside them
-- [ ] The owner has looked and said what the end state should be
+- [x] The owner has looked and said what the end state should be
 
 ## Log
 
@@ -144,3 +146,23 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - Measured on off-screen renders on the Mac (snapshot-mac, scale 2): the title's letters start 10.5, 6.5 and 2.5 pt below the card's top line; the gap from the title to the first row stays 11.5 pt.
   - At −4 the letters' top 1.5 pt fall in the 4 pt fade kept at rest.
   - The remote run for the same was stopped: it had waited 15 minutes behind four others and was no longer needed.
+- 2026-12-22T16:11Z The owner, in the thread, 2026-12-22T16:10Z:
+  - "Let's do 0 for now. We'll need to tweak that further later anyway. This is already an improvement. Let the app coordinator know that we should scrollfade in all sidebars."
+  - Settled: the faded list's content inset above its first row is 0 (the title's letters 6.5 pt below the card's top line). With 15:55Z's Lines − 2, the entry now opens on both (branch at its new head, [skip ci]).
+  - The request to the apps coordinator is outside this change: passed to the kit coordinator.
+- 2026-12-22T16:12Z The coordinator read the thread: the owner settled both values for now ("Let's go for Lines -2 for now."; "Let's do 0 for now. We'll need to tweak that further later anyway. This is already an improvement."), and asked: "Let the app coordinator know that we should scrollfade in all sidebars." Passed to the apps coordinator word for word.
+  - Rulings: the two values become the faded sidebar's own behaviour and the trial options go; the fade as the Sidebar's behaviour for every app is weighed next, on the agent's count of what it changes; then the checks and one run on the coordinator's word.
+- 2026-12-22T16:14Z Verification phase, on the coordinator's word (16:12Z). Branch at 6c3b94e4 (main merged, [skip ci]).
+  - The settled values are now the faded Sidebar's own: FADE_TOP_INSET 0, FADE_BAR_INSET 2 (unified layout), named constants with what they are measured against. The trial props and switches are gone.
+  - fade.edges.bar now wants the thumb 2 pt inside the panel's lines; fade.edges.first-row wants the first title on the panel's top line (4 above the window without the fade).
+  - changes.md (Note), design/components.md and docs/scrolling.md updated.
+  - Next: the old values seen to fail and the new ones pass, on the remote build machine, scale 1 and 2.
+- 2026-12-22T16:15Z Remote proof started at 6c3b94e4 (one job): npm ci, build, type check, fade part at scale 1 and 2 with the new values, then with the old values (FADE_TOP_INSET 4, FADE_BAR_INSET 0) put back to see them fail, then the pictures suite's count.
+- 2026-12-22T16:17Z checked: The owner has looked and said what the end state should be
+- 2026-12-22T16:19Z Done when 3 checked: the owner settled the ends ("Lines -2 for now") and the inset above Favorites ("Let's do 0 for now"), and the coordinator ruled that settles this change.
+  - Waiting on the remote machine's queue for the proof run (queued since 16:15Z, behind about 10 jobs, T298 in the last group of the coordinator's order). One job only; not re-submitted.
+- 2026-12-22T16:30Z The remote machine has not answered since 16:22Z ("cannot be reached"); the proof run 20261222-161553-9cbe stays submitted. Waiting, not re-submitting and not moving to a workflow run (coordinator's rule for today).
+- 2026-12-22T16:39Z Proof run 20261222-161553-9cbe (remote, workflow's container), fade part:
+  - New values, scale 1 and 2: 38 PASS, 0 FAIL each. Thumb 40 to 290 against panel 38 to 292 (2 inside each line); first item row 66 (4 above the flat window's 70); last row on 292.
+  - Old values put back (inset 4, bar 0), scale 1 and 2: fade.edges.{light,dark}.bar and .first-row FAIL (thumb 38 to 292, first row 70), the rest PASS: the checks see the old ends.
+  - Type check passed. Pictures suite running.

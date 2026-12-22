@@ -1,11 +1,11 @@
 ---
 id: T537
 title: Compositor: the control socket lists a display's color properties
-status: queued
+status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:08Z
+updated: 2026-12-22T16:18Z
 ---
 
 ## Goal
@@ -25,3 +25,9 @@ It reads and changes nothing. It is for the control socket only, which is a deve
 ## Log
 
 - 2026-12-22T16:08Z assigned: display scale agent
+- 2026-12-22T16:08Z started
+- 2026-12-22T16:11Z Started from origin/main on kit/t537-display-properties.
+  - The request: display_properties (src/display_props.rs, through backend.rs and udev.rs). On a screen: each connector's properties as the kernel gives them, its CRTC's and its primary plane's, blobs by size, and the EDID decoded for colour (version, bits a colour and interface, sRGB default, chromaticity; CTA-861 colorimetry, HDR static metadata, HDMI deep colour; other extensions by tag). Queries only, no forced probe. Headless: no connector, and why.
+  - No crate added: the EDID's colour fields are decoded in our own code, with unit tests on an EDID made in the test (not a screen's).
+  - A step of the headless check, display_props.
+- 2026-12-22T16:18Z The first remote job failed to build (a partly moved value in the property reading; fixed). One batched job now waits for a slot on the remote machine (build, clippy, the unit tests, the step on both renderers): the queue is long today, and T537 is among the work that waits last.

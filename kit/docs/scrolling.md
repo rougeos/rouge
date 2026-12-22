@@ -483,6 +483,48 @@ to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without th
 is not an exact copy: the system merges and re-times posted events, which changes the speed a
 stroke is measured at, so a few replayed lifts went much further than the recording's.
 
+## Under Reduce Motion
+
+A flick glides as usual when the system asks for reduced motion (T469). The owner, 2026-12-22:
+"Glide as usual: the glide is the person's own gesture, not an animation we start".
+
+What runs as it does without the setting, on a touchpad, a mouse that scrolls with phases, and a
+touch screen alike (the touch screen shares the path, and the same switch covers it):
+
+- the stretch past an end while the fingers pull;
+- the glide after they lift;
+- the return from past an end;
+- the settle onto a snap point where that gesture ends.
+
+What Reduce Motion still removes, each jumping at once:
+
+- a scroll asked by code (inspect's `scroll`, `Tx::scroll_to_glide`), key paging with it;
+- a scroll into view (focus, a reveal);
+- a wheel click's smooth step;
+- a fling asked by code (`Tx::fling`, unless it asks to keep its glide);
+- stick to bottom;
+- the re-snap after a touch halts a snap's glide;
+- a glide toward an end that shrank under it (left as it was, the coordinator's call).
+
+Where it lives: the renderer, which stopped all of it under the setting by its own design. Our
+patch adds `ScrollPhysics::glide_under_reduced_motion` (off in every preset; `patches/rune/README.md`),
+and kit sets it beside `own_glide` (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
+
+The checks force reduced motion through the hook the renderer reads for the system's setting
+(inspect's `reduced_motion` in our apps, `Cx::reduced_motion`), never through a system setting:
+
+- `flick.NAME.reduced-motion` (`packages/components/test/flick.py`, under our compositor): each
+  paced flick travels within 3% of its travel with the setting off. Without the switch they went
+  370, 405 and 244 points against 4,570, 3,178 and 843.
+- `flick.code-scroll.jumps`: a scroll asked by code has jumped 120 ms after it was asked, where
+  without the setting it is still under way (`flick.code-scroll.glides`).
+- `scroll.mac-flick.glides-reduced-motion` (`tests/conformance/mac_flick.py`, the macOS job): the
+  flick through the system glides by the same formula with the window asking for reduced motion.
+
+GitHub's macOS runners have Reduce Motion on, and the workflow turns it off before the flick
+check. No macOS check ever judged the path without a glide: under the setting, the flick check
+said UNJUDGED.
+
 ## The system's glide events (history)
 
 Measured on the owner's recordings of a real trackpad (2026-12-16; 842 flicks across six
