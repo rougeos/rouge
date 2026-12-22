@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:39Z
+updated: 2026-12-22T06:50Z
 ---
 
 ## Goal
@@ -36,3 +36,9 @@ Two things to find out: why a click is declined at that moment (the control bein
   - Our backend retries only a stale revision, so the refusal ends the script.
 - 2026-12-22T06:36Z Reproduction on the remote build machine (arm64, idle), 30 tries a gap: real pointer clicks on radius 10 then a top bar segment, 60, 110, 160, 260 and 460 ms apart: no second click lost. The app enabled the bar 48 to 68 ms after the first click, as read by polling the tree. The inspect presses back to back: 0 refusals in 60. Now: the clicks in one write, and the same with every core busy.
 - 2026-12-22T06:39Z assigned: click agent
+- 2026-12-22T06:50Z A person's click can be lost the same way, and the check shows it: real pointer clicks under sway on the remote build machine (arm64), 20 tries each.
+  - Radius 10, then a top bar segment in the same burst of pointer events: the second click lost 20 times of 20, idle and with every core busy.
+  - The same burst with the bar already enabled (radius 16 first): 0 lost of 20, idle and busy. So the loss is the bar's disabled state, judged before the app's answer to the first click.
+  - 10 ms apart: 0 lost idle, 10 of 20 lost with every core busy. 20 to 200 ms apart: 0 lost, idle or busy.
+  - The renderer drops a pointer press on a disabled element at the press (pointer down), against the tree it has; the app's answer that enables the bar comes a few milliseconds later, longer on a loaded machine.
+  - So the window is the app's answer time to the first click: under 10 ms here when idle, far below a person's two clicks; a person meets it when the app is slow to answer (a heavy render, a slow machine), where a native app would take the second click after the first's handler. The inspect path's refusal on x86_64 is the same window, met by the test's two presses a few milliseconds apart.

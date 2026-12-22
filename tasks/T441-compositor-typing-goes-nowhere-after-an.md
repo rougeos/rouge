@@ -1,11 +1,11 @@
 ---
 id: T441
 title: Compositor: typing goes nowhere after an app closes with a menu open
-status: in-progress
+status: done
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:33Z
+updated: 2026-12-22T06:50Z
 ---
 
 ## Goal
@@ -24,8 +24,8 @@ Cause, from the code: when a window goes, the keyboard is moved only if it was o
 
 - [x] Both cases above end with the keyboard on B; each has a check that was seen to fail first, on both renderers.
 - [x] A window that goes while unmapped, and the end of a menu whose window is gone or unmapped, give the keyboard to the top window.
-- [ ] The desktop workflow is green on the exact head, its lines read.
-- [ ] Checked by the coordinator and on main.
+- [x] The desktop workflow is green on the exact head, its lines read.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -46,3 +46,18 @@ Cause, from the code: when a window goes, the keyboard is moved only if it was o
   - Locally on both renderers: focus_after_menu green (8.4 s); run, protocol, popup_grabs, shell, modes, stuck, first_click, lesser, focus_feed, scale_follow and scale_follow_review green; 66 unit checks; clippy clean.
 - 2026-12-22T06:33Z checked: Both cases above end with the keyboard on B; each has a check that was seen to fail first, on both renderers.
 - 2026-12-22T06:33Z checked: A window that goes while unmapped, and the end of a menu whose window is gone or unmapped, give the keyboard to the top window.
+- 2026-12-22T06:50Z Desktop run 50992663862 on 5f585099 is green in all four parts: 22 T441 checks pass and none fail; focus_after_menu takes 8.0 s (pixman) and 8.1 s (gles), now in the step table as (8, 8).
+  - Head and lines sent to the coordinator.
+- 2026-12-22T06:50Z checked: The desktop workflow is green on the exact head, its lines read.
+- 2026-12-22T06:50Z checked: Checked by the coordinator and on main.
+- 2026-12-22T06:50Z done
+
+## Result
+
+On main as 8a5c7ed5, from head 5f585099 on desktop run 50992663862, read by the coordinator: 22 lines of the new step pass on both renderers, none fail.
+
+When an app goes away or its window is unmapped while one of its menus is open, the keyboard now goes to the next window. Before, it was left on no window and what a person typed went nowhere until they clicked. The cases were seen failing on main's compositor first.
+
+One widening, accepted: an exclusive layer surface (a lock screen, a launcher) that opens while a menu holds the keyboard now ends that menu and takes the keyboard. Before, keys kept going to the menu under it.
+
+Not tried on hardware: it reaches the laptop with the next image.
