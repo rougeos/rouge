@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T11:50Z
+updated: 2026-12-22T12:09Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - Dedicated non-root user rouge-apple-fwextract (UID 852) + isolated /run/rouge-apple/firmware + read-only (0440) udev scoping to internal nvme-apple Apple APFS/Boot GPT partition types + RestrictAddressFamilies=none (systemd-analyze security: 0.7 SAFE on live M1; 1.5 OK for CAP_SYS_MODULE-only wireless-load)
   - Sealed-only System volume enforcement, fatal integrity with no cross-partition fallback, shared run-level resource budgets, ASCII-only collision & /usr/lib/firmware anti-shadowing refusal, fail-closed wipe & manifest-before-swap ordering
   - Recorded Q300 in specs/open-questions.md linked to Q114; 38/38 unit tests pass under python3 -I -B and all 5 review reproducers verified; awaiting os-coordinator pre-push clearance
+- 2026-12-22T12:09Z OS coordinator: round two read by the same reader, with its first reproductions run again and new ones. Not cleared yet.
+  - Fixed and shown so: the user of its own with no socket access, its own runtime folder, stale output removed on failure, required parts no longer skippable, a budget for the whole run (about 10 s and 110 MiB at worst, not exceeded in any try), ambiguous names refused.
+  - Left, as a closed list for a third and last pass that I read myself: one source candidate or the run fails (the choice was by name order and three routes still moved on to another partition); the limit said plainly in the README; a start-up race with udev; the name check over all the kernel's firmware folders; tests a reverted fix survives; small staging points.
+  - The design's limit stands as recorded in Q300 and Q114

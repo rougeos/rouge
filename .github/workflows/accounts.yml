@@ -60,7 +60,9 @@ jobs:
   accounts:
     name: accounts ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    # Longest part measured: 24 min (O). A part that hangs is ended at three
+    # times that, not after six hours (a hung CT held main's run, 2026-12-22).
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
