@@ -9,8 +9,9 @@ count button's presses and the dialog's end unchanged):
 - `focus.desktop.<menu|popover|select|context>`: a press on the desktop beside the window; the
   window is shown inactive from that press (`focus.desktop.inactive`: the mark whose width follows
   `inactive:` in the inspect tree);
-- `focus.dialog.stays`: a dialog stays open after a press on the desktop, and is not cancelled;
-  `focus.dialog.select`: a select inside it closes, the dialog stays;
+- `focus.dialog.stays`: a dialog stays open after a press on the desktop (its Cancel and its
+  dismissal would both close it); `focus.dialog.select`: a select inside it closes, the dialog
+  stays; `focus.dialog.ended-by-escape`: Escape then cancels it, and nothing else changed;
 - `focus.window.opens`: a menu open, another window opens and takes the focus;
 - `focus.window.press`: a select open, a press on the other window.
 
@@ -58,10 +59,6 @@ def readouts(a):
         return all(v is not None for v in seen.values())
     wait_for(read, 2, 0.05)
     return dict(seen)
-
-
-def readout(a, id):
-    return readouts(a)[id]
 
 
 def has(a, id):
@@ -225,17 +222,19 @@ def run(s):
     s.click(*DESK)
     time.sleep(1)
     settle(a)
-    check("focus.dialog.stays", opened and has(a, "dlg") and readout(a, "out-dialog") == "", {"opened": opened, "open after": has(a, "dlg"), "dialog's end": readout(a, "out-dialog")})
+    # A dialog's Cancel and dismissal both close it (the tree, while it is open, holds only the
+    # dialog: the readouts are read once it has closed).
+    check("focus.dialog.stays", opened and has(a, "dlg"), {"opened": opened, "open after": has(a, "dlg")})
     opened = open_("inner")
     s.click(*DESK)
     gone = wait_for(lambda: not has(a, "inner-list"), 3, 0.05)
     settle(a)
-    check("focus.dialog.select", opened and bool(gone) and has(a, "dlg") and readout(a, "out-dialog") == "",
-          {"opened": opened, "closed": bool(gone), "dialog open": has(a, "dlg"), "dialog's end": readout(a, "out-dialog")})
+    check("focus.dialog.select", opened and bool(gone) and has(a, "dlg"), {"opened": opened, "closed": bool(gone), "dialog open": has(a, "dlg")})
     activate()
     s.key(ESC)
     wait_for(lambda: not has(a, "dlg"), 3, 0.05)
     before = readouts(a)
+    check("focus.dialog.ended-by-escape", before["out-dialog"] == "cancel" and before["out-size"] == "medium", before)
 
     # Another window opens and takes the focus.
     opened = open_("menu")
