@@ -2812,6 +2812,95 @@ ws = r.get("windows", []) if isinstance(r, dict) else r
 print(json.dumps([{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame")} for w in ws]))
 """
 
+# Ours' control socket for the console switch (T443): `return.py frames`:
+# the frame log's drawn and flips, or the error, asked with a 5 s limit;
+# `return.py picture OUT`: the socket's picture (PNG, RGBA) written to OUT;
+# `return.py compare A B RECTS`: the two pictures' mean difference of RGB in
+# the rectangles (a JSON list of [x, y, w, h]), and the share of their pixels
+# that differ by more than 24 in a channel.
+G7_RETURN = """import json, os, socket, struct, sys, zlib
+rt = os.environ.get("XDG_RUNTIME_DIR", "")
+def ask(cmd, timeout):
+    names = sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(timeout)
+    s.connect(os.path.join(rt, names[0]))
+    s.sendall(json.dumps({"cmd": cmd}).encode() + b"\\n")
+    d = b""
+    while b"\\n" not in d:
+        c = s.recv(65536)
+        if not c:
+            break
+        d += c
+    head, _, rest = d.partition(b"\\n")
+    r = json.loads(head)
+    n = r.get("bytes") if isinstance(r, dict) else None
+    while n and len(rest) < n:
+        c = s.recv(1 << 20)
+        if not c:
+            break
+        rest += c
+    return r, rest
+def load(path):
+    d = open(path, "rb").read()
+    i, idat = 8, b""
+    while i < len(d):
+        n, t = struct.unpack(">I4s", d[i:i + 8])
+        c = d[i + 8:i + 8 + n]
+        i += 12 + n
+        if t == b"IHDR":
+            w, h = struct.unpack(">II", c[:8])
+        elif t == b"IDAT":
+            idat += c
+    raw, bpp = zlib.decompress(idat), 4
+    stride, out, prev, o = w * bpp, bytearray(), bytearray(w * bpp), 0
+    for _ in range(h):
+        f, line = raw[o], bytearray(raw[o + 1:o + 1 + stride])
+        o += 1 + stride
+        if f == 2:
+            line = bytearray((a + b) & 255 for a, b in zip(line, prev))
+        elif f in (1, 3, 4):
+            for x in range(stride):
+                a = line[x - bpp] if x >= bpp else 0
+                b = prev[x]
+                if f == 1:
+                    line[x] = (line[x] + a) & 255
+                elif f == 3:
+                    line[x] = (line[x] + (a + b) // 2) & 255
+                else:
+                    c = prev[x - bpp] if x >= bpp else 0
+                    pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                    line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        out += line
+        prev = line
+    return w, h, out
+try:
+    if sys.argv[1] == "frames":
+        r, _ = ask("frames", 5)
+        f = r.get("frames", {}) if isinstance(r, dict) else {}
+        print(json.dumps({"drawn": f.get("drawn"), "flips": f.get("flips")} if r.get("ok") else {"error": r.get("error")}))
+    elif sys.argv[1] == "picture":
+        r, png = ask("picture", 20)
+        if r.get("ok"):
+            open(sys.argv[2], "wb").write(png[:r["bytes"]])
+        print(json.dumps({k: r.get(k) for k in ("ok", "width", "height", "bytes", "error")}))
+    else:
+        (wa, ha, a), (wb, hb, b) = load(sys.argv[2]), load(sys.argv[3])
+        tot = n = far = 0
+        for x0, y0, rw, rh in json.loads(sys.argv[4]):
+            for y in range(y0, min(y0 + rh, ha, hb)):
+                for x in range(x0, min(x0 + rw, wa, wb)):
+                    i, j = (y * wa + x) * 4, (y * wb + x) * 4
+                    ds = [abs(a[i + k] - b[j + k]) for k in range(3)]
+                    tot += sum(ds)
+                    n += 1
+                    far += max(ds) > 24
+        print(json.dumps({"size": [wa, ha, wb, hb], "pixels": n, "mean": round(tot / 3 / n, 2) if n else None,
+                          "far": round(far / n, 4) if n else None}))
+except Exception as e:  # noqa: BLE001
+    print(json.dumps({"error": repr(e)[:300]}))
+"""
+
 # An app's inspect interface (kit/docs/backend.md, "The inspect interface").
 # `spelling.py SOCK marks`: the text fields that hold words marked as
 # misspelled; `SOCK node ID`: one node of the tree (role, value, bounds in
@@ -2873,7 +2962,9 @@ def t_play():
     strip once its zone is in (T351: the strip's piece file says it
     reserves space; ours reports the session ready once that space counts
     in the layout, or at its bound, and a window placed before the space
-    came is placed again when it does).
+    came is placed again when it does); and after a switch to the text
+    console and back, ours answers, draws and flips again, and the screen
+    shows the desktop again, not the console (T443; sleep is not covered).
     Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
@@ -2893,7 +2984,8 @@ def t_play():
             "cursors from /usr/share/icons/rouge' with N and M at least 1 (T106). A Messages window started as the "
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
             "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
-            "just right of its edge at 40% of its height are darker by at least 4% (mean of RGB, at most 0.96 of its value in G7-play.png: a ratio, since what lies under the window sets the value), and "
+            "just right of its edge at 40% of its height are darker by at least 4% (mean of RGB, at most 0.96 of its value in G7-before-tall.png, "
+            "dumped with Tasks closed just before the window opened: the same pixels without it), and "
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
             "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
@@ -2911,9 +3003,16 @@ def t_play():
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
             "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
             "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
-            "app-org.gnome.Zenity@... in app.slice. With the opener replaced by one that fails, `rouge-session start` "
+            "app-org.gnome.Zenity@... in app.slice. Then chvt 1, 2 s, chvt back to the session's VT, 3 s (T443): ours' control "
+            "socket answers frames within 5 s, and 1 s later drawn and flips have both grown since before the switch; its "
+            "picture matches the one before in the still areas (16 by 16 cells 40 points clear of every window, and the "
+            "strip's row: mean difference of RGB at most 4, at most 2% of the pixels differing by more than 24 in a channel); "
+            "QEMU's screendump of the scanout (G7-return.png) matches G7-opened.png in the same areas by the same measure, "
+            "with under half of their pixels near black (the console's text screen is); and ours' journal has 'session "
+            "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. With the opener replaced by one that fails, `rouge-session start` "
             "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-cursor-*.png and G7-opened.png, and the journal's 'could not paint' lines")
+            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
+            "ours' lines on the session's pause and return")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2987,7 +3086,11 @@ def t_play():
             t.write(G7_SPELLING)
         push_file(v, t.name, "/run/g7/spelling.py")
         os.unlink(t.name)
-        v.run("chmod 644 /run/g7/windows.py /run/g7/spelling.py")
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+            t.write(G7_RETURN)
+        push_file(v, t.name, "/run/g7/return.py")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/windows.py /run/g7/spelling.py /run/g7/return.py")
         rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G", lines=3)
         rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {u}", lines=3)
         checks["created and signed in"] = rc1 == 0 and rc2 == 0
@@ -3166,6 +3269,20 @@ def t_play():
             sum(strip_bg) / 3 >= 150 and chrome is not None and max(abs(a - b) for a, b in zip(strip_bg, chrome)) <= 40)
         ev.append(f"--- the strip's colour {strip_bg}; Tasks' sidebar {chrome} (window {tasks_w})")
 
+        # Tasks is closed before the tall window opens, and the screen dumped
+        # (G7-before-tall): the shadow's reading compares the same pixels
+        # with the window and without it. Read against G7-play, the spot lay
+        # inside Tasks' own shadow, which moved with Tasks' place (0.943 and
+        # 0.950 in runs 50973786937 and 50980325407, the reading with the
+        # window being 90.8 in both).
+        for row in unit_of("io.rouge.Tasks"):
+            v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "io.rouge.Tasks" for w in windows()):
+            time.sleep(2)
+        time.sleep(2)
+        bw, bh, bpx = screendump(qsock, "G7-before-tall")
+
         def fitted(w):
             return (w.get("app_id") == "io.rouge.prototypes.Messages"
                     and all(isinstance(w.get(k), int) for k in ("y", "height"))
@@ -3184,8 +3301,8 @@ def t_play():
         # A shadow under the window (T329): the new window is the active one,
         # whose shadow reaches furthest. Just right of its edge, at 40% of its
         # height, 8 columns by 20 rows are darker than the same pixels in
-        # G7-play, before it opened (what is there, the windows behind it,
-        # does not move); and the painter refused no piece. The darkening is
+        # G7-before-tall, before it opened (what is there does not move);
+        # and the painter refused no piece. The darkening is
         # a ratio, since what lies under the window sets the value: over a
         # white window 255.0 became 240.2 (5.8% darker, run 50951162474), over
         # the desktop 96.3 became 90.8 (5.7%, run 50965668633); 4% is asked.
@@ -3197,8 +3314,8 @@ def t_play():
         before = after = None
         if tall and isinstance(tall.get("x"), int) and isinstance(tall.get("width"), int):
             sx, sy = tall["x"] + tall["width"] + 2, tall["y"] + int(tall["height"] * 0.4)
-            if sx + 8 <= min(pw, fw) and sy + 20 <= min(ph, fh):
-                before, after = round(mean(ppx, pw, sx, sy), 1), round(mean(fpx, fw, sx, sy), 1)
+            if sx + 8 <= min(bw, fw) and sy + 20 <= min(bh, fh):
+                before, after = round(mean(bpx, bw, sx, sy), 1), round(mean(fpx, fw, sx, sy), 1)
         _, refused = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'could not paint'")
         checks["a shadow under the active window, and no piece refused"] = (
             before is not None and after <= before * 0.96 and refused.strip() == "0")
@@ -3485,7 +3602,88 @@ def t_play():
         ev.append(f"--- windows after the opener: {ws}\n--- units: {unit_of('io.rouge.prototypes.Files')} "
                   f"{unit_of('io.rouge.prototypes.Messages')} {unit_of('org.gnome.Zenity')}")
         time.sleep(5)
-        screendump(qsock, "G7-opened")
+        ow, oh, opx = screendump(qsock, "G7-opened")
+
+        # The session's return (T443): a switch to the text console and back.
+        # Ours is paused, then takes the session back and must draw again:
+        # before the fix it blocked itself on a lock at every return, so its
+        # control socket stopped answering and the screen kept the console's
+        # text. Read before and after: the control socket's frame log (drawn
+        # and flips) and its picture (which redraws the scene, so it does not
+        # prove what is scanned out), and QEMU's screendump of the scanout,
+        # which is what a person sees. Compared in the still areas: 16 by 16
+        # cells 40 points clear of every window (their shadows), and the
+        # strip's row. Not covered: sleep (s2idle). This is not a sleep check.
+        t_ret = time.time()
+        rbox = []
+        for w in windows():
+            r = w.get("frame") or w
+            if all(isinstance(r.get(k), int) for k in ("x", "y", "width", "height")):
+                rbox.append((r["x"] - 40, r["y"] - 40, r["width"] + 80, r["height"] + 80))
+        still = [[x, y, 16, 16] for y in range(0, strip_top - 16, 16) for x in range(0, ow - 15, 16)
+                 if not any(bx < x + 16 and x < bx + bw_ and by < y + 16 and y < by + bh_ for bx, by, bw_, bh_ in rbox)]
+        still.append([0, strip_top + 3, ow, oh - strip_top - 5])
+        rt_dir = f"/run/user/{uid}"
+
+        def frames_now():
+            _, t = v.run(f"{mgr} timeout 15 python3 /run/g7/return.py frames 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-200:]}
+        f0 = frames_now()
+        _, p0 = v.run(f"{mgr} timeout 30 python3 /run/g7/return.py picture {rt_dir}/g7-p0.png 2>&1 | tail -1", timeout=60)
+        _, vt = v.run(f"sid=$(loginctl show-user {u} -p Display --value); loginctl show-session \"$sid\" -p VTNr --value")
+        vt = vt.strip() if vt.strip().isdigit() else "8"
+        v.run(f"chvt 1; sleep 2; chvt {vt}; sleep 3", timeout=60)
+        t_ask = time.time()
+        f1 = frames_now()
+        answered = round(time.time() - t_ask, 1)
+        checks["after a switch to the console and back, ours answers its control socket within 5 s"] = (
+            isinstance(f1.get("drawn"), int) and answered <= 5)
+        time.sleep(1)
+        f2 = frames_now()
+        checks["after the switch, ours draws and flips again"] = all(
+            isinstance(f.get(k), int) for f in (f0, f2) for k in ("drawn", "flips")) and (
+            f2["drawn"] > f0["drawn"] and f2["flips"] > f0["flips"])
+        _, p1 = v.run(f"{mgr} timeout 30 python3 /run/g7/return.py picture {rt_dir}/g7-p1.png 2>&1 | tail -1", timeout=60)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as t:
+            json.dump(still, t)
+        push_file(v, t.name, f"{rt_dir}/g7-still.json")
+        os.unlink(t.name)
+        _, cmp_out = v.run(f"chmod 644 {rt_dir}/g7-still.json; {mgr} timeout 120 python3 /run/g7/return.py compare "
+                           f"{rt_dir}/g7-p0.png {rt_dir}/g7-p1.png \"$(cat {rt_dir}/g7-still.json)\" 2>&1 | tail -1", timeout=180)
+        try:
+            pic = json.loads(cmp_out.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            pic = {"error": cmp_out.strip()[-200:]}
+        checks["after the switch, the control socket's picture matches the one before in the still areas"] = (
+            isinstance(pic.get("mean"), (float, int)) and pic["mean"] <= 4 and pic["far"] <= 0.02)
+        rw_, rh_, rpx = screendump(qsock, "G7-return")
+        tot = n = far = dark = 0
+        for x0, y0, cw, ch in still:
+            for y in range(y0, min(y0 + ch, oh, rh_)):
+                for x in range(x0, min(x0 + cw, ow, rw_)):
+                    i, j = (y * ow + x) * 3, (y * rw_ + x) * 3
+                    ds = [abs(opx[i + k] - rpx[j + k]) for k in range(3)]
+                    tot += sum(ds)
+                    n += 1
+                    far += max(ds) > 24
+                    dark += max(rpx[j:j + 3]) < 16
+        scr = {"pixels": n, "mean": round(tot / 3 / n, 2) if n else None, "far": round(far / n, 4) if n else None,
+               "near-black": round(dark / n, 4) if n else None}
+        checks["after the switch, the screen shows the desktop again, not the console (QEMU's screendump)"] = (
+            bool(n) and scr["mean"] <= 4 and scr["far"] <= 0.02 and scr["near-black"] < 0.5)
+        _, jr = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
+                      "'session (paused|active again|taken back)|after the session.s return|page flip lost' | cut -c1-260 | tail -12")
+        checks["after the switch, ours' journal says the session was taken back and its first frame is on the screen, "
+               "with no page flip lost"] = (
+            "session taken back" in jr and "the first frame after the session's return is on the screen" in jr
+            and "page flip lost" not in jr)
+        ev.append(f"--- the console switch (chvt 1, 2 s, chvt {vt}, 3 s; T443), {round(time.time() - t_ret)} s in all: "
+                  f"frames before {f0}, after {f1} (answered in {answered} s), 1 s later {f2}; pictures {p0.strip()[-120:]} "
+                  f"then {p1.strip()[-120:]}, compared in {len(still)} still areas: {pic}; the scanout against G7-opened: "
+                  f"{scr}\n--- ours' journal on the session's pause and return\n{jr}")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
 
