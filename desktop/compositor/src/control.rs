@@ -29,9 +29,11 @@
 //!                       set now on every touchpad; "default":true alone for
 //!                       the defaults
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
-//!                       (scroll.rs): `gain`, `v_half`, the defaults
-//!   {"cmd":"set_scrolling","gain":1.2,"v_half":130}  either or both set
-//!                       now; "gain":"default" for the defaults
+//!                       (scroll.rs): `gain`, `v_half`, `top`, `v_grow`, the
+//!                       defaults
+//!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
+//!                       any of them set now, the others kept;
+//!                       "gain":"default" alone for the defaults
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
@@ -117,7 +119,7 @@ enum Request {
     Scrolling,
     /// Its values set, either or both: `gain`, `v_half`, or "default" for
     /// `gain` alone (both back to the defaults).
-    SetScrolling { gain: Option<Value>, v_half: Option<f64> },
+    SetScrolling { gain: Option<Value>, v_half: Option<f64>, top: Option<f64>, v_grow: Option<f64> },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -640,14 +642,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "cursor_debug": on})
         }
         Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
-        Request::SetScrolling { gain, v_half } => {
+        Request::SetScrolling { gain, v_half, top, v_grow } => {
             let cur = state.scroll_feel;
+            let others = v_half.is_some() || top.is_some() || v_grow.is_some();
+            let given = |cur: crate::scroll::Feel, gain: f64| {
+                crate::scroll::Feel::new(gain, v_half.unwrap_or(cur.v_half), top.unwrap_or(cur.top), v_grow.unwrap_or(cur.v_grow))
+            };
             let feel = match gain {
-                Some(Value::String(d)) if d == "default" && v_half.is_none() => Ok(crate::scroll::Feel::DEFAULT),
+                Some(Value::String(d)) if d == "default" && !others => Ok(crate::scroll::Feel::DEFAULT),
                 Some(Value::String(_)) => Err("gain is a number, or \"default\" alone".to_string()),
-                Some(g) => g.as_f64().ok_or_else(|| "gain is a number".to_string()).and_then(|g| crate::scroll::Feel::new(g, v_half.unwrap_or(cur.v_half))),
-                None if v_half.is_some() => crate::scroll::Feel::new(cur.gain, v_half.unwrap_or(cur.v_half)),
-                None => Err("give gain, v_half or both".to_string()),
+                Some(g) => g.as_f64().ok_or_else(|| "gain is a number".to_string()).and_then(|g| given(cur, g)),
+                None if others => given(cur, cur.gain),
+                None => Err("give gain, v_half, top, v_grow, or several".to_string()),
             };
             match feel {
                 Ok(f) => {
@@ -869,9 +875,9 @@ fn touchpad_report(state: &Comp) -> Value {
 fn scrolling_report(state: &Comp) -> Value {
     let (f, d) = (state.scroll_feel, crate::scroll::Feel::DEFAULT);
     json!({
-        "gain": f.gain, "v_half": f.v_half,
-        "default": {"gain": d.gain, "v_half": d.v_half},
-        "units": "v_half in the input library's units a second (about 10.5 a millimeter of finger travel on a trackpad)",
+        "gain": f.gain, "v_half": f.v_half, "top": f.top, "v_grow": f.v_grow,
+        "default": {"gain": d.gain, "v_half": d.v_half, "top": d.top, "v_grow": d.v_grow},
+        "units": "v_half and v_grow in the input library's units a second (about 10.5 a millimeter of finger travel on a trackpad)",
     })
 }
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:11Z
+updated: 2026-12-22T05:44Z
 ---
 
 ## Goal
@@ -61,3 +61,37 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - The focus could be stale or wrong (a popup of another window, an unmapped window, a dead surface). Ruled: the focus is the window that owns the surface with the keyboard, and it ends when the window is unmapped.
   - Titles carry control and direction characters. Ruled: removed by the compositor before the cut.
   - Each fix has its check written first and seen to fail. Nothing of the feed merges before the security list is closed.
+- 2026-12-22T05:21Z Proven on Linux by the menu bar's agent, with a probe piece handed both descriptors the way the compositor hands them: an app started by a piece does not hold the piece's display connection or its feed, early (before the piece has connected) or late. The runtime marks every inherited descriptor above the standard three close-on-exec before the first line of the piece's code. So the development strip in the image has no such hole today, and the outside reader's main finding was wrong on that point for our runtime.
+  - What is real: both variables that name the descriptors reach a child started with the default environment. A child that is a Wayland client would then take its own descriptor of that number for its display connection and fail or talk to the wrong thing. The strip's opener passes a short environment of its own and is not affected.
+  - The fix stays as ruled, not relying on the runtime: the launcher marks both descriptors close-on-exec itself, removes both variables before the worker starts, and hands the feed's number through the framework. The probe becomes a behaviour check.
+  - The scroll fix landed meanwhile (main 8af969d2), and the image's next pin is that commit.
+- 2026-12-22T05:25Z Step 2 (the feed), after both outside readings: pushed 7700d226 (the checks) and df9d2d61 (the fix); desktop run 50980687977.
+  - The previous head df182928 was green on run 50977325298.
+  - Changes:
+  - the feed only for a piece that asks (feed = yes), never for a --shell command;
+  - one line a turn of the loop, and only for the focused window;
+  - control and bidirectional characters taken out;
+  - the piece's queue never resends what it last gave;
+  - MSG_NOSIGNAL;
+  - one writable watch, kept while the socket is full;
+  - popup and subsurface focus resolved to their window; unmap and surface death clear the focus;
+  - stop_all closes the feeds; the pidfd leak on the fault path fixed.
+  - Seen failing: 5 unit checks with the old behaviour put back; the headless check on df182928 (6 failures).
+  - Locally green on both renderers: focus_feed, shell, pieces, pieces_review; 61 unit checks.
+  - The kit side (close-on-exec, the variables) is t430-menubar's on kit/t431-feed-kit.
+- 2026-12-22T05:35Z Step 2 after both readings: desktop run 50980687977 on df9d2d61 is green, all four parts.
+  - focus_feed: 22 checks a renderer pass, none fail; the step takes 2.2 s.
+  - MEASURE: 10,000 titles of the focused window built 157 lines.
+  - MEASURE: 20,000 titles of 500 characters with a piece that does not read: 317 lines built, 168 read; the control socket answered in 0 ms.
+  - The head and the table of findings went to the coordinator.
+- 2026-12-22T05:37Z Step 2 after both readings: the compositor's side is at df9d2d61 (desktop run 50980687977, green in all four parts, read by the coordinator), the framework's side on its own branch (kit/t431-feed-kit), its workflow run in progress.
+  - The coordinator read both diffs: the feed's module whole, its hooks, the launcher, the native call and the two checks.
+  - Every finding of the two readers has a fix; most have a check seen failing on the old code first. Those with no check are said so in the agent's table (the cleanup at exit, the lock, the dead surface).
+  - Measured: 10,000 title changes of the focused window build 157 lines, of a window without the focus none; 20,000 titles of 500 characters with a piece that does not read leave the control socket answering in 0 ms.
+  - The code changed enough (how the focus is resolved, sending from the loop's idle) that it goes to both outside readers once more before it merges; started 05:40 UTC, from empty folders, the sources in the prompt.
+- 2026-12-22T05:44Z Both outside readers gave a second pass on the fixed code (this time both gave a security reading).
+  - They agree on one real fault: the keyboard on a surface that cannot be resolved to a mapped window kept the previous window as the focus, which is right only for the shell's own layers. A window not mapped, an orphaned popup or, later, the lock's surface would leave the bar naming, and being sent the titles of, a window without the keyboard. Ruled: the old focus is kept only for a surface positively found to be a layer surface.
+  - Ruled as well: a state at most every 16 ms, a single change still sent at once; a hang-up on a piece's end noticed when the loop reports it; the launcher takes the descriptors before anything else it does, takes only a sane number that is a socket, closes what it cannot protect, and handles the piece with no surfaces.
+  - Declined, with the reason in the module's text: removing more characters (joiners and tag characters are parts of emoji, direction marks are ordinary in right-to-left text); the reader draws the string isolated and clipped.
+  - Judged closed by both: the repeated lines, SIGPIPE, the flood from a window without the focus, the cleanup at stop.
+  - The two harness folders are emptied; the readings are kept untracked under build/t431-review/.

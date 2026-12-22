@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:03Z
+updated: 2026-12-22T05:38Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -69,3 +69,12 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T04:56Z The piece starts on Linux: built on the remote build machine from the branch and started as the only shell piece of our compositor, headless, at the laptop's scale. The coordinator looked at its picture: 49 pixels of black along the top (28 points at 1.75) with the clock at its end; no name (no feed yet) and no battery (none on that machine), as expected. First frame 1.1 s after its start, on the software GPU.
   - Not read there: the space it reserves (the compositor on that machine is an older build); that goes in the behaviour check after the owner's word.
 - 2026-12-22T05:03Z The compositor's side of the focus feed is on kit/t431-desktop-corners (df182928), not on main yet: the form agreed, a title cut at 512 characters and an app id at 255, the piece's end shut for writing. The bar's reader matches it (opened read-only, never writes).
+- 2026-12-22T05:25Z Feed security, kit side (T431, ruling 1b/1c), on kit/t431-feed-kit:
+  - Proof on Linux: Node v26 marks inherited descriptors close-on-exec at its own start, so no child of a piece held its display connection or the feed. But every child had WAYLAND_SOCKET and ROUGE_SHELL_FEED in its environment (the worker's copy).
+  - The check shell-feed, seen failing at 7d5f4713 (5 failures: the variables in every child, and the feed read by a piece that does not declare it).
+  - The fix at 0561db82: the launcher takes both in the main thread (close-on-exec natively, the feed's variable removed, neither in the worker's environment); kit.readsShellFeed writes feed = yes; shellFeed() in @rouge-kit/react gives the number. Checks running on the remote machine.
+- 2026-12-22T05:31Z Feed security fix, kit/t431-feed-kit 0561db82:
+  - On the remote machine: shell-feed passes all 12 (no variable and no descriptor in a child early and late, both close-on-exec in the piece, the feed only through shellFeed() and only when declared); shell passes; the CLI's unit tests 12 of 12.
+  - The full workflow run (with x86_64 and macOS) started.
+  - On the bar's branch, d3e9e607: the code says the focused app's id is a claim, drawn in a text element of its own.
+- 2026-12-22T05:38Z Feed kit side, 6fd7beac (kit-coordinator's two remarks): a feed handed to a piece that does not declare it is now closed by the launcher (check shell-feed.unread.piece-closed-the-feed, passing on the remote machine); the doc and the review checklist say that a piece in a main-thread model starts no program before it is shown (the painter starts none). Full workflow run (ci all) started on 6fd7beac.

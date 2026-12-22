@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:56Z
+updated: 2026-12-22T05:22Z
 ---
 
 ## Goal
@@ -117,3 +117,15 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - A nudge 167; an ordinary scroll 432; a brisk one 484; a flick 2949.
   - Beside the curve to try (167, 432, 485, 3255): the same on everything but a flick, which goes 9% less far.
   - To be named only if the owner says flicks go too far.
+- 2026-12-22T05:21Z The fix is on main at 8af969d2, landed on kit run 50976026007 (ea3e109e), read by the coordinator: green on arm64, x86_64 and macOS. The renderer pin is de03c1af on the fork (tag pin-2026-12-22d), which also holds T410's fix.
+  - A scroll on Linux is now timed by the compositor's time for it, so a flick glides the same however late the app reads it: the same flick that travelled 972 to 4747 points at the old pin travels 2099 three times out of three.
+  - The compositor's mapping can grow with the fingers' speed; its default is unchanged until the owner has tried it.
+  - What is left: the image takes this pin (pushed to the image branch now), the laptop gets that image, then one message to the owner with the curve to try and its table.
+- 2026-12-22T05:21Z The landing run on the branch, kit 50976026007 (ea3e109e), is green but did not judge the flick part: no compositor is built on a branch unless the painter changes.
+  - The coordinator landed it on main as 8af969d2, with the renderer pin at de03c1af.
+  - The flick part is judged first in main's kit run 50980107498, where a missing compositor is a failure. I read it there.
+- 2026-12-22T05:22Z A correction to the entry above, by the coordinator: the branch run it landed on (50976026007) did not judge the flick check. Its log says the part was skipped for want of a compositor, which the kit workflow builds on a branch only when the painter changes. The coordinator read the jobs green and not that line; unjudged is not a pass.
+  - Everything else in the run was judged, the pin move included, on arm64, x86_64 and macOS.
+  - The flick check's proof so far is the remote machine: all 12 checks pass at the fork commit with the fix, twice, and fail at the old pin.
+  - Main's own kit run on 8af969d2 (50980107498) judges it, since on main a missing compositor is a failure. The image's second pin is not merged before that run has passed it.
+  - To fix: a branch that adds or changes a part that needs our compositor must not be able to go green with that part unjudged.
