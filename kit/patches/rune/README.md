@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and the two fields the clipping patch below left out of the verify code's pattern (`verify-clip-inset-bands.patch`, T480).
 
 ## Moving to a newer upstream
 
@@ -1278,6 +1278,12 @@ This is the renderer's part of the running list of patches that their own projec
 - **Later**: `clamp_fade_line` keeps an unused `r_exact` parameter (drop it or use it), and
   `close_clip_bands` walks the ancestors once per open band at each close (fine while bands do
   not nest deeply).
+- **A debug build**: this patch added `clip_inset` and `clip_bands` to `VisualRareExtra` but not
+  to the destructuring in `memo/verify/diff/visuals.rs`, which is compiled only with debug
+  assertions; so from 91a388c5 on, a debug build of the renderer does not compile (E0027), and
+  release builds (CI, the image, the canvas) do not see it. The fix names both and compares them
+  as `clip_corners` is: `proposed/verify-clip-inset-bands.patch` (T480), on the fork's head
+  af8e03d0.
 
 ### Scrolling: a lift past an end carries its own share into the return
 
