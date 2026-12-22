@@ -13,7 +13,8 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
+os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1411,6 +1412,52 @@ def part_sv():
     b.poweroff()
 
 
+ADG = os.path.join(HERE, "audio-dsp-guest.py")
+AD_IDS = ["AD1", "AD2", "AD3"]
+AD_TITLES = {
+    "AD1": ("No-profile clean no-op and service hardening", "rouge-audio-dsp user/group 851 with no home, nologin shell, "
+            "no other group membership in /etc/group, and empty SupplementaryGroups in systemctl show; systemd hardening "
+            "properties and StartLimitBurst=5 set; systemd-analyze security <= 1.0; exits 0 with no-profile log under "
+            "PrivateDevices=yes + DevicePolicy=closed; real unit exits 0 without restart or leftover processes"),
+    "AD2": ("Synthetic profile validation and fail-closed kernel_guard checks", "valid synthetic alsa_volume_lock "
+            "profile matches this VM with --check-profile and fails cleanly (exit 1, single clear error line) when run "
+            "against a missing ALSA card; kernel_guard.kind=none, ping_interval_ms >= lease_timeout_ms, positive "
+            "safe_gain_db, unknown JSON field, and symlinked profile are all refused"),
+    "AD3": ("Installed footprint and clean state", "binary at /usr/libexec/rouge-audio-dsp/rouge-audio-dsp is 0755 root:root "
+            "(exact size recorded); no maker profiles exist under /usr/share/rouge-audio-dsp/ or "
+            "/usr/share/rouge/variants/*/audio-dsp/; temporary test directory removed"),
+}
+
+
+def part_ad():
+    """AD1 to AD3: generic VM verification of rouge-audio-dsp (T316, T324
+    stage C1a) on the TEST image. Single boot, no network."""
+    t0 = time.time()
+    b = Box("AD")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/ad && chmod 755 /run/ad", check=True)
+        b.push(ADG, "/run/ad/ad.py")
+        b.run("chmod 644 /run/ad/ad.py", check=True)
+        rc, out = b.run("python3 -I /run/ad/ad.py 2>/run/ad/ad.err", timeout=180)
+        if rc != 0:
+            raise RuntimeError(f"AD: the guest script ended with {rc}")
+        res, _ = sv_take(out, AD_IDS, "AD")
+        for tid, passed, evidence in res:
+            record(tid, *AD_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/ad/ad.err", timeout=60)
+        record("AD", "Speaker protection service (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("AD-time", "Part AD's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 
@@ -1842,7 +1889,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1888,8 +1935,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "AD") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

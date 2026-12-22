@@ -129,7 +129,7 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03), then F4, the one with the network (a real Flathub
           # install, UNJUDGED when the network or Flathub is the cause).
-          O) args=(--parts O,FP,F4,SV) ;;
+          O) args=(--parts O,FP,F4,SV,AD) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \

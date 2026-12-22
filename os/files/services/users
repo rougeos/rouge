@@ -16,6 +16,7 @@
 #
 # name             number  service (its element)
 rouge-example      850     services/example/example.bst
+rouge-audio-dsp    851     services/audio-dsp/audio-dsp.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover

@@ -1,0 +1,61 @@
+# Hardware-agnostic speaker thermal and excursion protection service
+# (os/docs/service.md). No [Install] section: started only by variant
+# enablement or on demand; exits 0 cleanly on machines with no profile.
+[Unit]
+Description=Rouge speaker protection service
+After=sound.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/libexec/rouge-audio-dsp/rouge-audio-dsp
+# Dedicated fixed-UID system user (UID 851 in os/files/services/users).
+# No SupplementaryGroups=audio: hardware variants grant group access to only
+# the matched card's control and sense PCM nodes via udev.
+User=rouge-audio-dsp
+Group=rouge-audio-dsp
+UMask=0077
+# Zero capabilities.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# Read-only filesystem; no user homes; private /tmp.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Device access restricted strictly to ALSA character devices (/dev/snd/*) for
+# IV-sense capture and matched kernel-guard mixer controls. PrivateDevices=no
+# is required because DeviceAllow=char-alsa rw needs real /dev/snd nodes.
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=char-alsa rw
+# No network, no SysV IPC, private kernel keyring.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# Protect kernel state; read-only /sys stays available for DT/DMI profile
+# detection, ALSA card ID matching, and optional hwmon ambient temperature.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Single-process pure-Rust protection loop: tiny footprint, no thread pool.
+MemoryMax=32M
+TasksMax=8
+Restart=on-failure
+RestartSec=1
