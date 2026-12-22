@@ -8,7 +8,8 @@ Apps owns working versions of the [first-party apps](17-first-party-apps.md). Th
 2. **Start the chosen app in `apps/<name>/` (T388, Kit T244).** The [generator](../kit/docs/making-an-app.md) currently expects `kit/apps/`. Kit is moving the workspace and checking creation, focused preview, build and behavior from the new location. The image build must resolve the same packages offline.
 3. **Run it on the development image.** Use the image's framework while the OS team compares delivery options (T245). Verify the app from a clean install, including what happens after closing and reopening it.
 4. **Prove separate delivery for a packaged app.** Most apps get their own signed Flatpak from our registry and share the framework. T245 covers the framework, registry format and trust setup. T288 covers the offline baseline for core Flatpaks and choosing the newer copy. Files and Settings ship directly in the image ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
-5. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. Cover accounts in Settings, provider adapters, sync and [reactive queries](10-reactive-data.md).
+5. **Decide how components contribute to Settings (T398, Q208).** Review the [proposal](18-settings.md) for an account provider delivered separately and a page drawn by Settings. T399 to T401 cover the page, service boundaries and precedents. T403 covers running a Flatpak process inside that flow.
+6. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. Cover accounts in Settings, provider adapters, sync and [reactive queries](10-reactive-data.md).
 
 ## Data and implementation language
 

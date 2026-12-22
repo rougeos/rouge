@@ -42,7 +42,7 @@ Across the apps:
 ## Open
 
 - **Q207:** music.
-- **Q208:** which settings of an app live in Settings and which in the app; the accounts section.
+- **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
 - **Q212:** can the store ship as a signed Flatpak with the permissions it needs, update independently and remain available to every account? See Q176 and T288.
