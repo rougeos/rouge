@@ -1,0 +1,43 @@
+---
+id: T417
+title: CI: x86_64 on a branch only after arm64 has passed
+status: in-progress
+owner: performance agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T04:55Z
+---
+
+## Goal
+
+On a branch, the x86_64 jobs of the framework's workflow run only after the arm64 tests have passed.
+
+Found by the weekly performance review (T389): in three hours, 331 job-minutes went to x86_64 jobs of runs whose arm64 jobs had already failed the same way, and 791 to x86_64 on branches in all, a third of the workflow's runner time. x86_64 has reported without deciding a run since 2026-12-17. Each red branch run held five or six runner slots for nothing, at the hours when jobs waited 10 to 17 minutes for a runner.
+
+On main nothing changes: both architectures always run. A branch can still ask for x86_64 at once with a word in its commit message.
+
+The workflow file is announced to the OS coordinator before the push.
+
+## Done when
+
+- [ ] On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
+- [ ] main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
+- [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T04:18Z Announced to the OS coordinator before any push, as agreed for the workflows: nothing of the base reads the framework's x86_64 branch jobs; cleared. The runner queue measured by the review is the organization's limit of 60 jobs at once; that question is in the owner's inbox as T424, raised by the OS coordinator with both sides' figures.
+- 2026-12-22T04:28Z started
+- 2026-12-22T04:45Z Pushed kit/t417-x86-after-arm64 eb70980a (one signed commit), after the coordinator's clearance and T416's verdict. The change:
+  - kit.yml: a new job build (x86_64, after arm64) that needs the plan and every arm64 test job, and runs on a branch only when the plan has x86_64 and they all passed, with x86_64 test and image jobs of its own (same names, matrices and steps).
+  - The existing build (x86_64) and its jobs are main's path, unchanged, and on a branch run only with the word x86_64-now in brackets in the head commit.
+  - Separate test jobs because a job needing both builds would wait on main for the second's condition, which GitHub reads only once the arm64 tests end.
+  - The plan gets an x86_64_now output.
+  - kit/tests/tools/ci reads either build and says when a failed arm64 test is why x86_64 did not run.
+  - agents/ci.md and kit/docs/ci.md updated.
+  - Probe branch kit/t417-probe 9caa9e20 on top: every test job fails at once, on purpose, to show that no x86_64 job starts. It is for the coordinator to delete after.
+- 2026-12-22T04:55Z Probe run 50974740589 on kit/t417-probe 9caa9e20, made to fail: it failed as meant.
+  - The plan said x86_64 yes (the branch changes kit.yml), at once no.
+  - Every arm64 test job failed on purpose: conformance, unit-pictures, behaviour-1/2/3, and the shard guard.
+  - build (x86_64, after arm64) was skipped, and so was every x86_64 test and image job of both paths. Not one x86_64 runner was used.
+  - The branch stays until the coordinator says.

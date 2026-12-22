@@ -25,17 +25,32 @@ const own = dd >= 0 ? argv.slice(0, dd) : argv;
 const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
 const flag = (k) => own.includes(k);
 
+// A start that cannot begin (no such folder, a bundle that cannot be read, an invalid
+// declaration) ends with one line and a failing code (T384).
+const startFailed = (e) => {
+  process.stderr.write(`kit-react ${cmd}: ${e.message}\n`);
+  process.exit(1);
+};
+
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    if (opt("--app")) process.chdir(opt("--app"));
     const { launch } = await import("./launch.mjs");
-    await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+    try {
+      if (opt("--app")) process.chdir(opt("--app"));
+      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+    } catch (e) {
+      startFailed(e);
+    }
     break;
   }
   case "dev": {
     const { launch } = await import("./launch.mjs");
-    await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), titleBar: opt("--title-bar"), backendArgs });
+    try {
+      await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), titleBar: opt("--title-bar"), backendArgs });
+    } catch (e) {
+      startFailed(e);
+    }
     break;
   }
   case "build": {

@@ -8237,8 +8237,10 @@ def scrolling(renderer, target, work):
     set through the control socket (`scrolling`, `set_scrolling`): by default
     linear, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
     every 8 ms (750 a second) gets a quarter of them and one of 2 units every
-    8 ms (250 a second) an eighth; values out of bounds are refused and
-    change nothing; "default" puts the defaults back. Events carry their own
+    8 ms (250 a second) an eighth; with top 2 and v_grow 750 (T404) the
+    first grows to 1.5 times and the second to 1.1, a wheel's click
+    untouched; values out of bounds are refused and change nothing;
+    "default" puts the defaults back. Events carry their own
     times (`time_us`), so a stroke's speed is exact."""
     rt = os.path.join(work, renderer + "-scrolling")
     os.mkdir(rt, 0o700)
@@ -8267,7 +8269,8 @@ def scrolling(renderer, target, work):
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
         pr("scrolled-reset")
         feel = ask(ctl, {"cmd": "scrolling"}).get("scrolling", {})
-        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("default") == {"gain": 1.0, "v_half": 0.0},
+        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("top") == 1.0
+              and feel.get("default") == {"gain": 1.0, "v_half": 0.0, "top": 1.0, "v_grow": 1300.0},
               f"{name}: the feel read back, by default linear: {feel}")
 
         stroke(6, 10)
@@ -8285,6 +8288,24 @@ def scrolling(renderer, target, work):
         g = got()
         check(abs(g["v"] - 2.5) < 0.02, f"{name}: 10 x 2 units at 250 a second arrive as an eighth, 2.5 points: {g}")
 
+        # Growth above one with speed (T404): linear, then top 2 with half of
+        # its growth at 750 a second: a stroke at 750 gets 1.5 times its
+        # units, one at 250 1 + 250²/(250² + 750²) = 1.1 times.
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 2, "v_grow": 750})
+        check(r.get("ok") and r["scrolling"]["top"] == 2 and r["scrolling"]["v_grow"] == 750 and r["scrolling"]["gain"] == 1,
+              f"{name}: set_scrolling top 2 v_grow 750 taken and read back: {r}")
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 90) < 0.05 and g["stops"] == 1, f"{name}: 10 x 6 units at 750 a second grow to 1.5 times, 90 points: {g}")
+        stroke(2, 10)
+        g = got()
+        check(abs(g["v"] - 22) < 0.05, f"{name}: 10 x 2 units at 250 a second grow to 1.1 times, 22 points: {g}")
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        g = got()
+        check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1, f"{name}: a wheel's click is untouched by the growth: {g}")
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 0.5, "v_half": 750, "top": 1})
+        check(r.get("ok"), f"{name}: back to gain 0.5 v_half 750 without growth: {r}")
+
         ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
         g = got()
         check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1 and g["sources"] == "wheel",
@@ -8293,7 +8314,8 @@ def scrolling(renderer, target, work):
         g = got()
         check(abs(g["v"] - 18) < 0.02 and g["sources"] == "continuous", f"{name}: a continuous source's 3 x 6 units arrive as 18 points: {g}")
 
-        for bad in ({"gain": 0}, {"gain": 11}, {"v_half": -1}, {"gain": "fast"}, {"gain": "default", "v_half": 5}, {}):
+        for bad in ({"gain": 0}, {"gain": 11}, {"v_half": -1}, {"gain": "fast"}, {"gain": "default", "v_half": 5}, {},
+                    {"top": 0.5}, {"top": 6}, {"v_grow": 0}, {"gain": "default", "top": 2}):
             r = ask(ctl, dict({"cmd": "set_scrolling"}, **bad))
             check(r.get("ok") is False and r.get("error"), f"{name}: set_scrolling {bad} refused: {r}")
         feel = ask(ctl, {"cmd": "scrolling"})["scrolling"]
@@ -8301,7 +8323,8 @@ def scrolling(renderer, target, work):
         r = ask(ctl, {"cmd": "set_scrolling", "v_half": 0})
         check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 0, f"{name}: v_half alone set, the gain kept: {r}")
         r = ask(ctl, {"cmd": "set_scrolling", "gain": "default"})
-        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0, f"{name}: \"default\" puts the defaults back: {r}")
+        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0 and r["scrolling"]["top"] == 1,
+              f"{name}: \"default\" puts the defaults back: {r}")
         stroke(6, 10)
         g = got()
         check(abs(g["v"] - 60) < 0.02, f"{name}: and a finger's 60 units arrive as 60 points again: {g}")

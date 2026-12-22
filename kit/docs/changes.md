@@ -29,6 +29,83 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
+  mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
+  `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on
+  the hardware. Nothing to change in an app: the app still glides from what it receives.
+- **Note. A flick glides the same however late an app reads it, on Linux** (T404): the renderer
+  now times each Wayland scroll by the compositor's time for it, as it times one on macOS by the
+  event's own time. Before, a busy app read a flick's movements together and its glide changed
+  with the app's frames. The pin moved for it (to `de03c1af`, which holds this fix, `d86d455f`, and
+  T410's; `kit/Cargo.lock` changed); nothing in an app changes.
+- **New. A behaviour check of a flick read late** (`flick`, shard 2,
+  `packages/components/test/flick.py`): three flicks sent under our compositor must each travel
+  their expected distance, and as far when the app reads their movements a frame late, or all at
+  once after the lift, as when it reads them at once.
+
+- **Note. Live queries: a saved write is never reported as failed, and each query follows its own
+  tables** (T394, T393, T396; `packages/live-query`). Nothing to change in an app that names
+  every table its query reads.
+  - `transaction` returns its value once the commit is done. A query that fails when it re-runs
+    after the write keeps its last result, and `useLiveQuery` throws that error to its own
+    component (its error boundary), as at its first run; the other readers draw the write.
+    Before, the caller got an error for an edit that was saved, and a retry saved it twice.
+  - A transaction that could not begin (a locked database) no longer leaves the next one
+    running without a transaction.
+  - Two readers of one SQL with different lists of tables are two queries: each re-runs on its
+    own tables. A query that left out a table it reads may have been kept current by another
+    reader that named it; it is not any more. Readers with the same tables, in any order, still
+    share one query.
+  - A write between a render and its subscription, from this app or another process, is drawn.
+
+- **Act. A shell surface that reserves space declares its thickness** (T390): `thickness`, its
+  size across its edge in points, beside `isSpaceReserved`
+  (`<ShellSurface edge="bottom" isSpaceReserved thickness={33}>`). Its space then reaches the
+  compositor with the surface's first commit, before it has drawn, so the session's first windows
+  are never placed behind it. Without a thickness the surface is not shown, and a line says why.
+  Content taller than the thickness is clipped, and said once. The development strip declares 33.
+  The rules are in [shell-surfaces.md](shell-surfaces.md).
+
+- **Note. A start that cannot load the app ends with one line and status 1** (T384). A bundle that
+  is missing, unreadable or throws while it loads used to leave a process running with no window.
+  It now writes `kit-react start: …` with the bundle's path and exits with status 1 within a
+  second. Closing an app's last window also ends its process at once: code placed after the
+  launcher's call no longer runs, and an app must not keep a write for that moment (T432 decides
+  what an app may rely on there).
+
+- **Note. An app at rest no longer wakes the processor 50 times a second** (T416). The thread
+  that watches for an app that stops answering (`kit-busy`) used to poll every 20 ms in every
+  process of ours, apps and shell pieces alike; it now parks while no script runs on the
+  interface thread and no event waits for the app, and polls only while one does. An idle app
+  went from about 39 wake-ups a second to about none. Nothing changes for an app: the busy state
+  is noticed as fast as before. The inspect request `busy` also answers `watcher`
+  (`parked`, `wakes`), and the conformance group `busy` holds both: a stall that begins while
+  the watchdog is parked, and an idle app's wake-ups.
+
+- **Act. The library's own words are messages, and its text props take `Text`** (T170, second
+  stage; `Text` is `string | Msg` from `@rouge-kit/intl`). What an app changes:
+  - `strings` and `Strings` are gone from `@rouge-kit/components`, and so is the `Sidebar`'s
+    `strings` prop. A library word (Close, Search, No Items…) is a message like any other; an
+    app will change it through its own catalog, when catalogs come (the plan's stage 4).
+  - A text prop of a control (`label`, `title`, `subtitle`, `placeholder`, `emptyText`, any
+    `…Label`) and a command's or a menu's `title` take a message: write `` t`…` ``.
+  - Code that reads such a value back gets a `Text`, not a `string`. To show it as plain text,
+    write `String(value)`; to make an id, a key or a test id from it, write `sourceOf(value)`
+    (from `@rouge-kit/intl`), which gives the English as written, the same in every language.
+  - Key names in shortcuts (Space, Ctrl, Esc…) are messages too; `formatShortcut` gives them in
+    the app's language.
+- **Act. The build reports text that is not a message.** Text drawn by an element, a string
+  child, or a string given to a text prop (the names above, `alt`, `description`, `aria-label`,
+  `aria-description`) outside `<Tr>`, `t`, `plural` or `select`:
+  - an **error** in the component library (`packages/components/src/`);
+  - a **warning** in an app;
+  - nothing in a canvas entry (`*.canvas.tsx`) or a test, nor under `test/`, `tests/`,
+    `entries/` or `examples/`.
+
+  The level is decided in one place, `unwrappedLevel` in `packages/intl/src/transform.mjs`. A
+  local named `t` in a file that imports `t` is also a warning: rename the local. The
+  framework's own sources have none of those (`packages/intl/test/workspace.test.mjs` fails on
+  one).
 - **Note. The renderer moved to a newer upstream** (T042). Nothing in what an app writes changed.
   On Linux a window can now be drawn by the GPU through Vulkan; the inspect interface's `window`
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.

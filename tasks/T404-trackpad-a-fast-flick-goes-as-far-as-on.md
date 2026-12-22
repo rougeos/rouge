@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:58Z
+updated: 2026-12-22T05:22Z
 ---
 
 ## Goal
@@ -61,3 +61,71 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The speed window does not start low; it lags up to 40 ms as a flick speeds up, 3 to 11% of a flick's total. Minor.
   - The setting that damps slow strokes costs flicks almost nothing at the launch: it felt slow because it is flat at speed.
   - The macOS reference is weak in one way, to be said with the result: the owner's recordings are on short lists, so the class's median mixes nudges; the fit is to a band (p75 to p90), and the owner's one trial is the judge.
+- 2026-12-22T04:06Z Rig, first part (commit fc224b39, pushed without a run): the check flick (kit's behaviour, shard 2) and its long-list test app.
+  - It replays made-up flicks under our compositor, each movement with its own time. Each flick is sent three ways: as an idle app reads it, as an app drawing a frame every 25 ms reads it, and all at once after the lift. The late readings must travel within 10% of the first.
+  - The renderer patch is proposed beside it, under kit/patches/rune/proposed/: Wayland scrolls take the compositor's time for each event.
+  - Running on the remote machine at the pin and with the patch: run 20261222-040554-e6bf.
+- 2026-12-22T04:08Z The trackpad agent's proposal for the curve, approved in form by the coordinator: today's damping of slow strokes, times a growth term that rises with the square of finger speed toward a ceiling (two new named parameters, settable on a running session; a ceiling of 1 is today's curve exactly).
+  - From the model with event times right: against the owner's macOS strokes of the same duration, flat and the slow-damping preset put a flick at the middle of the reference; G puts it 20 to 30% beyond the reference's top; a ceiling of about 2 puts it inside the band.
+  - So the curve offered will be gentler than G: once flicks keep their glide when an app is busy, G would go further than what the owner called better.
+  - Constraint added by the coordinator: the ordinary deliberate scroll (a stroke of a fifth to a third of a second) must stay within about 15% of what the owner called good under the slow-damping preset; the growth is to start later if needed, and if no value does both, that is reported, not chosen around.
+  - Known weak points, to be given with the result: the macOS recordings are on short lists; the shortest flicks rest on few reference strokes; the laptop's real frame times are not known yet.
+- 2026-12-22T04:10Z Curve B approved by the coordinator, with the form gain, v_half, top, v_grow (top 1 is today's curve exactly), and the default unchanged until the owner has tried it.
+  - The first value to offer: top 2.5, v_grow 5000. In the model, flicks reach the middle of macOS's p75 to p90 band, and the ordinary scroll moves 9% from E.
+  - Building it on kit/t404-flick; checking on the build machine.
+  - Waiting: the rig's run on the remote machine (20261222-040554-e6bf) is queued behind two other agents' runs since 04:06Z.
+- 2026-12-22T04:14Z The rig's first reading, at the pin (remote run 20261222-040554-e6bf), under our compositor with a real app: the fault is real, and it shows even when the movements are sent at their own pace.
+  - The same flick's travel changes with when the app reads it. Read a frame late (25 ms), it goes 1.2 to 2.3 times as far; read all at once after the lift, 0.8 to 0.97 times. The check fails on frames for all three strokes, and on burst for the medium one.
+  - Sent at their own pace, the shortest flick travelled 972 points, where the model of our scrolling, with the movements' own times, gives 2099. A flick of six movements: 1352 against 1650. The app reads late even then, because it is drawing its own scroll.
+  - The patched run is going (20261222-041435-51a3; the first one stopped at a missing tool on the machine).
+- 2026-12-22T04:19Z The first form of the renderer patch (remote run 20261222-041435-51a3) was not good enough. A flick sent at its own pace now travels about as the model says (the shortest: 1904 points against 2099). But read late, it went 0.76 to 1.9 times as far.
+  - The cause: it estimated the compositor's clock from the shortest delay seen so far. While that minimum is still being learned, the last movements of a flick get squeezed together, and the launch weighs them most.
+  - The patch now takes the compositor's time as the monotonic clock, which is what compositors use (the input library's clock), and gives no time when the stamp is not on that clock (ahead of it, or more than a second behind).
+  - Run again: 20261222-041913-dd9d.
+- 2026-12-22T04:30Z Correction to the two entries above on the patched runs (041435-51a3 and 041913-dd9d): the patch was not applied in them. On the remote machine it was applied inside the slot's own repository, which applies nothing and reports no error.
+  - Those runs were the pin, built again. So their differences from the first run (a flick of 972 points, then 1904, 1906 and 1616) are the variation of the same unpatched app from one run to the next.
+  - That variation is the fault itself: the travel depends on when the app reads the events.
+  - Run again with the patch applied and checked: 20261222-043036-71a4.
+- 2026-12-22T04:39Z The renderer patch is proven in the rig. Remote run 20261222-043419-f1b9, with the patch applied and checked.
+  - Each stroke travels the same whether the app reads it at once, a frame late or all after the lift: the shortest flick 2098.9, 2099.0 and 2098.9 points; the six-movement flick 1650.0, 1650.1 and 1650.1; the medium stroke 679.3, 679.2 and 679.2.
+  - That is exactly what the offline model of our physics gives (2099, 1650, 679), so the model behind the curve's table now holds on Linux too, not only against the macOS recordings.
+  - The check now also holds each stroke to that travel (within 3%). At the pin it fails, with travels that change from run to run.
+  - The patch, its note and its row in the table of what proves each patch are on the branch (3d22852d, 0614164a). The patch is with the coordinator to read.
+  - Kit run 50973738100 is going; flick should fail in shard 2 at the pin, and nothing else.
+- 2026-12-22T04:46Z The fork carries the patch: commit d86d455f on its patched branch, tag pin-2026-12-22c, read and accepted by the coordinator.
+  - The pin moved to it on kit/t404-flick (47a715c5): the thirteen renderer lines of kit/Cargo.toml and kit/Cargo.lock, checked consistent with cargo metadata --locked in the build machine.
+  - The patch's note moved from proposed to carried, with what the release speed is computed over and why whole milliseconds are small next to the fault; the file left proposed/.
+  - The full kit run is 50974799820. The desktop run on the curve, 50970282736 (59e6bbf5), is green, and nothing under desktop/ changed since.
+  - The laptop's strokes through the patched app under each curve match the model to 0.3 points or better (remote run 20261222-044010-08aa).
+- 2026-12-22T04:47Z The curve to try, for the owner's one trial once the laptop's image holds the pin with the patch (the coordinator sends it).
+  - The command: set_scrolling with gain 1, v_half 130, top 2.5, v_grow 5000. The compositor's default stays today's curve (top 1) until the owner has tried it.
+  - The laptop's 17 recorded strokes at their own times, through our compositor's mapping and the patched app (remote run 20261222-044010-08aa), matched the offline model within 1% on all six curves tried.
+  - Points, the middle stroke of each kind. The macOS column is the owner's macOS strokes of the same length (typical / long / longest tenth); then E, the new curve, and G.
+  - A nudge: macOS 250 / 370 / 660; E 165; new 167; G 140.
+  - An ordinary scroll: macOS 175 / 285 / 420; E 395; new 432; G 612.
+  - A brisk one: macOS 460 / 950 / 1680; E 415; new 485; G 771.
+  - A flick: macOS 900 / 3850 / 4950; E 1660; new 3255; G 4872.
+  - The new curve keeps ordinary scrolls within 10% of E. It sends a flick to the middle of the long end of the owner's macOS flicks (p75 to p90).
+  - After the fix, G would go further than what the owner called better.
+  - Weaknesses: strokes matched by duration, not finger travel; the macOS lists were short, so their median mixes in flicks that hit the end; few strokes of each kind (6, 3, 3, 5).
+  - A step down, named only if the owner says flicks go too far: top 2, v_grow 4000 (a flick about 2950).
+- 2026-12-22T04:54Z The pin moved again on kit/t404-flick, by the coordinator's ruling, to save a second move: de03c1af (tag pin-2026-12-22d) carries T404's commit and T410's floating-configure fix on top.
+  - Head ea3e109e; its tree was checked to be d86d455f plus T410's patch exactly.
+  - Full kit run 50976026007.
+  - At d86d455f on the remote, the flick part passes all twelve checks (2098.8, 1650.1 and 679.2 points, each reading within 0.1 of the others).
+- 2026-12-22T04:56Z The step down, measured as the coordinator asked: top 2, v_grow 4000 (gain 1, v_half 130), the laptop's 17 strokes through the rig (remote run 20261222-045251-448a; within 0.6% of the model on every stroke).
+  - A nudge 167; an ordinary scroll 432; a brisk one 484; a flick 2949.
+  - Beside the curve to try (167, 432, 485, 3255): the same on everything but a flick, which goes 9% less far.
+  - To be named only if the owner says flicks go too far.
+- 2026-12-22T05:21Z The fix is on main at 8af969d2, landed on kit run 50976026007 (ea3e109e), read by the coordinator: green on arm64, x86_64 and macOS. The renderer pin is de03c1af on the fork (tag pin-2026-12-22d), which also holds T410's fix.
+  - A scroll on Linux is now timed by the compositor's time for it, so a flick glides the same however late the app reads it: the same flick that travelled 972 to 4747 points at the old pin travels 2099 three times out of three.
+  - The compositor's mapping can grow with the fingers' speed; its default is unchanged until the owner has tried it.
+  - What is left: the image takes this pin (pushed to the image branch now), the laptop gets that image, then one message to the owner with the curve to try and its table.
+- 2026-12-22T05:21Z The landing run on the branch, kit 50976026007 (ea3e109e), is green but did not judge the flick part: no compositor is built on a branch unless the painter changes.
+  - The coordinator landed it on main as 8af969d2, with the renderer pin at de03c1af.
+  - The flick part is judged first in main's kit run 50980107498, where a missing compositor is a failure. I read it there.
+- 2026-12-22T05:22Z A correction to the entry above, by the coordinator: the branch run it landed on (50976026007) did not judge the flick check. Its log says the part was skipped for want of a compositor, which the kit workflow builds on a branch only when the painter changes. The coordinator read the jobs green and not that line; unjudged is not a pass.
+  - Everything else in the run was judged, the pin move included, on arm64, x86_64 and macOS.
+  - The flick check's proof so far is the remote machine: all 12 checks pass at the fork commit with the fix, twice, and fail at the old pin.
+  - Main's own kit run on 8af969d2 (50980107498) judges it, since on main a missing compositor is a failure. The image's second pin is not merged before that run has passed it.
+  - To fix: a branch that adds or changes a part that needs our compositor must not be able to go green with that part unjudged.

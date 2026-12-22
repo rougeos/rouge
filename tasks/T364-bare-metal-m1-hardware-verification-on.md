@@ -5,7 +5,7 @@ status: in-progress
 owner: mac coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T23:55Z
+updated: 2026-12-22T03:39Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ Live testing runs non-destructively over USB CDC-ECM NBD without touching the in
   - Full play set live: background, dev-strip, painter, Tasks (io.rouge.Tasks), and Demo (io.rouge.Demo) all mapped and rendered crisply via Honeykrisp Vulkan 1.4.354 + dmabuf zero-copy.
   - Verified rouge-session scale dev 1.5 exact, then 1.5 shrink, then default (2.0) on real eDP-1 DRM: zero DRM/EGL errors, clean buffer recreation and filter transitions, zero seams; captured and visually verified all three 2560x1600 screenshots.
   - Reported full play-set and scale 1.5 exact/shrink results (plus two real-hardware startup timing observations) to Kit coordinator.
+- 2026-12-22T03:39Z Swapped trial compositor c4222a49 into /run/ on the live M1 laptop (runtime drop-in only, /usr untouched) at scale 1.75 with gain=0.0833 v_half=0, Apple SPI Trackpad tap-to-click/tap-and-drag/natural-scrolling/disable-while-typing active, and dark-mode Tasks, Demo, Files, and Messages running.

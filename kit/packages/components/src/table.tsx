@@ -747,8 +747,8 @@ export function Table<T>(props: TableProps<T>) {
     if (c.minWidth != null) {
       return c.minWidth;
     }
-    const t = titles.current.get(c.id);
-    const r = t ? native.rect(t) : undefined;
+    const title = titles.current.get(c.id);
+    const r = title ? native.rect(title) : undefined;
     return Math.ceil((r?.[2] ?? 0) + (c.isNumeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
   };
   // A column's widest: its own, and what the table leaves once every other column has its width

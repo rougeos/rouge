@@ -39,43 +39,63 @@ pub struct Scroll {
 }
 
 /// How a finger's travel becomes scroll distance: each movement of the
-/// fingers is multiplied by `gain * v / (v + v_half)`, where `v` is the
-/// fingers' speed (`Speed`). `gain` is the factor at full speed; `v_half`
-/// the speed, in the input library's units a second, at which half of it
-/// is given (0: the gain at every speed). The same factor goes on both
-/// axes, so a stroke keeps its direction.
+/// fingers is multiplied by
+///
+/// `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`
+///
+/// where `v` is the fingers' speed (`Speed`), in the input library's units a
+/// second. The first part damps slow strokes: `v_half` is the speed at which
+/// half the gain is given (0: the gain at every speed). The second makes fast
+/// ones go further: the factor grows toward `gain * top` as the fingers speed
+/// up, half of that growth at `v_grow`; squared, so that it stays out of slow
+/// strokes (T404: a flick on macOS goes further than the finger moved, which
+/// a factor that only rises toward the gain cannot give). `top` 1 is no
+/// growth. The same factor goes on both axes, so a stroke keeps its
+/// direction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Feel {
     pub gain: f64,
     pub v_half: f64,
+    pub top: f64,
+    pub v_grow: f64,
 }
 
 impl Feel {
     /// The built-in default until the owner settles it on the hardware
-    /// (T369): linear, exactly the protocol's scale.
-    pub const DEFAULT: Feel = Feel { gain: 1.0, v_half: 0.0 };
+    /// (T369, T404): linear, exactly the protocol's scale. Its `v_grow` is
+    /// the one a `top` set alone grows with.
+    pub const DEFAULT: Feel = Feel { gain: 1.0, v_half: 0.0, top: 1.0, v_grow: 1300.0 };
     pub const GAIN_MAX: f64 = 10.0;
     pub const V_HALF_MAX: f64 = 10_000.0;
+    pub const TOP_MAX: f64 = 5.0;
+    pub const V_GROW_MAX: f64 = 20_000.0;
 
     /// A feel from the control socket's values: `gain` above 0 and at most
-    /// `GAIN_MAX`, `v_half` from 0 to `V_HALF_MAX`.
-    pub fn new(gain: f64, v_half: f64) -> Result<Feel, String> {
+    /// `GAIN_MAX`, `v_half` from 0 to `V_HALF_MAX`, `top` from 1 to
+    /// `TOP_MAX`, `v_grow` above 0 and at most `V_GROW_MAX`.
+    pub fn new(gain: f64, v_half: f64, top: f64, v_grow: f64) -> Result<Feel, String> {
         if !(gain.is_finite() && gain > 0.0 && gain <= Self::GAIN_MAX) {
             return Err(format!("gain is a number above 0 and at most {}", Self::GAIN_MAX));
         }
         if !(v_half.is_finite() && (0.0..=Self::V_HALF_MAX).contains(&v_half)) {
             return Err(format!("v_half is a number from 0 to {}", Self::V_HALF_MAX));
         }
-        Ok(Feel { gain, v_half })
+        if !(top.is_finite() && (1.0..=Self::TOP_MAX).contains(&top)) {
+            return Err(format!("top is a number from 1 to {}", Self::TOP_MAX));
+        }
+        if !(v_grow.is_finite() && v_grow > 0.0 && v_grow <= Self::V_GROW_MAX) {
+            return Err(format!("v_grow is a number above 0 and at most {}", Self::V_GROW_MAX));
+        }
+        Ok(Feel { gain, v_half, top, v_grow })
     }
 
     /// What a movement made at `speed` (units a second) is multiplied by.
     pub fn factor(&self, speed: f64) -> f64 {
-        if self.v_half <= 0.0 {
-            return self.gain;
-        }
         let v = speed.max(0.0);
-        self.gain * v / (v + self.v_half)
+        // As before T404 when `top` is 1: the growth is then exactly 1.
+        let slow = if self.v_half <= 0.0 { self.gain } else { self.gain * v / (v + self.v_half) };
+        let fast = 1.0 + (self.top - 1.0) * v * v / (v * v + self.v_grow * self.v_grow);
+        slow * fast
     }
 }
 
@@ -171,7 +191,7 @@ impl Comp {
     pub fn set_scroll_feel(&mut self, feel: Feel) {
         self.scroll_feel = feel;
         self.scroll_speed.reset();
-        tracing::info!("finger scrolling: gain {}, v_half {} units/s", feel.gain, feel.v_half);
+        tracing::info!("finger scrolling: gain {}, v_half {} units/s, top {}, v_grow {} units/s", feel.gain, feel.v_half, feel.top, feel.v_grow);
     }
 }
 
@@ -181,7 +201,7 @@ mod tests {
 
     #[test]
     fn factor_is_the_gain_at_full_speed_and_half_at_v_half() {
-        let f = Feel::new(1.5, 100.0).unwrap();
+        let f = Feel::new(1.5, 100.0, 1.0, 1300.0).unwrap();
         assert_eq!(f.factor(100.0), 0.75);
         assert!((f.factor(1e9) - 1.5).abs() < 1e-6);
         assert_eq!(f.factor(0.0), 0.0);
@@ -197,9 +217,58 @@ mod tests {
 
     #[test]
     fn v_half_zero_is_a_constant_gain() {
-        let f = Feel::new(0.7, 0.0).unwrap();
+        let f = Feel::new(0.7, 0.0, 1.0, 1300.0).unwrap();
         for v in [0.0, 1.0, 200.0, 1e6] {
             assert_eq!(f.factor(v), 0.7);
+        }
+    }
+
+    #[test]
+    fn top_one_is_the_curve_without_growth() {
+        // Whatever v_grow: gain * v / (v + v_half), as before T404.
+        for grow in [1.0, 1300.0, 20_000.0] {
+            let f = Feel::new(1.5, 100.0, 1.0, grow).unwrap();
+            for v in [0.0, 3.0, 100.0, 777.0, 1e6] {
+                assert_eq!(f.factor(v), 1.5 * v / (v + 100.0), "{grow} {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn growth_goes_above_the_gain_toward_gain_times_top() {
+        let f = Feel::new(1.0, 0.0, 2.0, 1000.0).unwrap();
+        assert_eq!(f.factor(0.0), 1.0);
+        // Half the growth at v_grow.
+        assert!((f.factor(1000.0) - 1.5).abs() < 1e-12);
+        assert!((f.factor(1e7) - 2.0).abs() < 1e-6);
+        assert!(f.factor(1e9) <= 2.0);
+        // Rises with the speed, and is continuous: no step between neighbours.
+        let mut last = f.factor(0.0);
+        let mut v = 1.0;
+        while v < 1e6 {
+            let k = f.factor(v);
+            assert!(k >= last, "{v}: {k} after {last}");
+            assert!(k - last < 0.01, "{v}: a step of {}", k - last);
+            last = k;
+            v *= 1.01;
+        }
+    }
+
+    #[test]
+    fn growth_stays_out_of_slow_strokes() {
+        // The first value T404 offers (top 2.5, v_grow 5000) and its earlier
+        // comparison (top 2, v_grow 1300) against the slow damping alone (E:
+        // v_half 130), at 10 and 30 mm/s of a trackpad's travel (about 10.5
+        // units a millimeter): within 1% and 6%.
+        let e = Feel::new(1.0, 130.0, 1.0, 1300.0).unwrap();
+        for (top, grow) in [(2.5, 5000.0), (2.0, 1300.0)] {
+            let p = Feel::new(1.0, 130.0, top, grow).unwrap();
+            for (v, within) in [(105.0, 0.01), (315.0, 0.06)] {
+                let r = p.factor(v) / e.factor(v);
+                assert!(r >= 1.0 && r - 1.0 < within, "{top} {grow} {v}: {r}");
+            }
+            // And above one at a flick's speed, where the damping alone is not.
+            assert!(e.factor(5000.0) < 1.0 && p.factor(5000.0) > 1.5, "{top} {grow}");
         }
     }
 
@@ -213,10 +282,13 @@ mod tests {
     #[test]
     fn values_out_of_bounds_are_refused() {
         for (g, h) in [(0.0, 10.0), (-1.0, 10.0), (10.5, 10.0), (f64::NAN, 10.0), (1.0, -1.0), (1.0, 20_000.0), (1.0, f64::INFINITY)] {
-            assert!(Feel::new(g, h).is_err(), "{g} {h}");
+            assert!(Feel::new(g, h, 1.0, 1300.0).is_err(), "{g} {h}");
         }
-        assert!(Feel::new(10.0, 0.0).is_ok());
-        assert!(Feel::new(0.01, 10_000.0).is_ok());
+        for (top, grow) in [(0.99, 1300.0), (5.5, 1300.0), (f64::NAN, 1300.0), (2.0, 0.0), (2.0, -5.0), (2.0, 30_000.0), (2.0, f64::INFINITY)] {
+            assert!(Feel::new(1.0, 130.0, top, grow).is_err(), "{top} {grow}");
+        }
+        assert!(Feel::new(10.0, 0.0, 1.0, 1300.0).is_ok());
+        assert!(Feel::new(0.01, 10_000.0, 5.0, 20_000.0).is_ok());
     }
 
     #[test]

@@ -29,9 +29,10 @@ export const Background: FC = () => (
   </ShellSurface>
 );
 
-// A bar along the top: the display's width, its content's height, windows kept below it.
+// A bar along the top: the display's width, 24 points tall, windows kept below it from its first
+// frame on.
 export const TopBar: FC = () => (
-  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved>
+  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={24}>
     <BarLayout>…</BarLayout>
   </ShellSurface>
 );
@@ -56,7 +57,8 @@ export const Launcher: FC<LauncherProps> = props => {
 | `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
 | `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
 | `offset` | points, default 0 | Between it and its edge. |
-| `isSpaceReserved` | default false | Windows are kept out of its size across its edge plus its offset. |
+| `isSpaceReserved` | default false | Windows are kept out of its thickness plus its offset. A surface that reserves space declares its `thickness`. |
+| `thickness` | points; none | Its size across its edge (a bar's height, a side panel's width), fixed. Required with `isSpaceReserved`. None: its content's size. |
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none` | Whether presses stop at it or go through to what is under it. |
 | `display` | a display's name; none | The display it is on; none: the main display. |
@@ -70,14 +72,29 @@ with the same fields.
 
 ## How it behaves
 
-- **Sizes.** No size is written. The display decides the axes the surface stretches along: both
-  for a surface with no edge, the edge's length for `align="stretch"`. The surface's content
-  decides the others, laid out as any element is: a bar is as tall as its content, a centerd dock
-  as wide and as tall as its box. The surface's element fills it on the display's axes, so `w-full`
-  and percentages inside it work as in a window.
-- **Reserved space** is worked out from layout: the surface's size across its edge plus its
-  offset, in whole points rounded up, set again whenever the layout changes it. A bar whose content
-  grows from 28 to 44 points keeps windows 44 points down from the next frame on.
+- **Sizes.** The display decides the axes the surface stretches along: both for a surface with no
+  edge, the edge's length for `align="stretch"`. Across its edge, a surface is as thick as its
+  `thickness` when it declares one. Otherwise the surface's content decides, laid out as any
+  element is: a centered dock as wide and as tall as its box. The surface's element fills it on the
+  display's axes, and at least its thickness across its edge, so `w-full` and percentages inside
+  it work as in a window.
+- **Content thicker than declared** is clipped at the thickness, and one line on standard error
+  says so, once per process: `kit: shell surface menu-bar: its content is 30 points across its
+  edge, more than its thickness of 24; it is clipped`.
+- **Reserved space** is the declared thickness plus the offset, in whole points rounded up. It is
+  known from the props alone, so it goes with the surface's first commit, before the surface has
+  laid out or drawn anything: the session's first windows are placed below a bar, never behind it
+  and then moved (T390). A new `thickness` or `offset` changes it at once.
+- **A surface that reserves space and declares no thickness** is not shown, and one line says why:
+
+  ```
+  kit: shell surface `menu-bar` reserves space along its edge, so it declares its thickness (its size across the edge, in points); it is not shown
+  ```
+
+  So is one whose thickness is not more than 0 and at most 10000 points. Before T390 the space
+  was worked out from the laid-out size, and reached the compositor only with the surface's first
+  drawn frame: on a slow machine (about a second of CPU on the image's virtual machine) the
+  session's first windows were placed on the whole screen and moved when the space came.
 - **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
   reserved space); mounting it again shows it.
 - **One process, one piece.** What a crash takes down is the process, and our compositor restarts
@@ -87,7 +104,7 @@ with the same fields.
   `shellSurface` node per surface: its id and label the surface's name, its value its level, its
   bounds its laid-out size, and among its states `opening` from the moment it is asked for, then
   `shown` once its first frame is on screen (presented by the compositor; for a surface that
-  reserves space, a frame carrying the reservation too), and with either `available`,
+  reserves space, that frame carries the reservation, sent before it), and with either `available`,
   `unavailable` or `pending` (whether the display server has made it yet). A check or a tool that
   needs the surface on screen waits for `shown`, then reads once.
 
@@ -135,10 +152,10 @@ installed in DIR from anywhere (the compositor gives its pieces no working folde
 
 `--reserves` is for an app whose shell surface keeps space from windows (`isSpaceReserved`: a menu
 bar, a dock, the development strip). It writes `reserves = yes`, and the compositor then holds the
-session's start (`READY=1`, which opens the session's first windows) until that space counts.
-Without it the compositor cannot know: a shell surface sends its reserved space only once it has
-laid itself out, after its first frame, so the first windows would be placed against the whole
-screen and stay behind the surface (T351).
+session's start (`READY=1`, which opens the session's first windows) until that space counts, at
+most 2 seconds (T351). The surface's declared thickness puts its space in its first commit (T390),
+so the wait is the piece's start, not its first frame; without `reserves = yes` the compositor
+would not wait for it at all, and the first windows could be placed before the piece is in.
 
 ## The app's id
 
@@ -221,12 +238,18 @@ Each is a present limit of what is built, not a principle:
 
 ## Checks
 
-- `crates/core`: the element on the wire, its props and defaults, the space it reserves, its name,
-  and the tree's refusal of a surface below the top (`cargo test -p kit-core`).
+- `crates/core`: the element on the wire, its props and defaults, the space it reserves from its
+  thickness, a reserving surface with no thickness left out with its line, its name, and the
+  tree's refusal of a surface below the top (`cargo test -p kit-core`).
+- `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
+  against our compositor): the development strip's first commit, with no buffer, holds its zone,
+  and the usable area shrank before its first frame was presented.
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
 - `packages/components/test/shell.py`, the behaviour part `shell` (second shard), under headless
-  sway: a background under a window; a top bar that reserves its height, a tiled window starting
-  below it and moving when the bar grows; an overlay with `pointer="none"` that a press goes
+  sway: a background under a window; a top bar that reserves its thickness, a tiled window
+  starting below it and moving when the bar declares itself thicker; content taller than the
+  thickness clipped and said once, the window staying put; a reserving bar with no thickness not
+  shown, with its line; an overlay with `pointer="none"` that a press goes
   through; a `whileShown` panel that takes typed keys and gives them back when unmounted; the
   window's app id read back from `swaymsg -t get_tree`; the inspect tree of a shell app; and a
   surface whose first frame is held back 1500 ms (`KIT_SHELL_TEST_SHOW_DELAY_MS`) is `opening`,

@@ -1,22 +1,40 @@
 // Live queries on SQLite in the app's own JavaScript thread (specs/10-reactive-data.md), after
 // the earlier React proof's src/db/live.ts.
-// - A query is keyed by SQL, parameters and the tables it reads; equal queries share one result.
+// - A query is keyed by SQL, parameters and the tables it reads (in any order, each once); equal
+//   queries share one entry, one run and one result.
 // - Every write goes through `run` or `transaction`, which record the tables touched and re-run
-//   the queries that read them, once, after commit.
+//   the queries that read them, once, after commit, all in one read transaction, before any
+//   reader is told: so every reader of one commit draws it in the same pass.
 // - Rows with an `id` keep their identity while unchanged, so `memo` rows skip re-rendering and
 //   only the changed row's component runs.
 // - Writes from other processes: a watch on the database's folder wakes a check of
 //   `PRAGMA data_version`; when it moved, every live query re-runs (identity still kept).
+// - A render makes an entry before it subscribes. An entry nobody subscribed to is dropped in a
+//   microtask; a subscription that comes after that takes the entry now under its key, or puts
+//   its own back, re-run if a write to its tables came after its run (T396).
+// - A query that fails when it re-runs after a write keeps its last result and gives its error
+//   to its own readers (`current`, and so `useLiveQuery`); the write and the other readers are
+//   not affected (T394).
 import { useCallback, useSyncExternalStore } from "react";
 import { openSqlite, watchPath, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { dirname, basename } from "node:path";
 
 interface Entry {
-  sql: string;
-  params: Param[];
-  tables: string[];
+  readonly key: string;
+  readonly sql: string;
+  readonly params: Param[];
+  readonly tables: string[];
   result: any[];
-  listeners: Set<() => void>;
+  /** What the last run threw, until a run succeeds; `undefined` when it succeeded. */
+  error: unknown;
+  /** The newest write to `tables` that `result` includes (`LiveDb.revisionOf`). */
+  revision: number;
+  readonly listeners: Set<() => void>;
+  isDropScheduled: boolean;
+}
+
+function keyOf(sql: string, params: Param[], tables: string[]) {
+  return `${sql}\u0000${JSON.stringify(params)}\u0000${JSON.stringify([...new Set(tables)].sort())}`;
 }
 
 export class LiveDb {
@@ -25,6 +43,11 @@ export class LiveDb {
   private pending = new Set<string>();
   private depth = 0;
   private dataVersion = 0;
+  // Each publish is a revision; `written` holds the last one that wrote each table, and
+  // `everything` the last write by another process, which may have written any table.
+  private revision = 0;
+  private written = new Map<string, number>();
+  private everything = 0;
   stats = { publishes: 0, queryRuns: 0, rowsKept: 0, rowsReplaced: 0, external: 0 };
 
   constructor(readonly raw: SyncDb) {
@@ -39,50 +62,129 @@ export class LiveDb {
     return Number((this.raw.get<{ data_version: number }>("PRAGMA data_version") as any)?.data_version ?? 0);
   }
 
+  private revisionOf(tables: string[]) {
+    let newest = this.everything;
+    for (const t of tables) {
+      newest = Math.max(newest, this.written.get(t) ?? 0);
+    }
+    return newest;
+  }
+
   private exec(e: Entry, prev: any[] | undefined): any[] {
     this.stats.queryRuns++;
     const raws = this.raw.all(e.sql, e.params);
-    const t = e.tables[0];
+    // Rows are shared by table, id and columns: two queries of one table that select different
+    // columns keep their own rows instead of replacing each other's on every run.
+    const scope = raws.length > 0 ? `${e.tables[0]}:${Object.keys(raws[0] as object).join()}:` : "";
     let same = prev !== undefined && prev.length === raws.length;
     const out = new Array(raws.length);
     for (let i = 0; i < raws.length; i++) {
       let row: any = raws[i];
       if (row && row.id != null) {
-        const k = `${t}:${row.id}`;
+        const k = scope + row.id;
         const old = this.rows.get(k);
-        if (old && shallowEqual(old, row)) { row = old; this.stats.rowsKept++; }
-        else { this.rows.set(k, row); this.stats.rowsReplaced++; }
-      } else if (prev && i < prev.length && shallowEqual(prev[i], row)) row = prev[i];
+        if (old && shallowEqual(old, row)) {
+          row = old;
+          this.stats.rowsKept++;
+        } else {
+          this.rows.set(k, row);
+          this.stats.rowsReplaced++;
+        }
+      } else if (prev && i < prev.length && shallowEqual(prev[i], row)) {
+        row = prev[i];
+      }
       out[i] = row;
-      if (same && prev![i] !== row) same = false;
+      if (same && prev![i] !== row) {
+        same = false;
+      }
     }
     return same ? prev! : out;
   }
 
-  entry(sql: string, params: Param[], tables: string[]): Entry {
-    const key = sql + "\u0000" + JSON.stringify(params);
-    let e = this.entries.get(key);
-    if (!e) {
-      e = { sql, params, tables, result: [], listeners: new Set() };
-      e.result = this.exec(e, undefined);
-      this.entries.set(key, e);
+  /** Runs `e` again; true when its readers must be told (a new result, or an error). */
+  private rerun(e: Entry) {
+    e.revision = this.revisionOf(e.tables);
+    try {
+      const next = this.exec(e, e.result);
+      const isChanged = next !== e.result || e.error !== undefined;
+      e.result = next;
+      e.error = undefined;
+      return isChanged;
+    } catch (error) {
+      e.error = error;
+      return true;
     }
+  }
+
+  /** The entry of a query, made and run if there is none; a failure of that first run throws. */
+  entry(sql: string, params: Param[], tables: string[]): Entry {
+    const key = keyOf(sql, params, tables);
+    const found = this.entries.get(key);
+    if (found) {
+      return found;
+    }
+    const e: Entry = { key, sql, params, tables, result: [], error: undefined, revision: this.revisionOf(tables), listeners: new Set(), isDropScheduled: false };
+    e.result = this.exec(e, undefined);
+    this.entries.set(key, e);
+    this.dropLater(e);
     return e;
   }
 
+  /** The newest result of the query `e` names; throws what its last run threw. */
+  current(e: Entry): any[] {
+    const live = this.entries.get(e.key) ?? e;
+    if (live.error !== undefined) {
+      throw live.error;
+    }
+    return live.result;
+  }
+
   subscribe(e: Entry, cb: () => void) {
-    e.listeners.add(cb);
+    const live = this.attach(e);
+    live.listeners.add(cb);
     return () => {
-      e.listeners.delete(cb);
-      if (e.listeners.size === 0) queueMicrotask(() => { if (e.listeners.size === 0) this.entries.delete(e.sql + "\u0000" + JSON.stringify(e.params)); });
+      live.listeners.delete(cb);
+      this.dropLater(live);
     };
+  }
+
+  /** The entry under `e`'s key; `e` itself, put back and brought up to date, if there is none. */
+  private attach(e: Entry) {
+    const found = this.entries.get(e.key);
+    if (found) {
+      return found;
+    }
+    if (this.revisionOf(e.tables) !== e.revision) {
+      this.rerun(e);
+    }
+    this.entries.set(e.key, e);
+    return e;
+  }
+
+  private dropLater(e: Entry) {
+    if (e.isDropScheduled) {
+      return;
+    }
+    e.isDropScheduled = true;
+    queueMicrotask(() => {
+      e.isDropScheduled = false;
+      if (e.listeners.size === 0 && this.entries.get(e.key) === e) {
+        this.entries.delete(e.key);
+      }
+    });
   }
 
   /** The one write path. `tables` are those the statement changes. */
   run(sql: string, params: Param[], tables: string[]) {
     const r = this.raw.run(sql, params);
-    if (r.changes > 0) for (const t of tables) this.pending.add(t);
-    if (this.depth === 0) this.publish();
+    if (r.changes > 0) {
+      for (const t of tables) {
+        this.pending.add(t);
+      }
+    }
+    if (this.depth === 0) {
+      this.publish();
+    }
     return r;
   }
 
@@ -90,82 +192,142 @@ export class LiveDb {
     return this.raw.get<T>(sql, params);
   }
 
+  /** Runs `fn` in one write transaction, published once after its commit. A failure before or
+   *  at the commit rolls back, publishes nothing and throws; after the commit, `fn`'s value is
+   *  returned whatever the queries do when they re-run. A transaction inside another is part of
+   *  it. */
   transaction<T>(fn: () => T): T {
-    if (this.depth++ > 0) { try { return fn(); } finally { this.depth--; } }
-    this.raw.exec("BEGIN IMMEDIATE");
-    try {
-      const v = fn();
-      this.raw.exec("COMMIT");
-      this.depth = 0;
-      this.publish();
-      return v;
-    } catch (e) {
-      this.raw.exec("ROLLBACK");
-      this.depth = 0;
-      this.pending.clear();
-      throw e;
+    if (this.depth > 0) {
+      this.depth++;
+      try {
+        return fn();
+      } finally {
+        this.depth--;
+      }
     }
+    this.raw.exec("BEGIN IMMEDIATE");
+    this.depth = 1;
+    let value: T;
+    try {
+      value = fn();
+      this.raw.exec("COMMIT");
+    } catch (error) {
+      this.pending.clear();
+      try {
+        this.raw.exec("ROLLBACK");
+      } catch {
+        // SQLite already rolled back (some failures end the transaction themselves): the
+        // error to report is the first one.
+      }
+      throw error;
+    } finally {
+      this.depth = 0;
+    }
+    this.publish();
+    return value;
   }
 
-  private publish(all = false) {
-    if (!all && this.pending.size === 0) return;
+  private publish(isEverything = false) {
+    if (!isEverything && this.pending.size === 0) {
+      return;
+    }
     const changed = this.pending;
     this.pending = new Set();
     this.stats.publishes++;
-    const notify: Entry[] = [];
-    for (const e of this.entries.values()) {
-      if (!all && !e.tables.some((t) => changed.has(t))) continue;
-      const next = this.exec(e, e.result);
-      if (next !== e.result) { e.result = next; notify.push(e); }
+    this.revision++;
+    if (isEverything) {
+      this.everything = this.revision;
     }
-    this.dataVersion = this.version();
-    for (const e of notify) for (const l of e.listeners) l();
+    for (const t of changed) {
+      this.written.set(t, this.revision);
+    }
+    const notify: Entry[] = [];
+    // One read transaction: a commit by another process cannot land between two queries.
+    this.raw.exec("BEGIN");
+    try {
+      // Read first: a commit by another process after it moves it again, and is published then.
+      this.dataVersion = this.version();
+      for (const e of this.entries.values()) {
+        if ((isEverything || e.tables.some((t) => changed.has(t))) && this.rerun(e)) {
+          notify.push(e);
+        }
+      }
+    } finally {
+      this.raw.exec("COMMIT");
+    }
+    for (const e of notify) {
+      for (const l of e.listeners) {
+        l();
+      }
+    }
   }
 
   /** Watches for writes by other processes. `path` is the database file. */
   watchExternal(path: string) {
     const name = basename(path);
-    let scheduled = false;
-    const debug = !!process.env.KIT_DEBUG_DB;
+    let isScheduled = false;
+    const isDebug = !!process.env.KIT_DEBUG_DB;
     const check = () => {
       const v = this.version();
-      if (debug) console.error("[live-query] check", v, this.dataVersion);
-      if (v !== this.dataVersion) { this.stats.external++; this.publish(true); }
+      if (isDebug) {
+        console.error("[live-query] check", v, this.dataVersion);
+      }
+      if (v !== this.dataVersion) {
+        this.stats.external++;
+        this.publish(true);
+      }
     };
     // A writer's first file event comes when it opens the database, before it commits, and the
     // commit's own event can be coalesced with it; so check a few times after an event. Each
     // check is one `PRAGMA data_version`, which moves only when another connection committed.
     return watchPath(dirname(path), (f) => {
-      if (!f.startsWith(name) || scheduled) return;
-      scheduled = true;
+      if (!f.startsWith(name) || isScheduled) {
+        return;
+      }
+      isScheduled = true;
       setTimeout(check, 5);
       setTimeout(check, 50);
-      setTimeout(() => { scheduled = false; check(); }, 250);
+      setTimeout(() => {
+        isScheduled = false;
+        check();
+      }, 250);
     });
   }
 }
 
 function shallowEqual(a: any, b: any) {
-  if (a === b) return true;
+  if (a === b) {
+    return true;
+  }
   const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return false;
-  for (const k of ka) if (a[k] !== b[k]) return false;
+  if (ka.length !== Object.keys(b).length) {
+    return false;
+  }
+  for (const k of ka) {
+    if (a[k] !== b[k]) {
+      return false;
+    }
+  }
   return true;
 }
 
 let current: LiveDb | undefined;
-export function setDb(db: LiveDb) { current = db; }
+export function setDb(db: LiveDb) {
+  current = db;
+}
 export function getDb(): LiveDb {
-  if (!current) throw new Error("setDb() was not called");
+  if (!current) {
+    throw new Error("setDb() was not called");
+  }
   return current;
 }
 
-/** Rows of a live query. Re-renders only when its result changed; unchanged rows keep identity. */
+/** Rows of a live query. Re-renders only when its result changed; unchanged rows keep identity.
+ *  Throws to its component what the query threw, when it first ran or re-ran after a write. */
 export function useLiveQuery<R = any>(sql: string, params: Param[], tables: string[]): R[] {
   const db = getDb();
-  const key = sql + JSON.stringify(params);
   const entry = db.entry(sql, params, tables);
-  const subscribe = useCallback((cb: () => void) => db.subscribe(entry, cb), [db, key]);
-  const snap = useCallback(() => entry.result as R[], [entry]);
+  const subscribe = useCallback((cb: () => void) => db.subscribe(entry, cb), [db, entry]);
+  const snap = useCallback(() => db.current(entry) as R[], [db, entry]);
   return useSyncExternalStore(subscribe, snap);
 }
