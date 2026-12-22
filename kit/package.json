@@ -20,6 +20,7 @@
     "apps/prototypes",
     "apps/dev-strip",
     "apps/shell-background",
+    "apps/shell-menubar",
     "apps/shell-painter",
     "apps/tasks",
     "apps/web-demo"
