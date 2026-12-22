@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:46Z
+updated: 2026-12-22T19:48Z
 ---
 
 ## Goal
@@ -146,3 +146,6 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The fix removes exactly the nodes deleted, at 0.08 to 0.25 µs a node; the coordinator read the change whole.
   - What still grows in Files, about 1.25 MB a close, is the worker's JavaScript heap with its pages; two heap snapshots will name the holder.
   - Open before the run: the 1,000-button case's bound was loosened after failing, and must be judged where the app has levelled instead.
+- 2026-12-22T19:48Z The coordinator accepted 4f394825 (#2930) and asked for two things before the workflow run. Both are in job 13 (run 20261222-194806-e675).
+  - The buttons case's rooms, argued again: judge where the app levels off, over 60 closes, with ten good runs, three seeded with the node map kept, and three with the reconciler's forget undone.
+  - Files' worker heap: V8 heap snapshots at closes 10 and 30, diffed by constructor and retainer. The snapshot line goes into reopen.ts in the job only, never committed; the apps coordinator is told.
