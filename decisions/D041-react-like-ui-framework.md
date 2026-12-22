@@ -18,6 +18,8 @@ The UI framework for the shell and first-party apps gives a developer experience
 
 **Status:** refined on 2026-12-10 by the owner. Refined by D43, D44, D45, D48.
 
+**Clarified by the owner on 2026-12-21 (T391, T392).** Most first-party apps should follow this model. The UI may reuse query results and keep temporary drafts. The aim is to avoid maintaining another writable copy of the database in memory. Apps written in languages other than JavaScript need robust schema and migration tools comparable to Drizzle. The owner left open which tools to share through Kit as multiple apps adopt them.
+
 ## Context
 
 The first desktop analysis compared about a dozen Rust UI toolkits on rendering, text, accessibility, licence and maintenance, and narrowed them to two: our own kit on Masonry, and Slint. It did not weigh the programming model, because no requirement for it had been stated.

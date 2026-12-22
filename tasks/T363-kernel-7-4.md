@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T01:41Z
+updated: 2026-12-22T03:06Z
 ---
 
 ## Goal
@@ -66,3 +66,9 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - Every sealing step then failed: initramfs-check, required module vub300 missing (its driver is gone in 7.4); that stopped lint, integrity, updates and accounts
 - 2026-12-22T01:39Z Pushed ba09b0a5: vub300 removed from the three initramfs-required lists (x86_64, aarch64, pages16k); full run to follow
 - 2026-12-22T01:41Z Full run 50946683362 started on ba09b0a5 (kernels should come from the saved cache entries)
+- 2026-12-22T02:31Z Run 50946683362 (images from the cache, 22 and 18 min): lint, accounts, updates and every integrity group green but machine
+  - U3 failed: main's 7.3.8 image never reached a login, before any update
+  - Cause: integrity.yml sealed main's image with this run's seal tools, which hold only the 7.4 relink kit; seal-image then skipped the kernel steps silently (no certificate, unsigned modules) and the image could not load its modules
+  - Fix pushed: main's image is sealed with the seal tools from its own run's artifact
+- 2026-12-22T02:32Z Full run 50954672245 started on 7daff857
+- 2026-12-22T03:06Z origin/main (ddd5c947, with T320's CI cuts) merged into the branch locally as 4b09498e: no conflict; the trigger line and the U3 sealing kept. Self-tests on the merged tree: lab-tag 0 failed, ci-plan all passed, test_harness 40 OK. Not pushed until run 50954672245 ends.

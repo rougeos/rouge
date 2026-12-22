@@ -2783,6 +2783,8 @@ def shape_review(renderer, target, work):
         pr, i = new(40, 30)
         pr("shape radius 32")
         pr("shape commit")
+        # (radius_drawn is what the last frame drew: after one.)
+        wait_for(lambda: shape(i).get("radius_drawn") == 15, 2)
         check(shape(i).get("radius_drawn") == 15, f"{name}: the radius is bounded by half the smaller side: {shape(i)} (3)")
         close_all()
         pr, i = new()
@@ -6569,6 +6571,245 @@ def cursor_color(name):
     return (64 + (h & 0x7f), 64 + ((h >> 8) & 0x7f), 64 + ((h >> 16) & 0x7f))
 
 
+def cursor_pictures(renderer, target, work):
+    """T106 (D218): a client that sends a picture from our cursor theme
+    (desktop/cursor-theme) gets our cursor of that kind, as if it had named
+    it: at scale 1, 1.5 and 2, from a GTK 3 style commit (24 pixels at
+    buffer scale 1), a Qt or SDL style one (48 at buffer scale 2) and an SDL
+    style one through a viewport (the size for the scale, to 24 points); a
+    busy cursor's frame turns our spinner; an older name's file is the same
+    picture. Drawn as sent: one byte changed, a hot spot two points off, a
+    custom cursor; a hidden pointer stays hidden; with the switch off, or no
+    theme, every picture is drawn as sent and the start is not stopped.
+    Against the test painter's stand-ins, as `cursors`."""
+    rt = os.path.join(work, renderer + "-cursor-pictures")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    theme = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "cursor-theme", "rouge"))
+    files = os.path.join(theme, "cursors")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::cursor_recognize=debug"}
+    WHITE = (255, 255, 255)
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "progress": (28, 40)}
+
+    def near(a, b, tol=3):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    def at_px(v, scale):
+        return math.floor(v * scale + 0.5)
+
+    def session(tag, scale, extra=(), more_env=None):
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", str(scale)) if scale != 1 else ()) + tuple(extra)
+        return start(renderer, target, rt, tag, dict(env, **(more_env or {})), args)
+
+    def run_in(ctl, cenv, scale, body):
+        def pic():
+            return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def move(x, y):
+            ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+        def shows(cursor, x, y, settle=True):
+            if settle:
+                time.sleep(0.25)
+            rows = pic()
+            px, py = at_px(x, scale), at_px(y, scale)
+            bw = round(BOX.get(cursor, (24, 24))[0] * scale)
+            hx = bw // 4
+            c = cursor_color(cursor)
+            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
+            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:3]) and not near(got[3], c) and not near(got[4], c)
+            return ok, got
+
+        def at_pointer(x, y):
+            time.sleep(0.25)
+            return pixel(pic(), at_px(x, scale), at_px(y, scale))
+
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 300 200 3355aa")
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            wait_for(lambda: pr("pointer").split()[1] != "0", 2)
+            body(pr, pic, shows, at_pointer, mx, my)
+        finally:
+            pr.close()
+
+    dark = lambda p: sum(p[:3]) < 150
+
+    for scale in (1, 1.5, 2):
+        at = f"{renderer} at {scale}x"
+        styles = {1: [("b1", 24), ("vp", 24)], 1.5: [("b1", 24), ("b2", 48), ("vp", 36)], 2: [("b1", 24), ("b2", 48), ("vp", 48)]}[scale]
+        comp, ctl, cenv, log = session(f"{renderer}-pictures{scale}", scale, ("--cursor-theme", theme))
+
+        def body(pr, pic, shows, at_pointer, mx, my):
+            for style, nominal in styles:
+                for kind in ("text", "pointer", "progress"):
+                    r = pr(f"cursor-xcursor {files}/{kind} {nominal} 0 {style}")
+                    ok = r.startswith("ok") and wait_for(lambda: shows(kind, mx, my)[0], 3)
+                    check(ok, f"{at}: {kind}'s {nominal}-pixel picture, {style}: our {kind} ({r}; {shows(kind, mx, my, False)[1]})")
+            style, nominal = styles[-1]
+            # An older name: the same file, through its link.
+            r = pr(f"cursor-xcursor {files}/xterm {nominal} 0 {style}")
+            ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: xterm (a link to text), {style}: our text ({r})")
+            # A busy cursor's frame: our spinner, turning at the display's rate.
+            r = pr(f"cursor-xcursor {files}/wait {nominal} 5 {style}")
+            time.sleep(0.4)
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            centre = at_pointer(mx, my)
+            check(r.startswith("ok") and near(centre, (0x20, 0x20, 0x20)) and n1 - n0 >= 20,
+                  f"{at}: wait's sixth frame, {style}: our spinner on the pointer, turning (the centre {centre}, {n1 - n0} frames in 0.5 s)")
+            # One byte changed: drawn as sent (the I-beam's stem, dark, under the hot spot).
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} flip")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok and not near(p, WHITE, 8), f"{at}: text with one byte changed, {style}: drawn as sent (at the pointer {p}, not our white hot spot; {got})")
+            # The same pixels with the buffer turned (a transform other than
+            # normal): drawn as sent (review finding 4).
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} turned")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok, f"{at}: text with its buffer turned 180, {style}: drawn as sent, not our stand-in (at the pointer {p}; {got})")
+            # The hot spot a point off: ours, at our hot spot; two points off: as sent.
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 1 -1")
+            ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: text with its hot spot a point off: ours, at our hot spot ({r}; {shows('text', mx, my, False)[1]})")
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            check(r.startswith("ok") and not ok, f"{at}: text with its hot spot two points off: drawn as sent ({r}; {got})")
+            # Why it is drawn as sent is said when it changes, not every
+            # frame (outside reading 7): ten frames drawn by moving the
+            # pointer, at most one more line.
+            def moved(n=10):
+                for i in range(n):
+                    ask(ctl, {"cmd": "test_motion", "x": mx + (i % 2), "y": my})
+                    time.sleep(0.03)
+                ask(ctl, {"cmd": "test_motion", "x": mx, "y": my})
+                time.sleep(0.2)
+
+            def lines(level, what):
+                with open(os.path.join(rt, f"{renderer}-pictures{scale}.log"), errors="replace") as f:
+                    return sum(1 for l in f if f" {level} " in l and what in l)
+
+            n0 = lines("DEBUG", "with its hot spot at")
+            moved()
+            n1 = lines("DEBUG", "with its hot spot at")
+            check(n0 >= 1 and n1 - n0 <= 1, f"{at}: the hot spot's miss said once, not each frame: {n0} line(s), then {n1 - n0} more over ten frames")
+            # Frame callbacks and releases come the same whether recognized
+            # or drawn as sent (outside reading 6).
+            for label, extra in (("recognized", ""), ("drawn as sent", " flip")):
+                r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style}{extra}")
+                d = pr("cursor-frames 500")
+                n = int(d.split()[1]) if d.startswith("done") else -1
+                check(n >= 10, f"{at}: text {label}, {style}: its frame callbacks come at the display's rate ({d} in 0.5 s)")
+                r0, r1 = pr("cursor-again"), pr("cursor-again")
+                a0 = int(r0.split()[1]) if r0.startswith("released") else -1
+                a1 = int(r1.split()[1]) if r1.startswith("released") else -1
+                check(a1 > a0 >= 0, f"{at}: text {label}, {style}: the buffer it replaces is released ({r0}, then {r1})")
+            # The debug mark (T106): green on a picture recognized, magenta
+            # on one drawn as sent; switched off, none. With it on, why a
+            # picture is drawn as sent is said at info, once.
+            green, magenta = (0, 204, 0), (255, 0, 255)
+            for on in (True, False):
+                a = ask(ctl, {"cmd": "cursor_debug", "on": on})
+                pr(f"cursor-xcursor {files}/text {nominal} 0 {style}")
+                p1 = at_pointer(mx + 6, my + 6)
+                pr(f"cursor-xcursor {files}/text {nominal} 0 {style} flip")
+                p2 = at_pointer(mx + 6, my + 6)
+                if on:
+                    check(a.get("cursor_debug") is True and near(p1, green, 8) and near(p2, magenta, 8),
+                          f"{at}: the debug mark on, {style}: green on our text {p1}, magenta on one changed {p2}")
+                    pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+                    moved()
+                    n = lines("INFO", "with its hot spot at")
+                    check(n == 1, f"{at}: the debug mark on: the hot spot's miss said at info once over ten frames: {n} line(s)")
+                else:
+                    check(not any(near(p, c, 40) for p in (p1, p2) for c in (green, magenta)), f"{at}: the debug mark off, {style}: no mark ({p1}, {p2})")
+            # A custom cursor: as sent. A hidden pointer: nothing.
+            pr("cursor 00ff00")
+            p = at_pointer(mx + 2, my + 2)
+            check(near(p, (0, 255, 0), 8), f"{at}: a custom cursor, as sent: {p}")
+            # Its hot spot moved by a buffer offset (wl_surface.offset 6, 6:
+            # the hot spot at -6, -6): drawn 6 points further on (T382).
+            r = pr("cursor-offset 6 6")
+            p1, p2 = at_pointer(mx + 2, my + 2), at_pointer(mx + 8, my + 8)
+            check(r == "ok" and not near(p1, (0, 255, 0), 40) and near(p2, (0, 255, 0), 8),
+                  f"{at}: a custom cursor moved by an offset of 6, 6: drawn where it asked ({r}; at 2, 2 {p1}, at 8, 8 {p2})")
+            # A theme picture set with its hot spot two points off, then
+            # moved back by an offset of 2: recognized at the new hot spot.
+            pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+            r = pr("cursor-offset 2 0")
+            ok = r == "ok" and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: text with its hot spot two points off, then an offset of 2, 0: ours ({r}; {shows('text', mx, my, False)[1]})")
+            # Offsets at the integer's ends: the hot spot saturates, nothing
+            # overflows, the compositor lives on.
+            r = [pr("cursor-offset -2147483648 -2147483648"), pr("cursor-offset -2147483648 2147483647"), pr("cursor-offset 2147483647 -2147483648")]
+            time.sleep(0.3)
+            check(comp.poll() is None and ask(ctl, {"cmd": "info"}).get("ok") is True, f"{at}: offsets at the integer's ends: the compositor lives on ({r})")
+            # A hot spot set at the integer's ends (set_cursor), on a theme
+            # picture and on a custom cursor, with offsets on top: nothing
+            # overflows, a frame is drawn, the compositor lives on.
+            r = []
+            for setup in (f"cursor-xcursor {files}/text {nominal} 0 {style}", "cursor 00ff00"):
+                r.append(pr(setup))
+                for hx, hy in ((2147483647, 2147483647), (-2147483648, -2147483648), (2147483647, -2147483648)):
+                    r.append(pr(f"cursor-hot {hx} {hy}"))
+                    ask(ctl, {"cmd": "test_motion", "x": mx + 1, "y": my})
+                    r.append(pr("cursor-offset 1 -1"))
+                    ask(ctl, {"cmd": "test_motion", "x": mx, "y": my})
+                    time.sleep(0.05)
+            p = at_pointer(mx, my)
+            check(comp.poll() is None and ask(ctl, {"cmd": "info"}).get("ok") is True,
+                  f"{at}: hot spots at the integer's ends, with offsets: the compositor lives on and draws ({sorted(set(r))}; {p})")
+            pr("cursor-hide")
+            p = at_pointer(mx, my)
+            check(near(p, (0x33, 0x55, 0xaa), 8), f"{at}: a hidden pointer: the window under it, {p}")
+            # Its pool cut before it is read: the read faults, the guard
+            # takes it, and the compositor lives on (outside reading 1). The
+            # probe is disconnected for it; this comes last.
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} cut")
+            time.sleep(0.5)
+            info = ask(ctl, {"cmd": "info"})
+            faulted = lines("DEBUG", "a cursor picture not read")
+            check(comp.poll() is None and info.get("ok") is True and faulted >= 1,
+                  f"{at}: a cursor whose pool is cut before it is read: the read faulted ({faulted} line(s)) and the compositor lives on (alive {comp.poll() is None})")
+
+        try:
+            run_in(ctl, cenv, scale, body)
+        finally:
+            stop(comp, log)
+
+    # The switch off, and no theme: every picture as sent; the start goes on.
+    for label, extra, more_env, said in (
+            ("off", ("--cursor-theme", theme), {"ROUGE_CURSOR_RECOGNITION": "off", "ROUGE_CURSOR_DEBUG": "on"}, "recognition is off"),
+            ("missing", ("--cursor-theme", os.path.join(rt, "no-such-theme")), None, "recognizes nothing")):
+        comp, ctl, cenv, log = session(f"{renderer}-pictures-{label}", 2, extra, more_env)
+
+        def body(pr, pic, shows, at_pointer, mx, my):
+            r = pr(f"cursor-xcursor {files}/text 48 0 b2")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok and dark(p), f"{renderer}, {label}: text's picture drawn as sent ({p}; {got})")
+            if label == "off":
+                m = at_pointer(mx + 6, my + 6)
+                check(near(m, (255, 0, 255), 8), f"{renderer}, off: the debug mark switched on at start ({'ROUGE_CURSOR_DEBUG'}): magenta {m}")
+
+        try:
+            run_in(ctl, cenv, 2, body)
+        finally:
+            stop(comp, log)
+        with open(os.path.join(rt, f"{renderer}-pictures-{label}.log")) as f:
+            text = f.read()
+        check(text.count("cursor pictures:") == 1 and said in text, f"{renderer}, {label}: said once in the log ({said!r}): {text.count('cursor pictures:')} line(s)")
+
+
 def cursors(renderer, target, work):
     """T312 (D83): the compositor draws our cursors, asked of the painter by
     name at the output's scale and placed by their hot spot: the arrow over
@@ -6808,6 +7049,411 @@ def shadow_reach(renderer, target, work):
         case("design", scale, f"{tp} --set a --shadow-reach 104", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
+
+
+def corners_any(renderer, target, work):
+    """T377: a window with a declared radius has round corners whatever its
+    buffer. On GLES they are cut in a shader as the window's surfaces are
+    drawn; pixman keeps the mask path (a copy of the client's pixels at each
+    corner times the painter's mask), which needs a shared-memory buffer
+    shown whole, and says so in its log when it cannot round.
+
+    The buffer here goes through a viewport. That stands in for a dmabuf,
+    which the headless backend cannot be given (it offers linux-dmabuf only
+    with a hardware render node); the mask path refuses both for the same
+    reason (not shared memory shown whole), and the shader never looks at
+    the buffer. At 1 (a buffer of twice the size, shrunk by the viewport),
+    1.25, 1.5, 1.75 and 2 (a buffer of the scale's size, shown one for one):
+    - on GLES, a pixel just inside each corner of the window's rectangle,
+      outside the curve, is what is behind the window, and one inside the
+      curve is the window's; on pixman the corners stay the window's;
+    - the shadow is drawn (a point out of the window's left edge);
+    - `radius_drawn` says what is drawn: the radius on GLES, 0 on pixman,
+      whose log says once that it cannot round this window.
+    On GLES, a shared-memory window's corners drawn by the shader and by
+    pixman's mask path (both in this job) are compared pixel by pixel at 1
+    and 2; the largest difference is printed (MEASURE) and bounded."""
+    rt = os.path.join(work, renderer + "-corners-any")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BACK, BLACK, C1, R = (40, 46, 58), (0, 0, 0), (0x33, 0x55, 0xaa), 16
+    W, H = 300, 200
+    seq = [0]
+
+    def text(log):
+        log.flush()
+        return open(log.name, errors="replace").read()
+
+    def comp_at(r, scale):
+        seq[0] += 1
+        args = ("--no-shell-folders", "--shell", f"{tp} --set a") + (("--scale", str(scale)) if scale != 1 else ())
+        return start(r, target, rt, f"{renderer}-ca{seq[0]}-{r}", env, args)
+
+    def opened(ctl, cenv, line):
+        pr = Probe(target, cenv)
+        pr(line)
+        w = window(ctl)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + W // 2, "y": w["y"] + H // 2})
+        # The radius through the shape protocol, as kit's apps declare it.
+        pr(f"shape radius {R}")
+        pr("shape commit")
+        return pr, w
+
+    def shape_of(ctl, i):
+        w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
+        return w.get("shape") or {}
+
+    def corners_px(w, scale, d):
+        """Device pixels `d` in from each corner of the window's rectangle."""
+        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
+        x1, y1 = round((w["x"] + w["width"]) * scale) - 1, round((w["y"] + w["height"]) * scale) - 1
+        return [(x0 + d, y0 + d), (x1 - d, y0 + d), (x0 + d, y1 - d), (x1 - d, y1 - d)]
+
+    for scale in (1, 1.25, 1.5, 1.75, 2):
+        comp, ctl, cenv, log = comp_at(renderer, scale)
+        pr = None
+        try:
+            pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa fractional")
+            k = 2 if scale == 1 else scale
+            bw, bh = round(W * k), round(H * k)
+            got = pr(f"view 0 0 {bw} {bh} {W} {H} {bw} {bh}")
+            w = window(ctl)
+            mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            shadow = wait_for(lambda: close(pixel(pic(), *mid), BLACK), 5)
+            time.sleep(0.3)
+            rows = pic()
+            outside = [pixel(rows, *q) for q in corners_px(w, scale, 2)]
+            inside = [pixel(rows, *q) for q in corners_px(w, scale, int(R * scale / 2))]
+            s = shape_of(ctl, w["id"])
+            what = f"{renderer} at {scale}: a window drawn through a viewport ({bw}x{bh} shown at {W}x{H} points)"
+            check(got == "ok" and shadow, f"{what}: its shadow is drawn ({pixel(rows, *mid)} 3 points out of its left edge) (T377)")
+            if renderer == "gles":
+                check(all(close(c, BACK) for c in outside) and all(close(c, C1) for c in inside),
+                      f"{what}: outside each corner's curve, what is behind it: {outside}; inside, the window: {inside} (T377)")
+                check(s.get("radius_drawn") == R, f"{what}: radius_drawn is the radius drawn: {s.get('radius_drawn')} (T377)")
+            else:
+                said = text(log).count("cannot round")
+                check(all(close(c, C1) for c in outside) and s.get("radius_drawn") == 0 and said == 1,
+                      f"{what}: pixman keeps square corners {outside}, radius_drawn {s.get('radius_drawn')}, and says so once in its log ({said}) (T377)")
+        finally:
+            if pr:
+                pr.close()
+            stop(comp, log)
+
+    if renderer != "gles":
+        return
+    # The shader's corner against the mask path's, the same shared-memory
+    # window over the same background, at 1 and 2. The window draws at the
+    # scale (`whole`): the mask path's corners are copies of the client's
+    # pixels, as fine as its buffer.
+    for scale in (1, 2):
+        pics = {}
+        for r in ("gles", "pixman"):
+            comp, ctl, cenv, log = comp_at(r, scale)
+            pr = None
+            try:
+                pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa whole")
+                mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
+                pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+                wait_for(lambda: close(pixel(pic(), *mid), BLACK) and close(pixel(pic(), *corners_px(w, scale, 2)[0]), BACK), 5)
+                time.sleep(0.3)
+                pics[r] = (pic(), window(ctl), shape_of(ctl, w["id"]).get("radius_drawn"))
+            finally:
+                if pr:
+                    pr.close()
+                stop(comp, log)
+        (a, wa, ra), (b, wb, rb) = pics["gles"], pics["pixman"]
+        side = math.ceil(1.25 * R * scale) + 2
+        worst, at = 0, None
+        for (cx, cy), (sx, sy) in zip(corners_px(wa, scale, 0), ((1, 1), (-1, 1), (1, -1), (-1, -1))):
+            for j in range(-2, side):
+                for i in range(-2, side):
+                    x, y = cx + sx * i, cy + sy * j
+                    d = max(abs(p - q) for p, q in zip(pixel(a, x, y), pixel(b, x, y)))
+                    if d > worst:
+                        worst, at = d, (x, y, pixel(a, x, y), pixel(b, x, y))
+        print(f"MEASURE gles at {scale}: the shader's corners against the mask path's (pixman), {side}x{side} device pixels a corner: "
+              f"largest difference {worst} of 255{f' at {at}' if at else ''} (T377)", flush=True)
+        # The two differ where the mask path stops: its piece is the radius
+        # a side, the curve reaches 1.25 times it (a fifth of a pixel at
+        # most there), and in 8-bit rounding.
+        check(wa == wb and ra == rb == R and worst <= 24,
+              f"gles at {scale}: the shader's corners are the mask path's within 24 of 255 (largest {worst}), radius_drawn {ra} and {rb} (T377)")
+
+
+def sd_continuous(p, half, r):
+    """The design's continuous corner (examples/test-painter.rs, the
+    compositor's shader): the signed distance from `p` (from the box's
+    center) to a box of half-size `half` with nominal radius `r`."""
+    m = min(half)
+    r = min(r, m)
+    pill = r >= m
+    e = m if pill else min(1.25 * r, m)
+    n = 2 ** 1.1 if pill else 2 ** 1.5
+    q = (half[0] - abs(p[0]), half[1] - abs(p[1]))
+    v = (e - q[0], e - q[1])
+    if v[0] <= 0 or v[1] <= 0 or e <= 0:
+        return max(-q[0], -q[1])
+    a = (v[0] / e, v[1] / e)
+    f = (a[0] ** n + a[1] ** n) ** (1 / n)
+    g = ((a[0] / f) ** (n - 1), (a[1] / f) ** (n - 1))
+    return e * (f - 1) / max(math.hypot(*g), 1e-6)
+
+
+def corners_review(renderer, target, work):
+    """T377, the outside readings' points, each a check (seen failing on the
+    first pushed head where it was a fault):
+    - overlap: in a corner, only the surface that is seen is cut (an opaque
+      subsurface over the root's corner, the dark layer of a window that
+      stopped answering): each corner pixel is the coverage of the design's
+      curve times what is seen, over what is behind, as for one surface
+      (GLES; the largest difference printed);
+    - a change of the window's geometry with no new buffer (grown, shrunk
+      over a subsurface, grown over an opaque subsurface) leaves no stale
+      corner (GLES);
+    - damage: a radius flip and a resize step damage the corners' squares
+      and what moved, not the whole output (GLES; printed);
+    - pixman: a subsurface over a corner is not replaced by the root's
+      pixels (square, radius_drawn 0); with no painter, radius_drawn 0;
+    - an ARGB buffer through a viewport is cut as an XRGB one is (GLES);
+    - wp_single_pixel_buffer is not offered (its buffers are drawn as
+      solids, which the shader does not cut)."""
+    rt = os.path.join(work, renderer + "-corners-review")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    BACK, C1, SUB, R = (41, 46, 59), (0x33, 0x55, 0xaa), (0x77, 0x77, 0x77), 16
+    gles = renderer == "gles"
+    seq = [0]
+
+    def comp_at(scale=1, painter=True, env=None):
+        seq[0] += 1
+        args = ("--no-shell-folders",) + (("--shell", f"{tp} --set a") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
+        return start(renderer, target, rt, f"{renderer}-cr{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, args)
+
+    def byid(ctl, i):
+        return next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
+
+    def opened(ctl, cenv, line, probes, click=True):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        pr(line)
+        i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+        w = byid(ctl, i)
+        if click:
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 100, "y": w["y"] + 100})
+        pr(f"shape radius {R}")
+        pr("shape commit")
+        return pr, i
+
+    def pic(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def settled(ctl):
+        time.sleep(0.4)
+        return pic(ctl)
+
+    def drawn(ctl, i):
+        return ((byid(ctl, i).get("shape") or {}).get("radius_drawn"))
+
+    def rect_px(w, scale):
+        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
+        return x0, y0, round((w["x"] + w["width"]) * scale) - x0, round((w["y"] + w["height"]) * scale) - y0
+
+    def corner_error(rows, w, scale, which, seen):
+        """The largest difference, over a corner's square, between the
+        picture and `seen` cut by the curve over the background."""
+        x0, y0, ww, hh = rect_px(w, scale)
+        half = (ww / 2, hh / 2)
+        side = math.ceil(1.25 * R * scale) + 1
+        worst = 0
+        for j in range(side):
+            for i in range(side):
+                x = x0 + i if which in ("tl", "bl") else x0 + ww - 1 - i
+                y = y0 + j if which in ("tl", "tr") else y0 + hh - 1 - j
+                c = max(0.0, min(1.0, 0.5 - sd_continuous((x + 0.5 - x0 - half[0], y + 0.5 - y0 - half[1]), half, R * scale)))
+                want = [c * a + (1 - c) * b for a, b in zip(seen, BACK)]
+                worst = max(worst, max(abs(p - q) for p, q in zip(pixel(rows, x, y), want)))
+        return round(worst)
+
+    def finish(comp, log, probes):
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+    if gles:
+        # Overlap: an opaque subsurface over the top-left corner.
+        for scale in (1, 2):
+            comp, ctl, cenv, log = comp_at(scale)
+            probes = []
+            try:
+                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+                pr("subsurface 0 0 40 40")
+                rows = settled(ctl)
+                w = byid(ctl, i)
+                lone, under = corner_error(rows, w, scale, "tr", C1), corner_error(rows, w, scale, "tl", SUB)
+                print(f"MEASURE gles at {scale}: a corner against the curve over the background, largest difference: alone {lone}, "
+                      f"an opaque subsurface over the root {under} (T377 overlap)", flush=True)
+                check(lone <= 4 and under <= 4,
+                      f"gles at {scale}: in a corner only the surface seen is cut, once: alone {lone}, a subsurface over the root {under} of 255 (4 allowed) (T377 overlap)")
+            finally:
+                finish(comp, log, probes)
+        # Overlap: the dark layer of a window that stopped answering.
+        comp, ctl, cenv, log = comp_at(1, env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
+        probes = []
+        try:
+            # (Not pressed before: a press pings at most once a while.)
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes, click=False)
+            pr("frame 500")
+            pr("freeze")
+            w = byid(ctl, i)
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
+            stuck = wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
+            dark = tuple(round(v * (1 - 0.35)) for v in C1)
+            # The dark layer comes with the frame after the mark.
+            stuck = stuck and wait_for(lambda: close(pixel(pic(ctl), w["x"] + 150, w["y"] + 40), dark), 3)
+            rows = settled(ctl)
+            err = corner_error(rows, byid(ctl, i), 1, "tr", dark)
+            print(f"MEASURE gles: a stopped window's corner against the curve over the background, largest difference {err} (T377 overlap, dark layer)", flush=True)
+            w = byid(ctl, i)
+            check(stuck and err <= 4, f"gles: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed); "
+                  f"marked and dark {stuck}, inside {pixel(rows, w['x'] + 150, w['y'] + 40)}, near the corner {pixel(rows, w['x'] + w['width'] - 3, w['y'] + 3)} (T377 overlap)")
+            pr("thaw")
+        finally:
+            finish(comp, log, probes)
+
+        # A change of geometry with no new buffer.
+        comp, ctl, cenv, log = comp_at(1)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 200 100 3355aa", probes)
+            pr("geometry 0 0 100 100")
+            settled(ctl)
+            pr("geometry 0 0 200 100")
+            rows = settled(ctl)
+            w = byid(ctl, i)
+            got = (pixel(rows, w["x"] + 98, w["y"] + 1), pixel(rows, w["x"] + 198, w["y"] + 1))
+            check(close(got[0], C1) and close(got[1], BACK),
+                  f"gles: grown from 100 to 200 points wide with no new buffer, the old corner is the window's {got[0]}, the new one cut {got[1]} (T377 geometry)")
+        finally:
+            finish(comp, log, probes)
+        for name, first, then, at, want in (("shrunk over a subsurface", "0 0 300 200", "0 0 200 200", 198, BACK),
+                                             ("grown over an opaque subsurface", "0 0 200 200", "0 0 300 200", 198, SUB)):
+            comp, ctl, cenv, log = comp_at(1)
+            probes = []
+            try:
+                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+                pr("subsurface 150 0 50 50")
+                pr(f"geometry {first}")
+                settled(ctl)
+                pr(f"geometry {then}")
+                rows = settled(ctl)
+                w = byid(ctl, i)
+                got = pixel(rows, w["x"] + at, w["y"] + 1)
+                check(close(got, want), f"gles: {name} ({first} to {then}), the pixel at {at}, 1 is {got}, {want} wanted (T377 geometry)")
+            finally:
+                finish(comp, log, probes)
+
+        # A client's lever (the coordinator's reading): many opaque
+        # subsurfaces stacked over one corner cost no more than the same
+        # stacked in the middle of the window. The two medians are taken in
+        # the same step, one after the other; on the remote build machine
+        # the middle one was 4.23 to 4.32 ms over three runs, and the corner
+        # one 17.34 before the bound and 5.50 after: the bound (twice, plus
+        # 1 ms) sits well between. Judged only when neither measure ran on
+        # a loaded machine (as the frame time checks: fewer than one free
+        # core, or waiting for a processor more than a tenth of the time);
+        # otherwise UNJUDGED, which is not a pass.
+        N = 6000
+        times, load = {}, []
+        for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
+            comp, ctl, cenv, log = comp_at(1)
+            probes = []
+            try:
+                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+                made = pr(f"subsurfaces {N} {x} {y} 8 8")
+                settled(ctl)
+                ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+                a = cpu_sample(comp.pid)
+                ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
+                b = cpu_sample(comp.pid)
+                span = b[0] - a[0]
+                load.append((os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span))
+                times[where] = (made, ms[len(ms) // 2])
+            finally:
+                finish(comp, log, probes)
+        (mm, mid), (mc, cor) = times["in the middle"], times["over a corner"]
+        seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
+                f"over its corner ({mc}): {cor:.2f} ms; free cores and time waited, middle then corner: "
+                + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
+        print(f"MEASURE gles: {seen} (T377 overlap bound)", flush=True)
+        check(mm == mc == f"ok {N}", f"gles: {N} subsurfaces made each time: {mm}, {mc} (T377 overlap bound)")
+        if any(free < 1.0 or waited > 0.1 for free, waited in load):
+            print(f"UNJUDGED gles: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
+        else:
+            check(cor <= 2 * mid + 1, f"gles: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+
+        # Damage: a radius flip, and a resize step.
+        comp, ctl, cenv, log = comp_at(1)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            settled(ctl)
+            dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
+            seen = {}
+            for what, lines in (("a radius flip (16 to 17)", ("shape radius 17", "shape commit")), ("a resize step (geometry 300 to 299 wide)", ("geometry 0 0 299 200",))):
+                d0 = dmg()
+                for line in lines:
+                    pr(line)
+                time.sleep(0.5)
+                seen[what] = dmg() - d0
+            out = SIZE[0] * SIZE[1]
+            print("MEASURE gles: damage, " + "; ".join(f"{k}: {v} pixels" for k, v in seen.items()) + f" (the output is {out}) (T377 damage)", flush=True)
+            check(all(0 < v < out // 2 for v in seen.values()),
+                  f"gles: a radius flip and a resize step damage less than half the output: {seen} (T377 damage)")
+        finally:
+            finish(comp, log, probes)
+
+        # ARGB through a viewport, at 1.5.
+        comp, ctl, cenv, log = comp_at(1.5)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 300 200 ff3355aa fractional", probes)
+            pr("view 0 0 450 300 300 200 450 300")
+            rows = settled(ctl)
+            err = corner_error(rows, byid(ctl, i), 1.5, "tl", C1)
+            check(err <= 4, f"gles at 1.5: an ARGB buffer through a viewport is cut: largest difference {err} of 255 (T377 ARGB)")
+            has = pr("has wp_single_pixel_buffer_manager_v1")
+            check(has == "no", f"gles: wp_single_pixel_buffer is not offered: {has} (T377 single pixel)")
+        finally:
+            finish(comp, log, probes)
+    else:
+        # Pixman: a subsurface over a corner, and no painter.
+        comp, ctl, cenv, log = comp_at(1)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            pr("subsurface 0 0 40 40")
+            rows = settled(ctl)
+            w = byid(ctl, i)
+            got = (pixel(rows, w["x"] + 1, w["y"] + 1), pixel(rows, w["x"] + 8, w["y"] + 8))
+            check(close(got[0], SUB) and close(got[1], SUB) and drawn(ctl, i) == 0,
+                  f"pixman: a subsurface over a corner is shown, the corner square: {got}, radius_drawn {drawn(ctl, i)} (T377 pixman subsurface)")
+        finally:
+            finish(comp, log, probes)
+        comp, ctl, cenv, log = comp_at(1, painter=False)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            rows = settled(ctl)
+            w = byid(ctl, i)
+            check(close(pixel(rows, w["x"] + 1, w["y"] + 1), C1) and drawn(ctl, i) == 0,
+                  f"pixman: with no painter the corners are square and radius_drawn says 0: {drawn(ctl, i)} (T377 radius_drawn)")
+        finally:
+            finish(comp, log, probes)
 
 
 def stuck(renderer, target, work):
@@ -7664,6 +8310,42 @@ def scrolling(renderer, target, work):
         stop(comp, log)
 
 
+def touchpad(renderer, target, work):
+    """T370 (D200): the touchpads' settings are read and set through the
+    control socket (`touchpad`, `set_touchpad`): the defaults read back
+    (tap to click, tap and drag, natural scrolling and disable while typing,
+    all on), one set alone keeps the others, wrong values are refused and
+    change nothing, and `default` puts the defaults back. The headless
+    backend has no device, so none is listed; what each setting does on a
+    device is the unit tests' (touchpad.rs)."""
+    rt = os.path.join(work, renderer + "-touchpad")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: touchpad"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad")
+    names = ("tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing")
+    on = {n: True for n in names}
+    try:
+        t = ask(ctl, {"cmd": "touchpad"}).get("touchpad", {})
+        check(t.get("settings") == on and t.get("default") == on and t.get("devices") == [],
+              f"{name}: the settings read back, all on by default, no device headless: {t}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_to_click": False})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False),
+              f"{name}: tap_to_click set off alone, the others kept: {r}")
+        r = ask(ctl, {"cmd": "set_touchpad", "natural_scrolling": False, "disable_while_typing": False})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
+              f"{name}: two set at once: {r}")
+        for bad in ({"tap_to_click": 1}, {"tap_to_click": "on"}, {"default": False}, {"default": True, "tap_to_click": True}, {}, {"speed": True}):
+            r = ask(ctl, dict({"cmd": "set_touchpad"}, **bad))
+            check(r.get("ok") is False and r.get("error"), f"{name}: set_touchpad {bad} refused: {r}")
+        t = ask(ctl, {"cmd": "touchpad"})["touchpad"]
+        check(t["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
+              f"{name}: a refused set changes nothing: {t['settings']}")
+        r = ask(ctl, {"cmd": "set_touchpad", "default": True})
+        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+    finally:
+        stop(comp, log)
+
+
 # Each step's time on a hosted arm64 runner, pixman and gles, in seconds
 # (T365: measured on run 50933242678; the first gles step of each part there
 # paid llvmpipe's first start, and has its earlier time). Only for sharing
@@ -7671,14 +8353,23 @@ def scrolling(renderer, target, work):
 # the check prints each step's time to refresh these.
 STEP_SECONDS = {
     "modes": (138, 138), "painter": (66, 41), "stuck": (51, 51), "scale_follow": (31, 31),
-    "scale_follow_review": (28, 28), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
+    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1), "scale_after": (6, 7),
+    # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
+    # with four scales), one and a half times that for a hosted runner and
+    # the fifth scale; pixman has no comparison.
+    "corners_any": (5, 10),
+    # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
+    # build machine (with the 6,000 subsurfaces of the overlap bound).
+    "corners_review": (2, 15),
     # T369: not yet measured on a runner; 1.5 s and 1.4 s on an arm64 build machine.
     "scrolling": (2, 2),
+    # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
+    "touchpad": (1, 1),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -7767,7 +8458,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, scrolling, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

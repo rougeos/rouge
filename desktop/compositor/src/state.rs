@@ -203,12 +203,21 @@ pub struct Comp {
     pub grab_cursor: Option<&'static str>,
     /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
     pub cursor_draw: crate::cursor::Draw,
+    /// The cursor debug mark (cursor.rs, T106): off unless switched on.
+    pub cursor_mark: crate::cursor::Mark,
+    /// Our cursor theme's pictures, recognized in a client's cursor
+    /// (recognize.rs).
+    pub pictures: crate::recognize::Pictures,
     pub cursor_arrow: MemoryRenderBuffer,
     /// The last drag's icon (told the scale at a change while it lives).
     pub drag_icon: Option<WlSurface>,
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
+    /// Windows' corners are cut in a shader (OpenGL ES, its program
+    /// compiled; frames.rs), else by the mask path (pixman). Set from the
+    /// backend at the start.
+    pub shader_corners: bool,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -277,6 +286,9 @@ pub struct Comp {
     /// finger's recent movements it is measured from.
     pub scroll_feel: crate::scroll::Feel,
     pub scroll_speed: crate::scroll::Speed,
+    /// The touchpads' settings and the touchpads the input library has
+    /// (touchpad.rs; none headless).
+    pub touchpads: crate::touchpad::Pads<smithay::reexports::input::Device>,
     /// Each client's last ping, and whether it answers (T120), by its
     /// connection: one record however many xdg_wm_base it binds, and none
     /// for a client gone.
@@ -354,6 +366,9 @@ impl Comp {
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
+        // colours, which the rounded corners' program does not cut
+        // (render.rs, `Rounded`; T377). Offering it needs that path first.
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         // The painter's protocol: the shell's processes only (painter.rs).
@@ -412,9 +427,12 @@ impl Comp {
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,
             cursor_draw: Default::default(),
+            cursor_mark: Default::default(),
+            pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
+            shader_corners: false,
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -440,6 +458,7 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             scroll_speed: Default::default(),
+            touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,
@@ -1524,6 +1543,7 @@ impl CompositorHandler for Comp {
 
     fn commit(&mut self, surface: &WlSurface) {
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        self.cursor_commit(surface);
         // (Sent only if it changed since the surface was last told.)
         self.tell_scale_one(surface);
         let mut root = surface.clone();

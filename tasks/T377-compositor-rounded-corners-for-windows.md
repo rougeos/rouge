@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:07Z
+updated: 2026-12-22T03:54Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ It is the look of every window on the first machine the owner tries.
 
 ## Done when
 
-- [ ] On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
+- [x] On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
 - [x] The pixman renderer keeps today's mask path, and says so where it cannot round (a dmabuf never reaches it)
 - [x] The control socket's radius_drawn says what is really drawn: 0 where the corners are square
 - [x] A check on the GLES job reads the corner pixels of a window whose buffer is a dmabuf or goes through a viewport, at 1 and 1.5, first seen failing on main
@@ -99,3 +99,45 @@ It is the look of every window on the first machine the owner tries.
   - PASS already: the three geometry triggers (grown with no new buffer, shrunk over a subsurface, grown over an opaque subsurface): the root's crop changes size with the geometry, so the damage tracker redraws its old and new area. The fix is made all the same (the cut's damage follows the cut).
   - PASS: an ARGB buffer through a viewport is cut like an XRGB one (1 of 255); wp_single_pixel_buffer is not offered.
 - 2026-12-22T02:07Z The desktop run on the pushed head 120d6ac3 (run 50948491629): success, all four parts.
+- 2026-12-22T02:27Z The fixes, each against its check (remote machine, OpenGL ES on llvmpipe and pixman):
+  - Overlap, an opaque subsurface over the root's corner: a surface is no longer drawn in a corner where one of the same window in front of it is opaque. Largest difference from the curve over the background 27 and 28 before (at 1 and 2), 1 and 1 after.
+  - Overlap, the dark layer: drawn outside the corners only, and in them by the program over what it draws. Largest difference 10 before (the check's first version pressed twice and saw no dark layer: corrected, then run again on the old code), 1 after.
+  - A change of the cut: the old and new corner squares are damaged by the rounded element, measured from the last frame drawn on the output (a picture or a timing pass does not move it on); no full redraw. Damage of a radius flip: 522148 pixels before (more than the 480000 of the output), 88160 after, mostly the shadow, which is redrawn. A resize step: 80352 both.
+  - A window that starts or stops being cut is still drawn in full once: one frame.
+  - Pixman: square corners and radius_drawn 0 when a subsurface reaches a corner (was the root's pixels there, radius_drawn 16); also for a format other than ARGB or XRGB and a geometry outside the buffer. The corner copies are keyed on the geometry too.
+  - radius_drawn is what the last frame drew: 0 with no painter on pixman (was 16). One existing check (the radius bounded by half the side) now waits for a frame before reading it.
+  - The dark layer's pixel is freed when the window answers again.
+  - squares() saturates: the unit test at the far ends of the coordinates panicked (overflow), and passes now.
+  - Limits in the README: wp_single_pixel_buffer (not offered, comment where the globals are made; the check sees it absent); external textures cannot be reached headless; two translucent surfaces over each other in a corner are each cut.
+  - The screen's renderer is chosen once at start (udev.rs) and never replaced, so shader_corners set once holds. ShrinkCache::reset sets its age to 0: the next shrink-way frame is composed in full, once.
+- 2026-12-22T02:52Z The whole check on the merged tree (main at 439a132f, with T106 and T370), remote machine: OpenGL ES PASS 0 failed, pixman PASS 0 failed; clippy with -D warnings clean; 48 unit tests pass. Step times: corners_review gles 8.3 s, pixman 1.2 s.
+  - Pushed kit/t377-gles-corners at 39fa9fd0, once, no job named: desktop run 50957775648 in progress.
+- 2026-12-22T03:00Z The desktop run on 39fa9fd0 (run 50957775648): success, all four parts.
+- 2026-12-22T03:01Z Both outside readings answered (39fa9fd0, four-part run 50957775648 green; main merged with cursor recognition and the touchpad settings). The coordinator read the changes to the drawing code and asked for one more thing before the merge: the new list of regions hidden by an opaque surface in front grows with every surface of a window and is copied for each, so a client with very many opaque subsurfaces over a corner costs the compositor their number squared each frame. To be bounded (no duplicate rectangles, a cap of the list), with a check that compares a frame's time with the subsurfaces over a corner and away from it. No third outside round: the finding is the coordinator's and the check is its proof. The cursor offset fix (T382) lands first meanwhile.
+- 2026-12-22T03:07Z The coordinator's own reading, a client's lever: the list of what hides a surface in a corner grew by a rectangle per opaque surface and was cloned for each, so N opaque subsurfaces over a corner cost N squared a frame.
+  - Check first (gles corners_review): 6000 opaque 8x8 subsurfaces stacked over the corner against the same stacked in the middle, a frame drawn whole (median of 30), bound twice the middle plus 1 ms.
+  - FAIL before the fix: 17.34 ms over the corner against 4.32 ms in the middle. At 2000 the gap was within the bound (4.63 against 2.12 ms), hence 6000; the probe makes them in a few seconds with a round trip each hundred.
+  - The fix: no rectangle that one already in the list holds, at most 32 a window; past that a surface is cut as if nothing were in front of it.
+  - The compositor bounds no number of subsurfaces a client may have: the README's limits now say subsurfaces among the unbounded objects.
+- 2026-12-22T03:07Z After the bound (remote machine): 6000 subsurfaces over the corner 5.50 ms against 4.23 ms in the middle, PASS; the overlap and dark-layer differences still 1 of 255; corners_review, corners_any, stuck and shape_review 0 failed on both renderers; clippy clean. Waiting for the coordinator to name main's commit with T382 before the merge and the one push.
+- 2026-12-22T03:08Z The bound the coordinator asked for is built (committed locally, pushed after the cursor offset fix is on main). The check first: 6,000 small opaque subsurfaces stacked over one corner against the same stacked in the middle of the window, a whole frame drawn, median of 30; before the fix 17.34 ms over the corner against 4.32 ms in the middle (fails the bound of twice the middle plus 1 ms); after it 5.50 ms against 4.23 ms. The fix: a rectangle already held by one in the list is not added, and the list is capped at 32 a window; past the cap a surface is cut as if nothing were in front of it.
+  - The compositor bounds the number of subsurfaces a client may have nowhere; the README's paragraph on floods now says so, with this measurement.
+- 2026-12-22T03:09Z The bound's check, judged only on an unloaded machine (UNJUDGED otherwise, as the frame time checks): 5.79 ms over the corner against 4.28 in the middle, PASS. Over four runs the middle median was 4.23 to 4.32 ms; the corner 17.34 before the bound, 5.50 and 5.79 after.
+  - corners_review measured with it: gles 10.2 s, pixman 1.2 s (table: 15 and 2). With four parts, gles corners_review falls in part 3, pixman in part 1 (parts of 291 to 292 s).
+- 2026-12-22T03:38Z Merged main at c4222a49 (T382) cleanly. Whole check on the merged tree, remote machine: OpenGL ES and pixman PASS 0 failed; 48 unit tests pass; clippy found one manual multiple-of in the probe, fixed, then clean.
+  - The overlap bound on that tree: 5.52 ms over the corner against 4.48 in the middle (free cores 17.9 and 18.0, waited 2% and 4%).
+  - In four parts both corners_review steps fall in part 2 (parts of 294 to 295 s).
+  - Pushed kit/t377-gles-corners at 00c0e653, once, no job named: desktop run 50964836774 in progress.
+- 2026-12-22T03:47Z The desktop run on 00c0e653 (run 50964836774): success, all four parts. On the hosted runner the overlap bound was judged and passed: 13.13 ms over the corner against 12.55 ms in the middle, 4 free cores, no waiting.
+- 2026-12-22T03:48Z On main (6aec579e), landed by the coordinator on run 50964836774 (four parts green on the head merged with the cursor fix), after reading the bound in the code: the list of hidden rectangles holds at most 32 and no rectangle that another already contains, so the work stays linear in a client's number of surfaces. On the hosted runner the overlap bound was judged: 13.13 ms over a corner against 12.55 ms in the middle.
+  - Not in the image pin now building (named before this run ended); it goes in the pin after.
+  - Not yet verified: a real GPU and a client that hands GPU buffers. Asked of the Mac coordinator on the laptop's trial compositor, at its scale of 1.75, at a pause in the owner's scroll trial.
+- 2026-12-22T03:53Z The Mac hardware coordinator ran the compositor at 6aec579e on the Apple Silicon laptop (GPU, dmabuf clients) at scale 1.75 (its report, by agentcom):
+  - Every corner of the framework's GPU windows, light and dark, round and anti-aliased: no fringe, no square corner behind, the shadow following the curve; radius_drawn 18 as declared.
+  - About 1.1 ms a frame at 60 Hz with six GPU windows and an animating client: no slowdown seen.
+  - A plain GLES client that declares no radius keeps square corners, as it should; no rounding line in the log.
+  - So dmabuf windows are rounded on a real GPU at 1.75; 1, 1.25, 1.5 and 2 on a real GPU are not yet seen (headless only, with shared-memory buffers through a viewport).
+- 2026-12-22T03:54Z checked: On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
+- 2026-12-22T03:54Z Confirmed on the laptop by the Mac hardware coordinator, trial compositor at 6aec579e, scale 1.75, real GPU, our apps handing their buffers from the GPU: every corner round and smooth on light and dark windows, no fringe, no square corner behind, the shadow following the curve; radius_drawn equal to the declared radius. About 1.1 ms a frame at 60 Hz with six GPU windows and another client animating; no slowdown. A plain GPU client that declares no radius keeps square corners, as it should.
+  - Item 1 checked by the coordinator on that and on the workflow's check at 1 and 1.5.
+  - Still to see: a maximized or tiled window, a popup and a menu over a corner on the real GPU (asked for when convenient), and the coordinator's own look on the image in the GPU VM at the next pin.

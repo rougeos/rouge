@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points)
+  fallback-fonts template scroll-points drawn-on word-breaks gpu-pictures pseudo-entries)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -57,6 +57,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --css app.css --out dist/spelling.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fallbackFonts.tsx --css app.css --out dist/fallbackFonts.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry wordBreaks.tsx --css app.css --out dist/wordBreaks.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/dev-strip" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -122,6 +123,9 @@ if want assistive; then timeout 300 python3 packages/components/test/assistive.p
 # Text in a script no loaded font covers draws in its fallback font from its first frame, in fresh
 # starts held to two loaded cores; UNJUDGED without a Hebrew and an Arabic font (T356).
 if want fallback-fonts; then timeout 400 python3 packages/components/test/fallback_fonts.py || failed=$((failed + $?)); fi
+# Every canvas entry of the library and of the Tasks app in the pseudo-language: no word the library
+# writes by itself is left in English (T170).
+if want pseudo-entries; then timeout 900 python3 packages/components/test/pseudo_entries.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
@@ -138,6 +142,15 @@ if want shape; then timeout 300 python3 packages/components/test/shape.py || fai
 # compositor sent, and a wheel click by the renderer's line (T369). UNJUDGED without the
 # compositor's binary, FAIL on main.
 if want scroll-points; then timeout 300 python3 packages/components/test/scroll_points.py || failed=$((failed + $?)); fi
+# What draws a window, as the inspect reports it and the log says: the GPU (lavapipe here) when it
+# is asked for from the first frame, the CPU on the software painter (T042).
+if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py || failed=$((failed + $?)); fi
+# A double-click on a Japanese word selects the word the system's dictionaries (ICU) find, not one
+# ideograph (T042). UNJUDGED without libicuuc. Its failing form is argued, not seen (word_breaks.py).
+if want word-breaks; then timeout 300 python3 packages/components/test/word_breaks.py || failed=$((failed + $?)); fi
+# A few screens drawn by the GPU painter (lavapipe here) against the CPU painter, which nearly
+# every other check uses (T042).
+if want gpu-pictures; then timeout 300 python3 packages/components/test/gpu_pictures.py || failed=$((failed + $?)); fi
 # The session's first windows against our compositor, pixman and gles: the painter and the
 # development strip from a pieces folder, under NOTIFY_SOCKET; a window opened at READY=1 lies
 # above the strip (T351). UNJUDGED without the compositor's binary, FAIL on main.

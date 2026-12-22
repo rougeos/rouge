@@ -5,7 +5,8 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:10Z
+updated: 2026-12-22T02:31Z
+blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
 ---
 
 ## Goal
@@ -22,8 +23,8 @@ Part of T271 (D200: the compositor owns trackpad feel).
 
 ## Done when
 
-- [ ] Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
-- [ ] Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
+- [x] Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
+- [x] Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
 - [ ] Tried on the hardware through the Mac coordinator; landed on main
 
 ## Log
@@ -42,3 +43,9 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - The README says the values are forgotten when the session ends until the Settings app keeps them (T372).
   - Build machine: 42 unit tests, clippy clean, headless scrolling and touchpad steps pass on both renderers. Desktop run 50951258191.
 - 2026-12-22T02:10Z Pushed once (6362a7de on kit/t370-touchpad-settings, main merged). The coordinator's three conditions are met: the defaults are written as our choice for every touchpad, with their reasons beside them; a touchpad plugged in later gets the values in force at that moment (a unit check with the stand-in device); the README says the values are forgotten at the session's end and that keeping them comes with Settings (T372). One earlier line of this log was reworded by the coordinator to say the same (the defaults are ours for every touchpad). The compositor run is in progress; the kit run ended at once, since nothing under kit changed (T375 at work).
+- 2026-12-22T02:19Z Desktop run 50951258191 on 6362a7de: green on all four parts. Ready for the coordinator to land; the trial on the hardware is still to do.
+- 2026-12-22T02:31Z Main merged again (with the cursor work): head 2f2b23d6, desktop run 50953337940 green on all four parts. Ready to land; the trial on the hardware is still to do.
+- 2026-12-22T02:31Z On main (439a132f, from 2f2b23d6). Read by the coordinator: the four-part compositor run on that head, merged with cursor recognition, green on every part. Not yet on any image: the pin now building is the scroll fix's; the next pin holds this. The owner tries tap to click on the laptop then.
+- 2026-12-22T02:31Z checked: Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
+- 2026-12-22T02:31Z checked: Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
+- 2026-12-22T02:31Z blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)

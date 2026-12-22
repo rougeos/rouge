@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T01:34Z
+updated: 2026-12-22T03:08Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -105,3 +105,40 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-22T01:34Z Accounts run 50943830722 (part CT alone, on main's x86_64 image from base run 50929931264, scripts from 0ea993d8) failed, as it should.
   - CT1 to CT8 failed for the reasons seen in the VM: no lines in /etc/subuid, a single mapping, the build's chown refused with 'Invalid argument', no image, so nothing to run or keep after the restart, and ID 1002 given again after a wipe.
   - The harness itself works: two boots in 109 s.
+- 2026-12-22T02:25Z Base run 50943916461 (62fd3a53, [accounts]: the x86_64 image and the accounts jobs only) passed in 59.2 min.
+  - Part CT passed in the O job (34.7 min for the whole job; CT itself 389 s with two boots). CT1 3 to CT8 had 48 checks; none failed. The short stress jobs and the verdict passed too.
+  - Values seen: ct1 (1000) got 1879048192:65536, ct2 (1001) got 1879113728; podman unshare's uid_map was '0 1000 1' and '1 1879048192 65536'.
+  - A layer's file chowned to 2000:3000 inside showed on the host as 1879050191:1879051191, and the container's process (1000 inside) as 1879049191.
+  - newuidmap refused another account's range: 'uid range [1-65537) -> [1879113728-1879179264) not allowed'. Writing /etc/subuid was refused.
+  - Sign-out with two containers up took 5.2 s and left no process. After ct2 (1001) was wiped, ct3 got 1002 and 1879179264. After the restart, the ranges and the files' IDs were the same.
+  - Recorded, not judged: Podman's lock /dev/shm/libpod_rootless_lock_UID stays after a sign-out until logind lets the user go, a few seconds later. A sign-in within that time logs errors while Podman refreshes the containers that the sign-out ended; the command still runs.
+  - Not done: a full run (no job named) is the coordinator's to batch. The updates suite was not run, and update or rollback with ranges was not tested in a VM.
+- 2026-12-22T02:25Z Correction to the entry above: 'CT1 3 to CT8' should read 'CT1 to CT8' (48 checks in all).
+- 2026-12-22T02:27Z Coordinator: the agent's report read, and the rule's file (os/accounts/src/subid.rs on base/containers, 62fd3a53). Every account gets 65536 subordinate user and group IDs from a fixed rule on its ID (0x70000000 + (ID - 1000) * 65536, in the block systemd leaves unused, 4094 accounts), nothing stored; the service writes /etc/subuid and /etc/subgid at its start and after each change. Part CT (8 groups, 48 checks) failed on main's image and passes on the branch (run 50943916461, the accounts jobs named).
+  - The diff of the service's sources is with both outside harnesses now (privileged code that any local process can reach), from an empty folder outside the repository.
+  - My rulings so far, for the round that follows the readings: when the list of IDs given this boot cannot be written, creating the account is refused, not logged and carried on; the numbers are a format and get a decision record; spec 26's lines on IDs and on sign-out are mine to change at the merge
+- 2026-12-22T02:33Z Coordinator: both outside readings are in (kept untracked under build/containers/review). The first confirmed the arithmetic and the block against systemd 261's sources and said it would not look for ways around the isolation; the second did that reading. Checked against the code and the lab machine before ruling:
+  - the account name rule already refuses numeric names, ':' and newlines when a record is read, so the injection cases are not reachable today;
+  - the unit has no RuntimeDirectory, so a restart of the service does not empty the list of given IDs;
+  - /var is in memory and the product's journal is volatile, so nothing outside a folder is keyed by an ID across a restart (the TEST image's kept journal is the one exception).
+  - Rulings for the fix round: a stride of 0x40000 between accounts (room to grow a range later; 1023 accounts, IDs 1000 to 2022); no account is created without a range; the list of given IDs and the two files fail closed; a second lock on names in the files; sign-out treats an unreadable /proc as an error and does not wait for zombies; a check of systemd's own ranges in the guest. Declined with reasons: cleaning journals and core dumps at deletion, sparing root processes that hold a user's ID, a tag on the folder
+- 2026-12-22T02:34Z Fix round on the two outside readings (the coordinator's rulings R1 to R8). Merged origin/main into base/containers. Each check that changes behaviour is written first and seen to fail on 62fd3a53.
+- 2026-12-22T02:35Z Unit checks written first, run on 62fd3a53's code (only behaviour-preserving extractions: free_id, pids_in with the proc root as a parameter): 8 fail, each for its ruling.
+  - R1: the_rule_is_fixed (range(1001) is 1879113728 where the stride of 0x40000 wants 1879310336), ranges_overlap_nothing, and the golden strings in two files tests.
+  - R2: an_account_id_is_given_only_inside_the_block (free_id gives 2023 when 1000 to 2022 are used).
+  - R5: a_name_that_could_be_misread_gets_no_line (the record named '1000' gets the line '1000:1879113728:65536').
+  - R6a: a_proc_that_cannot_be_read_is_an_error (an unreadable /proc gives an empty list).
+  - R6b: a_zombie_is_not_waited_for (zombie 11 and dead 12 are listed).
+  - R8: range(u32::MAX) and range(999) were already None, so there is no failing check; they are added as guards.
+- 2026-12-22T02:55Z Guest checks run on main's aarch64 TEST image in a local VM, with 62fd3a53's service (built with the test hook) put in by a drop-in in /run.
+  - R1: CT1's lines (the dev account is 1000 there, so ct1 is 1001: 1879113728 where the stride of 0x40000 wants 1879310336), and, from the same cause, CT2's owners from the host, CT3's newuidmap control and CT6's 'a process in the range before'.
+  - R3 (order) and R4, new part CT9: at the creation's first step (the test hook) the list held 1000 to 1003 and the new account got 1004; no lines for it in either file. With the list bound over by a copy (a rename onto it fails), and then with /etc/subuid bound over, every create succeeded (ct7, ct8, ct9). The files' mode set to 0600 stayed 0600 after a refresh.
+  - R3 (restart), CT7: did NOT fail on 62fd3a53. After the wipe and a restart of the service the new account got 1003, not the wiped 1002: the old code already kept the list in /run and read it back. The check stays as a guard.
+  - R7: passes on both (systemd's ranges from userdbctl's boundaries: container 524288 to 1879048191, foreign 2147352576 to 2147418111). The image ships no systemd.pc; userdbctl prints the compiled values, and that is the source used.
+- 2026-12-22T03:04Z Fixes in, checked in the local VM with the new service: CT1 to CT9 pass (CT4 and CT8 after a reboot).
+  - CT9: at the creation's first step the new account's ID (1006) was already on the list and its lines in both files. With the list blocked: 'the list of given IDs could not be written (... Device or resource busy); no account was created'. With /etc/subuid blocked: the create refused, the wipe went through, the next create refused too; after a refresh the wiped line was gone and the create succeeded. Mode 0600 repaired to 0644.
+  - Unit tests: 12 of 12 in subid and procs. The 38 that fail in the OrbStack machine fail the same on 62fd3a53 (that machine has users in the account range); unchanged.
+  - R4: the files are written before the point of no return (before the first step of the creation), not undone afterwards.
+  - Pushed ec922995 to base/containers with [accounts]: run 50959590266.
+- 2026-12-22T03:08Z Merged origin/main again (5b85fe66, T320's CI cuts). Part CT goes in short-1, the shortest accounts job after a build: 21.6 minutes in base run 50953214811 (short-2 22.0, short-3 23.6, O 24.8). CT took 389 s in base run 50943916461, before CT9 was added. With mode full it goes in O, like F4 and SV, and parts=["CT"] still runs it alone.
+  - Pushed ad0c04fe with [accounts]: run 50960151244. That push cancelled run 50959590266 (ec922995) about 20 minutes in.

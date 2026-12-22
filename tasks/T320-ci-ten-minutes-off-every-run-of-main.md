@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T01:46Z
+updated: 2026-12-22T03:06Z
 ---
 
 ## Goal
@@ -77,3 +77,11 @@ About ten minutes off every run of main, from the weekly review (T259).
   - why main holds two freedesktop-sdk keys: the fdsdk-all entry under c759 was exported without the keys the restored fdsdk entry (d80a, 316 refs, 5.1 GB raw) already held, so the d80a entry is live: each image job restores it by prefix (no c759 entry exists on main) and needs it. Deleting it by name would send main back to building freedesktop-sdk's unserved elements.
   - the image job keeps two entries a family a ref on purpose (gh-cache prune ... 2); at 01:33 the cache held 41.8 GB in 40 entries, 21.3 on main
 - 2026-12-22T01:46Z Agent: full run 50945892855 under way: image job 10.1 min; the products job started with the run, waited 249 s for the image job's saves and was building by 8.5 min; every TEST-half test job started at 10.1-10.2 min.
+- 2026-12-22T02:19Z Agent: full run 50945892855 (02725f95, no words): green, 41.0 min on the branch (no lab or dev jobs there).
+  - image x86_64 10.0 min (TEST only; main's last was 21.4 with three images); products job 17.2 min from the run's start, waiting 249 s for the saves; nothing built twice
+  - every TEST-half test job started at 10.1 min (main: 21.6)
+  - job lengths against main run 50915238670: tamper-1 11.8 (22.4), tamper-2 16.2 (23.1), memory 11.7 (23.6, PC moved to credentials 16.1), accounts O 24.7 (28.9), short-3 25.6 (21.4, now with SV), short-1 23.1 (23.0, now with F4), boot 23.8 (26.9)
+  - test ends: last at 35.8 (short-3), O 34.8, boot 34.1, short-1 33.2: within 3 min; product half 38.4 and 40.6, after runner waits (lint x86_64 waited 4.7 min for a runner, the org's limit)
+  - estimate for main, where the lab and dev chain follows lint: about 45 min against 55.5
+- 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
+- 2026-12-22T03:06Z Coordinator: on main at 5b85fe66 (merge of base/small-1), on full run 50953214811, green in 42.7 min; read in its logs: F1, MS3, T1a and T4a ran and passed. Main's own run follows; the branches and their cache entries are deleted after it

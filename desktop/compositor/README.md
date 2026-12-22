@@ -40,6 +40,18 @@ shares no build with the renderer.
 
     The values last until the compositor stops. They are not settled: the owner settles them by
     trial on the hardware (T369).
+  - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
+    disable while typing are applied through libinput to every touchpad (a device libinput can
+    tap on): at start, and to one plugged in later with the values in force then. All four are
+    on by default, our choice for every touchpad whatever libinput's own default for it (the
+    reasons are beside `Settings::DEFAULT`; a proposal, the owner's to settle): tap to click
+    because the owner asked for it, tap and drag with it, natural scrolling because our apps'
+    scrolling is designed for it, and disable while typing against a palm on the pad. Tap and
+    drag is off whenever tap to click is. Change them on a running session through the control
+    socket (`set_touchpad`, below), the same way as `set_scrolling`, for example
+    `{"cmd":"set_touchpad","tap_to_click":false}`. Today they are forgotten when the session
+    ends and every session starts from the defaults; keeping a person's choice comes with the
+    Settings app (T372).
   - `--headless` is an output with no screen, drawn into a buffer of its own, paced at 60 Hz. It
     is for checks.
 - **Drawing.** OpenGL ES through EGL on a GPU. When the only EGL device is a software one (a VM),
@@ -367,7 +379,8 @@ shares no build with the renderer.
   shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the
   spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
   and 2, each checked; a client's own surface
-  cursor as it is; and without a painter, the built-in arrow.
+  cursor as it is, unless it is a picture from our cursor theme, which is drawn as our cursor of
+  that kind (T106, D218, `--cursor-theme`); and without a painter, the built-in arrow.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
   compositor handles itself, so both work on a window whose app reads nothing. There is no key
@@ -400,13 +413,44 @@ shares no build with the renderer.
   `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
   protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
-  16 points deep: a window is never left without one. The corners: the window's surfaces are drawn cut to three
-  rectangles, and each corner from a copy of the client's pixels there multiplied by the
-  painter's corner mask, remade when the window commits (neither renderer here can clip by a
-  picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
-  or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
-  the mask, square corners. Subsurfaces outside the window's geometry are cut
-  away on a framed window; its popups are not cut.
+  16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
+  - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
+    they are drawn, in a shader (`src/render.rs`, `Rounded`): the design's continuous corner
+    (a superellipse spanning 1.25 times the radius, as `corner-continuous` draws it), at the
+    radius times the scale in device pixels, anti-aliased, whatever the buffer (shared memory
+    in ARGB or XRGB, dmabuf, through a viewport) and whatever the scale. Only the squares at the
+    corners go through that program, in the frame's own pass; nothing is copied, and the
+    painter's mask is not asked.
+    - In a corner, only the surface that is seen is cut: a surface is not drawn where one of the
+      same window in front of it is opaque. Two translucent surfaces over each other in a corner
+      are each cut, so their edge there is a little darker than one surface's would be. What is
+      opaque in front is kept as at most 32 rectangles a window, none inside another, so that a
+      client's number of surfaces costs linear work; past that, a surface is cut as if nothing
+      were in front of it.
+    - A stuck window's dark layer is drawn outside the corners, and in them by the same program
+      over what it draws, so that the corner is cut once.
+    - A change of the cut (the window's geometry, its radius) damages the old and the new
+      corners' squares, not the whole output. A window that starts or stops being cut is drawn in
+      full once.
+    - Limits: a buffer of `wp_single_pixel_buffer` would be drawn as a solid colour, which the
+      program does not cut; the compositor does not offer that protocol (`src/state.rs`). An
+      external texture (a dmabuf that only the GPU's external sampler reads) takes the same
+      program's external variant in Smithay, which the headless check cannot reach: only a real
+      GPU can show it.
+  - On pixman (the mask path), the window's surfaces are drawn cut to three rectangles, and
+    each corner from a copy of the client's pixels there multiplied by the painter's corner
+    mask, remade when the window commits or its geometry changes (pixman cannot clip by a
+    picture). A window keeps square corners, and the log says so once for it ("cannot round its
+    corners"), when its buffer is not shared memory in ARGB or XRGB, is transformed, cropped or
+    scaled by a viewport, or does not hold its geometry's corners, or when a subsurface reaches
+    one of its corners (the copies are of the root's pixels only). Without the mask, square
+    corners.
+  - The control socket's `windows` answer gives, for a window with a shape object,
+    `radius_drawn`: the radius its corners were drawn with in the last frame, 0 where they were
+    square.
+
+  Subsurfaces outside the window's geometry are cut away on a framed window; its popups are not
+  cut.
 - **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
   through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
   from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
@@ -488,9 +532,11 @@ shares no build with the renderer.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
-  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive;
-  otherwise the arrow is drawn. The image has no cursor theme, so a program without cursor-shape
-  draws its toolkit's fallback (task T106).
+  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive (its
+  hot spot follows the buffer offsets it commits, wl_surface.offset, as wl_pointer.set_cursor
+  says: task T382);
+  otherwise the arrow is drawn. A picture from our cursor theme is drawn as our cursor of that
+  kind (task T106, docs/cursors.md); the cursor debug mark shows which way each was taken.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
@@ -560,8 +606,8 @@ shares no build with the renderer.
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
   stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
-  is a setting for it; the framework's checks use it too) and `set_scrolling` (how far a finger's
-  travel scrolls, the same). Any process of the user can so make
+  is a setting for it; the framework's checks use it too), `set_scrolling` (how far a finger's
+  travel scrolls, the same) and `set_touchpad` (the touchpads' settings, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion` and
@@ -574,9 +620,11 @@ shares no build with the renderer.
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"touchpad"}` | the touchpads' `settings` (`tap_to_click`, `tap_and_drag`, `natural_scrolling`, `disable_while_typing`), their `default`, and `devices`: each touchpad's name and what the settings did on it (`applied`: true taken, false refused by libinput, null not offered) |
+  | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
   | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
+  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
   buffer of its own. The screen's buffers belong to KMS. Headless, it is the buffer the frames
@@ -619,12 +667,34 @@ What a client can and cannot do today:
   it has the focus).
 - A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
   cursor's or a drag icon's tree is never walked past 32 surfaces (to tell them a scale).
+- A cursor that is a picture from our theme (T106, D218; docs/cursors.md, "Pictures from our
+  theme") is drawn as our cursor of that kind: exactly what the client gets by naming the shape
+  through cursor-shape, which every client may do. It is consulted only where the client's own
+  cursor surface is, while the pointer's focus is that client's. It grants nothing and changes no
+  focus, grab, keyboard or pointer position; a client that sends matching pixels on purpose gets
+  our cursor and nothing else. The pixels are read only from a wl_shm ARGB8888 buffer of one of the
+  theme's frame sizes (at most 84x120, checked before anything is read), once a commit, row by row
+  into a buffer made once at start, inside Smithay's guarded access to the pool with the
+  painter's discipline (`painter::pool_read`: bounds from the buffer's own offset, stride and
+  height, checked against the pool; copies only); a pool made smaller under it is read as zeroes
+  and the client is disconnected by Smithay. They are hashed with a key random for each start, so
+  no client can make another picture collide with a frame of ours. dmabuf, other formats, turned
+  buffers and cursors of several surfaces are drawn as sent. Its frame callbacks and buffer
+  releases are the same whether it is recognized or not; what a client can learn is that a
+  picture is one of ours, which the theme on the image says anyway. The theme's files are read
+  once at start, from the image: plain files only, each at most 4 MB, opened once without
+  waiting, with offsets checked and images that do not share bytes; a picture of two kinds or
+  hot spots is no one's. `ROUGE_CURSOR_RECOGNITION=off` turns it off. The cursor debug mark
+  (`ROUGE_CURSOR_DEBUG=on`, or the control socket's `cursor_debug`) is our own drawing, never a
+  client's.
 - Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
   queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
   drops the client when a message does not fit. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
-  the number of objects a client creates (surfaces, buffers, popups) and the memory they hold;
-  per-client quotas are a later stage. Each commit walks the windows' list and the popups' list,
+  the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
+  they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
+  (T377: 6,000 opaque ones stacked over a rounded corner draw in about the time of the same in the
+  middle of the window). Each commit walks the windows' list and the popups' list,
   so a client with thousands of windows makes every commit slower (not measured).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
@@ -1032,13 +1102,30 @@ it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
 
-Then our cursors (T312, `cursors`), at 1x and 2x against the test painter's stand-ins (a box in
+Then our cursors (T312, `cursors`), at 1x, 1.5x and 2x against the test painter's stand-ins (a box in
 the name's own color, its hot spot a quarter of the way in, marked by one white pixel): the arrow
 over nothing with its hot spot at the pointer; a shape a client names, a near name, and a name with
 none (the arrow); the arrow again off the client's window; a resize grab's edge and a move's arrow;
 the resize shapes over our frame's left edge and bottom-left corner; the wait cursor centred on the pointer
 and turning, progress with its spinner over its disc, and nothing turning once it is another;
 and with no painter, still a pointer.
+
+Then the pictures of our cursor theme (T106, D218, `cursor_pictures`), at 1x, 1.5x and 2x, with
+the theme in `desktop/cursor-theme` and the probe sending its frames as they are: text, pointer
+and progress from a GTK 3 style commit (24 pixels at buffer scale 1), a Qt or SDL style one (48 at
+buffer scale 2) and an SDL style one through a viewport, each drawn as our stand-in; an older
+name's link the same; a frame of the wait cursor's turn drawn as our spinner, turning at the
+display's rate; and drawn as sent: the text frame with one byte changed, the same with its hot
+spot two points off (one point off is ours, at our hot spot), a custom cursor; a hidden pointer
+stays hidden; a turned buffer is drawn as sent. Recognized or drawn as sent, its frame callbacks
+come at the display's rate and the buffer it replaces is released (the outside reading's finding
+6). A miss is said once when it changes, not each frame. With the cursor debug mark on, a green
+square on a recognized picture, a magenta one on a changed one, and the miss said at info once;
+off, no mark. A cursor whose pool is cut before it is read: the read faults, and the compositor
+lives on. With `ROUGE_CURSOR_RECOGNITION=off` (and the mark switched on at start: magenta), and
+with a theme folder that does not exist, the picture is drawn as sent and the log says so in one
+line. A cursor's hot spot moved by a buffer offset (T382): a custom cursor drawn where it asked, a
+theme picture recognized at its new hot spot, and offsets at the integer's ends overflow nothing.
 
 Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
 band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit
@@ -1056,6 +1143,11 @@ the control socket's `test_scroll` (test input only; each event may carry its ow
 units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
 a continuous source arrive as they came; values out of bounds refused, changing nothing; `v_half`
 set alone keeps the gain; and `"default"` puts the defaults back.
+
+Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
+headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts
+them back. What each setting does on a device is in the unit tests (`src/touchpad.rs`, against a
+stand-in for libinput's calls).
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

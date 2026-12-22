@@ -1,11 +1,11 @@
 ---
 id: T042
 title: Rebase the renderer fork on upstream (first weekly rebase)
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T02:09Z
+updated: 2026-12-22T03:20Z
 ---
 
 ## Goal
@@ -57,10 +57,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A dated branch of the fork with our patches on upstream's head; patches upstream made unnecessary dropped, each with a note.
-- [ ] The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
-- [ ] The patch notes' upstream base updated; the next weekly rebase created as a task.
-- [ ] Checked by the coordinator and on main.
+- [x] A dated branch of the fork with our patches on upstream's head; patches upstream made unnecessary dropped, each with a note.
+- [x] The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
+- [x] The patch notes' upstream base updated; the next weekly rebase created as a task.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -464,3 +464,59 @@ Lean: 1
 - 2026-12-22T02:06Z The port's second full run (50947067333) is green on everything but the new check that a window was drawn by the GPU, on both architectures: with the GPU forced on (software Vulkan), the window never presents a first frame on the workflow's runners, in 90 seconds; on the remote build machine, in the same container, it presents in one second. So it is a wait, not slow work. The coordinator's ruling: this is the port's first question and can stop the landing. What decides it is whether an app can reach that state by itself (default settings, a window handed over to the GPU while animating under a software adapter); if it can, the port does not land until such a window falls back instead of hanging.
 - 2026-12-22T02:09Z From the port agent, 02:09Z, read from the renderer's source: with default settings under a software adapter a window stays on the CPU at idle and moves to the software GPU only for a need the CPU path cannot draw (a list of eight kinds of drawing: among them element shaders, layer masks, effects, native surfaces); blurs and shadows stay on the CPU, degraded. And: our test app's default painter is the CPU one, so almost none of our checks runs the GPU path at all. A diagnostics run on the workflow's arm64 runner is started (the environment, each thread's wait, the last protocol messages).
   - The coordinator's note: whatever the cause, a suite in which nothing draws on the GPU path cannot vouch for the path every app uses on real hardware. A check that draws a set of entries on the GPU path (software Vulkan) and compares them with the CPU pictures is owed with this update, not after it.
+- 2026-12-22T02:16Z Remote run 20261222-020623-4f9a replayed shard 3's parts in order up to drawn-on, on four processors: drawn-on.gpu passed, first frame in 0.1 s. So the hang does not come from an earlier part; it is something of the runners'.
+  - One timing failure there, animated-number.exit-visible.first-render (drawn 95 ms against the rule), on a machine loaded by taskset; not seen in the workflow.
+  - Diagnostics run 50951152774 (arm64, 0d433326) is reading the runner's environment, threads and protocol trace.
+- 2026-12-22T02:29Z drawn-on's hang on the runners was the check's own fault, not the renderer's.
+  - Runner evidence (diagnostics run 50951152774): the CPU case had no first frame in 90 s either; processor time flat; every thread asleep; the protocol trace shows the GPU window presented.
+  - drawn_on used the demo's bundle, which shard 3 never builds; the remote machine had a stale copy. A missing bundle opens a blank window that never renders and never exits, with no error (seen on the remote): a kit finding to report.
+  - Fix c56ad4fc: the components' test app. Remote: gpu 0.9 s, cpu 0.1 s, pass. Full run 50954380806 started (x86_64, macOS, painter).
+- 2026-12-22T02:30Z The hang is explained, and it was not the renderer (the port agent, 02:29Z): the new check started the test app on a bundle that its job does not build. On the runner the window opened and stayed blank, every thread asleep, with no error; on the build machine an old copy of that bundle happened to exist, so it passed there. Proof: the same start on a path that does not exist gives the same blank window on the build machine. The check now starts the test app its job builds (GPU first frame 0.9 s, CPU 0.1 s on the build machine); a full run is started.
+  - The blank window on a missing bundle is its own task, T384.
+  - The runner, for the record: 4 processors, 15.9 GB, no GPU device, software Vulkan.
+  - Still asked of the agent before landing: a window that needs the software GPU under default settings seen to draw on the runner, and the cost of a part that compares GPU pictures with CPU ones.
+- 2026-12-22T02:48Z Run 50954380806 (c56ad4fc) passed every job on both architectures, macOS and the compositor's included.
+  - drawn-on on the runners: gpu first frame 0.3 s (gpu-software, llvmpipe), cpu 0.1 s; the shipped setting stays on cpu for edgeFade and the test app.
+  - Added gpu-pictures (9eefcd16, 32e01142): three screens drawn by lavapipe against the CPU painter; on the remote machine the largest difference was 1 of 255, and the part took 14 s.
+  - The reading of what draws a window at the port is in the patch notes (e823b002).
+  - origin/main merged: 1287f6ef. Final run 50957309732.
+- 2026-12-22T02:49Z The full run on c56ad4fc (50954380806) passed every job on both architectures, macOS and the compositor job included (the port agent, 02:48Z; the coordinator reads the final run itself before landing). The check that a window was drawn by the GPU, on the runners: GPU first frame 0.3 s on software Vulkan, CPU 0.1 s; with the shipped setting both apps stay on the CPU through three appearance changes.
+  - New part gpu-pictures (shard 3, 14 s): three entries drawn by the GPU path and by the CPU path and compared; largest difference 1 of 255 on each, no pixel over the tolerance (a channel over 16, at most 0.5% of the pixels); not judged when no capture can be taken.
+  - The reading of when a window moves to the software GPU is in the patch notes.
+  - main merged (1287f6ef); the final run is 50957309732.
+- 2026-12-22T03:09Z Final run 50957309732 on 1287f6ef (main fe66dca9 merged) passed every job on arm64, x86_64, macOS and the compositor.
+  - drawn-on: gpu first frame 0.2 to 0.3 s on lavapipe; cpu 0.1 s.
+  - gpu-pictures: largest difference 0 to 1 of 255 on all three entries, both architectures.
+  - Ready for the coordinator to land; the patched merge and the pin tag are the coordinator's (README step 8).
+- 2026-12-22T03:11Z On main (083ccff0, from kit/t042-rebase at 1287f6ef). Read by the coordinator: the final run 50957309732, green on every job (build, unit tests and pictures, conformance, the three behaviour shards and their guard, on arm64 and x86_64; the macOS compile; the compositor job).
+  - The fork: tag pin-2026-12-22b on the pinned commit 1ae1efae; its patched branch moved forward to the port by a merge that keeps the port's tree (37bd182b), nothing rewritten.
+  - A landing detail: the landing script's scan for attribution lines matched the words 'regenerated without' in the patch notes; a false match, the pattern now matches whole words only.
+  - Next: the Mac module rebuilt and the owner's canvas and Tasks app reopened on it; localization stage 2 merges and lands; the image's next pin carries the element changes, gated on what drew a window in the image's own graphics run; the next rebase is a task in two to four weeks.
+  - For the owner: spell checking at this pin uses the renderer's own engine (MIT), no longer the MPL-2.0 crate that D211 allowed.
+- 2026-12-22T03:20Z The Mac side, looked at by the coordinator: the native module rebuilt at the new pin (2m29s), the owner's canvas and Tasks app reopened on it. Both windows report that the GPU drew them (the Mac's own GPU), the canvas loaded its 291 entries from 56 files, and the Tasks app shows the board. This is the first reading of the ported renderer on a real GPU; on Linux that reading still waits for the image's next pin.
+- 2026-12-22T03:20Z checked: A dated branch of the fork with our patches on upstream's head; patches upstream made unnecessary dropped, each with a note.
+- 2026-12-22T03:20Z checked: The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
+- 2026-12-22T03:20Z checked: The patch notes' upstream base updated; the next weekly rebase created as a task.
+- 2026-12-22T03:20Z checked: Checked by the coordinator and on main.
+- 2026-12-22T03:20Z done
+
+## Result
+
+On main since 2026-12-22 (083ccff0): the renderer's pin is our patches ported onto upstream's head of 2026-12-21 (fork tag pin-2026-12-22b).
+
+What was read by the coordinator before landing: the final run, green on every job on arm64 and x86_64, with the macOS compile and the painter's check against our compositor.
+
+What was looked at after: the Mac module rebuilt at the new pin, the owner's canvas and Tasks app reopened on it (both windows drawn by the Mac's GPU, 291 canvas entries loaded), and an entry rendered off screen and viewed (text, fonts, code colors and a field all as before).
+
+What came with it:
+- a table of what proves each patch we carry;
+- three new checks: a window forced onto the GPU path is seen to present, three entries drawn by the GPU path match the CPU path within 1 of 255, and word breaks;
+- the written reading of upstream's direction (kit/docs/renderer-upstream/2026-12-21.md).
+
+Not verified, and where it will be:
+- the GPU path on a real GPU on Linux: the checks run it on software Vulkan only. The image's next pin is gated on what drew a window in the image's own graphics run, then on the lab machine (the OS coordinator).
+- the image's elements at the new pin (T299, the image agent).
+
+Follow-ups: the next move is T385 (due 2027-01-04 to 2027-01-18); an app started on a missing bundle shows a blank window (T384, found here).
+
+For the owner: spell checking now uses the renderer's own engine (MIT), no longer the MPL-2.0 crate that D211 allowed.
