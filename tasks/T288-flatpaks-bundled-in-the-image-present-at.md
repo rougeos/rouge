@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:46Z
+updated: 2026-12-22T13:13Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -31,29 +31,26 @@ To propose, with trials in a VM at our Flatpak version:
 
 ## Choice
 
-The first trial is done, and your direction holds: core apps as Flatpaks inside the image work at our Flatpak version.
+Core apps in the image: when the image's copy of an app is as new as, or newer than, the copy in a person's account, how does the image's copy come to run?
 
-What it showed:
-- A new account with no network has the apps at once, and nobody can remove or change the image's copies.
-- The image grows by about 50 MiB, not 1.4 GB, if the apps' runtime is built from the same freedesktop-sdk release as the base (99.8 % of its files are then already in the image). The installer grows by an estimated 20 to 50 MiB.
-- An app update goes into the account; removing it brings the image's copy back, data kept.
-- An OS update and a rollback: apps follow the image both ways.
+You asked: 'Not really sure what you mean by "set aside"? Can't we just delete it? And then how would flatpak automatically launch the image version instead?'
 
-The one thing that does not come by itself is 'the newer copy runs'. Flatpak always runs the account's copy when there is one, even an older one, and does the same for the runtime under an app. Two ways to make your rule true:
+Yes: just delete it. 'Set aside' was my poor wording for 'uninstall the account's copy and keep the app's data'. Nothing more is meant.
 
-(1) A sweep at sign-in: an account's copy that is not newer than the image's is set aside (its data kept), and the store installs only into the account and only something newer. No change to Flatpak. An OS update takes a restart and a sign-in, so the sweep always runs before an app can start.
+How Flatpak then starts the image's copy, with no change of ours: it looks for an app in the account's installation first, then in the image's. The first place that holds the app wins; no version is compared (read in its source and measured). So once the account's copy is gone, the next start is the image's copy. Measured in the trial: removing the account's copy brought the image's back, with the app's data kept.
 
-(2) A change to Flatpak itself: it picks the newest copy at every start. Nothing to sweep, but it is a fourth patch of ours that changes what Flatpak means, to carry against every release.
+So the two ways are:
 
-Not tried yet: a real update between two built images, Nvidia, and the store's permission (the second trial).
+(1) Delete at sign-in. At each sign-in, an account's copy that is not newer than the image's is uninstalled, data kept. An OS update takes a restart and a sign-in, so this always runs before an app can start. The store installs into the account only, and only something newer than the image's. No change to Flatpak.
 
-Which way?
+(2) Change Flatpak so that it compares the two copies at every start and runs the newer. Nothing to delete, but it is a fourth patch of ours that changes what Flatpak means, carried against every release.
 
-1. The sweep at sign-in, with the store's rule
-2. Change Flatpak to pick the newest at every start
-3. Hold: I want to see the second trial first
+One consequence of (1): after going back to an older OS image, the copy that was deleted is not restored. The person runs the older image's copy until the store installs the newer one into the account again.
 
-Lean: 1
+Not tried yet either way: a real update between two images with different app versions.
+
+1. Delete the account's copy at sign-in (Recommended)
+2. Change Flatpak to pick the newer copy
 
 ## Done when
 
@@ -164,3 +161,5 @@ Lean: 1
   - Surprise: an image app runs on the account's copy of the runtime when the account has one: precedence is per piece (app, runtime, each extension), the account's first.
   - Report (gitignored): build/core-apps-trial/report.md. Finished; VM stopped.
 - 2026-12-22T00:46Z asked: The first trial is done, and your direction holds: core apps as Flatpaks inside the image work at our Flatpak version. What it showed: - A new account with no network has the apps at once, and nobody can remove or change the image's copies. - The image grows by about 50 MiB, not 1.4 GB, if the apps' runtime is built from the same freedesktop-sdk release as the base (99.8 % of its files are then already in the image). The installer grows by an estimated 20 to 50 MiB. - An app update goes into the account; removing it brings the image's copy back, data kept. - An OS update and a rollback: apps follow the image both ways. The one thing that does not come by itself is 'the newer copy runs'. Flatpak always runs the account's copy when there is one, even an older one, and does the same for the runtime under an app. Two ways to make your rule true: (1) A sweep at sign-in: an account's copy that is not newer than the image's is set aside (its data kept), and the store installs only into the account and only something newer. No change to Flatpak. An OS update takes a restart and a sign-in, so the sweep always runs before an app can start. (2) A change to Flatpak itself: it picks the newest copy at every start. Nothing to sweep, but it is a fourth patch of ours that changes what Flatpak means, to carry against every release. Not tried yet: a real update between two built images, Nvidia, and the store's permission (the second trial). Which way? (1: The sweep at sign-in, with the store's rule; 2: Change Flatpak to pick the newest at every start; 3: Hold: I want to see the second trial first)
+- 2026-12-22T13:13Z answered: Not really sure what you mean by "set aside"? Can't we just delete it? And then how would flatpak automatically launch the image version instead?
+- 2026-12-22T13:13Z asked: Core apps in the image: when the image's copy of an app is as new as, or newer than, the copy in a person's account, how does the image's copy come to run? You asked: 'Not really sure what you mean by "set aside"? Can't we just delete it? And then how would flatpak automatically launch the image version instead?' Yes: just delete it. 'Set aside' was my poor wording for 'uninstall the account's copy and keep the app's data'. Nothing more is meant. How Flatpak then starts the image's copy, with no change of ours: it looks for an app in the account's installation first, then in the image's. The first place that holds the app wins; no version is compared (read in its source and measured). So once the account's copy is gone, the next start is the image's copy. Measured in the trial: removing the account's copy brought the image's back, with the app's data kept. So the two ways are: (1) Delete at sign-in. At each sign-in, an account's copy that is not newer than the image's is uninstalled, data kept. An OS update takes a restart and a sign-in, so this always runs before an app can start. The store installs into the account only, and only something newer than the image's. No change to Flatpak. (2) Change Flatpak so that it compares the two copies at every start and runs the newer. Nothing to delete, but it is a fourth patch of ours that changes what Flatpak means, carried against every release. One consequence of (1): after going back to an older OS image, the copy that was deleted is not restored. The person runs the older image's copy until the store installs the newer one into the account again. Not tried yet either way: a real update between two images with different app versions. (1: Delete the account's copy at sign-in (Recommended); 2: Change Flatpak to pick the newer copy)

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T13:07Z
+updated: 2026-12-22T13:29Z
 ---
 
 ## Goal
@@ -51,3 +51,15 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Cut by one rule, since nothing uses a verification yet: fixed now is what a local process without privilege can use against the service or another person, and what would make a trial of the sensor misbehave (signals from peers stopped at the bus, a person learning when another uses the sensor, a released bus name taken for a disconnect, writes after a failed write, 'done' sent before the sensor is free, many groups hitting a limit, and four smaller ones).
   - Everything else becomes one follow-up task, named in the README as a condition: no consumer is wired before it is closed and the service read again.
   - One open fact is the base's to find: where Flatpak's bus proxy sits when an app is given a system-bus name. The permission ceiling gives no app this name today
+- 2026-12-22T13:15Z OS coordinator: the second outside run (the device-facing half, the unit, the bus policy and the device nodes) is back with fifteen findings. This piece has now come back from review four times, so its form is changed before another round: the first landing is root-only at the bus.
+  - Why: nothing uses a match yet, and what a person may ask the sensor is tied to what a finger unlocks, which the owner has not decided. Nearly every open finding needs a caller without privilege; with only root allowed to send, they are not reachable, and the sensor is tried as root.
+  - Fixed now: the four files the base gates (policy, unit, activation, device nodes) in full, and eight points in the code that would make a root trial misbehave or a match untrue.
+  - Everything else is one follow-up task, 'open the service to people', done with the first consumer and read again by both outside harnesses
+- 2026-12-22T13:23Z Final root-only first-landing pass staged on base/variant-apple (224ff9f2 + 29b686d2 on top of pushed 27c81566, unpushed) closing all of os-coordinator #1974 Parts A, B, and C:
+  - Root-only D-Bus policy (verified live on M1: dev gets Access denied directly from dbus-daemon, peer signals to both UID-851 connections dropped, NameOwnerChanged delivered), root:rouge-apple-biometrics 0660/0440 udev rules (:= everywhere), Exec=/bin/false activation, getrandom(2) + DevicePolicy=strict + expanded seccomp + TimeoutStopSec=5s + InaccessiblePaths (live M1: 1.2M RAM, 1.1 OK)
+  - Backend & daemon fixes: R4 unconditional refusal without per-account verify, N4=A4 strict NameOwnerChanged, N6=A3 fatal write-error latch, A5 clear active before terminal signal, M3 fail-closed lockout, M4=A7 reject oversized list count, M8 cancel on failure/unknown state + 5 ms poll floor, M9 clean status==0 match check
+  - Created follow-up T477 gating widening beyond root / wiring any consumer; 43/43 default + 48/48 mock tests pass; handed to os-coordinator for final diff check and combined variant=apple CI push clearance
+- 2026-12-22T13:29Z OS coordinator: the final pass is read and cleared for push (commits 224ff9f2 and 29b686d2). The first landing is root-only at the bus; the policy, the unit, the activation file and the device nodes are read by the coordinator, and the reader showed each code fix with a test that fails when the fix is reverted, with no regression of the earlier rounds.
+  - Four small points go to the follow-up task T477; none blocks.
+  - The variant build that covers this and the firmware extractor waits for the owner's answer on the runs cancelled from outside at 13:25Z (T492)
+- 2026-12-22T13:29Z T463 reviews 100% COMPLETE (#2016): os-coordinator cleared 224ff9f2 + 29b686d2 for push with all internal and outside review rounds finished; pushed 29b686d2 to base/variant-apple (holding the combined warm variant=apple CI dispatch until T492 is answered, per os-coordinator).

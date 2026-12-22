@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T11:33Z
+updated: 2026-12-22T13:29Z
 ---
 
 ## Goal
@@ -56,3 +56,15 @@ Lean: 1
 - 2026-12-21T11:32Z answered: option 1 (From the commit)
 - 2026-12-21T11:32Z started
 - 2026-12-21T11:33Z Coordinator: the owner's answer read here: 'From the commit'. Recorded in D194, spec 25 and the tracker. N is the count of every commit reachable from the built commit (git rev-list --count), my choice over the count along main's own line: it rises with every new head by construction, even if a merge is once made the wrong way round. Today's head by it: 1.20261221.2124. The version stays out of the image's files for now, for the cost of a file that changes at every commit, no longer for reproducibility. Queued behind T262
+- 2026-12-22T13:09Z Coordinator: an agent starts on this now, on branch base/versions (the Mac had room for one more piece, and yesterday's trial of going back on the lab PC showed every version reading '0.1').
+  - Its brief: the label is set from the built commit, in no file of the image; a version tag and the Release's title at the publishing jobs, from main only; the updater shows it; a helper that parses and orders versions.
+  - My lean, for it to check: set the label after the build and before the push, by a rewrite of the image's config that touches no layer
+- 2026-12-22T13:09Z started
+- 2026-12-22T13:16Z Agent started on branch base/versions (worktree build/worktrees/versions). Findings from reading:
+  - bootc 1.17.6 status reads the version from the config label org.opencontainers.image.version (composefs status.rs), so the label is what shows for running and staged.
+  - seal-image is where every published image takes its final form (lab.yml for rouge-lab and the x86_64 rouge-dev, dev.yml for the aarch64 one); the label can be rewritten there after layerkeep reseal, config and manifest only, no layer, and the composefs digest is computed from the root, not the config.
+  - A history-only fetch for N: git fetch --filter=tree:0 --unshallow, 0.7 s from the Mac for 2795 commits; to be measured on a runner.
+  - A consequence to handle: with a version per commit, a commit that changes no file of the image publishes a new manifest with the same composefs digest, and bootc 1.17.6 refuses to switch to it ('Target image has the same fs-verity digest as the existing Booted deployment', update.rs and switch.rs), so rouge-update would fail where today it says there is nothing new. Plan: seal-image also labels the composefs digest, and rouge-update treats a target with the files of a version on the disk as that version.
+- 2026-12-22T13:29Z Commit 2a17af14 on base/versions, pushed with [updates] [lint] [dev]: run 51069679756.
+  - rouge_version.py (parse, order, show, compute; self-test), oci-labels (label rewrite of config and manifest; self-test), seal-image's SEAL_VERSION and composefs label, the plan job's version, lab-tag's version tag, the Release's title, rouge-update's labels and same-files rule, updates R1 and the arm64 dev start read the version.
+  - Checked before the push: self-tests of rouge-update, rouge_version, oci-labels, lab-tag, dev-publish, dev-start, ci-plan all pass; lab-tag's version tag rehearsed against a registry in a Linux machine (written, kept on a second pass, a wrong label stops); skopeo reads a config by digest as rouge-update now does.
