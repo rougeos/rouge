@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:12Z
+updated: 2026-12-22T13:17Z
 ---
 
 ## Goal
@@ -29,3 +29,15 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
 ## Log
 
 - 2026-12-22T13:12Z started
+- 2026-12-22T13:16Z Started. Plan sent to the coordinator before any code:
+  - workspace desktop/touchpad/ with trace, record and replay crates
+  - trace format v1 (JSON lines, one whole state per kernel frame, the stock library's own events beside the contacts)
+  - the replay through the headless compositor's test requests
+  - a probe log format shared by a kit app on our desktop and a Swift AppKit probe on macOS
+  - Waiting for the coordinator's answer.
+- 2026-12-22T13:17Z The coordinator approved the plan with answers and conditions:
+  - the test requests' small changes (time_us, relative motion) behind the same gate
+  - both Linux writers, each log naming its writer and level
+  - the Swift probe at desktop/touchpad/probe/macos/
+  - the workspace's checks in a job of their own
+  - order: format, generator, reader; then replay and the twice-equal check; then the recorder; then the probes

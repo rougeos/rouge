@@ -5,9 +5,7 @@ status: in-progress
 owner: toolkit look agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:43Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:18Z
 preview: page The pictures
 ---
 
@@ -57,11 +55,15 @@ The document: desktop/docs/proposals/other-toolkits-look.md
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T13:16Z option 1: Settings everywhere, plus our colors in libadwaita apps behind a switch, off at first; Color is fine to propagate. The most important thing is not the exact look of controls, it's the scale. I want to make sure buttons and other components looks roughly the same size. Gnome by default looks gigantic compared to macOS.
+
 ## Done when
 
-- [ ] A written study in desktop/docs/proposals/, every claim marked with its source, with the options and a recommendation
-- [ ] Pictures of the same few real apps before and after, under our compositor, at scale 1 and 2, light and dark, from a build machine
-- [ ] The questions that are the owner's, each with options
+- [x] A written study in desktop/docs/proposals/, every claim marked with its source, with the options and a recommendation
+- [x] Pictures of the same few real apps before and after, under our compositor, at scale 1 and 2, light and dark, from a build machine
+- [x] The questions that are the owner's, each with options
 - [ ] What the base system would have to ship or set, said to its coordinator
 
 ## Log
@@ -87,3 +89,10 @@ Lean: 1
 - 2026-12-22T01:43Z preview: page The pictures
 - 2026-12-22T01:43Z The study is on main (661626f1): desktop/docs/proposals/other-toolkits-look.md. The coordinator read it and looked at sixteen of its pictures; they are on a private page, opened from this task's Open Preview.
 - 2026-12-22T01:43Z asked: How far should apps built on other toolkits be made to look like ours? You asked (2026-12-21): "to what extend we can pass a custom theme to GTK apps so that they match our design a little more (font size, colors)." What the study found, with pictures (Open Preview): - Settings reach almost every app: our font and size, light or dark, the window buttons on the left in our order. They go through one channel (the settings portal), Flatpak apps included. - Our colors reach libadwaita apps exactly, through a 45-line stylesheet made from our tokens. COSMIC and KDE ship the same thing. libadwaita's developers call it unsupported. - Without that stylesheet, libadwaita rounds our accent to one of its own nine: its yellow in light, its orange in dark. - Our shapes (corner radii, control heights, our three lights) cannot be kept: each release of three projects can break them. - Qt apps take our font and colors from one file that Qt reads itself. Not tried: apps inside a Flatpak sandbox (argued from Flatpak's source), Electron, Firefox. The smaller questions follow the agent's leans unless you say otherwise in your answer: - no third-party theme for GTK 3 and plain GTK 4 apps for now (it is LGPL) - GTK's window buttons keep the toolkit's look - Qt through that one file The document: desktop/docs/proposals/other-toolkits-look.md (1: Settings everywhere, plus our colors in libadwaita apps behind a switch, off at first; 2: Settings, and our colors on by default; 3: Settings only; 4: Full themes, shapes included)
+- 2026-12-22T13:16Z answered: option 1 (Settings everywhere, plus our colors in libadwaita apps behind a switch, off at first); Color is fine to propagate. The most important thing is not the exact look of controls, it's the scale. I want to make sure buttons and other components looks roughly the same size. Gnome by default looks gigantic compared to macOS.
+- 2026-12-22T13:17Z The owner answered, 2026-12-22T13:16Z: option 1, "Settings everywhere, plus our colors in libadwaita apps behind a switch, off at first", and added: "Color is fine to propagate. The most important thing is not the exact look of controls, it's the scale. I want to make sure buttons and other components looks roughly the same size. Gnome by default looks gigantic compared to macOS."
+  - So the study's recommendation stands for look, and a new aim is set that the study did not chase: size. Its own finding was that control heights cannot be held by a stylesheet (libadwaita's buttons are 34 px high against our 24 pt, and its layouts assume them). The size question gets its own round (a new task), with every way of bringing sizes close measured, before anything is built.
+- 2026-12-22T13:18Z checked: A written study in desktop/docs/proposals/, every claim marked with its source, with the options and a recommendation
+- 2026-12-22T13:18Z checked: Pictures of the same few real apps before and after, under our compositor, at scale 1 and 2, light and dark, from a build machine
+- 2026-12-22T13:18Z checked: The questions that are the owner's, each with options
+- 2026-12-22T13:18Z Recorded as D223 on main, with the study's status line. The size study is T481 (the study's agent), the building is T482 (queued behind it). Item 4, what the base system would have to ship, is said to its coordinator now and becomes a task of area os with T482.
