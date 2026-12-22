@@ -1055,7 +1055,7 @@ def run(form, to=None, records=None):
     finally:
         if c["room"] is not None:
             c["room"].close()
-    rec = record_staged(c["record"], "hand", now_utc())
+    rec = record_staged(c["record"], form, now_utc())
     if rec != c["record"]:
         try:
             records.write(rec)
