@@ -727,13 +727,14 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
       <GridRow key={row[0]}>
         {row.map(at => (
           <Shrunk key={at} scale={0.5} caption={`Signing in, ${at * 100}% of the move`}>
-            <Box style={{ w: W, h: H }}>
+            {/* The design the owner settled (T310): D over the gold, its time lit by the scene, 16 pt corners, the move on the soft landing. */}
+            <ScreenMask corner="r16" w={W} h={H}>
               <Behind role="none" style={{ abs: [0, 0], w: W, h: H, scale: DESKTOP_FROM.smaller! + (1 - DESKTOP_FROM.smaller!) * at }} bind={[{ p: "blur", src: `lock-${at}-leave`, i: [0, 1], o: [8, 0] }]}>
                 {/* The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame. */}
-                <Desktop layout="bar-and-dock" initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
+                <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", DESKTOP_BAR)} initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
               </Behind>
-              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 1, travel: 1.6, streak: 0, zoom: 1.1, blur: 8, at }} testID={`lock-${at}`} />
-            </Box>
+              <LockScreen design="d" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={16} initialChosen={0} machine="laptop" sessionPlace="field" leaving={{ length: 1, travel: 1.6, streak: 0, zoom: 1.1, blur: 8, curve: CURVES["soft landing"], at }} testID={`lock-${at}`} />
+            </ScreenMask>
           </Shrunk>
         ))}
       </GridRow>
