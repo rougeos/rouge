@@ -190,7 +190,7 @@ impl ShellSurface {
     }
 
     /// The name the surface is known by to the display server: the app's id and the surface's
-    /// name (`io.rouge.Dock.dock`), or the name alone for an app with no id.
+    /// name (`com.rougeos.Dock.dock`), or the name alone for an app with no id.
     pub fn namespace(&self, app_id: Option<&str>) -> String {
         match app_id.filter(|s| !s.is_empty()) {
             Some(id) => format!("{id}.{}", self.name),
@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn namespace_is_the_app_id_and_the_name() {
         let s = parse(serde_json::json!({"name": "dock", "level": "aboveWindows"}));
-        assert_eq!(s.namespace(Some("io.rouge.Dock")), "io.rouge.Dock.dock");
+        assert_eq!(s.namespace(Some("com.rougeos.Dock")), "com.rougeos.Dock.dock");
         assert_eq!(s.namespace(None), "dock");
         assert_eq!(s.namespace(Some("")), "dock");
     }

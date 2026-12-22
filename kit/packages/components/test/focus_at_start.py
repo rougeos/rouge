@@ -152,7 +152,7 @@ def case(host, mode):
     a = None
     try:
         a = App(bundle=BUNDLE, size="420x300", painter="cpu", n=0, cwd=os.path.dirname(BUNDLE),
-                env={"FOCUS_TEST_MODE": mode, "KIT_APP_ID": "io.rouge.FocusAtStartTest", **host.env()})
+                env={"FOCUS_TEST_MODE": mode, "KIT_APP_ID": "com.rougeos.FocusAtStartTest", **host.env()})
         a.wait_first_frame(60)
         a.wait_sockets()
         is_active = wait(lambda: host.active(a), 10)

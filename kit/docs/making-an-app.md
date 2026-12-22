@@ -4,7 +4,7 @@ For the apps' coordinator and anyone writing an app of ours (T244). Linux, from 
 root, with the set-up of [../README.md](../README.md) in place (`npm ci` at the root):
 
 ```sh
-npx kit-react create apps/notes --id io.rouge.Notes --name "Notes"   # a new app, from the template
+npx kit-react create apps/notes --id com.rougeos.Notes --name "Notes"   # a new app, from the template
 npm install                                                           # adds it to the root's lock
 cd apps/notes && npm run build                                        # its bundle, dist/app.mjs
 npm start                                                             # its window, as it ships
@@ -41,7 +41,7 @@ folder that is neither in `apps/` nor inside `kit/` (below), an id that is not a
 (`declaration.mjs`), and a name that is not words of letters and digits or that the template's
 code already uses (`Button`, `List`).
 
-Ids of our apps are `io.rouge.<Name>`; the build warns about an id outside that namespace
+Ids of our apps are `com.rougeos.<Name>`; the build warns about an id outside that namespace
 (`APP_ID_NAMESPACE` in `declaration.mjs`).
 
 The template is a real app, checked like the others: kit's type check covers it, the canvas

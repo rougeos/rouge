@@ -1,8 +1,8 @@
 // An app's declaration: the `kit` section of its package.json (docs/shell-surfaces.md, "The
 // app's id"). Read by `kit-react start`, `dev` and `build`.
 //
-//   "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
-//   "kit": { "id": "io.rouge.Tasks", "name": "Tasks", "minSize": [640, 420] }
+//   "kit": { "id": "com.rougeos.Dock", "name": "Dock", "hasWindow": false }
+//   "kit": { "id": "com.rougeos.Tasks", "name": "Tasks", "minSize": [640, 420] }
 //
 // - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is what the
 //   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
@@ -48,7 +48,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The namespace of our own apps' ids: the one place it is written. */
-export const APP_ID_NAMESPACE = "io.rouge";
+export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each

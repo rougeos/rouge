@@ -95,8 +95,8 @@ from painter import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
-ID = "io.rouge.test.Launches"
-PATH = "/io/rouge/test/Launches"
+ID = "com.rougeos.test.Launches"
+PATH = "/com/rougeos/test/Launches"
 ACTIONS = [{"name": "quit"}, {"name": "echo", "input": "text"}]
 OPENS = ["inode/directory"]
 PLAIN = {"id": ID, "actions": ACTIONS, "opens": OPENS}
