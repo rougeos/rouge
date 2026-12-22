@@ -209,35 +209,55 @@ slower CPU than the build machine's for pixman.
 
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
-- **Cost.** Per surface at most 16 rectangles, each corner radius at most 32 points. Only what is
-  seen is blurred (computed from the compositor's own stacking, 4); a hidden or covered surface
-  costs nothing. A surface fully transparent where it marks material is drawn the same: that is
-  the bounded cost, not a way around it. A client can make the compositor blur again every frame
-  only by changing what is behind its material, which it can do with its own other surfaces.
-  So the bound is per frame and over every client together (blur.rs):
-  - at most 32 materials blurred a frame (`BLURS_MAX`); more are drawn without, one log line;
-  - at most two outputs' worth of area read and blurred a frame (`AREA_OUTPUTS`); past it a
-    material keeps its last picture (moved with its box) or is drawn without, and is owed. The
-    owed go first in the next frames, the longest owed first, as far as the budget goes. So a
-    client that keeps changing what is behind its own materials, every frame, cannot keep
-    another's blur from being served: an owed blur waits at most as many frames as the owed area
-    ahead of it takes budgets. One blur always goes ahead, so a material larger than the budget
-    still gets its picture;
-  - at most four outputs' worth of pixels held in kept pictures, all materials together
-    (`KEPT_OUTPUTS`, 64 MB at 2560x1600); past it the pictures of materials not in the frame go
-    first, oldest first, then a material is drawn without. It then waits, asking for no frame,
-    until a kept picture can give way (one not in a frame, or of a surface gone): materials past
-    the bound cost no frames while nothing changes. Pictures not used for a second go.
-  - So a hostile client costs at most about two full-output blurs a frame (on the build machine's
-    software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms with OpenGL
-    ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured) and 64 MB, however many surfaces it makes. It slows other
-    windows' material (their pictures may be a frame or more old), never their correctness.
-  - Per-client quotas remain a later stage.
-- **What it learns.** Whether the compositor blurs (the state event), which also tells that the
-  machine draws on a GPU or not, or that the desktop turned it off. Nothing of the pixels behind:
-  nothing is read back to any client. One indirect channel remains: when the backdrop changes,
-  the frame takes longer, and a client measuring its frame callbacks could see the timing of
-  changes behind it (not what they are). Accepted, as every compositor effect has it.
+- **Cost.** Per surface at most 16 rectangles, each corner radius from 0 to 32 points. Only what
+  is seen is blurred (computed from the compositor's own stacking, 4); a hidden or covered surface
+  costs nothing. A client can make the compositor blur again every frame only by changing what is
+  behind its material, which it can do with its own other surfaces.
+- **The bounds** are per output's pass and over every client together. After the outside
+  readers' round they are one pure function, `src/schedule.rs`: every material of the frame is
+  planned first, then decided (kept, blurred, owed, drawn without), then drawn, back to front;
+  nothing is stamped during the walk, so every arrangement is a unit case.
+  - At most 64 materials planned a frame (`PLANNED_MAX`), chosen in turns across clients, the
+    longest unplanned first: with N materials each is planned within ceil(N / 64) frames. The
+    others are drawn without, one log line.
+  - At most 32 blurs done a frame (`BLURS_MAX`) and two outputs' worth of area read
+    (`AREA_OUTPUTS`). One region is cut to its output, so the oldest claim always fits.
+  - The owed go oldest first across clients, one client at a time in turn, and no client takes
+    more than half a frame's area while another is owed. An owed material is served, or drawn
+    without for memory, within as many frames as materials were planned when it became owed.
+  - At most four outputs' worth of pixels held, the kept pictures and the passes' scratch
+    together (`KEPT_OUTPUTS`, 64 MB at 2560x1600). An idle picture (of a material not drawn in
+    the frame) gives way only to a blur that is then done; otherwise a material is drawn without
+    and asks for no frame. The scratch goes when no material is left; pictures not used for a
+    second go.
+  - Another frame is asked only while a material is owed, when a picture behind a material
+    changed and that one did not blur after it, or for a material never planned. A static scene
+    asks none after a bounded number of frames (the unit tests state it).
+  - Pixman's frozen pictures are only for a move by the compositor's own grab, set where the
+    scene is built: a client that moves its own rectangles is blurred again, within the bounds.
+    A frozen drag held still asks for no frame; the grab's end asks one.
+  - So a hostile client costs at most about two full-output blurs a frame (on the build
+    machine's software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms
+    with OpenGL ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured) and 64 MB, however
+    many surfaces it makes. It slows other windows' material (their pictures may be some frames
+    old), never their correctness.
+- **Coverage.** Where parts or the window's outline meet, each pixel is covered once: its share
+  is 1 − Π(1 − cᵢ·o), each part's coverage cut by the outline's, on both painters. Straight edges
+  sit on whole pixels (`frames::edge`), so parts side by side show no seam. Where the share is 1
+  the material is drawn opaque and claims those pixels; the curves are drawn blended.
+- **What it learns.** Whether the compositor offers the blur (the state event), which also tells
+  that the machine draws on a GPU or not, or that the desktop turned it off. Offered is not drawn
+  in every frame (past the bounds a part is the tint over what is behind, for a time). Nothing of
+  the pixels behind: nothing is read back to any client, and the passes have no branch on a
+  pixel's value. What remains is timing: when the backdrop changes the frame takes longer, and a
+  client timing its frame callbacks could see when things change behind it, and the others'
+  activity through the shared bounds (not what they show). It is larger on the cpu painter, where
+  a blur takes milliseconds, and limited by the per-client turn. Accepted, as every compositor
+  effect has it.
+- **Stacking.** A material in front of another blurs the other's picture of the frame before:
+  a frame late when the one behind changes, and that frame is asked for. A material in front does
+  not yet hide what is behind it from the one behind (its opaque part is known only once it is
+  decided): the one behind is blurred whole, a cost within the bounds.
 - **Numbers.** Coordinates are brought into ±65536 where they enter and sums are made wide, as
   for the shape; rectangles are clipped to the surface at use.
 - **Lifetime.** The state is the surface's and goes with it; a request after the surface is gone
@@ -247,9 +267,10 @@ slower CPU than the build machine's for pixman.
 
 - `kit-backend-rune` asks for the material on the window's own surface and tells the app whether
   it is drawn; it is the only place that names the protocol, as `shape.rs` is for the shape.
-- It needs the window's `wl_surface` from the renderer, which today gives only the display and the
-  toplevel (`rune::wayland_toplevel`). A small patch exposes the surface too
-  (`kit/patches/rune/proposed/wayland-surface.patch`), for the coordinator to land on the fork.
+- It needs the window's `wl_surface` from the renderer: `wayland-surface.patch`, now on the fork
+  and in the pin (tag `pin-2026-12-22m`).
+- The window opens transparent on our compositor: the renderer's window is opaque by default (an
+  opaque region over the whole window and an opaque buffer), which hides the material behind it.
 - What a developer writes names neither. Ruled: nothing new for developers; the users are the
   library's own window frame and, later, the root of a menu's own surface (T535). Built only once
   T061 is on `main`, on top of it.
@@ -262,10 +283,6 @@ slower CPU than the build machine's for pixman.
     styles read): on when the compositor says it draws the blur. The chrome's class is
     `bg-chrome translucent:bg-material`: opaque by default, translucent only when the blur is
     there, so a compositor that does not offer it never shows a bare tint.
-- The renderer accessor (`rune::wayland_surface()`, and a popup's, for T535) is one patch,
-  checked against the renderer at the pin before the coordinator lands it on the fork; until
-  the pin carries it, the app's branch builds against a patched copy (a temporary `[patch]`
-  that never lands).
 
 ## 10. Open
 

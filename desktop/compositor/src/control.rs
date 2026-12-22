@@ -1205,6 +1205,17 @@ fn windows(state: &Comp) -> Vec<Value> {
             });
             let loc = state.space.element_location(w);
             let size = w.geometry().size;
+            // The opaque region its surface committed (what the scene takes as hiding what is
+            // behind it): ["add" or "sub", x, y, width, height] in surface points; null: none.
+            let opaque = with_states(tl.wl_surface(), |s| {
+                s.cached_state.get::<smithay::wayland::compositor::SurfaceAttributes>().current().opaque_region.clone()
+            })
+            .map(|r| {
+                r.rects
+                    .iter()
+                    .map(|(k, r)| json!([if matches!(k, smithay::wayland::compositor::RectangleKind::Add) { "add" } else { "sub" }, r.loc.x, r.loc.y, r.size.w, r.size.h]))
+                    .collect::<Vec<_>>()
+            });
             let mapped = w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().mapped);
             json!({
                 "id": win_id(w),
@@ -1222,6 +1233,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
                 "untouched": crate::state::untouched_now(w),
+                "opaque": opaque,
             })
         })
         .collect()

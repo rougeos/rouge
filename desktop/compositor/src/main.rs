@@ -19,6 +19,7 @@ mod pieces;
 mod recognize;
 mod render;
 mod scale;
+mod schedule;
 mod scroll;
 mod session;
 mod blur;
