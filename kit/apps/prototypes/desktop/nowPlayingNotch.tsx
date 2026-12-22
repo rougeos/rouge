@@ -11,9 +11,9 @@
 // pill"), and the other way on the way back. With the pointer over either side (or pressed) the
 // notch and its two sides grow into the panel, as an island, as the item does in the bar.
 //
-// In the bar's middle as one system (T194, `center`): the artwork and the level can be given away
-// to a system change's overlay, which grows from the notch with its sides; while it shows, a new
-// track's title waits under the notch, and shows once the overlay has gone back.
+// In the bar's middle as one system (T194, `center`): the artwork and the level stay beside the
+// notch while a system change's overlay shows under it, but the panel does not come out then, and
+// a new track's title waits under the notch until the overlay has gone back, then shows its 3 s.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable, Row } from "@rouge-kit/components";
@@ -27,7 +27,6 @@ import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import type { NowPlayingGrow, NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
-import type { NowPlayingBox } from "./nowPlayingGrowth.tsx";
 import type { NowPlayingInCenter } from "./bar-center.ts";
 import { strings } from "./strings.ts";
 
@@ -184,27 +183,26 @@ const Place = tiwi.view`
 // Component.
 //
 
-/** The notch with its two sides, in the bar: where the panel grows from, and an overlay that
- *  takes the indicator's place. */
-export const nowPlayingNotchBox = (screenWidth: number, notchWidth: number): NowPlayingBox => {
-  const sides = notchWidth + 2 * SIDE;
-  return { x: screenWidth / 2 - sides / 2, y: 0, w: sides, h: BAR };
-};
-
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, grow, still, center, testID, onPrevious, onPlayPause, onNext } = props;
-  const away = center?.away;
-  const isAway = away !== undefined;
-  const { isHovered, isGrown, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isAway, center?.isPanelHeld ?? false);
+  const isBlocked = center?.isPanelBlocked ?? false;
+  const { isHovered, isGrown, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isBlocked, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const hold = still?.hold;
-  const isExpanded = isShown && !isAway && (hold ? !hold.isReturning : isHovered);
+  const isExpanded = isShown && !isBlocked && (hold ? !hold.isReturning : isHovered);
+
+  // As one system: whether the panel is asked for (it comes out only when nothing blocks it).
+  const onPanelWanted = center?.onPanelWanted;
+  const isWanted = isShown && isHovered;
+  useEffect(() => {
+    onPanelWanted?.(isWanted);
+  }, [isWanted]);
   const mid = screenWidth / 2;
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
-  // Live: the title shows for a while after each change of track, not when it first appears; a
-  // change while the indicator is away to an overlay waits for it to come back.
+  // Live: the title shows for a while after each change of track, not when it first appears; while
+  // an overlay holds the space under the notch, it waits, and shows once the overlay has gone.
   const [isShowing, setShowing] = useState(false);
   const [isDue, setDue] = useState(false);
   const last = useRef(track.id);
@@ -215,30 +213,19 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
     setDue(true);
   }, [track.id]);
   useEffect(() => {
-    if (!isDue || isAway) return;
+    if (!isDue || isBlocked) return;
     setDue(false);
     setShowing(true);
     clearTimeout(showing.current);
     showing.current = setTimeout(() => setShowing(false), SHOW_MS);
-  }, [isDue, isAway]);
+  }, [isDue, isBlocked]);
   useEffect(() => () => clearTimeout(showing.current), []);
-  const isShowingTitle = isShown && !isExpanded && !isAway && (still ? still.isShowingTitle : isShowing);
-
-  // As one system: the box an overlay grows from, and whether the panel is out.
-  const onItemBox = center?.onItemBox;
-  useEffect(() => {
-    onItemBox?.(nowPlayingNotchBox(screenWidth, notchWidth));
-  }, [screenWidth, notchWidth]);
-  const onExpandedChange = center?.onExpandedChange;
-  useEffect(() => {
-    onExpandedChange?.(isExpanded);
-  }, [isExpanded]);
+  const isShowingTitle = isShown && !isExpanded && !isBlocked && (still ? still.isShowingTitle : isShowing);
 
   const sides = notchWidth + 2 * SIDE;
-  // The panel grows out of the notch with its two sides, as an island; away, the artwork and the
-  // level move toward the overlay's box, or stay where they are.
-  const from = nowPlayingNotchBox(screenWidth, notchWidth);
-  const to = away ? (away.to ?? from) : nowPlayingPanelBox(screenWidth);
+  // The panel grows out of the notch with its two sides, as an island.
+  const from = { x: mid - sides / 2, y: 0, w: sides, h: BAR };
+  const to = nowPlayingPanelBox(screenWidth);
   // How far it has grown, 0 the notch to 1 the panel: live, its end, which its curve moves it to;
   // in a picture, the held moment. The artwork and the level grow with it, as one item about the
   // notch's middle, toward the panel's middle; they fade out with a blur at the start of the way
@@ -255,8 +242,6 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   // pill (the owner's "crossblurfade").
   const fadeTime = shown > 0 ? grow.closing.in : grow.opening.out;
   const fadeBlur = grow.hasBlur || down ? AWAY_BLUR : 0;
-  // Away to an overlay, the pointer's arrival does nothing (it leaves as usual).
-  const onSideHover = (isOver: boolean) => (isOver && isAway ? undefined : onItemHover(isOver));
   const art = { x: mid - notchWidth / 2 - GAP - ART, y: (BAR - ART) / 2 };
   const level = { x: mid + notchWidth / 2 + GAP, y: (BAR - LEVEL_H) / 2 };
   const moveStyle = (x: number, y: number, w: number, h: number) => ({
@@ -276,7 +261,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           from={from}
           grow={grow}
           isShown={isExpanded}
-          hold={isAway ? undefined : hold}
+          hold={hold}
           screenWidth={screenWidth}
           footer={center?.panelFooter}
           testID={`${testID}-expanded`}
@@ -329,11 +314,11 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
       {hasOutline ? <Outline role="none" style={{ abs: [mid - notchWidth / 2, -1], w: notchWidth, h: BAR + 1 }} /> : null}
       {isShown ? (
         <>
-          <Side role="none" style={{ abs: [mid - sides / 2, 0], w: SIDE, h: BAR }} onHoverChange={onSideHover}>
-            <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-art`} onPress={() => (isAway ? undefined : onPress())} />
+          <Side role="none" style={{ abs: [mid - sides / 2, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
+            <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-art`} onPress={onPress} />
           </Side>
-          <Side role="none" style={{ abs: [mid + sides / 2 - SIDE, 0], w: SIDE, h: BAR }} onHoverChange={onSideHover}>
-            <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-level`} onPress={() => (isAway ? undefined : onPress())} />
+          <Side role="none" style={{ abs: [mid + sides / 2 - SIDE, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
+            <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-level`} onPress={onPress} />
           </Side>
         </>
       ) : null}

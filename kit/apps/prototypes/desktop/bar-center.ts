@@ -7,7 +7,6 @@
 import type { ReactNode } from "react";
 import { LIQUID_MOTION } from "./liquid-motion.ts";
 import { NOW_PLAYING_GROW, type NowPlayingGrow } from "./nowPlaying.ts";
-import type { NowPlayingBox } from "./nowPlayingGrowth.tsx";
 
 //
 // Types.
@@ -36,10 +35,6 @@ export interface SystemReport {
   readonly change: SystemChange;
 }
 
-/** How the indicator hands the middle of the bar over to an overlay: it grows into the overlay's
- *  pill (the recommendation), or steps aside while the pill grows as it does when nothing plays. */
-export type BarHandOver = "becomes" | "aside";
-
 /** A change while the now-playing panel is out: shown in the panel's lower row (the
  *  recommendation), or held until the panel has gone back. */
 export type BarWhilePanel = "inPanel" | "waits";
@@ -47,18 +42,15 @@ export type BarWhilePanel = "inPanel" | "waits";
 /** What the middle of the bar asks of the now-playing indicator (in the bar, or around a notch)
  *  when the two are one system. Without it, the indicator is as T313 left it. */
 export interface NowPlayingInCenter {
-  /** Given away to a system change's overlay: the item fades out as it does into the panel,
-   *  moving toward `to` (the overlay's box) or where it stands (undefined), and the panel stays
-   *  in; undefined, it is not away. */
-  readonly away: { readonly to: NowPlayingBox | undefined } | undefined;
+  /** A system change's overlay holds the space under the bar: the panel does not come out, and
+   *  around a notch a new track's title waits. The item stays in the bar either way. */
+  readonly isPanelBlocked: boolean;
   /** The panel held out, as if the pointer stayed over it (the entry's switch). */
   readonly isPanelHeld: boolean;
   /** What the panel shows under its head, in place of the position. */
   readonly panelFooter: ReactNode;
-  /** The box an overlay grows from to take the item's place (a pill around the item, the bar's
-   *  height), told each time it is read. */
-  readonly onItemBox: (box: NowPlayingBox) => void;
-  readonly onExpandedChange: (isExpanded: boolean) => void;
+  /** The pointer (or a press, or the switch) asks for the panel, or stops asking. */
+  readonly onPanelWanted: (isWanted: boolean) => void;
 }
 
 //
