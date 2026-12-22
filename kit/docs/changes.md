@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A transaction inside another is a savepoint, and a bigint works as a query's parameter**
+  (T435; `packages/live-query`). Nothing to change: no app here nests a transaction or passes a
+  bigint.
+  - A `transaction` called inside another that throws now undoes its own writes, and only them.
+    The outer one may catch the error and commit the rest; a table that only the undone part wrote
+    is not published. Before, the undone part's writes were committed with the rest. An app that
+    caught such an error and counted on those writes being kept would now lose them: none does.
+  - A bigint parameter (`1n`) no longer throws in `useLiveQuery` or `LiveDb.entry`. `1n`, `1` and
+    `"1"` are three queries with the same result; equal bytes (`Uint8Array`) are one query.
+
 - **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
   mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
   `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on
