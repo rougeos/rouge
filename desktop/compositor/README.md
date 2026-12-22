@@ -1104,8 +1104,15 @@ What a client can and cannot do today:
     fails doubles the wait, up to 5 minutes. One that is drawn turns the blur on, and the clients
     are told only after a whole frame with none failing. The wait goes back to 10 s only once the
     blur has stayed on for as long as the wait it served; off again before that, it doubles. So
-    what the clients are told changes at most once a wait (F2). A material hidden is decided
-    before its fit is compared, so being covered does not end a give-up (F3).
+    each of on and off is told at most once a wait: off may follow an on at once, but the next
+    on waits the doubled wait (F2). A material hidden is decided before its fit is compared, and
+    its state is kept while its entry is (a second after it was last in a frame), so being
+    covered or unmapped for a frame does not end a give-up (F3).
+  - Failures in a row are counted anywhere, by design: three failing at the end of a frame turn
+    the blur off for every window, even when others were drawn earlier in it. A blur fails only
+    on the renderer's side: a picture that cannot be allocated (at most the output's size plus
+    the blur's reach), a draw, a read-back or an upload the renderer refuses, or (OpenGL ES) its
+    programs missing.
   - Every rectangle list made from a client's (its pieces seen, its inside, its edges, the
     cpu blur's) stops past 64 pieces; what is behind a material is recorded as its first 256
     elements and a fingerprint of the rest, where a change past the cap is a change.

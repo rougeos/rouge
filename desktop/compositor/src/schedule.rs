@@ -217,8 +217,12 @@ pub struct Scene<'a, K> {
     pub ms: u64,
     pub mats: &'a [In<K>],
     /// The pictures held by materials not drawn this frame (not in it, or not seen): their
-    /// bytes. A key here and not in `mats` keeps its state.
+    /// bytes.
     pub idle: &'a [(K, usize)],
+    /// The keys whose state is kept though not in `mats` (blur.rs: the cache's entries, kept
+    /// for `KEEP` after a material was last in a frame), so that a give-up outlives a frame out
+    /// of the scene. A key in none of `mats`, `idle` and this loses its state.
+    pub known: &'a [K],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -308,7 +312,7 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
     let kept_max = scene.kept_max;
     {
         let in_mats: HashSet<&K> = mats.iter().map(|m| &m.key).collect();
-        let in_idle: HashSet<&K> = scene.idle.iter().map(|(k, _)| k).collect();
+        let in_idle: HashSet<&K> = scene.idle.iter().map(|(k, _)| k).chain(scene.known).collect();
         state.mats.retain(|k, _| in_mats.contains(k) || in_idle.contains(k));
         // Only idle (not in the frame): no claim, as one hidden has none.
         for (k, e) in state.mats.iter_mut() {
@@ -537,8 +541,9 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
 ///   try waits again as long. A try that succeeds turns the blur on (drawn), but the clients
 ///   are told only after a whole ordinary frame with no failure.
 /// - **The wait** goes back to its first only once the blur has stayed on for as long as the
-///   wait last served; off again before that, it doubles. So what the clients are told changes
-///   at most once a wait.
+///   wait last served; off again before that, it doubles. So each of on and off is told at most
+///   once a wait: off may follow an on at once (a clean frame, then three failures), but the
+///   on after it comes only after the doubled wait.
 #[derive(Clone, Debug)]
 pub struct Health {
     pub first: Duration,
@@ -577,7 +582,11 @@ impl Health {
         self.told_on
     }
 
-    /// One blur of an ordinary frame, in the order made.
+    /// One blur of an ordinary frame, in the order made (back to front). Failures in a row,
+    /// anywhere: three failing at the end of a frame turn the blur off for every window, even
+    /// when others were drawn earlier in that frame. By design: what makes a blur fail is the
+    /// renderer (an allocation, a draw), not a value a client sets (README, the material's
+    /// security notes).
     pub fn blur(&mut self, ok: bool) {
         if ok {
             self.streak = 0;
@@ -873,7 +882,9 @@ mod tests {
             // Idle: pictures of materials not in the frame, or not seen.
             let idle: Vec<(usize, usize)> =
                 (0..self.sims.len()).filter(|&id| self.sims[id].pic > 0 && (!self.sims[id].present || (taking.contains(&id) && self.sims[id].covered))).map(|id| (id, self.sims[id].pic)).collect();
-            let scene = Scene { frame: f, budget: BUDGET, kept_max: self.kept_max, masked: false, move_no: 0, freeze: None, again: false, ms: f * 16, mats: &ins, idle: &idle };
+            // The cache keeps an entry a while after its material left the frame: all of them here.
+            let known: Vec<usize> = (0..self.sims.len()).collect();
+            let scene = Scene { frame: f, budget: BUDGET, kept_max: self.kept_max, masked: false, move_no: 0, freeze: None, again: false, ms: f * 16, mats: &ins, idle: &idle, known: &known };
             let (state, acts) = step(std::mem::take(&mut self.state), &scene);
             self.state = state;
             seen.spent = acts.spent;
@@ -1195,7 +1206,7 @@ mod tests {
                     In { key: i, ..m.clone() }
                 })
                 .collect();
-            let scene = Scene { frame: 10, budget: BUDGET, kept_max: KEPT, masked: false, move_no: 0, freeze: None, again: false, ms: 0, mats: &mats, idle: &[] };
+            let scene = Scene { frame: 10, budget: BUDGET, kept_max: KEPT, masked: false, move_no: 0, freeze: None, again: false, ms: 0, mats: &mats, idle: &[], known: &[] };
             let (_, a) = step(state, &scene);
             assert_eq!(a.decisions, want, "case {}", ["A", "B"][k]);
         }
@@ -1209,7 +1220,7 @@ mod tests {
         state.mats.insert(0, Mat { owed: Some(1), choice: Some((true, 4)), ..Default::default() });
         let m = In { key: 0, seen: true, stale: true, area: OUT, bytes: 10, pic: 10, reusable: true, grabbed: true, moved: true, look: 3, drew: 3, ..Default::default() };
         let mats = [m];
-        let scene = Scene { frame: 5, budget: BUDGET, kept_max: KEPT, masked: true, move_no: 4, freeze: None, again: false, ms: 0, mats: &mats, idle: &[] };
+        let scene = Scene { frame: 5, budget: BUDGET, kept_max: KEPT, masked: true, move_no: 4, freeze: None, again: false, ms: 0, mats: &mats, idle: &[], known: &[] };
         let (state, a) = step(state, &scene);
         assert_eq!(a.decisions, vec![Decision::Keep]);
         assert!(a.frozen[0] && !a.again && a.spent == 0 && !a.bump[0]);
@@ -1299,7 +1310,7 @@ mod tests {
 
     /// A scene of `In`s, one frame, from a given state.
     fn one(state: State<usize>, mats: &[In<usize>], idle: &[(usize, usize)], kept_max: usize, ms: u64) -> (State<usize>, Actions<usize>) {
-        let scene = Scene { frame: 10, budget: BUDGET, kept_max, masked: false, move_no: 0, freeze: None, again: false, ms, mats, idle };
+        let scene = Scene { frame: 10, budget: BUDGET, kept_max, masked: false, move_no: 0, freeze: None, again: false, ms, mats, idle, known: &[] };
         step(state, &scene)
     }
 
@@ -1423,6 +1434,24 @@ mod tests {
         assert!(state.mats[&0].given_up.is_none() && state.mats[&0].fails == 0);
     }
 
+    /// The coordinator's reading of 372f101b9: a material given up, out of the frame for one
+    /// frame while its entry is kept, and back at the same fit, is still given up: no blur
+    /// tried, no fresh tries.
+    #[test]
+    fn a_give_up_outlives_a_frame_out_of_the_scene() {
+        let mut state = State::default();
+        state.mats.insert(0, Mat { fails: FAILS_MAX, given_up: Some((100, 1, 1)), ..Default::default() });
+        let out = Scene { frame: 10, budget: BUDGET, kept_max: KEPT, masked: false, move_no: 0, freeze: None, again: false, ms: 0, mats: &[], idle: &[], known: &[0] };
+        let (state, _) = step(state, &out);
+        assert!(state.mats.get(&0).is_some_and(|m| m.given_up.is_some()), "kept while its entry is");
+        let m = In { fit: (100, 1, 1), stale: true, ..seen(0, 0.1) };
+        let (state, a) = one(state, std::slice::from_ref(&m), &[], KEPT, 16);
+        assert_eq!((a.decisions[0], a.blurs, a.given_up), (Decision::GivenUp, 0, 0));
+        // Its entry gone too (past `KEEP`): its state goes, and it is tried afresh.
+        let (state, _) = one(state, &[], &[], KEPT, 32);
+        assert!(!state.mats.contains_key(&0));
+    }
+
     /// A change of what a material draws (its look) is one bump, then none.
     #[test]
     fn a_changed_look_is_one_bump() {
@@ -1512,6 +1541,37 @@ mod tests {
             assert_eq!(h.end_frame(t0), Told::Same);
         }
         assert!(!h.off() && h.told_on());
+    }
+
+    /// The coordinator's reading of 372f101b9: on, then off at once, is each told once a wait:
+    /// off, the wait, a try drawn, a clean frame tells on; three failures tell off with the
+    /// wait doubled, and no on comes before that doubled wait has passed.
+    #[test]
+    fn on_then_off_at_once_and_no_on_before_the_doubled_wait() {
+        let s = Duration::from_secs;
+        let t0 = Instant::now();
+        let mut h = Health::default();
+        for _ in 0..FAILS_MAX {
+            h.blur(false);
+        }
+        assert_eq!(h.end_frame(t0), Told::Off(FAILS_MAX, s(10)));
+        let t1 = t0 + s(10);
+        assert!(h.due(t1));
+        h.tried(t1, Some(true));
+        h.blur(true);
+        assert_eq!(h.end_frame(t1), Told::On);
+        for _ in 0..FAILS_MAX {
+            h.blur(false);
+        }
+        assert_eq!(h.end_frame(t1), Told::Off(FAILS_MAX, s(20)));
+        // Nothing is tried, so nothing told, before the doubled wait.
+        for k in 0..20 {
+            let now = t1 + s(k);
+            assert!(!h.due(now), "{k} s");
+            assert_eq!(h.end_frame(now), Told::Same);
+            assert!(h.off() && !h.told_on());
+        }
+        assert!(h.due(t1 + s(20)));
     }
 
     /// Tried again after 10 s, doubling to 5 minutes; a success turns the blur on, but the

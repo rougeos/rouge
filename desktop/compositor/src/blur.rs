@@ -202,6 +202,25 @@ fn shift(r: Rect, d: Point<i32, Physical>) -> Rect {
     Rectangle::new((r.loc.x.saturating_add(d.x), r.loc.y.saturating_add(d.y)).into(), r.size)
 }
 
+/// `r` within `to`, its corners summed in 64 bits, so that a rectangle near the ends of i32 is
+/// clipped rather than overflowing (a rectangle's own `intersection` adds its place and size in
+/// 32 bits); None when they do not meet.
+fn clip(r: Rect, to: Rect) -> Option<Rect> {
+    let ends = |r: Rect| {
+        let (x, y) = (i64::from(r.loc.x), i64::from(r.loc.y));
+        (x, y, x + i64::from(r.size.w.max(0)), y + i64::from(r.size.h.max(0)))
+    };
+    let (ax0, ay0, ax1, ay1) = ends(r);
+    let (bx0, by0, bx1, by1) = ends(to);
+    let (x0, y0, x1, y1) = (ax0.max(bx0), ay0.max(by0), ax1.min(bx1), ay1.min(by1));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    // Within `to`, so every number fits in 32 bits.
+    let n = |v: i64| i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX });
+    Some(Rectangle::new((n(x0), n(y0)).into(), (n(x1 - x0), n(y1 - y0)).into()))
+}
+
 /// Rectangles made disjoint, the earlier kept whole; None past `PIECES_MAX`.
 fn disjoint(rects: impl IntoIterator<Item = Rect>) -> Option<Vec<Rect>> {
     let mut out: Vec<Rect> = Vec::new();
@@ -1264,6 +1283,9 @@ where
     }
     let seen_keys: HashSet<&ObjectId> = ins.iter().filter(|m| m.seen).map(|m| &m.key).collect();
     let idle: Vec<(ObjectId, usize)> = cache.entries.iter().filter(|(k, e)| e.tex.is_some() && !seen_keys.contains(k)).map(|(k, e)| (k.clone(), e.bytes)).collect();
+    // Every entry's state is kept while the entry is (`KEEP` after its material was last in a
+    // frame): a give-up outlives a frame out of the scene.
+    let known: Vec<ObjectId> = cache.entries.keys().cloned().collect();
     let area = i64::from(out.w.max(0)).saturating_mul(i64::from(out.h.max(0)));
     let scene = Scene {
         frame,
@@ -1276,6 +1298,7 @@ where
         ms: u64::try_from(now.saturating_duration_since(cache.born).as_millis()).unwrap_or(u64::MAX),
         mats: &ins,
         idle: &idle,
+        known: &known,
     };
     let (state, acts) = step(std::mem::take(&mut cache.state), &scene);
     cache.state = state;
@@ -1378,7 +1401,7 @@ where
             // Where it was and where it is, each within the output: a material's place may
             // lie past it (a window dragged partly off, a popup the client placed so).
             let was = entry.geo.unwrap_or(geo);
-            let on = [was, geo].into_iter().filter_map(|g| g.intersection(out_rect)).reduce(|a, b| a.merge(b));
+            let on = [was, geo].into_iter().filter_map(|g| clip(g, out_rect)).reduce(|a, b| a.merge(b));
             if let Some(d) = on {
                 entry.bag.add([d]);
             }
@@ -2084,6 +2107,22 @@ mod tests {
         let changed = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, |_, _, _| false);
         assert!(!changed);
         count
+    }
+
+    /// The damage's clip (reader two's H3): a rectangle near the ends of i32, partly or wholly
+    /// past the output, is clipped with no overflow.
+    #[test]
+    fn a_rectangle_near_the_ends_of_i32_is_clipped() {
+        let out: Rect = Rectangle::from_size((1920, 1080).into());
+        let far: Rect = Rectangle::new((i32::MAX - 10, i32::MAX - 10).into(), (i32::MAX, i32::MAX).into());
+        assert_eq!(clip(far, out), None);
+        let wide: Rect = Rectangle::new((i32::MIN, -5).into(), (i32::MAX, i32::MAX).into());
+        assert_eq!(clip(wide, out), None, "ends at -1 across");
+        let all: Rect = Rectangle::new((-(i32::MAX - 10), -(i32::MAX - 10)).into(), (i32::MAX, i32::MAX).into());
+        assert_eq!(clip(all, out), Some(Rectangle::new((0, 0).into(), (10, 10).into())));
+        let over: Rect = Rectangle::new((1900, 1000).into(), (i32::MAX - 10, i32::MAX - 10).into());
+        assert_eq!(clip(over, out), Some(Rectangle::new((1900, 1000).into(), (20, 80).into())));
+        assert_eq!(clip(out, out), Some(out));
     }
 
     #[test]
