@@ -3037,7 +3037,7 @@ def t_play():
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
             "(kit-react start --app /usr/lib/rouge/apps/menu-bar, T430) runs as the user, ours' child; in G7-play.png the "
-            "screen's middle column is black from the top for 20 to 40 rows (the bar's bottom), and both windows' tops are at "
+            "column at a quarter of the screen's width is black from the top for 20 to 40 rows (the bar's bottom), and both windows' tops are at "
             "or under that bottom. The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
@@ -3414,11 +3414,18 @@ def t_play():
         while top > ph // 2 and all(abs(a - b) <= 6 for a, b in zip(px(5, top - 1), strip_bg)):
             top -= 1
         strip_top = top - 1
-        # The menu bar's bottom (T430): down from the top row at the screen's
-        # middle column (the bar's text is at its two ends) while the colour
-        # is the bar's black, to its first row that is not.
+        # The menu bar's bottom (T430): down from the top row at a quarter of
+        # the screen's width while the colour is the bar's black, to its first
+        # row that is not. Not the middle: under the bar, in the middle 368
+        # points, the bar's surface draws a black pill (up to 98 points) while
+        # Caps Lock is on, a volume or brightness key was pressed or something
+        # plays (T555). At a quarter the bar has no text (the app's name is
+        # at its start, the status at its end) and draws nothing under its 28
+        # points; what is under it there is the background's gradient (no
+        # channel under 60) or a window's light top.
+        bar_x = pw // 4
         bar_bottom = 0
-        while bar_bottom < ph // 4 and max(px(pw // 2, bar_bottom)) <= 16:
+        while bar_bottom < ph // 4 and max(px(bar_x, bar_bottom)) <= 16:
             bar_bottom += 1
 
         # The session's first windows lie above the strip (T351). The
@@ -3450,7 +3457,7 @@ def t_play():
         checks["the menu bar, a piece of the shell along the top, and the first windows under it"] = (
             bool(bar.get("pid")) and bar.get("parent_is_ours") == "yes" and 20 <= bar_bottom <= 40
             and len(tops) == 2 and all(t is not None and t >= bar_bottom - 1 for t in tops.values()))
-        ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {pw // 2} that is not "
+        ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
         _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
         _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
