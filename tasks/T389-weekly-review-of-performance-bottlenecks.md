@@ -1,11 +1,11 @@
 ---
 id: T389
 title: Weekly review of performance bottlenecks, the desktop part: the build system and the product (first one)
-status: in-progress
+status: done
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:16Z
+updated: 2026-12-22T04:17Z
 ---
 
 ## Goal
@@ -28,9 +28,9 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
 
 ## Done when
 
-- [ ] What was measured is written down, with the figures and how each was taken (a review that finds nothing says what it measured).
-- [ ] A ranked list of cuts for the build system and for the product, each with its measurement, its cost and its expected gain.
-- [ ] The cuts worth doing are tasks on the board, placed in the plan by the coordinator.
+- [x] What was measured is written down, with the figures and how each was taken (a review that finds nothing says what it measured).
+- [x] A ranked list of cuts for the build system and for the product, each with its measurement, its cost and its expected gain.
+- [x] The cuts worth doing are tasks on the board, placed in the plan by the coordinator.
 
 ## Log
 
@@ -66,3 +66,25 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
   - One reading unexplained: the glide script's worst interval is 380 to 390 ms in every mode, template list included.
   - Report written: kit/docs/perf-review/2026-12-22.md in my worktree (uncommitted).
 - 2026-12-22T04:16Z Report committed on branch kit/t389-perf-review, head 647f649a (signed, [skip ci]), with its row in kit/docs/README.md. Ready for the coordinator to land.
+- 2026-12-22T04:17Z checked: What was measured is written down, with the figures and how each was taken (a review that finds nothing says what it measured).
+- 2026-12-22T04:17Z checked: A ranked list of cuts for the build system and for the product, each with its measurement, its cost and its expected gain.
+- 2026-12-22T04:17Z checked: The cuts worth doing are tasks on the board, placed in the plan by the coordinator.
+- 2026-12-22T04:17Z done
+
+## Result
+
+The desktop's first weekly performance review is on main (94d440a4): kit/docs/perf-review/2026-12-22.md.
+
+What it measured: 80 workflow runs of one evening job by job, and the product on Linux on the build machine (start, memory, idle, typing, lists, threads, window animations, the Tasks app), with what it could not measure listed.
+
+What came of it:
+- a fault fixed the same night: main had skipped two arm64 suites since the plan job was added (e8bebc54);
+- a regression of the renderer update found behind a silent wait (T410);
+- power: an idle app wakes 38 times a second against a reference of 2.6 to 4 (T416, started);
+- the build: x86_64 on branches only after arm64 (T417), the verdict from 18 to about 15 minutes (T418), waits that say so (T419);
+- memory: 30 MB an app on machines without a GPU (T420), and where an app's 85 MB go (T421);
+- one bench to settle (T422).
+
+Not done by the review, left for the next: the compositor on a real GPU and at scale 2, a shell piece's own memory.
+
+The next review is due in the week of 2026-12-28.
