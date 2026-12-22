@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:55Z
+updated: 2026-12-22T06:17Z
 ---
 
 ## Goal
@@ -52,3 +52,12 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - The cost, measured: a shard job takes 19 to 21 s to reach the suite and about 25 s more for the builds and session, so about 45 s of runner time a run on each architecture, plus two jobs at once against the limit of 60.
   - kit.yml's three matrices get behaviour-4. The docs count 17 jobs on main and 9 on a branch.
   - Pushed at 05:55:51; its run is the check.
+- 2026-12-22T06:17Z Run 50985413477 on 5126acec, the first split into four: arm64 all green. Runners were short; the tests waited 0.5 to 3 min after the build.
+  - Jobs: shard 1 6m46s, shard 2 8m43s, shard 3 12m13s, shard 4 8m35s. Conformance 11m58s, unit-pictures 9m22s.
+  - The parts' own times (the new line) showed my estimates off. prototypes takes 259 s, not the 95 s in ci.md's 2026-12-17 table. Shard 3 summed 597 s plus tasks 88; shard 1 only 326 plus worker 24.
+  - x86_64 was cut short by my next push. It had started 'after arm64' at 06:16:14, as T417 does.
+  - Then 9e65e540 merges main with T418. The shards file conflict resolves to the part files; T418's placements give way to the four shards.
+  - 96a89310 [x86_64] evens the four by the measured times: windows (142 s) to shard 1, animated-number (63 s) to shard 4.
+  - Sums: 492, 469, 480 and 520 s, plus about 25 s of builds and session each.
+  - ci.md has the table of every part's time.
+  - Pushed at 06:17:40; its run is the exact-head check on both architectures.

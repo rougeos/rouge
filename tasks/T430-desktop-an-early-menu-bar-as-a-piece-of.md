@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:55Z
+updated: 2026-12-22T06:21Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -83,3 +83,9 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - A piece that draws nothing gets WAYLAND_SOCKET removed at once, and the painter connects from the descriptor the launcher kept.
   - shell-feed passes 24 of 24 on the remote machine (new: the painter's kind, a feed that is not a socket, a stale module). Full run 50985264622 started (x86_64, macOS, and our compositor for the painter's check).
   - The bar, cdc86069: the app's name is clipped to its box, and every case has a case of stacked combining marks (looked at in an off-screen render).
+- 2026-12-22T06:17Z Feed kit side, kit/t431-feed-kit f17df32d: full run 50985264622 green (x86_64, macOS, our compositor).
+  - shell-feed: 23 PASS on arm64 and on x86_64.
+  - painter: 43 PASS against our compositor (the painter connects from the launcher's kept descriptor).
+  - shell: 15 PASS on both.
+  - Reported to kit-coordinator for landing.
+- 2026-12-22T06:21Z Feed kit side: merged origin/main into kit/t431-feed-kit (65fa883c; conflicts in the shards, the parts list and changes.md, resolved with main's shards and shell-feed beside shell). The shard guard passes (50 parts in 3 shards). Run with [painter] [x86_64] started by the push.

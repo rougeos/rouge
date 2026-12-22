@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T05:58Z
+updated: 2026-12-22T06:21Z
 ---
 
 ## Goal
@@ -36,3 +36,9 @@ What it takes: the component (or a hook under it) learns when a roll was actuall
 - 2026-12-22T05:58Z Seen at 14 busy processes on the remote machine, not touched (coordinator, 2026-12-22: one line each):
   - exit-visible.first-render FAILed in 2 of 20 whole-part runs: the leaving digit drawn 93 and 96 ms of a 238 and 245 ms roll (under the 0.4 share), travel 0.37.
   - per-place FAILed in 1 of 20: 'drawn together' false (the +10 press lands after the first roll's exit).
+- 2026-12-22T06:21Z The rare blank at 14 busy, explained from the frames (remote machine, burst part alone, every frame recorded; 7 FAILs in 70 reps while another job shared the machine, 0 in 110 without one):
+  - Place 4, a digit at rest: the incoming digit is first drawn at 25 ms. Then no frame for 112 ms (59.5 to 171.8 ms).
+  - At 171.8 ms the incoming digit is only 30% of its way in (ink 0.0), 147 ms after its first frame; the leaving digit is at 0.64.
+  - In the next frame the queue's next roll is in, and both are gone: the leaving digit's exit was drawn, then ended in one frame.
+  - Again with a 170 ms stall: the incoming digit at 26% of its way and 0.0 ink 215 ms after its first frame, and the leaving digit from 0.685 to 0.034 in one frame.
+  - Cause: across a stalled frame the motion clock moves the entering digit far less than the wall clock, then charges the leaving one at once. The queue counts wall time from the first frame, which after a stall is not that much motion. Not small to fix in the control (it would need the motion's own clock from the core); proposed to the coordinator as a task of its own.

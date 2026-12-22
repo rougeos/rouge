@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:58Z
+updated: 2026-12-22T06:22Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ A check that fails main some of the time is a fault either way: it hides the nex
 
 ## Done when
 
-- [ ] The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
+- [x] The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
 - [ ] Fixed where the fault is (the control, failing first; or the bound, with the readings that justify it), and the check passed 20 times in a row under the load that failed it.
 - [ ] Checked by the coordinator and on main; main's run green.
 
@@ -49,3 +49,8 @@ A check that fails main some of the time is a fault either way: it hides the nex
   - The one failure left is another shape: a digit that was at rest shows only its incoming digit at zero ink for five frames, with no leaving digit drawn. A person would see a blank place.
   - The coordinator's ruling: measure before touching the check's bound. Up to 40 minutes with every frame and the control's own account of each place recorded, to tell an exit that was never made from one that ended too early. If the shape does not show again, the hand-over fix lands as it is and the rare shape becomes its own task.
 - 2026-12-22T05:58Z At 14 busy, 20 whole-part runs on the fix: never-blank 19 PASS, 1 FAIL (run 14). Now recording every frame, with the control's own account of each change of a place, for up to 40 minutes at 14 busy, to explain run 14's shape (coordinator's choice).
+- 2026-12-22T06:21Z Head 763745b6; full run 50982622469 passed on arm64 and x86_64. The rare shape of run 14 is explained in T349's log: a stalled frame during an incoming roll, the motion clock moving the incoming digit far less than the wall clock. Reported to the coordinator for landing as it is; nothing more committed.
+- 2026-12-22T06:21Z checked: The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
+- 2026-12-22T06:22Z The measurement is back. The blank digit left after the hand-over fix is not the control's: the leaving digit was made and drawn, and after a stall of 112 or 170 ms in the drawing it jumped to its end in one frame while the entering digit had moved a third of its way.
+  - It showed 7 times in 70 repetitions while other jobs ran on the machine, and 0 in 110 without them.
+  - It is its own task (T442). The coordinator's ruling: no more hunting here; the check tells a stalled repetition from the others, reports a blank in a stalled one as a known failure of T442 and never as a pass, and the hand-over fix lands on its next run.

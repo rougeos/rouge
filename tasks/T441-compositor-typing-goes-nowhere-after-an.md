@@ -1,11 +1,11 @@
 ---
 id: T441
 title: Compositor: typing goes nowhere after an app closes with a menu open
-status: queued
+status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:09Z
+updated: 2026-12-22T06:16Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Cause, from the code: when a window goes, the keyboard is moved only if it was o
 - [ ] A window that goes while unmapped, and the end of a menu whose window is gone or unmapped, give the keyboard to the top window.
 - [ ] The desktop workflow is green on the exact head, its lines read.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T06:16Z started
