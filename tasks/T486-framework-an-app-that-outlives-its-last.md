@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:33Z
+updated: 2026-12-22T16:37Z
 ---
 
 ## Goal
@@ -247,3 +247,8 @@ Lean: 1
   - Taken, not testable from outside: 1 (one lock for the gate and deliver), 2's cheap half (Ending before reconnect and question), 5 (an unreadable owner gets a second GetNameOwner), 8c (the owner looked at before StartUnit), 9 (another user before the root).
   - 10: no change. rune-dbus's poll_until retries EINTR itself (src/poll.rs, line 241); said in a comment.
   - Documented (section 4 limits 7 to 12, and the comments softened): Security 2, the in-flight question in 2, 4, 6, 8a, 8b, and section 3's items. Item 2 says only Flatpak is detected. Where Flatpak's proxy runs goes to T519 to observe, not taken on the reader's word.
+- 2026-12-22T16:36Z Step 2, after the second reader's re-read: the fixes (633c5617) passed their remote proof (run 161241-7d58: 24 of 24 launch tests, 23 of 23 of the launcher's, the launches part with the new zombie check, lifetime and closing), and the new checks were seen to fail before the fixes (14f752ff). The coordinator read the diff of both source files whole: the gate shared by release and delivery, with its lock order; a caller's root opened as a directory first; another user's caller answered before its root is read; one-line groups; the bound on questions; an unreadable caller not remembered; a start whose own group cannot be read refused at once. It is what was ruled. One limit to add to the proposal: a flood of refused calls from the same person uses up the questions' bound. Step 1 lands first.
+- 2026-12-22T16:37Z The kit coordinator read 9b3e1c01..633c5617 whole: as ruled. Its two small points, in words at b16ff863 [skip ci]:
+  - A flood of calls known to be refused uses up the 100 questions a second, as a limit in section 4 (item 7).
+  - A question is counted even once closing has begun: said in caller()'s comment.
+  - No code change in behaviour.

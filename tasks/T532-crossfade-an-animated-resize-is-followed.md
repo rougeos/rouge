@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:32Z
+updated: 2026-12-22T16:37Z
 ---
 
 ## Goal
@@ -49,3 +49,11 @@ To find out first: whether the control can report its animated size as its layou
   - So (b) needs a commit on our renderer fork: a flag the backend sets on content-sized boxes, resolved bottom-up after layout. A rule on the nodes a batch touched is weaker and fails the now-playing level. Both are put to the coordinator.
   - The failing check (centered row; a box between the text and its row) is committed on the branch as 50c616c3, [skip ci]. It has not run: the remote machine cannot be reached.
 - 2026-12-22T16:32Z The agent read that the backend does not have an element's old and new frames where the curve is chosen (layout runs later, inside the renderer), so 'the child whose frame changed' would need a patch on the renderer. The coordinator's ruling: no patch; a static rule instead: a layout curve goes up only through boxes that size to their content and stops at the first that does not (fixed size, or sized by its parent or the window); ties by nearest, then order. The renderer-side version stays the alternative if the static rule fails in one of the three real places.
+- 2026-12-22T16:36Z Coordinator's rule (b'), 16:32Z: a layout curve goes up only through content-sized boxes and stops at the first that is not one. Ties: the nearest in the tree, then order. No renderer patch.
+  - Checks from the code, sent to the coordinator:
+  - Content-sized on an axis: own size unset, auto or fit (min and max allowed). On the parent's main axis: no grow; shrink counts. On the cross axis: fit, or not stretched, or stretched in a parent that is itself content-sized. Absolute elements, aspect ratios, virtual lists and roots: never.
+  - The now-playing level's box is fixed in height but content-sized in width. So the rule also needs an element's own curve to go up only on axes where that element is content-sized. Its bars, fixed on both, then carry nothing. Proposed.
+  - Switch: the track is fixed and its curve is a transition. Nothing goes up.
+  - Newly moving: around AnimatedNumber and an animated CrossFade (intended); NowPlayingMover while it moves (transforms only, rare); the demo's toasts column (an improvement).
+  - Failing check started on the remote machine: run 20261222-163311-e629.
+- 2026-12-22T16:37Z The coordinator stopped the inferred rule after three rounds of refinement, before anything was built: stated statically it needed a per-axis definition of 'sized to its content', a clause for stretched children, a limit on where a curve may start and a two-way pass, and still moved things nobody asked to move; decided after layout it is one sentence but a patch on the renderer. Decided instead: the core's rule stays (an element with no curve takes its parent's or a direct child's); what surrounds an animated resize follows when its author gives it the same spring, documented with the smallest example in both components' READMEs and the motion doc; the library fixes only what is its own (the component's outermost element must be the one that carries the curve). Following decided after layout is written down as not done, with what it would take, for the next renderer move (T385).

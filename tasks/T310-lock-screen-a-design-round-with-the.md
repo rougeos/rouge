@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:34Z
+updated: 2026-12-22T16:35Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -240,6 +241,12 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:34Z owner: The problem is not the fade, the problem is the animation curve of the zoom. I want it to be way softer ending.
 - 2026-12-22T16:34Z agent, state: seen
 - 2026-12-22T16:34Z agent, state: working on it: a softer end for the zoom when locking
+- 2026-12-22T16:35Z agent, iteration 25: Locking: a much softer end for the zoom
+  - Locking now has its own curve and length (signing in is unchanged). The default is a long glide over 1.8 s: the screen comes most of the way early, then settles very slowly. The screen, the desktop, the blur and the flakes all follow it.
+  - Also: the move can no longer be cut short at its end (the locked state now waits a second past it)
+  - New switches: Locking curve (long glide, softer landing, even, as signing in) and Locking length (1 s, 1.4 s, 1.8 s, 2.4 s)
+  - no rebuild: live now; sign in, then Lock again
+  - waiting for: whether the end is soft enough, and which curve and length to keep
 
 ## Done when
 

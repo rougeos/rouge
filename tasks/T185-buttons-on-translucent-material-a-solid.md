@@ -5,7 +5,8 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:34Z
+updated: 2026-12-22T16:37Z
+waiting: the owner
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -89,6 +90,12 @@ Lean: 1
   - your turn: if anything is off, say so; otherwise this is what goes on to the checks.
 - 2026-12-22T16:34Z owner: 3d edge in light is not visible at all. Look at it yourself and tweak
 - 2026-12-22T16:34Z agent, state: working on it: the light edge
+- 2026-12-22T16:35Z agent, iteration 7: You were right: the light edge could not show (a white top line on a white button). I looked at it close up at 2x.
+  - Now every white button has a faint hairline all round, a little heavier along the bottom, and a soft lift under it; the selected segment has the same. Dark is unchanged.
+  - your turn: is the edge right now (stronger, softer)?
+- 2026-12-22T16:36Z owner: No, I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough.
+- 2026-12-22T16:37Z agent, iteration 8: Back to the previous light look, with the 3D edge gone: the white buttons and the selected segment have only their short shadow. Dark unchanged.
+  - your turn: if anything else is off, say so; otherwise this is the design that goes on to the checks.
 
 ## Done when
 
@@ -180,3 +187,9 @@ Lean: 1
   - Window chrome until T530: light #e5e5e5 opaque (interim), dark #181818; content #ffffff / #040404.
   - Waiting for the coordinator's word before any verification.
 - 2026-12-22T16:34Z The owner in the thread, 2026-12-22: "3d edge in light is not visible at all. Look at it yourself and tweak"
+- 2026-12-22T16:35Z Committed 2491bdc6, [skip ci]: the light 3D edge, which I measured as invisible at scale 2 (a white top edge cannot show on a white button; only a faint shadow did).
+  - Now: 0 0 0 0.5 black 12% (a hairline all round), 0 0.5 0.5 black 20% (heavier at the bottom), 0 1 2 black 8% (a soft lift); on buttons, joined buttons and the selected segment. Dark unchanged.
+  - Checked: type check clean; off-screen render at scale 2 read, light: the edge shows as a crisp hairline darker at the bottom on #e5e5e5.
+- 2026-12-22T16:37Z The owner in the thread, 2026-12-22: "No, I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough."
+  - Settled: in light, the white buttons keep only the previous shadow (0 0.5 1 black 25%); no hairline, no top edge.
+- 2026-12-22T16:37Z Committed 38dabf7a, [skip ci]: light back to the shadow alone (0 0.5 1 black 25%), no hairline and no top edge; rendered at scale 2 and read: as iteration 6.
