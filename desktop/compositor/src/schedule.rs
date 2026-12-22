@@ -12,8 +12,9 @@
 //!   The others are drawn without: no picture, no state, never owed, no frame asked, O(1) each.
 //!   Entering or leaving is one change of what that material draws, in that frame.
 //! - **Wanting a blur**: a material taking part and seen whose picture does not show what is
-//!   behind it now (`In::stale`, the renderer's observation), or that is owed. Not one frozen by
-//!   pixman's move rule, nor one given up.
+//!   behind it now (`In::stale`, the renderer's observation). Not one frozen by pixman's move
+//!   rule, nor one given up. One owed whose picture shows what is behind again (what changed
+//!   went back) is owed no more: kept, not blurred.
 //! - **The order**: the oldest claim first, a claim being the frame a material became owed (this
 //!   frame for one not owed); within one claim, back to front, so that a material is blurred
 //!   after what is behind it and sees it new. Blurs are taken in that order while there are
@@ -321,9 +322,12 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
             a.frozen[i] = !scene.again && m.reusable && m.grabbed && e.choice.is_some_and(|(f, _)| f);
         }
         let stale = scene.again || m.stale || e.frozen;
-        let wanting = !a.frozen[i] && (stale || e.owed.is_some());
+        let wanting = !a.frozen[i] && stale;
         if !wanting {
             d[i] = Some(Keep);
+            if !stale {
+                e.owed = None;
+            }
         }
         owed[i] = e.owed;
     }
@@ -484,9 +488,6 @@ mod tests {
         }
         fn below(&mut self, n: u64) -> u64 {
             self.next() % n.max(1)
-        }
-        fn unit(&mut self) -> f64 {
-            (self.next() >> 11) as f64 / (1u64 << 53) as f64
         }
     }
 
@@ -858,7 +859,8 @@ mod tests {
         };
         // A: one client's two owed since frame 1, a newer one, a third: the two, then the newer.
         // B: three owed (1, 2, 3) of 0.7 and a newer one of 0.5: the first two only.
-        let cases: [(Vec<(In<usize>, Option<u64>)>, Vec<Decision>); 2] = [
+        type Case = (Vec<(In<usize>, Option<u64>)>, Vec<Decision>);
+        let cases: [Case; 2] = [
             // Within the newer claim, back to front: the last one goes first.
             (vec![item(Some(1), 0.6), item(Some(1), 0.6), item(None, 0.6), item(None, 0.6)], vec![Decision::Blur, Decision::Blur, Decision::Defer, Decision::Blur]),
             (vec![item(Some(1), 0.7), item(Some(2), 0.7), item(Some(3), 0.7), item(None, 0.5)], vec![Decision::Blur, Decision::Blur, Decision::Defer, Decision::Defer]),

@@ -83,11 +83,7 @@ use smithay::{
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
         },
     },
-    reexports::wayland_server::{
-        Resource, Weak,
-        backend::{ClientId, ObjectId},
-        protocol::wl_surface::WlSurface,
-    },
+    reexports::wayland_server::{Resource, Weak, backend::ObjectId, protocol::wl_surface::WlSurface},
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
@@ -300,7 +296,6 @@ pub fn parts_px(surface: &WlSurface, origin: Point<i32, Physical>, scale: f64) -
 /// picture its prepass gives it.
 pub struct MaterialElement<T> {
     key: ObjectId,
-    client: Option<ClientId>,
     surface: Weak<WlSurface>,
     parts: Vec<PxPart>,
     /// The window's rounded outline, which cuts the parts (coverage rule).
@@ -341,7 +336,6 @@ impl<T> MaterialElement<T> {
         };
         Some(MaterialElement {
             key: surface.id(),
-            client: surface.client().map(|c| c.id()),
             surface: surface.downgrade(),
             parts,
             outline,
@@ -1690,7 +1684,6 @@ fn blur_pixman(
 /// The blur on the CPU, for pixman: plain functions over RGBA8 rows.
 pub mod cpu {
     use super::{PxPart, Rect};
-    use smithay::utils::Rectangle;
 
     /// The shrink factor for a standard deviation: a power of two, about
     /// the deviation over 2.5, so that what is left to blur at the small
