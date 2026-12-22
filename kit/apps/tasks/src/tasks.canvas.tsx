@@ -52,7 +52,8 @@ const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now
 
 const PANELS: { value: Panels; label: string }[] = [{ value: "two", label: "Two panels" }, { value: "one", label: "One panel" }];
 const SIDEBAR_TRIAL: { value: SidebarTrial; label: string }[] = [
-  { value: "aligned", label: "Fade, level with the list" }, { value: "line", label: "Fade, on the line" }, { value: "today", label: "Today" },
+  { value: "aligned", label: "Fade, level with the list" }, { value: "line", label: "Fade, on the line" },
+  { value: "clear", label: "Fade, first row clear" }, { value: "today", label: "Today" },
 ];
 
 const FAKED = "What is fake: the controllers named here return made-up values in place of reading the fixture or running the writer; every component is the app's own, with its own state.";
@@ -268,7 +269,7 @@ export const SidebarFade = entry("Tasks: the sidebar's scroll fade (compare)", (
       <Window folder={FIXTURE} sidebar={sidebar} testID="tasks-fade" />
       <StateLabel>The same window, shorter, so that the sidebar scrolls</StateLabel>
       <Window folder={FIXTURE} sidebar={sidebar} height={240} testID="tasks-fade-short" />
-      <Note>{`Fade, level with the list: the sidebar's list starts on the cards' top line, its rows fading toward its ends, and its first row 7 pt down, level with the task list's first row (T150). Fade, on the line: its first row on the cards' top line, as in the other apps (the scroll fade's values, T298), 7 pt above the task list's. Today: no fade, the pane's 7 pt above the list. ${FAKE}`}</Note>
+      <Note>{`Fade, level with the list: the sidebar's list starts on the cards' top line, its rows fading toward its ends, and its first row 7 pt down, level with the task list's first row (T150). Fade, on the line: its first row on the cards' top line, as in the other apps (the scroll fade's values, T298), 7 pt above the task list's; at rest the fade's 4 pt cover the top of the selected row's highlight. Fade, first row clear: its first row 4 pt down, just below the fade at rest. Today: no fade, the pane's 7 pt above the list. ${FAKE}`}</Note>
     </Page>
   );
 }, { ...SIZE, size: [1148, 1090] });

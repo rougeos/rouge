@@ -164,10 +164,10 @@ export const SidebarFade = entry("Files: the sidebar's scroll fade (compare)", (
       <SwitchRow>
         <SegmentedControl options={FADE_TRIAL} value={look} onChange={setLook} label="Sidebar" size="small" testID="files-fade-switch" />
       </SwitchRow>
-      <Files isSidebarFadeOff={look === "today"} testID="files-fade" />
+      <Files start={PLACES.home} isSidebarFadeOff={look === "today"} testID="files-fade" />
       <Caption>The same window, shorter, so that the sidebar scrolls</Caption>
-      <Files isSidebarFadeOff={look === "today"} height={330} testID="files-fade-short" />
-      <Note $width="window">{`Scroll fade: the sidebar's list starts on the content card's top line, its rows fading toward its ends (4 pt at rest at an end, growing as it scrolls away), its first section's title on that line with no room above (the scroll fade's values, T298); at the end, its last row rests 8 pt above the window's bottom, on the card's bottom line. Today: the pane's 4 pt above the list, no fade. ${FAKE}`}</Note>
+      <Files start={PLACES.home} isSidebarFadeOff={look === "today"} height={330} testID="files-fade-short" />
+      <Note $width="window">{`Scroll fade: the sidebar's list starts on the content card's top line, its rows fading toward its ends (4 pt at rest at an end, growing as it scrolls away), its first section's title on that line with no room above (the scroll fade's values, T298), so the fade at rest lies over the title's empty top and Home, selected, is clear of it; at the end, its last row rests 8 pt above the window's bottom, on the card's bottom line. Today: the pane's 4 pt above the list, no fade. ${FAKE}`}</Note>
     </Page>
   );
 }, { group: GROUP, size: [1028, 1120], padding: 24, background: "sunken", db: FIXTURE, now: NOW });

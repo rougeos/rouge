@@ -42,6 +42,9 @@ interface TasksBodyProps {
 // The task list's first row below the panels' top line: the list pane's pt-1 and the list's own
 // 3 pt content inset (T150).
 const FIRST_ROW = 7;
+// The fade's length at rest at an end (--scroll-fade-min): a first row this far down is never
+// faded at rest (the compare's `clear`).
+const REST_FADE = 4;
 
 const Body = tiwi(Row)`
   relative
@@ -180,7 +183,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
     <Body role="none">
       <Lists role="none" $padded={sidebar === "today"}>
         <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} scrollFade={sidebar !== "today"}
-          topInset={sidebar === "aligned" ? FIRST_ROW : 0} testID={`${testID}-sidebar`} />
+          topInset={sidebar === "aligned" ? FIRST_ROW : sidebar === "clear" ? REST_FADE : 0} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>
