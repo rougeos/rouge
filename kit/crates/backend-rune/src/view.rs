@@ -319,6 +319,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.moves_window {
         e = crate::window::mover(e)
     }
+    // In a shell surface whose pointer is by regions: this box takes the pointer (shell.rs).
+    if p.takes_pointer {
+        e = e.hit()
+    }
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
     }

@@ -380,9 +380,10 @@ impl Opens {
     }
 
     /// From the launcher's `KIT_OPENS`, the database at [`MIME_DIR`]: no variable moves it, so a
-    /// caller that sets a start's environment cannot hand it a database of its own (the tests
-    /// give theirs to [`Opens::new`]). Kinds that cannot be read are said in one line, and the
-    /// app opens nothing.
+    /// caller that sets a start's environment cannot hand it a database of its own (the unit
+    /// tests give theirs to [`Opens::new`]; the behaviour checks' build, with the `test-hooks`
+    /// feature, reads `KIT_TEST_MIME_DIR`). Kinds that cannot be read are said in one line, and
+    /// the app opens nothing.
     pub fn from_env() -> Opens {
         let declared = match parse_opens(&std::env::var("KIT_OPENS").unwrap_or_default()) {
             Ok(d) => d,
@@ -391,6 +392,10 @@ impl Opens {
                 Vec::new()
             }
         };
+        #[cfg(feature = "test-hooks")]
+        if let Some(dir) = std::env::var_os("KIT_TEST_MIME_DIR") {
+            return Opens::new(declared, dir);
+        }
         Opens::new(declared, MIME_DIR)
     }
 

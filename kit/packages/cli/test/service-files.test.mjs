@@ -19,8 +19,10 @@ test("an app that runs without a window starts with none, with two pools, and co
   assert.match(unit, /^ExecStart=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/files --bundle \/usr\/lib\/rouge\/apps\/files\/dist\/app\.mjs --windowless --from-bus$/m);
   assert.match(unit, /^Environment=MALLOC_ARENA_MAX=2$/m);
   assert.match(unit, /^Slice=app\.slice$/m);
-  assert.match(unit, /^Type=exec$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitBurst", "StartLimitIntervalSec", "Type", "Slice", "ExecStart", "Environment", "Restart", "RestartSec", "TimeoutStopSec"]);
+  // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
+  assert.match(unit, /^Type=dbus$/m);
+  assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitBurst", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "Environment", "Restart", "RestartSec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -32,7 +34,8 @@ test("an app without the field starts with its window, without the pools, and is
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
   assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
   assert.match(unit, /^ExecStart=.* --from-bus$/m);
-  assert.deepEqual(keys(unit), ["Description", "Type", "Slice", "ExecStart", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "Type", "BusName", "Slice", "ExecStart", "TimeoutStopSec"]);
+  assert.match(unit, /^Type=dbus$/m);
 });
 
 test("refused: no id, no window, a path that is not absolute or holds a blank, a name on two lines", () => {

@@ -659,6 +659,17 @@ pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> 
     Ok(())
 }
 
+/// Whether a refused handover is one that a start of the app's own unit ends with status 0
+/// ([`crate::backend::Claim::Yielded`]): the name held by a process outside the unit, another
+/// user's or a sandbox's included. Under its unit (Type=dbus) a failing status would have the
+/// manager start it again until its start limit, and real launches would then find the app
+/// locked out for minutes after that process has gone (measured by the base system, lab machine,
+/// 2026-12-22). A start from a terminal fails as before; an owner that could not be read is a
+/// fault, and fails.
+pub fn is_held_elsewhere(route: Route, unit: Option<&str>, why: &OwnerRefusal) -> bool {
+    route == Route::Claim && unit.is_some() && matches!(why, OwnerRefusal::OtherUser | OwnerRefusal::Sandboxed(_) | OwnerRefusal::NotTheUnit(_))
+}
+
 /// How a start of an app with an id goes about its launch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -1150,5 +1161,23 @@ mod tests {
         assert_eq!(v(Launch::Activate), serde_json::json!({"kind": "activate"}));
         assert_eq!(v(Launch::Open { paths: vec!["/a".into()] }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
         assert_eq!(v(Launch::Action { name: "n".into(), input: None }), serde_json::json!({"kind": "action", "name": "n"}));
+    }
+
+    #[test]
+    fn a_start_of_its_own_unit_that_finds_its_name_held_elsewhere_ends_with_status_0() {
+        let unit = "app-com.rougeos.Files.service";
+        let elsewhere = [OwnerRefusal::OtherUser, OwnerRefusal::Sandboxed("/x".into()), OwnerRefusal::NotTheUnit("/y".into())];
+        for why in &elsewhere {
+            // The app's own unit (its group is the unit's, so its route is Claim, on an image).
+            assert!(is_held_elsewhere(Route::Claim, Some(unit), why), "{why:?}");
+            // A start from a terminal, through the unit: fails, as before.
+            assert!(!is_held_elsewhere(Route::ThroughUnit, Some(unit), why), "{why:?}");
+            // Off the image: fails, as before.
+            assert!(!is_held_elsewhere(Route::Claim, None, why), "{why:?}");
+        }
+        // An owner that could not be read is a fault, which fails.
+        assert!(!is_held_elsewhere(Route::Claim, Some(unit), &OwnerRefusal::Unknown));
+        // And the route that decides it: inside the unit's own group, Claim.
+        assert_eq!(route(Some(&unit_cgroup(1000, unit)), 1000, Some(unit)), Route::Claim);
     }
 }

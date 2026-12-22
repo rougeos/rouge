@@ -236,8 +236,10 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
     process.exit(1);
   }
   // Forwarded: the running app has the launch. Answered: started by the bus for a call that was
-  // refused, and answered; nothing was shown and none of the app's code ran (T558).
-  if (claim === "forwarded" || claim === "answered") process.exit(0);
+  // refused, and answered; nothing was shown and none of the app's code ran (T558). Yielded: the
+  // app's own unit found its name held by another process, said in one line; ends with 0 so that
+  // the service manager does not start it again until its limit (T579).
+  if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name

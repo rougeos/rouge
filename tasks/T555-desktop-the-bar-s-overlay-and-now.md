@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:36Z
+updated: 2026-12-22T22:18Z
 ---
 
 ## Goal
@@ -180,3 +180,7 @@ What is not known yet and comes first, as a short written design: where each val
   - menubar.caps-lock-pill: the pill is drawn within 6 s.
   - menubar.caps-lock-pill.on-time: within 1.5 s, KNOWN on an empty shader cache until T577.
   - Commit 7e15979c; remote check passed (drawn at 0.79 s). Kit run 51176018916 on e061bf55 started, with x86_64 after arm64.
+- 2026-12-22T22:00Z Run 51176018916 (e061bf55), arm64 behaviour-1 green. On the hosted runner the pill is late, not never: black at 1.91 s, words at 1.82 s; on-time KNOWN. The rest of the run was still going when read.
+- 2026-12-22T22:18Z The bar's framework half is on main as 91b544f6, from run 51176018916 read by the coordinator: both architectures green, no failure; the pill is drawn (1.9 s after the key on the hosted runner) and its on-time line is KNOWN there with T577.
+  - One correction to that commit's message, which cannot be rewritten: its last clause is wrong. What landed is a piece's takesSystemKeys declaration, not anything about app ids; changes.md has it right.
+  - The merge with main's reconciler was clean but no run had seen it: a kit run and a desktop run on main are started for the day's landings.

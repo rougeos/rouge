@@ -30,7 +30,7 @@ function withApp(kit, f) {
 
 test("the declaration is read and checked", () => {
   assert.deepEqual(withApp(undefined, readDeclaration), {});
-  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, runsWithoutWindow: false });
+  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, takesSystemKeys: false, runsWithoutWindow: false });
   assert.equal(withApp({ id: "io.rouge.Painter", hasWindow: false, hasSurfaces: false }, readDeclaration).hasSurfaces, false);
   assert.throws(() => withApp({ hasSurfaces: false }, readDeclaration), /hasSurfaces is false only/);
   assert.throws(() => withApp({ hasWindow: false, hasSurfaces: "no" }, readDeclaration), /hasSurfaces must/);
@@ -39,6 +39,10 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ readsShellFeed: true }, readDeclaration), /readsShellFeed is only for a piece/);
   assert.throws(() => withApp({ hasWindow: true, readsShellFeed: true }, readDeclaration), /readsShellFeed is only for a piece/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: "yes" }, readDeclaration), /readsShellFeed must/);
+  // The system keys, on that feed only (T555).
+  assert.equal(withApp({ id: "io.rouge.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
+  assert.throws(() => withApp({ hasWindow: false, takesSystemKeys: true }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, takesSystemKeys: "yes" }, readDeclaration), /takesSystemKeys must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);

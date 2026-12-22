@@ -320,11 +320,11 @@ Which exits give the event:
 | --- | --- |
 | the person closed the last window | `"closed"` |
 | the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
-| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
 | SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
 | a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
-| the bound itself, or a second signal | none (it is the end of the event) |
+| the bound itself, or a second signal during the closing | none (it is the end of the event) |
 | on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
 
 With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
@@ -381,7 +381,8 @@ A fake of this controller (`fake(useDraft, …)`) registers nothing: a canvas en
 process of its own to end. The check that holds the event is `closing` in the behaviour suite
 (`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
 after each of the three signals, a handler that never settles and one that never returns are
-ended at the bound, and a second signal ends the process at once.
+ended at the bound, and a third signal ends the process at once (the second is the closing under
+way); `launches` holds the same under the app's unit's stop.
 
 ## The window's first size and its title bar
 
@@ -436,6 +437,12 @@ What changes for an app that declares it:
   then reaches
   the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
   window however the two came, and an action that shows nothing leaves it closed (T569).
+- **The start's window waits for the first `<Window>`.** At a visible start, the window the start
+  opened stays as it is until the app mounts its first `<Window>`: a render of nothing before it
+  (while the app reads its data) neither hides it nor gives away a close the person makes
+  meanwhile, which that `<Window>` is told. An app that wants no window for a start says so with a
+  `<Window isShown={false}>`, which hides it once, and shows it when `isShown` turns true; a
+  windowless start opens none and asks for none.
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
 - **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
@@ -450,7 +457,16 @@ What changes for an app that declares it:
   Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
   allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
   without it the pools of the process's threads held most of what a kept process held (T486's
-  figures, in the proposal, section 2).
+  figures, in the proposal, section 2). And 50 ms after the window's tree is released, the
+  framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
+  last resort), unless a launch, a window or the process's end comes first (T541;
+  `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
+  115 to 123 MB without. Its price: a pause of about 8 ms with no window open, and perhaps 3 ms
+  on the first open after a rest (two rounds of three at the median, within the noise at the
+  95th percentile). A full collection was tried: it keeps the young generation's high-water size
+  (74 to 85 MB of heap pages at rest after hard use, against 8 MB). It gives back
+  what is dead, not what the app holds: a cache kept in the worker across the close costs its size
+  for as long as the app is kept, so keep there only what makes the next window fast.
 
 - **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
   (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits

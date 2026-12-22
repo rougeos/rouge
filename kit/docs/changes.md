@@ -46,6 +46,43 @@ Each entry says what changed, and one of:
   - every visible start delivers exactly one first launch, `activate` or `open` (unchanged; now
     said and checked on each route).
 
+- **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
+  (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
+  on the elements inside it marked `takesPointer`; `reservedThickness` keeps windows out of only
+  that part of the thickness, from the edge. For the menu bar, whose surface will be taller than
+  the bar for what grows out of it. A piece declaring `takesSystemKeys` (with `readsShellFeed`)
+  is told of the system keys and Caps Lock on the compositor's feed; only the menu bar does.
+  Nothing changes for an app with a window.
+
+- **Note. A kept app gives its JavaScript heap back at its last close** (T541). Nothing to change.
+  An app that runs without a window now has its worker's heap collected once (the collection
+  that gives its pages back), 50 ms after its window's tree is released, unless a launch, a
+  window or the process's end comes first (an action that shows no window holds it only while it
+  is handled). Files held 40 to 43 MB at rest after 60 closes with it, against 115 to 123 MB.
+  Its price: a pause of about 8 ms with no window open, and perhaps 3 ms on the first open after
+  a rest (not shown beyond the noise). What the app keeps across
+  the close (a cache above the `<Window>`) stays and is not collected: keep only what makes the
+  next window fast. The app's code never sees a `gc`. See app-structure.md, "An app that runs
+  without a window".
+
+- **Note. An app's unit follows its bus name** (T579): `kit-react service-files` writes
+  `Type=dbus` and `BusName=` the app's id. A launch that comes while an app ends is held by the bus
+  for its next process, where before it could hang and leave the app unopenable through the bus
+  for two minutes. The service manager's stop, which follows the name's release at once, is the
+  closing already under way: `onClosing`'s handlers run to their end, as before. So is the first
+  signal during a closing that a signal began (a SIGTERM, then the manager's stop); the signal
+  after it ends the process at once, where before the second did. A call that had
+  already reached the ending process is answered as refused, or with `Ending` (our launcher sends
+  it again). Nothing in an app changes; an installed app's unit file changes with its next build.
+
+- **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
+  a visible start, a first render without a `<Window>` (a root that returns null while it reads
+  its data, the commonest pattern) hid the start window, and the `<Window>` showed it again. Now a
+  visible start's window stays until the first `<Window>` claims it, and a close the person makes
+  meanwhile is told to that `<Window>`. An app that relied on `render(null)` to hide the window at
+  a visible start uses `<Window isShown={false}>` (new: `isShown`, default true; turned true, it
+  shows the window). A windowless start is unchanged.
+
 - **Note. An open menu, popover, select or context menu closes when its window stops being the
   focused one** (T560), as on the Mac: a press on the desktop, on another window or on a shell
   piece that takes the keyboard, or a window that opens and takes it. Each is asked to close as a

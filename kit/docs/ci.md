@@ -436,8 +436,9 @@ without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the font
 compositor) needs the compositor and is in shard 2: 8 to 9 s in the workflow's container on the
 remote machine (arm64), where `closing` took 2 s; 25 s there with T561's declared-size starts,
 60 s (four runs, 20261222-194834-5665 and 20261222-195941-a21a) with T569's twenty-four early
-closes, on sway and ours, each start holding its first render 1.5 s, and 71 s (two runs,
-20261222-203520-a9a0) with main's memory checks beside them. Its memory bound, 48 MB of private memory for
+closes, on sway and ours, each start holding its first render 1.5 s, and 85 to 86 s (two runs,
+20261222-205837-e218) with main's memory checks and the start window's three checks (a first
+render of nothing, a close while it loads, a start that wants no window). Its memory bound, 48 MB of private memory for
 the kept process with no window, is set from that container's figures: 32.9 to 34.7 MB in three
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
@@ -452,10 +453,16 @@ start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 
 50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
 30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
 kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
-of the buttons' in T541's runs), and each settled read about 1 s more.
+of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60
+times read with no collection of the check's own, needs a collection at rest before each read and
+the 60th close within 16 MB of the tenth: fourteen runs gave +2.4 to +9.2 MB; with the collection
+off, +30.9 to +62.3 MB (ten runs), and with a full collection in its place, +25.5 to +61.2 MB
+(seven).
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
 took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
-cut; three pauses of 1.1 s remain, past the rate a caller is held to), and 52 s with T558's 67
+cut; three pauses of 1.1 s remain, past the rate a caller is held to), and 13 s with T579's
+`handoff` (20261222-220124-6333, 27 checks), 20 s with its signal and drain checks and main's
+memory release at rest (20261222-222241-e04c, 31 checks), and 52 s with T558's 67
 (20261222-214819-3838): a start by the bus that refused waits out its 30 s before it ends, and
 that wait is shared with the part's other checks of the start by the bus, which run meanwhile. It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that

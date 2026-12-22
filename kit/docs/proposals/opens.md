@@ -146,12 +146,13 @@ launch to the app once its name is owned (step 2). A process started with `--fro
      call taken meanwhile is its first launch, and the start goes on with it; a refused one is
      answered, under the in-process limits, and the 30 s start again. With none, it lets its name
      go and ends, status 0.
-   - **Its end:** the name is let go without answering `Ending`. Calls the bus routed to it before
-     the release reach its socket before the release's answer, and are judged as any other. One
-     taken then is the app's first launch: the start goes on and asks for its name again. Only a
-     process that does not go through the app's unit (a development start) can have taken it
-     meanwhile; then the start goes on without it, said in one line. With none taken, every later
-     call is answered `Ending`.
+   - **Its end** is a closing's (T579; the kit coordinator, 2026-12-22): no call is taken from
+     the moment it is decided. The name is let go first; what the bus had routed to the start
+     before the release is read until the socket has been quiet 20 ms, at most 100 ms, and
+     judged: a refused call is answered as refused, and one that would have been taken is answered
+     `Ending`, which our launcher sends again, to the app's next process. Then the start exits 0.
+     Under the unit (`Type=dbus`) the manager stops it the moment the name goes and queues the
+     next start behind that stop; its stop signal is this ending, under way, and cuts nothing.
    - **An accepted launch:** the bundle is evaluated, and the launch is the app's first, as its
      own start's is today. No caller is answered success for a launch that is not delivered.
    - **No call within the bound:** the start was not the bus's. A plain app started by hand
@@ -187,12 +188,21 @@ about ten times the worst figure.
 - A start by hand turned into a quiet door: a fast invalid call within its 250 ms makes it wait
   for a valid one, for 30 s after the last call, and then end. It goes on at the next valid call
   (accepted, the kit coordinator, 2026-12-22).
-- A call the bus starts the unit for in the milliseconds between the release and the exit finds
-  the unit still active. dbus-daemon then waits for the name until its own timeout and answers an
-  error, never a success. Assumed from how the bus and the user manager work, not verified on the
-  image.
-- The drain itself, a call that lands between the end of the 30 s and the release, cannot be aimed
-  from a test: it is built as described, and checked by reading, not by a behaviour check.
+- A call routed to the ending start and still unread when it exits (past the drain's 100 ms, or
+  sent in the last moment) is answered by the bus with `NoReply` within a few milliseconds (seen
+  on the lab machine by the base system's trials, T579). Our launcher reports it as not known to
+  have reached the app, and does not send it again: it may have been taken. A call that comes
+  after the release is held by the bus for the next process (`Type=dbus`; 20 of 20 in the same
+  trials).
+- A start of the app's own unit that finds its name held by a process outside the unit (a
+  development copy) says so in one line and ends with status 0, so that the manager does not
+  count it toward the start limit and lock the app out once that process has gone (T579). A
+  start from a terminal in the same case ends with status 1, as before.
+- The end itself, a call that lands between the decision and the release, is checked by bursts:
+  valid opens sent 3 ms apart from four offsets around a quiet time of 300 ms, each delivered
+  once or answered `Ending`, none hanging (`launches.from-bus.across-the-quiet-end`). The quiet
+  times of the checks are set by a hook that only their build of the native module has
+  (`test-hooks`, `KIT_QUIET_FOR_MS`; a test reads the image's build line for it).
 - A call that is not of the application interface (`Introspect`, `Peer.Ping`, `Properties`) is
   answered by the bus library without the handler: a start the bus makes for one sees no call,
   and acts as a start with none after 250 ms.

@@ -49,6 +49,14 @@ test("a piece that reads the compositor's feed says so, and only that one (T431)
   assert.doesNotMatch(shellPieceOf(background, { name: "background", installed: "/usr/lib/rouge/apps/background" }), /feed/);
 });
 
+test("the piece that takes the system keys says so after its feed (T555)", () => {
+  const text = shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true, takesSystemKeys: true }, { name: "menu-bar", installed: "/opt/bar", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order", "reserves", "feed", "keys"]);
+  assert.match(text, /^keys = system$/m);
+  assert.doesNotMatch(shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar" }), /keys/);
+});
+
 test("an app with a window gets no piece", () => {
   assert.throws(() => shellPiece({ hasWindow: true }, { name: "tasks", installed: "/opt/tasks" }), /has a window/);
   assert.throws(() => shellPiece({}, { name: "tasks", installed: "/opt/tasks" }), /has a window/);

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:36Z
+updated: 2026-12-22T21:56Z
 ---
 
 ## Goal
@@ -151,3 +151,15 @@ Two parts, the first small:
   - Ruled by the coordinator: once a call has come only its outcome decides, never a timer; no caller is answered success for a launch not delivered; after a refusal the process stays as a quiet door for a stated time, so refusals cannot spend the start limit. A link's kind from the name given, and the swap between check and open, stay as designed and are written as limits.
   - The start-by-the-bus part goes back to reader two once after the revision.
 - 2026-12-22T21:36Z The start by the bus, the design agreed before it is built: a guard notes a refusal on every way out of a call that has come, and no timer decides; the judging of paths runs on its own thread with a bound of 10 s (a disk that has spun down must get its folder; a mount that never answers is refused, under the bus's own 25 s), at most four stuck; after a refusal the start stays a quiet door for 30 s from the last call, takes a valid call as its first launch, and at the end still judges what was routed to it before its name was released. Two starts from refusals are at least 30 s apart, so they cannot spend a start limit of three a minute; a test reads both constants.
+- 2026-12-22T21:48Z Reader one's six points and reader two's revision built, as the kit coordinator ruled (#3146, #3148, #3161), on kit/t558-opens at e72ad0ffb, merged with main at 5e2675d5a.
+  - The start by the bus: a call that has come decides alone, with a guard on every way out. The wrong signature and an unknown method are now seen by the handler. After a refusal it stays 30 s (QUIET_FOR), then lets its name go, judging what was routed before the release.
+  - An open is judged on a thread of its own within 10 s (JUDGE_WITHIN), at most four left stuck: Refusal Stalled. A forwarded open waits 12 s.
+  - Globs ranked as the shared MIME-info specification says; the database always the image's (KIT_MIME_DIR gone: no check used it), read before the first path; bad lines skipped.
+  - One table of options that take a value for every reader of the command line; --app with U+FFFD refused; names beginning with -- taken after --files; kit.opens bounded at 256 on both sides.
+  - Tests: the judge at its real bound (3 s delivered, 10 s refused), the start-limit arithmetic read from both files, launches' from-bus part rewritten (refusals then a taken call, two at once, the quiet end read last), the refused loop paced by the limiter's window.
+  - Remote job 20261222-214819-3838 started.
+- 2026-12-22T21:54Z The OS coordinator tried the end of the quiet door on the lab machine with a stand-in: with the unit as generated today, a call arriving after the process lets its name go and before it exits hangs, and the app cannot be opened by the bus for two minutes. With Type=dbus and BusName= in the unit there is no gap: the next call is answered by a new process in 80 ms.
+  - Decided by the coordinator: the generator writes Type=dbus and BusName= for an app that takes its name; a process never lets its name go while it lives; the quiet door ends by answering what it has read with a retryable error and exiting; our launcher tries once more.
+- 2026-12-22T21:56Z Remote job 20261222-214819-3838 at 5e2675d5a passed: launches 67 PASS, 0 FAIL in 52 s (the quiet end at 30.05 s, status 0); files-home 49 PASS; cli 37/37; typecheck OK. kit-core 40 of 41: one test's own timing, fixed in 38b4a6aaa and being run again.
+  - The OS side's trial (#3172, #3184, #3186): with Type=exec, a call between a release and the exit stalls the app's bus starts for two minutes. With Type=dbus and BusName, and the name kept until the exit, there is no stall.
+  - The kit coordinator ruled Type=dbus, the name never let go while the process lives, and the Ending gate at the quiet end (#3177, #3180, #3182). My code check of it, with four open points (the closing on main, the retry on no-reply, StartUnit again after the owner goes, a test hook for a short quiet time), went in #3188. Waiting on the answer before building.

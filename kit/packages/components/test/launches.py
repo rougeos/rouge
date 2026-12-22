@@ -25,7 +25,8 @@ process of the session may make them. Checked:
   empty `--open`, one with no path, and a name that is not UTF-8 are each refused with their
   line; a refused open leaves the focused window as it was (with an accepted open's, beside it). On
   the bus, a name that is not UTF-8 is refused (`NotText`) with nothing of the call opened, and
-  a real U+FFFD reaches the app as it is.
+  a real U+FFFD reaches the app as it is. With no file-kind database (the checks' hook), an app
+  that opens text refuses a text file and says why once.
 - **first** (T558): each visible start delivers one first launch, by the routes the others do not
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
   `kit-react dev` under the `.Devel` id (an activate). A relative path from a folder that is not
@@ -35,6 +36,12 @@ process of the session may make them. Checked:
   use the bus runs it: no path is an activate, one and two are one open each; a kind the app does
   not declare is refused, with no window, running or not; two paths to an app not running are its
   first launch.
+- **from-bus** (T558): started by the bus with `--from-bus`, as the image's unit starts an app:
+  refused calls show nothing and run none of the app's code, a valid one after them is its one
+  launch, two at once give the valid one, a start with no call acts as an activate after 250 ms;
+  a start whose calls were all refused ends after its quiet time, status 0; bursts of valid opens
+  sent across that end are each delivered once or answered `Ending`, and none hangs. The quiet
+  times are the checks' (KIT_QUIET_FOR_MS, the `test-hooks` feature), not the shipped 30 s.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -42,6 +49,12 @@ process of the session may make them. Checked:
   refuses --new-instance for an app that runs without a window, outside dev mode and tests.
 - **ending**: a call while the app ends (its closing held) is answered with an error that says it
   did not reach the app, and the app is given nothing more.
+- **handoff** (T579): the stop signal the service manager sends as the name goes, sent here the
+  moment the name is seen gone, is the closing already under way: the handlers run to their end,
+  one closing, status 0. So it is when the closing was itself begun by a signal; a third signal
+  then ends the process at once. Calls sent to the app's own connection every 5 ms across its end
+  do not keep it: it ends within the closing's time, status 0. Launcher starts sent across an
+  app's end are each delivered once, in the ending process or in the one that follows it.
 - **activated**: with no process, a call to the name has the bus start the app (a bus service
   file, as the image's will name its unit), holds the call until the app owns its name, and the
   app is given it; its window takes the size its package.json declares (`kit.size`, T561), with
@@ -49,13 +62,24 @@ process of the session may make them. Checked:
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
   second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
+- **kept-release**: closed by the person, a kept app collects its heap once its window's tree is
+  released (T541; react's release.ts): a collection RELEASE_AFTER_MS later when nothing comes
+  first, none when an Activate arrives before it (its arrival holds it, before the app shows
+  anything), none while the window is open, and the app's code sees no `gc` at any launch, in its
+  realm or in a context it makes. Each round is judged by the time from the release's arming to
+  the launch's arrival, as the app saw both; a round between the two (RELEASE_SURE_MS of either
+  side) judges nothing. The collection's pause (`collect_ms`, its worst in the line) cannot fall
+  while a window's frame is owed: it runs only with no window open nor claimed, a launch's arrival
+  holding it. The main thread is not looked at: an app that runs without a window runs
+  in the worker model only, so no code of the app runs there, and the launcher's realm on it was
+  made before the flag was set and is given no `gc`.
 
 Linux:
 
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, struct, subprocess, sys, tempfile, time
+import json, os, signal, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -64,6 +88,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from painter import wait_for  # noqa: E402
+from lifetime import sway_close  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
 ID = "io.rouge.test.Launches"
@@ -79,6 +104,15 @@ DECLARED_SIZE = [520, 340]
 # The rate a caller is held to (kit_core::launch::MAX_PER_SECOND), per app process; every gdbus call
 # of this check comes from the same control group, so the checks of one process pause past it.
 PER_SECOND = 10
+# The collection at rest's wait (react's release.ts, RELEASE_AFTER_MS), and how far from it a
+# launch must come for its round to judge: past the wait and the collection's own 15 ms at most
+# (T541, job 17), or before it by a poll's and a call's start.
+RELEASE_AFTER_MS = 50
+RELEASE_SURE_MS = 15
+# The gaps from the window's going to the next Activate: at once (before the wait ends), past the
+# wait, well past it. A round that lands between is tried again, up to RELEASE_TRIES in all.
+RELEASE_GAPS_S = (0.0, 0.08, 0.3)
+RELEASE_TRIES = 6
 
 
 def env(**extra):
@@ -229,6 +263,61 @@ def zombie_call(member="Activate"):
         os.waitpid(pid, 0)
 
 
+def flood(unique, every=0.005):
+    """Calls to `unique` (a connection's own name) every `every` seconds, on a connection of their
+    own, a method its interface does not have, until the returned function is called; the answers
+    are read and dropped. That function returns how many were sent."""
+    import threading
+    path = os.environ["DBUS_SESSION_BUS_ADDRESS"].split("unix:path=", 1)[1].split(",")[0]
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(path)
+    s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+    s.recv(256)
+    s.sendall(b"BEGIN\r\n")
+    raw_call(s, 1, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+    stop, sent = threading.Event(), [0]
+
+    def read():
+        s.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                if not s.recv(65536):
+                    return
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+
+    def write():
+        serial = 2
+        while not stop.is_set():
+            try:
+                raw_call(s, serial, unique, PATH, "org.freedesktop.Application", "Flood")
+            except OSError:
+                return
+            serial += 1
+            sent[0] += 1
+            time.sleep(every)
+
+    threads = [threading.Thread(target=read, daemon=True), threading.Thread(target=write, daemon=True)]
+    for t in threads:
+        t.start()
+
+    def end():
+        stop.set()
+        for t in threads:
+            t.join(2)
+        s.close()
+        return sent[0]
+    return end
+
+
+def unique_of(name):
+    p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                        "--method", "org.freedesktop.DBus.GetNameOwner", name], capture_output=True, text=True, timeout=10)
+    return None if p.returncode else p.stdout.strip().strip("(),").strip("'")
+
+
 def gv_strings(xs):
     return "[" + ", ".join("'" + x.replace("\\", "\\\\").replace("'", "\\'") + "'" for x in xs) + "]"
 
@@ -346,6 +435,137 @@ def plain(work):
               {"status": code, "said": said[-200:], "launches": ending.launches()})
     finally:
         s.stop()
+
+
+def handoff(work):
+    """The ending of an app, as its Type=dbus unit sees it (T579): the name goes first, and the
+    manager's stop signal follows at once. The check plays the manager."""
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    s = Started(work, "handoff-stop", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1", "KIT_TRACE_WINDOW": "1"})
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        gdbus("ActivateAction", "quit", "[]", "{}")
+        gone = wait_for(lambda: owner_pid() is None, 5, 0.001)
+        signalled = False
+        if gone and s.alive():
+            os.kill(s.p.pid, signal.SIGTERM)
+            signalled = True
+        status = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.01) else None
+        closings, done = s.events("closing"), s.events("closing-done")
+        trace = "signal-in-closing" in open(s.err_path, errors="replace").read()
+        check("launches.handoff.stop-in-closing", bool(gone) and signalled and status == 0 and len(closings) == 1 and len(done) == 1 and trace,
+              {"name_gone": bool(gone), "signalled": signalled, "status": status, "closing": closings, "closing_done": done,
+               "traced": trace, "stderr": None if status == 0 else s.stderr()})
+    finally:
+        s.stop()
+
+    # The closing begun by a signal (a person's or a tool's), and the manager's stop as the name
+    # goes: that second signal is the closing under way. A third ends the process at once.
+    for label, thirds in (("signal-then-stop", False), ("third-signal", True)):
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
+        pause()
+        s = Started(work, f"handoff-{label}", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1", "KIT_TRACE_WINDOW": "1"})
+        try:
+            wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+            s.wait_launches(1)
+            os.kill(s.p.pid, signal.SIGTERM)
+            gone = wait_for(lambda: owner_pid() is None, 5, 0.001)
+            signalled = bool(gone) and s.alive()
+            if signalled:
+                os.kill(s.p.pid, signal.SIGTERM)
+            t = time.monotonic()
+            if thirds and signalled:
+                time.sleep(0.02)
+                signalled = s.alive()
+                if signalled:
+                    os.kill(s.p.pid, signal.SIGTERM)
+            status = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.002) else None
+            ms = round((time.monotonic() - t) * 1000)
+            closings, done = s.events("closing"), s.events("closing-done")
+            trace = "signal-in-closing" in open(s.err_path, errors="replace").read()
+            if thirds:
+                # Its handlers take 150 ms: cut short by the third, which came 20 ms after the second.
+                ok = signalled and status == -signal.SIGTERM and len(closings) == 1 and done == [] and trace and ms < 150
+            else:
+                ok = signalled and status == 0 and len(closings) == 1 and len(done) == 1 and trace
+            check(f"launches.handoff.{label}", bool(gone) and ok,
+                  {"name_gone": bool(gone), "signalled": signalled, "status": status, "closing": closings, "closing_done": done,
+                   "traced": trace, "ms_from_second": ms, "stderr": None if ok else s.stderr()})
+        finally:
+            s.stop()
+
+    # Calls to the app's own connection every 5 ms, from before its quit to past its end: the
+    # reading after the release is bounded (bus.rs, DRAIN_WITHIN), so the process still ends
+    # within the closing's time (CLOSING_BOUND 200 ms, and HELD_MARGIN's 300 ms past it).
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    s = Started(work, "handoff-flood", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1"})
+    end = None
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        unique = unique_of(ID)
+        end = flood(unique) if unique else None
+        time.sleep(0.2)
+        t = time.monotonic()
+        code, said = gdbus("ActivateAction", "quit", "[]", "{}")
+        status = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.002) else None
+        ms = round((time.monotonic() - t) * 1000)
+        time.sleep(0.2)
+        sent = end() if end else 0
+        end = None
+        done = s.events("closing-done")
+        check("launches.handoff.drain-bounded", bool(unique) and code == 0 and status == 0 and len(done) == 1 and ms <= 500 and sent > 20,
+              {"unique": unique, "quit": [code, said[-200:]], "status": status, "quit_to_exit_ms": ms, "closing_done": done, "calls_sent": sent,
+               "stderr": None if status == 0 else s.stderr()})
+    finally:
+        if end:
+            end()
+        s.stop()
+
+    # Starts across the end: each with its own folder, sent 25 ms apart (under the rate a caller
+    # is held to) while the app quits after the third. Each is delivered once: to the ending
+    # process if it came before its closing, else (answered Ending, sent again by the launcher)
+    # to the process that one of them became.
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    a = Started(work, "handoff-across", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1"})
+    starts = []
+    try:
+        wait_for(lambda: owner_pid() == a.p.pid, 30, 0.05)
+        a.wait_launches(1)
+        folders = [os.path.join(a.dir, f"f{i}") for i in range(8)]
+        for f in folders:
+            os.makedirs(f, exist_ok=True)
+        for i, f in enumerate(folders):
+            if i == 3:
+                gdbus("ActivateAction", "quit", "[]", "{}")
+            starts.append(subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", "--open", f], cwd=a.dir,
+                                           env=env(LAUNCHES_OUT=a.out, **PAINTER_ENV["cpu"]), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True))
+            time.sleep(0.025)
+        wait_for(lambda: not a.alive(), 5, 0.01)
+        owner = wait_for(owner_pid, 15, 0.05)
+        wait_for(lambda: sum(1 for p in starts if p.poll() is not None) >= len(starts) - 1, 20, 0.05)
+        time.sleep(0.5)
+        opened = [p for l in a.launches() if l["kind"] == "open" for p in l["paths"]]
+        ended = [p for p in starts if p.poll() is not None]
+        staying = [p for p in starts if p.poll() is None]
+        said = [p.stderr.read()[-200:] for p in ended if p.returncode != 0]
+        check("launches.handoff.across-the-end", sorted(opened) == sorted(folders) and all(p.returncode == 0 for p in ended)
+              and len(staying) == 1 and owner == staying[0].pid and a.p.returncode == 0,
+              {"opened": [os.path.basename(p) for p in opened], "statuses": [p.returncode for p in ended], "staying": [p.pid for p in staying],
+               "owner": owner, "first_status": a.p.returncode, "said": said})
+    finally:
+        a.stop()
+        for p in starts:
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(5)
+                except subprocess.TimeoutExpired:
+                    p.kill()
 
 
 def together(work):
@@ -541,6 +761,25 @@ def opens(work):
     finally:
         if other:
             other.stop()
+        s.stop()
+
+    # With no database (KIT_TEST_MIME_DIR, an empty folder, in the checks' build only), every file
+    # is application/octet-stream: an app that opens text refuses a text file, and says once why.
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    empty = os.path.join(base, "no-database")
+    os.makedirs(empty)
+    s = Started(work, "opens-no-database", {**PLAIN, "opens": ["text/plain"]}, extra={"KIT_TEST_MIME_DIR": empty})
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        said = [gdbus("Open", f"['file://{note}']", "{}") for _ in range(2)]
+        time.sleep(0.3)
+        lines = [l for l in s.stderr().splitlines() if "no MIME database at" in l]
+        ok = all(c != 0 and "KindNotOpened" in t and "text/plain" not in t.split("which this app")[0] for c, t in said)
+        check("launches.opens.no-database", ok and len(lines) == 1 and empty in lines[0] and s.launches() == [{"kind": "activate"}],
+              {"calls": [[c, t[-200:]] for c, t in said], "log": lines, "launches": s.launches(), "hooks": None if lines else NO_HOOKS})
+    finally:
         s.stop()
 
 
@@ -757,6 +996,58 @@ def exec_line(work):
     wait_for(lambda: owner_pid() is None, 10, 0.05)
 
 
+def kept_release(work):
+    s = Started(work, "kept-release", KEPT, args=["--windowless"])
+    try:
+        owned = wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        time.sleep(0.5)
+        rounds, problems = [], []
+        gaps = list(RELEASE_GAPS_S)
+        tries = 0
+        while gaps and tries < RELEASE_TRIES and s.alive():
+            tries += 1
+            shown = len(s.events("shown"))
+            code, said = gdbus("Activate", "{}")
+            if not wait_for(lambda: len(s.events("shown")) > shown, 10, 0.005) or not wait_for(lambda: window_rect(s.p.pid), 5, 0.01):
+                problems.append(f"no window on Activate: {[code, said]}")
+                break
+            time.sleep(0.2)
+            opened = s.events("shown")[-1]["release"]
+            sway_close(s.p.pid)
+            wait_for(lambda: window_rect(s.p.pid) is None, 5, 0.005)
+            time.sleep(gaps[0])
+            launches = len(s.events("launch"))
+            code, said = gdbus("Activate", "{}")
+            if not wait_for(lambda: len(s.events("launch")) > launches, 5, 0.005):
+                problems.append(f"the Activate did not reach the app: {[code, said]}")
+                break
+            arrived = s.events("launch")[-1]
+            r = arrived["release"]
+            gap = arrived["at"] - r["armedAt"]
+            kind = "before" if gap < RELEASE_AFTER_MS - RELEASE_SURE_MS else "after" if gap > RELEASE_AFTER_MS + RELEASE_SURE_MS else "between"
+            ran, held = r["ran"] - opened["ran"], r["held"] - opened["held"]
+            rounds.append({"gap_s": gaps[0], "armed_to_launch_ms": gap, "kind": kind, "ran": ran, "held": held, "collect_ms": r["ms"]})
+            if kind == "before" and (ran, held) != (0, 1):
+                problems.append(f"a launch {gap} ms after the release's arming: {ran} ran, {held} held")
+            if kind == "after" and (ran, held) != (1, 0):
+                problems.append(f"a launch {gap} ms after the release's arming: {ran} ran, {held} held")
+            if kind != "between":
+                gaps.pop(0)
+            wait_for(lambda: window_rect(s.p.pid), 5, 0.01)
+            time.sleep(0.2)
+            sway_close(s.p.pid)
+            wait_for(lambda: window_rect(s.p.pid) is None, 5, 0.005)
+            time.sleep(0.3)
+        notes = [e["release"] for e in s.events() if "release" in e]
+        sighted = sorted({(n["gc"], n["contextGc"]) for n in notes})
+        open_ran = [e["release"]["ran"] - prev["release"]["ran"] for prev, e in zip(s.events("launch"), s.events("shown")) if "release" in prev and "release" in e]
+        check("launches.kept-release", bool(owned) and not problems and not gaps and sighted == [("undefined", "undefined")]
+              and not any(open_ran), {"worst_collect_ms": max([r["collect_ms"] for r in rounds] or [0]), "rounds": rounds, "unjudged_gaps_s": gaps, "gc_seen": sighted, "ran_while_opening": open_ran,
+                                      "problems": problems[:3], "stderr": s.stderr()[-400:] if problems else None})
+    finally:
+        s.stop()
+
+
 def activated(work):
     """Started by the bus for a call to its name (the image's way, without systemd here): the
     bus holds the call until the app owns its name, and the app is given it."""
@@ -839,21 +1130,28 @@ def raw_method(dest, path, member, sig="", body=b""):
         s.close()
 
 
-# How long a start by the bus whose calls were all refused stays after the last (QUIET_FOR,
-# crates/backend-rune/src/bus.rs).
-QUIET_S = 30
+# How long a start by the bus whose calls were all refused stays after the last: QUIET_FOR
+# (crates/backend-rune/src/bus.rs), 30 s, set shorter here through the checks' build's hook
+# (KIT_QUIET_FOR_MS, the `test-hooks` feature; tests/ci/suite.sh builds the module with it).
+QUIET_MS = 2000
+# The same for the starts whose ends a burst of valid calls is sent across.
+EDGE_QUIET_MS = 300
+# Where those bursts start, after the refused call's answer.
+EDGE_OFFSETS_MS = (280, 300, 320, 350)
+NO_HOOKS = "the native module was built without the checks' hooks (KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh)"
 
 
 def from_bus(work):
     """Started by the bus with `--from-bus`, as the image's unit starts an app (T558, step 4): the
     call the bus holds is the app's first launch, and the start waits for it before any of the
     app's code runs. Once a call has come only its outcome decides. A refused one answers the
-    error, shows nothing and evaluates no bundle, and the start stays QUIET_S, serving its name:
+    error, shows nothing and evaluates no bundle, and the start stays QUIET_FOR (QUIET_MS here), serving its name:
     a call taken meanwhile is its first launch, and with none it ends, status 0. An accepted one
     opens; a start with no call (one of its unit by hand) acts as `activate` after the wait.
 
-    The quiet end is read last: its app (another id) is started first, and waited for while the
-    other cases run."""
+    The quiet end is read last, with a quiet time of QUIET_MS; then bursts of valid calls are sent
+    across the end of starts whose quiet time is EDGE_QUIET_MS (T579's ending: no call is taken
+    once the end is decided; one routed before the release is answered `Ending`)."""
     base = os.path.join(work, "from-bus-paths")
     os.makedirs(os.path.join(base, "folder"), exist_ok=True)
     os.makedirs(os.path.join(base, "other"), exist_ok=True)
@@ -866,7 +1164,7 @@ def from_bus(work):
     class App:
         """An app the bus starts: its folder, its start script (each start counted, each status
         written), its service file."""
-        def __init__(self, app_id, name):
+        def __init__(self, app_id, name, quiet_ms=None):
             self.id, self.path = app_id, "/" + app_id.replace(".", "/")
             self.dir = os.path.join(work, name)
             os.makedirs(self.dir, exist_ok=True)
@@ -880,6 +1178,8 @@ def from_bus(work):
                 for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME"):
                     f.write(f"export {k}='{os.environ.get(k, '')}'\n")
                 f.write(f"export LAUNCHES_OUT='{self.out}' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1\nunset KIT_NEW_INSTANCE\ncd '{self.dir}'\n")
+                if quiet_ms is not None:
+                    f.write(f"export KIT_QUIET_FOR_MS={quiet_ms}\n")
                 f.write(f"echo start >> '{self.starts}'\n")
                 f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{self.err}'\n")
                 f.write(f"echo $? >> '{self.status}'\n")
@@ -930,20 +1230,13 @@ def from_bus(work):
                     pass
             wait_for(lambda: self.owner() is None, 5, 0.05)
 
-    quiet = App(ID + "Quiet", "from-bus-quiet")
+    quiet = App(ID + "Quiet", "from-bus-quiet", QUIET_MS)
+    edge = App(ID + "Edge", "from-bus-edge", EDGE_QUIET_MS)
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
 
     try:
-        # The quiet case, started first: a refused open, the app not running. The bus starts it
-        # for the call, which is answered; the start stays, with none of the app's code run.
-        code, said = quiet.call("Open", f"['file://{note}']", "{}")
-        refused_at = time.monotonic()
-        quiet_pid = quiet.owner()
-        check("launches.from-bus.refused", code != 0 and "KindNotOpened" in said and quiet_pid is not None and quiet.events() == [] and quiet.lines(quiet.status) == [],
-              {"call": [code, said[-200:]], "owner": quiet_pid, "app": quiet.events(), "status": quiet.lines(quiet.status)})
-
         # Refused calls, then a valid one, to a stopped app: one process serves them all (one
         # start, nothing evaluated), and the valid one is its one launch. A call of the wrong
         # signature and one of a method the interface lacks are refusals like the others.
@@ -1017,19 +1310,66 @@ def from_bus(work):
         except subprocess.TimeoutExpired:
             p.kill()
 
-        # The quiet end: the start that refused first ends QUIET_S after its call, not before, its
-        # status 0, having evaluated nothing.
-        alive_before = quiet.owner() == quiet_pid and (time.monotonic() - refused_at) < QUIET_S - 1
-        wait_for(lambda: quiet.owner() is None, max(1, refused_at + QUIET_S + 5 - time.monotonic()), 0.05)
-        gone_after = round(time.monotonic() - refused_at, 2)
+        # A refused open, the app not running. The bus starts it for the call, which is answered;
+        # the start stays, with none of the app's code run, QUIET_MS after the call, not less, and
+        # then ends, status 0, having evaluated nothing.
+        code, said = quiet.call("Open", f"['file://{note}']", "{}")
+        refused_at = time.monotonic()
+        quiet_pid = quiet.owner()
+        check("launches.from-bus.refused", code != 0 and "KindNotOpened" in said and quiet_pid is not None and quiet.events() == [] and quiet.lines(quiet.status) == [],
+              {"call": [code, said[-200:]], "owner": quiet_pid, "app": quiet.events(), "status": quiet.lines(quiet.status)})
+        time.sleep(QUIET_MS / 2000)
+        alive_before = quiet.owner() == quiet_pid
+        wait_for(lambda: quiet.owner() is None, QUIET_MS / 1000 + 35, 0.01)
+        gone_after = round((time.monotonic() - refused_at) * 1000)
         wait_for(lambda: quiet.lines(quiet.status), 5, 0.05)
         fc = quiet.first_calls()[-1:]
-        check("launches.from-bus.quiet-end", alive_before and QUIET_S <= gone_after <= QUIET_S + 3 and quiet.lines(quiet.status) == ["0"]
-              and quiet.lines(quiet.starts) == ["start"] and quiet.events() == [] and bool(fc) and fc[0].get("outcome") == "Refused" and fc[0].get("refused") == 1,
-              {"alive_before": alive_before, "gone_after_s": gone_after, "status": quiet.lines(quiet.status), "starts": quiet.lines(quiet.starts),
-               "app": quiet.events(), "first_call": fc})
+        hooked = bool(fc) and fc[0].get("quiet_ms") == QUIET_MS
+        check("launches.from-bus.quiet-end", hooked and alive_before and QUIET_MS <= gone_after <= QUIET_MS + 1500 and quiet.lines(quiet.status) == ["0"]
+              and quiet.lines(quiet.starts) == ["start"] and quiet.events() == [] and fc[0].get("outcome") == "Refused" and fc[0].get("refused") == 1,
+              {"alive_before": alive_before, "gone_after_ms": gone_after, "status": quiet.lines(quiet.status), "starts": quiet.lines(quiet.starts),
+               "app": quiet.events(), "first_call": fc, "hooks": None if hooked else NO_HOOKS})
+
+        # Valid opens sent across the end, each to a folder of its own, 3 ms apart from an offset
+        # around the end: no call hangs; one answered 0 is delivered exactly once, to the start
+        # if it came before the end was decided (the start is then the app) or to the process
+        # the bus starts after it; one answered `Ending` (routed before the release, read after
+        # the end was decided) is delivered nowhere; one answered `NoReply` (unread at the exit:
+        # a limit, opens.md) at most once; every start that ends, ends with 0.
+        rounds, problems = [], []
+        for offset in EDGE_OFFSETS_MS:
+            known = len(edge.launches())
+            code, said = edge.call("Open", f"['file://{note}']", "{}")
+            t0 = time.monotonic()
+            folders = [os.path.join(base, f"edge-{offset}-{i}") for i in range(10)]
+            for f in folders:
+                os.makedirs(f, exist_ok=True)
+            time.sleep(max(0, t0 + offset / 1000 - time.monotonic()))
+            calls = []
+            for f in folders:
+                calls.append(edge.call_later("Open", f"['file://{f}']", "{}"))
+                time.sleep(0.003)
+            answers = [(c.communicate(timeout=40)[0], c.returncode) for c in calls]
+            time.sleep(0.5)
+            got = [p for l in edge.launches()[known:] if l["kind"] == "open" for p in l["paths"]]
+            kinds = []
+            for f, (text, rc) in zip(folders, answers):
+                n = got.count(f)
+                kind = "taken" if rc == 0 else "ending" if "Launch.Ending" in text else "noreply" if "NoReply" in text else "other"
+                kinds.append(kind)
+                if (kind == "taken" and n != 1) or (kind == "ending" and n != 0) or (kind == "noreply" and n > 1) or kind == "other":
+                    problems.append({"offset": offset, "folder": os.path.basename(f), "answer": [rc, text[-160:]], "delivered": n})
+            statuses = edge.lines(edge.status)
+            if code == 0 or "KindNotOpened" not in said or any(x != "0" for x in statuses):
+                problems.append({"offset": offset, "refused": [code, said[-160:]], "statuses": statuses})
+            fc = edge.first_calls()
+            rounds.append({"offset_ms": offset, "answers": {k: kinds.count(k) for k in sorted(set(kinds))}, "starts": len(edge.lines(edge.starts)),
+                           "first_call": [{k: c.get(k) for k in ("outcome", "decided_ms", "quiet_ms")} for c in fc[-2:]]})
+            edge.stop()
+        hooked = all(c.get("quiet_ms") == EDGE_QUIET_MS for c in edge.first_calls())
+        check("launches.from-bus.across-the-quiet-end", hooked and not problems, {"rounds": rounds, "problems": problems[:4], "hooks": None if hooked else NO_HOOKS})
     finally:
-        for x in (app, quiet):
+        for x in (app, quiet, edge):
             os.remove(x.service)
             x.stop()
 
@@ -1039,7 +1379,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept, opens, first_launches, exec_line, activated, from_bus):
+        for part in (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run
