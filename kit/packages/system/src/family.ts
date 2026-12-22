@@ -133,6 +133,8 @@ export interface HelperReader {
  *  first, and is skipped otherwise. */
 export function readHelper(family: string, on: HelperReader): (chunk: string) => void {
   let state: "first" | "accepted" | "refused" = "first";
+  // Read through a function: `take` changes the state, which TypeScript's narrowing cannot see.
+  const isRefused = () => state === "refused";
   let rest = "";
   let isSkipping = false;
   const take = (line: string) => {
@@ -150,10 +152,10 @@ export function readHelper(family: string, on: HelperReader): (chunk: string) =>
     }
   };
   return (chunk) => {
-    if (state === "refused") return;
+    if (isRefused()) return;
     rest += chunk;
     let at: number;
-    while (state !== "refused" && (at = rest.indexOf("\n")) >= 0) {
+    while (!isRefused() && (at = rest.indexOf("\n")) >= 0) {
       const line = rest.slice(0, at);
       rest = rest.slice(at + 1);
       if (isSkipping) {
@@ -162,7 +164,7 @@ export function readHelper(family: string, on: HelperReader): (chunk: string) =>
         take(line);
       }
     }
-    if (rest.length > MAX_LINE && state !== "refused") {
+    if (rest.length > MAX_LINE && !isRefused()) {
       rest = "";
       if (state === "first") {
         state = "refused";
