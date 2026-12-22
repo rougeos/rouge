@@ -9,9 +9,9 @@ use std::process::Command;
 use rouge_audio_dsp::alsa::{
     clamp_controls_to_safe, decode_activity_rate, find_alsa_card_in, gain_cdb_checked,
     parse_tlv_db_scale, raise_controls_to_ceiling, resolve_gain_write_raw_cdb,
-    unlock_magic_for_range, validate_ctl_slot_count, validate_volume_mapping, SndCtlElemId,
-    SndCtlElemInfo, SndCtlElemInfoInteger, SndCtlElemInfoValue, SndCtlElemValue, TlvDbScale,
-    VolumeControl, SNDRV_CTL_ELEM_TYPE_BOOLEAN, SNDRV_CTL_ELEM_TYPE_INTEGER,
+    unlock_magic_for_range, validate_ctl_slot_count, validate_volume_mapping, verify_ctl_readback,
+    SndCtlElemId, SndCtlElemInfo, SndCtlElemInfoInteger, SndCtlElemInfoValue, SndCtlElemValue,
+    TlvDbScale, VolumeControl, SNDRV_CTL_ELEM_TYPE_BOOLEAN, SNDRV_CTL_ELEM_TYPE_INTEGER,
     SNDRV_CTL_ELEM_TYPE_INTEGER64, SNDRV_CTL_TLVD_DB_SCALE_MUTE, SNDRV_CTL_TLVT_CONTAINER,
     SNDRV_CTL_TLVT_DB_SCALE,
 };
@@ -497,17 +497,34 @@ fn test_i2_zero_cache_and_einval_refresh_on_relock() {
     assert_eq!(writes, vec![140]);
     assert_eq!(ctls[0].max, 140);
 
-    // Zero write cache: calling raise_controls_to_ceiling twice writes EVERY control EVERY time.
+    // Zero write cache: calling raise_controls_to_ceiling twice writes and reads back EVERY control EVERY time.
     ctls[0].max = 201;
     let mut ceiling_writes = Vec::new();
+    let mut ceiling_reads = 0usize;
     for _ in 0..2 {
-        raise_controls_to_ceiling(&ctls, -2400, -1100, |_ctl, val| {
-            ceiling_writes.push(val.get_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 0));
-            Ok(())
-        })
-        .expect("ceiling write ok");
+        raise_controls_to_ceiling(
+            &ctls,
+            -2400,
+            -1100,
+            |_ctl, val| {
+                ceiling_writes.push(val.get_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 0));
+                Ok(())
+            },
+            |ctl| {
+                ceiling_reads += 1;
+                let mut v = SndCtlElemValue {
+                    id: ctl.id,
+                    ..SndCtlElemValue::default()
+                };
+                v.set_int_slot(ctl.elem_type, 0, 179);
+                v.set_int_slot(ctl.elem_type, 1, 179);
+                Ok(v)
+            },
+        )
+        .expect("ceiling write + readback ok");
     }
     assert_eq!(ceiling_writes, vec![179, 179]);
+    assert_eq!(ceiling_reads, 2);
 }
 
 // ============================================================================
@@ -526,7 +543,10 @@ struct FakeLeaseOps {
     activity_active: bool,
     stop: bool,
     boottime_ms: u64,
+    lease_timeout_ms: u64,
     kernel_unlocked: bool,
+    kernel_grant_ms: Option<u64>,
+    in_i4_safe_verified: bool,
     unlock_accepts_zero: bool,
     steps: VecDeque<ScriptStep>,
     ops: Vec<String>,
@@ -536,7 +556,12 @@ struct FakeLeaseOps {
     fail_revoke: Option<LeaseError>,
     fail_ping_once: Option<LeaseError>,
     stop_after_ping: bool,
-    advance_ms_on_ceiling_write: u64,
+    stop_on_ping_call: Option<u32>,
+    stop_on_refresh_unlocked_call: Option<usize>,
+    refresh_unlocked_calls: usize,
+    advance_ms_on_refresh_unlocked: VecDeque<u64>,
+    advance_ms_on_ceiling_write: VecDeque<u64>,
+    advance_ms_on_ping: VecDeque<u64>,
     unlocked_count: u32,
     revoked_count: u32,
     backoff_sleeps: Vec<u64>,
@@ -549,7 +574,10 @@ impl FakeLeaseOps {
             activity_active: true,
             stop: false,
             boottime_ms: 1000,
+            lease_timeout_ms: 250,
             kernel_unlocked: false,
+            kernel_grant_ms: None,
+            in_i4_safe_verified: false,
             unlock_accepts_zero: true,
             steps: VecDeque::new(),
             ops: Vec::new(),
@@ -559,10 +587,25 @@ impl FakeLeaseOps {
             fail_revoke: None,
             fail_ping_once: None,
             stop_after_ping: false,
-            advance_ms_on_ceiling_write: 0,
+            stop_on_ping_call: None,
+            stop_on_refresh_unlocked_call: None,
+            refresh_unlocked_calls: 0,
+            advance_ms_on_refresh_unlocked: VecDeque::new(),
+            advance_ms_on_ceiling_write: VecDeque::new(),
+            advance_ms_on_ping: VecDeque::new(),
             unlocked_count: 0,
             revoked_count: 0,
             backoff_sleeps: Vec::new(),
+        }
+    }
+
+    fn kernel_is_live(&self) -> bool {
+        if !self.kernel_unlocked {
+            return false;
+        }
+        match self.kernel_grant_ms {
+            Some(g) => self.boottime_ms < g.saturating_add(self.lease_timeout_ms),
+            None => true,
         }
     }
 
@@ -607,8 +650,16 @@ impl LeaseOps for FakeLeaseOps {
             if let Some(err) = self.fail_refresh_unlocked.clone() {
                 return Err(err);
             }
-            if !self.kernel_unlocked {
-                return Err(LeaseError::Fatal("unlocked top != 0 dB while locked".to_string()));
+            if !self.kernel_is_live() {
+                return Err(LeaseError::Fatal(
+                    "unlocked top != 0 dB while locked/expired".to_string(),
+                ));
+            }
+            self.refresh_unlocked_calls += 1;
+            let adv = self.advance_ms_on_refresh_unlocked.pop_front().unwrap_or(0);
+            self.boottime_ms = self.boottime_ms.saturating_add(adv);
+            if self.stop_on_refresh_unlocked_call == Some(self.refresh_unlocked_calls) {
+                self.stop = true;
             }
         }
         Ok(())
@@ -623,12 +674,24 @@ impl LeaseOps for FakeLeaseOps {
         if let Some(err) = self.fail_clamp_safe.clone() {
             return Err(err);
         }
+        if verify_readback && !self.kernel_is_live() {
+            self.in_i4_safe_verified = true;
+        }
         Ok(())
     }
 
     fn write_ceiling_gain(&mut self) -> Result<(), LeaseError> {
         self.ops.push("write_ceiling".to_string());
-        self.boottime_ms = self.boottime_ms.saturating_add(self.advance_ms_on_ceiling_write);
+        assert!(
+            self.kernel_is_live(),
+            "BUG: write_ceiling ran after kernel lease expired (now={}, grant={:?}, timeout={})",
+            self.boottime_ms,
+            self.kernel_grant_ms,
+            self.lease_timeout_ms
+        );
+        self.in_i4_safe_verified = false;
+        let adv = self.advance_ms_on_ceiling_write.pop_front().unwrap_or(0);
+        self.boottime_ms = self.boottime_ms.saturating_add(adv);
         if let Some(err) = self.fail_ceiling_write.clone() {
             return Err(err);
         }
@@ -643,9 +706,23 @@ impl LeaseOps for FakeLeaseOps {
         if self.stop {
             return Err(LeaseError::Fatal("stop requested before ping".to_string()));
         }
+        let was_i4 = self.in_i4_safe_verified;
+        self.in_i4_safe_verified = false;
+        if !was_i4 {
+            assert!(
+                self.kernel_is_live(),
+                "BUG: bare ping_unlock ran after kernel lease expired (now={}, grant={:?}, timeout={})",
+                self.boottime_ms,
+                self.kernel_grant_ms,
+                self.lease_timeout_ms
+            );
+        }
         self.kernel_unlocked = true;
+        self.kernel_grant_ms = Some(self.boottime_ms);
         self.unlocked_count += 1;
-        if self.stop_after_ping {
+        let adv = self.advance_ms_on_ping.pop_front().unwrap_or(0);
+        self.boottime_ms = self.boottime_ms.saturating_add(adv);
+        if self.stop_after_ping || self.stop_on_ping_call == Some(self.unlocked_count) {
             self.stop = true;
         }
         Ok(())
@@ -653,11 +730,13 @@ impl LeaseOps for FakeLeaseOps {
 
     fn revoke_unlock(&mut self) -> Result<bool, LeaseError> {
         self.ops.push("revoke_unlock".to_string());
+        self.in_i4_safe_verified = false;
         if let Some(err) = self.fail_revoke.clone() {
             return Err(err);
         }
         if self.unlock_accepts_zero {
             self.kernel_unlocked = false;
+            self.kernel_grant_ms = None;
             self.revoked_count += 1;
             Ok(true)
         } else {
@@ -750,10 +829,16 @@ fn test_i4_first_unlock_transaction_and_rollback_on_partial_failure() {
         },
     ];
     let mut attempted_ids = Vec::new();
-    let err = raise_controls_to_ceiling(&ctls, -2400, -1100, |ctl, _val| {
-        attempted_ids.push(ctl.id.numid);
-        Err("first control write failed".to_string())
-    })
+    let err = raise_controls_to_ceiling(
+        &ctls,
+        -2400,
+        -1100,
+        |ctl, _val| {
+            attempted_ids.push(ctl.id.numid);
+            Err("first control write failed".to_string())
+        },
+        |_ctl| unreachable!("must not read back after failed write"),
+    )
     .expect_err("first failure must abort immediately");
     assert!(err.contains("first control write failed"));
     assert_eq!(
@@ -826,17 +911,6 @@ fn test_i5_stop_after_ping_rolls_back_and_failed_emergency_revoke_errors() {
         ops.ops
     );
 
-    // If emergency revoke fails during an active lease on stop, run_lease_loop MUST return Err (never exit 0)!
-    let mut ops_fail = FakeLeaseOps::new(false);
-    ops_fail.push(20, LeaseEvent::StopRequested);
-    ops_fail.steps.back_mut().unwrap().set_stop = true;
-    let mut ops_fail2 = FakeLeaseOps::new(false);
-    ops_fail2.stop_after_ping = true;
-    ops_fail2.fail_revoke = Some(LeaseError::Fatal("revoke EIO".to_string()));
-    // Note: I3 runs revoke at start too; test active-lease stop failure via a script where stop happens after unlock.
-    let mut ops_active_fail = FakeLeaseOps::new(false);
-    ops_active_fail.push(10, LeaseEvent::Timeout);
-    // Use fail_clamp_safe=None initially, then fail revoke on stop after active lease:
     // Verify via remaining_lease_hold_ms helper for unrevocable lease hold duration.
     assert_eq!(remaining_lease_hold_ms(true, false, Some(1000), 1080, 250), 170);
     assert_eq!(remaining_lease_hold_ms(true, false, Some(1000), 1300, 250), 0);
@@ -844,57 +918,69 @@ fn test_i5_stop_after_ping_rolls_back_and_failed_emergency_revoke_errors() {
     assert_eq!(remaining_lease_hold_ms(false, false, Some(1000), 1080, 250), 0);
     assert_eq!(remaining_lease_hold_ms(true, false, None, 1080, 250), 250);
 
-    // Verify stop during active lease when clamp fails returns Err (not Ok(Stop)).
-    struct FailClampOnStop(FakeLeaseOps);
-    impl LeaseOps for FailClampOnStop {
-        fn stop_requested(&self) -> bool {
-            self.0.stop_requested()
-        }
-        fn has_activity_control(&self) -> bool {
-            self.0.has_activity_control()
-        }
-        fn now_boottime_ms(&self) -> Result<u64, LeaseError> {
-            self.0.now_boottime_ms()
-        }
-        fn read_activity_active(&mut self) -> Result<Option<bool>, LeaseError> {
-            self.0.read_activity_active()
-        }
-        fn refresh_ranges(&mut self, r: bool) -> Result<(), LeaseError> {
-            self.0.refresh_ranges(r)
-        }
+    // Verify stop during active lease when clamp OR revoke fails returns Err (never Ok(Stop))!
+    struct FailOnStop {
+        inner: FakeLeaseOps,
+        fail_clamp: bool,
+        fail_revoke: bool,
+    }
+    impl LeaseOps for FailOnStop {
+        fn stop_requested(&self) -> bool { self.inner.stop_requested() }
+        fn has_activity_control(&self) -> bool { self.inner.has_activity_control() }
+        fn now_boottime_ms(&self) -> Result<u64, LeaseError> { self.inner.now_boottime_ms() }
+        fn read_activity_active(&mut self) -> Result<Option<bool>, LeaseError> { self.inner.read_activity_active() }
+        fn refresh_ranges(&mut self, r: bool) -> Result<(), LeaseError> { self.inner.refresh_ranges(r) }
         fn clamp_all_safe(&mut self, v: bool) -> Result<(), LeaseError> {
-            if self.0.stop {
+            if self.fail_clamp && self.inner.stop {
                 return Err(LeaseError::Fatal("clamp EIO on stop".to_string()));
             }
-            self.0.clamp_all_safe(v)
+            self.inner.clamp_all_safe(v)
         }
-        fn write_ceiling_gain(&mut self) -> Result<(), LeaseError> {
-            self.0.write_ceiling_gain()
-        }
-        fn ping_unlock(&mut self) -> Result<(), LeaseError> {
-            self.0.ping_unlock()
-        }
+        fn write_ceiling_gain(&mut self) -> Result<(), LeaseError> { self.inner.write_ceiling_gain() }
+        fn ping_unlock(&mut self) -> Result<(), LeaseError> { self.inner.ping_unlock() }
         fn revoke_unlock(&mut self) -> Result<bool, LeaseError> {
-            self.0.revoke_unlock()
+            if self.fail_revoke && self.inner.stop {
+                return Err(LeaseError::Fatal("revoke EIO on stop".to_string()));
+            }
+            self.inner.revoke_unlock()
         }
-        fn poll_control(&mut self, t: u64) -> Result<LeaseEvent, LeaseError> {
-            self.0.poll_control(t)
-        }
-        fn sleep_backoff(&mut self, d: u64) -> bool {
-            self.0.sleep_backoff(d)
-        }
+        fn poll_control(&mut self, t: u64) -> Result<LeaseEvent, LeaseError> { self.inner.poll_control(t) }
+        fn sleep_backoff(&mut self, d: u64) -> bool { self.inner.sleep_backoff(d) }
     }
-    let mut active_stop = FailClampOnStop(FakeLeaseOps::new(false));
-    active_stop.0.steps.push_back(ScriptStep {
+
+    let mut active_clamp_fail = FailOnStop {
+        inner: FakeLeaseOps::new(false),
+        fail_clamp: true,
+        fail_revoke: false,
+    };
+    active_clamp_fail.inner.steps.push_back(ScriptStep {
         advance_ms: 20,
         event: LeaseEvent::StopRequested,
         set_activity: None,
         set_stop: true,
     });
-    let res = run_lease_loop(&profile, &mut active_stop);
+    let res_c = run_lease_loop(&profile, &mut active_clamp_fail);
     assert!(
-        res.is_err(),
+        res_c.is_err(),
         "must not exit Ok when emergency clamp fails during active lease"
+    );
+
+    let mut active_revoke_fail = FailOnStop {
+        inner: FakeLeaseOps::new(false),
+        fail_clamp: false,
+        fail_revoke: true,
+    };
+    active_revoke_fail.inner.steps.push_back(ScriptStep {
+        advance_ms: 20,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+    let err_r = run_lease_loop(&profile, &mut active_revoke_fail)
+        .expect_err("must not exit Ok when emergency revoke fails during active lease");
+    assert!(
+        err_r.contains("revoke EIO on stop"),
+        "expected revoke failure message, got: {err_r}"
     );
 }
 
@@ -1310,4 +1396,1309 @@ fn test_cli_behavior_and_exit_codes() {
     assert_eq!(bad.status.code(), Some(1));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+// ============================================================================
+// F1 / F5 / F6 / F8: Mutation-proof state-machine, readback, and identity tests
+// ============================================================================
+
+#[test]
+fn test_f1_steady_renewal_refreshes_and_writes_ceiling_before_ping() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    ops.push(85, LeaseEvent::Timeout); // triggers steady renewal (85 >= 80, < 225)
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("steady renewal ok");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            // I3 startup
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            // I4 first unlock
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Steady renewal MUST refresh unlocked ranges AND write ceiling BEFORE ping_unlock
+            "refresh_unlocked",
+            "write_ceiling",
+            "ping_unlock",
+            // Clean stop rollback
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_first_unlock_lapse_after_ping_rolls_back() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    // First ping stalls 230 ms (>= lapse_ms=225) -> MUST rollback and re-run I4 without raising!
+    ops.advance_ms_on_ping.push_back(230);
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("first-unlock post-ping lapse recovers");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            // First attempt: ping_unlock stalls >= lapse_ms -> immediate rollback (NO refresh_unlocked/write_ceiling!)
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            // Second attempt: clean full I4 transaction
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Stop
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_steady_renewal_lapse_before_ceiling_write_rolls_back() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    // Call #1 (first unlock) advances 0 ms; Call #2 (steady renewal refresh_ranges(true)) stalls 170 ms
+    // after poll (+85 ms) => 85 + 170 = 255 ms >= 250 ms (kernel lease EXPIRED!).
+    // F5 lapse check MUST catch this BEFORE write_ceiling_gain() and bare ping_unlock()!
+    ops.advance_ms_on_refresh_unlocked.push_back(0);
+    ops.advance_ms_on_refresh_unlocked.push_back(170);
+    ops.push(85, LeaseEvent::Timeout);
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("F5 pre-ceiling lapse recovers cleanly");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Steady renewal: refresh_unlocked stalls past lapse -> rollback, NO write_ceiling or bare ping!
+            "refresh_unlocked",
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            // Full I4 re-unlock
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_steady_renewal_lapse_before_ping_rolls_back() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    // Call #1 (first unlock ceiling write) advances 0 ms; Call #2 (steady renewal ceiling write)
+    // stalls 170 ms after poll (+85 ms) => 255 ms >= 250 ms (kernel lease EXPIRED!).
+    // Pre-ping lapse check MUST rollback BEFORE bare ping_unlock()!
+    ops.advance_ms_on_ceiling_write.push_back(0);
+    ops.advance_ms_on_ceiling_write.push_back(170);
+    ops.push(85, LeaseEvent::Timeout);
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("pre-ping lapse recovers cleanly");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Steady renewal: write_ceiling stalls past lapse -> rollback, NO bare ping_unlock!
+            "refresh_unlocked",
+            "write_ceiling",
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            // Full I4 re-unlock
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_steady_renewal_lapse_after_ping_and_t_before_choice() {
+    let profile = sample_two_driver_profile(false);
+
+    // Part A: Steady renewal ping_unlock stalls 230 ms (>= lapse_ms=225) -> MUST rollback and re-run I4!
+    let mut ops = FakeLeaseOps::new(false);
+    ops.advance_ms_on_ping.push_back(0);
+    ops.advance_ms_on_ping.push_back(230);
+    ops.push(85, LeaseEvent::Timeout);
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("steady post-ping lapse recovers");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Steady renewal: ping_unlock stalls >= lapse_ms -> immediate rollback + full I4
+            "refresh_unlocked",
+            "write_ceiling",
+            "ping_unlock",
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+
+    // Part B: Verify conservative pre-ping `t_before` (NOT `t_after`) is recorded!
+    // First ping starts at t_before=1000 and takes 50 ms (t_after=1050 < 1225 -> ok).
+    // Next poll advances 180 ms -> now=1230:
+    //   - relative to t_before (1000): 1230 - 1000 = 230 >= 225 -> MUST treat as lapsed & run full I4!
+    //   - relative to t_after (1050): 1230 - 1050 = 180 < 225 -> would NOT lapse!
+    let mut ops_tb = FakeLeaseOps::new(false);
+    ops_tb.advance_ms_on_ping.push_back(50);
+    ops_tb.push(180, LeaseEvent::Timeout);
+    ops_tb.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+    let exit_tb = run_lease_loop(&profile, &mut ops_tb).expect("t_before lapse check ok");
+    assert_eq!(exit_tb, LeaseExit::Stop);
+    assert_eq!(
+        ops_tb.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Must rollback using t_before (1000), NOT do a steady renewal!
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+
+    // Part C: Prove the post-ping steady-renewal lapse check (lib.rs:222) runs
+    // immediately after ping_unlock rather than deferring to the top-of-loop check:
+    // when ping #2 stalls >= lapse_ms AND stop arrives during that ping, line 222
+    // refreshes locked ranges before rolling back (top-of-loop stop would skip refresh_locked).
+    let mut ops_c = FakeLeaseOps::new(false);
+    ops_c.advance_ms_on_ping.push_back(0);
+    ops_c.advance_ms_on_ping.push_back(230);
+    ops_c.stop_on_ping_call = Some(2);
+    ops_c.push(85, LeaseEvent::Timeout);
+    let exit_c = run_lease_loop(&profile, &mut ops_c).expect("steady post-ping lapse + stop ok");
+    assert_eq!(exit_c, LeaseExit::Stop);
+    assert!(!ops_c.kernel_unlocked);
+    assert_eq!(
+        ops_c.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "refresh_unlocked",
+            "write_ceiling",
+            "ping_unlock",
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_activity_idle_while_unlocked_rolls_back() {
+    let profile = sample_two_driver_profile(true);
+    let mut ops = FakeLeaseOps::new(true);
+    ops.activity_active = true;
+    // Step 1 (while unlocked): playback goes idle!
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 20,
+        event: LeaseEvent::ControlWakeup,
+        set_activity: Some(false),
+        set_stop: false,
+    });
+    // Step 2 (while idle): playback resumes!
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 500,
+        event: LeaseEvent::ControlWakeup,
+        set_activity: Some(true),
+        set_stop: false,
+    });
+    // Step 3 (while re-unlocked): stop cleanly.
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("idle rollback and resume ok");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            // I3 startup
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            // First unlock while active
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Playback flips idle -> MUST immediately rollback (clamp_safe + revoke_unlock)!
+            "clamp_safe",
+            "revoke_unlock",
+            // Playback resumes -> full I4 transaction
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Stop
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_control_info_changed_refreshes_and_handles_lapse_and_stop() {
+    let profile = sample_two_driver_profile(false);
+
+    // Subcase A: normal ControlInfoChanged while lease is live -> refresh_unlocked + write_ceiling.
+    let mut ops_a = FakeLeaseOps::new(false);
+    ops_a.push(20, LeaseEvent::ControlInfoChanged);
+    ops_a.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+    assert_eq!(run_lease_loop(&profile, &mut ops_a).unwrap(), LeaseExit::Stop);
+    assert_eq!(
+        ops_a.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // ControlInfoChanged refreshes unlocked ranges and re-writes ceiling!
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+
+    // Subcase B: ControlInfoChanged arrives after lapse (300 ms >= 225 ms) -> rollback + full I4 (no write_ceiling!).
+    let mut ops_b = FakeLeaseOps::new(false);
+    ops_b.push(300, LeaseEvent::ControlInfoChanged);
+    ops_b.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+    assert_eq!(run_lease_loop(&profile, &mut ops_b).unwrap(), LeaseExit::Stop);
+    assert_eq!(
+        ops_b.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // Lapsed ControlInfoChanged rolls back cleanly without calling refresh_unlocked/write_ceiling
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            // Full I4 re-unlock
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+
+    // Subcase C: stop arrives during ControlInfoChanged's refresh_ranges(true) -> rollback, NO write_ceiling, Exit::Stop!
+    let mut ops_c = FakeLeaseOps::new(false);
+    ops_c.stop_on_refresh_unlocked_call = Some(2); // 1st is first-unlock, 2nd is ControlInfoChanged
+    ops_c.push(20, LeaseEvent::ControlInfoChanged);
+    assert_eq!(run_lease_loop(&profile, &mut ops_c).unwrap(), LeaseExit::Stop);
+    assert_eq!(
+        ops_c.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "refresh_unlocked",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_card_lost_rolls_back_and_returns_card_lost() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    ops.push(20, LeaseEvent::CardLost("control removed".to_string()));
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("CardLost returns Ok(LeaseExit::CardLost)");
+    assert_eq!(exit, LeaseExit::CardLost("control removed".to_string()));
+    assert!(!ops.kernel_unlocked);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_transient_fault_event_rolls_back_backs_off_and_recovers() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    ops.push(20, LeaseEvent::TransientFault("POLLERR 0x8".to_string()));
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops).expect("TransientFault recovers");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(ops.backoff_sleeps, vec![100]);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // TransientFault while unlocked -> rollback + backoff + full I4 re-unlock
+            "clamp_safe",
+            "revoke_unlock",
+            "backoff:100",
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
+    );
+}
+
+#[test]
+fn test_f1_readback_verification_mismatches_on_clamp_and_ceiling() {
+    let tlv = TlvDbScale {
+        min_cdb: -10050,
+        step_cdb: 50,
+        min_is_mute: false,
+    };
+    let make_ctls = || {
+        vec![
+            VolumeControl {
+                id: make_ctl_id(10, "Synth Left Volume"),
+                elem_type: SNDRV_CTL_ELEM_TYPE_INTEGER,
+                count: 2,
+                min: 0,
+                max: 201,
+                raw_step: 1,
+                tlv,
+            },
+            VolumeControl {
+                id: make_ctl_id(11, "Synth Right Volume"),
+                elem_type: SNDRV_CTL_ELEM_TYPE_INTEGER,
+                count: 2,
+                min: 0,
+                max: 201,
+                raw_step: 1,
+                tlv,
+            },
+        ]
+    };
+
+    // Direct verify_ctl_readback checks: exact match, numid mismatch, slot value mismatch.
+    let ctls = make_ctls();
+    let mut ok_val = SndCtlElemValue {
+        id: ctls[0].id,
+        ..SndCtlElemValue::default()
+    };
+    ok_val.set_int_slot(ctls[0].elem_type, 0, 153);
+    ok_val.set_int_slot(ctls[0].elem_type, 1, 153);
+    assert!(verify_ctl_readback(&ctls[0], &ok_val, 153).is_ok());
+
+    let mut wrong_numid = ok_val;
+    wrong_numid.id.numid = 999;
+    assert!(verify_ctl_readback(&ctls[0], &wrong_numid, 153)
+        .unwrap_err()
+        .contains("numid mismatch"));
+
+    let mut wrong_slot = ok_val;
+    wrong_slot.set_int_slot(ctls[0].elem_type, 1, 180);
+    assert!(verify_ctl_readback(&ctls[0], &wrong_slot, 153)
+        .unwrap_err()
+        .contains("readback mismatch"));
+
+    // clamp_controls_to_safe fails on slot mismatch AND on numid mismatch.
+    let mut c1 = make_ctls();
+    let err_slot = clamp_controls_to_safe(
+        &mut c1,
+        -2400,
+        -1100,
+        true,
+        |_ctl, _, _| Ok(153),
+        |ctl| {
+            let mut v = SndCtlElemValue {
+                id: ctl.id,
+                ..SndCtlElemValue::default()
+            };
+            v.set_int_slot(ctl.elem_type, 0, 153);
+            v.set_int_slot(ctl.elem_type, 1, 200); // wrong slot!
+            Ok(v)
+        },
+    )
+    .expect_err("clamp readback slot mismatch must fail");
+    assert!(err_slot.contains("readback mismatch"));
+
+    let mut c2 = make_ctls();
+    let err_id = clamp_controls_to_safe(
+        &mut c2,
+        -2400,
+        -1100,
+        true,
+        |_ctl, _, _| Ok(153),
+        |ctl| {
+            let mut v = SndCtlElemValue {
+                id: ctl.id,
+                ..SndCtlElemValue::default()
+            };
+            v.id.numid = 777; // wrong numid!
+            v.set_int_slot(ctl.elem_type, 0, 153);
+            v.set_int_slot(ctl.elem_type, 1, 153);
+            Ok(v)
+        },
+    )
+    .expect_err("clamp readback numid mismatch must fail");
+    assert!(err_id.contains("numid mismatch"));
+
+    // F6: raise_controls_to_ceiling fails on slot mismatch & numid mismatch, stopping IMMEDIATELY before control 2!
+    let mut written_ids = Vec::new();
+    let err_ceil_slot = raise_controls_to_ceiling(
+        &ctls,
+        -2400,
+        -1100,
+        |ctl, _| {
+            written_ids.push(ctl.id.numid);
+            Ok(())
+        },
+        |ctl| {
+            let mut v = SndCtlElemValue {
+                id: ctl.id,
+                ..SndCtlElemValue::default()
+            };
+            v.set_int_slot(ctl.elem_type, 0, 179);
+            v.set_int_slot(ctl.elem_type, 1, 190); // louder than ceiling!
+            Ok(v)
+        },
+    )
+    .expect_err("ceiling readback slot mismatch must fail");
+    assert!(err_ceil_slot.contains("readback mismatch"));
+    assert_eq!(written_ids, vec![10], "must stop before raising 2nd control");
+
+    let mut written_ids2 = Vec::new();
+    let err_ceil_id = raise_controls_to_ceiling(
+        &ctls,
+        -2400,
+        -1100,
+        |ctl, _| {
+            written_ids2.push(ctl.id.numid);
+            Ok(())
+        },
+        |ctl| {
+            let mut v = SndCtlElemValue {
+                id: ctl.id,
+                ..SndCtlElemValue::default()
+            };
+            v.id.numid = 888;
+            v.set_int_slot(ctl.elem_type, 0, 179);
+            v.set_int_slot(ctl.elem_type, 1, 179);
+            Ok(v)
+        },
+    )
+    .expect_err("ceiling readback numid mismatch must fail");
+    assert!(err_ceil_id.contains("numid mismatch"));
+    assert_eq!(written_ids2, vec![10]);
+}
+
+#[test]
+fn test_f8_machine_id_read_error_not_hidden_by_other_source() {
+    let dir = temp_test_dir("f8-ident");
+    let valid_dmi = dir.join("dmi");
+    let valid_dt = dir.join("dt");
+    let unreadable_dir = dir.join("as_dir");
+    let missing = dir.join("missing");
+    fs::write(&valid_dmi, b"Synthetic VM\n").unwrap();
+    fs::write(&valid_dt, b"vendor,board\0").unwrap();
+    fs::create_dir_all(&unreadable_dir).unwrap();
+
+    // Reading a directory returns EISDIR (not NotFound) -> MUST fail even when the other source is valid!
+    assert!(
+        read_machine_ids_from(&unreadable_dir, &valid_dmi).is_err(),
+        "DT read error must never be hidden by valid DMI"
+    );
+    assert!(
+        read_machine_ids_from(&valid_dt, &unreadable_dir).is_err(),
+        "DMI read error must never be hidden by valid DT"
+    );
+
+    // Invalid UTF-8 in DMI MUST fail even when DT succeeded!
+    let bad_utf8_dmi = dir.join("bad_utf8_dmi");
+    fs::write(&bad_utf8_dmi, [0xff, 0xfe, 0x00]).unwrap();
+    assert!(
+        read_machine_ids_from(&valid_dt, &bad_utf8_dmi).is_err(),
+        "DMI invalid UTF-8 must not be hidden by valid DT"
+    );
+
+    // Only NotFound falls back cleanly to the other source.
+    assert_eq!(
+        read_machine_ids_from(&missing, &valid_dmi).unwrap(),
+        vec!["Synthetic VM"]
+    );
+    assert_eq!(
+        read_machine_ids_from(&valid_dt, &missing).unwrap(),
+        vec!["vendor,board"]
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+// ============================================================================
+// Linux LP64 backend tests (F1 items 11, 13, 14, 15 + F2 + F3 + F4 + F6)
+// ============================================================================
+
+#[cfg(all(
+    target_os = "linux",
+    target_env = "gnu",
+    target_endian = "little",
+    target_pointer_width = "64",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+mod linux_backend_tests {
+    use super::*;
+    use rouge_audio_dsp::alsa::linux::{
+        drain_ctl_events, monotonic_ms, wait_monotonic, write_safe_ctl_with, AlsaControlGuard,
+        CtlBackend, DrainOutcome,
+    };
+    use rouge_audio_dsp::alsa::{
+        SndCtlCardInfo, SndCtlElemList, SndCtlEvent, SndCtlEventElem, SndCtlTlvBuf,
+        SNDRV_CTL_ELEM_ACCESS_TLV_READ, SNDRV_CTL_EVENT_MASK_INFO, SNDRV_CTL_EVENT_MASK_REMOVE,
+        SNDRV_CTL_EVENT_MASK_TLV, SNDRV_CTL_EVENT_MASK_VALUE,
+    };
+    use std::cell::RefCell;
+    use std::ffi::c_int;
+    use std::fs::File;
+    use std::io::{self, Write};
+    use std::os::fd::FromRawFd;
+    use std::rc::Rc;
+
+    const EINVAL_LINUX: i32 = 22;
+    const EIO_LINUX: i32 = 5;
+    const O_NONBLOCK_LINUX: c_int = 0o4000;
+
+    extern "C" {
+        fn pipe2(fds: *mut c_int, flags: c_int) -> c_int;
+        fn read(fd: c_int, buf: *mut std::ffi::c_void, count: usize) -> isize;
+    }
+
+    struct FakeCtlState {
+        card: i32,
+        card_id: String,
+        unlock_min: i64,
+        vol_max: i64,
+        mono_ms: u64,
+        ops: Vec<String>,
+        values: std::collections::HashMap<u32, i64>,
+        fail_vol_write_einval_once: bool,
+        shrink_vol_max_on_einval: Option<i64>,
+        fail_revoke_eio: bool,
+        readback_override: Option<(u32, i64)>,
+        held_monotonic_ms: Vec<u64>,
+    }
+
+    impl FakeCtlState {
+        fn new(unlock_min: i64) -> Rc<RefCell<Self>> {
+            Rc::new(RefCell::new(Self {
+                card: 0,
+                card_id: "SynthCard".to_string(),
+                unlock_min,
+                vol_max: 201,
+                mono_ms: 5000,
+                ops: Vec::new(),
+                values: std::collections::HashMap::new(),
+                fail_vol_write_einval_once: false,
+                shrink_vol_max_on_einval: None,
+                fail_revoke_eio: false,
+                readback_override: None,
+                held_monotonic_ms: Vec::new(),
+            }))
+        }
+    }
+
+    struct FakeCtlBackend(Rc<RefCell<FakeCtlState>>);
+
+    impl FakeCtlBackend {
+        fn elems() -> Vec<SndCtlElemId> {
+            vec![
+                make_ctl_id(1, "Synth Guard Unlock"),
+                make_ctl_id(10, "Synth Left Volume"),
+                make_ctl_id(11, "Synth Right Volume"),
+            ]
+        }
+    }
+
+    impl CtlBackend for FakeCtlBackend {
+        fn raw_fd(&self) -> c_int { -1 }
+
+        fn card_info(&self, ci: &mut SndCtlCardInfo) -> io::Result<()> {
+            let mut s = self.0.borrow_mut();
+            s.ops.push("card_info".to_string());
+            ci.card = s.card;
+            let b = s.card_id.as_bytes();
+            ci.id[..b.len()].copy_from_slice(b);
+            Ok(())
+        }
+
+        fn elem_list(&self, list: &mut SndCtlElemList) -> io::Result<()> {
+            let elems = Self::elems();
+            let mut s = self.0.borrow_mut();
+            list.count = elems.len() as u32;
+            if list.space > 0 {
+                s.ops.push("elem_list".to_string());
+                let n = (list.space as usize).min(elems.len());
+                // SAFETY: `list.pids` points to caller's Vec of length `list.space`.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(elems.as_ptr(), list.pids, n);
+                }
+                list.used = n as u32;
+            }
+            Ok(())
+        }
+
+        fn elem_info(&self, info: &mut SndCtlElemInfo) -> io::Result<()> {
+            let s = self.0.borrow();
+            match info.id.numid {
+                1 => {
+                    info.elem_type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+                    info.count = 1;
+                    info.value.integer = SndCtlElemInfoInteger {
+                        min: s.unlock_min,
+                        max: i64::from(u32::MAX),
+                        step: 1,
+                    };
+                }
+                10 | 11 => {
+                    info.elem_type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+                    info.access = SNDRV_CTL_ELEM_ACCESS_TLV_READ;
+                    info.count = 2;
+                    info.value.integer = SndCtlElemInfoInteger {
+                        min: 0,
+                        max: s.vol_max,
+                        step: 1,
+                    };
+                }
+                other => panic!("unexpected elem_info numid {other}"),
+            }
+            Ok(())
+        }
+
+        fn tlv_read(&self, buf: &mut SndCtlTlvBuf) -> io::Result<()> {
+            buf.length = 16;
+            buf.tlv[0] = SNDRV_CTL_TLVT_DB_SCALE;
+            buf.tlv[1] = 8;
+            buf.tlv[2] = (-10050i32) as u32;
+            buf.tlv[3] = 50;
+            Ok(())
+        }
+
+        fn elem_read(&self, val: &mut SndCtlElemValue) -> io::Result<()> {
+            let mut s = self.0.borrow_mut();
+            let numid = val.id.numid;
+            s.ops.push(format!("read:{numid}"));
+            let v = match s.readback_override {
+                Some((ov_id, ov_val)) if ov_id == numid => ov_val,
+                _ => *s.values.get(&numid).unwrap_or(&0),
+            };
+            val.set_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 0, v);
+            val.set_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 1, v);
+            Ok(())
+        }
+
+        fn elem_write(&self, val: &mut SndCtlElemValue) -> io::Result<()> {
+            let mut s = self.0.borrow_mut();
+            let numid = val.id.numid;
+            let v = val.get_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 0);
+            if numid == 1 && v == 0 {
+                if s.fail_revoke_eio {
+                    s.ops.push("revoke_fail".to_string());
+                    return Err(io::Error::from_raw_os_error(EIO_LINUX));
+                }
+                s.ops.push("revoke:0".to_string());
+                s.values.insert(numid, v);
+                return Ok(());
+            }
+            if (numid == 10 || numid == 11) && s.fail_vol_write_einval_once {
+                s.fail_vol_write_einval_once = false;
+                if let Some(new_max) = s.shrink_vol_max_on_einval {
+                    s.vol_max = new_max;
+                }
+                s.ops.push(format!("write_einval:{numid}={v}"));
+                return Err(io::Error::from_raw_os_error(EINVAL_LINUX));
+            }
+            s.ops.push(format!("write:{numid}={v}"));
+            s.values.insert(numid, v);
+            Ok(())
+        }
+
+        fn elem_write_once(&self, val: &mut SndCtlElemValue) -> io::Result<()> {
+            let mut s = self.0.borrow_mut();
+            let numid = val.id.numid;
+            let v = val.get_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 0);
+            s.ops.push(format!("ping:{numid}={v}"));
+            s.values.insert(numid, v);
+            Ok(())
+        }
+
+        fn elem_lock(&self, id: &mut SndCtlElemId) -> io::Result<()> {
+            self.0.borrow_mut().ops.push(format!("lock:{}", id.numid));
+            Ok(())
+        }
+
+        fn elem_unlock(&self, id: &mut SndCtlElemId) -> io::Result<()> {
+            self.0.borrow_mut().ops.push(format!("unlock:{}", id.numid));
+            Ok(())
+        }
+
+        fn subscribe_events(&self, _sub: &mut c_int) -> io::Result<()> {
+            self.0.borrow_mut().ops.push("subscribe".to_string());
+            Ok(())
+        }
+
+        fn monotonic_ms(&self) -> Result<u64, String> {
+            Ok(self.0.borrow().mono_ms)
+        }
+
+        fn wait_monotonic(&self, ms: u64) {
+            let mut s = self.0.borrow_mut();
+            s.ops.push(format!("wait_monotonic:{ms}"));
+            s.held_monotonic_ms.push(ms);
+            s.mono_ms = s.mono_ms.saturating_add(ms);
+        }
+    }
+
+    #[test]
+    fn test_f1_write_safe_ctl_with_real_einval_refresh_retry() {
+        let tlv = TlvDbScale {
+            min_cdb: -10050,
+            step_cdb: 50,
+            min_is_mute: false,
+        };
+        let mut ctl = VolumeControl {
+            id: make_ctl_id(10, "Synth Left Volume"),
+            elem_type: SNDRV_CTL_ELEM_TYPE_INTEGER,
+            count: 2,
+            min: 0,
+            max: 201,
+            raw_step: 1,
+            tlv,
+        };
+
+        // Call real production `write_safe_ctl_with`:
+        // attempt 0 sees unlocked max=201 -> writes 153 -> kernel returns EINVAL (relocked to max=140);
+        // attempt 1 re-queries max=140 -> writes 140 -> Ok(140)!
+        let mut queries = 0usize;
+        let mut written = Vec::new();
+        let raw = write_safe_ctl_with(
+            &mut ctl,
+            -2400,
+            -1100,
+            |id| {
+                queries += 1;
+                Ok(VolumeControl {
+                    id,
+                    elem_type: SNDRV_CTL_ELEM_TYPE_INTEGER,
+                    count: 2,
+                    min: 0,
+                    max: if queries == 1 { 201 } else { 140 },
+                    raw_step: 1,
+                    tlv,
+                })
+            },
+            |val| {
+                let r = val.get_int_slot(SNDRV_CTL_ELEM_TYPE_INTEGER, 0);
+                written.push(r);
+                if written.len() == 1 {
+                    Err(io::Error::from_raw_os_error(EINVAL_LINUX))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .expect("real EINVAL refresh-and-retry must succeed");
+        assert_eq!(queries, 2);
+        assert_eq!(written, vec![153, 140]);
+        assert_eq!(raw, 140);
+        assert_eq!(ctl.max, 140);
+
+        // Second consecutive EINVAL must fail Fatal (bounded to 1 retry).
+        let snap = ctl;
+        let err = write_safe_ctl_with(
+            &mut ctl,
+            -2400,
+            -1100,
+            |id| Ok(VolumeControl { id, ..snap }),
+            |_| Err(io::Error::from_raw_os_error(EINVAL_LINUX)),
+        )
+        .expect_err("persistent EINVAL must fail");
+        assert!(matches!(err, LeaseError::Fatal(_)));
+
+        // Also exercise through real AlsaControlGuard::clamp_all_safe!
+        let profile = sample_two_driver_profile(false);
+        let st = FakeCtlState::new(0);
+        let mut g =
+            AlsaControlGuard::open_with(FakeCtlBackend(st.clone()), 0, "/dev/snd/controlC0", &profile)
+                .unwrap();
+        st.borrow_mut().ops.clear();
+        st.borrow_mut().fail_vol_write_einval_once = true;
+        st.borrow_mut().shrink_vol_max_on_einval = Some(140);
+        g.clamp_all_safe(true).expect("guard EINVAL retry + readback ok");
+        assert_eq!(
+            st.borrow().ops,
+            vec![
+                "write_einval:10=153",
+                "write:10=140",
+                "read:10",
+                "write:11=140",
+                "read:11",
+            ]
+        );
+        let _ = g.safe_shutdown();
+    }
+
+    #[test]
+    fn test_f1_f6_guard_write_ceiling_readback_verify() {
+        let profile = sample_two_driver_profile(false);
+        let st = FakeCtlState::new(0);
+        let mut g =
+            AlsaControlGuard::open_with(FakeCtlBackend(st.clone()), 0, "/dev/snd/controlC0", &profile)
+                .unwrap();
+        st.borrow_mut().ops.clear();
+
+        // Happy path: write + immediate readback verify on both controls.
+        g.write_ceiling().expect("ceiling write + readback ok");
+        assert_eq!(
+            st.borrow().ops,
+            vec!["write:10=179", "read:10", "write:11=179", "read:11"]
+        );
+
+        // F6 mismatch on control 10: MUST fail Fatal and NEVER write control 11!
+        st.borrow_mut().ops.clear();
+        st.borrow_mut().readback_override = Some((10, 195));
+        let err = g.write_ceiling().expect_err("ceiling readback mismatch must fail");
+        assert!(matches!(err, LeaseError::Fatal(_)));
+        assert_eq!(st.borrow().ops, vec!["write:10=179", "read:10"]);
+        st.borrow_mut().readback_override = None;
+        let _ = g.safe_shutdown();
+    }
+
+    #[test]
+    fn test_f1_f3_guard_open_startup_and_conservative_lease_state() {
+        let profile = sample_two_driver_profile(false);
+
+        // Case A: Revocable unlock (unlock_min = 0) -> open_with clamps+verifies, revokes, subscribes,
+        // and clears lease_active to false only after revoke confirms Ok(true).
+        let st_a = FakeCtlState::new(0);
+        let mut g_a = AlsaControlGuard::open_with(
+            FakeCtlBackend(st_a.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        assert!(!g_a.lease_active());
+        assert_eq!(g_a.last_grant_mono_ms(), None);
+        assert_eq!(
+            st_a.borrow().ops,
+            vec![
+                "card_info",
+                "elem_list",
+                "lock:1",
+                "lock:10",
+                "lock:11",
+                "write:10=153",
+                "read:10",
+                "write:11=153",
+                "read:11",
+                "revoke:0",
+                "subscribe",
+            ]
+        );
+        let _ = g_a.safe_shutdown();
+
+        // Case B (F3): Unrevocable unlock (unlock_min = 1 => !unlock_accepts_zero) ->
+        // revoke_unlock returns Ok(false), so lease_active MUST remain true with last_grant_mono_ms = None,
+        // and safe_shutdown BEFORE any ping_unlock MUST hold ELEM_LOCK for full lease_timeout_ms (250 ms)!
+        let st_b = FakeCtlState::new(1);
+        let mut g_b = AlsaControlGuard::open_with(
+            FakeCtlBackend(st_b.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        assert!(g_b.lease_active(), "F3: unconfirmed revoke must leave lease_active=true");
+        assert_eq!(g_b.last_grant_mono_ms(), None);
+        st_b.borrow_mut().ops.clear();
+        g_b.safe_shutdown().unwrap();
+        assert_eq!(
+            st_b.borrow().ops,
+            vec![
+                "write:10=153",
+                "write:11=153",
+                "wait_monotonic:250",
+                "unlock:11",
+                "unlock:10",
+                "unlock:1",
+            ]
+        );
+
+        // Case C (F3): open_with fails AFTER locking controls (startup clamp readback fails) when
+        // revoke cannot confirm Ok(true) -> Drop runs safe_shutdown and MUST hold full 250 ms BEFORE unlock!
+        let st_c = FakeCtlState::new(1);
+        st_c.borrow_mut().readback_override = Some((10, 200)); // fail open()'s verified clamp!
+        let res_c = AlsaControlGuard::open_with(
+            FakeCtlBackend(st_c.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        );
+        assert!(res_c.is_err());
+        let ops_c = st_c.borrow().ops.clone();
+        let wait_idx = ops_c
+            .iter()
+            .position(|o| o == "wait_monotonic:250")
+            .expect("F3: Drop after open() failure must hold full lease_timeout_ms");
+        let first_unlock_idx = ops_c
+            .iter()
+            .position(|o| o.starts_with("unlock:"))
+            .expect("locks must be released after hold");
+        assert!(
+            wait_idx < first_unlock_idx,
+            "hold must complete BEFORE releasing ELEM_LOCK: {ops_c:?}"
+        );
+    }
+
+    #[test]
+    fn test_f1_f4_safe_shutdown_exact_order_and_monotonic_hold() {
+        let profile = sample_two_driver_profile(false);
+
+        // Subcase A: Active revocable lease with 2 volume controls ->
+        // exact order: clamp(10), clamp(11), revoke(0), unlock(11), unlock(10), unlock(1); NO hold!
+        let st_a = FakeCtlState::new(0);
+        let mut g_a = AlsaControlGuard::open_with(
+            FakeCtlBackend(st_a.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        g_a.ping_unlock().unwrap();
+        assert!(g_a.lease_active());
+        assert_eq!(g_a.last_grant_mono_ms(), Some(5000));
+        st_a.borrow_mut().ops.clear();
+        g_a.safe_shutdown().unwrap();
+        assert_eq!(
+            st_a.borrow().ops,
+            vec![
+                "write:10=153",
+                "write:11=153",
+                "revoke:0",
+                "unlock:11",
+                "unlock:10",
+                "unlock:1",
+            ]
+        );
+        assert_eq!(g_a.locked_count(), 0);
+
+        // Subcase B (F4): Active unrevocable lease -> monotonic clock advances 70 ms after ping_unlock
+        // -> exact order: clamp(10), clamp(11), wait_monotonic(180), unlock(11), unlock(10), unlock(1)!
+        let st_b = FakeCtlState::new(1);
+        let mut g_b = AlsaControlGuard::open_with(
+            FakeCtlBackend(st_b.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        g_b.ping_unlock().unwrap();
+        assert_eq!(g_b.last_grant_mono_ms(), Some(5000));
+        st_b.borrow_mut().mono_ms = 5070; // 70 ms elapsed on CLOCK_MONOTONIC => 180 ms remaining
+        st_b.borrow_mut().ops.clear();
+        g_b.safe_shutdown().unwrap();
+        assert_eq!(
+            st_b.borrow().ops,
+            vec![
+                "write:10=153",
+                "write:11=153",
+                "wait_monotonic:180",
+                "unlock:11",
+                "unlock:10",
+                "unlock:1",
+            ]
+        );
+        // Idempotent second call does nothing.
+        st_b.borrow_mut().ops.clear();
+        g_b.safe_shutdown().unwrap();
+        assert!(st_b.borrow().ops.is_empty());
+
+        // Subcase C: Active revocable lease where revoke returns EIO ->
+        // exact order: clamp(10), clamp(11), revoke_fail, wait_monotonic(remaining), unlock(11..1), returns Err!
+        let st_c = FakeCtlState::new(0);
+        let mut g_c = AlsaControlGuard::open_with(
+            FakeCtlBackend(st_c.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        g_c.ping_unlock().unwrap();
+        st_c.borrow_mut().mono_ms = 5100; // 100 ms elapsed => 150 ms remaining
+        st_c.borrow_mut().fail_revoke_eio = true;
+        st_c.borrow_mut().ops.clear();
+        let err_c = g_c
+            .safe_shutdown()
+            .expect_err("failed revoke during active lease must return Err");
+        assert!(err_c.contains("revoke failed during active lease"));
+        assert_eq!(
+            st_c.borrow().ops,
+            vec![
+                "write:10=153",
+                "write:11=153",
+                "revoke_fail",
+                "wait_monotonic:150",
+                "unlock:11",
+                "unlock:10",
+                "unlock:1",
+            ]
+        );
+
+        // Real Linux CLOCK_MONOTONIC smoke test: wait_monotonic(40) waits >= 35 ms on monotonic_ms().
+        let t0 = monotonic_ms().unwrap();
+        wait_monotonic(40);
+        assert!(monotonic_ms().unwrap().saturating_sub(t0) >= 35);
+    }
+
+    #[test]
+    fn test_f1_f2_drain_events_info_tlv_value_remove_and_bound() {
+        let make_pipe = || -> (File, File) {
+            let mut fds = [-1 as c_int; 2];
+            assert_eq!(unsafe { pipe2(fds.as_mut_ptr(), O_NONBLOCK_LINUX) }, 0);
+            unsafe { (File::from_raw_fd(fds[0]), File::from_raw_fd(fds[1])) }
+        };
+        let write_ev = |w: &mut File, numid: u32, mask: u32| {
+            let ev = SndCtlEvent {
+                event_type: 0,
+                elem: SndCtlEventElem {
+                    mask,
+                    id: make_ctl_id(numid, "Synth Left Volume"),
+                },
+            };
+            let bytes = unsafe {
+                std::slice::from_raw_parts(
+                    (&ev as *const SndCtlEvent) as *const u8,
+                    std::mem::size_of::<SndCtlEvent>(),
+                )
+            };
+            w.write_all(bytes).unwrap();
+        };
+
+        use std::os::fd::AsRawFd;
+
+        // 1. INFO, TLV, and VALUE masks on our volume control MUST all return DrainOutcome::InfoChanged!
+        for mask in [
+            SNDRV_CTL_EVENT_MASK_INFO,
+            SNDRV_CTL_EVENT_MASK_TLV,
+            SNDRV_CTL_EVENT_MASK_VALUE,
+        ] {
+            let (r, mut w) = make_pipe();
+            write_ev(&mut w, 10, mask);
+            let out = drain_ctl_events(r.as_raw_fd(), &[10, 11], 1, None, || false).unwrap();
+            assert_eq!(
+                out,
+                DrainOutcome::InfoChanged,
+                "mask 0x{mask:x} on volume control must yield InfoChanged"
+            );
+        }
+
+        // 2. Unrelated control numid with INFO|TLV|VALUE returns Wakeup (not InfoChanged).
+        {
+            let (r, mut w) = make_pipe();
+            write_ev(
+                &mut w,
+                99,
+                SNDRV_CTL_EVENT_MASK_INFO | SNDRV_CTL_EVENT_MASK_TLV | SNDRV_CTL_EVENT_MASK_VALUE,
+            );
+            let out = drain_ctl_events(r.as_raw_fd(), &[10, 11], 1, None, || false).unwrap();
+            assert_eq!(out, DrainOutcome::Wakeup);
+        }
+
+        // 3. REMOVE mask on our control MUST return DrainOutcome::CardRemoved (not InfoChanged!).
+        {
+            let (r, mut w) = make_pipe();
+            write_ev(&mut w, 10, SNDRV_CTL_EVENT_MASK_REMOVE);
+            let out = drain_ctl_events(r.as_raw_fd(), &[10, 11], 1, None, || false).unwrap();
+            assert!(
+                matches!(out, DrainOutcome::CardRemoved(_)),
+                "REMOVE on volume control must yield CardRemoved, got {out:?}"
+            );
+        }
+
+        // 4. Drain is bounded to 64 events: writing 80 events leaves unread events in the pipe.
+        {
+            let (r, mut w) = make_pipe();
+            for _ in 0..80 {
+                write_ev(&mut w, 99, SNDRV_CTL_EVENT_MASK_VALUE);
+            }
+            let out = drain_ctl_events(r.as_raw_fd(), &[10, 11], 1, None, || false).unwrap();
+            assert_eq!(out, DrainOutcome::Wakeup);
+            let mut probe = [0u8; std::mem::size_of::<SndCtlEvent>()];
+            let rc = unsafe { read(r.as_raw_fd(), probe.as_mut_ptr() as *mut _, probe.len()) };
+            assert_eq!(rc as usize, probe.len(), "events beyond 64 must remain unread");
+        }
+    }
 }

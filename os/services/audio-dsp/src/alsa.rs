@@ -44,7 +44,9 @@ pub const SNDRV_CTL_TLVT_CONTAINER: u32 = 0;
 pub const SNDRV_CTL_TLVT_DB_SCALE: u32 = 1;
 pub const SNDRV_CTL_TLVD_DB_SCALE_MASK: u32 = 0xffff;
 pub const SNDRV_CTL_TLVD_DB_SCALE_MUTE: u32 = 0x10000;
+pub const SNDRV_CTL_EVENT_MASK_VALUE: u32 = 1 << 0;
 pub const SNDRV_CTL_EVENT_MASK_INFO: u32 = 1 << 1;
+pub const SNDRV_CTL_EVENT_MASK_TLV: u32 = 1 << 3;
 pub const SNDRV_CTL_EVENT_MASK_REMOVE: u32 = !0u32;
 
 fn cstr_slice(buf: &[u8]) -> &str {
@@ -431,16 +433,21 @@ pub fn verify_ctl_readback(ctl: &VolumeControl, val: &SndCtlElemValue, expected:
     Ok(())
 }
 
-/// Raise controls to `max_gain_cdb` with ZERO cache, stopping IMMEDIATELY on first failure (I4).
-pub fn raise_controls_to_ceiling<W>(
-    controls: &[VolumeControl], safe_gain_cdb: i32, max_gain_cdb: i32, mut write_ctl: W,
+/// Raise controls to `max_gain_cdb` with ZERO cache and readback verification,
+/// stopping IMMEDIATELY on first failure (I4).
+pub fn raise_controls_to_ceiling<W, R>(
+    controls: &[VolumeControl], safe_gain_cdb: i32, max_gain_cdb: i32,
+    mut write_ctl: W, mut read_ctl: R,
 ) -> Result<(), String>
 where
     W: FnMut(&VolumeControl, &SndCtlElemValue) -> Result<(), String>,
+    R: FnMut(&VolumeControl) -> Result<SndCtlElemValue, String>,
 {
     for ctl in controls {
         let raw = resolve_gain_write_raw_cdb(max_gain_cdb, safe_gain_cdb, max_gain_cdb, ctl.min, ctl.max, ctl.raw_step, ctl.tlv)?;
         write_ctl(ctl, &build_ctl_elem_value(ctl, raw))?;
+        let val = read_ctl(ctl)?;
+        verify_ctl_readback(ctl, &val, raw)?;
     }
     Ok(())
 }

@@ -318,31 +318,23 @@ fn read_sysfs_bounded(path: &Path, max_bytes: usize) -> Result<Option<Vec<u8>>, 
     Ok(Some(buf))
 }
 
-/// Read machine identifiers from DT and DMI; fails non-zero if neither yields an ID (I7).
+/// Read machine identifiers from DT and DMI; fails non-zero on any read error other than
+/// `NotFound`, or if neither source yields an ID (I7).
 pub fn read_machine_ids_from(dt_path: &Path, dmi_path: &Path) -> Result<Vec<String>, String> {
-    let (mut ids, mut errs) = (Vec::new(), Vec::new());
-    match read_sysfs_bounded(dt_path, MAX_DT_BYTES) {
-        Ok(Some(b)) => ids.extend(parse_dt_compatible_bytes(&b)),
-        Ok(None) => {}
-        Err(e) => errs.push(e),
+    let mut ids = Vec::new();
+    if let Some(b) = read_sysfs_bounded(dt_path, MAX_DT_BYTES)? {
+        ids.extend(parse_dt_compatible_bytes(&b));
     }
-    match read_sysfs_bounded(dmi_path, MAX_DMI_BYTES) {
-        Ok(Some(b)) => match std::str::from_utf8(&b) {
-            Ok(t) => {
-                let s = t.trim();
-                if !s.is_empty() && !ids.iter().any(|x| x == s) { ids.push(s.to_string()); }
-            }
-            Err(_) => errs.push(format!("{}: invalid UTF-8", dmi_path.display())),
-        },
-        Ok(None) => {}
-        Err(e) => errs.push(e),
+    if let Some(b) = read_sysfs_bounded(dmi_path, MAX_DMI_BYTES)? {
+        let t = std::str::from_utf8(&b)
+            .map_err(|_| format!("{}: invalid UTF-8", dmi_path.display()))?;
+        let s = t.trim();
+        if !s.is_empty() && !ids.iter().any(|x| x == s) {
+            ids.push(s.to_string());
+        }
     }
     if ids.is_empty() {
-        Err(if errs.is_empty() {
-            format!("could not read machine identity from {} or {}", dt_path.display(), dmi_path.display())
-        } else {
-            format!("could not read machine identity: {}", errs.join("; "))
-        })
+        Err(format!("could not read machine identity from {} or {}", dt_path.display(), dmi_path.display()))
     } else {
         Ok(ids)
     }

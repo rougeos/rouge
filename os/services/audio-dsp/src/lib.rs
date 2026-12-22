@@ -199,8 +199,15 @@ pub fn run_lease_loop<O: LeaseOps>(profile: &SpeakerProfile, ops: &mut O) -> Res
         let elapsed = now.saturating_sub(prev);
 
         if elapsed >= ping_ms {
-            // I2: Zero write cache — refresh unlocked ranges/TLV and write every control.
+            // I2/I6: Refresh unlocked ranges/TLV, re-check lapse and stop BEFORE writing ceiling.
             try_step!(st, ops, ops.refresh_ranges(true));
+            if ops.stop_requested() { st.rollback(ops)?; return Ok(LeaseExit::Stop); }
+            let t_pre_write = try_step!(st, ops, ops.now_boottime_ms());
+            if t_pre_write.saturating_sub(prev) >= lapse_ms {
+                let _ = ops.refresh_ranges(false);
+                try_step!(st, ops, st.rollback(ops).map_err(LeaseError::Fatal));
+                continue;
+            }
             if ops.stop_requested() { st.rollback(ops)?; return Ok(LeaseExit::Stop); }
             try_step!(st, ops, ops.write_ceiling_gain());
             let t_before = try_step!(st, ops, ops.now_boottime_ms());
@@ -238,6 +245,12 @@ pub fn run_lease_loop<O: LeaseOps>(profile: &SpeakerProfile, ops: &mut O) -> Res
                 }
                 try_step!(st, ops, ops.refresh_ranges(true));
                 if ops.stop_requested() { st.rollback(ops)?; return Ok(LeaseExit::Stop); }
+                let now_ev2 = try_step!(st, ops, ops.now_boottime_ms());
+                if st.last_renewal_ok_ms.map_or(true, |p| now_ev2.saturating_sub(p) >= lapse_ms) {
+                    let _ = ops.refresh_ranges(false);
+                    try_step!(st, ops, st.rollback(ops).map_err(LeaseError::Fatal));
+                    continue;
+                }
                 try_step!(st, ops, ops.write_ceiling_gain());
             }
             LeaseEvent::ControlWakeup | LeaseEvent::Timeout => {}
