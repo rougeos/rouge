@@ -11,7 +11,8 @@ compositor's own picture (never a screen):
     the background and partly over the other window;
   - <renderer>-s<scale>-off.png: the same with the material off (the bare
     tint over what is behind, what a client must not show);
-  - <renderer>-s1-drag-<k>.png: a drag of the light window, frame by frame;
+  - <renderer>-s1-drag-<k>.png: a drag of the light window, frame by frame,
+    and -frozen-<k>.png back with the material frozen while it moves;
 
 and prints the timings: full frames (bench) with the blur kept and with it
 made again each frame, the frames drawn while the window is dragged, and the
@@ -155,25 +156,36 @@ def scene(renderer, scale, target, work, out, also_print):
                 report["bench_reblur"] = stats(again)
                 report["material"] = hc.ask(ctl, {"cmd": "material"})
                 # A drag over the other window and the background, its
-                # frames as drawn (their time to draw), pictures at scale 1.
-                w = ids()[wid]
-                x, y = w["x"] + 60, w["y"] + 15
-                before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
-                for k in range(24):
-                    x, y = x - 12, y + 4
-                    hc.ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
-                    hc.wait_for(lambda: hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > before, 2)
+                # frames as drawn (their time to draw), pictures at scale 1;
+                # then back, with the material frozen while it moves.
+                def drag(tag, step):
+                    w = ids()[wid]
+                    x, y = w["x"] + 60, w["y"] + 15
                     before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                    if scale == 1 and k % 4 == 3:
-                        save(out, f"{name}-drag-{k // 4}.png", ctl, scale, view, also_print)
+                    hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+                    for k in range(24):
+                        x, y = x + step[0], y + step[1]
+                        hc.ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+                        hc.wait_for(lambda: hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > before, 2)
                         before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
-                recent = hc.ask(ctl, {"cmd": "frames"})["frames"]["recent"]
-                report["drag_frames_ms"] = stats([us / 1000.0 for _, us in recent[-24:]])
+                        if scale == 1 and k % 4 == 3:
+                            save(out, f"{name}-{tag}-{k // 4}.png", ctl, scale, view, also_print)
+                            before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+                    recent = hc.ask(ctl, {"cmd": "frames"})["frames"]["recent"]
+                    hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
+                    report[f"{tag}_frames_ms"] = stats([us / 1000.0 for _, us in recent[-24:]])
+
+                drag("drag", (-12, 4))
                 report["material_after_drag"] = hc.ask(ctl, {"cmd": "material"})
+                hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": True})
+                drag("frozen", (12, -4))
+                time.sleep(0.4)
+                if scale == 1:
+                    save(out, f"{name}-frozen-after.png", ctl, scale, view, also_print)
+                hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": False})
+                report["material_after_frozen"] = hc.ask(ctl, {"cmd": "material"})
                 # Idle: nothing drawn, nothing blurred.
-                blurs = report["material_after_drag"]["stats"]["blurs"]
+                blurs = report["material_after_frozen"]["stats"]["blurs"]
                 f0 = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
                 time.sleep(1.0)
                 report["idle_1s"] = {"frames": hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"] - f0,
