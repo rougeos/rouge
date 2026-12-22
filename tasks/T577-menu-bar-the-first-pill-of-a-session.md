@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:32Z
+updated: 2026-12-22T21:36Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - Sent the coordinator the hook's shape: an opt-in to prewarm on software adapters. Stopped there, as asked.
 - 2026-12-22T21:32Z Confirmed by test: with the pill's blur off the first pill is on time with an empty cache (240 ms against 812), and the 70 ms gap in every later process goes too. The renderer's own warming of effects would cover it with one call, but it refuses to run on a software graphics adapter, which is what the hosted runner and any machine without a GPU use.
   - Decided by the coordinator: the bar lands without waiting (T555): the check is split into 'the pill is drawn' (within 6 s, must pass) and 'on time' (1.5 s, unchanged, KNOWN on the runner with this task until fixed). Then here: the one call that turns the warming on for real GPUs; a small opt-in in the fork for software rendering, riding the next pin; and a stat that says the warming is done, which the on-time line waits for.
+- 2026-12-22T21:36Z Job 20261222-212418-63e2 also showed one unexplained 190 ms gap (750 to 940 ms) after the pill was black, in the blur-off first round. Noted on the coordinator's word; no chase now.

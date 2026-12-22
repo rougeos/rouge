@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:28Z
+updated: 2026-12-22T21:35Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -92,3 +92,9 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - 20 rounds at 2 CPUs on the remote (20261222-212135-a126): the control woke in 20 of 20, and so did the watching app, always the same threads: DelayedTaskScheduler +1 voluntary (and 0 or 2 others), one V8Worker +1 or +2. The helpers were 0 in all 20.
   - The window begins 1.0 s after each app's ready line. A bare app measured each second for 20 s wakes in its first 3 s only and then not at all (20261222-211650-a91e).
   - Now timing it at 100 ms and trying V8 flags that would name the task (20261222-212817-af9b).
+- 2026-12-22T21:34Z The rest window's wakeups, named (remote 20261222-212817-af9b): a bare app sampled every 100 ms for 15 s after its ready line, 13 rounds at 2 CPUs.
+  - Its start-up ends within 0.1 s, then one wake at 1.9 to 2.0 s (DelayedTaskScheduler, then one V8Worker) in 13 of 13, then nothing.
+  - Not a GC (--trace-gc is silent then), and not the memory reducer, bytecode flushing or concurrent Sparkplug: the flags that turn those off leave it.
+  - The window opened 1.0 s after the ready line, before that one-shot. Proposed to the coordinator: the window opens on a condition (that thread has run after start-up, then 0.5 s still), both lines absolute. Waiting for the choice.
+- 2026-12-22T21:35Z The wakeups line's failure explained, by 20 rounds at 2 CPUs and a bare Node process sampled for 15 s: the runtime itself posts one worker job about 2 s after start (13 of 13 rounds), on two of its own threads; nothing of ours, and a resting app is at 0 after it. The check's window opened 1 s after the ready line, before it. The helper was 0 in every round.
+  - Decided: the window opens once every thread has been still for 3 s in a row (a condition, at most 15 s), and both lines are then absolute: the watching app and its helper 0; the control 0. The bound is not loosened.

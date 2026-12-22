@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:31Z
+updated: 2026-12-22T21:39Z
 ---
 
 ## Goal
@@ -219,3 +219,13 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - C1 o·(1 − Π(1 − cᵢ)) on both painters, every part in one pass on OpenGL ES; N3, N4 (once a streak, failure everywhere told), N6 caps, AtomicBool.
   - README security note: the 64-surface limit (N2) and the timing note (N5).
   - Job 20261222-213114-c300 started (build, tests, the materials step, clippy).
+- 2026-12-22T21:35Z Job 20261222-213114-c300 on 1dca96d86: built; the materials step 108 passed, 0 failed, both painters (the new case of a failure everywhere included).
+  - Unit tests 20 of 21: the random scenes found a material owed whose backdrop went back to what its picture shows (a raise and back), blurred with nothing changed. The rule is now: such a one is kept and owed no more (header said so).
+  - clippy: four (an unused import, an unused field, an unused test helper, a type to name).
+  - Fixed in 940a38450; job 20261222-213455-c6b6 started.
+- 2026-12-22T21:36Z Job 20261222-213455-c6b6 at 940a38450 passed: unit tests 21 of 21, the materials step 108 passed 0 failed on both painters at 1, 2 and 1.5, clippy clean. The diff of schedule.rs and the prepass sent to the coordinator for the call on one more outside look.
+- 2026-12-22T21:39Z The smaller scheduler is built (two pure functions, frames simulated in its tests) and its remote job passed: 21 unit cases, the materials step 108 of 108 on both painters, clippy clean. The simulation found one fault of the rules before anyone else did (a surface blurred again after a raise and back, with nothing changed), now fixed.
+  - The coordinator read the scheduler and the prepass and found two things before the outside look:
+  - memory had no priority: pictures are kept up to four screens' worth, and once that is full (five or six large overlapping translucent windows, ordinary use) the next surface to need one, the window just opened or the bar, was drawn without for as long as the others stayed. Room is now given in the same order as taking part: the shell's, the focused window's, then front to back; the ones furthest back are drawn without.
+  - 'the blur fails everywhere' was for the compositor's life after 16 failures in a row; it now tries again after 10 s, doubling to 5 minutes.
+  - Then the outside look, once.
