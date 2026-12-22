@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Act. Our apps' ids are under `com.rougeos`** (D227, T533). The placeholder `io.rouge` is
+  gone from the framework: its own apps, the template, the docs and the tests now name
+  `com.rougeos.<Name>`, and `APP_ID_NAMESPACE` is `com.rougeos`. An app whose `kit.id` is still
+  under `io.rouge` must move it (`io.rouge.Notes` becomes `com.rougeos.Notes`), with every
+  place that names it; until then the build warns that the id is outside our namespace.
+
 - **New. System values: `@rouge-kit/system`, the battery first** (T570, D228). Read a system value
   in a controller hook of the app's own with `useSystemValue(power.battery)`, and fake the
   controller on the canvas. The value is `{ kind: "unknown" }`, `{ kind: "noService" }` or
@@ -484,7 +490,7 @@ Each entry says what changed, and one of:
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and
   every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`
   are gone, and the packages are installed in the root's `node_modules`. A new app, from the
-  root: `npx kit-react create apps/<name> --id io.rouge.<Name> --name "<Name>"`, then `npm
+  root: `npx kit-react create apps/<name> --id com.rougeos.<Name> --name "<Name>"`, then `npm
   install` at the root, which adds the app's two lines to the lock (commit them with the app).
   `npm ci`, `npm test` and `npm run typecheck` still work from `kit/`. A checkout or worktree
   made before this, once, from the repository's root: `rm -rf kit/node_modules && npm ci`

@@ -390,7 +390,7 @@ An app states them in its declaration, beside its minimum size (T561;
 [shell-surfaces.md](shell-surfaces.md), "The app's id"):
 
 ```json
-"kit": { "id": "io.rouge.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
+"kit": { "id": "com.rougeos.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
 ```
 
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
@@ -410,7 +410,7 @@ window opens at once (T486, D225; the design is
 says so in its declaration, the `kit` section of its `package.json`:
 
 ```json
-"kit": { "id": "io.rouge.Files", "name": "Files", "runsWithoutWindow": true }
+"kit": { "id": "com.rougeos.Files", "name": "Files", "runsWithoutWindow": true }
 ```
 
 Who may: today, our own system apps. An app of anyone else will run without a window only while

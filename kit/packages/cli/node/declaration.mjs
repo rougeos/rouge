@@ -1,8 +1,8 @@
 // An app's declaration: the `kit` section of its package.json (docs/shell-surfaces.md, "The
 // app's id"). Read by `kit-react start`, `dev` and `build`.
 //
-//   "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
-//   "kit": { "id": "io.rouge.Tasks", "name": "Tasks", "minSize": [640, 420] }
+//   "kit": { "id": "com.rougeos.Dock", "name": "Dock", "hasWindow": false }
+//   "kit": { "id": "com.rougeos.Tasks", "name": "Tasks", "minSize": [640, 420] }
 //
 // - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is what the
 //   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
@@ -42,7 +42,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The namespace of our own apps' ids: the one place it is written. */
-export const APP_ID_NAMESPACE = "io.rouge";
+export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** The largest minimum size or first size a window may declare, in points, on either side. */
 const MIN_SIZE_CAP = 10000;

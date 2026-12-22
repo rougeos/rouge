@@ -39,7 +39,7 @@ from behaviour import check, failures, typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
 BACKGROUND = os.path.join(KIT, "apps", "shell-background")
-APP_ID = "io.rouge.ShellTestWindow"
+APP_ID = "com.rougeos.ShellTestWindow"
 
 
 def sway(*args):

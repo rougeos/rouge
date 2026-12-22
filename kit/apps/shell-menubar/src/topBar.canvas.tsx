@@ -50,7 +50,7 @@ const SCREEN: [number, number] = [1463, 915];
 /** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
 
-const TASKS: FocusedApp = { appId: "io.rouge.Tasks", title: "Tasks" };
+const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
 
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {

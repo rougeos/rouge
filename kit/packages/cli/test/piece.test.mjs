@@ -17,7 +17,7 @@ test("the background's piece is made from its own package.json", () => {
   assert.equal(
     text,
     [
-      "# Background (io.rouge.Background): written by kit-react shell-piece from the app's package.json; do not edit.",
+      "# Background (com.rougeos.Background): written by kit-react shell-piece from the app's package.json; do not edit.",
       `command = ${DEFAULT_LAUNCHER} start --app /usr/lib/rouge/apps/background --bundle /usr/lib/rouge/apps/background/dist/app.mjs`,
       "order = 10",
       "",
@@ -87,7 +87,7 @@ test("kit-react shell-piece writes the file, and refuses with the reason", () =>
     const out = join(dir, "background.shell");
     execFileSync(process.execPath, [cli, "shell-piece", "--name", "background", "--installed", "/usr/lib/rouge/apps/background", "--order", "10", "--out", out], { cwd: background });
     assert.match(readFileSync(out, "utf8"), /^command = \/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/background /m);
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "tasks", kit: { id: "io.rouge.Tasks" } }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "tasks", kit: { id: "com.rougeos.Tasks" } }));
     let err;
     try {
       execFileSync(process.execPath, [cli, "shell-piece", "--name", "tasks", "--installed", "/opt/tasks"], { cwd: dir, stdio: "pipe" });
