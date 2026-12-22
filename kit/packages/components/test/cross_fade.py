@@ -20,6 +20,10 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
 - `cross-fade.resize.animated`: the box takes the new length on a spring, so the word after it
   slides (drawn at two places or more between its two rests); `.instant`: with resize instant it
   jumps (never drawn between them).
+- `cross-fade.follow.cc-before`, `.cc-after`, `.cw-after` (T532): the boxes around a cross-fade
+  follow its size. A word on each side of it, in a row centered in a 320 point box, and the word
+  after it when a plain box stands between it and its row, each slide between their two rests
+  (drawn at two places or more between them, no frame covering more than 60% of the way).
 - `cross-fade.align`: in a 320 point box, the arriving layer starts at the box's start, is
   centered in it, or ends at its end, in every frame of a change.
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
@@ -226,8 +230,8 @@ def quick(a, pre, frames):
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "ce", "cm", "ca-start", "ca-center", "ca-end"))
-    a = App(bundle=bundle, size="720x760", env={"KIT_WATCH_DRAWN": watch})
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "cw", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    a = App(bundle=bundle, size="720x860", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -276,6 +280,21 @@ def main():
         # The box's size: on a spring (the word after slides) or at once (it jumps).
         xs = xs_of(frames, "cf-after")
         check("cross-fade.resize.animated", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and len(between(xs)) >= 2, {"from": xs[:1], "to": xs[-1:], "between": len(between(xs))})
+        # The boxes around it follow its size (T532): a word on each side of it in a row centered in
+        # a wider box (the row is sized by its content, so it moves as the text's box grows), and
+        # the word after it when a plain box stands between it and its row. Each slides: drawn at
+        # two places or more between its two rests, and no single frame covers more than 60% of
+        # the way (a jump to its final place followed by a drift is not a slide).
+        def follows(id):
+            xs = xs_of(frames, id)
+            steps = [abs(b - a) for a, b in zip(xs, xs[1:])]
+            way = abs(xs[-1] - xs[0]) if xs else 0
+            return {"from": xs[:1], "to": xs[-1:], "between": len(between(xs)), "largest step": round(max(steps, default=0), 1), "way": round(way, 1)}, \
+                len(xs) > 1 and way > 10 and len(between(xs)) >= 2 and max(steps) <= 0.6 * way
+        for id in ("cc-before", "cc-after", "cw-after"):
+            seen, ok = follows(id)
+            print(f"MEASURE cross-fade.follow.{id}: {json.dumps(seen)}", flush=True)
+            check(f"cross-fade.follow.{id}", ok, seen)
         xs = xs_of(frames, "ci-after")
         check("cross-fade.resize.instant", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and not between(xs), {"from": xs[:1], "to": xs[-1:], "between": between(xs)[:6]})
         # Alignment in a wider box, in every frame of the change.
