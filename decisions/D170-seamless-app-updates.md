@@ -40,10 +40,11 @@ The orchestrator's observations, none decided.
 - **What "not touched for a while" means** is open: no input to the app, the app not in front, the screen locked, the machine idle.
 - **The busy signal has precedents to learn from:** an app holding off sleep or sign-out while it exports, records, plays or transfers. The same signal could serve all of them; an app that never lets go of it would never be updated, so it needs a limit or a visible state.
 - **Things an app cannot restore by itself:** connections to other programs and devices, a call in progress, a running terminal session, the content of the clipboard it owns. These decide which kinds of app can honestly make the declaration.
-- **The same mechanism could serve more than updates:** restoring every window after an OS update and restart, or freeing the memory of an app that has not been used for a long time. Not asked by the owner; noted.
+- **The same mechanism could serve more than updates:** restoring every window after an OS update and restart, or freeing the memory of an app that has not been used for a long time. Not asked by the owner when this was recorded. Since 2026-12-21 the first of the two is a goal: the owner, as relayed by the apps coordinator, asked that apps and their windows be restored on restart, "like macOS does". It is recorded in D501 with the app's side of this decision (an app keeps its working state in its database as it changes), and its open points are Q165 (g).
 - **Apps not written with our framework** (the Flatpak catalogue) would need a way to make the declaration and the signal too, in their metadata and through a portal.
 
 ## Links
 
 - The vision: [specs/00-vision.md](../specs/00-vision.md).
 - Open design: tracker Q165; board task T112.
+- Refined by D501 (restoring work in apps: the app's side, and apps and windows after a restart), the apps coordinator's record.
