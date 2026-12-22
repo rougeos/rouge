@@ -54,9 +54,11 @@ const LENGTHS: Record<Length, Pick<ScrollFadeSizes, "length" | "share">> = {
 // The scroll bar's ends on the faded sidebar (T298): on the content card's lines, as today, or
 // inside its corners, at its radius or where its continuous corner meets the straight side.
 const BAR_ENDS: { value: SidebarBarEnds; label: string }[] = [
-  { value: "panel", label: "On the panel's lines" },
-  { value: "radius", label: `Inside: radius (${WINDOW_CARD_RADIUS})` },
-  { value: "curve", label: `Inside: curve's end (${WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN})` },
+  { value: "panel", label: "Lines" },
+  { value: "panel-1", label: "Lines − 1" },
+  { value: "panel-2", label: "Lines − 2" },
+  { value: "radius", label: `Radius (${WINDOW_CARD_RADIUS})` },
+  { value: "curve", label: `Curve (${WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN})` },
 ];
 
 //
@@ -214,7 +216,7 @@ const Compare: FC<CompareProps> = props => {
     length: knob<Length>("12% to 40", ["12% to 40", "12% to 24", "20% to 60", "40 flat"]),
     min: knob<number>(4, [0, 2, 4, 8]),
     reveal: knob<number>(96, [48, 96, 160]),
-    bar: knob<SidebarBarEnds>("panel", ["panel", "radius", "curve"]),
+    bar: knob<SidebarBarEnds>("panel", ["panel", "panel-1", "panel-2", "radius", "curve"]),
   });
   const fade: ScrollFadeSizes | false = k.fade === "on" ? { ...LENGTHS[k.length], min: k.min, reveal: k.reveal } : false;
   return (
@@ -231,7 +233,7 @@ const Compare: FC<CompareProps> = props => {
         </Stack>
       </Controls>
       <Note>The reference app's numbers, the defaults: at each end the full fade is 12% of the list's height, at most 40 pt; resting at an end, the fade there is 4 pt (the first row is not visibly faded); scrolled away from it, the fade grows to full over the first 96 pt, on an ease-in-out curve of the offset, and the far end shrinks back to 4 pt over its last 96 pt. It follows the scroll frame for frame and never moves on its own. The rows themselves fade to transparent (an alpha mask, not a color laid over them): on the translucent sidebar, the backdrop shows through the faded rows. The scroll bar is not faded. A row the keyboard moves to stops clear of the full fade. Cost, measured on the software painter: nothing while still (no frame is drawn); while scrolling, about 0.2 ms more processor time per frame at scale 1 (1.74 against 1.55 ms) and about 1 ms more at scale 2 (2.38 against 1.40 ms), beside the same list without the fade. On the GPU the ramp is a few instructions per pixel in the clip the shader already runs, with no extra layer or pass.</Note>
-      <Note>{`Scroll bar ends (T298), on the faded sidebar only: on the panel's lines, the thumb's top on the content card's top line and its bottom on the card's bottom line (today). Inside: radius, each end ${WINDOW_CARD_RADIUS} pt further in, the card's corner radius (rounded-window-card: the window's ${WINDOW_CARD_RADIUS + TOOLBAR_INSET} pt radius less the ${TOOLBAR_INSET} pt toolbar inset), so the bar ends ${WINDOW_CARD_RADIUS} pt below the card's top and ${WINDOW_CARD_RADIUS + TOOLBAR_INSET} pt above the window's bottom. Inside: curve's end, ${WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN} pt in, where the card's continuous corner (${CONTINUOUS_CORNER_SPAN} radii long) meets its straight side: ${WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN + TOOLBAR_INSET} pt above the window's bottom. One window radius applies (every window has the same), so these are the only values. Without the card (the divided layout) there are no corners beside the bar and its ends stay at 0. The window without the fade keeps its own ends.`}</Note>
+      <Note>{`Scroll bar ends (T298), on the faded sidebar only: Lines: the thumb's top on the content card's top line and its bottom on the card's bottom line (today). Lines − 1 and Lines − 2: each end 1 or 2 pt inside those lines. Radius: each end ${WINDOW_CARD_RADIUS} pt further in, the card's corner radius (rounded-window-card: the window's ${WINDOW_CARD_RADIUS + TOOLBAR_INSET} pt radius less the ${TOOLBAR_INSET} pt toolbar inset), so the bar ends ${WINDOW_CARD_RADIUS} pt below the card's top and ${WINDOW_CARD_RADIUS + TOOLBAR_INSET} pt above the window's bottom. Curve: ${WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN} pt in, where the card's continuous corner (${CONTINUOUS_CORNER_SPAN} radii long) meets its straight side: ${WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN + TOOLBAR_INSET} pt above the window's bottom. One window radius applies (every window has the same), so these are the only values. Without the card (the divided layout) there are no corners beside the bar and its ends stay at 0. The window without the fade keeps its own ends.`}</Note>
       <Caption>Opaque sidebar</Caption>
       <Pair fade={fade} barEnds={k.bar} id="sf-opaque" at={at} />
       <Caption>Translucent sidebar over a backdrop</Caption>
