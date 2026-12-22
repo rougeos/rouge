@@ -7,10 +7,13 @@
 // For the owner's round on the icons (2026-12-22): the system menu's mark can be switched among a
 // few of the icon set's, the status icons' size among 16, 18 and 20 pt, and Wi-Fi and sound can be
 // put beside the battery to judge the scale. Those two are the canvas's only: the bar on the
-// screen has no network or sound item yet.
+// screen has no network or sound item yet. Then (owner, 2026-12-22: "Let's try a filled icon for
+// sound, and a thicker icon for Wifi (with only 3 bands).") sound is the set's filled twin, and
+// Wi-Fi has three bands, either the set's dot and two arcs or its three arcs without the dot, at a
+// heavier stroke than the set's 1.75.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi } from "@rouge-kit/icons";
+import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi, wifiHigh, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -30,6 +33,8 @@ type Wallpaper = "dark" | "light";
 type Mark = "hexagon" | "circleDot" | "aperture" | "flower" | "asterisk";
 type IconSize = "16" | "18" | "20";
 type Extras = "shown" | "hidden";
+type WifiForm = "dot" | "arcs";
+type WifiStroke = "1.75" | "2.25" | "2.5";
 
 interface State {
   readonly label: string;
@@ -79,6 +84,12 @@ const MARKS: Readonly<Record<Mark, { readonly label: string; readonly mark: Syst
   asterisk: { label: "Asterisk", mark: { icon: asterisk, isFilled: false } },
 };
 
+/** Wi-Fi in three bands: the set's dot and two arcs, or its three arcs without the dot. */
+const WIFI: Readonly<Record<WifiForm, IconData>> = {
+  dot: wifiHigh,
+  arcs: { name: "wifi-arcs", o: wifi.o.replace("M12 20h0.01 ", "") },
+};
+
 const MARK_ORDER: readonly Mark[] = ["hexagon", "circleDot", "aperture", "flower", "asterisk"];
 
 /** The battery's levels shown side by side, each charging and not. */
@@ -111,6 +122,9 @@ interface ScreenProps {
   readonly iconSize: number;
   /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
+  readonly wifiForm?: WifiForm;
+  /** The Wi-Fi's stroke, in units of the icon's 24 unit grid. */
+  readonly wifiStroke?: number;
 }
 
 //
@@ -215,11 +229,11 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, mark, iconSize, hasExtras } = props;
+  const { state, wallpaper, height, mark, iconSize, hasExtras, wifiForm = "arcs", wifiStroke = 2.25 } = props;
   const extras = hasExtras ? (
     <>
-      <Icon icon={wifi} label="Wi-Fi" />
-      <Icon icon={volume2} label="Sound" />
+      <Icon icon={WIFI[wifiForm]} stroke={wifiStroke} label="Wi-Fi" />
+      <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
 
@@ -246,6 +260,8 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     mark: knob<Mark>("hexagon", MARK_ORDER),
     iconSize: knob<IconSize>("16", ["16", "18", "20"]),
     extras: knob<Extras>("shown", ["shown", "hidden"]),
+    wifiForm: knob<WifiForm>("arcs", ["arcs", "dot"]),
+    wifiStroke: knob<WifiStroke>("2.25", ["1.75", "2.25", "2.5"]),
   });
   return (
     <Page>
@@ -256,6 +272,8 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         mark={k.mark}
         iconSize={Number(k.iconSize)}
         hasExtras={k.extras === "shown"}
+        wifiForm={k.wifiForm}
+        wifiStroke={Number(k.wifiStroke)}
       />
       <Controls>
         <Control>
@@ -316,12 +334,36 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
           />
         </Control>
       </Controls>
+      <Controls>
+        <Control>
+          <Label>Wi-Fi</Label>
+          <SegmentedControl
+            label="Wi-Fi"
+            options={[{ value: "arcs", label: "Three arcs" }, { value: "dot", label: "Dot and two arcs" }]}
+            value={k.wifiForm}
+            size="small"
+            testID="menu-bar-wifi-form"
+            onChange={(v) => setKnobs({ wifiForm: v })}
+          />
+        </Control>
+        <Control>
+          <Label>Wi-Fi stroke</Label>
+          <SegmentedControl
+            label="Wi-Fi stroke"
+            options={[{ value: "1.75", label: "1.75 (the set's)" }, { value: "2.25", label: "2.25" }, { value: "2.5", label: "2.5" }]}
+            value={k.wifiStroke}
+            size="small"
+            testID="menu-bar-wifi-stroke"
+            onChange={(v) => setKnobs({ wifiStroke: v })}
+          />
+        </Control>
+      </Controls>
       <Note>
         The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop.
       </Note>
     </Page>
   );
-}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 180], padding: 24, background: "sunken" });
+}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 220], padding: 24, background: "sunken" });
 
 export const States = entry("Menu bar: every case", () => (
   <Page>
